@@ -1,7 +1,7 @@
-"""Schematic intent: requirements, net classifications and matching presets.
+"""Schematic intents: what must hold, net classifications and matching presets.
 
-Helpers emit immutable intent values. The compiler combines their requirements
-additively; an electrical override replaces only that helper's contribution.
+Helpers emit immutable intent values. The compiler combines them additively;
+an electrical override replaces only that helper's contribution.
 Provenance is inspection metadata and does not affect circuit identity.
 """
 
@@ -11,16 +11,17 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import ClassVar
 
-from ic.ledare.circuit import circuit_pb2, requirements
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import intents as circuit_intents
 
 
 @dataclass(frozen=True)
 class Intent:
-    """A schematic requirement or net classification, independent of technique."""
+    """What must hold, or a net classification, independent of technique."""
 
     source: str = field(default="", kw_only=True, compare=False, repr=False)
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
         raise NotImplementedError
 
 
@@ -30,8 +31,8 @@ class Sensitive(Intent):
 
     net: str
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
-        return (circuit_pb2.Constraint(sensitive=circuit_pb2.Sensitive(net=self.net)),)
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        return (circuit_pb2.Intent(sensitive=circuit_pb2.Sensitive(net=self.net)),)
 
 
 @dataclass(frozen=True)
@@ -40,8 +41,8 @@ class Aggressor(Intent):
 
     net: str
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
-        return (circuit_pb2.Constraint(aggressor=circuit_pb2.Aggressor(net=self.net)),)
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        return (circuit_pb2.Intent(aggressor=circuit_pb2.Aggressor(net=self.net)),)
 
 
 @dataclass(frozen=True)
@@ -50,9 +51,9 @@ class Symmetric(Intent):
 
     pair: tuple[str, str]
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
         a, b = self.pair
-        return (circuit_pb2.Constraint(symmetry=circuit_pb2.SymmetryPair(a=a, b=b)),)
+        return (circuit_pb2.Intent(symmetry=circuit_pb2.SymmetryPair(a=a, b=b)),)
 
 
 @dataclass(frozen=True)
@@ -61,9 +62,9 @@ class Mirrored(Intent):
 
     pair: tuple[str, str]
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
         a, b = self.pair
-        return (circuit_pb2.Constraint(mirrored=circuit_pb2.MirroredPair(a=a, b=b)),)
+        return (circuit_pb2.Intent(mirrored=circuit_pb2.MirroredPair(a=a, b=b)),)
 
 
 @dataclass(frozen=True)
@@ -75,7 +76,7 @@ class ParasiticSymmetry(Intent):
     limits comparisons to those touching the named local nets on either side.
     `exclude_capacitances` removes the named unordered net pairs' comparisons
     from this declaration only; either mirror side identifies a comparison.
-    Separate declarations add requirements; none subtract from another.
+    Separate declarations add intents; none subtract from another.
     """
 
     nets: tuple[str, ...] = ()
@@ -83,9 +84,9 @@ class ParasiticSymmetry(Intent):
     resistance: bool = True
     exclude_capacitances: tuple[tuple[str, str], ...] = ()
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
         return (
-            circuit_pb2.Constraint(
+            circuit_pb2.Intent(
                 mirror_parasitics=circuit_pb2.MirrorParasitics(
                     nets=self.nets,
                     capacitance=self.capacitance,
@@ -100,7 +101,7 @@ class ParasiticSymmetry(Intent):
 
 
 @dataclass(frozen=True)
-class GroupRequirement(Intent):
+class GroupIntent(Intent):
     """One property of a matched group. Members must be specified before use."""
 
     members: tuple[str, ...] = ()
@@ -111,121 +112,121 @@ class GroupRequirement(Intent):
         circuit_pb2.MatchGroup.ELECTRICAL_UNSPECIFIED
     )
 
-    def constraints(self) -> tuple[circuit_pb2.Constraint, ...]:
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
         group = circuit_pb2.MatchGroup(members=self.members)
         if self.geometry:
             group.geometry.append(self.geometry)
         if self.electrical:
             group.electrical.append(self.electrical)
-        return (circuit_pb2.Constraint(match=group),)
+        return (circuit_pb2.Intent(match=group),)
 
 
 @dataclass(frozen=True)
-class UnitDevices(GroupRequirement):
+class UnitDevices(GroupIntent):
     """Require unit devices in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.UNIT_DEVICES
 
 
 @dataclass(frozen=True)
-class GateDirection(GroupRequirement):
+class GateDirection(GroupIntent):
     """Require gate direction in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.GATE_DIRECTION
 
 
 @dataclass(frozen=True)
-class Proximity(GroupRequirement):
+class Proximity(GroupIntent):
     """Require distance in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.PROXIMITY
 
 
 @dataclass(frozen=True)
-class CurrentDirection(GroupRequirement):
+class CurrentDirection(GroupIntent):
     """Require current direction in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.CURRENT_DIRECTION
 
 
 @dataclass(frozen=True)
-class Interdigitation(GroupRequirement):
+class Interdigitation(GroupIntent):
     """Require interdigitation in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.INTERDIGITATION
 
 
 @dataclass(frozen=True)
-class EndDummies(GroupRequirement):
+class EndDummies(GroupIntent):
     """Require dummies in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.END_DUMMIES
 
 
 @dataclass(frozen=True)
-class EqualDiffusionLengths(GroupRequirement):
+class EqualDiffusionLengths(GroupIntent):
     """Require same diffusion lengths in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_DIFFUSION_LENGTHS
 
 
 @dataclass(frozen=True)
-class EqualMetalCoverage(GroupRequirement):
+class EqualMetalCoverage(GroupIntent):
     """Require same metal in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE
 
 
 @dataclass(frozen=True)
-class CommonCentroid(GroupRequirement):
+class CommonCentroid(GroupIntent):
     """Require common centroid in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.COMMON_CENTROID
 
 
 @dataclass(frozen=True)
-class EqualSecondMoments(GroupRequirement):
+class EqualSecondMoments(GroupIntent):
     """Require dispersion in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_SECOND_MOMENTS
 
 
 @dataclass(frozen=True)
-class CompactPlacement(GroupRequirement):
+class CompactPlacement(GroupIntent):
     """Require compactness in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.COMPACT_PLACEMENT
 
 
 @dataclass(frozen=True)
-class EqualWellEdges(GroupRequirement):
+class EqualWellEdges(GroupIntent):
     """Require same well edges in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_WELL_EDGES
 
 
 @dataclass(frozen=True)
-class NoUnrelatedMetal(GroupRequirement):
+class NoUnrelatedMetal(GroupIntent):
     """Require no unrelated metal in the drawn layout (see proposals/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.NO_UNRELATED_METAL
 
 
 @dataclass(frozen=True)
-class WiringDropMatch(GroupRequirement):
+class WiringDropMatch(GroupIntent):
     """Match wiring drops on shared nets at the Spec's operating point."""
 
     electrical = circuit_pb2.MatchGroup.WIRING_DROP_MATCH
 
 
 @dataclass(frozen=True)
-class EqualCouplingPerUnit(GroupRequirement):
+class EqualCouplingPerUnit(GroupIntent):
     """Match drain wiring capacitance per unit to the members' shared nets."""
 
     electrical = circuit_pb2.MatchGroup.EQUAL_COUPLING_PER_UNIT
 
 
-_GEOMETRY: tuple[type[GroupRequirement], ...] = (
+_GEOMETRY: tuple[type[GroupIntent], ...] = (
     UnitDevices,
     GateDirection,
     Proximity,
@@ -254,9 +255,7 @@ def _match(
     result: list[Intent] = [kind(names, source=source) for kind in _GEOMETRY[:count]]
     for item in electrical:
         if not isinstance(item, (WiringDropMatch, EqualCouplingPerUnit)):
-            raise ValueError(
-                f"{source}: electrical= needs electrical matching requirements"
-            )
+            raise ValueError(f"{source}: electrical= needs electrical matching intents")
         if item.members and set(item.members) != set(names):
             raise ValueError(f"{source}: electrical override names a different group")
         result.append(replace(item, members=names, source=source))
@@ -294,8 +293,8 @@ def precise_match(
 
 
 @dataclass(frozen=True)
-class EffectiveRequirement:
-    """An expanded requirement, with every declaration that contributed it."""
+class EffectiveIntent:
+    """An expanded intent, with every declaration that contributed it."""
 
     category: str
     subject: tuple[str, ...]
@@ -304,33 +303,31 @@ class EffectiveRequirement:
     exclude_capacitances: tuple[tuple[str, str], ...] = ()
 
 
-def describe(constraint: circuit_pb2.Constraint) -> tuple[EffectiveRequirement, ...]:
-    """Inspect canonical requirements, without interpreting matching grades."""
-    kind = constraint.WhichOneof("kind")
+def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
+    """Inspect canonical intents, without interpreting matching grades."""
+    kind = intent.WhichOneof("kind")
     if kind in ("sensitive", "aggressor"):
-        return (
-            EffectiveRequirement("coupling", (getattr(constraint, kind).net,), kind),
-        )
+        return (EffectiveIntent("coupling", (getattr(intent, kind).net,), kind),)
     if kind in ("symmetry", "mirrored"):
-        pair = getattr(constraint, kind)
-        return (EffectiveRequirement("structural", (pair.a, pair.b), kind),)
+        pair = getattr(intent, kind)
+        return (EffectiveIntent("structural", (pair.a, pair.b), kind),)
     if kind == "match":
-        group = constraint.match
+        group = intent.match
         members = tuple(group.members)
         return tuple(
             [
-                EffectiveRequirement("geometric", members, requirements.GEOMETRY[p])
+                EffectiveIntent("geometric", members, circuit_intents.GEOMETRY[p])
                 for p in group.geometry
             ]
             + [
-                EffectiveRequirement("electrical", members, requirements.ELECTRICAL[p])
+                EffectiveIntent("electrical", members, circuit_intents.ELECTRICAL[p])
                 for p in group.electrical
             ]
         )
     if kind == "mirror_parasitics":
-        value = constraint.mirror_parasitics
+        value = intent.mirror_parasitics
         return tuple(
-            EffectiveRequirement(
+            EffectiveIntent(
                 "electrical",
                 tuple(value.nets),
                 "mirror-equivalent " + name,

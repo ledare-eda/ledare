@@ -106,7 +106,7 @@ def _with_gate_source(dut: Block, volts: float) -> Block:
     module.name = f"{module.name}_gate_source"
     package.top = module.name
     module.kind = circuit_pb2.Module.TESTBENCH
-    del module.netlist.constraints[:]
+    del module.netlist.intents[:]
     (pair,) = (d for d in module.netlist.devices if d.name == "M1")
     if pair.mosfet.g != "inp":
         raise ValueError(f"M1's gate is {pair.mosfet.g}, not inp")

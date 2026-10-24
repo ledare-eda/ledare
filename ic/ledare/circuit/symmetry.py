@@ -2,7 +2,7 @@
 a circuit with mirrored pairs.
 
 A module declares pairs of devices or instances that are each other's mirror
-image (`SymmetryPair` constraints, from `Symmetric`): the two
+image (`SymmetryPair` intents, from `Symmetric`): the two
 transistors of a differential pair, the two halves of a latch. A device or
 instance in no pair is its own mirror image. The pairs map each net to its
 mirror image: in the StrongARM, M1 and M2 map `inp` to `inn` and the drain of
@@ -21,7 +21,7 @@ parent.
 A circuit that isn't symmetric can't declare symmetric pairs, but its layout
 may still draw parts as mirror images, to match them: a five-transistor
 OTA's input pair and current-mirror load, whose diode is on one side. It
-declares them as mirrored pairs (`MirroredPair` constraints, from
+declares them as mirrored pairs (`MirroredPair` intents, from
 `Mirrored`), and `partial` maps each net that has a mirror image when
 the symmetric and the mirrored pairs are pairs: in the OTA, M1 and M2 map
 `inp` to `inn`, and the tail and the supplies are their own; but the load's
@@ -65,10 +65,10 @@ def pairs(module: circuit_pb2.Module) -> dict[str, str]:
     """Each device or instance of `module` that is in a symmetric pair, and
     its mirror image."""
     mirrored: dict[str, str] = {}
-    for constraint in module.netlist.constraints:
-        if constraint.WhichOneof("kind") != "symmetry":
+    for intent in module.netlist.intents:
+        if intent.WhichOneof("kind") != "symmetry":
             continue
-        a, b = constraint.symmetry.a, constraint.symmetry.b
+        a, b = intent.symmetry.a, intent.symmetry.b
         if a == b:
             raise SymmetryError(f"{module.name}: {a} is paired with itself")
         for part in (a, b):
@@ -84,10 +84,10 @@ def mirrored(module: circuit_pb2.Module) -> dict[str, str]:
     two mirrored pairs, or is in a symmetric pair too."""
     symmetric = pairs(module)
     found: dict[str, str] = {}
-    for constraint in module.netlist.constraints:
-        if constraint.WhichOneof("kind") != "mirrored":
+    for intent in module.netlist.intents:
+        if intent.WhichOneof("kind") != "mirrored":
             continue
-        a, b = constraint.mirrored.a, constraint.mirrored.b
+        a, b = intent.mirrored.a, intent.mirrored.b
         if a == b:
             raise SymmetryError(f"{module.name}: {a} is mirrored with itself")
         for part in (a, b):

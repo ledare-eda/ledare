@@ -431,7 +431,7 @@ GDS can't hold, and a parent would ask the child's layout generator
 rather than its module); the block's parameters (a sweep would vary the
 intent that is to bound it); the parent saying where it joins each
 instance (a block's cell is drawn once, from its own module, for every
-instance); a `Constraint`, as pairs are (a port has one edge, and on the
+instance); an `Intent` in the circuit, as pairs are (a port has one edge, and on the
 port nothing needs checking: no second declaration, no port that
 doesn't exist); a port without a declared edge as one that a plan may
 shorten to either edge (a search would then cut every block's pins

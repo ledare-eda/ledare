@@ -78,7 +78,7 @@ message GroupParasitics {
   // `ledare_block` names it.
   string group = 1;
   // Geometric preset label: "minimal", "moderate", "precise", or "custom".
-  // Display only; electrical requirements are listed in rules.
+  // Display only; electrical intents are listed in rules.
   string level = 2;
   // Why its rules weren't measured, e.g. "groups of resistors aren't
   // compared yet"; empty if they were.
@@ -177,7 +177,7 @@ message MatchingGroup {
   // The module that declares the group.
   string module = 2;
   // Geometric preset label: "minimal", "moderate", "precise", or "custom".
-  // Display only; electrical requirements are listed in rules.
+  // Display only; geometric intents are listed in rules.
   string level = 3;
   // Why the group's rules weren't measured, e.g. that its members are
   // resistors, which have no rules yet; empty if they were.

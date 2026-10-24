@@ -19,10 +19,11 @@ from typing import Any, Generic, Literal, TypeVar
 
 from google.protobuf.message import Message
 
-from ic.ledare.circuit import canonical, circuit_pb2, requirements, validate
+from ic.ledare.circuit import canonical, circuit_pb2, validate
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic import drawing as drawing_parser
-from ic.ledare.schematic.intents import EffectiveRequirement, Intent, describe
+from ic.ledare.schematic.intents import EffectiveIntent, Intent, describe
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.sim.gradient import Places
 
@@ -142,18 +143,18 @@ class Block(Part):
     schematic: Block | None = field(default=None, compare=False, repr=False)
 
     # Authoring provenance, separate from canonical circuit identity.
-    _intent_sources: tuple[EffectiveRequirement, ...] = field(
+    _intent_sources: tuple[EffectiveIntent, ...] = field(
         default=(), compare=False, repr=False
     )
 
     @property
-    def requirements(self) -> tuple[EffectiveRequirement, ...]:
-        """Effective requirements with all contributing declarations, in canonical order."""
+    def intents(self) -> tuple[EffectiveIntent, ...]:
+        """Effective intents with all contributing declarations, in canonical order."""
         if self.schematic is not None:
-            return self.schematic.requirements
-        effective: list[EffectiveRequirement] = []
-        for constraint in self.module.netlist.constraints:
-            for item in describe(constraint):
+            return self.schematic.intents
+        effective: list[EffectiveIntent] = []
+        for intent in self.module.netlist.intents:
+            for item in describe(intent):
                 sources: set[str] = set()
                 for origin in self._intent_sources:
                     if (origin.category, origin.property) != (
@@ -193,7 +194,7 @@ class Block(Part):
                         break
                 else:
                     effective.append(
-                        EffectiveRequirement(
+                        EffectiveIntent(
                             "coupling",
                             (port.name,),
                             property,
@@ -205,19 +206,19 @@ class Block(Part):
     @property
     def sensitive(self) -> frozenset[str]:
         """Sensitive local nets, including bias ports, from the source schematic."""
-        return requirements.classified_nets(
+        return circuit_intents.classified_nets(
             (self.schematic or self).module, "sensitive"
         )
 
     @property
     def aggressors(self) -> frozenset[str]:
         """Swinging local nets, including clock ports, from the source schematic."""
-        return requirements.classified_nets(
+        return circuit_intents.classified_nets(
             (self.schematic or self).module, "aggressor"
         )
 
     def describe_intents(self) -> str:
-        """A readable inventory generated from the effective requirements."""
+        """A readable inventory generated from the effective intents."""
         return "\n".join(
             f"{item.category}: {'/'.join(item.subject) or 'all mirror-related nets'}: "
             f"{item.property}"
@@ -227,7 +228,7 @@ class Block(Part):
                 else ""
             )
             + (f" (from {', '.join(item.sources)})" if item.sources else "")
-            for item in self.requirements
+            for item in self.intents
         )
 
     @property
@@ -283,8 +284,8 @@ class Netlist:
     _devices: list[circuit_pb2.Device] = field(default_factory=list)
     _instances: list[circuit_pb2.Instance] = field(default_factory=list)
     _modules: dict[str, circuit_pb2.Module] = field(default_factory=dict)
-    _constraints: list[circuit_pb2.Constraint] = field(default_factory=list)
-    _intent_sources: list[EffectiveRequirement] = field(default_factory=list)
+    _intents: list[circuit_pb2.Intent] = field(default_factory=list)
+    _intent_sources: list[EffectiveIntent] = field(default_factory=list)
     _names: set[str] = field(default_factory=set)
     _blocks: dict[str, Block] = field(default_factory=dict)
 
@@ -341,22 +342,22 @@ class Netlist:
         self._blocks[name] = block
 
     def add_intents(self, *values: Intent) -> None:
-        """Add schematic requirements, including expanded matching presets.
+        """Add schematic intents, including expanded matching presets.
 
-        Requirements combine additively and independently of declaration order.
+        Intents combine additively and independently of declaration order.
         Use `netlist.add_intents(*precise_match(("M1", "M2")))` in code generators.
         """
         for value in values:
             if not isinstance(value, Intent):
                 raise SchematicError(f"expected an Intent, got {type(value).__name__}")
-            constraints = value.constraints()
-            self._constraints.extend(constraints)
-            for constraint in constraints:
+            expanded = value.expand()
+            self._intents.extend(expanded)
+            for intent in expanded:
                 self._intent_sources.extend(
                     dataclasses.replace(
                         item, sources=(value.source or type(value).__name__,)
                     )
-                    for item in describe(constraint)
+                    for item in describe(intent)
                 )
 
     def build(self, base_name: str, ports: Sequence[PortSpec]) -> Block:
@@ -378,7 +379,7 @@ class Netlist:
                 nets=sorted(self._nets),
                 instances=self._instances,
                 devices=self._devices,
-                constraints=self._constraints,
+                intents=self._intents,
             ),
         )
         package = circuit_pb2.Package(top="", modules=[*self._modules.values(), module])
@@ -520,11 +521,11 @@ def schematic(
     drawing is one for every variant, or a function from the parameters to
     it, for variants that have parts that others don't (the mirror bank's
     schematic dummy, which its layout may draw without). The ports are
-    labeled nets in the drawing. `intents` states the schematic's requirements
-    for a valid implementation, checked by validation and verification. It is a
+    labeled nets in the drawing. `intents` states what must hold for a valid
+    implementation, checked by validation and verification. It is a
     sequence of typed declarations and expanded presets, or a function of the
-    parameters returning them. Structural, geometric and electrical requirements
-    are explicit and independently inspectable through `Block.requirements`.
+    parameters returning them. Structural, geometric and electrical intents
+    are explicit and independently inspectable through `Block.intents`.
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:

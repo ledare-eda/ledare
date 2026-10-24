@@ -1196,7 +1196,7 @@ the outputs' mutual capacitance grows from 1.368 to 1.425 fF despite
 the shorter crossing. This is a choice of geometry whose consequences
 depend on the circuit and the PDK, not a universally faster default.
 
-No schematic constraint or universal symmetry grade is added. A
+No schematic intent or universal symmetry grade is added. A
 `SymmetryPair` says which parts form a circuit symmetry and determines
 the net correspondence; a separate `NetSymmetry` with a generic
 `STRICT` or `RELAXED` tolerance would describe a different concept

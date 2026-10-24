@@ -7,10 +7,12 @@ Older entries here name the declarations that intents replaced:
 `symmetric=`, `mirrored=` and `matching=` in `@schematic`, and
 `Netlist.symmetric`, `Netlist.mirrored` and `Netlist.match`. They are now
 `Symmetric`, `Mirrored` and the matching helpers in `intents=` or
-`Netlist.add_intents` (see "Schematic requirements compose through
+`Netlist.add_intents` (see "Schematic intents compose through
 `intents=`"). A group's level is now a preset, which a block's parameters
 may still choose, and which expands into explicit properties before
-hashing; the circuit no longer stores the level.
+hashing; the circuit no longer stores the level. Entries older than the
+rename of `Block.requirements` to `Block.intents` call intents
+requirements.
 
 The decisions that every change must respect are in
 [../decisions.md](../decisions.md); this file has the rest for its area,
@@ -22,7 +24,7 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 ## Intents
 
-**Schematic requirements compose through `intents=`.** Structural symmetry
+**Schematic intents compose through `intents=`.** Structural symmetry
 (`Symmetric`, `Mirrored`), geometric matching and electrical matching are
 independent requirements. `minimal_match`, `moderate_match` and `precise_match`
 are ordinary immutable helpers that emit the usual analog-design bundles.
@@ -33,7 +35,7 @@ and electrical properties in the circuit proto; checkers consume those fields,
 never infer requirements from a grade. Reports may derive a geometric preset
 label for readability, including "custom" for other combinations. Identical
 requirements deduplicate, requirements on the same members combine by union,
-and declaration order is immaterial. `Block.requirements` and
+and declaration order is immaterial. `Block.intents` and
 `describe_intents()` expose the effective contract and every contributing
 helper/declaration. Provenance stays outside the circuit hash, so equivalent
 handwritten and helper declarations have the same identity.
@@ -41,6 +43,21 @@ handwritten and helper declarations have the same identity.
 Code generators call `Netlist.add_intents`; the verb makes its mutation explicit.
 The decorator's `intents=` remains a declarative argument. *Rejected:*
 `Netlist.intents`, which reads like an accessor.
+
+The expanded declarations are called intents too. A declaration's
+`expand()` gives the circuit's `Intent` messages
+(`circuit_pb2.Netlist.intents`), always written `circuit_pb2.Intent` to
+tell them from the declarations' base class; the Python API presents them
+as `EffectiveIntent` records (`Block.intents`), and
+`ic/ledare/circuit/intents.py` holds the circuit's matching properties,
+their presets and `classified_nets`. "Requirements" is left for what a use
+of a block asks of it, its conditions and limits (proposed in !154), and
+"constraint" for layout's (the router's and its solver's). *Rejected:*
+calling the expanded declarations requirements (one word would name what a
+schematic states and what a use asks of a block); calling them
+constraints, as the proto did (one word would name them and the router's
+constraints); aliasing the proto class to another name (two names for one
+thing).
 
 `Symmetric` and `Mirrored` retain validation and the physical relationship,
 without implicit electrical equality. Existing blocks explicitly add
@@ -105,11 +122,11 @@ out-of-scope or self-mirrored exclusions as no-ops (would hide a mistaken
 contract); adding resistance exceptions without a use case.
 
 **Coupling classifications use the typed intents API and an explicit Spec
-query.** `Sensitive(net)` and `Aggressor(net)` produce local net constraints;
+query.** `Sensitive(net)` and `Aggressor(net)` produce local net intents;
 `Netlist.add_intents` and parameter-dependent `intents=` compose them just like
 other declarations. Canonicalization deduplicates them independently of order.
 Bias and clock ports supply sensitive and aggressor defaults, respectively,
-read from roles without adding constraints or changing undeclared modules'
+read from roles without adding intents or changing undeclared modules'
 identities. Contract inspection includes those defaults and their sources in
 the coupling category. Validation rejects unknown and supply/ground nets and
 requires sensitive nets to be closed under their structural mirror map;
@@ -141,7 +158,7 @@ swing per output, half of 45 mV per integrating node, and VDD per clock.
 These are regression comparisons, not an application allocation or a waveform
 model. Behavioral checks still judge kickback, offset and settling. The cheap
 query needs no solver request; those benches use the declared simulation API.
-No shapes change; the two blocks' explicit constraints change module names
+No shapes change; the two blocks' explicit intents change module names
 and golden hashes.
 
 The SKY130 double tail's full post-layout spec remains manual for its known
@@ -160,7 +177,7 @@ at step 1's landing, steps 2 to 5 remained unimplemented with their evidence gat
 
 *Rejected:* reviving separate `sensitive=`/`aggressors=` keywords or mutation
 methods (would duplicate the authoring API); storing role defaults as new
-constraints (would rename every existing bias/clock block); treating these
+intents (would rename every existing bias/clock block); treating these
 classifications as an automatic quantitative guarantee (no limit or timing is
 declared); adding an unstated requirement that every classification has a Spec
 bound (outside the proposal's step 1); reconstructing an extracted block's
@@ -176,7 +193,7 @@ stacks); implementing routing techniques before their own steps.
 **Symmetry is declared in the schematic, as pairs of mirror images.** A
 module lists the devices or instances that are each other's mirror image
 (`Netlist.symmetric`, `symmetric=` in `@schematic`, a `SymmetryPair`
-constraint); a part in no pair is its own. The pairs map each net to its
+intent); a part in no pair is its own. The pairs map each net to its
 mirror image, and validation checks that the map is a symmetry of the
 circuit: each net has one mirror image, which maps back to it, paired parts
 are the same but for their nets, and a port's mirror image is a port. A
@@ -199,7 +216,7 @@ mirror load has its diode on one side, so no pairs are a symmetry of it,
 but its layout mirrors the input pair and the load to match them, and the
 input pair's parasitics matter: the tail's resistances from the two
 sources, the inputs' capacitances. Its schematic declares them as mirrored
-pairs, a constraint of their own (`MirroredPair`, from `mirrored=` in
+pairs, an intent of their own (`MirroredPair`, from `mirrored=` in
 `@schematic` or `Netlist.mirrored`); a `MatchGroup`, of two parts or more,
 still says only that parts must be matched, arranged however the layout
 likes. `symmetry.partial` maps each net that has a mirror image when the
@@ -274,7 +291,7 @@ simulation need not cover every effect that the structure protects against.
 The layout chooses the axis, finger arrangement, spacing and routing; an
 alternative that passes simulation still has to meet the declared pair
 relationship. Accepting another relationship changes the design requirement.
-The rename preserves validation and checks. `Constraint.mirrored` keeps
+The rename preserves validation and checks. `Intent.mirrored` keeps
 field number 3, and the pair's `a` and `b` keep 1 and 2, preserving binary
 circuits, content hashes and layout goldens; Python and textproto callers
 use the new names.
@@ -309,7 +326,7 @@ Variants of one schematic that differ in target, as the OTA's three do,
 need levels of their own, so `matching=` may also be a function of the
 parameters, as `@generator`'s `ports=` may, and such a family states its
 levels in its parameters, which are part of the module's content as its
-sizes are. Groups are constraints, part of the content hash, so a block
+sizes are. Groups are intents, part of the content hash, so a block
 that declares or changes one gets a new module name, and its golden
 entries new hashes with the same shapes: the capacitor array's group is
 precise (a DAC's capacitors, whose ratios set its linearity) and the

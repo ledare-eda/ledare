@@ -552,7 +552,7 @@ Thus the larger load imbalance partly cancels the clock's contribution.
 The extracted difference and its circuit consequence must be reported
 separately; a universal "strict" or "relaxed" percentage would not rank
 these layouts by their offset. The experiment introduces no
-`NetSymmetry` constraint and leaves the symmetric and mirrored part
+`NetSymmetry` intent and leaves the symmetric and mirrored part
 relationships unchanged. The explicit intents introduced in !83 now
 express the contract below, retaining the other comparisons and keeping
 behavioral limits in the ordinary Spec.

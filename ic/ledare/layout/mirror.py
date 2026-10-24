@@ -10,7 +10,7 @@ its layout mirrors to match them, as a five-transistor OTA's input pair and
 load; they map the nets that have a mirror image when they are pairs
 (`symmetry.partial`): the OTA's inputs, but not its load's drains.
 `ParasiticSymmetry` separately requests C and/or R equality, optionally scoped
-to named nets. `compare` checks only those explicit electrical requirements
+to named nets. `compare` checks only those explicit electrical intents
 through the structural map:
 
 * each net's capacitance to every other net (and to the substrate) must be
@@ -43,7 +43,7 @@ The capacitance tolerance still finds the 0.3 fF (2.5 %) by which a shared
 tie ring made the StrongARM's outputs differ.
 
 Matched groups of MOSFETs (matching presets in `intents=`) are compared too, member with
-member, by the explicit electrical requirements, also in a module without
+member, by the explicit electrical intents, also in a module without
 pairs (`compare_groups`), on the nets that the members share: every
 member's gate, and one of every member's source and drain.
 
@@ -89,7 +89,8 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
-from ic.ledare.circuit import circuit_pb2, electrical, requirements, symmetry
+from ic.ledare.circuit import circuit_pb2, electrical, symmetry
+from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import names, parasitics
 
 # A value matches its mirror image's if they differ by at most the absolute
@@ -401,12 +402,12 @@ def _required(
 ) -> bool:
     """Whether an explicit top-module intent covers this mirror comparison.
 
-    A parent can impose its own requirements on its flattened circuit. Child
-    requirements also remain in the child module for its own verification.
+    A parent can impose its own intents on its flattened circuit. Child
+    intents also remain in the child module for its own verification.
     """
     return any(
         electrical.covers(c.mirror_parasitics, kind, pair, image)
-        for c in _top(package).netlist.constraints
+        for c in _top(package).netlist.intents
         if c.WhichOneof("kind") == "mirror_parasitics"
     )
 
@@ -545,7 +546,7 @@ def compare(
 
 
 # The parasitic rules of matched groups, by the name that reports and
-# `known_mismatches` give them, with their explicit proto requirements.
+# `known_mismatches` give them, with the explicit proto intents that ask for them.
 DROPS = "same drops"
 COUPLING = "same coupling"
 RULES = {
@@ -678,9 +679,9 @@ def _natural(name: str) -> list[tuple[int, str]]:
 def groups(package: circuit_pb2.Package) -> list[circuit_pb2.MatchGroup]:
     """The matched groups of `package`'s top module."""
     return [
-        constraint.match
-        for constraint in _top(package).netlist.constraints
-        if constraint.WhichOneof("kind") == "match"
+        intent.match
+        for intent in _top(package).netlist.intents
+        if intent.WhichOneof("kind") == "match"
     ]
 
 
@@ -696,7 +697,7 @@ def _mosfets(
 def needs_operating_point(package: circuit_pb2.Package) -> bool:
     """Whether a matched group of `package`'s top module asks for the same
     drops, which are computed at the block's operating point: a group of
-    MOSFETs with an explicit WiringDropMatch requirement."""
+    MOSFETs with an explicit WiringDropMatch intent."""
     devices = {d.name: d for d in _top(package).netlist.devices}
     return any(
         RULES[DROPS] in group.electrical and _mosfets(group, devices) is not None
@@ -741,7 +742,7 @@ def compare_groups(
     operating: OperatingPoint | None = None,
 ) -> list[GroupComparison]:
     """Compares the members of each matched group of `package`'s top
-    module by the explicit electrical requirements, in the
+    module by the explicit electrical intents, in the
     extracted netlist `spice`, on the nets that they share; the coupling
     only where the symmetry of the pairs doesn't compare them (see the
     module's docstring). The drops are computed at `operating`, and aren't
@@ -894,7 +895,7 @@ def compare_groups(
     results: list[GroupComparison] = []
     for group in found:
         label = group_name(group.members)
-        level = requirements.geometric_grade(group.geometry)
+        level = circuit_intents.geometric_grade(group.geometry)
         if not group.electrical:
             results.append(GroupComparison(label, level, []))
             continue
@@ -937,8 +938,8 @@ def compare_groups(
                 level,
                 [
                     measure[rule](members)
-                    for rule, requirement in RULES.items()
-                    if requirement in group.electrical
+                    for rule, property in RULES.items()
+                    if property in group.electrical
                 ],
             )
         )

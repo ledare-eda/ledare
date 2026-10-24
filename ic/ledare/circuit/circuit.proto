@@ -99,7 +99,7 @@ message Netlist {
   repeated Instance instances = 2;
   repeated Device devices = 3;
 
-  repeated Constraint constraints = 4;
+  repeated Intent intents = 4;
 }
 
 message ExternalSpice {
@@ -296,10 +296,11 @@ message Vccs {
   double siemens = 5;
 }
 
-// Intent that layout and lints act on. Has no effect on simulation.
-// Constraints are part of a module's content, so they change its hash and
-// name.
-message Constraint {
+// What the schematic says must hold, as its declarations expand into it
+// (ic/ledare/schematic/intents.py), for layout and lints to act on. Has no
+// effect on simulation. Intents are part of a module's content, so they
+// change its hash and name.
+message Intent {
   oneof kind {
     MatchGroup match = 1;
     SymmetryPair symmetry = 2;
@@ -322,11 +323,11 @@ message Aggressor {
   string net = 1;
 }
 
-// Devices or instances with explicit geometric and electrical requirements:
+// Devices or instances with explicit geometric and electrical intents:
 // two or more parts of one kind, each a whole number of one unit (see "Symmetry and matching" in
 // ic/ledare/docs/concepts.md). Members of different numbers of units state
 // a ratio, such as a current mirror's 1 : 2. A part may be in more than one
-// group. Requirements on the same members are combined additively.
+// group. Intents on the same members are combined additively.
 message MatchGroup {
   // Sorted.
   repeated string members = 1;
@@ -368,7 +369,7 @@ message MatchGroup {
 }
 
 // Two devices or instances that are each other's mirror image (see
-// ic/ledare/circuit/symmetry.py). Electrical requirements are separate.
+// ic/ledare/circuit/symmetry.py). Electrical intents are separate.
 message SymmetryPair {
   string a = 1;
   string b = 2;
@@ -377,7 +378,7 @@ message SymmetryPair {
 // Two devices or instances that a layout draws as each other's mirror image
 // to match them, in a circuit that isn't symmetric about them, such as the
 // current-mirror load of a five-transistor OTA, whose diode is on one side
-// (see ic/ledare/circuit/symmetry.py). Electrical requirements are separate.
+// (see ic/ledare/circuit/symmetry.py). Electrical intents are separate.
 message MirroredPair {
   string a = 1;
   string b = 2;
@@ -393,7 +394,7 @@ message MirrorParasitics {
   repeated string nets = 3;
   // Remove only these capacitance comparisons from this declaration.
   // Either unordered net pair of a mirror comparison identifies it.
-  // Other declarations, including group requirements, still apply.
+  // Other declarations, including matched groups' intents, still apply.
   repeated NetPair exclude_capacitances = 4;
 }
 

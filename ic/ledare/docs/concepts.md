@@ -132,9 +132,9 @@ to devices sized from the block's parameters.
 
 ### Symmetry and matching
 
-A schematic states its requirements in `intents=`. Each declaration says
-what must hold; the layout chooses techniques that satisfy it. These are
-requirements, not hints to a placement algorithm:
+A schematic states in `intents=` what must hold, a declaration per
+intent, and the layout chooses techniques that satisfy them. Intents bind
+the layout; they are not hints to a placement algorithm:
 
 * **Structural correspondence:** `Symmetric(("M1", "M2"))` declares a
   symmetry of the circuit, which validation checks. `Mirrored(("M1", "M2"))`
@@ -199,12 +199,12 @@ from ic.ledare.schematic.intents import (
 Code generators use `netlist.add_intents(*precise_match(("M1", "M2")))`.
 `intents=` may also be a function of the parameters, as the OTA's is.
 Validation requires at least two members of one kind and one unit in each
-matched group. Requirements on the same members combine additively, independently
-of declaration order. Identical requirements are deduplicated. The resulting
-requirements are module content and affect its hash; whether a helper or a
+matched group. Intents on the same members combine additively, independently
+of declaration order. Identical intents are deduplicated. The resulting
+intents are module content and affect its hash; whether a helper or a
 handwritten declaration contributed them does not.
 
-`block.requirements` exposes each effective requirement's category, subject,
+`block.intents` exposes each effective intent's category, subject,
 property and contributing declarations. `block.describe_intents()` prints the
 same inventory. Provenance is authoring metadata, separate from circuit identity.
 See [Schematic intents](intents.md) for overrides, direct declarations and scope.

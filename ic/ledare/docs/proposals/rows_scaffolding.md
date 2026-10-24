@@ -39,7 +39,7 @@ capacitances, with its ordinary Spec limits unchanged (see
 Step 4's hierarchy scope is built too: `finish` checks one
 layout per module within its hierarchy, so independent variants can
 choose different layouts in one process. No universal symmetry levels or
-new schematic constraint are needed: named capacitance exceptions extend
+new schematic intent are needed: named capacitance exceptions extend
 !83's `ParasiticSymmetry`. Partial-plan completion,
 originally deferred under "Later", is also built (see
 [Partial-plan completion as built](#partial-plan-completion-as-built)).

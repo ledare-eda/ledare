@@ -233,9 +233,10 @@ current mirror's five); the rest stay sweep points.
 
 ## Migration
 
-0. Intents: the schematic's `Block.requirements` and the names around
-   it become intents, so that "requirements" means a use's. A separate
-   MR, starting now.
+0. Intents, built (!159): the schematic's `Block.requirements`,
+   `EffectiveRequirement` and the circuit proto's `Constraint` became
+   `Block.intents`, `EffectiveIntent` and `circuit_pb2.Intent`, so that
+   "requirements" means a use's and "constraint" layout's.
 1. Spelled-out names, a mechanical rename that changes no behaviour:
    `*Params` messages become `*Parameters` (`InverterParameters`),
    `params/` becomes `parameters/`, `ledare_block`'s `params` (files)

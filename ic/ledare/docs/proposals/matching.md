@@ -140,7 +140,7 @@ the PDKs):
 
 ### What a schematic declares today
 
-Three constraints (`Constraint` in `ic/ledare/circuit/circuit.proto`),
+Three intents (`Intent` in `ic/ledare/circuit/circuit.proto`),
 "intent that layout and lints act on":
 
 - **Symmetric pairs** (`symmetric=`, `Netlist.symmetric`, `SymmetryPair`):
@@ -368,7 +368,7 @@ one: `layout_test.py`'s `test_match_groups_are_no_mirrored_pairs`,
 `MatchGroup` of `circuit_test.py`, which would otherwise be a "no level"
 problem.
 
-Constraints are part of a module's content hash, so a block that declares
+Intents are part of a module's content hash, so a block that declares
 or changes a group gets a new module name. Its cells are named after it,
 so its golden entries' hashes change, while their numbers of shapes, pins
 and cells and their bounding boxes stay as they are (layout.md, "Changing
@@ -916,7 +916,7 @@ it makes in decisions/.
 
 | MR | What | Changes what is drawn | Tests |
 |---|---|---|---|
-| 1 | Levels in the schematic: `MatchGroup.level`, `Netlist.match(*members, level=)`, `@schematic(matching=)`, a dict or a function of the parameters; validation of groups; the capacitor array's group precise, the divider's moderate, and a level in the tests that build groups without one; concepts.md, writing_a_block.md | No shapes. The capacitor array's and the divider's module names change with their constraints, and with them their golden entries' hashes | `validate`: each problem (no level, members of two kinds, two finger widths, the same members twice) with its message; `schematic_test`: `matching=` as a dict and as a function of the parameters, ratioed members, a part in two groups; `layout_test`'s and `schematic_test`'s groups-aren't-pairs tests and `circuit_test`'s `MatchGroup`, with levels |
+| 1 | Levels in the schematic: `MatchGroup.level`, `Netlist.match(*members, level=)`, `@schematic(matching=)`, a dict or a function of the parameters; validation of groups; the capacitor array's group precise, the divider's moderate, and a level in the tests that build groups without one; concepts.md, writing_a_block.md | No shapes. The capacitor array's and the divider's module names change with their intents, and with them their golden entries' hashes | `validate`: each problem (no level, members of two kinds, two finger widths, the same members twice) with its message; `schematic_test`: `matching=` as a dict and as a function of the parameters, ratioed members, a part in two groups; `layout_test`'s and `schematic_test`'s groups-aren't-pairs tests and `circuit_test`'s `MatchGroup`, with levels |
 | 2 | Fingers from a cell (`ic/ledare/layout/fingers.py`): each MOSFET finger of a cell, flat, with its device, gate direction, source side, diffusion and well edges; an error for a channel that matches no device or two (the rows' own dummies come with step 6) | no | On every picture of `rows/testing.py` and `rows_check_test`, and every block: the fingers per device are what `Layout.drawn` says, and their source sides what the rows' flips give; a transistor drawn with raw shapes; an instance mirrored, and one turned a quarter; two parallel devices; NMOS beside a well and PMOS in one |
 | 3 | The matching test: the geometric rules and their tolerances (`ic/ledare/layout/matching.py`), the groups of placed blocks by the rules their surroundings change, `MatchingReport`, `:<block>_<pdk>_matching`, `known_mismatches` by group and rule, the sweep's `match` column; layout.md's "Checks", writing_a_block.md, sweeps.md | no | For each rule, a picture that passes and one that fails it: a quad and a plain pair; in one row, ABBA (a common centroid that fails dispersion and diffusion lengths) and ABBA BAAB, and ABAB of one finger a place (interdigitation inside 0.4) and side by side; three fingers a place mirrored; a row with schematic dummies and without; a ratioed mirror's diffusion lengths; a quad with another row between its halves; another net's column over a gate and one beside it; a block placed under a parent's wire. The report's text; `known_mismatches` both ways, a listed group failing a rule not listed |
 | 4 | Blocks declare their groups, one MR per block, each README saying which level and why, and what its layout meets; the OTA's levels in its parameters | Module names only | Each block's `_matching` passes, or lists the rules its groups are known to fall short of |

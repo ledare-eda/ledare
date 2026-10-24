@@ -202,7 +202,7 @@ def symmetry_report(
 ) -> verification_pb2.SymmetryReport:
     """Compares the parasitics of the nets of the extracted netlist of
     `schematic`'s top module with those of their mirror images, and the
-    members of its matched groups by the explicit electrical requirementss,
+    members of its matched groups by the explicit electrical intents,
     the drops at `operating`. `known` marks the rules that the groups are
     known to fall short of."""
     report = verification_pb2.SymmetryReport(
@@ -421,7 +421,7 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
         if compared:
             heading += (
                 f"{len(short)} of the {len(compared)} compared fall short of their "
-                "declared electrical requirements"
+                "declared electrical intents"
             )
             if others:
                 heading += f"; {others} not compared"

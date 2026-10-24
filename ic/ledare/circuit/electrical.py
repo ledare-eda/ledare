@@ -1,4 +1,4 @@
-"""Scopes and local exceptions of explicit mirror electrical requirements."""
+"""Scopes and local exceptions of explicit mirror electrical intents."""
 
 from __future__ import annotations
 

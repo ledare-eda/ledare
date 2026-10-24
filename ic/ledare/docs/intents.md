@@ -1,6 +1,6 @@
 # Schematic intents
 
-`intents` states the schematic's requirements for a valid implementation.
+`intents` states what must hold for a valid implementation of the schematic.
 These declarations constrain every layout variant; a layout chooses the
 techniques that satisfy them. Functional limits remain in the ordinary Spec.
 
@@ -58,7 +58,7 @@ Every other declaration still applies. For example, `ParasiticSymmetry()` still
 requires capacitance equality under the mirror mapping even when a helper omits
 `EqualCouplingPerUnit`. Likewise, removing mirror equality does not remove an
 independent group coupling requirement. To refine the complete contract, inspect
-all its effective requirements, including overlapping groups.
+all its effective intents, including overlapping groups.
 
 Individual properties can also be stated directly:
 
@@ -127,21 +127,21 @@ Spec's existing operating point and unit mismatch calibration.
 shared nets. The tolerances and comparisons are unchanged. A geometric preset
 label in a report describes geometry only; the listed electrical rules state
 what was actually requested. Missing operating-point information remains an
-unchecked requirement, handled by the existing `known_mismatches` mechanism.
+unchecked rule, handled by the existing `known_mismatches` mechanism.
 
-A child's requirements remain part of its module. Geometric matching checks
+A child's intents remain part of its module. Geometric matching checks
 continue to examine placed children in their parent environment. Electrical
 group checks remain local to each block's own verification. A parent's explicit
 `ParasiticSymmetry` can additionally constrain its flattened circuit; it is an
-independent parent requirement. This feature does not propagate standalone
+independent parent intent. This feature does not propagate standalone
 behavioral guarantees into a parent or allocate error budgets across hierarchy.
 
 No behavior decorator or extra Spec test is introduced. Removing an equality
-requirement changes the contract but provides no performance evidence by itself:
+intent changes the contract but provides no performance evidence by itself:
 all ordinary pre-layout and extracted Spec tests remain required. Existing
-blocks migrate with their old requirements intact. Adopting intentional
+blocks migrate with their old intents intact. Adopting intentional
 asymmetry, including StrongARM two-track crossings, is a separate evidence-backed
-change to a block's requirements.
+change to a block's intents.
 
 ## Sensitive nets and aggressors
 
@@ -152,7 +152,7 @@ declarations use the same `intents=` function as other intents. A net can be
 both; the double tail's integrating nodes and outputs are examples.
 
 `Block.sensitive` includes bias ports and `Block.aggressors` includes clock
-ports. These defaults are read from port roles, not stored as added constraints.
+ports. These defaults are read from port roles, not stored as added intents.
 Explicit declarations affect the module's content hash; defaults change no
 existing identity. Validation requires existing local nets, rejects supply and
 ground classifications, and requires a sensitive net's structural mirror image
@@ -180,7 +180,7 @@ blocks' regression ceilings and the implemented explicit shielding design.
 
 ## Inspecting the contract
 
-`block.requirements` returns immutable records with `category`, `subject`,
+`block.intents` returns immutable records with `category`, `subject`,
 `property` and `sources`. `block.describe_intents()` prints that same inventory:
 
 ```text
@@ -189,10 +189,10 @@ geometric: M1/M2: common centroid (from precise_match)
 electrical: M1/M2: same drops (from precise_match)
 ```
 
-The actual inventory includes every effective requirement, not just these
-example lines. Equivalent requirements are deduplicated with all contributing
+The actual inventory includes every effective intent, not just these
+example lines. Equivalent intents are deduplicated with all contributing
 sources retained. An empty subject on mirror equality means all mirror-related
-nets. Capacitance requirements expose their effective `exclude_capacitances`;
+nets. Capacitance intents expose their effective `exclude_capacitances`;
 the description prints these after `except`. The canonical circuit proto
 stores the effective properties, so checkers and downstream tools can inspect
 the contract without running the authoring helpers. Provenance does not

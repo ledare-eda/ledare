@@ -137,24 +137,24 @@ one block (one spec, one set of limits); a copy of the schematic per
 variant (two drawings to keep alike). Details:
 [schematics.md](decisions/schematics.md).
 
-**A schematic states its requirements as intents, which expand before
+**A schematic states what must hold as intents, which expand before
 hashing.** Structural correspondence (`Symmetric`, `Mirrored`), geometric
 matching (`CommonCentroid`, `EndDummies`, ...) and electrical matching
 (`ParasiticSymmetry`, `WiringDropMatch`, `EqualCouplingPerUnit`) are
-independent requirements, declared in `intents=` or with
+independent intents, declared in `intents=` or with
 `Netlist.add_intents`. The helpers `minimal_match`, `moderate_match` and
 `precise_match` emit the usual bundles, by Hastings's grades of matching,
 and their `electrical=` replaces only that helper's electrical
 contribution. Everything expands into explicit properties in the circuit
-proto before hashing; checkers consume those, and never infer requirements
-from a grade. Requirements combine by union, whatever the order of
+proto before hashing; checkers consume those, and never infer intents
+from a grade. Intents combine by union, whatever the order of
 declaration, and a declaration narrows only its own contribution:
 `ParasiticSymmetry(exclude_capacitances=...)` names its exceptions, and
 can't remove what another declaration requires. Provenance
-(`Block.requirements`, `describe_intents()`) stays out of the hash.
-*Rejected:* electrical requirements implied by pairs and grades;
+(`Block.intents`, `describe_intents()`) stays out of the hash.
+*Rejected:* electrical intents implied by pairs and grades;
 last-declaration-wins overrides and global removals (order-dependent, and
-they can erase another declaration's requirement); hashing provenance
+they can erase another declaration's intent); hashing provenance
 (equivalent contracts would name different circuits). Details:
 [schematics.md](decisions/schematics.md); usage: [intents.md](intents.md).
 
