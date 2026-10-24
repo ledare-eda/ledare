@@ -64,7 +64,7 @@ from ic.ledare.layout.rows.plan import (
 )
 from ic.ledare.layout.rows.planning import Row, TapRow
 from ic.ledare.layout.rows.routing import ShieldColumn, routed, shield_columns
-from ic.ledare.layout.rows.stacking import implants_and_wells, stack
+from ic.ledare.layout.rows.stacking import implants_and_wells, native_offsets
 from ic.ledare.layout.rows.taps import check_distances
 from ic.ledare.layout.rows.wiring import shield_wires, wires
 from ic.ledare.layout.tech import Tech, TechError
@@ -345,6 +345,26 @@ def _widen_taps(
                 tech, row.kind, row.net, tech.snap_down(left), tech.snap_up(right)
             )
             placed[i] = shifted(tap, 0, offsets[i])
+
+
+def stack(
+    tech: Tech,
+    rows: Sequence[Row],
+    built: Sequence[mos.Row],
+    channels: Mapping[int, PackedChannel],
+    routing: Dimensions,
+) -> list[int]:
+    """The y offset of each row: far enough above the one below for the
+    channel between them and for the rules between their shapes, and
+    for its well to be apart from the one below (`stacking.native_offsets`,
+    with each channel's tracks as the gap below a row)."""
+    gaps = [
+        2 * routing.margin + (channels[i].count - 1) * routing.pitch
+        if channels[i].count
+        else 0
+        for i in range(1, len(rows))
+    ]
+    return native_offsets(tech, built, gaps)
 
 
 def place_channels(

@@ -1700,3 +1700,12 @@ What remains:
    layers where they meet (gaps 1, 4 and 5), which cost the ported cases the
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
+9. **Deleting the rows engine's routing,** once the last blocks that it
+   routes (`current_dac`, `folded_cascode`, `ota_low_offset`,
+   `resistor_preamp` and `miller_ota`) are ported. The boundary is
+   drawn: native rows, the pictures and authored routing need only the
+   rows' placement (`//ic/ledare/layout/rows:placement`), so the routing
+   (`//ic/ledare/layout/rows`) can go whole, and with it
+   `//ic/ledare/layout/rows:boundary_test`, which checks the pictures' and
+   authored routing's imports until then (see "The rows' placement is a
+   library of its own" in [decisions/rows.md](../decisions/rows.md)).

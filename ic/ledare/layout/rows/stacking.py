@@ -1,14 +1,16 @@
-"""The rows' places one above the other (`stack`), and the implants and
-wells over them once placed (`implants_and_wells`).
+"""The rows' places one above the other (`native_offsets`), and the
+implants and wells over them once placed (`implants_and_wells`).
 
-`stack` gives each row, bottom up, the y it is moved by from its own
-coordinates (turned as routed), on the grid, the bottom row's 0. The
-channel between two rows is in the gap from the lower row's `top` to the
-upper's `bottom` (a row's extent, which its routing starts beyond), and a
-row is as close above the one below as all of these allow:
+`native_offsets` gives each row, bottom up, the y it is moved by from its
+own coordinates (turned as placed), on the grid, the bottom row's 0. The
+gap between two rows is from the lower row's `top` to the upper's
+`bottom` (a row's extent, which routing starts beyond), and a row is as
+close above the one below as all of these allow:
 
-* the channel's tracks, with a `Dimensions.margin` from each row's edge
-  to the centre of the track nearest it;
+* the gap asked for below it: native placement's stated gap
+  (`Layout.place_rows`), or the rows engine's channel, its tracks with a
+  `Dimensions.margin` from each row's edge to the centre of the track
+  nearest it (`drawing.stack`);
 * the rules between their shapes: the space of a layer, and the rules
   between two layers, from the highest edge of each layer's shapes in the
   row below to the lowest edge of each in the row above, wherever they are
@@ -33,34 +35,13 @@ across all the rows' diffusion and past it by their enclosure.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.channels import PackedChannel
-from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.planning import Row, in_well
+from ic.ledare.layout.rows.planning import in_well
 from ic.ledare.layout.tech import Tech, TechError
-
-
-def stack(
-    tech: Tech,
-    rows: Sequence[Row],
-    built: Sequence[mos.Row],
-    channels: Mapping[int, PackedChannel],
-    routing: Dimensions,
-) -> list[int]:
-    """The y offset of each row: far enough above the one below for the
-    channel between them and for the rules between their shapes, and
-    for its well to be apart from the one below."""
-    gaps = [
-        2 * routing.margin + (channels[i].count - 1) * routing.pitch
-        if channels[i].count
-        else 0
-        for i in range(1, len(rows))
-    ]
-    return native_offsets(tech, built, gaps)
 
 
 def native_offsets(

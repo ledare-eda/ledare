@@ -23,7 +23,7 @@ py_library(
         "//ic/ledare/layout",
         "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
     ],
 )
 

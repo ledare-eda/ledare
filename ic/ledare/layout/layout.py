@@ -106,6 +106,7 @@ from ic.ledare.layout.rows import DrawnRows, composition
 from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows import native as native_rows
 from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
+from ic.ledare.layout.rows.mirroring import shield_map
 from ic.ledare.layout.rows.native import NativeContact, NativeRow, NativeRows
 from ic.ledare.layout.rows.plan import (
     Access,
@@ -135,6 +136,7 @@ from ic.ledare.layout.rows.plan import (
     Reach,
     Route,
     Row,
+    RowsError,
     Sd,
     Seg,
     Shield,
@@ -172,7 +174,6 @@ from ic.ledare.layout.rows.plan import (
 from ic.ledare.layout.rows.plan import (
     Spacing as Spacing,
 )
-from ic.ledare.layout.rows.routing import shield_map
 from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
@@ -646,7 +647,7 @@ class Layout:
         try:
             drawn = native_rows.place(self.tech, rows, self._mosfets(), gaps=gaps)
             self._check_pairs(rows, planned=True)
-        except rows_lib.RowsError as error:
+        except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
         for shape in drawn.shapes:
             self.cell.add(shape.layer, shape.rect, shape.net)
@@ -812,7 +813,7 @@ class Layout:
         "the rows mirror". The cell's rows are checked, those of groups in
         their places."""
         cells: tuple[CellRow, ...] = cell_of(rows)
-        pictured = rows_lib.images(cells)
+        pictured = rows_mirroring.images(cells)
         if not pictured:
             return
         mirrors = "the plan mirrors" if planned else "the rows mirror"
@@ -858,7 +859,7 @@ class Layout:
                         )
                     )
         if problems:
-            raise rows_lib.RowsError("; ".join(problems))
+            raise RowsError("; ".join(problems))
         # Each pair that the rows mirror but the schematic doesn't
         # declare symmetric, mirrored or not, is tried in turn: the first
         # symmetry found is to be declared, and the pairs in none mirrored.
@@ -901,7 +902,7 @@ class Layout:
                 "ParasiticSymmetry() to require equal parasitics"
             )
         if problems:
-            raise rows_lib.RowsError("; ".join(problems))
+            raise RowsError("; ".join(problems))
 
     def _undeclared_symmetry(
         self,

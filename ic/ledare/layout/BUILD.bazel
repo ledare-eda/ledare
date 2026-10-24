@@ -22,6 +22,7 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//tools/python:protobuf",
@@ -35,6 +36,7 @@ py_library(
         ":cells",
         "//ic/ledare/circuit",
         "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
     ],
 )
 
@@ -49,6 +51,7 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
     ],
 )
 
@@ -129,7 +132,7 @@ py_library(
     srcs = ["pinning.py"],
     deps = [
         ":cells",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
     ],
 )
 
@@ -139,7 +142,7 @@ py_library(
     srcs = ["abutment.py"],
     deps = [
         ":cells",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
     ],
 )
 
@@ -152,7 +155,7 @@ py_library(
     srcs = ["techniques.py"],
     deps = [
         ":cells",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
     ],
 )
 

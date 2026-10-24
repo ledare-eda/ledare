@@ -1,13 +1,13 @@
-"""Tests what `draw` does between the stages (`drawing`): the tap rows
-across the cell, the channels between the rows, the pins and the columns
-of ports' twins, the description, and what it says it drew
-(`DrawnRows`)."""
+"""Tests what `draw` does between the stages (`drawing`): the rows stacked
+for their channels' tracks (`stack`), the tap rows across the cell, the
+channels between the rows, the pins and the columns of ports' twins, the
+description, and what it says it drew (`DrawnRows`)."""
 
 from __future__ import annotations
 
 import dataclasses
 import unittest
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
@@ -42,6 +42,17 @@ def _extent(kind: str, bottom: int, top: int) -> mos.Row:
         active=Rect(-500, bottom, 500, top),
         kind=kind,
     )
+
+
+def _stack(
+    tech: Tech, built: Sequence[mos.Row], counts: Mapping[int, int]
+) -> list[int]:
+    """The offsets that `stack` gives `built`, with `counts[i]` tracks in
+    channel i (below row i), and none where it doesn't say."""
+    channels = {c: PackedChannel(count=counts.get(c, 0)) for c in range(len(built) + 1)}
+    # `stack` needs the planned rows only to count them.
+    planned = [planning.TapRow(f"line {i + 1}", "x", "ptap") for i in range(len(built))]
+    return drawing.stack(tech, planned, built, channels, dimensions(tech))
 
 
 class DrawTest(unittest.TestCase):
@@ -145,8 +156,8 @@ class TapRowsTest(unittest.TestCase):
                 ]
                 routing = dimensions(tech)
                 self.assertEqual(
-                    stacking.stack(tech, planned, wide, routes.channels, routing),
-                    stacking.stack(
+                    drawing.stack(tech, planned, wide, routes.channels, routing),
+                    drawing.stack(
                         tech, planned, routes.built, routes.channels, routing
                     ),
                 )
@@ -208,6 +219,113 @@ class TapRowsTest(unittest.TestCase):
                     self.assertEqual(
                         (placed[i].active.x0, placed[i].active.x1), (left, 1000)
                     )
+
+
+class StackTest(unittest.TestCase):
+    def test_the_gap_between_rows_holds_their_channel(self) -> None:
+        """The bottom row stays where it is, and each row above is on the
+        grid, far enough above the one below for the channel's tracks
+        between them, with a margin to each row."""
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                ports = ["a", "y", "vdd", "vss"]
+                rows, routes = testing.routes(
+                    tech, testing.INVERTER, testing.inverter(tech.pdk), ports
+                )
+                routing = dimensions(tech)
+                offsets = drawing.stack(
+                    tech, rows, routes.built, routes.channels, routing
+                )
+                self.assertEqual(offsets[0], 0)
+                for i in range(1, len(rows)):
+                    below, above = routes.built[i - 1], routes.built[i]
+                    gap = offsets[i] + above.bottom - offsets[i - 1] - below.top
+                    count = routes.channels[i].count
+                    need = 2 * routing.margin + (count - 1) * routing.pitch
+                    self.assertEqual(offsets[i] % tech.grid, 0)
+                    self.assertGreaterEqual(gap, need if count else 0)
+
+    def test_a_channel_is_as_tall_as_its_tracks_need(self) -> None:
+        """With nothing else between them, two rows are as far apart as the
+        tracks of the channel between them need, with a margin from each
+        row to the track nearest it, whatever their own coordinates; with
+        no tracks, they meet."""
+        for name in testing.PDKS:
+            tech = testing.tech(name)
+            routing = dimensions(tech)
+            active = Rect(-500, 0, 500, 1000)
+            below = mos.Row([], [], bottom=-300, top=1200, active=active, kind="nmos")
+            above = mos.Row([], [], bottom=-400, top=1100, active=active, kind="nmos")
+            for count in range(4):
+                with self.subTest(name, count=count):
+                    offsets = _stack(tech, [below, above], {1: count})
+                    self.assertEqual(offsets[0], 0)
+                    need = 2 * routing.margin + (count - 1) * routing.pitch
+                    self.assertEqual(
+                        offsets[1] + above.bottom - below.top,
+                        tech.snap_up(need) if count else 0,
+                    )
+
+    def test_stacked_rows_keep_the_rules_of_their_implants_and_wells(self) -> None:
+        """Real rows, routed and stacked, two wells apart and NMOS rows
+        between them: each row's diffusion is in its implant, past it by
+        the enclosure, and the implants meet without overlapping from the
+        bottom to the top; the other implant keeps off the gates' poly as
+        far as the rule (on GF180MCU); and the wells enclose the diffusion
+        in them, keep their space from that outside them, and from each
+        other."""
+        picture = "tap vdd\nMP\nMN\ntap vss\nMP2\ntap vdd"
+        for name in testing.PDKS:
+            with self.subTest(name):
+                tech = testing.tech(name)
+                devices = testing.inverter(tech.pdk)
+                devices["MP2"] = devices["MP"]
+                rows, routes = testing.routes(tech, picture, devices, [])
+                offsets = drawing.stack(
+                    tech, rows, routes.built, routes.channels, dimensions(tech)
+                )
+                placed = [shifted(r, 0, dy) for r, dy in zip(routes.built, offsets)]
+                shapes = stacking.implants_and_wells(tech, placed)
+                implants = sorted(
+                    (s for s in shapes if s.layer != "nwell"), key=lambda s: s.rect.y0
+                )
+                for below, above in zip(implants, implants[1:]):
+                    self.assertNotEqual(below.layer, above.layer)
+                    self.assertEqual(below.rect.y1, above.rect.y0)
+                wells = [s.rect for s in shapes if s.layer == "nwell"]
+                self.assertEqual(len(wells), 2)
+                self.assertGreaterEqual(wells[1].y0 - wells[0].y1, tech.space("nwell"))
+                rule = tech.rules.mos.implant_gate_poly_nm
+                for r in placed:
+                    layer = "tap" if r.kind.endswith("tap") else "diff"
+                    implant = "nplus" if r.kind in ("nmos", "ntap") else "pplus"
+                    enclosed = r.active.grown(tech.enclosure(implant, layer).sides)
+                    self.assertTrue(
+                        any(
+                            s.layer == implant and s.rect.contains(enclosed)
+                            for s in shapes
+                        )
+                    )
+                    if planning.in_well(r.kind):
+                        enclosed = r.active.grown(tech.enclosure("nwell", layer).sides)
+                        self.assertTrue(any(w.contains(enclosed) for w in wells))
+                    else:
+                        space = tech.space("nwell", layer)
+                        for w in wells:
+                            self.assertGreaterEqual(
+                                max(w.y0 - r.active.y1, r.active.y0 - w.y1), space
+                            )
+                    if not rule:
+                        continue
+                    others = [s.rect for s in implants if s.layer != implant]
+                    for poly in [s.rect for s in r.shapes if s.layer == "poly"]:
+                        # Up to the rule from the diffusion, or to the
+                        # poly's end, edges included, if it ends nearer.
+                        top = min(poly.y1 + tech.grid, r.active.y1 + rule)
+                        bottom = max(poly.y0 - tech.grid, r.active.y0 - rule)
+                        for other in others:
+                            self.assertTrue(other.y0 >= top or other.y1 <= bottom)
 
 
 class ChannelsTest(unittest.TestCase):
