@@ -11,7 +11,7 @@ from python.runfiles import runfiles
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench, OutputStep
-from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare import analysis, parameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec.bench import use
@@ -79,10 +79,12 @@ class BenchTest(unittest.TestCase):
         files = runfiles.Create()
         assert files is not None
         for name in ("gf180mcuD", "sky130A"):
-            path = f"_main/ic/blocks/mirror_bank/params/{name}.textproto"
+            path = f"_main/ic/blocks/mirror_bank/parameters/{name}.textproto"
             located = files.Rlocation(path)
             assert located is not None
-            params = parameters.parse(Path(located).read_text(), MirrorBankParams, path)
+            params = parameters.parse(
+                Path(located).read_text(), MirrorBankParameters, path
+            )
             pdk = pdk_lib.load(name)
             (condition,) = nominal.resolve(pdk)
             bench = MirrorBankBench(

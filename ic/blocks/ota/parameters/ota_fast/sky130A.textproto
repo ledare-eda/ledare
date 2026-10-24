@@ -1,0 +1,31 @@
+# proto-file: ic/blocks/ota/ota.proto
+# proto-message: ic.blocks.ota.OtaParameters
+
+# As on gf180mcuD, the pair runs towards weak inversion, where wider adds
+# capacitance on `out` faster than transconductance. Post-layout, at the
+# worst condition, in 4 fingers with the load below: 8 um wide, 230.5 MHz
+# and 78.8 degrees; 12 um, 231.5 MHz and 77.3 degrees; 16 um, 228 MHz and
+# 76.2 degrees; 24 um, 214 MHz. In 4 um fingers, 12 um gave 230 MHz and
+# 24 um 212 MHz, but 8 um in 2 fingers 235 MHz and 78.8 degrees, for
+# 0.6 dB less gain (30.9 dB) and 26 rather than 24 mV of offset at
+# 3 sigma; fewer, wider fingers weren't swept further. 0.3 um long for
+# gain: 31.5 dB at the worst condition, against 30.6 dB at 0.25 um, for
+# 0.3 % more bandwidth, and 19 dB at 0.15 um.
+input { w { um: 12 } l { um: 0.3 } fingers: 4 }
+# As short as the pair: 3 um wide, 231 MHz; 2 um, 230 MHz; 2 x 0.4 um,
+# 224 MHz.
+load { w { um: 3 } l { um: 0.3 } fingers: 2 }
+# The tail takes 27 of the 30 uA, from a short, narrow bias device, as on
+# gf180mcuD: 231 MHz, against 219 MHz with 25 uA (5 uA of bias and a ratio
+# of 5). Its drain is low here, so the tail carries 6 to 15 % less than
+# nine times the bias current over the corners and temperatures: the
+# supply current, which includes the 3 uA of bias, is 25.8 to 28.3 uA.
+bias { w { um: 2 } l { um: 0.5 } fingers: 2 }
+tail_ratio: 9
+bias_current { amperes: 3e-6 }
+# Moderate, as the base OTA's: the bandwidth is the target, but the spec
+# limits the offset from mismatch too, and the pair's and the load's
+# mismatch make it, 23.8 mV of its 30 mV at 3 sigma (see README.md,
+# "Matching").
+input_matching: MODERATE
+load_matching: MODERATE

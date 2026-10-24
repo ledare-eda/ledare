@@ -13,7 +13,7 @@ from ic.blocks.current_mirror.current_mirror_layout import (
     ROUTING,
     current_mirror_layout,
 )
-from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.framework_tests import current_mirror_case
 from ic.framework_tests.current_mirror_case import ROUTING_M3
 from ic.ledare.layout.layout import LayoutError
@@ -78,7 +78,7 @@ class CurrentMirrorCaseTest(unittest.TestCase):
             pdk = pdks.load(pdk_name)
             for count in (1, 3):
                 with self.subTest(pdk=pdk_name, fingers=count):
-                    p = CurrentMirrorParams(fingers=count, ratio=2)
+                    p = CurrentMirrorParameters(fingers=count, ratio=2)
                     p.w.um = 4 if count == 1 else 3.6
                     p.l.um = 1
                     # draw() finishes the layout, checking that every gate bar
@@ -89,7 +89,7 @@ class CurrentMirrorCaseTest(unittest.TestCase):
                     self.assertGreater(len(devices.sources("iin", kind="gate")), 1)
 
     def test_unsplittable_output_has_named_error(self) -> None:
-        p = CurrentMirrorParams(fingers=1, ratio=1)
+        p = CurrentMirrorParameters(fingers=1, ratio=1)
         p.w.um = 4
         p.l.um = 1
         for pdk in PDKS:

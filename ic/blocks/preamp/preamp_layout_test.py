@@ -12,19 +12,19 @@ from python.runfiles import runfiles
 
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_layout import COLUMNS, ROUTING, draw_preamp, preamp_layout
-from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
 
-def params() -> PreampParams:
+def params() -> PreampParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation("_main/ic/blocks/preamp/params/gf180mcuD.textproto")
+    path = files.Rlocation("_main/ic/blocks/preamp/parameters/gf180mcuD.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), PreampParams)
+    return parameters.parse(Path(path).read_text(), PreampParameters)
 
 
 class PreampLayoutTest(unittest.TestCase):

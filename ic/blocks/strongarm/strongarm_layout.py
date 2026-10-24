@@ -71,7 +71,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -232,7 +232,7 @@ _REMOVED = (
 )
 
 
-def _choice(p: StrongArmParams, field: str) -> str:
+def _choice(p: StrongArmParameters, field: str) -> str:
     """`field: VALUE`, as a parameter file writes it."""
     descriptor = p.DESCRIPTOR
     assert descriptor is not None
@@ -241,7 +241,7 @@ def _choice(p: StrongArmParams, field: str) -> str:
     return f"{field}: {enum.values_by_number[getattr(p, field)].name}"
 
 
-def undrawn(p: StrongArmParams) -> list[str]:
+def undrawn(p: StrongArmParameters) -> list[str]:
     """The rows-engine layout's choices that the parameters set, which the
     pictures don't draw, each with what they draw instead."""
     return [
@@ -252,7 +252,7 @@ def undrawn(p: StrongArmParams) -> list[str]:
 
 
 def draw_from_picture(
-    p: StrongArmParams,
+    p: StrongArmParameters,
     layout: Layout,
     picture: Picture,
     symmetry: Sequence[Symmetry],
@@ -279,7 +279,7 @@ def draw_from_picture(
     return draw(layout, expansion, native)
 
 
-def draw_strongarm(p: StrongArmParams, layout: Layout) -> Drawn:
+def draw_strongarm(p: StrongArmParameters, layout: Layout) -> Drawn:
     """Draw the plain pair from its picture, to abut its neighbours, its
     inputs' pins where the parameters state (`pins`), if they do. The
     picture chooses the pins (the outputs' reaching the top edge, one each,
@@ -294,7 +294,7 @@ def draw_strongarm(p: StrongArmParams, layout: Layout) -> Drawn:
 
 
 @layout(schematic=strongarm)
-def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
+def strongarm_layout(p: StrongArmParameters, layout: Layout) -> None:
     """The plain-pair StrongARM, routed from its picture, to abut its
     neighbours."""
     draw_strongarm(p, layout)

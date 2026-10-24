@@ -62,8 +62,8 @@ ledare_block(
         },
     }},
     layout = "folded_cascode_layout:folded_cascode_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
     },
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [

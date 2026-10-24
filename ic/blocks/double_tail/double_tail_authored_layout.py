@@ -61,7 +61,7 @@ from typing import Literal
 
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_layout import place_double_tail
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare.layout.layout import Layout, NativeRows, layout
 from ic.ledare.layout.routing import (
     Bundle,
@@ -543,7 +543,7 @@ class AuthoredDoubleTail:
     drawn: DrawnGraph
 
 
-def draw_authored(p: DoubleTailParams, layout: Layout) -> AuthoredDoubleTail:
+def draw_authored(p: DoubleTailParameters, layout: Layout) -> AuthoredDoubleTail:
     """Place the pictures' rows, and route and lower the construction on
     them."""
     native = place_double_tail(layout)
@@ -555,7 +555,7 @@ def draw_authored(p: DoubleTailParams, layout: Layout) -> AuthoredDoubleTail:
 
 
 @layout(schematic=double_tail)
-def double_tail_authored_layout(p: DoubleTailParams, layout: Layout) -> None:
+def double_tail_authored_layout(p: DoubleTailParameters, layout: Layout) -> None:
     """The rows that the pictures route, routed by the authored
     construction."""
     draw_authored(p, layout)

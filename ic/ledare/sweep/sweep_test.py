@@ -21,12 +21,12 @@ class VariantsTest(unittest.TestCase):
     def test_without_axes_the_variants_are_the_sweep(self) -> None:
         variants = sweep.variants(
             _sweep(
-                'variants { name: "a" params: "fingers: 2" } variants { name: "b" }'
+                'variants { name: "a" parameters: "fingers: 2" } variants { name: "b" }'
             ),
             parameters_pb2.MosfetSize,
         )
         self.assertEqual(
-            [(v.name, v.params) for v in variants], [("a", "fingers: 2"), ("b", "")]
+            [(v.name, v.parameters) for v in variants], [("a", "fingers: 2"), ("b", "")]
         )
 
     def test_axes_combine_with_each_variant(self) -> None:
@@ -34,18 +34,18 @@ class VariantsTest(unittest.TestCase):
             _sweep(
                 """
                 variants { name: "base" }
-                variants { name: "big" params: "w { um: 8 }" }
+                variants { name: "big" parameters: "w { um: 8 }" }
                 axes {
-                  values { name: "t1" params: "fingers: 1" }
-                  values { name: "t2" params: "fingers: 2" }
+                  values { name: "t1" parameters: "fingers: 1" }
+                  values { name: "t2" parameters: "fingers: 2" }
                 }
-                axes { values { name: "r1" params: "multiplier: 3" } }
+                axes { values { name: "r1" parameters: "multiplier: 3" } }
                 """
             ),
             parameters_pb2.MosfetSize,
         )
         self.assertEqual(
-            [(v.name, " ".join(v.params.split())) for v in variants],
+            [(v.name, " ".join(v.parameters.split())) for v in variants],
             [
                 ("base_t1_r1", "fingers: 1 multiplier: 3"),
                 ("base_t2_r1", "fingers: 2 multiplier: 3"),
@@ -55,19 +55,19 @@ class VariantsTest(unittest.TestCase):
         )
 
     def test_a_later_axis_replaces_a_repeated_field(self) -> None:
-        # As a variant's params replace the base's, each axis's replace
+        # As a variant's parameters replace the base's, each axis's replace
         # the ones before it: a repeated field takes the last axis's values
         # rather than accumulating.
         (variant,) = sweep.variants(
             _sweep(
                 """
-                axes { values { name: "a" params: 'tests: "x" tests: "y"' } }
-                axes { values { name: "b" params: 'tests: "z"' } }
+                axes { values { name: "a" parameters: 'tests: "x" tests: "y"' } }
+                axes { values { name: "b" parameters: 'tests: "z"' } }
                 """
             ),
             sweep_pb2.Sweep,
         )
-        params = text_format.Parse(variant.params, sweep_pb2.Sweep())
+        params = text_format.Parse(variant.parameters, sweep_pb2.Sweep())
         self.assertEqual(list(params.tests), ["z"])
 
     def test_axes_alone_vary_the_block_parameters(self) -> None:

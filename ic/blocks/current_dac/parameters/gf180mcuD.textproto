@@ -1,0 +1,15 @@
+# proto-file: ic/blocks/current_dac/current_dac.proto
+# proto-message: ic.blocks.current_dac.CurrentDacParameters
+
+# Start with the mirror bank's long units: 2.5 uA per 4 x 8 um unit,
+# two units per LSB, two fingers sharing a drain per unit.
+unit { w { um: 4 } l { um: 8 } fingers: 2 }
+reference_units: 2
+reference_current { amperes: 5e-6 }
+# Separate steering from current-setting: one switch per binary weight,
+# its width scaled with the current so the on-state drops are alike.
+steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
+placement: COMMON_CENTROID
+dummies: 1
+turning: PAIRS_FACING
+clear_columns: true

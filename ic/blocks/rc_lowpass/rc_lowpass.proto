@@ -4,7 +4,7 @@ package ic.blocks.rc_lowpass;
 
 import "ic/ledare/units.proto";
 
-message RcLowpassParams {
+message RcLowpassParameters {
   // Length of the poly resistor; its width is the PDK's minimum.
   ledare.Length r_length = 1 [features.field_presence = LEGACY_REQUIRED];
   // Dimensions of the MIM capacitor.

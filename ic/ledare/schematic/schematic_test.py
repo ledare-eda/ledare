@@ -62,7 +62,7 @@ _INVERTER = """
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@schematic(params=units_pb2.Length, ports=_PORTS, drawing=_INVERTER)
+@schematic(parameters=units_pb2.Length, ports=_PORTS, drawing=_INVERTER)
 def inverter(p: units_pb2.Length, pdk: Pdk) -> dict[str, Part]:
     # A Length stands in for a block's parameter message here.
     core = pdk.device_class("core")
@@ -108,7 +108,7 @@ class SchematicTest(unittest.TestCase):
         stage = inverter(units.nm(150), sky130)
 
         @generator(
-            params=units_pb2.Length,
+            parameters=units_pb2.Length,
             ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
         )
         def buffer(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
@@ -127,7 +127,7 @@ class SchematicTest(unittest.TestCase):
         x2 = block.instance("X2").origin
         assert x2 is not None
         self.assertIs(x2.generator, inverter)
-        self.assertEqual(x2.params, units.nm(150))
+        self.assertEqual(x2.parameters, units.nm(150))
         with self.assertRaisesRegex(SchematicError, "no instance 'X3'"):
             block.instance("X3")
 
@@ -136,16 +136,16 @@ class SchematicTest(unittest.TestCase):
         block = inverter(params, pdk_lib.load("sky130A"))
         assert block.origin is not None
         self.assertIs(block.origin.generator, inverter)
-        self.assertEqual(block.origin.params, params)
+        self.assertEqual(block.origin.parameters, params)
         # A copy, so that changing the parameters later changes nothing.
-        self.assertIsNot(block.origin.params, params)
+        self.assertIsNot(block.origin.parameters, params)
         # How a block was made is not part of its circuit.
         self.assertEqual(block, dataclasses.replace(block, origin=None))
 
     def test_required_parameters(self) -> None:
         # Parameters that a generator computes for another are checked as
         # parameter files are.
-        @generator(params=parameters_pb2.MosfetSize, ports=[inp("g"), ground("s")])
+        @generator(parameters=parameters_pb2.MosfetSize, ports=[inp("g"), ground("s")])
         def mosfet(p: parameters_pb2.MosfetSize, pdk: Pdk, netlist: Netlist) -> None:
             netlist.net("g")
             netlist.net("s")
@@ -159,7 +159,7 @@ class SchematicTest(unittest.TestCase):
         def ports(p: units_pb2.Length) -> list[PortSpec]:
             return [inp(f"a{k}") for k in range(p.nm)] + [ground("vss")]
 
-        @generator(params=units_pb2.Length, ports=ports)
+        @generator(parameters=units_pb2.Length, ports=ports)
         def bank(p: units_pb2.Length, pdk: Pdk, netlist: Netlist) -> None:
             resistor = pdk.resistor_class("poly_high").resistor(l=units.um(5))
             for k in range(p.nm):
@@ -224,7 +224,7 @@ class SchematicTest(unittest.TestCase):
         stage = inverter(units.nm(150), sky130)
 
         @schematic(
-            params=units_pb2.Length,
+            parameters=units_pb2.Length,
             ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
             drawing="""
     X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
@@ -524,7 +524,7 @@ class SymmetryTest(unittest.TestCase):
 
     def test_drawings_declare_symmetric_pairs(self) -> None:
         @schematic(
-            params=parameters_pb2.NoParameters,
+            parameters=parameters_pb2.NoParameters,
             ports=[inp("a"), inp("b"), out("ya"), out("yb"), supply("vdd")],
             drawing="""
                   [vdd]                 [vdd]
@@ -688,7 +688,7 @@ class MirroredTest(unittest.TestCase):
 
     def test_drawings_declare_mirrored_pairs(self) -> None:
         @schematic(
-            params=parameters_pb2.NoParameters,
+            parameters=parameters_pb2.NoParameters,
             ports=[inp("a"), out("y"), supply("vdd")],
             drawing="""
                   [vdd]                 [vdd]
@@ -843,7 +843,7 @@ class MatchingTest(unittest.TestCase):
         a group with both outputs, at another level."""
 
         @schematic(
-            params=parameters_pb2.NoParameters,
+            parameters=parameters_pb2.NoParameters,
             ports=_MIRRORS_PORTS,
             drawing=_MIRRORS,
             intents=[*moderate_match(("MA", "MB")), *minimal_match(("MC", "MB", "MA"))],
@@ -871,7 +871,7 @@ class MatchingTest(unittest.TestCase):
             )
 
         @schematic(
-            params=units_pb2.Length,
+            parameters=units_pb2.Length,
             ports=_MIRRORS_PORTS,
             drawing=_MIRRORS,
             intents=lambda p: [*levels(p)],
@@ -916,7 +916,7 @@ class MatchingTest(unittest.TestCase):
             return base + beside if units.length_nm(p) > 500 else base
 
         @schematic(
-            params=units_pb2.Length,
+            parameters=units_pb2.Length,
             ports=[inp("a"), out("y"), supply("vdd")],
             drawing=drawn,
         )
@@ -1041,7 +1041,7 @@ class IntentsTest(unittest.TestCase):
 
     def test_coupling_intents_from_parameters(self) -> None:
         @schematic(
-            params=units_pb2.Length,
+            parameters=units_pb2.Length,
             ports=_PORTS,
             drawing=_INVERTER,
             intents=lambda p: [Sensitive("a"), Aggressor("y" if p.nm == 280 else "a")],

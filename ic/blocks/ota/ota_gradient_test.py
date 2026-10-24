@@ -30,7 +30,7 @@ from python.runfiles import runfiles
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_low_offset_spec import OtaLowOffsetSpec
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare import parameters
 from ic.ledare.layout import places
 from ic.ledare.pdk import pdk as pdk_lib
@@ -38,7 +38,7 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Place, Places
 from ic.ledare.spec import runner, spec_report_pb2
 
-_PARAMS = "_main/ic/blocks/ota/params/ota_low_offset/{}.textproto"
+_PARAMS = "_main/ic/blocks/ota/parameters/ota_low_offset/{}.textproto"
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on
@@ -63,17 +63,17 @@ _SIDES = {
 }
 
 
-def _params(pdk: str) -> OtaParams:
+def _params(pdk: str) -> OtaParameters:
     """The low-offset OTA's parameters."""
     path = _PARAMS.format(pdk)
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), OtaParams, path)
+    return parameters.parse(Path(located).read_text(), OtaParameters, path)
 
 
-def _plain(dut: Block, params: OtaParams, pdk: pdk_lib.Pdk) -> Block:
+def _plain(dut: Block, params: OtaParameters, pdk: pdk_lib.Pdk) -> Block:
     """`dut` with the low-offset cell's fingers, each of the pair's and the
     load's given to the member on its side of the axis."""
 

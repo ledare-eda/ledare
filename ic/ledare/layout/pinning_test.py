@@ -46,20 +46,20 @@ def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
 
 
-@generator(params=units_pb2.Length, ports=_ports(a="bottom", y="top"))
+@generator(parameters=units_pb2.Length, ports=_ports(a="bottom", y="top"))
 def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """An inverter whose parent joins its input at its bottom edge and its
     output at its top."""
     _inverter(p, pdk, netlist)
 
 
-@generator(params=units_pb2.Length, ports=_ports())
+@generator(parameters=units_pb2.Length, ports=_ports())
 def anywhere(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """The inverter, whose parent joins its ports anywhere."""
     _inverter(p, pdk, netlist)
 
 
-@generator(params=units_pb2.Length, ports=_ports(a="left", y="right"))
+@generator(parameters=units_pb2.Length, ports=_ports(a="left", y="right"))
 def sideways(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """The inverter, whose parent joins its input at its left edge and its
     output at its right, which the rows' columns don't reach."""
@@ -67,7 +67,7 @@ def sideways(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 
 @generator(
-    params=units_pb2.Length,
+    parameters=units_pb2.Length,
     ports=[
         inp("a0", edge="left"),
         out("y0"),

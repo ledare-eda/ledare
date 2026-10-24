@@ -7,10 +7,10 @@
 # (README.md).
 pdk: "sky130A"
 variants { name: "base" }
-variants { name: "units1_1" params: "top_units: 1 bottom_units: 1" }
-variants { name: "units1_2" params: "top_units: 1 bottom_units: 2" }
-variants { name: "units2_2" params: "top_units: 2 bottom_units: 2" }
-variants { name: "units3_1" params: "top_units: 3 bottom_units: 1" }
-variants { name: "units4_3" params: "top_units: 4 bottom_units: 3" }
-variants { name: "length2" params: "unit_length { um: 2 }" }
-variants { name: "length20" params: "unit_length { um: 20 }" }
+variants { name: "units1_1" parameters: "top_units: 1 bottom_units: 1" }
+variants { name: "units1_2" parameters: "top_units: 1 bottom_units: 2" }
+variants { name: "units2_2" parameters: "top_units: 2 bottom_units: 2" }
+variants { name: "units3_1" parameters: "top_units: 3 bottom_units: 1" }
+variants { name: "units4_3" parameters: "top_units: 4 bottom_units: 3" }
+variants { name: "length2" parameters: "unit_length { um: 2 }" }
+variants { name: "length20" parameters: "unit_length { um: 20 }" }

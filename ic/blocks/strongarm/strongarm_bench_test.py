@@ -25,7 +25,7 @@ from ic.blocks.strongarm.strongarm_bench import (
     _decision_bracket,
 )
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
@@ -45,7 +45,7 @@ from ic.ledare.spec.spec import (
 )
 from tools.python import sharded_unittest
 
-_PARAMS = "_main/ic/blocks/strongarm/params/{}.textproto"
+_PARAMS = "_main/ic/blocks/strongarm/parameters/{}.textproto"
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The inputs, from the offset found, of the cycles that show where the
@@ -82,7 +82,7 @@ def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), StrongArmParams, path)
+    params = parameters.parse(Path(located).read_text(), StrongArmParameters, path)
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)

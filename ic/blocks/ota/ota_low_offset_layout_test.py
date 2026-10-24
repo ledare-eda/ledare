@@ -13,7 +13,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
@@ -21,13 +21,13 @@ from ic.ledare.pdk import pdk as pdk_lib
 PDKS = ("gf180mcuD", "sky130A")
 
 
-def _params(pdk: str, extra: str = "") -> OtaParams:
-    path = f"_main/ic/blocks/ota/params/ota_low_offset/{pdk}.textproto"
+def _params(pdk: str, extra: str = "") -> OtaParameters:
+    path = f"_main/ic/blocks/ota/parameters/ota_low_offset/{pdk}.textproto"
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), OtaParams, path)
+    params = parameters.parse(Path(located).read_text(), OtaParameters, path)
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, params)
     return params

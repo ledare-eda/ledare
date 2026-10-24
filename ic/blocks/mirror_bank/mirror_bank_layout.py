@@ -15,7 +15,7 @@ either side of I along each of its lines, and they land on the tap rails.
 from __future__ import annotations
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
-from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -105,7 +105,7 @@ _ARRAY = (
 )
 
 
-def place_bank(p: MirrorBankParams, layout: Layout) -> NativeRows:
+def place_bank(p: MirrorBankParameters, layout: Layout) -> NativeRows:
     """Place the six rows, a dummy at each end of each, between four tap
     rows, each pair of rows facing each other."""
     # The picture names one contact of each net a place, which the rows give
@@ -136,7 +136,7 @@ def place_bank(p: MirrorBankParams, layout: Layout) -> NativeRows:
     )
 
 
-def draw_bank(p: MirrorBankParams, layout: Layout) -> Drawn:
+def draw_bank(p: MirrorBankParameters, layout: Layout) -> Drawn:
     """Place the common-centroid array and route it from its picture; what
     `draw` drew, with the orders that it completed."""
     native = place_bank(p, layout)
@@ -147,6 +147,6 @@ def draw_bank(p: MirrorBankParams, layout: Layout) -> Drawn:
 
 
 @layout(schematic=mirror_bank)
-def mirror_bank_layout(p: MirrorBankParams, layout: Layout) -> None:
+def mirror_bank_layout(p: MirrorBankParameters, layout: Layout) -> None:
     """The bank, drawn from its picture (`draw_bank`)."""
     draw_bank(p, layout)

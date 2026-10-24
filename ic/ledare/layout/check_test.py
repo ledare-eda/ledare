@@ -99,7 +99,7 @@ def _pair(pdk: pdk_lib.Pdk) -> Block:
     )
 
 
-@generator(params=NoParameters, ports=[inout("iin"), inout("iout"), ground("vss")])
+@generator(parameters=NoParameters, ports=[inout("iin"), inout("iout"), ground("vss")])
 def grouped_mirror(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A 1 : 2 current mirror of 2 x 1 um fingers, the diode M1 on iin, its
     members a moderate group, as the current mirror block's."""
@@ -162,7 +162,7 @@ def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
     return layout.finish()
 
 
-@generator(params=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
+@generator(parameters=units_pb2.Length, ports=[inout("d"), inp("g"), ground("s")])
 def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A transistor `p` wide, as a block for others to instantiate."""
     core = pdk.device_class("core")
@@ -194,7 +194,7 @@ def _add_chain(pdk: pdk_lib.Pdk, netlist: Netlist, x2_gate: str = "x") -> None:
     netlist.add("X2", block, d="y", g=x2_gate, s="s")
 
 
-@generator(params=NoParameters, ports=_CHAIN_PORTS)
+@generator(parameters=NoParameters, ports=_CHAIN_PORTS)
 def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     _add_chain(pdk, netlist)
 
@@ -214,7 +214,7 @@ def chain_layout(p: NoParameters, layout: Layout) -> None:
 _SIZES = ((1, 1, True), (2, 1, True), (3, 1, False), (2, 2, False))
 
 
-@generator(params=NoParameters, ports=_CHAIN_PORTS)
+@generator(parameters=NoParameters, ports=_CHAIN_PORTS)
 def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """`chain` in one cell: M1's drain drives M2's gate, by net x."""
     core = pdk.device_class("core")
@@ -236,7 +236,7 @@ def stage_layout(p: NoParameters, layout: Layout) -> None:
     )
 
 
-@generator(params=NoParameters, ports=_CHAIN_PORTS)
+@generator(parameters=NoParameters, ports=_CHAIN_PORTS)
 def chains(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two `stage`s in series, joined by net m; each has its own net x."""
     block = stage(p, pdk)
@@ -880,7 +880,7 @@ ext2spice -o {netlist}
         block = grouped_mirror(NoParameters(), self.pdk)
         extracted = self._mirror_extracted(block)
         circuit = self.directory / "circuit.binarypb"
-        params = self.directory / "params.textproto"
+        params = self.directory / "parameters.textproto"
         params.write_text("")
         outputs = self.directory / "outputs"
         outputs.mkdir()
@@ -911,7 +911,7 @@ ext2spice -o {netlist}
                         f"--circuit={circuit}",
                         f"--generator={__name__}:grouped_mirror",
                         f"--spec={__name__}:{spec}",
-                        f"--params={params}",
+                        f"--parameters-file={params}",
                         *(f"--known={entry}" for entry in known),
                     ]
                 )

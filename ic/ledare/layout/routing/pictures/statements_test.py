@@ -219,7 +219,7 @@ def _placed(pdk_name: str, *, vdd: bool = False) -> tuple[Layout, NativeRows]:
 
 
 @generator(
-    params=units_pb2.Length,
+    parameters=units_pb2.Length,
     ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
 )
 def inverter(p: units_pb2.Length, pdk: pdks.Pdk, netlist: Netlist) -> None:

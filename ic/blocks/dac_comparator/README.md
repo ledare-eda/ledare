@@ -11,8 +11,8 @@ drives its clock from above (`ic/blocks/cdac/sar_adc.py`).
 
 * `dac_comparator.proto`: the parameters, the arrays' and the
   comparator's.
-* `composed_params.py`: writes them on each PDK
-  (`:dac_comparator_<pdk>_params`) from the blocks' own parameter files,
+* `composed_parameters.py`: writes them on each PDK
+  (`:dac_comparator_<pdk>_parameters`) from the blocks' own parameter files,
   so that the cells placed are the ones that the blocks' own tests
   check.
 * `dac_comparator.py`: the schematic, which declares the arrays a

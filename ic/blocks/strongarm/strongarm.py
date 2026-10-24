@@ -12,7 +12,7 @@ wires.
 
 from __future__ import annotations
 
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
     ParasiticSymmetry,
@@ -34,7 +34,7 @@ from ic.ledare.schematic.schematic import (
 
 
 @schematic(
-    params=StrongArmParams,
+    parameters=StrongArmParameters,
     # The two sides of the comparator are mirror images; the tail and the
     # clock are on the axis.
     # The input pair precise, as a comparator's is; the latch moderate, as
@@ -108,7 +108,7 @@ from ic.ledare.schematic.schematic import (
                                      [vss]
 """,
 )
-def strongarm(p: StrongArmParams, pdk: Pdk) -> dict[str, Part]:
+def strongarm(p: StrongArmParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     return {
         "M0": core.nmos_of(p.tail),

@@ -10,7 +10,7 @@ from python.runfiles import runfiles
 
 from ic.blocks.current_dac.current_dac import SOURCES, current_dac
 from ic.blocks.current_dac.current_dac_layout import current_dac_layout
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare import parameters
 from ic.ledare.layout.fingers import Finger, fingers
 from ic.ledare.pdk import pdk as pdk_lib
@@ -18,13 +18,13 @@ from ic.ledare.pdk import pdk as pdk_lib
 _PDKS = ("gf180mcuD", "sky130A")
 
 
-def _params(name: str) -> CurrentDacParams:
-    path = f"_main/ic/blocks/current_dac/params/{name}.textproto"
+def _params(name: str) -> CurrentDacParameters:
+    path = f"_main/ic/blocks/current_dac/parameters/{name}.textproto"
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), CurrentDacParams, path)
+    return parameters.parse(Path(located).read_text(), CurrentDacParameters, path)
 
 
 def _centroid(found: list[Finger]) -> tuple[float, float]:
@@ -47,8 +47,8 @@ class SourceArrayTest(unittest.TestCase):
         for name in _PDKS:
             pdk = pdk_lib.load(name)
             for placement in (
-                CurrentDacParams.COMMON_CENTROID,
-                CurrentDacParams.GROUPED,
+                CurrentDacParameters.COMMON_CENTROID,
+                CurrentDacParameters.GROUPED,
             ):
                 for dummies in (0, 1):
                     with self.subTest(name=name, placement=placement, dummies=dummies):
@@ -101,7 +101,7 @@ class SourceArrayTest(unittest.TestCase):
                         }
                         xs, ys = zip(*centres.values(), strict=True)
                         self.assertLessEqual(max(xs) - min(xs), 1)
-                        if placement == CurrentDacParams.COMMON_CENTROID:
+                        if placement == CurrentDacParameters.COMMON_CENTROID:
                             # Precise matching's 0.014 um centroid bound.
                             self.assertLessEqual(max(ys) - min(ys), 14)
                         else:

@@ -249,7 +249,7 @@ moderately.
 
 ```python
 @schematic(
-    params=OtaParams,
+    parameters=OtaParameters,
     ports=[...],
     drawing="""...""",
     mirrored=[("M1", "M2"), ("M3", "M4")],
@@ -275,8 +275,8 @@ of their own. The OTA's `ota`, `ota_fast` and `ota_low_offset` all use
 where the others' are moderate: a low offset is its target (!38). So
 `matching=` may also be a function of the parameters, as `@generator`'s
 `ports=` may be, and such a family states its levels in its parameters:
-for the OTA, a level for the pair and one for the load in `OtaParams`, set
-to precise in `params/ota_low_offset/`. Levels in the parameters are part
+for the OTA, a level for the pair and one for the load in `OtaParameters`, set
+to precise in `parameters/ota_low_offset/`. Levels in the parameters are part
 of the module's content, as its sizes are. Giving them beside the spec in
 `ledare_block` instead was rejected with step 1 (decisions/schematics.md, "Matched
 groups say which parts must match, and how well, by a level"), and step 4

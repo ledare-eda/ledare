@@ -16,9 +16,9 @@ py_proto_library(
     deps = [":voltage_divider_proto"],
 )
 
-_PARAMS = {
-    "gf180mcuD": "params/gf180mcuD.textproto",
-    "sky130A": "params/sky130A.textproto",
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
 }
 
 ledare_block(
@@ -31,7 +31,7 @@ ledare_block(
     ],
     generator = "voltage_divider:voltage_divider",
     layout = "voltage_divider_layout:voltage_divider_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [
         ":voltage_divider_py_pb2",
@@ -51,7 +51,7 @@ ledare_block(
     generator = "voltage_divider:voltage_divider",
     layout = "voltage_divider_layout:voltage_divider_layout",
     overrides = "top_units: 2 bottom_units: 2",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [
         ":voltage_divider",
@@ -63,9 +63,9 @@ py_test(
     name = "voltage_divider_layout_test",
     size = "small",
     srcs = ["voltage_divider_layout_test.py"],
-    data = list(_PARAMS.values()) + [
-        ":voltage_divider_units2_2_" + pdk + "_params"
-        for pdk in _PARAMS
+    data = list(_PARAMETERS_FILES.values()) + [
+        ":voltage_divider_units2_2_" + pdk + "_parameters"
+        for pdk in _PARAMETERS_FILES
     ],
     deps = [
         ":voltage_divider",

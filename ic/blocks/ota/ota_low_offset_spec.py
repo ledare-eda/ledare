@@ -18,7 +18,7 @@ import numpy as np
 
 from ic.blocks import process
 from ic.blocks.ota.ota_bench import OtaBench
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
@@ -99,7 +99,7 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 3536e-12, "gf180mcuD": 1.25 * 1033e-12}
 _GRADIENT_SHARE = 0.1
 
 
-class OtaLowOffsetSpec(Spec[OtaParams]):
+class OtaLowOffsetSpec(Spec[OtaParameters]):
     def _reference(self, condition: Condition) -> float:
         return condition.vdd / 2
 
@@ -107,7 +107,7 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         return OtaBench(
             self.dut,
             condition,
-            self.params.bias_current.amperes,
+            self.parameters.bias_current.amperes,
             self._reference(condition),
             _LOAD_FARADS,
         )
@@ -156,8 +156,8 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         the nominal condition scaled with the supply."""
         follower = bench.follower()
         absorbed = condition.supply_scale * nominal.follower().offset
-        bias = self.params.bias_current.amperes
-        expected = bias * (1 + self.params.tail_ratio)
+        bias = self.parameters.bias_current.amperes
+        expected = bias * (1 + self.parameters.tail_ratio)
         expect(follower.supply_current, "supply_current", "A").within_relative(
             expected, 0.2
         )

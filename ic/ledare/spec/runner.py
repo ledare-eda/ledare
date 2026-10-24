@@ -8,8 +8,9 @@ written as a SpecReport textproto to Bazel's undeclared outputs.
 
 Usage (see ic/ledare/ledare.bzl):
 
-    runner --generator=module:function --spec=module:Class --params=<rlocation>
-           --pdk=sky130A --block=//ic/blocks/inverter:inverter
+    runner --generator=module:function --spec=module:Class
+           --parameters-file=<rlocation> --pdk=sky130A
+           --block=//ic/blocks/inverter:inverter
            [--layout=module:function]
            [--extracted=<rlocation> --lvs=<rlocation>]
            [--test=method ...]
@@ -272,12 +273,12 @@ P = TypeVar("P", bound=Message)
 
 
 def layout_size(
-    layout: LayoutGenerator[P] | None, params: P, pdk: pdk_lib.Pdk
+    layout: LayoutGenerator[P] | None, parameters: P, pdk: pdk_lib.Pdk
 ) -> Callable[[], spec_lib.LayoutSize] | None:
-    """How a spec measures the layout that `layout` draws from `params`, or
-    None without a layout generator. It draws the layout when a test first
-    asks, once, also for tests at many conditions at once, so that specs
-    that don't measure it don't draw it."""
+    """How a spec measures the layout that `layout` draws from
+    `parameters`, or None without a layout generator. It draws the layout
+    when a test first asks, once, also for tests at many conditions at once,
+    so that specs that don't measure it don't draw it."""
     if layout is None:
         return None
     generator = layout
@@ -287,7 +288,7 @@ def layout_size(
     def size() -> spec_lib.LayoutSize:
         with lock:
             if not drawn:
-                box = generator(params, pdk).bbox
+                box = generator(parameters, pdk).bbox
                 drawn.append(
                     spec_lib.LayoutSize(
                         width=box.width * _M_PER_NM, height=box.height * _M_PER_NM
@@ -299,21 +300,21 @@ def layout_size(
 
 
 def with_places(
-    dut: Block, layout: LayoutGenerator[P] | None, params: P, pdk: pdk_lib.Pdk
+    dut: Block, layout: LayoutGenerator[P] | None, parameters: P, pdk: pdk_lib.Pdk
 ) -> Block:
     """`dut`, with the places of its fingers if the block has a layout
-    generator, `layout`: from the cell that it draws from `params`, and if
+    generator, `layout`: from the cell that it draws from `parameters`, and if
     `dut` is the extracted netlist, from the points of its devices there
     too (see ic/ledare/layout/places.py). They are found when a test first
     simulates under a gradient."""
-    return dut if layout is None else places.attach(dut, layout, params, pdk)
+    return dut if layout is None else places.attach(dut, layout, parameters, pdk)
 
 
 def run_spec(
     spec_class: type[spec_lib.Spec],
     dut: Block,
     pdk: pdk_lib.Pdk,
-    params: P,
+    parameters: P,
     report: spec_report_pb2.SpecReport,
     tests: Sequence[str] = (),
     layout: LayoutGenerator[P] | None = None,
@@ -325,10 +326,10 @@ def run_spec(
     simulate it under a gradient (see `with_places`)."""
     run = SpecRun(
         spec_class(
-            with_places(dut, layout, params, pdk),
+            with_places(dut, layout, parameters, pdk),
             pdk,
-            params,
-            layout_size(layout, params, pdk),
+            parameters,
+            layout_size(layout, parameters, pdk),
         ),
         report,
         tests=tests,
@@ -393,7 +394,7 @@ def _load_params(
     generator: Generator[Message], path: str, direct: bool = False
 ) -> Message:
     text = (Path(path) if direct else _runfile(path)).read_text()
-    return parameters.parse(text, generator.params_type, path)
+    return parameters.parse(text, generator.parameters_type, path)
 
 
 def layout_generator(
@@ -418,7 +419,7 @@ def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--generator", required=True)
     parser.add_argument("--spec", required=True)
-    parser.add_argument("--params", required=True)
+    parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--block", required=True)
     parser.add_argument("--layout")
@@ -454,7 +455,7 @@ def main(argv: Sequence[str]) -> int:
     layout = layout_generator(args.layout, generator) if args.layout else None
 
     pdk = pdk_lib.load(args.pdk)
-    params = _load_params(generator, args.params, direct=args.input_paths)
+    params = _load_params(generator, args.parameters_file, direct=args.input_paths)
     schematic = generator(params, pdk)
     lvs = None
     if args.extracted:
@@ -492,7 +493,7 @@ def main(argv: Sequence[str]) -> int:
     report = spec_report_pb2.SpecReport(
         block=args.block, pdk=pdk.name, module=dut.name, netlist=netlist, lvs=lvs
     )
-    declared = spec_lib.params_type(spec_class)
+    declared = spec_lib.parameters_type(spec_class)
     if declared is not None and not isinstance(params, declared):
         raise TypeError(
             f"{args.spec} checks {declared.__name__} parameters, but the generator "

@@ -58,9 +58,9 @@ ledare_block(
         "sky130A": _MISMATCHES,
     },
     layout = "miller_ota_layout:miller_ota_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     spec = "miller_ota_spec:MillerOtaSpec",
     deps = [
@@ -76,8 +76,8 @@ py_test(
     size = "small",
     srcs = ["miller_ota_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":miller_ota",
@@ -102,13 +102,13 @@ py_binary(
         "--generator=ic.blocks.miller_ota.miller_ota:miller_ota",
         "--spec=ic.blocks.miller_ota.sky130_passive_sweep:Sky130PassiveSpec",
         "--layout=ic.blocks.miller_ota.miller_ota_layout:miller_ota_layout",
-        "--params=sky130A=$(rlocationpath :params/sky130A.textproto)",
+        "--parameters-file=sky130A=$(rlocationpath :parameters/sky130A.textproto)",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath @eda//:netgen)",
         "--klayout=$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
-        "params/sky130A.textproto",
+        "parameters/sky130A.textproto",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",

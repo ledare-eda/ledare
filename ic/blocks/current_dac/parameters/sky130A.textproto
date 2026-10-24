@@ -1,0 +1,14 @@
+# proto-file: ic/blocks/current_dac/current_dac.proto
+# proto-message: ic.blocks.current_dac.CurrentDacParameters
+
+# The mirror bank's starting point, at the same current density. The
+# sweep and the DAC's own linearity/compliance tests check the addition
+# of the steering switches rather than importing the bank's verdict.
+unit { w { um: 4 } l { um: 8 } fingers: 2 }
+reference_units: 2
+reference_current { amperes: 5e-6 }
+steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
+placement: COMMON_CENTROID
+dummies: 1
+turning: PAIRS_FACING
+clear_columns: true

@@ -1035,7 +1035,7 @@ def _vias(pdk: pdk_lib.Pdk) -> _Case:
 _STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@generator(params=units_pb2.Length, ports=_STAGE_PORTS)
+@generator(parameters=units_pb2.Length, ports=_STAGE_PORTS)
 def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """An inverter whose NMOS is `p` wide."""
     n, pmos = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
@@ -1059,7 +1059,7 @@ def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
     )
 
 
-@generator(params=NoParameters, ports=_STAGE_PORTS)
+@generator(parameters=NoParameters, ports=_STAGE_PORTS)
 def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two stages, one driving the other."""
     block = stage(units.um(1), pdk)
@@ -1085,7 +1085,7 @@ _EDGE_PORTS = [
 ]
 
 
-@generator(params=units_pb2.Length, ports=_EDGE_PORTS)
+@generator(parameters=units_pb2.Length, ports=_EDGE_PORTS)
 def edge_stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """`stage`, whose parent joins its input at the bottom edge and its
     output at the top."""
@@ -1113,7 +1113,7 @@ def edge_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
     layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
 
 
-@generator(params=NoParameters, ports=_STAGE_PORTS)
+@generator(parameters=NoParameters, ports=_STAGE_PORTS)
 def edge_chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two `edge_stage`s, one driving the other."""
     block = edge_stage(units.um(1), pdk)

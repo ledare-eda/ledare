@@ -1520,7 +1520,7 @@ a sweep names it as the plan does. For the StrongARM:
 ```proto
 import "ic/ledare/layout/rows/plan.proto";
 
-message StrongArmParams {
+message StrongArmParameters {
   ...
   // How the latch's outputs cross; unset: as the rows engine plans it.
   ledare.RowsPlan.Crossing.Style outputs_crossing = 9;
@@ -1532,7 +1532,7 @@ from ic.ledare.layout.layout import Layout, layout, style_from_proto
 
 
 @layout(schematic=strongarm)
-def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
+def strongarm_layout(p: StrongArmParameters, layout: Layout) -> None:
     plan = layout.plan_rows(PICTURE)
     if p.HasField("outputs_crossing"):
         plan = plan.crossing("outn", style=style_from_proto(p.outputs_crossing))
@@ -1541,7 +1541,7 @@ def strongarm_layout(p: StrongArmParams, layout: Layout) -> None:
 
 ```textproto
 variants { name: "four" }
-variants { name: "two" params: "outputs_crossing: TWO_TRACKS" }
+variants { name: "two" parameters: "outputs_crossing: TWO_TRACKS" }
 ```
 
 The sweep's table then compares the two in size, DRC, LVS, symmetry and

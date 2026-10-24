@@ -17,7 +17,7 @@ from google.protobuf.message import Message
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import block_golden, golden
-from ic.ledare.layout.block_golden_test_pb2 import Params, Stage
+from ic.ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import LayoutError, LayoutGenerator
@@ -35,10 +35,10 @@ def _size(w: int, l: int = 150, fingers: int = 1, multiplier: int = 1) -> Mosfet
     )
 
 
-def _params() -> Params:
+def _params() -> Parameters:
     """Parameters with sizes at the top, in a nested message, repeated, in
     repeated messages (one without a size), and in a map."""
-    params = Params(
+    params = Parameters(
         input=_size(1000),
         stage=Stage(load=_size(2000, fingers=2), spacing=Length(nm=5)),
         pairs=[_size(3000, fingers=3), _size(4000, fingers=4)],
@@ -80,8 +80,8 @@ class SizesTest(unittest.TestCase):
         self.assertIs(found[5][1], params.stages[2].load)
 
     def test_parameters_without_sizes_have_none(self) -> None:
-        self.assertEqual(list(block_golden.sizes(Params(fingers=2))), [])
-        self.assertEqual(list(block_golden.sizes(Params(stage=Stage()))), [])
+        self.assertEqual(list(block_golden.sizes(Parameters(fingers=2))), [])
+        self.assertEqual(list(block_golden.sizes(Parameters(stage=Stage()))), [])
 
 
 class ChangesTest(unittest.TestCase):
@@ -151,7 +151,7 @@ class VariantsTest(unittest.TestCase):
             path, change = name.split(" ")
             with self.subTest(name):
                 varied = make()
-                assert isinstance(varied, Params)
+                assert isinstance(varied, Parameters)
                 varied_sizes = dict(block_golden.sizes(varied))
                 self.assertEqual(varied_sizes[path], _changed(sizes[path], change))
                 self.assertNotEqual(varied_sizes[path], sizes[path])
@@ -175,7 +175,7 @@ class _Drawn:
     """What `_Generator` draws: a cell as wide as the input's width, with a
     channel under no gate if the input has more than one multiplier."""
 
-    def __init__(self, params: Params) -> None:
+    def __init__(self, params: Parameters) -> None:
         self.schematic = _Schematic()
         self.cell = Cell("x")
         self.cell.add("m1", Rect(0, 0, params.input.w.nm, 100), "a")
@@ -191,10 +191,10 @@ class _Drawn:
 class _Generator:
     """Stands in for a layout generator; can't draw more than 2 fingers."""
 
-    def draw(self, params: Params, pdk: pdk_lib.Pdk) -> _Drawn:
-        if params.input.fingers > 2:
+    def draw(self, parameters: Parameters, pdk: pdk_lib.Pdk) -> _Drawn:
+        if parameters.input.fingers > 2:
             raise LayoutError("M1 has too many fingers")
-        return _Drawn(params)
+        return _Drawn(parameters)
 
 
 # Every change, for the tests of variants.
@@ -205,8 +205,8 @@ class EntriesTest(unittest.TestCase):
     def test_shards_partition_pdks_and_variants_in_order(self) -> None:
         generator = cast(LayoutGenerator[Message], _Generator())
         params: dict[str, Message] = {
-            "sky130A": Params(input=_size(1000, fingers=2)),
-            "gf180mcuD": Params(input=_size(2000)),
+            "sky130A": Parameters(input=_size(1000, fingers=2)),
+            "gf180mcuD": Parameters(input=_size(2000)),
         }
         complete = list(block_golden.entries(generator, params, changes=ALL))
         for count in (1, 3, len(complete) + 1):
@@ -228,7 +228,7 @@ class EntriesTest(unittest.TestCase):
 
     def test_unassigned_variants_are_neither_made_nor_drawn(self) -> None:
         generator = _Generator()
-        params: dict[str, Message] = {"sky130A": Params(input=_size(1000))}
+        params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
         # Shard zero of seven has the first of the six variants only.
         with (
             mock.patch.object(
@@ -250,7 +250,7 @@ class EntriesTest(unittest.TestCase):
 
     def test_unrecognised_fingers_belong_only_to_their_shard(self) -> None:
         generator = cast(LayoutGenerator[Message], _Generator())
-        params: dict[str, Message] = {"sky130A": Params(input=_size(1000))}
+        params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
         for index in range(7):
             unrecognised: list[str] = []
             list(
@@ -269,8 +269,8 @@ class EntriesTest(unittest.TestCase):
     def test_the_parameters_only(self) -> None:
         generator = cast(LayoutGenerator[Message], _Generator())
         params: dict[str, Message] = {
-            "sky130A": Params(input=_size(1000, fingers=2)),
-            "gf180mcuD": Params(input=_size(2000)),
+            "sky130A": Parameters(input=_size(1000, fingers=2)),
+            "gf180mcuD": Parameters(input=_size(2000)),
         }
         entries = list(block_golden.entries(generator, params))
         self.assertEqual([e.name for e in entries], ["sky130A", "gf180mcuD"])
@@ -281,7 +281,9 @@ class EntriesTest(unittest.TestCase):
 
     def test_variants_in_place_of_the_parameters(self) -> None:
         generator = cast(LayoutGenerator[Message], _Generator())
-        params: dict[str, Message] = {"sky130A": Params(input=_size(1000, fingers=2))}
+        params: dict[str, Message] = {
+            "sky130A": Parameters(input=_size(1000, fingers=2))
+        }
         entries = {
             e.name: e for e in block_golden.entries(generator, params, changes=ALL)
         }
@@ -309,7 +311,7 @@ class EntriesTest(unittest.TestCase):
         """A layout whose fingers aren't the schematic's is still pinned,
         and reported."""
         generator = cast(LayoutGenerator[Message], _Generator())
-        params: dict[str, Message] = {"sky130A": Params(input=_size(1000))}
+        params: dict[str, Message] = {"sky130A": Parameters(input=_size(1000))}
         unrecognised: list[str] = []
         entries = {
             e.name: e
@@ -345,7 +347,7 @@ class EntriesTest(unittest.TestCase):
     def test_changes_without_sizes_to_vary_fail(self) -> None:
         # A test of size variants that has none would pin nothing.
         generator = cast(LayoutGenerator[Message], _Generator())
-        params: dict[str, Message] = {"sky130A": Params(fingers=2)}
+        params: dict[str, Message] = {"sky130A": Parameters(fingers=2)}
         with self.assertRaisesRegex(
             ValueError, "sky130A's parameters have no ledare.MosfetSize field"
         ):
@@ -355,7 +357,7 @@ class EntriesTest(unittest.TestCase):
         # 0.1500005 um isn't a whole number of nm, so twice it can't be made
         # (the stand-in generator doesn't look at the length).
         size = MosfetSize(w=Length(nm=1000), l=Length(um=0.1500005))
-        params: dict[str, Message] = {"sky130A": Params(input=size)}
+        params: dict[str, Message] = {"sky130A": Parameters(input=size)}
         generator = cast(LayoutGenerator[Message], _Generator())
         failed = {
             e.name: e.error

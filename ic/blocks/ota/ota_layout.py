@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from ic.blocks.ota.ota import ota
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -66,7 +66,7 @@ def place_ota(layout: Layout, gaps: Sequence[int] = GAPS_NM) -> NativeRows:
 
 
 @layout(schematic=ota)
-def ota_layout(p: OtaParams, layout: Layout) -> None:
+def ota_layout(p: OtaParameters, layout: Layout) -> None:
     """The input pair and the load, the schematic's mirrored pairs, in
     mirror image about a vertical axis, the load above the pair in the
     well of the supply's tap, and below the pair the tail and the bias

@@ -57,14 +57,14 @@ def _pool_impl(ctx):
             request_dir = ctx.actions.declare_directory(prefix + "_requests")
             args = list(ctx.attr.args) + [
                 "--input-paths",
-                "--params=" + ctx.file.params.path,
+                "--parameters-file=" + ctx.file.parameters_file.path,
                 "--simulation-plan-out=" + manifest.path,
                 "--simulation-requests-out=" + request_dir.path,
                 "--simulation-batch-index=" + str(index),
                 "--simulation-batch-count=" + str(ctx.attr.planning_batches),
                 "--simulation-stages=" + str(ctx.attr.stages),
             ]
-            inputs = ctx.files.params + ctx.files.extracted + ctx.files.lvs + ctx.files.circuit + results
+            inputs = ctx.files.parameters_file + ctx.files.extracted + ctx.files.lvs + ctx.files.circuit + results
             if ctx.file.extracted:
                 args.append("--extracted=" + ctx.file.extracted.path)
             if ctx.file.lvs:
@@ -127,7 +127,7 @@ simulation_pool = rule(
         "lvs": attr.label(allow_single_file = True),
         "model_root": attr.label(allow_single_file = True, mandatory = True),
         "models": attr.label(mandatory = True),
-        "params": attr.label(allow_single_file = True, mandatory = True),
+        "parameters_file": attr.label(allow_single_file = True, mandatory = True),
         "planning_batches": attr.int(mandatory = True),
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "stages": attr.int(mandatory = True),

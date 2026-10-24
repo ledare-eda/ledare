@@ -25,9 +25,9 @@ ledare_block(
     ],
     generator = "rc_lowpass:rc_lowpass",
     layout = "rc_lowpass_layout:rc_lowpass_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     spec = "rc_lowpass_spec:RcLowpassSpec",
     deps = [":rc_lowpass_py_pb2"],

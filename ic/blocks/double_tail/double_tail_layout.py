@@ -25,7 +25,7 @@ and P the latch's gates' spines, T and U the m4 turns.
 from __future__ import annotations
 
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare.layout.layout import Layout, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -115,7 +115,7 @@ def place_double_tail(layout: Layout) -> NativeRows:
     )
 
 
-def draw_double_tail(p: DoubleTailParams, layout: Layout) -> Drawn:
+def draw_double_tail(p: DoubleTailParameters, layout: Layout) -> Drawn:
     """Place the rows and route them from the pictures."""
     native = place_double_tail(layout)
     expansion = expand(routing(), native, name="double_tail", symmetry=SYMMETRY)
@@ -123,7 +123,7 @@ def draw_double_tail(p: DoubleTailParams, layout: Layout) -> Drawn:
 
 
 @layout(schematic=double_tail)
-def double_tail_layout(p: DoubleTailParams, layout: Layout) -> None:
+def double_tail_layout(p: DoubleTailParameters, layout: Layout) -> None:
     """The two stages' rows in mirror image about a vertical axis, routed
     from LATCH and INPUT stacked, with FEEDBACK's crossing over them."""
     draw_double_tail(p, layout)

@@ -5,7 +5,7 @@ package ic.blocks.mirror_bank;
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
-message MirrorBankParams {
+message MirrorBankParameters {
   // One unit transistor, of which every transistor of the bank is a whole
   // number of copies (multipliers), so that the ratios don't depend on the
   // unit's size or on its edges.

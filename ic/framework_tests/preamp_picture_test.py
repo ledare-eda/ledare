@@ -27,7 +27,7 @@ from ic.blocks.preamp.preamp_layout import (
     place_preamp,
     routing,
 )
-from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import lowering
@@ -56,12 +56,12 @@ from ic.ledare.pdk import pdk as pdks
 PDK = "gf180mcuD"
 
 
-def params() -> PreampParams:
+def params() -> PreampParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/preamp/params/{PDK}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/preamp/parameters/{PDK}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), PreampParams)
+    return parameters.parse(Path(path).read_text(), PreampParameters)
 
 
 # How many edits the tools accept on each picture, and what they do.

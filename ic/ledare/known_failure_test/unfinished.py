@@ -9,7 +9,7 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 
 
-@generator(params=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
+@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
 def unfinished(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
     nmos = core.nmos(w=2 * core.min_length_nm, l=core.min_length_nm)

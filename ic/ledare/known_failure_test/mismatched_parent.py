@@ -13,7 +13,9 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 
 
-@generator(params=NoParameters, ports=[inout("a"), inout("b"), inp("g"), ground("s")])
+@generator(
+    parameters=NoParameters, ports=[inout("a"), inout("b"), inp("g"), ground("s")]
+)
 def mismatched_parent(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add("X1", mismatched(NoParameters(), pdk), a="a", b="b", g="g", s="s")
 

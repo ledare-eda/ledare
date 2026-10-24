@@ -14,8 +14,8 @@ package(default_visibility = ["//ic/blocks:users"])
 # visibility, so it names the package's.
 exports_files(
     [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     visibility = ["//ic/blocks:users"],
 )
@@ -25,8 +25,8 @@ py_test(
     size = "small",
     srcs = ["strongarm_intents_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":strongarm",
@@ -147,9 +147,9 @@ ledare_block(
     known_mismatches = _PICTURE_SHORTFALLS,
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     simulations = simulation_schedule(
         planning_batches = 16,
@@ -172,9 +172,9 @@ ledare_block(
 picture_explain(
     name = "strongarm_picture_explain",
     layout = "strongarm_layout:strongarm_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     deps = [":strongarm"],
 )
@@ -192,8 +192,8 @@ parallel_py_test(
     size = "large",
     srcs = ["strongarm_bench_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     shard_count = 3,
     workers = 4,
@@ -308,8 +308,8 @@ _ALTERNATIVES = {
             "--layout=" + generator,
         ] + known_mismatches_args(_UNCHECKED_DROPS),
         data = [
-            "params/gf180mcuD.textproto",
-            "params/sky130A.textproto",
+            "parameters/gf180mcuD.textproto",
+            "parameters/sky130A.textproto",
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -346,13 +346,13 @@ _ALTERNATIVES = {
         size = "small",
         args = [
             "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-            "--params=$(rlocationpath params/" + pdk + ".textproto)",
+            "--parameters-file=$(rlocationpath parameters/" + pdk + ".textproto)",
             "--pdk=" + pdk,
         ] + known_mismatches_args({
             group: rules | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
             for group, rules in _SHORTFALLS[pdk].items()
         }),
-        data = ["params/" + pdk + ".textproto"],
+        data = ["parameters/" + pdk + ".textproto"],
         main_module = "ic.ledare.layout.matching",
         deps = [
             ":strongarm",
@@ -375,9 +375,9 @@ layout_golden_test(
     block = ":strongarm",
     golden = "golden/strongarm_four_tracks_layout_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -396,8 +396,8 @@ py_test(
     size = "medium",
     srcs = ["strongarm_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     shard_count = 2,
     deps = [

@@ -1,6 +1,0 @@
-# proto-file: ic/blocks/inverter/inverter.proto
-# proto-message: ic.blocks.inverter.InverterParams
-
-wn { um: 1.0 }
-wp { um: 2.5 }
-l { um: 0.28 }

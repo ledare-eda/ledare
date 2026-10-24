@@ -374,7 +374,7 @@ unclear, and the lower says nothing that the higher doesn't).
 **A family's levels are fields of its parameters, of the circuit's own
 enum.** The OTA's three blocks share a schematic whose input pair and
 load must match moderately in the base OTA and the fast one, and
-precisely in the low-offset one, so `OtaParams` has `input_matching`
+precisely in the low-offset one, so `OtaParameters` has `input_matching`
 and `load_matching`, of type `ledare.MatchGroup.Level`, required, and
 each parameter file sets them, with why, beside the sizes. `matching=` is
 a function of the parameters that turns each into a level with

@@ -64,11 +64,11 @@ class Spec(Generic[P]):
     """Base class of block specifications, generic in the type of the block's
     parameters:
 
-        class InverterSpec(Spec[InverterParams]): ...
+        class InverterSpec(Spec[InverterParameters]): ...
 
-    `dut` is the block under test, built from `params` for `pdk`.
+    `dut` is the block under test, built from `parameters` for `pdk`.
     `layout_size` measures the layout that the block's layout generator
-    draws from `params`, if it has one; the framework passes it in, and
+    draws from `parameters`, if it has one; the framework passes it in, and
     tests call `self.layout_size()`.
     """
 
@@ -76,17 +76,17 @@ class Spec(Generic[P]):
         self,
         dut: Block,
         pdk: Pdk,
-        params: P,
+        parameters: P,
         layout_size: Callable[[], LayoutSize] | None = None,
     ) -> None:
         self.dut = dut
         self.pdk = pdk
-        self.params = params
+        self.parameters = parameters
         self._layout_size = layout_size
 
     def layout_size(self) -> LayoutSize:
         """The size of the block's layout, which its layout generator draws
-        from `params` for `pdk`; the same before and after layout:
+        from `parameters` for `pdk`; the same before and after layout:
 
             expect(self.layout_size().area, "area", "m^2").at_most(400e-12)
 
@@ -158,9 +158,10 @@ class Spec(Generic[P]):
         }
 
 
-def params_type(spec_class: type) -> type[Message] | None:
-    """The parameter type a Spec subclass declares, e.g. InverterParams for
-    `class InverterSpec(Spec[InverterParams])`; None if it declares none."""
+def parameters_type(spec_class: type) -> type[Message] | None:
+    """The parameter type a Spec subclass declares, e.g.
+    InverterParameters for `class InverterSpec(Spec[InverterParameters])`;
+    None if it declares none."""
     for klass in spec_class.__mro__:
         for base in getattr(klass, "__orig_bases__", ()):
             if get_origin(base) is Spec:

@@ -49,7 +49,7 @@ axis.
 from __future__ import annotations
 
 from ic.blocks.preamp.preamp import preamp
-from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -191,7 +191,7 @@ def routing() -> Picture:
     return overlay(parse(ROUTING), parse(COLUMNS))
 
 
-def drawable(p: PreampParams) -> None:
+def drawable(p: PreampParameters) -> None:
     """Refuse finger counts other than the parameter file's, before
     placement: the picture accesses each place's drain of the quad on its
     own, which two fingers a place give, and labels the tail's six drains
@@ -207,7 +207,7 @@ def drawable(p: PreampParams) -> None:
         )
 
 
-def draw_preamp(p: PreampParams, layout: Layout) -> Drawn:
+def draw_preamp(p: PreampParameters, layout: Layout) -> Drawn:
     """Place the rows (`place_preamp`) and route them from the picture, for
     the finger counts that it is drawn for (`drawable`)."""
     drawable(p)
@@ -217,7 +217,7 @@ def draw_preamp(p: PreampParams, layout: Layout) -> Drawn:
 
 
 @layout(schematic=preamp)
-def preamp_layout(p: PreampParams, layout: Layout) -> None:
+def preamp_layout(p: PreampParameters, layout: Layout) -> None:
     """The quad and its loads in mirror image about a vertical axis, the
     tail below them, routed from the picture."""
     draw_preamp(p, layout)

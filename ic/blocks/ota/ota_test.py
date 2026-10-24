@@ -8,26 +8,26 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.ota.ota import ota
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.pdk import pdk as pdk_lib
 
-_PARAMS = "_main/ic/blocks/ota/params/gf180mcuD.textproto"
+_PARAMS = "_main/ic/blocks/ota/parameters/gf180mcuD.textproto"
 
 _Level = circuit_pb2.MatchGroup.Level
 
 
-def _params() -> OtaParams:
+def _params() -> OtaParameters:
     files = runfiles.Create()
     located = files.Rlocation(_PARAMS) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{_PARAMS} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), OtaParams, _PARAMS)
+    return parameters.parse(Path(located).read_text(), OtaParameters, _PARAMS)
 
 
-def _levels(p: OtaParams) -> dict[tuple[str, ...], _Level]:
+def _levels(p: OtaParameters) -> dict[tuple[str, ...], _Level]:
     """The levels of the OTA's matched groups, by their members."""
     block = ota(p, pdk_lib.load("gf180mcuD"))
     [module] = [m for m in block.package.modules if m.name == block.name]

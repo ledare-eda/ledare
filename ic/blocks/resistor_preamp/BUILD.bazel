@@ -33,7 +33,7 @@ ledare_block(
         "no unrelated metal": "10.625% of each member's gates lie under the other member's input/output columns; the clear-column input group keeps the bias columns outside the quad, but the quad's own crossed nets still traverse it (see README.md, Matching)",
     }}},
     layout = "resistor_preamp_layout:resistor_preamp_layout",
-    params = {"sky130A": "params/sky130A.textproto"},
+    parameters_files = {"sky130A": "parameters/sky130A.textproto"},
     spec = "resistor_preamp_spec:ResistorPreampSpec",
     deps = [
         ":resistor_preamp_py_pb2",
@@ -47,7 +47,7 @@ py_test(
     name = "resistor_preamp_test",
     size = "small",
     srcs = ["resistor_preamp_test.py"],
-    data = ["params/sky130A.textproto"],
+    data = ["parameters/sky130A.textproto"],
     deps = [
         ":resistor_preamp",
         ":resistor_preamp_py_pb2",

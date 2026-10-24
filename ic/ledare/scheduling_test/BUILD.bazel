@@ -6,7 +6,7 @@ ledare_block(
     name = "scheduled",
     srcs = ["scheduled.py"],
     generator = "scheduled:scheduled",
-    params = {"gf180mcuD": "params.textproto"},
+    parameters_files = {"gf180mcuD": "parameters.textproto"},
     shard_count = 2,
     spec = "scheduled:ScheduledSpec",
 )

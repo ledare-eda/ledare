@@ -884,7 +884,7 @@ class PlacedTest(unittest.TestCase):
         )
 
 
-@generator(params=NoParameters, ports=_PAIR_PORTS)
+@generator(parameters=NoParameters, ports=_PAIR_PORTS)
 def quad(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """The pair, precise, of 4 fingers each."""
     _add_pair(pdk, netlist, 4, "precise")
@@ -895,7 +895,7 @@ def quad_layout(p: NoParameters, layout: Layout) -> None:
     layout.rows(stack("core", rows=(*QUAD,)))
 
 
-@generator(params=NoParameters, ports=_PAIR_PORTS)
+@generator(parameters=NoParameters, ports=_PAIR_PORTS)
 def quads(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """The quad, placed."""
     netlist.add(

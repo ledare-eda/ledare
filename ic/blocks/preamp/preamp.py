@@ -11,7 +11,7 @@ and `outn` falls when `inp` rises above `inn`.
 
 from __future__ import annotations
 
-from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
     ParasiticSymmetry,
@@ -25,7 +25,7 @@ from ic.ledare.schematic.schematic import bias, ground, inp, out, schematic, sup
 
 
 @schematic(
-    params=PreampParams,
+    parameters=PreampParameters,
     # The two sides are mirror images; the tail and the bias are on the axis.
     # The input pair precise, as a comparator's is; the loads moderate; the
     # tail mirror, M5 and `tail_ratio` units of it in M0, minimal, as it
@@ -73,7 +73,7 @@ from ic.ledare.schematic.schematic import bias, ground, inp, out, schematic, sup
          [vss]
 """,
 )
-def preamp(p: PreampParams, pdk: Pdk) -> dict[str, Part]:
+def preamp(p: PreampParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     tail = core.nmos(
         w=p.bias.w,

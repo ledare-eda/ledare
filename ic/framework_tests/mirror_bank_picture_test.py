@@ -29,7 +29,7 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
     mirror_bank_layout,
     place_bank,
 )
-from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare import parameters
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
@@ -56,12 +56,12 @@ from ic.ledare.layout.routing.renaming import (
 from ic.ledare.pdk import pdk as pdks
 
 
-def params(name: str) -> MirrorBankParams:
+def params(name: str) -> MirrorBankParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/mirror_bank/params/{name}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/mirror_bank/parameters/{name}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), MirrorBankParams)
+    return parameters.parse(Path(path).read_text(), MirrorBankParameters)
 
 
 def placed(name: str) -> NativeRows:
@@ -289,7 +289,7 @@ class BankPictureTest(unittest.TestCase):
             pdk = pdks.load(name)
             p = params(name)
 
-            def rows(p: MirrorBankParams = p) -> tuple[Layout, NativeRows]:
+            def rows(p: MirrorBankParameters = p) -> tuple[Layout, NativeRows]:
                 layout = Layout(mirror_bank(p, pdk), pdk)
                 return layout, place_bank(p, layout)
 
@@ -312,7 +312,7 @@ class BankPictureTest(unittest.TestCase):
             def draws(
                 texts: Sequence[str],
                 symmetry: Sequence[Symmetry],
-                p: MirrorBankParams = p,
+                p: MirrorBankParameters = p,
             ) -> str:
                 layout = Layout(mirror_bank(p, pdk), pdk)
                 native = place_bank(p, layout)

@@ -9,7 +9,8 @@ where the target has parameters for more than one PDK, what the picture
 means differently on each.
 
 Usage (see picture_explain in ic/ledare/ledare.bzl):
-    explain --layout=module:generator --params=<pdk>=<path> ... [--pdk=<pdk>]
+    explain --layout=module:generator --parameters-file=<pdk>=<path> ...
+            [--pdk=<pdk>]
 
 The layout generator is run with each PDK's parameters until its picture is
 expanded; nothing is lowered, so a picture that doesn't fit yet can still be
@@ -53,10 +54,12 @@ _CONTACT = re.compile(r"\bcontact (\d+) of (\d+)\b")
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--layout", required=True)
-    parser.add_argument("--params", action="append", required=True)
+    parser.add_argument(
+        "--parameters-file", action="append", required=True, dest="parameters_files"
+    )
     parser.add_argument("--pdk")
     args = parser.parse_args(argv)
-    files = dict(entry.split("=", 1) for entry in args.params)
+    files = dict(entry.split("=", 1) for entry in args.parameters_files)
     name = args.pdk or next(iter(files))
     if name not in files:
         print(f"no parameters for {name}; known: {', '.join(files)}", file=sys.stderr)
@@ -85,7 +88,7 @@ def _expand(
     found = runfiles.Create()
     path = found.Rlocation(file) if found is not None else None
     params = parameters.parse(
-        Path(path or file).read_text(), generator.schematic.params_type, file
+        Path(path or file).read_text(), generator.schematic.parameters_type, file
     )
     with explaining():
         try:

@@ -88,7 +88,7 @@ def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     netlist.add("MN", core.nmos(w=w, l=l), d="y", g="a", s="vss", b="vss")
 
 
-@generator(params=units_pb2.Length, ports=_PORTS)
+@generator(parameters=units_pb2.Length, ports=_PORTS)
 def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """An inverter with an NMOS `p` wide and a PMOS twice as wide."""
     _inverter(p, pdk, netlist)
@@ -116,7 +116,7 @@ def other_inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
 
 
 @generator(
-    params=units_pb2.Length,
+    parameters=units_pb2.Length,
     ports=[inp("a"), out("y1"), out("y2"), supply("vdd"), ground("vss")],
 )
 def two(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
@@ -155,7 +155,7 @@ def _two_layout(
     return layout(schematic=two)(two_layout)
 
 
-@generator(params=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
+@generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
 def nfet(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
     netlist.add(
@@ -1513,7 +1513,7 @@ class HierarchyTest(unittest.TestCase):
                 self.assertEqual(len(second.library(name).cells), 3)
 
     def test_layout_conflicts_across_hierarchy_levels_fail_at_finish(self) -> None:
-        @generator(params=units_pb2.Length, ports=_PORTS)
+        @generator(parameters=units_pb2.Length, ports=_PORTS)
         def nested(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
             netlist.add("X1", two(p, pdk), a="a", y1="y", y2="y", vdd="vdd", vss="vss")
             netlist.add("X2", inverter(p, pdk), a="a", y="y", vdd="vdd", vss="vss")

@@ -7,7 +7,7 @@ import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
-message OtaParams {
+message OtaParameters {
   // The NMOS input pair, M1 and M2.
   ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
   // The PMOS current-mirror load, M3 and M4.

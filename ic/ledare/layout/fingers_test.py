@@ -816,7 +816,7 @@ class ErrorTest(unittest.TestCase):
 _STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@generator(params=NoParameters, ports=_STAGE_PORTS)
+@generator(parameters=NoParameters, ports=_STAGE_PORTS)
 def stage(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """An inverter whose NMOS has two fingers, a source on each side."""
     core = pdk.device_class("core")
@@ -858,7 +858,7 @@ _ORIENTATIONS = {
 }
 
 
-@generator(params=NoParameters, ports=_STAGE_PORTS)
+@generator(parameters=NoParameters, ports=_STAGE_PORTS)
 def stages(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """The stage five times, which `_placed` places turned."""
     block = stage(NoParameters(), pdk)

@@ -38,10 +38,10 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   at the nominal condition; and the cell's area, at most a quarter more
   than it was when the limit was set, as no use gives the OTA room (see
   "Area and power" in [the blocks' README](../README.md#area-and-power)).
-* `ota_fast_spec.py`, `params/ota_fast/`: the [`ota_fast`](#ota_fast)
+* `ota_fast_spec.py`, `parameters/ota_fast/`: the [`ota_fast`](#ota_fast)
   block's spec and parameters.
 * `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,
-  `params/ota_low_offset/`: the [`ota_low_offset`](#ota_low_offset)
+  `parameters/ota_low_offset/`: the [`ota_low_offset`](#ota_low_offset)
   block's spec, layout generator and parameters.
 
 Both PDKs use the same sizes; the parameter files say why. The offset
@@ -144,8 +144,8 @@ starts the network of a net without a driver from the net itself (see
 
 `BUILD.bazel` declares two more blocks: the same schematic and bench
 (from `:ota`'s library), sized and checked for other targets. Each has
-its own spec, its own parameter files (`params/ota_fast/`,
-`params/ota_low_offset/`), its own golden file of what its layout draws
+its own spec, its own parameter files (`parameters/ota_fast/`,
+`parameters/ota_low_offset/`), its own golden file of what its layout draws
 (`golden/ota_fast_layout_golden.textproto`,
 `golden/ota_low_offset_layout_golden.textproto`) and, where its picture
 differs, its own layout generator; no file is in two blocks' `srcs` (see

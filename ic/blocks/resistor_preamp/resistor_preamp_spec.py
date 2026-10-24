@@ -8,7 +8,7 @@ from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.resistor_preamp.resistor_preamp_bench import ResistorPreampBench
-from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParams
+from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -33,12 +33,12 @@ _MAX_CURRENT = 500e-6
 _MAX_AREA = 1000e-12
 
 
-class ResistorPreampSpec(Spec[ResistorPreampParams]):
+class ResistorPreampSpec(Spec[ResistorPreampParameters]):
     def _bench(self, condition: Condition) -> ResistorPreampBench:
         return ResistorPreampBench(
             self.dut,
             condition,
-            self.params.bias_current.amperes,
+            self.parameters.bias_current.amperes,
             condition.vdd / 2,
             _LOAD,
         )
@@ -62,7 +62,7 @@ class ResistorPreampSpec(Spec[ResistorPreampParams]):
             0.8 * condition.vdd,
         )
         expect(measured.supply_current, "supply_current", "A").within_relative(
-            self.params.bias_current.amperes * (1 + self.params.tail_ratio),
+            self.parameters.bias_current.amperes * (1 + self.parameters.tail_ratio),
             0.1,
         )
         expect(measured.supply_current, "supply_current_budget", "A").at_most(
@@ -77,14 +77,14 @@ class ResistorPreampSpec(Spec[ResistorPreampParams]):
                 _PERIOD,
                 condition.vdd / 2,
                 5e-3,
-                self.params.replica_bias,
+                self.parameters.replica_bias,
             ),
         )
 
     @spec(pvt, benches=(_recovery,))
     def test_recovery(self, condition: Condition, bench: ResistorPreampBench) -> None:
         result = bench.checked_recovery(
-            _PERIOD, condition.vdd / 2, 5e-3, self.params.replica_bias
+            _PERIOD, condition.vdd / 2, 5e-3, self.parameters.replica_bias
         )
         expect(result.output, "output_after_large_input", "V").at_least(5e-3)
         for name, (low, high) in result.nodes.items():
@@ -128,14 +128,14 @@ class ResistorPreampSpec(Spec[ResistorPreampParams]):
     def _headroom(self, condition: Condition) -> BenchUse[ResistorPreampBench]:
         return use(
             self._bench(condition),
-            ResistorPreampBench.headroom.call(self.params.replica_bias),
+            ResistorPreampBench.headroom.call(self.parameters.replica_bias),
         )
 
     @spec(pvt, benches=(_headroom,))
     def test_bias_headroom(
         self, condition: Condition, bench: ResistorPreampBench
     ) -> None:
-        for name, voltage in bench.headroom(self.params.replica_bias).items():
+        for name, voltage in bench.headroom(self.parameters.replica_bias).items():
             expect(voltage, name + "_voltage", "V").between(0, condition.vdd)
 
     @spec()

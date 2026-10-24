@@ -19,8 +19,8 @@ see [AGENTS.md](../../../AGENTS.md)):
 # proto-message: ledare.Sweep
 pdk: "gf180mcuD"
 variants { name: "base" }
-variants { name: "tail3" params: "tail { w { um: 3 } }" }
-variants { name: "tail6" params: "tail { w { um: 6 } }" }
+variants { name: "tail3" parameters: "tail { w { um: 3 } }" }
+variants { name: "tail6" parameters: "tail { w { um: 6 } }" }
 ```
 
 and run it:
@@ -98,17 +98,17 @@ A sweep file is a textproto of `ledare.Sweep`
 * `pdk`: the PDK. The block's parameter file for it is the base that
   variants change.
 * `variants`: each has a `name` (for the table and its output directory) and
-  `params`, a textproto of the block's parameters message that is merged
-  over the base: the fields it sets replace the base's, recursively into
-  nested messages (a repeated field that it sets takes its values in
+  `parameters`, a textproto of the block's parameters message that is
+  merged over the base: the fields it sets replace the base's, recursively
+  into nested messages (a repeated field that it sets takes its values in
   place of the base's), and everything else keeps the base's values. So
-  `"tail { w { um: 4 } }"` changes only the tail's width, and `params` may be
-  empty for the base itself.
+  `"tail { w { um: 4 } }"` changes only the tail's width, and `parameters`
+  may be empty for the base itself.
 * `axes`: a grid. Every combination of one value from each axis is a
   variant, applied to each of `variants` (or to the base if there are none),
   named by joining the names with `_`. Later axes override earlier ones
   where they set the same field, a repeated field too, as a variant's
-  `params` override the base's.
+  `parameters` override the base's.
 * `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of
   them if empty. Leaving out slow tests (e.g. Monte Carlo offsets) makes a
   first, broad sweep much faster.
@@ -123,18 +123,18 @@ axes:
 ```textproto
 pdk: "sky130A"
 axes {
-  values { name: "t8" params: "tail { w { um: 8 } fingers: 2 }" }
-  values { name: "t16" params: "tail { w { um: 16 } fingers: 4 }" }
-  values { name: "t24" params: "tail { w { um: 24 } fingers: 6 }" }
+  values { name: "t8" parameters: "tail { w { um: 8 } fingers: 2 }" }
+  values { name: "t16" parameters: "tail { w { um: 16 } fingers: 4 }" }
+  values { name: "t24" parameters: "tail { w { um: 24 } fingers: 6 }" }
 }
 axes {
-  values { name: "in4" params: "input { w { um: 4 } }" }
-  values { name: "in6" params: "input { w { um: 6 } }" }
-  values { name: "in8" params: "input { w { um: 8 } }" }
+  values { name: "in4" parameters: "input { w { um: 4 } }" }
+  values { name: "in6" parameters: "input { w { um: 6 } }" }
+  values { name: "in8" parameters: "input { w { um: 8 } }" }
 }
 axes {
   values { name: "r1" }
-  values { name: "r2" params: "reset { w { um: 2 } }" }
+  values { name: "r2" parameters: "reset { w { um: 2 } }" }
 }
 ```
 
@@ -186,8 +186,8 @@ In the output directory:
   measurements with `passed: false`, or render one report as a datasheet.
   `error` says why a variant couldn't be checked (e.g. invalid parameters,
   or an exception in the layout generator).
-* `<variant>/params.textproto`: the variant's complete parameters, ready to
-  copy into the block's parameter file.
+* `<variant>/parameters.textproto`: the variant's complete parameters,
+  ready to copy into the block's parameter file.
 * `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.
 * `<variant>/extracted.spice`, `<variant>/schematic.spice`: the extracted
   netlist and the netlist LVS compared it with.
@@ -196,9 +196,10 @@ In the output directory:
 
 ## Adopting a variant
 
-Copy the changed fields from the variant's `params.textproto` into the
-block's `params/<pdk>.textproto`, with a comment saying why (what the sweep
-showed, and what the alternatives cost), then run the block's tests:
+Copy the changed fields from the variant's `parameters.textproto` into
+the block's `parameters/<pdk>.textproto`, with a comment saying why (what
+the sweep showed, and what the alternatives cost), then run the block's
+tests:
 
 ```sh
 bazel test //ic/blocks/strongarm:all

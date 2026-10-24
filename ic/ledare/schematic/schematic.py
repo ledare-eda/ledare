@@ -110,7 +110,7 @@ class Origin:
     parameters it was given."""
 
     generator: Generator[Any]
-    params: Message
+    parameters: Message
 
 
 @dataclass(frozen=True)
@@ -464,25 +464,27 @@ class Generator(Generic[P]):
     """
 
     def __init__(
-        self, name: str, params_type: type[P], build: Callable[[P, Pdk], Block]
+        self, name: str, parameters_type: type[P], build: Callable[[P, Pdk], Block]
     ) -> None:
         self.name = name
         # The message type of the generator's parameters.
-        self.params_type = params_type
+        self.parameters_type = parameters_type
         self._build = build
         self._cache: dict[tuple[str, bytes, str], Block] = {}
 
-    def build_uncached(self, params: P, pdk: Pdk) -> Block:
+    def build_uncached(self, parameters: P, pdk: Pdk) -> Block:
         """Builds the block without the cache, e.g. to check determinism."""
-        self._check(params)
-        copy = type(params)()
-        copy.CopyFrom(params)
-        return dataclasses.replace(self._build(params, pdk), origin=Origin(self, copy))
+        self._check(parameters)
+        copy = type(parameters)()
+        copy.CopyFrom(parameters)
+        return dataclasses.replace(
+            self._build(parameters, pdk), origin=Origin(self, copy)
+        )
 
     def _check(self, params: P) -> None:
-        if not isinstance(params, self.params_type):
+        if not isinstance(params, self.parameters_type):
             raise TypeError(
-                f"{self.name} takes {self.params_type.__name__} parameters, "
+                f"{self.name} takes {self.parameters_type.__name__} parameters, "
                 f"not {type(params).__name__}"
             )
         # Parameter files are checked when they are read; parameters that a
@@ -493,39 +495,40 @@ class Generator(Generic[P]):
                 f"{self.name}: required parameters are not set: {', '.join(missing)}"
             )
 
-    def __call__(self, params: P, pdk: Pdk) -> Block:
-        self._check(params)
+    def __call__(self, parameters: P, pdk: Pdk) -> Block:
+        self._check(parameters)
         key = (
-            f"{type(params).__module__}.{type(params).__qualname__}",
-            params.SerializeToString(deterministic=True),
+            f"{type(parameters).__module__}.{type(parameters).__qualname__}",
+            parameters.SerializeToString(deterministic=True),
             pdk.name,
         )
         block = self._cache.get(key)
         if block is None:
-            block = self.build_uncached(params, pdk)
+            block = self.build_uncached(parameters, pdk)
             self._cache[key] = block
         return block
 
 
 def schematic(
     *,
-    params: type[P],
+    parameters: type[P],
     ports: Sequence[PortSpec],
     drawing: str | Callable[[P], str],
     intents: Sequence[Intent] | Callable[[P], Sequence[Intent]] = (),
 ) -> Callable[[Callable[[P, Pdk], Mapping[str, Part]]], Generator[P]]:
     """Declares a schematic generator drawn as ASCII art.
 
-    `params` is the message type of the generator's parameters. The decorated
-    function returns the parts placed in the drawing, by element name. The
-    drawing is one for every variant, or a function from the parameters to
-    it, for variants that have parts that others don't (the mirror bank's
-    schematic dummy, which its layout may draw without). The ports are
-    labeled nets in the drawing. `intents` states what must hold for a valid
-    implementation, checked by validation and verification. It is a
-    sequence of typed declarations and expanded presets, or a function of the
-    parameters returning them. Structural, geometric and electrical intents
-    are explicit and independently inspectable through `Block.intents`.
+    `parameters` is the message type of the generator's parameters. The
+    decorated function returns the parts placed in the drawing, by element
+    name. The drawing is one for every variant, or a function from the
+    parameters to it, for variants that have parts that others don't (the
+    mirror bank's schematic dummy, which its layout may draw without). The
+    ports are labeled nets in the drawing. `intents` states what must hold
+    for a valid implementation, checked by validation and verification. It
+    is a sequence of typed declarations and expanded presets, or a function
+    of the parameters returning them. Structural, geometric and electrical
+    intents are explicit and independently inspectable through
+    `Block.intents`.
     """
 
     def decorator(function: Callable[[P, Pdk], Mapping[str, Part]]) -> Generator[P]:
@@ -540,20 +543,23 @@ def schematic(
                 netlist.add_intents(*intents(params))
             return netlist.build(name, ports)
 
-        return Generator(name, params, build)
+        return Generator(name, parameters, build)
 
     return decorator
 
 
 def generator(
-    *, params: type[P], ports: Sequence[PortSpec] | Callable[[P], Sequence[PortSpec]]
+    *,
+    parameters: type[P],
+    ports: Sequence[PortSpec] | Callable[[P], Sequence[PortSpec]],
 ) -> Callable[[Callable[[P, Pdk, Netlist], None]], Generator[P]]:
     """Declares a schematic generator written as code.
 
-    `params` is the message type of the generator's parameters. The decorated
-    function adds parts to the Netlist it is given. `ports` are the block's
-    ports, or a function from its parameters to them, for blocks whose ports
-    follow from their parameters (e.g. an array's inputs).
+    `parameters` is the message type of the generator's parameters. The
+    decorated function adds parts to the Netlist it is given. `ports` are
+    the block's ports, or a function from its parameters to them, for
+    blocks whose ports follow from their parameters (e.g. an array's
+    inputs).
     """
 
     def decorator(function: Callable[[P, Pdk, Netlist], None]) -> Generator[P]:
@@ -566,7 +572,7 @@ def generator(
                 return netlist.build(name, ports)
             return netlist.build(name, ports(params))
 
-        return Generator(name, params, build)
+        return Generator(name, parameters, build)
 
     return decorator
 

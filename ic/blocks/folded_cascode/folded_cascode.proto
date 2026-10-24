@@ -5,7 +5,7 @@ package ic.blocks.folded_cascode;
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
-message FoldedCascodeParams {
+message FoldedCascodeParameters {
   // The PMOS input pair, M1 and M2.
   ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
   // The NMOS diode MB1 that the bias current flows through. The folding

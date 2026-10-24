@@ -15,9 +15,9 @@ py_proto_library(
     deps = [":inverter_proto"],
 )
 
-_PARAMS = {
-    "gf180mcuD": "params/gf180mcuD.textproto",
-    "sky130A": "params/sky130A.textproto",
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
 }
 
 ledare_block(
@@ -30,7 +30,7 @@ ledare_block(
     ],
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     spec = "inverter_spec:InverterSpec",
     deps = [
         ":inverter_py_pb2",
@@ -43,6 +43,6 @@ ledare_block(
 picture_explain(
     name = "inverter_picture_explain",
     layout = "inverter_layout:inverter_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     deps = [":inverter"],
 )

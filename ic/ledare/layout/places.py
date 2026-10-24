@@ -177,15 +177,15 @@ def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Plac
     return places
 
 
-def attach(dut: Block, layout: LayoutGenerator[P], params: P, pdk: Pdk) -> Block:
+def attach(dut: Block, layout: LayoutGenerator[P], parameters: P, pdk: Pdk) -> Block:
     """`dut` with the places of its fingers, found when a simulation first
-    asks for them: from the cell that `layout` draws from `params` for
+    asks for them: from the cell that `layout` draws from `parameters` for
     `pdk`, and after layout, from the extracted netlist that `dut` is
     (`extracted.block`) too."""
 
     def find() -> Sequence[Place]:
-        cell = layout(params, pdk)
-        package = layout.schematic(params, pdk).package
+        cell = layout(parameters, pdk)
+        package = layout.schematic(parameters, pdk).package
         if dut.module.WhichOneof("body") == "external_spice":
             return extracted(dut.module.external_spice.spice, cell, package)
         if dut.name != package.top:

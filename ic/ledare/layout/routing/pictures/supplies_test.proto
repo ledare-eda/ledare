@@ -7,7 +7,7 @@ package ledare.supplies_test;
 
 import "ic/ledare/parameters.proto";
 
-message Params {
+message Parameters {
   repeated ledare.EdgePin pins = 1;
 }
 

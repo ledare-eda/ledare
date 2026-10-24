@@ -9,19 +9,19 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import parameters
 from ic.ledare.layout import mirror
 from ic.ledare.pdk import pdk as pdk_lib
 
 
-def _params(pdk: str) -> StrongArmParams:
-    path = f"_main/ic/blocks/strongarm/params/{pdk}.textproto"
+def _params(pdk: str) -> StrongArmParameters:
+    path = f"_main/ic/blocks/strongarm/parameters/{pdk}.textproto"
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(path)
-    return parameters.parse(Path(located).read_text(), StrongArmParams, path)
+    return parameters.parse(Path(located).read_text(), StrongArmParameters, path)
 
 
 class ElectricalContractTest(unittest.TestCase):

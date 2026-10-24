@@ -11,7 +11,7 @@ from python.runfiles import runfiles
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
 from ic.blocks.double_tail.double_tail_layout import draw_double_tail
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare import parameters
 from ic.ledare.layout import gds
 from ic.ledare.layout.layout import Layout
@@ -35,9 +35,11 @@ def main() -> None:
         parser.error("--out must be absolute")
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/double_tail/params/{args.pdk}.textproto")
+    path = files.Rlocation(
+        f"_main/ic/blocks/double_tail/parameters/{args.pdk}.textproto"
+    )
     assert path is not None
-    p = parameters.parse(Path(path).read_text(), DoubleTailParams)
+    p = parameters.parse(Path(path).read_text(), DoubleTailParameters)
     pdk = pdks.load(args.pdk)
     target = Layout(double_tail(p, pdk), pdk)
     if args.layout == "picture":

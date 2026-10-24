@@ -928,7 +928,7 @@ from ic.ledare.schematic.intents import (
 )
 
 @schematic(
-    params=MirrorBankParams,
+    parameters=MirrorBankParameters,
     # The outputs switch when the bank is a DAC's unit sources, and every
     # step on one kicks ibias, the gate of every unit (README.md, finding 3).
     # ibias is sensitive as a bias port.
@@ -946,7 +946,7 @@ from ic.ledare.schematic.intents import (
 
 ```python
 @schematic(
-    params=DoubleTailParams,
+    parameters=DoubleTailParameters,
     # The inputs are the DAC's top plates. fn and fp integrate their
     # difference, and fall from the supply as they do, beside the inputs'
     # gates. The outputs regenerate from a small difference, which the

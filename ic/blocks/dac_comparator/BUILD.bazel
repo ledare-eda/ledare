@@ -50,8 +50,8 @@ py_library(
 # StrongARM's, so that the cells placed are the ones that the blocks' own
 # tests check.
 py_binary(
-    name = "composed_params",
-    srcs = ["composed_params.py"],
+    name = "composed_parameters",
+    srcs = ["composed_parameters.py"],
     deps = [
         ":dac_comparator_py_pb2",
         "//ic/blocks/cdac:cdac_py_pb2",
@@ -63,21 +63,21 @@ py_binary(
 
 [
     genrule(
-        name = "dac_comparator_" + pdk + "_params",
+        name = "dac_comparator_" + pdk + "_parameters",
         srcs = [
-            "//ic/blocks/cdac:params/" + pdk + ".textproto",
-            "//ic/blocks/strongarm:params/" + pdk + ".textproto",
+            "//ic/blocks/cdac:parameters/" + pdk + ".textproto",
+            "//ic/blocks/strongarm:parameters/" + pdk + ".textproto",
         ],
-        outs = ["dac_comparator_" + pdk + "_params.textproto"],
+        outs = ["dac_comparator_" + pdk + "_parameters.textproto"],
         cmd = " ".join([
-            "$(execpath :composed_params)",
-            "--dac=$(execpath //ic/blocks/cdac:params/" + pdk + ".textproto)",
-            "--dac_from=ic/blocks/cdac/params/" + pdk + ".textproto",
-            "--comparator=$(execpath //ic/blocks/strongarm:params/" + pdk + ".textproto)",
-            "--comparator_from=ic/blocks/strongarm/params/" + pdk + ".textproto",
+            "$(execpath :composed_parameters)",
+            "--dac=$(execpath //ic/blocks/cdac:parameters/" + pdk + ".textproto)",
+            "--dac_from=ic/blocks/cdac/parameters/" + pdk + ".textproto",
+            "--comparator=$(execpath //ic/blocks/strongarm:parameters/" + pdk + ".textproto)",
+            "--comparator_from=ic/blocks/strongarm/parameters/" + pdk + ".textproto",
             "--out=$@",
         ]),
-        tools = [":composed_params"],
+        tools = [":composed_parameters"],
     )
     for pdk in _PDKS
 ]
@@ -106,7 +106,7 @@ layout_golden_test(
     block = ":dac_comparator",
     golden = "dac_comparator_layout_golden.textproto",
     layout = "dac_comparator_layout:dac_comparator_layout",
-    params = {pdk: ":dac_comparator_" + pdk + "_params" for pdk in _PDKS},
+    parameters_files = {pdk: ":dac_comparator_" + pdk + "_parameters" for pdk in _PDKS},
 )
 
 # DRC, LVS and the symmetry check of the composed cell, on each PDK.
@@ -117,13 +117,13 @@ layout_golden_test(
         srcs = ["dac_comparator_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath :dac_comparator_" + pdk + "_params)",
+            "$(rlocationpath :dac_comparator_" + pdk + "_parameters)",
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
         ],
         data = [
-            ":dac_comparator_" + pdk + "_params",
+            ":dac_comparator_" + pdk + "_parameters",
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",

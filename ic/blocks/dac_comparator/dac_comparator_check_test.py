@@ -3,7 +3,7 @@ composed (dac_comparator_layout.py), on one PDK; that the comparator's inputs
 meet the arrays' top plates by abutment; and that the arrays are mirror
 images about its axis.
 
-The parameters are :dac_comparator_<pdk>_params: the capacitor array's
+The parameters are :dac_comparator_<pdk>_parameters: the capacitor array's
 own and the StrongARM's, so that the cells placed here are the ones that
 the blocks' own tests check. The layout is
 drawn, checked and extracted once, LVS and the extraction one after the
@@ -27,7 +27,7 @@ from python.runfiles import runfiles
 
 from ic.blocks.dac_comparator.dac_comparator import dac_comparator
 from ic.blocks.dac_comparator.dac_comparator_layout import dac_comparator_layout
-from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParams
+from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.cell import Cell
@@ -56,13 +56,15 @@ class DacComparatorCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        p = parameters.parse(runfile(PARAMS).read_text(), DacComparatorParams)
+        p = parameters.parse(runfile(PARAMS).read_text(), DacComparatorParameters)
         cls.cell = dac_comparator_layout(p, pdk)
         block = dac_comparator(p, pdk)
         cls.directory = Path(
             os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp()
         )
-        (cls.directory / "params.textproto").write_text(text_format.MessageToString(p))
+        (cls.directory / "parameters.textproto").write_text(
+            text_format.MessageToString(p)
+        )
         drawing = cls.directory / "layout.gds"
         gds.write(cls.cell, Tech(pdk), drawing)
         cls.circuit = cls.directory / "circuit.binpb"

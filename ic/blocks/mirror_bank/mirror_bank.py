@@ -11,7 +11,7 @@ schematic doesn't have (see README.md, "Dummies and turning").
 
 from __future__ import annotations
 
-from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
     Aggressor,
@@ -38,7 +38,7 @@ _BANK = """
 
 
 @schematic(
-    params=MirrorBankParams,
+    parameters=MirrorBankParameters,
     # The two unit outputs are each other's mirror image: swapping them,
     # with their ports, maps the circuit to itself.
     # The bank, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's current
@@ -64,7 +64,7 @@ _BANK = """
     ],
     drawing=_BANK,
 )
-def mirror_bank(p: MirrorBankParams, pdk: Pdk) -> dict[str, Part]:
+def mirror_bank(p: MirrorBankParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
 
     def units(count: int) -> Part:

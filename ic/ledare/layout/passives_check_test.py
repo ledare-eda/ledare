@@ -44,7 +44,7 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
-@generator(params=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
+@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
 def rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A resistor 40 um long from a to b, and a MIM capacitor `p` wide and
     long from b to vss."""
@@ -73,7 +73,7 @@ def rc_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.column(net, x)
 
 
-@generator(params=units_pb2.Length, ports=[inout("a"), inout("y"), ground("vss")])
+@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("y"), ground("vss")])
 def two_rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two `rc` in a chain."""
     netlist.add("X1", rc(p, pdk), a="a", b="n", vss="vss")
@@ -90,7 +90,7 @@ def two_rc_layout(p: units_pb2.Length, layout: Layout) -> None:
 
 
 @generator(
-    params=units_pb2.Length,
+    parameters=units_pb2.Length,
     ports=[inout("a"), inout("b"), inout("c"), inout("d"), ground("vss")],
 )
 def rc_and_r(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:

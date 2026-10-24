@@ -8,7 +8,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
-from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -112,14 +112,14 @@ _MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 168e-6}
 _MAX_AREA_M2 = {"gf180mcuD": 1.25 * 638e-12}
 
 
-class PreampSpec(Spec[PreampParams]):
+class PreampSpec(Spec[PreampParameters]):
     def _bench(self, condition: Condition) -> PreampBench:
         """With the inputs at half the supply, the common mode of the
         capacitor DAC's top plates in a SAR ADC."""
         return PreampBench(
             self.dut,
             condition,
-            self.params.bias_current.amperes,
+            self.parameters.bias_current.amperes,
             condition.vdd / 2,
             _LOAD_FARADS[self.pdk.name],
         )
@@ -148,9 +148,9 @@ class PreampSpec(Spec[PreampParams]):
         expect(measured.output_common_mode, "output_common_mode", "V").between(
             low * condition.vdd, high * condition.vdd
         )
-        bias = self.params.bias_current.amperes
+        bias = self.parameters.bias_current.amperes
         expect(measured.supply_current, "supply_current", "A").within_relative(
-            bias * (1 + self.params.tail_ratio), _SUPPLY_CURRENT_TOLERANCE
+            bias * (1 + self.parameters.tail_ratio), _SUPPLY_CURRENT_TOLERANCE
         )
         expect(measured.supply_current, "supply_current_budget", "A").at_most(
             _MAX_SUPPLY_CURRENT[self.pdk.name]

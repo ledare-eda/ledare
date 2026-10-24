@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; nothing is built. The rule is decided; this proposes
+Status: proposed; steps 0 and 1 are built. The rule is decided; this proposes
 its design. It builds on !152 and on the golden change, which makes each
 target's golden pin only its own parameters; both have merged.
 
@@ -190,7 +190,7 @@ never on its sources.
   {"gf180mcuD": "ratio: 1", ...}`). A variant for one parent's use lives
   with that parent (`//ic/blocks/buffer:inverter_x3`).
 
-In `ledare.bzl`, `_BlockParamsInfo` becomes `LedareBlockInfo`, the
+In `ledare.bzl`, `_BlockParametersInfo` becomes `LedareBlockInfo`, the
 macros that format each check's arguments (`_spec_check`, `_layout`, the
 golden, symmetry and matching tests) become rules that read it, and
 `_overridden` becomes the merging of the four attributes. `ledare_block`
@@ -205,7 +205,7 @@ target. The build fills those fields in, and a test checks the result.
   parameters without the required-field check, sets each child's field
   from the child's on the process, then checks the whole. It fails if
   the parent sets a child's field itself. It replaces
-  `composed_params.py`.
+  `composed_parameters.py`.
 * **Known failures.** `children` adds each child's `name` target to
   `deps`, so a child with a known post-layout failure still fails the
   parent with its reason.
@@ -237,11 +237,13 @@ current mirror's five); the rest stay sweep points.
    `EffectiveRequirement` and the circuit proto's `Constraint` became
    `Block.intents`, `EffectiveIntent` and `circuit_pb2.Intent`, so that
    "requirements" means a use's and "constraint" layout's.
-1. Spelled-out names, a mechanical rename that changes no behaviour:
-   `*Params` messages become `*Parameters` (`InverterParameters`),
-   `params/` becomes `parameters/`, `ledare_block`'s `params` (files)
-   becomes `parameters_files`, and generated targets follow
-   (`<name>_<pdk>_parameters`), in code, textproto headers and docs.
+1. Spelled-out names, built (!161), a mechanical rename that changed no
+   behaviour: `*Params` messages became `*Parameters`
+   (`InverterParameters`), `params/` became `parameters/`,
+   `ledare_block`'s `params` (files) became `parameters_files`, and
+   generated targets followed (`<name>_<pdk>_parameters`), in code,
+   textproto headers and docs; so did `Spec.parameters`, the generators'
+   `parameters=` and a sweep variant's `parameters`.
 2. Requirements and the four attributes, with `Energy`, `Area` and
    `Spec.requirements`, and the dicts mapped onto messages. `overrides`
    goes, and the current mirror's variants state theirs in `parameters`.
@@ -250,14 +252,14 @@ current mirror's five); the rest stay sweep points.
    files load into their requirements; `sar_adc.py` goes.
 4. Tests and binaries read the built `:<name>_<pdk>_parameters` and
    requirements that BUILD passes them. Block and framework tests and
-   `double_tail_inspection.py` build `params/` runfiles paths by hand
-   (`git grep -n 'params/' -- 'ic/**/*.py'`), reading raw files, not the
-   merged values.
+   `double_tail_inspection.py` build `parameters/` runfiles paths by
+   hand (`git grep -n 'parameters/' -- 'ic/**/*.py'`), reading raw files,
+   not the merged values.
 5. `LedareBlockInfo`, and `ledare_block`'s checks as rules that read it,
    a kind of check per MR, with the same targets and goldens.
 6. `children`, the filling in and the children test. `dac_comparator`
    names the array's and the StrongARM's targets, and
-   `composed_params.py` and their `exports_files` go.
+   `composed_parameters.py` and their `exports_files` go.
 7. `ledare_variant` and `(ledare.variant)`. The current mirror's five
    variants become `ledare_variant`s.
 8. The buffer: `inverter_x3` and `children`.

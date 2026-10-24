@@ -20,7 +20,7 @@ from unittest.mock import patch
 from google.protobuf import text_format
 
 from ic.blocks.miller_ota.miller_ota import miller_ota
-from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
+from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.blocks.miller_ota.sky130_passive_sweep import Sky130PassiveSpec, passive_corner
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted
@@ -100,7 +100,7 @@ def without_overlap(spice: str) -> tuple[str, list[str], float]:
 
 def verified_source(
     path: Path, name: str, pdk: pdk_lib.Pdk
-) -> tuple[MillerOtaParams, Block, sweep_pb2.VariantReport]:
+) -> tuple[MillerOtaParameters, Block, sweep_pb2.VariantReport]:
     """Load a named physical variant, checking both provenance links."""
     report = text_format.Parse(path.read_text(), sweep_pb2.SweepReport())
     variants = [variant for variant in report.variants if variant.name == name]
@@ -113,7 +113,7 @@ def verified_source(
     digest = hashlib.sha256((directory / "layout.gds").read_bytes()).hexdigest()
     if digest != variant.lvs.gds_sha256:
         raise ValueError("source GDS does not match its LVS report")
-    params = text_format.Parse(variant.params, MillerOtaParams())
+    params = text_format.Parse(variant.parameters, MillerOtaParameters())
     dut = extracted.block(
         miller_ota(params, pdk),
         (directory / "extracted.spice").read_text(),
@@ -152,7 +152,7 @@ def main(argv: Sequence[str]) -> int:
     (output / "source_lvs.textproto").write_text(
         text_format.MessageToString(variant.lvs)
     )
-    (output / "params.textproto").write_text(variant.params)
+    (output / "parameters.textproto").write_text(variant.parameters)
     (output / "source_layout.gds").write_bytes(
         (source.parent / args.variant / "layout.gds").read_bytes()
     )

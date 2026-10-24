@@ -4,9 +4,9 @@ package ic.blocks.buffer;
 
 import "ic/blocks/inverter/inverter.proto";
 
-message BufferParams {
+message BufferParameters {
   // The two inverters, from the input: the first drives the second, which
   // drives the load.
-  ic.blocks.inverter.InverterParams first = 1 [features.field_presence = LEGACY_REQUIRED];
-  ic.blocks.inverter.InverterParams second = 2 [features.field_presence = LEGACY_REQUIRED];
+  ic.blocks.inverter.InverterParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  ic.blocks.inverter.InverterParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
 }

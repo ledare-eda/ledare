@@ -29,7 +29,7 @@ from ic.ledare.spec.spec import (
 )
 
 
-@generator(params=NoParameters, ports=[inp("a"), out("y")])
+@generator(parameters=NoParameters, ports=[inp("a"), out("y")])
 def scheduled(params: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.net("a")
     netlist.net("y")

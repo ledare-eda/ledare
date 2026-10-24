@@ -5,9 +5,9 @@ circuit (a binary Package), with which extraction names the nets.
 
 Usage (see ic/ledare/ledare.bzl):
 
-    generate --layout=module:generator --params=<path> --pdk=gf180mcuD
-             --gds=<out.gds> --cells=<out.binpb> --spice=<out.spice>
-             --circuit=<out.binpb>
+    generate --layout=module:generator --parameters-file=<path>
+             --pdk=gf180mcuD --gds=<out.gds> --cells=<out.binpb>
+             --spice=<out.spice> --circuit=<out.binpb>
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def _import(reference: str) -> object:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--layout", required=True)
-    parser.add_argument("--params", required=True)
+    parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--gds", required=True)
     parser.add_argument("--cells", required=True)
@@ -51,7 +51,9 @@ def main(argv: Sequence[str]) -> int:
     generator: LayoutGenerator[Message] = imported
     pdk = pdk_lib.load(args.pdk)
     params = parameters.parse(
-        Path(args.params).read_text(), generator.schematic.params_type, args.params
+        Path(args.parameters_file).read_text(),
+        generator.schematic.parameters_type,
+        args.parameters_file,
     )
     block = generator.schematic(params, pdk)
     cell = generator(params, pdk)

@@ -65,7 +65,7 @@ class OverriddenTest(unittest.TestCase):
 
 class WriteTest(unittest.TestCase):
     def test_the_file_says_where_it_came_from_and_parses_back(self) -> None:
-        text = overrides.write(_BASE, "fingers: 4\n", "params/x.textproto", "//a:b")
+        text = overrides.write(_BASE, "fingers: 4\n", "parameters/x.textproto", "//a:b")
         self.assertTrue(
             text.startswith(
                 "# proto-file: ic/ledare/parameters.proto\n"
@@ -73,7 +73,7 @@ class WriteTest(unittest.TestCase):
             )
         )
         self.assertIn("#   fingers: 4\n", text)
-        self.assertIn("params/x.textproto", text)
+        self.assertIn("parameters/x.textproto", text)
         size = parameters.parse(text, MosfetSize)
         self.assertEqual(size.fingers, 4)
 

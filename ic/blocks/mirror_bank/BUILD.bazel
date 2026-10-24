@@ -61,9 +61,9 @@ ledare_block(
         },
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     spec = "mirror_bank_spec:MirrorBankSpec",
     deps = [
@@ -87,8 +87,8 @@ py_test(
     size = "medium",
     srcs = ["mirror_bank_bench_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":mirror_bank",
@@ -110,8 +110,8 @@ py_test(
     size = "small",
     srcs = ["mirror_bank_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":mirror_bank",
@@ -131,9 +131,9 @@ py_test(
 picture_explain(
     name = "mirror_bank_picture_explain",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     deps = [":mirror_bank"],
 )

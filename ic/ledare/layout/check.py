@@ -5,7 +5,7 @@
     check lvs --report=<rlocation> --netgen_report=<rlocation>
     check symmetry --extracted=<rlocation> --circuit=<rlocation>
                    --pdk=gf180mcuD [--generator=module:function
-                   --spec=module:Class --params=<rlocation>]
+                   --spec=module:Class --parameters-file=<rlocation>]
                    [--known=<group>|<rule>|<why> ...]
 
 `drc` runs the DRC decks the PDK's descriptor names: Magic's, KLayout's or
@@ -489,13 +489,15 @@ def _spec(
     if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
     params = parameters.parse(
-        resolve(args.params).read_text(), generator.params_type, args.params
+        resolve(args.parameters_file).read_text(),
+        generator.parameters_type,
+        args.parameters_file,
     )
     schematic = generator(params, pdk)
     if schematic.package != package:
         raise ValueError(
             f"{args.generator} doesn't build the circuit that was laid out, "
-            f"{package.top}, from {args.params}"
+            f"{package.top}, from {args.parameters_file}"
         )
     return spec_class(schematic, pdk, params)
 
@@ -619,7 +621,7 @@ def main(argv: Sequence[str]) -> int:
         # that its spec names.
         command.add_argument("--generator")
         command.add_argument("--spec")
-        command.add_argument("--params")
+        command.add_argument("--parameters-file")
     planning.add_argument("--out")
     planning.add_argument("--input-paths", action="store_true")
     planning.add_argument("--simulation-plan-out")

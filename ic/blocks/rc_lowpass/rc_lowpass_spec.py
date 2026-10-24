@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.rc_lowpass.rc_lowpass_bench import RcLowpassBench
-from ic.blocks.rc_lowpass.rc_lowpass_pb2 import RcLowpassParams
+from ic.blocks.rc_lowpass.rc_lowpass_pb2 import RcLowpassParameters
 from ic.ledare import units
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, temperatures
@@ -24,12 +24,12 @@ _MAX_CAPACITANCE_F = {"sky130A": 1.25 * 858e-15, "gf180mcuD": 1.25 * 826e-15}
 _MAX_AREA_M2 = {"sky130A": 1.25 * 696e-12, "gf180mcuD": 1.25 * 599e-12}
 
 
-class RcLowpassSpec(Spec[RcLowpassParams]):
+class RcLowpassSpec(Spec[RcLowpassParameters]):
     def _bench(self, condition: Condition) -> RcLowpassBench:
         return RcLowpassBench(self.dut, condition)
 
     def _cutoff_bench(self, condition: Condition) -> BenchUse[RcLowpassBench]:
-        target = self.params.target_cutoff.hertz
+        target = self.parameters.target_cutoff.hertz
         return use(
             self._bench(condition),
             RcLowpassBench.cutoff_frequency.call(target / 100, target * 100),
@@ -39,7 +39,7 @@ class RcLowpassSpec(Spec[RcLowpassParams]):
 
     @spec(corners() * temperatures(-40, 27, 125), benches=(_cutoff_bench,))
     def test_cutoff(self, condition: Condition, bench: RcLowpassBench) -> None:
-        target = self.params.target_cutoff.hertz
+        target = self.parameters.target_cutoff.hertz
         cutoff = bench.cutoff_frequency(target / 100, target * 100)
         expect(cutoff, "cutoff", "Hz").within_relative(target, 0.15)
         gain = bench.passband_gain_db(target / 100)
@@ -57,8 +57,8 @@ class RcLowpassSpec(Spec[RcLowpassParams]):
         """The capacitance of the capacitor's plates' area, at the density
         that the PDK gives its MIM capacitors."""
         density = self.pdk.capacitor_class("mim").descriptor.density_ff_per_um2
-        width_um = units.length_nm(self.params.c_width) / 1000
-        length_um = units.length_nm(self.params.c_length) / 1000
+        width_um = units.length_nm(self.parameters.c_width) / 1000
+        length_um = units.length_nm(self.parameters.c_length) / 1000
         return density * width_um * length_um * 1e-15
 
     @spec()

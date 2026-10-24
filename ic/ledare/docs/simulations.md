@@ -11,10 +11,10 @@ inside the spec class; `self` does not exist while decorators are evaluated.
 The outer tuple needs its trailing comma:
 
 ```python
-class OtaSpec(Spec[OtaParams]):
+class OtaSpec(Spec[OtaParameters]):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
-            self.dut, condition, self.params.bias_current.amperes,
+            self.dut, condition, self.parameters.bias_current.amperes,
             condition.vdd / 2, _LOAD_FARADS,
         )
 

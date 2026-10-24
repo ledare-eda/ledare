@@ -25,7 +25,7 @@ nearly equal outputs, slowly or wrongly (see README.md).
 
 from __future__ import annotations
 
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
     Aggressor,
@@ -48,7 +48,7 @@ from ic.ledare.schematic.schematic import (
 
 
 @schematic(
-    params=DoubleTailParams,
+    parameters=DoubleTailParameters,
     # The two sides of each stage are mirror images; the tails and the
     # clocks are on the axis.
     # The input pair precise, as a comparator's is; the switches and the
@@ -114,7 +114,7 @@ from ic.ledare.schematic.schematic import (
                                                   [vss]                 [vss]
 """,
 )
-def double_tail(p: DoubleTailParams, pdk: Pdk) -> dict[str, Part]:
+def double_tail(p: DoubleTailParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     return {
         "M0": core.nmos_of(p.tail1),
