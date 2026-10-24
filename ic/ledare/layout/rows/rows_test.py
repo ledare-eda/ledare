@@ -230,8 +230,10 @@ class DrawTest(unittest.TestCase):
                     tech, drawn, {"q": "qb", "qb": "q"}, [("q", "qb")]
                 )
 
-    def test_a_strongarm_is_symmetric_but_where_its_outputs_cross(self) -> None:
-        """ic/blocks/strongarm's picture, whose outputs are its latch's."""
+    def test_a_clocked_latch_is_symmetric_but_where_its_outputs_cross(self) -> None:
+        """A clocked comparator of the test's own: an input pair under a
+        cross-coupled latch with precharge switches, whose outputs are the
+        latch's."""
         image = {"outp": "outn", "x": "y", "inp": "inn"}
         image |= {b: a for a, b in image.items()}
         for name in testing.PDKS:

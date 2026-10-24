@@ -882,13 +882,26 @@ def _layout(
             ],
         )
 
-def picture_explain(name, layout, params, deps, also = []):
-    """A binary that explains a block's routing picture, and its test.
+def _explain_args(package, layouts, params):
+    """The explain binary's arguments, and the modules of `layouts`.
+
+    The arguments name the first of `layouts`, each "module:function" in
+    `package`, and the parameter file of each PDK in `params`, a label.
+    """
+    modules = [_module(package, m) + ":" + f for m, f in [entry.split(":") for entry in layouts]]
+    args = ["--layout=" + modules[0]] + [
+        "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
+        for pdk, params_file in params.items()
+    ]
+    return args, modules
+
+def picture_explain(name, layout, params, deps):
+    """A binary that explains a block's routing picture.
 
     It prints what each element of the picture expands to, and the rows'
     contacts, on one PDK, then what the picture means differently on each
-    PDK of `params`; see ic/ledare/docs/pictures.md. `<name>_test` runs it
-    for each PDK, for `layout` and each of `also`.
+    PDK of `params`; see ic/ledare/docs/pictures.md. Its test is a test of
+    Ledare, which `picture_explain_test` declares in ic/framework_tests.
 
     Args:
       name: the binary, `<block>_picture_explain` by convention.
@@ -899,32 +912,49 @@ def picture_explain(name, layout, params, deps, also = []):
         first PDK is explained in full unless `-- --pdk=<pdk>` says
         otherwise; every PDK's picture is expanded to compare them.
       deps: the library that holds the layout generator.
-      also: the block's other picture layouts, as `layout`, which the test
-        explains too.
     """
-    package = native.package_name()
-    layouts = [_module(package, m) + ":" + f for m, f in [entry.split(":") for entry in [layout] + also]]
-    args = ["--layout=" + layouts[0]] + [
-        "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
-        for pdk, params_file in params.items()
-    ]
-    descriptors = ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params]
+    args, _ = _explain_args(native.package_name(), [layout], params)
     py_binary(
         name = name,
         main_module = "ic.ledare.layout.routing.pictures.explain",
         args = args,
         data = list(params.values()),
-        deps = deps + ["//ic/ledare/layout/routing/pictures:explain"] + descriptors,
+        deps = deps + ["//ic/ledare/layout/routing/pictures:explain"] + [
+            "//ic/ledare/pdk:" + pdk + "_descriptor"
+            for pdk in params
+        ],
     )
 
-    # The binary's main, run with its arguments for each PDK and each
-    # layout, prints every part of its explanation, with no claim that the
-    # contacts contradict.
+def picture_explain_test(name, block, layout, params, also = [], deps = []):
+    """A test, for ic/framework_tests, that a block's pictures explain.
+
+    The explain binary's main, run for each PDK of `params`, and for
+    `layout` and each of `also`, prints every part of its explanation, with
+    no claim that the contacts contradict and no statement of a technique
+    that doesn't hold (ic/ledare/layout/routing/pictures/explain_check.py).
+
+    Args:
+      name: the test, `<block>_picture_explain_test` by convention.
+      block: the block's library, e.g. "//ic/blocks/ota", whose package
+        holds the layouts and the parameter files.
+      layout: the picture's layout generator, as "module:function" in the
+        block's package, as for picture_explain.
+      params: the parameter file for each PDK, a path in the block's
+        package, as for picture_explain.
+      also: the block's other picture layouts, as `layout`.
+      deps: further libraries that hold the layouts.
+    """
+    package = native.package_relative_label(block).package
+    labels = {pdk: "//" + package + ":" + path for pdk, path in params.items()}
+    args, modules = _explain_args(package, [layout] + also, labels)
     py_test(
-        name = name + "_test",
+        name = name,
         size = "small",
         main_module = "ic.ledare.layout.routing.pictures.explain_check",
-        args = args + ["--also=" + other for other in layouts[1:]],
-        data = list(params.values()),
-        deps = deps + ["//ic/ledare/layout/routing/pictures:explain_check"] + descriptors,
+        args = args + ["--also=" + other for other in modules[1:]],
+        data = list(labels.values()),
+        deps = [block] + deps + ["//ic/ledare/layout/routing/pictures:explain_check"] + [
+            "//ic/ledare/pdk:" + pdk + "_descriptor"
+            for pdk in labels
+        ],
     )

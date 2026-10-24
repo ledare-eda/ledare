@@ -68,11 +68,12 @@ spec, with inline `overrides` over the base parameter files:
 Each gets the standard DRC, LVS, matching, parasitic, schematic/post-layout spec
 and golden tests on both PDKs, with the same electrical limits and two matching
 shortfalls. The odd-finger and larger-size boundary probes remain in the
-qualification sweeps. Focused layout tests cover the extra gate bars of odd
-fingers and invalid splits.
+qualification sweeps.
 
-Framework picture regressions live in
-[`ic/ledare/layout/routing/mirror_picture_test.py`](../../ledare/layout/routing/mirror_picture_test.py).
+The tests of Ledare that use the mirror as a specimen, its picture's
+explanation, edits and lowering, the extra gate bars of odd fingers, the
+error for an output that can't be split evenly, and an M3 variant of the
+picture, are in [`ic/framework_tests`](../../framework_tests/README.md).
 
 The base and variant layout goldens live in [golden/](golden/). Update them with
 `bazel run :<block>_layout_golden -- --update` from this package.

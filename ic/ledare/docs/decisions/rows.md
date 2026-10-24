@@ -79,9 +79,10 @@ wants a row turned otherwise states it and gets the columns and the
 tracks decided for it, which `with_row` on a completed plan leaves stale
 (proposals/rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
 tail row turned up, as layout.md writes it, completes and draws on
-GF180MCU, which `preamp_layout_test` checks). A turning stays optional,
-as the reason that the picture had for leaving it out holds for most
-rows: it is one more thing to write, which only the routing needs.
+GF180MCU, which `ic/framework_tests/preamp_plan_test` checks). A turning
+stays optional, as the reason that the picture had for leaving it out
+holds for most rows: it is one more thing to write, which only the routing
+needs.
 CLAUDE.md (a link to AGENTS.md) still says that transistors are drawn
 "from a picture of rows (`Layout.rows`)" and to "fix the picture": it is
 the coding agents' instructions, which are the user's to change, as the

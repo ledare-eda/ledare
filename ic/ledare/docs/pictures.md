@@ -432,10 +432,10 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   that is as near the axis as the order between the end and what faces it
   allows: the steps come a spacing apart, either side of the axis, and the
   middle tracks' stubs end a spacing short of the other net's step, with
-  the rows engine's gaps (`strongarm_layout_test` compares
-  them on both PDKs). Without that, the wire-length objective would
-  shorten the outer stubs by moving their images, the steps, away from the
-  axis: past the trunks, to the gates' columns.
+  the rows engine's gaps (`ic/framework_tests`'s `strongarm_picture_test`
+  compares them on both PDKs). Without that, the wire-length objective
+  would shorten the outer stubs by moving their images, the steps, away
+  from the axis: past the trunks, to the gates' columns.
 - So an image holds an end only where its declaration reflects the end's
   run, `mirror_x` or a half turn a track's and `mirror_y` or a half turn a
   column's, and lies ahead of the end, the way its run goes out. A
@@ -617,8 +617,8 @@ image (a via against a bend, other arms, other layers, an arrow to another
 edge, an end at nothing against a via or a bend), or a port without an
 image, named by the wire it exports (by its cell where two ports of one text
 export one wire). Only ports on nets a declaration renames are compared. A
-block's test pins that list, so a new asymmetry is a test failure; explain
-gives each entry's position.
+block's picture test in `ic/framework_tests` pins that list, so a new
+asymmetry is a test failure; explain gives each entry's position.
 
 An element that one declaration matches isn't listed, even where another
 loses it: a point may lose its image under one declaration and keep it under
@@ -727,7 +727,8 @@ what the statement asks of the picture:
 > the rows' devices' terminals and bulks and their taps' nets)
 
 That is the StrongARM, whose clock rises over its pair (the pair's
-matching shortfall, "no unrelated metal"). `finish` checks the drawn cell
+matching shortfall, "no unrelated metal"), as `ic/framework_tests`'s
+`strongarm_picture_test` pins it. `finish` checks the drawn cell
 from its shapes and those of the blocks placed in it, with their nets as
 the cell names them:
 
@@ -795,10 +796,10 @@ the layer of the two shapes that the proof names (for a cut, with the metals
 around it, but for the layer of a run that joins the two, a column or a
 track, whose pads on it may overlap; for shapes on two layers, on every
 layer), for every such pair that the lowering lacks, lowers again, and
-returns the orders it added in `Drawn.completed`, which the block's test
-pins. Where orders it added by line take part in a conflict of the
-constraints, and the picture draws their objects in different columns as
-well, it turns them, with the orders between their images under the
+returns the orders it added in `Drawn.completed`, which the block's picture
+test in `ic/framework_tests` pins. Where orders it added by line take part
+in a conflict of the constraints, and the picture draws their objects in
+different columns as well, it turns them, with the orders between their images under the
 picture's symmetry, to their orders left to right and lowers again: on
 sky130A, the double tail's N column stands beside the clkb riser K, which
 the rows leave no room to stand above. Only orders that `draw` added turn,
@@ -852,9 +853,10 @@ So an edit keeps every name that the picture's own names give: inserting and
 deleting lines and columns, and moving columns, carry header and margin
 names with what they name. A name that falls back changes where an edit
 comes between its element and the name it counts from, or, for a number,
-anywhere before it. A block's tests pin names (its symmetry report, the
-orders that `draw` completes, the edits that its picture test pins), so where
-those fall back, name the column or the line in the picture, as the
+anywhere before it. A block's picture test in `ic/framework_tests` pins
+names (its symmetry report, the orders that `draw` completes, the edits that
+change what the picture means), so where those fall back, name the column
+or the line in the picture, as the
 StrongARM names its channel lines (`top`, `above`, `upper`, `mid`, `lower`
 and `below` above its rows, `drain`, `jog` and `clock` among them).
 
@@ -1082,7 +1084,8 @@ stacked pictures, lines run on through all of them.
   - The tools edit one constant at a time and count its lines on their own.
     Explain and the parser's messages count through a stack, and an edit
     isn't checked against a stack, an overlay, a symmetry declaration or a
-    statement of a technique: run `check` and the block's tests after one.
+    statement of a technique: run `check`, the block's tests and
+    `//ic/framework_tests/...` after one.
   - A line or a column inserted or deleted inside a symmetric region (within
     a declaration's lines, between its named columns or rows) can move its
     axis by half a position. Points then lose their images and their
@@ -1090,7 +1093,7 @@ stacked pictures, lines run on through all of them.
     where another declaration still matches them, no new position appears in
     the asymmetric report. After such an edit, compare explain's symmetry
     section, each declaration's number of pairs, with what it was, and run
-    the block's picture test.
+    the block's picture test in `ic/framework_tests`.
   - An edit works on the picture's kept form, whose positions `ruler`
     shows, and writes it back in that form.
 - `... :edit -- move-column FILE NAME COLUMN BEFORE` moves a column to stand
@@ -1137,7 +1140,8 @@ stacked pictures, lines run on through all of them.
   - Header names shared with a stacked or overlaid picture say where the
     pictures meet, and the move is checked against its own picture only:
     make the same move in each picture that draws in the columns it moves or
-    passes, then run `check` and the block's tests.
+    passes, then run `check`, the block's tests and
+    `//ic/framework_tests/...`.
 - `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` and
   `*_layout.py` files in their kept form, so a picture can be written or
   edited in ASCII.
@@ -1147,7 +1151,8 @@ A picture in a block's Python is a module-level string constant that the
 module passes to `parse`, directly, through `stack`, or through a local name.
 The tools find pictures that way, with the layer defaults the call gives.
 
-A block's picture test checks the tools on its pictures with
+A block's picture test, in `ic/framework_tests` with the other tests of
+Ledare that use real blocks, checks the tools on its pictures with
 `assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
 one line or column that they accept, at every position, and expands the
 block's composed picture with its symmetry declarations (each composition's

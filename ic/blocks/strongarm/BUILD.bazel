@@ -5,15 +5,20 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//ic/blocks:users"])
 
 # The parameter files, for the DAC and the comparator composed
 # (ic/blocks/dac_comparator), whose test draws the comparator as this
-# block's own tests do.
-exports_files([
-    "params/gf180mcuD.textproto",
-    "params/sky130A.textproto",
-])
+# block's own tests do, and for the framework tests that draw the StrongARM
+# (ic/framework_tests). exports_files makes files public unless it names a
+# visibility, so it names the package's.
+exports_files(
+    [
+        "params/gf180mcuD.textproto",
+        "params/sky130A.textproto",
+    ],
+    visibility = ["//ic/blocks:users"],
+)
 
 py_test(
     name = "strongarm_intents_test",
@@ -171,7 +176,6 @@ ledare_block(
 # for the four tracks' alternative.
 picture_explain(
     name = "strongarm_picture_explain",
-    also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
     layout = "strongarm_layout:strongarm_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -398,16 +402,16 @@ py_test(
     ],
 )
 
-# Each picture's kept form and symmetry check's report; the orders that
-# the default's draw() completes on each PDK, where it draws the pins and
-# the rails, and the parameters' choices that it refuses; that the four
-# tracks' draws what the default does but for the crossing, which it draws
-# against the rows engine's dimensions; and what each edit that the edit
-# tools accept does to the routing of each. Medium, in three shards, a test
-# class each (the default's, the four tracks' and the edits'): they draw the
-# pictures on both PDKs, lowering them again for each order that draw()
-# completes, and expand each picture again for each edit, on both PDKs, in
-# 36 to 61 s each, where unsharded it took 162 s.
+# Each picture's kept form; where the default draws its pins and rails,
+# that it keeps its clock from its outputs and can't keep its pair clear,
+# and the parameters' choices that it refuses; that the four tracks' draws
+# what the default does but for the crossing. The tests of Ledare on these
+# pictures are //ic/framework_tests:strongarm_picture_test. Medium, in two
+# shards, a test class each (the default's and the four tracks'): they draw
+# the pictures on both PDKs, lowering them again for each order that draw()
+# completes; the default's took 25 s and the four tracks' 5 s in a `bazel
+# test //...` that ran 135 tests, and with checks since moved to
+# ic/framework_tests, 43 and 79 s in a heavier one.
 py_test(
     name = "strongarm_layout_test",
     size = "medium",
@@ -416,18 +420,14 @@ py_test(
         "params/gf180mcuD.textproto",
         "params/sky130A.textproto",
     ],
-    shard_count = 3,
+    shard_count = 2,
     deps = [
         ":strongarm",
         ":strongarm_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare:units",
         "//ic/ledare/layout",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/layout/rows",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

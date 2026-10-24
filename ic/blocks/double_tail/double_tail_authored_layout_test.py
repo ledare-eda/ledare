@@ -1,7 +1,8 @@
 """The double tail's authored construction (double_tail_authored_layout.py)
-places the rows that its pictures route, draws mirror images but for its
-crossing, and draws the same whatever its objects are called. Its DRC, LVS
-and parasitic-symmetry check are :double_tail_authored_check_test_<pdk>."""
+places the rows that its pictures route and draws mirror images but for its
+crossing. Its DRC, LVS and parasitic-symmetry check are
+:double_tail_authored_check_test_<pdk>; that it draws the same whatever its
+objects are called is ic/framework_tests's."""
 
 import unittest
 from pathlib import Path
@@ -10,15 +11,11 @@ from python.runfiles import runfiles
 
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
-from ic.blocks.double_tail.double_tail_layout import (
-    draw_double_tail,
-    place_double_tail,
-)
+from ic.blocks.double_tail.double_tail_layout import draw_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
-from ic.ledare.layout.routing.renaming import fingerprints
 from ic.ledare.pdk import pdk as pdks
 
 
@@ -118,24 +115,6 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
                         sum(r.area for r in difference(b)),
                         layer,
                     )
-
-    def test_reversed_names_draw_the_same(self) -> None:
-        # The lowering draws the construction's graph the same whatever its
-        # objects are called (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(pdk_name)
-            p = params(pdk_name)
-
-            def placed() -> tuple[Layout, NativeRows]:
-                layout = Layout(double_tail(p, pdk), pdk)
-                return layout, place_double_tail(layout)
-
-            with self.subTest(pdk=pdk_name):
-                graph = draw_authored(
-                    p, Layout(double_tail(p, pdk), pdk)
-                ).routing.graph()
-                first, renamed = fingerprints(placed, graph)
-                self.assertEqual(renamed, first)
 
 
 if __name__ == "__main__":

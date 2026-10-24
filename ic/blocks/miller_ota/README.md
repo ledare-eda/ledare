@@ -623,7 +623,8 @@ The selected GF180 picture is qualified at its fixed device sizes. Several
 size perturbations in the layout goldens now report corridor arm/via conflicts;
 the evaluator does not search for a repair. All six newly failing perturbations
 have explicit repairs using the existing plan API, retained in
-[`miller_ota_routing_test.py`](miller_ota_routing_test.py):
+[`ic/framework_tests/miller_ota_routing_test.py`](../../framework_tests/miller_ota_routing_test.py),
+a test of the plan API rather than of this block:
 
 | Golden perturbation | Authored repair |
 |---|---|

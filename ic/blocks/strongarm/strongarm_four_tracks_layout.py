@@ -28,7 +28,8 @@ steps, with the rows engine's gaps.
 The block keeps it as a picture's other crossing, whose runs end at
 nothing (decisions/blocks.md, "The StrongARM's default layout is its
 picture"); README.md, "The picture's layout", compares it with the three
-levels. strongarm_layout_test.py tests it beside the default, and
+levels. strongarm_layout_test.py tests it beside the default (and
+ic/framework_tests/strongarm_picture_test.py tests Ledare on it), and
 :strongarm_four_tracks_check_test_<pdk>, :strongarm_four_tracks_matching_test_<pdk>
 and :strongarm_four_tracks_layout_golden check it as the block's own
 targets check the default.

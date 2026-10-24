@@ -1,0 +1,390 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "picture_explain_test")
+
+# Tests of Ledare that use real blocks as specimens (README.md). Nothing
+# depends on them: not Ledare, which never depends on blocks, nor the blocks.
+package(default_visibility = ["//visibility:private"])
+
+_MIRROR_PARAMS = [
+    "//ic/blocks/current_mirror:params/gf180mcuD.textproto",
+    "//ic/blocks/current_mirror:params/sky130A.textproto",
+]
+
+# The current mirror's layout, and its picture with the output on m3.
+py_library(
+    name = "current_mirror_case",
+    testonly = True,
+    srcs = ["current_mirror_case.py"],
+    data = _MIRROR_PARAMS,
+    deps = [
+        "//ic/blocks/current_mirror",
+        "//ic/blocks/current_mirror:current_mirror_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "current_mirror_case_test",
+    size = "small",
+    srcs = ["current_mirror_case_test.py"],
+    deps = [
+        ":current_mirror_case",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_test(
+    name = "current_mirror_picture_test",
+    size = "small",
+    srcs = ["current_mirror_picture_test.py"],
+    deps = [
+        ":current_mirror_case",
+        "//ic/blocks/current_mirror",
+        "//ic/blocks/current_mirror:current_mirror_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+[
+    py_test(
+        name = "current_mirror_check_test_" + pdk,
+        size = "medium",
+        srcs = ["current_mirror_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "current_mirror_check_test.py",
+        deps = [
+            ":current_mirror_case",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "sky130A",
+        "gf180mcuD",
+    ]
+]
+
+py_test(
+    name = "current_mirror_golden_test",
+    size = "small",
+    srcs = ["current_mirror_golden_test.py"],
+    args = [
+        "--golden=$(rlocationpath current_mirror_golden.textproto)",
+        "--source=ic/framework_tests/current_mirror_golden.textproto",
+        "--target=//ic/framework_tests:current_mirror_golden_test",
+    ],
+    data = ["current_mirror_golden.textproto"],
+    tags = ["layout_golden"],
+    deps = [
+        ":current_mirror_case",
+        "//ic/ledare/layout:golden",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_test(
+    name = "ota_picture_test",
+    size = "small",
+    srcs = ["ota_picture_test.py"],
+    data = [
+        "//ic/blocks/ota:params/gf180mcuD.textproto",
+        "//ic/blocks/ota:params/sky130A.textproto",
+    ],
+    deps = [
+        "//ic/blocks/ota",
+        "//ic/blocks/ota:ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Medium: it draws the bank on both PDKs, from its picture, and expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept on it, on both PDKs.
+py_test(
+    name = "mirror_bank_picture_test",
+    size = "medium",
+    srcs = ["mirror_bank_picture_test.py"],
+    data = [
+        "//ic/blocks/mirror_bank:params/gf180mcuD.textproto",
+        "//ic/blocks/mirror_bank:params/sky130A.textproto",
+    ],
+    deps = [
+        "//ic/blocks/mirror_bank",
+        "//ic/blocks/mirror_bank:mirror_bank_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The rows engine completing a partial plan, on the preamplifier's rows
+# (ic/ledare/docs/layout.md, "Completing a partial plan").
+py_test(
+    name = "preamp_plan_test",
+    size = "small",
+    srcs = ["preamp_plan_test.py"],
+    data = ["//ic/blocks/preamp:params/gf180mcuD.textproto"],
+    deps = [
+        "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Resizing repairs of the Miller OTA's plan, stated in the plan API, through
+# DRC and LVS.
+py_test(
+    name = "miller_ota_routing_test",
+    size = "medium",
+    srcs = ["miller_ota_routing_test.py"],
+    args = [
+        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath @eda//:netgen)",
+        "$(rlocationpath //tools/klayout:strmrun)",
+    ],
+    data = [
+        "//ic/blocks/miller_ota:params/gf180mcuD.textproto",
+        "//tools/klayout:strmrun",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    tags = ["cpu:4"],
+    deps = [
+        "//ic/blocks/miller_ota",
+        "//ic/blocks/miller_ota:miller_ota_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:block_golden",
+        "//ic/ledare/layout:rows_check_cases",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+    ],
+)
+
+# The StrongARM's two pictures (ic/blocks/strongarm), in three shards, a
+# test class each (the default's, the four tracks' and the edits'): they
+# draw the pictures on both PDKs, lowering them again for each order that
+# draw() completes, and expand each picture again for each edit, on both
+# PDKs. Large: the shards took 79 to 100 s in a `bazel test //...` that ran
+# 135 tests, and 171 to 199 s in a heavier one, two thirds of medium's
+# 300 s.
+py_test(
+    name = "strongarm_picture_test",
+    size = "large",
+    srcs = ["strongarm_picture_test.py"],
+    data = [
+        "//ic/blocks/strongarm:params/gf180mcuD.textproto",
+        "//ic/blocks/strongarm:params/sky130A.textproto",
+    ],
+    shard_count = 3,
+    deps = [
+        "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/layout/rows",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The double tail's pictures (ic/blocks/double_tail). Medium: it expands the
+# pictures again for each edit, move and swap of columns that the edit tools
+# accept, on both PDKs, and draws them on both: 55 s in a `bazel test //...`
+# that ran 135 tests and 66 s in a heavier one, past small's 60 s.
+py_test(
+    name = "double_tail_picture_test",
+    size = "medium",
+    srcs = ["double_tail_picture_test.py"],
+    data = [
+        "//ic/blocks/double_tail:params/gf180mcuD.textproto",
+        "//ic/blocks/double_tail:params/sky130A.textproto",
+    ],
+    deps = [
+        "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The double tail's authored construction (ic/blocks/double_tail). Medium:
+# it lowers the construction three times on each PDK, in 16 to 18 s beside
+# other tests, a third of small's 60 s, which a heavier load could stretch
+# past it.
+py_test(
+    name = "double_tail_authored_test",
+    size = "medium",
+    srcs = ["double_tail_authored_test.py"],
+    data = [
+        "//ic/blocks/double_tail:params/gf180mcuD.textproto",
+        "//ic/blocks/double_tail:params/sky130A.textproto",
+    ],
+    deps = [
+        "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Each picture layout's explanation on every PDK, as its block's
+# `<block>_picture_explain` binary prints it.
+picture_explain_test(
+    name = "current_mirror_picture_explain_test",
+    block = "//ic/blocks/current_mirror",
+    layout = "current_mirror_layout:current_mirror_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+)
+
+picture_explain_test(
+    name = "ota_picture_explain_test",
+    block = "//ic/blocks/ota",
+    layout = "ota_layout:ota_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+)
+
+picture_explain_test(
+    name = "double_tail_picture_explain_test",
+    block = "//ic/blocks/double_tail",
+    layout = "double_tail_layout:double_tail_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+)
+
+picture_explain_test(
+    name = "inverter_picture_explain_test",
+    block = "//ic/blocks/inverter",
+    layout = "inverter_layout:inverter_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+)
+
+picture_explain_test(
+    name = "mirror_bank_picture_explain_test",
+    block = "//ic/blocks/mirror_bank",
+    layout = "mirror_bank_layout:mirror_bank_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+)
+
+picture_explain_test(
+    name = "strongarm_picture_explain_test",
+    also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
+    block = "//ic/blocks/strongarm",
+    layout = "strongarm_layout:strongarm_layout",
+    params = {
+        "gf180mcuD": "params/gf180mcuD.textproto",
+        "sky130A": "params/sky130A.textproto",
+    },
+)
+
+# The sweep (ic/ledare/sweep) of a real block, the inverter, through layout
+# and post-layout simulation.
+py_test(
+    name = "sweep_inverter_test",
+    size = "small",
+    srcs = ["sweep_inverter_test.py"],
+    args = [
+        "$(rlocationpath //ic/blocks/inverter:params/gf180mcuD.textproto)",
+        "$(rlocationpath //tools/magic)",
+        "$(rlocationpath @eda//:netgen)",
+        "$(rlocationpath //tools/klayout:strmrun)",
+    ],
+    data = [
+        "//ic/blocks/inverter:params/gf180mcuD.textproto",
+        "//tools/klayout:strmrun",
+        "//tools/magic",
+        "@eda//:netgen",
+    ],
+    # Two variant processes, each running one simulation at a time.
+    tags = ["cpu:2"],
+    deps = [
+        "//ic/blocks/inverter",
+        "//ic/blocks/inverter:inverter_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:spec_report_py_pb2",
+        "//ic/ledare/sweep",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)

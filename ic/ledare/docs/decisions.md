@@ -51,6 +51,17 @@ path. Internal layout imports and filesystem `Path` remain forbidden. *Rejected:
 allowing all layout internals, or making block authors bypass the purity check to
 use the supported construction API.
 
+**Tests of Ledare that need real blocks are in ic/framework_tests.**
+Dependencies run from `ic/framework_tests` to `ic/blocks` to `ic/ledare`,
+tests included, which visibility enforces. A block's package holds what a
+production block would have, so that the blocks stay examples, and a test
+that checks Ledare on a block (explain, edit invariance, what the rows
+engine or the lowering completes) is a framework test; Ledare's own
+fixtures copy no block. *Rejected:* tests in
+Ledare that depend on blocks; framework tests in the blocks' packages;
+Ledare fixtures that copy a block; the package inside `ic/blocks`.
+Details: [blocks.md](decisions/blocks.md).
+
 **Protobuf for every file format.** Textproto where humans read or write it,
 binary otherwise. Typed schemas catch mistakes at the boundaries between
 components and allow components in different languages.

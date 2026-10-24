@@ -181,10 +181,9 @@ TECHNIQUES = (spacing("clk", ("outp", "outn"), times=2),)
 _SPACED_GATES = {"gf180mcuD": 100, "sky130A": 0}
 
 
-def place_strongarm(layout: Layout, *, spaced: bool = True) -> NativeRows:
+def place_strongarm(layout: Layout) -> NativeRows:
     """The plain pair's rows, with explicit channel gaps, the gates' channel
-    as tall as TECHNIQUES needs, which both pictures state; without
-    ``spaced``, as tall as the pictures need without them."""
+    as tall as TECHNIQUES needs, which both pictures state."""
     # Native-envelope gaps, top to bottom, about the least that the picture
     # fits in (200 to 300 nm less doesn't): none above the PMOS row, whose
     # tracks are over it; the gates' channel; the internal nodes, the
@@ -196,8 +195,7 @@ def place_strongarm(layout: Layout, *, spaced: bool = True) -> NativeRows:
     }.get(layout.pdk.name)
     if gaps is None:
         raise LayoutError(f"the drawn StrongARM has no gaps for {layout.pdk.name}")
-    if spaced:
-        gaps = (gaps[0], gaps[1] + _SPACED_GATES[layout.pdk.name], *gaps[2:])
+    gaps = (gaps[0], gaps[1] + _SPACED_GATES[layout.pdk.name], *gaps[2:])
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row("M9 M7 M5 | M6 M8 M10", name="pmos", sd="up"),
@@ -290,7 +288,7 @@ def draw_strongarm(p: StrongArmParams, layout: Layout) -> Drawn:
     # the jog, the pair's shortfall of "no unrelated metal" in its matching
     # test (BUILD.bazel), so it can't state clear("pair"): expand refuses
     # it, naming the two columns' cells within the pair's brackets
-    # (strongarm_layout_test).
+    # (ic/framework_tests/strongarm_picture_test.py).
     return draw_from_picture(p, layout, routing(), [SYMMETRY], "the drawn StrongARM")
 
 

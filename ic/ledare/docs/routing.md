@@ -164,11 +164,12 @@ uses native rows and M1/M2 routing drawn from its
 [picture](../../blocks/current_mirror/current_mirror_layout.py) as its default,
 without private Layout access or automatic routing. Its [qualification](../../blocks/current_mirror/qualification/README.md)
 documents the tested parameter points and their layout and electrical measurements.
-The [routing test adapter](../layout/routing/mirror_case.py) uses that picture
-with test-only placement: eight fixtures cover M2/M3 collectors and zero/one
-dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
-PDKs. These extra fixtures do not extend the block's electrical qualification.
-The fixtures reject dummy configurations whose gates need separate routing.
+The framework's [mirror specimens](../../framework_tests/current_mirror_case.py),
+in `ic/framework_tests` with the other tests of Ledare that use real blocks,
+draw the block's own layout and, over its schematic and placement, a picture
+of their own with an M3 collector, whose DRC/LVS and geometry golden they
+check on both PDKs. The M3 variant does not extend the block's electrical
+qualification.
 
 The [OTA's picture](../../blocks/ota/ota_layout.py) adds native bundles,
 collectors and partially reflected groups, with its M3 trunk the output. It is
@@ -526,17 +527,18 @@ A geometrically reflected route can still have unequal surroundings and parasiti
 Golden tests pin the transferred physical specimens. Review intentional geometry
 changes using the existing [golden workflow](layout.md#changing-what-layout-code-draws),
 including `//ic/ledare/layout/routing:geometry_golden_test -- --dump=...` and
-`--update`. `//ic/ledare/layout/routing:mirror_golden_test` also pins all eight
-native-row/current-mirror variants. They detect changes; they do not promise identical layouts across
-all future PDK and framework changes.
+`--update`. `//ic/framework_tests:current_mirror_golden_test` also pins the
+current mirror's M3 variant on both PDKs. They detect changes; they do not
+promise identical layouts across all future PDK and framework changes.
 
 ## Implementation and migration
 
 The supported package separates `authoring.py`, `graph.py`, `transforms.py`,
-`orders.py`, `constraints.py`, `metric.py` and `lowering.py`. Production code has no
-dependency on the research package or blocks. Tests use placed passive devices
-and synthetic native metal. A separate test-only current-mirror fixture exercises
-native rows; it does not add a block dependency to the production routing library.
+`orders.py`, `constraints.py`, `metric.py` and `lowering.py`. Neither production
+code nor its tests depend on the research package or blocks. Tests use placed
+passive devices and synthetic native metal; the tests of routing on native rows
+that use real blocks, the current mirror's among them, are in
+`ic/framework_tests`.
 The terminal-window utility lives in `layout/native_ports.py`, shared with rows;
 `routing/native_ports.py` preserves its earlier import and LayoutError contract.
 

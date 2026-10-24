@@ -63,7 +63,9 @@ Edit a block's routing pictures (in its `*_layout.py`) with `bazel run
 and lines, move or swap columns, `check`, `ruler`. An edit that would change
 what the picture says is refused, but the tool checks only the constant it
 edits: after editing a stacked or overlaid picture, run `check` and the
-block's tests. See [ic/ledare/docs/pictures.md](ic/ledare/docs/pictures.md).
+block's tests. After changing a block's picture, run
+`bazel test //ic/framework_tests/...` too, whose tests pin what the blocks'
+pictures mean. See [ic/ledare/docs/pictures.md](ic/ledare/docs/pictures.md).
 
 ## Looking at a layout
 
@@ -74,6 +76,18 @@ targets are tagged `manual`, so build them by name. To zoom in, run
 `bazel run //ic/ledare/layout:render -- --gds=... --pdk=... --out=scratch/x.png
 --window=x1,y1,x2,y2`. See "Looking at a layout" in
 [ic/ledare/docs/writing_a_block.md](ic/ledare/docs/writing_a_block.md).
+
+## Where a test goes
+
+A test of a block (its rules, its bench, a layout that it keeps) goes in
+the block's package. A test of Ledare goes in `ic/ledare`, with a fixture of
+Ledare's own that copies no block, or, where it needs a real block as a
+specimen (explain, edit invariance, what the rows engine or the lowering
+completes on a block), in `ic/framework_tests` (see its README.md).
+`ic/ledare` never depends on `ic/blocks`, nor `ic/blocks` on
+`ic/framework_tests`; visibility enforces it. `//ic/ledare/...`
+doesn't run the framework tests: after a change to Ledare, run
+`bazel test //ic/framework_tests/...` too.
 
 ## Scratch code
 

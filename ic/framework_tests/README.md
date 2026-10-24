@@ -1,0 +1,40 @@
+# Framework tests
+
+Tests of Ledare that need real blocks: they check the framework, using a
+block from `ic/blocks` as a realistic specimen, not the block. The
+dependencies run one way, from here to `ic/blocks` to `ic/ledare`: Ledare
+never depends on the blocks or on this package, tests included, and no
+block depends on this package. Visibility enforces it (`//ic/blocks:users`).
+See "Tests of Ledare that need real blocks are in ic/framework_tests" in
+[decisions/blocks.md](../ledare/docs/decisions/blocks.md).
+
+What belongs here, for any block:
+
+- the test of what a block's picture layouts explain on every PDK
+  (`picture_explain_test`, beside the block's own `<block>_picture_explain`
+  binary);
+- that every edit that the edit tools accept on a block's pictures keeps
+  their routing (`assert_edits_keep_routing`);
+- what the rows engine or the lowering completes, or `finish` reports, on
+  a block's layout: a partial plan completed, the orders that `draw`
+  completes, a shield checked in the drawn cell, a replay of the routing,
+  the symmetry check's report, an error that Ledare raises for the block's
+  parameters;
+- that a block's layout draws the same whatever its objects or its
+  picture's columns are called;
+- variants of a block's picture or plan that the block doesn't draw, over
+  its schematic and placement, as `current_mirror_case.py`'s m3 collector
+  and `miller_ota_routing_test.py`'s repaired plans are, with their DRC,
+  LVS and golden;
+- the tools run on a real block, as `sweep_inverter_test` sweeps the
+  inverter.
+
+What doesn't: a block's own tests stay in its package (the targets that
+`ledare_block` makes, its bench's test, tests of its own rules and of a
+layout that it keeps), and a test of Ledare that a fixture of Ledare's own
+can serve, one that copies no block, stays in `ic/ledare`.
+
+A change to a block's picture, or to Ledare, can fail a test here that
+pins what the picture means; the change updates the pinned values, saying
+why. `//ic/ledare/...` doesn't run these tests: after a change to Ledare or
+to a block's picture, run `bazel test //ic/framework_tests/...` too.

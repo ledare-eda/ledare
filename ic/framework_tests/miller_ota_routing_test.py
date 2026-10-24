@@ -1,7 +1,9 @@
-"""Authored repairs of six resized layouts, checked through DRC and LVS.
+"""The rows engine's plans repaired by hand, on six resized layouts of the
+Miller OTA (ic/blocks/miller_ota), checked through DRC and LVS.
 
-These are examples for a designer, not automatic choices in the generator.
-The selected production layout and its fixed-size qualification stay unchanged.
+These are examples for a designer of the plan API, not automatic choices in
+the block's generator. The block's production layout and its fixed-size
+qualification stay unchanged.
 """
 
 import os

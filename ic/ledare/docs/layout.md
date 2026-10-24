@@ -555,7 +555,7 @@ straight adjacent joins. Ports present only on passives are rejected: root
 pins currently require transistor-stack columns. Existing imperative passive
 placement remains available for other layouts.
 
-Miller's [routing regression](../../blocks/miller_ota/miller_ota_routing_test.py)
+Miller's [routing regression](../../framework_tests/miller_ota_routing_test.py)
 shows six resized layouts repaired by editing lane order, choosing another
 named tap or same-net terminal, or flipping a resistor. Each edited plan
 passes DRC and LVS after serialization. These are authored alternatives;
@@ -642,7 +642,7 @@ instead, with `core.with_row(core.row("tail"), sd="up")` (name the tail row firs
 decides nothing again: the
 channel still lists the tracks it had, and validation says which no
 longer fit (see [What a plan must state](#what-a-plan-must-state)).
-`ic/blocks/preamp/preamp_layout_test.py` checks both.
+`ic/framework_tests/preamp_plan_test.py` checks both.
 
 `layout.plan(stack(...))` returns the completed `Plan`, which is also
 `drawn.plan` after drawing. `layout.plan(plan)` validates an already completed

@@ -767,7 +767,7 @@ this limitation on both PDKs; a declared local detour remains a future extension
 All six newly failing GF180 Miller size perturbations have authored repairs
 through the existing API: corridor lane order, a different named ground tap,
 a different terminal of the same signal net, or resistor orientation.
-`miller_ota_routing_test.py` retains each default failure and repaired plan
+`ic/framework_tests/miller_ota_routing_test.py` retains each default failure and repaired plan
 through serialization, DRC, LVS and extraction-name checks. These demonstrate
 physical expressiveness without automatic rescue; they do not establish
 electrical or matching qualification at those changed sizes.

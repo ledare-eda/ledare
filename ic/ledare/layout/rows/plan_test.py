@@ -97,8 +97,8 @@ INVERTER = Stack(
     ),
 )
 
-# The OTA's plan (`ic/blocks/ota`), as the generator makes it from its
-# picture on both PDKs.
+# A five-transistor OTA's plan of the test's own, as the generator makes it
+# from its picture on both PDKs.
 OTA = Stack(
     name="core",
     rows=(

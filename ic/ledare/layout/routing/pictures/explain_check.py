@@ -1,9 +1,9 @@
-"""The test that picture_explain (ic/ledare/ledare.bzl) makes beside a block's
-explain binary: the binary's main, run with the binary's arguments for each
-PDK that it has parameters for, and for its layout and each other one
-named, prints every part of its explanation, and finds no claim that the
-contacts contradict and no statement of a technique that doesn't hold,
-which would refuse to draw.
+"""The test that picture_explain_test (ic/ledare/ledare.bzl) declares in
+ic/framework_tests for a block's explain binary: the binary's main, run with
+the binary's arguments for each PDK that it has parameters for, and for its
+layout and each other one named, prints every part of its explanation,
+and finds no claim that the contacts contradict and no statement of a
+technique that doesn't hold, which would refuse to draw.
 
 Usage: explain_check --layout=module:generator --params=<pdk>=<path> ...
     [--also=module:generator ...]

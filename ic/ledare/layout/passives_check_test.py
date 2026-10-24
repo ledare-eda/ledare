@@ -56,7 +56,7 @@ def rc(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=rc)
 def rc_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The resistor, the columns of a and b, the capacitor and the column of
-    vss, left to right, as ic/blocks/rc_lowpass has them."""
+    vss, left to right."""
     r = layout.resistors("R")
     pitch = layout.column_pitch()
     x_a = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)
