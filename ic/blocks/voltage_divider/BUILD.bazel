@@ -1,6 +1,5 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
@@ -17,6 +16,11 @@ py_proto_library(
     deps = [":voltage_divider_proto"],
 )
 
+_PARAMS = {
+    "gf180mcuD": "params/gf180mcuD.textproto",
+    "sky130A": "params/sky130A.textproto",
+}
+
 ledare_block(
     name = "voltage_divider",
     srcs = [
@@ -27,10 +31,7 @@ ledare_block(
     ],
     generator = "voltage_divider:voltage_divider",
     layout = "voltage_divider_layout:voltage_divider_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
-    },
+    params = _PARAMS,
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [
         ":voltage_divider_py_pb2",
@@ -38,56 +39,41 @@ ledare_block(
     ],
 )
 
-py_library(
-    name = "layout_cases",
-    testonly = True,
-    srcs = ["layout_cases.py"],
-    deps = [":voltage_divider_py_pb2"],
+# An even chain, which turns the first unit over, where the parameter
+# files' chain of three doesn't: the other side of the layout's one choice
+# that depends on the parameters, which units `flipped` turns over. Its
+# whole suite, 14 tests, takes about two minutes of action time from a
+# cold cache; the qualification sweep reruns the other points on demand
+# (qualification/README.md).
+ledare_block(
+    name = "voltage_divider_units2_2",
+    srcs = [],
+    generator = "voltage_divider:voltage_divider",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    overrides = "top_units: 2 bottom_units: 2",
+    params = _PARAMS,
+    spec = "voltage_divider_spec:VoltageDividerSpec",
+    deps = [
+        ":voltage_divider",
+        ":voltage_divider_py_pb2",
+    ],
 )
 
 py_test(
     name = "voltage_divider_layout_test",
     size = "small",
     srcs = ["voltage_divider_layout_test.py"],
+    data = list(_PARAMS.values()) + [
+        ":voltage_divider_units2_2_" + pdk + "_params"
+        for pdk in _PARAMS
+    ],
     deps = [
-        ":layout_cases",
         ":voltage_divider",
+        ":voltage_divider_py_pb2",
+        "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "@rules_python//python/runfiles",
     ],
 )
-
-[
-    py_test(
-        name = "voltage_divider_layout_check_test_" + pdk,
-        size = "medium",
-        srcs = ["voltage_divider_layout_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "voltage_divider_layout_check_test.py",
-        deps = [
-            ":layout_cases",
-            ":voltage_divider",
-            "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
