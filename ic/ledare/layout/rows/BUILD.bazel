@@ -17,41 +17,62 @@ py_proto_library(
     deps = [":plan_proto"],
 )
 
-# The rows engine: the schematic's transistors drawn in the rows that a
-# block's items state, or that a plan does, and routed by net, a module per
-# stage (see __init__.py). It draws with the
-# layout package's cells, primitives and transistor rows (mos), and Layout
-# draws with it; nothing in "cells" depends on it.
+# The rows' placement: the format of a plan (plan.py), the rows' own rules
+# (checking), and the stages that place transistor and tap rows without
+# routing them: mirror images, finger groups, each row's shapes, the rows'
+# y, implants and wells, and the taps' reach. Native rows (native.py,
+# which Layout.place_rows draws with), routing pictures, authored routing,
+# techniques, pinning and abutment use these and nothing else of the
+# package, so that the rows engine's routing (`rows`, below) can be
+# deleted without touching them. It imports nothing of `rows`, which
+# depends on it: a module here that did would fail to type check.
 py_library(
-    name = "rows",
+    name = "placement",
     srcs = [
-        "__init__.py",
-        "accessing.py",
-        "attaching.py",
         "building.py",
-        "channels.py",
-        "composition.py",
-        "connecting.py",
-        "crossing.py",
+        "checking.py",
         "dimensions.py",
-        "drawing.py",
-        "generating.py",
         "mirroring.py",
         "native.py",
-        "picture.py",
         "plan.py",
         "planning.py",
-        "routing.py",
         "stacking.py",
         "taps.py",
-        "validating.py",
-        "wiring.py",
     ],
     deps = [
         ":plan_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//tools/python:protobuf",
+    ],
+)
+
+# The rows engine: the schematic's transistors drawn in the rows that a
+# block's items state, or that a plan does, and routed by net, a module per
+# stage (see __init__.py), on the rows' placement. It draws with the
+# layout package's cells, primitives and transistor rows (mos), and Layout
+# draws with it; nothing in "cells" or "placement" depends on it.
+py_library(
+    name = "rows",
+    srcs = [
+        "__init__.py",
+        "accessing.py",
+        "attaching.py",
+        "channels.py",
+        "composition.py",
+        "connecting.py",
+        "crossing.py",
+        "drawing.py",
+        "generating.py",
+        "picture.py",
+        "routing.py",
+        "validating.py",
+        "wiring.py",
+    ],
+    deps = [
+        ":placement",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
     ],
 )
 
@@ -90,6 +111,7 @@ py_test(
     size = "small",
     srcs = ["plan_test.py"],
     deps = [
+        ":placement",
         ":plan_py_pb2",
         ":rows",
         "//tools/python:protobuf",
@@ -150,6 +172,7 @@ py_test(
     size = "small",
     srcs = ["mirroring_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -163,6 +186,7 @@ py_test(
     size = "small",
     srcs = ["planning_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -177,6 +201,7 @@ py_test(
     size = "small",
     srcs = ["building_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
         "//ic/ledare/layout:cells",
@@ -188,6 +213,7 @@ py_test(
     size = "small",
     srcs = ["dimensions_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
         "//ic/ledare/layout:cells",
@@ -244,6 +270,7 @@ py_test(
     size = "small",
     srcs = ["stacking_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
         "//ic/ledare/layout:cells",
@@ -255,6 +282,7 @@ py_test(
     size = "small",
     srcs = ["taps_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -318,11 +346,66 @@ py_test(
     ],
 )
 
+# The pictures and authored routing depend on Layout, which draws with the
+# rows engine, as well as on `placement`, so the build can't keep them from
+# importing the engine; this test reads the sources of every library and
+# binary of theirs (see boundary_test.py).
+py_test(
+    name = "boundary_test",
+    size = "small",
+    srcs = ["boundary_test.py"],
+    args = [
+        "--placement",
+        "$(rlocationpaths :placement)",
+        "$(rlocationpaths :plan_py_pb2)",
+        "--rows",
+        "$(rlocationpaths :rows)",
+        "--checked",
+        "$(rlocationpaths //ic/ledare/layout/routing)",
+        "$(rlocationpaths //ic/ledare/layout/routing:assistance_case)",
+        "$(rlocationpaths //ic/ledare/layout/routing:inspection)",
+        "$(rlocationpaths //ic/ledare/layout/routing:inspection_example.py)",
+        "$(rlocationpaths //ic/ledare/layout/routing:renaming)",
+        "$(rlocationpaths //ic/ledare/layout/routing:segment_cases)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:crossing_cases)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:edit.py)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:edits_fixtures)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:explain)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:explain_check)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:formatting)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:landing_cases)",
+        "$(rlocationpaths //ic/ledare/layout/routing/pictures:testing)",
+    ],
+    data = [
+        ":placement",
+        ":plan_py_pb2",
+        ":rows",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:assistance_case",
+        "//ic/ledare/layout/routing:inspection",
+        "//ic/ledare/layout/routing:inspection_example.py",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing:segment_cases",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:crossing_cases",
+        "//ic/ledare/layout/routing/pictures:edit.py",
+        "//ic/ledare/layout/routing/pictures:edits_fixtures",
+        "//ic/ledare/layout/routing/pictures:explain",
+        "//ic/ledare/layout/routing/pictures:explain_check",
+        "//ic/ledare/layout/routing/pictures:formatting",
+        "//ic/ledare/layout/routing/pictures:landing_cases",
+        "//ic/ledare/layout/routing/pictures:testing",
+    ],
+    deps = ["@rules_python//python/runfiles"],
+)
+
 py_test(
     name = "native_test",
     size = "small",
     srcs = ["native_test.py"],
     deps = [
+        ":placement",
         ":rows",
         ":testing",
     ],

@@ -14,7 +14,7 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
-from ic.ledare.layout.rows import building, mirroring, planning, stacking, validating
+from ic.ledare.layout.rows import building, checking, mirroring, planning, stacking
 from ic.ledare.layout.rows.plan import PlanError, RowsError, Stack, Taps, Transistors
 from ic.ledare.layout.rows.taps import check_distances
 from ic.ledare.layout.tech import Tech, TechError
@@ -163,7 +163,7 @@ def _place(
             raise RowsError(
                 f"row {row.name!r}: place_rows requires sd='up' or sd='down'"
             )
-    problems = validating.native_problems(rows, devices, ())
+    problems = checking.native_problems(rows, devices, ())
     if problems:
         raise PlanError.invalid(Stack(name="native", rows=tuple(rows)), problems)
     if gaps and len(gaps) != len(rows) - 1:

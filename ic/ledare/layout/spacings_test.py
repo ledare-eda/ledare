@@ -26,8 +26,8 @@ from ic.ledare.layout.layout import (
 from ic.ledare.layout.rows import drawing, generating, testing
 from ic.ledare.layout.rows import plan as plan_lib
 from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.mirroring import spacing_pairs
 from ic.ledare.layout.rows.plan import Plan, PlanError, Seg, Stack
-from ic.ledare.layout.rows.routing import spacing_pairs
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout

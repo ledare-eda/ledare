@@ -37,6 +37,7 @@ from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring
 from ic.ledare.layout.rows.dimensions import dimensions
+from ic.ledare.layout.rows.mirroring import shield_map, spacing_pairs
 from ic.ledare.layout.rows.native import own_nets
 from ic.ledare.layout.rows.plan import (
     CellRow,
@@ -46,7 +47,6 @@ from ic.ledare.layout.rows.plan import (
     Transistors,
     grouped,
 )
-from ic.ledare.layout.rows.routing import shield_map, spacing_pairs
 from ic.ledare.layout.tech import Tech
 
 # The rows' active layers, whose bands are the rows.

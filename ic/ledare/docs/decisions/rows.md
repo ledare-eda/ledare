@@ -304,15 +304,19 @@ the nets without an image are found from the planned rows, in `planning`,
 and the twins among them are the generator's choice, which leaves
 `mirroring` needing only a plan's rows; whether a row is in a well is
 `planning`'s, as its well check, the tap checks and stacking all need it;
-the checks that the generator runs on a picture and `draw` on a plan before
-routing (the bulks and taps, and the ports) are `validating`'s, beside that
-of a channel's straps, and the check of the taps' distances once the rows
-are placed, against the PDK's latch-up distance, is `taps`', beside the tap
-rows that reach a row (`reaching`), which both use (none of these is
-planning); and `__init__` holds only the documentation and the public API
-(`generate`, `draw`, `parse`, `picture_rows`, `images`, `DrawnRows`,
-`Line`, `Row`, `RowsPlan`, `RowsError`). Names used across modules have no
-underscore; tests may use the modules. It is a Bazel package of its own,
+the checks that the generator runs on a picture before routing (the
+bulks and taps, and the ports) are `validating`'s, beside that of a
+channel's straps; the rules of a plan's rows that `draw` checks before
+routing, the bulks, taps and ports among them, are `checking`'s, which
+`validating` runs first and native placement runs too (see "The rows'
+placement is a library of its own" below); and the check of the taps'
+distances once the rows are placed, against the PDK's latch-up distance,
+is `taps`', beside the tap rows that reach a row (`reaching`), which both
+use (none of these is planning); and `__init__` holds only the
+documentation and the public API (`generate`, `draw`, `parse`,
+`picture_rows`, `images`, `DrawnRows`, `Line`, `Row`, `RowsPlan`,
+`RowsError`). Names used across modules have no underscore; tests may use
+the modules. It is a Bazel package of its own,
 `//ic/ledare/layout/rows`, so that it has its own targets and tests, and
 its dependencies are explicit: it draws with the layout package's `cells`
 (cells, geometry, the PDK's rules, primitives and `mos`'s rows of
@@ -349,6 +353,42 @@ isn't would be mixed); the crossing's geometry with the mirror maps (it
 needs the routing's dimensions and the channel's tracks, which the maps
 don't); the tap checks in `planning` (it would need the PDK's rules and the
 drawn rows for them alone).
+
+**The rows' placement is a library of its own, which the routing depends
+on.** `//ic/ledare/layout/rows:placement` holds what native rows
+(`Layout.place_rows`), routing pictures, authored routing, `techniques`,
+`pinning` and `abutment` need: the plan's format (`plan`), the rows' own
+rules (`checking`), `mirroring`, `planning`, `building`, `stacking`,
+`taps`, `dimensions` and `native`. `:rows` holds the automatic routing
+and the generator, with the package's API (`__init__`), and depends on
+`:placement`, never the reverse. ty checks each target in Bazel's
+sandbox, with only its dependencies' sources, so a module of
+`:placement`, `techniques`, `pinning` or `abutment` that imported one of
+`:rows` fails to type check. The pictures and the routing package depend
+on `Layout` too, which draws with the rows engine until its routing is
+deleted, so `rows:boundary_test` reads their imports instead. The reason
+is the deletion: once the last block that the rows engine routes is
+ported, `:rows` is deleted whole, and placement, and what it draws, stay
+as they are. A placement module that imports nothing of the routing
+stays whole, with what only the routing uses, which the deletion removes:
+`mirroring`'s segments (`seg`, `mates`, `split_nets`, `crossing_nets`),
+`planning.lost_nets` and `sides`, all of `Dimensions` but the clearance
+from the axis that `building` keeps, and the plan's routing statements.
+`shield_map` and `spacing_pairs` (in `mirroring`), and `dimensions` as
+`techniques` uses it, are on the placement side only because `techniques`'
+checks of rows-engine plans (`misplaced`, `uncleared`, `unshielded`,
+`unspaced`) use them; those checks, and `pinning.unplanned`, go with the
+routing. *Rejected:* deleting the routing first and fixing what breaks
+(the fixes would be mixed into the largest change, and what placement
+needs would be found by trial); one library, with the boundary kept by
+convention (nothing would stop a placement, pictures or native module from
+importing a routing module, and only the deletion would find it); the
+placement modules in a package of their own (every import of them would
+change, for nothing more enforced); the checks of rows-engine plans in a
+routing-side target (they share `bands` and `_crossed` with the checks of
+native rows beside them, which `finish` runs alike, so `techniques` and
+`pinning` would be split, and those helpers shared across targets, for
+code that the deletion removes).
 
 **A row's dummies are a statement of its plan: fingers at its outer ends,
 tied to its bulk, which the layout reports for LVS and the checks.** The

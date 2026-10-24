@@ -149,10 +149,10 @@ four as far as placing the columns, and `draw` continues from there:
    crossings, each above its channel's other tracks (`crossing`): the
    `Routes`. It is `place`, whose steps validation runs, then `routed`,
    which `draw` runs.
-5. `stacking`: `stack` gives each turned row its y, as near the row below
-   as the channel between them and the rules between their shapes allow;
-   once the rows are placed, `implants_and_wells` draws their implants
-   and wells.
+5. `stacking`: `native_offsets` gives each turned row its y, as near the
+   row below as the channel between them (`drawing.stack`) and the rules
+   between their shapes allow; once the rows are placed,
+   `implants_and_wells` draws their implants and wells.
 6. `wiring`: once the rows and the channels' tracks have their y, `wires`
    draws the routes: straps, tracks, crossings and columns.
 
@@ -161,10 +161,21 @@ anything is drawn and checks the taps' distances (`taps`) once the rows
 are placed, puts the ports' pins on their columns, describes the rows as
 drawn, and gives it all as `DrawnRows`. `dimensions` has the routing's
 dimensions (`Dimensions`), from the PDK's rules, which most stages use.
-No module of the library imports one of a later stage (`channels` and
-`crossing` are `routing`'s; `dimensions` and `taps` belong to no stage),
-and none imports the generator's (`picture`, `generating`); `validating`
-uses the library's stages up to routing, and `drawing` uses it.
+`checking` has the rows' own rules (`native_problems`), which validation
+checks first. No module of the library imports one of a later stage
+(`channels` and `crossing` are `routing`'s; `dimensions`, `taps` and
+`checking` belong to no stage), and none imports the generator's
+(`picture`, `generating`); `validating` uses the library's stages up to
+routing, and `drawing` uses it.
+
+The package is two Bazel libraries, so that the automatic routing can be
+deleted without touching placement. `:placement` holds what native rows
+(`native`, which `Layout.place_rows` draws with), routing pictures,
+authored routing, `techniques`, `pinning` and `abutment` need: `plan`,
+`checking`, `mirroring`, `planning`, `building`, `stacking`, `taps`,
+`dimensions` and `native`. `:rows` holds the rest, the routing and the
+generator, with this module, and depends on `:placement`, which imports
+nothing of it.
 
 The module `plan` is the format of a plan (plan.proto, and its Python
 types), and the items that blocks write. It has the package's errors,

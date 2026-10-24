@@ -45,6 +45,11 @@ segment on the other side: "L" and "R" swap, and "" and "X" stay. The
 rows' description (`drawing`) also labels the four tracks on which two
 split nets cross each other with both nets' "X": there too, it is where a
 net crosses the axis, though the router has no such segment.
+
+A plan's shields and spacings hold for the mirror images of their nets
+too: shielding `outn` shields `outp`, by the shield net's image
+(`shield_map`), and spacing `outn` from `inp` spaces `outp` from `inn`
+(`spacing_pairs`). The routing keeps both, and `techniques` checks them.
 """
 
 from __future__ import annotations
@@ -59,6 +64,8 @@ from ic.ledare.layout.rows.plan import (
     PartialRow,
     RowsError,
     Seg,
+    Shield,
+    Spacing,
     Transistors,
     cell_of,
     located,
@@ -174,3 +181,39 @@ def mates(segments: Iterable[Seg], image: Mapping[str, str]) -> dict[Seg, Seg]:
         if other != s:
             found[s] = other
     return found
+
+
+def shield_map(shields: Sequence[Shield], mates: Mapping[Seg, Seg]) -> dict[str, str]:
+    """Shielded nets, including routing images/twins, and their shield nets."""
+    image = {s.net: other.net for s, other in mates.items()}
+    result: dict[str, str] = {}
+    for shield in shields:
+        for net, by in (
+            (shield.net, shield.by),
+            (image.get(shield.net, shield.net), image.get(shield.by, shield.by)),
+        ):
+            if net in result and result[net] != by:
+                raise RowsError(
+                    f"{net} has conflicting shields: {result[net]} and {by}"
+                )
+            result[net] = by
+    return result
+
+
+def spacing_pairs(
+    spacings: Sequence[Spacing], mates: Mapping[Seg, Seg]
+) -> dict[tuple[str, str], int]:
+    """Unordered net pairs and their strongest bound, including joint images.
+
+    Expand each pair simultaneously, rather than independently closing each
+    set: spacing outn from inp also spaces outp from inn, not outn from inn.
+    """
+    image = {s.net: other.net for s, other in mates.items()}
+    result: dict[tuple[str, str], int] = {}
+    for spacing in spacings:
+        for a in spacing.a:
+            for b in spacing.b:
+                for first, second in ((a, b), (image.get(a, a), image.get(b, b))):
+                    key = (min(first, second), max(first, second))
+                    result[key] = max(result.get(key, 0), spacing.pitches)
+    return result

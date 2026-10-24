@@ -91,7 +91,13 @@ from ic.ledare.layout.rows import mirroring
 from ic.ledare.layout.rows.channels import PackedChannel, pack_tracks
 from ic.ledare.layout.rows.crossing import twists
 from ic.ledare.layout.rows.dimensions import Dimensions
-from ic.ledare.layout.rows.mirroring import crossing_nets, seg, split_nets
+from ic.ledare.layout.rows.mirroring import (
+    crossing_nets,
+    seg,
+    shield_map,
+    spacing_pairs,
+    split_nets,
+)
 from ic.ledare.layout.rows.plan import (
     Crossing,
     Grouped,
@@ -765,42 +771,6 @@ def reach() -> int:
     """How far `place_columns` looks for a column's x, in column pitches
     each way from where it should be."""
     return _REACH
-
-
-def shield_map(shields: Sequence[Shield], mates: Mapping[Seg, Seg]) -> dict[str, str]:
-    """Shielded nets, including routing images/twins, and their shield nets."""
-    image = {s.net: other.net for s, other in mates.items()}
-    result: dict[str, str] = {}
-    for shield in shields:
-        for net, by in (
-            (shield.net, shield.by),
-            (image.get(shield.net, shield.net), image.get(shield.by, shield.by)),
-        ):
-            if net in result and result[net] != by:
-                raise RowsError(
-                    f"{net} has conflicting shields: {result[net]} and {by}"
-                )
-            result[net] = by
-    return result
-
-
-def spacing_pairs(
-    spacings: Sequence[Spacing], mates: Mapping[Seg, Seg]
-) -> dict[tuple[str, str], int]:
-    """Unordered net pairs and their strongest bound, including joint images.
-
-    Expand each pair simultaneously, rather than independently closing each
-    set: spacing outn from inp also spaces outp from inn, not outn from inn.
-    """
-    image = {s.net: other.net for s, other in mates.items()}
-    result: dict[tuple[str, str], int] = {}
-    for spacing in spacings:
-        for a in spacing.a:
-            for b in spacing.b:
-                for first, second in ((a, b), (image.get(a, a), image.get(b, b))):
-                    key = (min(first, second), max(first, second))
-                    result[key] = max(result.get(key, 0), spacing.pitches)
-    return result
 
 
 @dataclass(frozen=True)
