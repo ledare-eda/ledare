@@ -1,42 +1,43 @@
-"""The OTA's pictures are kept formatted, its symmetry and explanation are as
-drawn, and every edit that the edit tools accept keeps its routing, on both
-PDKs, but for the edits that change what its symmetry check finds, which it
-pins.
+"""The OTA's layout: its picture is kept formatted, its symmetry and
+explanation are as drawn, and every edit that the edit tools accept keeps
+its routing, on both PDKs, but for the edits that change what its symmetry
+check finds, which it pins. It is drawn on the native rows alone, replays,
+and draws the same under other names; it refuses gaps that don't place and
+the low-offset OTA's quads' settings.
 
-What the pictures draw is pinned by //ic/blocks/ota:ota_routing_golden_test
-(all three outputs) and the block's layout golden.
+What the layout draws is pinned by the block's layout golden.
 """
 
 import textwrap
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 from python.runfiles import runfiles
 
-from ic.blocks.ota import ota_layout, ota_picture
+from ic.blocks.ota import ota_layout as layout_module
 from ic.blocks.ota.ota import ota
-from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.blocks.ota.ota_picture import (
-    OUTPUT_BRANCH,
-    OUTPUT_M4,
-    OUTPUT_TRUNK,
+from ic.blocks.ota.ota_layout import (
+    GAPS_NM,
     ROUTING,
     SYMMETRY,
     TECHNIQUES,
-    routing,
-)
-from ic.blocks.ota.ota_routing_layout import (
-    DEFAULT_GAPS_NM,
-    draw_ota,
-    ota_m4_layout,
-    ota_trunk_layout,
+    ota_layout,
     place_ota,
 )
+from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.routing import (
+    Bundle,
+    Collector,
+    Routing,
+    UnspecifiedGeometry,
+    lower,
+)
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -62,6 +63,8 @@ from ic.ledare.layout.routing.renaming import (
     relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
+
+PDKS = ("gf180mcuD", "sky130A")
 
 
 def params(name: str) -> OtaParams:
@@ -90,70 +93,31 @@ def without_stub(net: str) -> str:
     return "\n".join(lines)
 
 
-# How many edits the tools accept on each picture, and what they do. A
-# column inserted or deleted right of O lengthens or shortens the inn stub
-# and not the inp stub: the symmetry check loses the pair of their free ends,
-# and reports both.
-# Inserted or deleted in one picture, a column that the output's overlay
-# reaches, or a line that it draws on, moves it against the other. Made in
-# both alike, a column left of X or right of O lengthens or shortens one
-# input's stub and not the other's, as right of O in ROUTING alone, and one
-# between X and O moves the axis half a column off T, whose elements then
-# lose their images.
-# A move of X, or, in all three pictures alike, of X or O, moves a column
-# off its image under mirror_x. Other moves in one picture move or pass O,
-# which both pictures name, or a column that the other draws in on its
-# lines. Of OUTPUT_M4's lift (62) moved alone, three keep the routing, and
-# seven, over the pair's out collector, compose with ROUTING but join that
-# collector, which the tools, checking one picture, don't see (unchecked).
+# How many edits the tools accept on the picture, and what they do. A
+# column inserted left of X, or inserted or deleted right of O, lengthens or
+# shortens one input's stub and not the other's: the symmetry check loses
+# the pair of their free ends, and reports both. One between X and O moves
+# the axis half a column off T, whose elements then lose their images. A
+# move of X or of O moves a column off its image under mirror_x.
 EDITS = """
-ROUTING under OUTPUT_TRUNK
-  ROUTING: 23 same, 21 symmetry, 54 misaligned
-    moves and swaps: 9 symmetry, 15 misaligned
-    symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
-  OUTPUT_TRUNK: 6 same, 92 misaligned
-    moves and swaps: 47 misaligned
-  all alike: 18 same, 42 symmetry
+ROUTING
+  ROUTING: 39 same, 57 symmetry
     moves and swaps: 24 symmetry
-    symmetry: insert_columns 23-26 29-54, delete_columns 31-35 37 41 43-47, move_column 28>(27 30-37) 50>(42-49 52-58)
-ROUTING under OUTPUT_BRANCH
-  ROUTING: 24 same, 21 symmetry, 53 misaligned
-    moves and swaps: 9 symmetry, 15 misaligned
-    symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
-  OUTPUT_BRANCH: 11 same, 89 misaligned
-    moves and swaps: 45 misaligned
-  all alike: 15 same, 46 symmetry
-    moves and swaps: 19 symmetry
-    symmetry: insert_columns 23-26 29-57, delete_columns 31-35 37 41 43-47 53, move_column 28>(27 30-37) 50>(42-49 52 53)
-ROUTING under OUTPUT_M4
-  ROUTING: 24 same, 21 symmetry, 53 misaligned
-    moves and swaps: 9 symmetry, 15 misaligned
-    symmetry: insert_columns 51-64, delete_columns 53-59, move_column 28>(27 30-37)
-  OUTPUT_M4: 32 same, 89 misaligned
-    moves and swaps: 3 same, 54 misaligned, 7 unchecked
-    unchecked: move_column 62>(52-58) (nodes lost 2, gained 2)
-  all alike: 16 same, 59 symmetry
-    moves and swaps: 24 symmetry
-    symmetry: insert_columns 23-26 29-64, delete_columns 31-35 37 41 43-47 53-59, move_column 28>(27 30-37) 50>(42-49 52-58)
+    symmetry: insert_columns 23-26 29-64, delete_columns 31-35 37 41 43-47 55-59, move_column 28>(27 30-37) 50>(42-49 52-58)
 """
 
 
-class OtaPictureTest(unittest.TestCase):
-    def test_pictures_are_kept_formatted(self) -> None:
-        for picture, layers in (
-            (ROUTING, {}),
-            (OUTPUT_TRUNK, {"horizontal": "m4"}),
-            (OUTPUT_BRANCH, {"horizontal": "m4"}),
-            (OUTPUT_M4, {"horizontal": "m4"}),
-        ):
-            source = textwrap.dedent(picture).strip("\n") + "\n"
-            self.assertEqual(parse(picture, **layers).formatted(), source)
+class OtaLayoutTest(unittest.TestCase):
+    def test_picture_is_kept_formatted(self) -> None:
+        source = textwrap.dedent(ROUTING).strip("\n") + "\n"
+        self.assertEqual(parse(ROUTING).formatted(), source)
 
     def asymmetric(self, picture: str) -> tuple[str, ...]:
         pdk = pdks.load("gf180mcuD")
         layout = Layout(ota(params(pdk.name), pdk), pdk)
-        drawn = overlay(parse(picture), parse(OUTPUT_TRUNK, horizontal="m4"))
-        expansion = expand(drawn, place_ota(layout), name="ota", symmetry=[SYMMETRY])
+        expansion = expand(
+            parse(picture), place_ota(layout), name="ota", symmetry=[SYMMETRY]
+        )
         return expansion.asymmetric
 
     def test_only_the_diode_and_the_output_port_are_asymmetric(self) -> None:
@@ -194,7 +158,7 @@ class OtaPictureTest(unittest.TestCase):
     def test_orders_name_the_layers_where_items_face(self) -> None:
         pdk = pdks.load("gf180mcuD")
         native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
-        picture = overlay(parse(ROUTING), parse(OUTPUT_TRUNK, horizontal="m4"))
+        picture = parse(ROUTING)
         orders = expand(picture, native, name="ota", symmetry=[SYMMETRY]).graph.orders
         for order in orders:
             # An order against a row or a rail faces it on every layer.
@@ -230,7 +194,7 @@ class OtaPictureTest(unittest.TestCase):
     def test_explain_says_what_each_element_became(self) -> None:
         pdk = pdks.load("gf180mcuD")
         with explaining(), self.assertRaises(Explained) as caught:
-            ota_trunk_layout.draw(params(pdk.name), pdk)
+            ota_layout.draw(params(pdk.name), pdk)
         text = caught.exception.expansion.explain()
         for line in (
             "L3C13  x.sd↑: collector load.x.sd.collect: load's 2 x sd contacts on "
@@ -244,44 +208,6 @@ class OtaPictureTest(unittest.TestCase):
         ):
             self.assertIn(line, text)
         self.assertIn(" 6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•", text)
-        # The trunk under the lines it retraces, its via stacked on the
-        # load's: it covers nothing without connecting.
-        self.assertIn(
-            " 3         [    x.sd↑ ━━━━━━━━━•                     •━━━━━━━━━ out.sd↑"
-            "   ]\n"
-            "m3                                                   •\n"
-            " 4         [                   ║         x.g         ║",
-            text,
-        )
-        self.assertIn("\nWhere an overlay covers the picture below: nowhere\n", text)
-
-    def test_explain_draws_the_m4_lift_under_the_pair_over_its_label(self) -> None:
-        pdk = pdks.load("gf180mcuD")
-        with explaining(), self.assertRaises(Explained) as caught:
-            ota_m4_layout.draw(params(pdk.name), pdk)
-        text = caught.exception.expansion.explain()
-        self.assertIn(
-            "\n 6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•          •━━━━━━━━━ out.sd↑"
-            "   ]  # M1 | M2\n"
-            "m4  pair                                             •═══════════•┅┅@out\n"
-            " 7         [",
-            text,
-        )
-        # The branch runs on m3 over the collector's m2, and its lift over
-        # the collector's label, which still collects.
-        self.assertIn(
-            "\nWhere an overlay covers the picture below:\n"
-            "  L6C51–59  an m3 run passes over an m2 run, without connecting\n"
-            "  L6C61–67  an m3 run, a via, an m4 run and @out pass over out.sd↑, "
-            "without connecting\n"
-            "Elements, by line and column:\n",
-            text,
-        )
-        self.assertIn(
-            "L6C61  out.sd↑: collector pair.out.sd.collect: pair's 3 out sd contacts "
-            "on m2, above them",
-            text,
-        )
 
     def test_an_overlays_vias_on_the_vdd_rail_land_on_it(self) -> None:
         # Explain notes the vias as landings, on the rail or on its bracket
@@ -321,7 +247,7 @@ class OtaPictureTest(unittest.TestCase):
     def test_explain_gives_each_contacts_x_and_what_takes_it(self) -> None:
         pdk = pdks.load("gf180mcuD")
         with explaining(), self.assertRaises(Explained) as caught:
-            ota_trunk_layout.draw(params(pdk.name), pdk)
+            ota_layout.draw(params(pdk.name), pdk)
         text = caught.exception.expansion.explain(pdk.name)
         for line in (
             "L3C28  • spine of load.x.sd.collect, rising on m3 at contact 2 of 2 "
@@ -356,7 +282,7 @@ class OtaPictureTest(unittest.TestCase):
     def test_explain_reports_the_symmetry_check_and_the_orders(self) -> None:
         pdk = pdks.load("gf180mcuD")
         with explaining(), self.assertRaises(Explained) as caught:
-            ota_trunk_layout.draw(params(pdk.name), pdk)
+            ota_layout.draw(params(pdk.name), pdk)
         expansion = caught.exception.expansion
         text = expansion.explain()
         orders = len(expansion.graph.orders)
@@ -387,131 +313,194 @@ class OtaPictureTest(unittest.TestCase):
         self.assertIn("  load.x.gate.access.via below row.load", listed)
         self.assertIn("  wire.X.load+1-pair left of wire.O.load+1-pair (on m3)", listed)
 
-    def test_the_default_layouts_pins_cross_the_rows(self) -> None:
-        # Why ota_layout states no rows kept clear: stated, finish names
-        # the nets of its pins over the cell's height that cross them.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+    def test_accepted_edits_keep_the_routing(self) -> None:
+        for pdk_name in PDKS:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                layout = Layout(ota(params(pdk.name), pdk), pdk)
-                construction = draw_ota(
-                    params(pdk.name), layout, export_ports=False, techniques=TECHNIQUES
-                )
-                ota_layout._port_columns(layout, construction)
-                with self.assertRaises(LayoutError) as caught:
-                    layout.finish()
-                for row, nets in (
-                    ("load", "ibias and inn and inp"),
-                    ("pair", "ibias and vdd"),
-                ):
-                    self.assertIn(
-                        f'clear("{row}"): m3 of {nets} crosses its span',
-                        str(caught.exception),
-                    )
+                native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
 
-    def test_each_output_keeps_the_matched_rows_clear(self) -> None:
-        # The outputs' overlays draw out's metal over the pair's line, which
-        # is the pair's own drain.
-        pdk = pdks.load("gf180mcuD")
-        native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
-        for output in ("trunk", "branch", "m4"):
-            with self.subTest(output):
-                expansion = expand(
-                    routing(output),
-                    native,
-                    name="ota",
+                def expanded(
+                    picture: Picture,
+                    symmetry: Sequence[Symmetry],
+                    native: NativeRows = native,
+                ) -> Expansion:
+                    return expand(picture, native, name="ota", symmetry=symmetry)
+
+                assert_edits_keep_routing(
+                    self,
+                    layout_module,
+                    [(Composition(("ROUTING",)), parse(ROUTING))],
+                    expanded,
                     symmetry=[SYMMETRY],
-                    techniques=TECHNIQUES,
+                    expected=EDITS,
                 )
+
+    def test_drawn_on_the_native_rows_alone(self) -> None:
+        # Neither the rows engine nor a plan draws any of it; the routing
+        # replays from its Python, states every order that the lowering
+        # needs, and leaves the native rows as placed.
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                p = params(name)
+                target = Layout(ota(p, pdk), pdk)
+                with (
+                    patch.object(Layout, "rows", side_effect=AssertionError),
+                    patch.object(Layout, "plan", side_effect=AssertionError),
+                ):
+                    native = place_ota(target)
+                    before = tuple(target.cell.shapes)
+                    self.assertFalse(target.cell.pins)
+                    self.assertFalse(any(s.layer in ("m2", "m3") for s in before))
+                    expansion = expand(
+                        parse(ROUTING),
+                        native,
+                        name="ota",
+                        symmetry=[SYMMETRY],
+                        techniques=TECHNIQUES,
+                    )
+                    program = expansion.routing
+                    namespace: dict[str, object] = {}
+                    exec(program.python(), namespace)
+                    replay = cast(Callable[[], Routing], namespace["build"])()
+                    self.assertEqual(replay.graph(), program.graph())
+                    result = draw(target, expansion, native)
+                    self.assertEqual(result.completed, ())
+                    cell = target.finish()
+                    self.assertEqual(cell.proto(), ota_layout(p, pdk).proto())
+                self.assertEqual(tuple(target.cell.shapes[: len(before)]), before)
                 self.assertEqual(
-                    [(str(v.statement), v.problems) for v in expansion.techniques],
-                    [('clear("load")', ()), ('clear("pair")', ())],
+                    native.fingers,
+                    {"M1": 6, "M2": 6, "M3": 4, "M4": 4, "M5": 4, "M6": 2},
                 )
+                self.assertEqual(target.plans, ())
+                self.assertEqual(
+                    {(pin.net, pin.layer) for pin in cell.pins},
+                    {
+                        ("inp", "m2"),
+                        ("inn", "m2"),
+                        ("out", "m3"),
+                        ("ibias", "m1"),
+                        ("vdd", "m1"),
+                        ("vss", "m1"),
+                    },
+                )
+                # The picture states its symmetry as correspondences.
+                self.assertTrue(expansion.graph.correspondences)
+                self.assertTrue(any(isinstance(n, Bundle) for n in replay.definitions))
+                self.assertTrue(
+                    any(isinstance(n, Collector) for n in replay.definitions)
+                )
+                self.assertLess(len(result.lowered.runs), len(replay.graph().segments))
+                self.assertTrue(result.lowered.access_bounds)
 
-    def test_accepted_edits_keep_the_routing(self) -> None:
-        # An edit to ROUTING or an output alone may move it against the
-        # other, which overlay() or expand() then refuses.
-        for pdk_name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=pdk_name):
-                self.edits_keep_the_routing(pdk_name)
+    def test_missing_orders_emit_nothing(self) -> None:
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                target = Layout(ota(params(name), pdk), pdk)
+                native = place_ota(target)
+                graph = expand(
+                    parse(ROUTING), native, name="ota", symmetry=[SYMMETRY]
+                ).graph
+                before = tuple(target.cell.shapes)
+                with self.assertRaises(UnspecifiedGeometry):
+                    lower(
+                        target, replace(graph, orders=()), native.pins, native.objects
+                    )
+                self.assertEqual(tuple(target.cell.shapes), before)
+                self.assertFalse(target.cell.pins)
 
-    def edits_keep_the_routing(self, pdk_name: str) -> None:
-        pdk = pdks.load(pdk_name)
-        native = place_ota(Layout(ota(params(pdk.name), pdk), pdk))
+    def test_gaps(self) -> None:
+        # The default gaps stated draw as unset; gaps that don't place are
+        # refused before anything is drawn.
+        pdk = pdks.load("gf180mcuD")
+        p = params(pdk.name)
+        stated = params(pdk.name)
+        stated.routing_gaps_nm.extend(GAPS_NM)
+        self.assertEqual(ota_layout(stated, pdk).proto(), ota_layout(p, pdk).proto())
+        for gaps in ((600, 1000, 1200), (600, -1, 1200, 600)):
+            with self.subTest(gaps=gaps):
+                p = params(pdk.name)
+                p.routing_gaps_nm.extend(gaps)
+                with self.assertRaisesRegex(LayoutError, "gap"):
+                    ota_layout(p, pdk)
+                target = Layout(ota(p, pdk), pdk)
+                with self.assertRaisesRegex(LayoutError, "gap"):
+                    place_ota(target, p.routing_gaps_nm)
+                self.assertFalse(target.cell.shapes)
 
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="ota", symmetry=symmetry)
-
-        assert_edits_keep_routing(
-            self,
-            ota_picture,
-            [
-                (Composition(("ROUTING",), "OUTPUT_TRUNK"), routing("trunk")),
-                (Composition(("ROUTING",), "OUTPUT_BRANCH"), routing("branch")),
-                (Composition(("ROUTING",), "OUTPUT_M4"), routing("m4")),
-            ],
-            expanded,
-            symmetry=[SYMMETRY],
-            expected=EDITS,
-        )
+    def test_refuses_the_quads_columns_clear(self) -> None:
+        # The low-offset OTA's settings, which this layout doesn't read:
+        # CLEAR is an error that names the parameter, and ANY draws as unset.
+        pdk = pdks.load("gf180mcuD")
+        p = params(pdk.name)
+        descriptor = p.DESCRIPTOR
+        assert descriptor is not None
+        for field in ("pair_columns", "load_columns"):
+            enum = descriptor.fields_by_name[field].enum_type
+            assert enum is not None
+            with self.subTest(field):
+                any_ = params(pdk.name)
+                setattr(any_, field, enum.values_by_name["ANY"].number)
+                self.assertEqual(
+                    ota_layout(any_, pdk).proto(), ota_layout(p, pdk).proto()
+                )
+                clear = params(pdk.name)
+                setattr(clear, field, enum.values_by_name["CLEAR"].number)
+                with self.assertRaisesRegex(
+                    LayoutError, f"^{field} is CLEAR, which only the low-offset"
+                ):
+                    ota_layout(clear, pdk)
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the graph the same whatever its objects are
         # called (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in PDKS:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
-            def placed() -> tuple[Layout, NativeRows]:
+            def placed(
+                p: OtaParams = p, pdk: pdks.Pdk = pdk
+            ) -> tuple[Layout, NativeRows]:
                 layout = Layout(ota(p, pdk), pdk)
-                return layout, place_ota(
-                    layout, gaps=p.routing_gaps_nm or DEFAULT_GAPS_NM
-                )
+                return layout, place_ota(layout)
 
-            for output in ("trunk", "branch", "m4"):
-                with self.subTest(pdk=pdk_name, output=output):
-                    layout, native = placed()
-                    expansion = expand(
-                        ota_picture.routing(output),
-                        native,
-                        name="ota",
-                        symmetry=[SYMMETRY],
-                    )
-                    first, renamed = fingerprints(
-                        placed, drawn(layout, expansion, native)
-                    )
-                    self.assertEqual(renamed, first)
+            with self.subTest(pdk=pdk_name):
+                layout, native = placed()
+                expansion = expand(
+                    parse(ROUTING), native, name="ota", symmetry=[SYMMETRY]
+                )
+                first, renamed = fingerprints(placed, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
 
     def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
         # The picture's columns relabelled so that their names sort the
-        # other way round, in the picture and in its overlay alike, draw the
-        # same layout (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        # other way round draw the same layout
+        # (ic/ledare/layout/routing/renaming.py).
+        names = relabelling(ROUTING)
+        for pdk_name in PDKS:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
-            def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
+            def draws(
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                p: OtaParams = p,
+                pdk: pdks.Pdk = pdk,
+            ) -> str:
                 layout = Layout(ota(p, pdk), pdk)
-                native = place_ota(layout, gaps=p.routing_gaps_nm or DEFAULT_GAPS_NM)
-                base, top = texts
-                picture = overlay(
-                    parse(base), parse(top, horizontal="m4", vertical="m3")
-                )
-                expansion = expand(picture, native, name="ota", symmetry=symmetry)
+                native = place_ota(layout)
+                (text,) = texts
+                expansion = expand(parse(text), native, name="ota", symmetry=symmetry)
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()
 
-            for output, top in (
-                ("trunk", OUTPUT_TRUNK),
-                ("branch", OUTPUT_BRANCH),
-                ("m4", OUTPUT_M4),
-            ):
-                with self.subTest(pdk=pdk_name, output=output):
-                    names = relabelling(ROUTING, top)
-                    first, relabelled = relabelled_fingerprints(
-                        draws, [ROUTING, top], [SYMMETRY], names
-                    )
-                    self.assertEqual(relabelled, first)
+            with self.subTest(pdk=pdk_name):
+                first, relabelled = relabelled_fingerprints(
+                    draws, [ROUTING], [SYMMETRY], names
+                )
+                self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

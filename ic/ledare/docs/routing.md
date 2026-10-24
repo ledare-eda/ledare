@@ -161,11 +161,10 @@ dummy at each end of the nominal row, with DRC/LVS and geometry goldens on both
 PDKs. These extra fixtures do not extend the block's electrical qualification.
 The fixtures reject dummy configurations whose gates need separate routing.
 
-The [OTA construction](../../blocks/ota/README.md#routing-alternatives)
-adds native bundles, collectors and partially reflected groups. Its compact M3
-trunk is the default at the checked-in sizes after full spec qualification on
-both PDKs; M3-branch and M4 alternatives share that qualification. The automatic
-reference remains selectable.
+The [OTA's picture](../../blocks/ota/ota_layout.py) adds native bundles,
+collectors and partially reflected groups, with its M3 trunk the output. It is
+the layout of `ota` and `ota_fast`, each qualified against its unchanged spec
+on both PDKs.
 
 The [mirror bank](../../blocks/mirror_bank/bank_authored_layout.py) also uses this
 API by default across six native transistor rows and four tap rails. It retains

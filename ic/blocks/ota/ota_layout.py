@@ -1,129 +1,102 @@
-"""Layout generator for the five-transistor OTA."""
+"""Layout generator for the five-transistor OTA, routed from its picture."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParams
-from ic.blocks.ota.ota_routing_layout import OtaRouting, draw_ota
-from ic.ledare.layout.layout import Layout, LayoutError, columns_from_proto, layout, tap
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    columns_from_proto,
+    layout,
+    row,
+    tap,
+)
+from ic.ledare.layout.routing.pictures import clear, draw, expand, mirror_x, parse
+
+# Collectors on the pair's and the load's drains rise on m3 at their inner
+# contacts. The x side's m2 continues to the load's gate (the diode), and the
+# out side is its mirror image, whose m3 trunk between the load and the pair
+# is the output's pin. The tails meet on an m3 column on the axis, and the
+# inputs leave their gates on short m2 stubs.
+ROUTING = """
+                           X          T          O
+vdd    [──────────────────────────── vdd ─────────────────────────────]
+load   [  vdd.sd↑ @vdd                                                ]  # M3 | M4
+       [    x.sd↑ ━━━━━━━━━•                     •━━━━━━━━━ out.sd↑   ]
+       [                   ║         x.g         ║                    ]
+                           ║          │          ║@out
+pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•          •━━━━━━━━━ out.sd↑   ]  # M1 | M2
+       [                                                              ]
+       [  tail.sd↑ ━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━ tail.sd↑   ]
+       [                 inp.g        ║        inn.g                  ]
+                           │          ║          │
+             @inp ━━━━━━━━━•          ║          •━━━━━━━━━ @inn
+                                      ║
+bias   [ ibias.sd+g @ibias            ║                               ]  # M5 M6 | M6 M5
+       [  tail.sd↓ ━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━ tail.sd↓   ]
+       [  vss.sd↓ @vss                                                ]
+vss    [──────────────────────────── vss ─────────────────────────────]
+"""
+
+SYMMETRY = mirror_x(x="out", inp="inn", X="O")
+
+# The matched pairs' rows, each kept clear of other nets' metal, which
+# finish checks in the drawn cell.
+TECHNIQUES = (clear("load"), clear("pair"))
+
+# Minimum gaps between the rows' envelopes, top to bottom: vdd/load,
+# load/pair, pair/bias, bias/vss (README.md, "Layout").
+GAPS_NM = (600, 1000, 1200, 600)
+
+
+def place_ota(layout: Layout, gaps: Sequence[int] = GAPS_NM) -> NativeRows:
+    """Place the rows that ROUTING routes, `gaps` apart."""
+    return layout.place_rows(
+        tap("vdd", name="vdd"),
+        row("M3 | M4", name="load", sd="up"),
+        row("M1 | M2", name="pair", sd="up"),
+        row("M5 M6 | M6 M5", name="bias", sd="down"),
+        tap("vss", name="vss"),
+        gaps=gaps,
+    )
 
 
 @layout(schematic=ota)
-def automatic_ota_layout(p: OtaParams, layout: Layout) -> None:
+def ota_layout(p: OtaParams, layout: Layout) -> None:
     """The input pair and the load, the schematic's mirrored pairs, in
-    mirror image about a vertical axis, so that the two sides' nets have
-    the same parasitics, the load above the pair in the well of the
-    supply's tap, and below the pair the tail and the bias transistor,
-    centred on the axis, the bias transistor's halves sharing their drain
-    on it. The load's gates are x on both sides, so x and the output have
-    no single mirror image, and the rows route them as they come: the
-    transistors are mirror images, and so are those nets' columns and
-    tracks, as twins, x's column over the whole height of the cell as the
-    output's pin is, so that the inputs have the same beside them on both
-    sides.
+    mirror image about a vertical axis, the load above the pair in the
+    well of the supply's tap, and below the pair the tail and the bias
+    transistor, centred on the axis, the bias transistor's halves sharing
+    their drain on it; routed from ROUTING, with `routing_gaps_nm` between
+    the rows if the parameters set it.
 
-    The pair and the load are rows of their own, in no group, so this
-    layout refuses `pair_columns` and `load_columns` set to CLEAR, which
-    only the low-offset OTA's layout draws (see README.md, "Keeping
-    columns off the quads"), rather than draw the same rows for them.
+    The picture keeps the pair's and the load's rows clear of other nets'
+    metal (`TECHNIQUES`). `pair_columns` and `load_columns` are the
+    low-offset OTA's quads' groups (see README.md, "Keeping columns off
+    the quads"), which this layout doesn't read, so it refuses them set
+    to CLEAR rather than ignore them.
     """
-    if p.routing_gaps_nm:
-        raise LayoutError("routing_gaps_nm requires the authored OTA layout")
     for name, value in (
         ("pair_columns", p.pair_columns),
         ("load_columns", p.load_columns),
     ):
         if value and columns_from_proto(value) != "any":
             raise LayoutError(
-                f"{name} is {columns_from_proto(value).upper()}, which this "
-                "layout doesn't draw: its pair and load are rows in no group, "
-                "and only the low-offset OTA's layout keeps its quads' columns "
-                "clear; leave it unset, or ANY"
+                f"{name} is {columns_from_proto(value).upper()}, which only "
+                "the low-offset OTA's layout reads, for its quads' groups: "
+                "this layout's picture keeps its pair and load clear of "
+                "other nets' metal as it is; leave it unset, or ANY"
             )
-    layout.rows(
-        tap("vdd"),
-        "M3 | M4",
-        "M1 | M2",
-        "M5 M6 | M6 M5",
-        tap("vss"),
+    native = place_ota(layout, p.routing_gaps_nm or GAPS_NM)
+    expansion = expand(
+        parse(ROUTING),
+        native,
+        name="ota",
+        symmetry=[SYMMETRY],
+        techniques=TECHNIQUES,
     )
-
-
-@layout(schematic=ota)
-def ota_layout(p: OtaParams, layout: Layout) -> None:
-    """The qualified native-row construction, with the M3 trunk output. It
-    can't state the load and the pair kept clear, as its picture's other
-    layouts do (`TECHNIQUES`): its pins, over the cell's height, cross
-    both."""
-    construction = draw_ota(p, layout, export_ports=False)
-    _port_columns(layout, construction)
-
-
-def _port_columns(layout: Layout, construction: OtaRouting) -> None:
-    """Join the local anchors to full-height M3 pins for Layout.connect.
-
-    All OTA ports have no declared edge. Paired bias/supply columns and the
-    unexported x column keep the extra metal symmetric about the row axis.
-    """
-    graph = construction.routing.graph()
-    points = {name: (x, y) for name, x, y in construction.drawn.points}
-    segments = {s.name: s for s in graph.segments}
-    anchors: dict[str, tuple[int, int]] = {}
-    for export in graph.exports:
-        segment = segments[export.segment]
-        x0, y0 = points[segment.start]
-        x1, y1 = points[segment.end]
-        anchors[export.net] = (
-            layout.tech.snap_down((x0 + x1) // 2),
-            # Leave the lower tail collector clear when escaping the bias
-            # diode to M2; its gate is the upper end of this M1 strap.
-            layout.tech.snap_down(
-                max(y0, y1) if export.net == "ibias" else (y0 + y1) // 2
-            ),
-        )
-
-    output_x, _ = anchors["out"]
-    layout.column("out", output_x)
-    layout.column("x", -output_x)
-    input_x, input_y = anchors["inp"]
-    for net, x in (("inp", input_x), ("inn", -input_x)):
-        layout.via(net, x, input_y, "m2", "m3", landed=("m2", "m3"))
-        layout.column(net, x)
-
-    pitch = layout.column_pitch()
-    bias_x, bias_y = anchors["ibias"]
-    bias_strap = next(segments[e.segment] for e in graph.exports if e.net == "ibias")
-    # Column pitch includes the widest via pad and a layer's spacing.
-    bias_width = layout.column_pitch("m1") - layout.tech.space("m1")
-    # Fill the narrow notches between the native pads and the new via pad.
-    layout.wire(
-        "ibias",
-        "m1",
-        points[bias_strap.start],
-        points[bias_strap.end],
-        width=bias_width,
-    )
-    layout.via("ibias", bias_x, bias_y, "m1", "m2", landed=("m1", "m2"))
-    bias_column = output_x + pitch
-    layout.wire("ibias", "m2", (-bias_column, bias_y), (bias_column, bias_y))
-    for x in (-bias_column, bias_column):
-        layout.via("ibias", x, bias_y, "m2", "m3", landed=("m2", "m3"))
-        layout.column("ibias", x)
-
-    rows = {r.declaration.name: r for r in construction.native.rows}
-    for net, steps in (("vdd", 1), ("vss", 2)):
-        rail = rows[net].rail
-        assert rail is not None
-        y = layout.tech.snap_down(rail.shape.rect.cy)
-        column = construction.native.bbox.x1 - steps * pitch
-        for x in (-column, column):
-            layout.via(
-                net,
-                x,
-                y,
-                "m1",
-                "m3",
-                horizontal={"m1": True},
-                landed=("m1", "m3"),
-            )
-            layout.column(net, x)
+    draw(layout, expansion, native)

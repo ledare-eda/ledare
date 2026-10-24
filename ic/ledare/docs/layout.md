@@ -101,7 +101,7 @@ layout.rows(
   string; each row is an item of its own; and a row of taps is
   `tap(...)`. A string that isn't a row (a second `|`, sides of different
   lengths, no names, several lines, `"tap vss"`) is an error at once,
-  after its line: `ota_layout.py:26: "tap vss": a row string names
+  after its line: `<file>:<line>: "tap vss": a row string names
   devices; write a tap row as tap("vss")`.
 * Items are Python values, so a block can compute them: a helper returns
   rows as a tuple, which `*` puts among the others (`*quad("M1", "M2")`),
@@ -109,7 +109,7 @@ layout.rows(
   line of code that wrote it: a row string's line in the call that holds
   it, and the line of the `row(...)` or `tap(...)` that made a row. A row
   string whose line the call doesn't show is named by the call's line and
-  its place among the items, counted from 0 (`ota_layout.py:24, item 3`,
+  its place among the items, counted from 0 (`<file>:<line>, item 3`,
   the fourth item): one that a helper returns behind a `*`, one written
   between two such `*`s, whose place the call doesn't fix, and one whose
   file can't be read or no longer holds the call as it ran. So a helper
@@ -1674,9 +1674,9 @@ and shows a `LayoutError` with its traceback.
 
 * Raised while drawing, by `rows`, `instance`, `connect` and the like, it
   says what the call can't do, e.g. for items, after the line that wrote
-  the row: ``ota_layout.py:28: no `tap("vss")` row reaches these NMOS
-  transistors' bulk without crossing a well``, for the OTA's rows without
-  their last item. A string that isn't a row fails at once, after its
+  the row: ``<file>:<line>: no `tap("vss")` row reaches these NMOS
+  transistors' bulk without crossing a well``, for rows whose only
+  `tap("vss")` is left out. A string that isn't a row fails at once, after its
   line. For a plan, it lists the problems of the first stage of
   validation that has any, each after the line that made its statement,
   then the plan (see

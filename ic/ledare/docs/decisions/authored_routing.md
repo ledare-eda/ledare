@@ -507,9 +507,9 @@ run, via or bend within the rows' brackets. It refuses a picture that breaks
 one, but while explaining, when explain lists it. `draw` states them with
 `Layout.state`, and `finish` checks the drawn cell from its shapes and its
 placed blocks' (`techniques.unshielded_columns`, `uncleared_rows`), so that
-they hold whoever drew it: the OTA's default layout, which draws pins over the
-cell's height after its picture's routing, can't state the rows clear that its
-picture keeps. They keep the rows engine's meanings where it has them (a supply
+they hold whoever drew it: a layout that draws pins over the cell's height
+after its picture's routing can't state the rows clear that its picture
+keeps. They keep the rows engine's meanings where it has them (a supply
 or ground as the shield, a row's own nets its devices' terminals and bulks and
 its taps' nets, the span its diffusion), and depart where pictures differ.
 The rows engine's columns are all on `m3`, which it shields; a picture's may be
@@ -819,8 +819,7 @@ explain and the edit tool's ruler print, puts each overlay line that draws
 something under the line it draws on, marked by the overlay's highest layer in
 the line numbers' column, and explain lists each place where an overlay covers
 `base`'s text or metal without connecting. `base`'s lines keep their numbers,
-which notes and messages count. *Rejected:* refusing the overlap (the OTA's m4
-lift would leave its place over the pair's `out.sd` label, and the double
+which notes and messages count. *Rejected:* refusing the overlap (the double
 tail's feedback crossing would need columns clear of the latch's gate
 accesses); merging the overlay into `base`'s text (one cell shows one glyph,
 and the overlay's would hide `base`'s labels); the layer beside the line's

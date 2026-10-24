@@ -34,10 +34,10 @@ _MAX_SUPPLY_CURRENT = 33e-6
 _MIN_DC_GAIN_DB = 30.0
 # Of the follower's own loop. How fast it must settle depends on the
 # sampling period and accuracy of a system the spec doesn't model, so the
-# limit is what the sizes reach after layout at the worst condition,
-# 204.7 MHz on gf180mcuD and 231.5 MHz on sky130A, less 5 % (to the MHz
-# below): a change of the layout or the sizes that costs more bandwidth
-# than that fails (see README.md).
+# limit is what the sizes reached after layout at the worst condition when
+# it was set, 204.7 MHz on gf180mcuD and 231.5 MHz on sky130A, less 5 % (to
+# the MHz below): a change of the layout or the sizes that costs more
+# bandwidth than that fails (see README.md).
 _MIN_UNITY_GAIN_HZ = {"sky130A": 219e6, "gf180mcuD": 194e6}
 # A follower with 60 degrees settles with 9 % overshoot at most.
 _MIN_PHASE_MARGIN_DEG = 60.0
@@ -50,7 +50,7 @@ _MAX_SYSTEMATIC_OFFSET = 15e-3
 # No use gives the OTA room. The limit is its cell's area when the limit
 # was set, 16.21 x 11.37 um on sky130A and 21.62 x 13.18 um on gf180mcuD,
 # with a quarter more: a search pays for the area that it adds, and a
-# change of the rows engine that makes cells a little larger passes.
+# change of the layout that makes the cell a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 184e-12, "gf180mcuD": 1.25 * 285e-12}
 
 

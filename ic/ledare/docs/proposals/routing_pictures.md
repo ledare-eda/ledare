@@ -5,8 +5,8 @@ out on paper, expanded by hand and checked against each block's
 `Routing.python()` listing. The sections from "Notation v0" to "Findings from
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
-`ic/blocks/<block>/<block>_picture.py` (the current mirror keeps its pictures in
-`current_mirror_layout.py`). Where the implementation departs from
+`ic/blocks/<block>/<block>_picture.py` (the current mirror and the OTA keep
+theirs in `<block>_layout.py`). Where the implementation departs from
 the paper, a note marked **Implemented** says so, and
 [Implementation (prototype)](#implementation-prototype) gives the details.
 The notation as implemented, and the tools for reading and editing pictures,
@@ -147,7 +147,7 @@ vss    [=========================== rail =============================]
 
 Python supplies `mirror_x(x="out", inp="inn", X="O")`.
 
-| Listing (`ota_routing_layout.py`, `build_routing`, GF180 nominal) | Picture |
+| Listing (`ota_routing_layout.py`, `build_routing`, GF180 nominal; both since removed) | Picture |
 |---|---|
 | 12 `bundle`s | The bundle labels in their bands. |
 | `wire vss.strap0..3` and `vdd.strap0..4` with their rail pins, `export` vss and vdd | `vss.sd v @vss`, `vdd.sd ^ @vdd` |
@@ -265,7 +265,7 @@ bias   [ ibias.sd↕g @ibias            ║                               ]  # M
 vss    [──────────────────────────── vss ─────────────────────────────]
 ```
 
-**Implemented:** `ota_picture.py` draws this picture with one change. The pair
+**Implemented:** `ota_layout.py` draws this picture with one change. The pair
 row's `x.sd` collector is drawn on the pair band, above a blank bracketed spacer
 line, rather than on a channel line. Drawn on a channel line, as here, it is
 ordered above the pair row and off the row's contacts, and 36 shapes differ from
@@ -662,7 +662,8 @@ Columns:
      unchanged, once `pair_x` is drawn on the pair band.
 6. **There's routing outside the IR.** The default `ota_layout` adds full-height
    m3 port columns in `_port_columns` with coordinate arithmetic. A picture
-   would draw these as columns running to the cell edge.
+   would draw these as columns running to the cell edge. **Since:** the
+   OTA's pins are its picture's ports, and the columns are gone.
 7. **Size.** The OTA is 16 lines by 72 columns, not counting the column header.
    The current mirror is 3 lines.
 8. **One mark for connections helps most.** In ASCII, it was unclear whether
@@ -698,10 +699,11 @@ include the column header.
 
 **Since:** the current mirror and the OTA are drawn from their pictures, and
 their authored routing is gone. The mirror's picture has a second version
-with its output on m3. The OTA draws each of its three outputs as an overlay:
-the trunk, an m3 branch and an m4 branch. Their goldens are unchanged, apart
+with its output on m3. The OTA drew each of its three outputs as an overlay:
+the trunk, an m3 branch and an m4 branch. Their goldens were unchanged, apart
 from error wording and two OTA sizes that now draw (DRC and LVS clean). That
-needed overlays to carry ports and to name rows.
+needed overlays to carry ports and to name rows. The OTA now draws the trunk
+alone, in its one picture, as the layout of `ota` and `ota_fast`.
 
 ### How orders are generated
 
@@ -1367,9 +1369,8 @@ What a picture can't draw, from the ports and from the plan's statements
     state it. *Proposal:* a declaration naming the rows, `clear("pair")`,
     checked against the picture (no other net's column within the rows'
     brackets) and by `finish` as for a plan's group. **Built**, on every
-    layer: the OTA's picture layouts state `clear("load")` and
-    `clear("pair")`; its default layout can't, as its pins over the cell's
-    height cross both rows, and the StrongARM's picture can't state
+    layer: the OTA's picture states `clear("load")` and
+    `clear("pair")`, and the StrongARM's picture can't state
     `clear("pair")`, as its clock rises over the pair.
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
     `Corridor`, `Route`). A picture draws one stack of native rows; see
@@ -1526,6 +1527,7 @@ once placing a `beside` of stacks without routing exists.
   rule?
 - How are alternatives written, such as the OTA's trunk, branch and m4 outputs?
   As separate pictures, or as one picture with swappable fragments?
+  **Since:** as overlays on one picture; the OTA now draws the trunk alone.
 
 ## Next
 

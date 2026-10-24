@@ -639,8 +639,8 @@ coupling, as their capacitances to `vss` per finger do (0.76 to 0.28 fF
 on GF180MCU, as `outd`'s 16 fingers have little more wiring than
 `outa`'s 4). The groups of mirror images that the proposal assumes are
 far within the drops' limits: the OTA's load's sources 0.06 and 1.6 µV
-apart on `vdd`, within
-170 and 215 µV, and its input pair's 0.13 and 0.53 µV on the tail; the
+apart on `vdd` (24.1 and 30.9 µV since its pin is a strap on M3's side),
+within 170 and 215 µV, and its input pair's 0.13 and 0.53 µV on the tail; the
 low-offset OTA's, the preamplifier's, the folded cascode's and the mirror
 bank's unit outputs' at most 0.14 µV. The same coupling finds two of
 them short where the mirrored pairs give a drain's net no image: the

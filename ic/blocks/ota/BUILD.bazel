@@ -24,7 +24,7 @@ py_proto_library(
 
 _ROWS_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6)"
 
-_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load meet this rule, but the pair's rows end on the tail, so their dummies' gates are routed to vss, the tail's row turns the other way, and the cell is 21 % larger; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route; a parameter and a sweep after layout would have to show that worth it"
 
 # The base OTA's moderate pair and load, drawn as plain mirrored pairs.
 _OTA_MISMATCHES = {
@@ -40,7 +40,7 @@ _OTA_MISMATCHES = {
 
 # The fast OTA's moderate pair and load, plain mirrored pairs for the
 # bandwidth.
-_FAST_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load meet this rule, but the pair's rows end on the tail, so their dummies' gates are routed to vss and load the tail, the tail's row turns the other way, and the cell is 14 % larger; a parameter and a sweep after layout would have to show that worth it"
+_FAST_DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route, and their diffusion would load the tail; a parameter and a sweep after layout would have to show that worth it"
 
 _OTA_FAST_MISMATCHES = {
     "M1/M2": {
@@ -76,8 +76,6 @@ ledare_block(
         "ota.py",
         "ota_bench.py",
         "ota_layout.py",
-        "ota_picture.py",
-        "ota_routing_layout.py",
         "ota_spec.py",
     ],
     generator = "ota:ota",
@@ -87,6 +85,7 @@ ledare_block(
         "sky130A": _OTA_MISMATCHES,
     },
     layout = "ota_layout:ota_layout",
+    layout_golden = "golden/ota_layout_golden.textproto",
     layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
@@ -95,74 +94,12 @@ ledare_block(
     spec = "ota_spec:OtaSpec",
     deps = [
         ":ota_py_pb2",
-        "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing/pictures",
-    ],
-)
-
-[
-    py_test(
-        name = "ota_picture_check_test_" + pdk,
-        size = "medium",
-        srcs = ["ota_picture_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "params/gf180mcuD.textproto",
-            "params/sky130A.textproto",
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "ota_picture_check_test.py",
-        deps = [
-            ":ota",
-            ":ota_py_pb2",
-            "//ic/ledare:parameters",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
-
-py_test(
-    name = "ota_picture_test",
-    size = "small",
-    srcs = ["ota_picture_test.py"],
-    data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    deps = [
-        ":ota",
-        ":ota_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing",
-        "//ic/ledare/layout/routing:renaming",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
 # The same OTA, sized for bandwidth into a smaller load: its own spec and
-# parameters, with the base's schematic and bench. Keep its automatic
-# layout: the authored construction doesn't support its ratio-nine tail.
+# parameters, with the base's schematic, bench and layout.
 ledare_block(
     name = "ota_fast",
     srcs = ["ota_fast_spec.py"],
@@ -172,7 +109,11 @@ ledare_block(
         "gf180mcuD": _OTA_FAST_MISMATCHES,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
-    layout = "ota_layout:automatic_ota_layout",
+    layout = "ota_layout:ota_layout",
+    layout_golden = "golden/ota_fast_layout_golden.textproto",
+    # Its variants take 26 s to draw alone, against the base OTA's 16 s,
+    # which a loaded machine stretches past a small test's 60 s.
+    layout_golden_size = "medium",
     params = {
         "gf180mcuD": "params/ota_fast/gf180mcuD.textproto",
         "sky130A": "params/ota_fast/sky130A.textproto",
@@ -214,6 +155,7 @@ ledare_block(
         },
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
+    layout_golden = "golden/ota_low_offset_layout_golden.textproto",
     params = {
         "gf180mcuD": "params/ota_low_offset/gf180mcuD.textproto",
         "sky130A": "params/ota_low_offset/sky130A.textproto",
@@ -228,8 +170,8 @@ ledare_block(
     ],
 )
 
-# The low-offset OTA's quads against the base OTA's plain pair at the same
-# sizes, under the spec's gradients, before layout (finding 10).
+# The low-offset OTA's quads against a plain pair in the same places, under
+# the spec's gradients, before layout (finding 10).
 parallel_py_test(
     name = "ota_gradient_test",
     # 64 operating points, half of them on sky130A, whose models take
@@ -246,10 +188,12 @@ parallel_py_test(
         ":ota_low_offset",
         ":ota_py_pb2",
         "//ic/ledare:parameters",
-        "//ic/ledare/layout",
+        "//ic/ledare/layout:places",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:gradient",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
         "@rules_python//python/runfiles",
@@ -257,20 +201,16 @@ parallel_py_test(
 )
 
 # The low-offset OTA's quads drawn as its parameters choose: each kept
-# clear of other nets' columns or not; and the base layout, which refuses
-# them clear.
+# clear of other nets' columns or not.
 py_test(
     name = "ota_low_offset_layout_test",
     size = "small",
     srcs = ["ota_low_offset_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
         "params/ota_low_offset/gf180mcuD.textproto",
         "params/ota_low_offset/sky130A.textproto",
-        "params/sky130A.textproto",
     ],
     deps = [
-        ":ota",
         ":ota_low_offset",
         ":ota_py_pb2",
         "//ic/ledare:parameters",
@@ -300,9 +240,9 @@ py_test(
 )
 
 py_test(
-    name = "ota_routing_layout_test",
-    size = "medium",
-    srcs = ["ota_routing_layout_test.py"],
+    name = "ota_layout_test",
+    size = "small",
+    srcs = ["ota_layout_test.py"],
     data = [
         "params/gf180mcuD.textproto",
         "params/sky130A.textproto",
@@ -313,85 +253,20 @@ py_test(
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "@rules_python//python/runfiles",
     ],
 )
-
-py_test(
-    name = "ota_routing_golden_test",
-    size = "medium",
-    srcs = ["ota_routing_golden_test.py"],
-    args = [
-        "--golden=$(rlocationpath ota_routing_golden.textproto)",
-        "--source=ic/blocks/ota/ota_routing_golden.textproto",
-        "--target=//ic/blocks/ota:ota_routing_golden_test",
-    ],
-    data = [
-        "ota_routing_golden.textproto",
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
-    tags = ["layout_golden"],
-    deps = [
-        ":ota",
-        ":ota_py_pb2",
-        "//ic/ledare:parameters",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
-    ],
-)
-
-[
-    py_test(
-        name = "ota_routing_check_test_" + pdk,
-        size = "medium",
-        srcs = ["ota_routing_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "params/" + pdk + ".textproto",
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "ota_routing_check_test.py",
-        deps = [
-            ":ota",
-            ":ota_py_pb2",
-            "//ic/ledare:parameters",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:dummies",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]
 
 # What each element of the routing picture expands to, for reading it:
-# `bazel run //ic/blocks/ota:ota_picture_explain`. Append
-# `-- --layout=ic.blocks.ota.ota_routing_layout:ota_branch_layout`, or
-# `ota_m4_layout`, for the other outputs.
+# `bazel run //ic/blocks/ota:ota_picture_explain`.
 picture_explain(
     name = "ota_picture_explain",
-    also = [
-        "ota_routing_layout:ota_branch_layout",
-        "ota_routing_layout:ota_m4_layout",
-    ],
-    layout = "ota_routing_layout:ota_trunk_layout",
+    layout = "ota_layout:ota_layout",
     params = {
         "gf180mcuD": "params/gf180mcuD.textproto",
         "sky130A": "params/sky130A.textproto",

@@ -106,7 +106,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | rc_lowpass | 696 / 599 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
 | voltage_divider | 27 / 39 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, before authored routing removed its M3 columns; no use is described. |
 | ota | 334 / 393 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
-| ota_fast | 184 / 285 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
+| ota_fast | 186 / 259 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
 | strongarm | 176 / 269 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.399 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
 | buffer | 108 / 134 µm² | 135 / 168 µm² | 436 / 1608 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
@@ -173,7 +173,7 @@ plain-pair column uses the authored default.
 
 | Block | Picture drawn | Budget, 3 sigma | Limits: threshold; current factor | Drawn | The other picture | The plain picture fails above |
 |---|---|---|---|---|---|---|
-| ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.056 / 0.025 µm; 0.036 / 0.108 µV per %/mm | Plain: 139 / 23.4 µm; 82.5 / 27.6 µV per %/mm | 1.3 / 14 mV/mm |
+| ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.056 / 0.025 µm; 0.036 / 0.108 µV per %/mm | Plain, in the quads' places, before layout: 69.6 / 11.8 µm; 41.3 / 14.2 µV per %/mm | 2.5 / 27 mV/mm |
 | preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.398 µm; - / 1.18 µV per %/mm | Plain pair: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.70 / 6.34 µm; 2.03 / 9.53 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 638 / 473 mV/mm |
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.06 / 6.93 µm; 1.18 / 9.63 µV per %/mm | Automatic-baseline quad study: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 738 / 433 mV/mm |
@@ -184,7 +184,7 @@ plain-pair column uses the authored default.
 So at the gradients assumed, only the low-offset OTA's spec needs its
 common centroids, on sky130A: its budget, half an LSB of the ADC's
 reference, 1.76 mV there, is the smallest, and its plain pair's
-centroids are the furthest apart, 84.5 µm, against 3.7 to 7 µm of the
+centroids are the furthest apart, 42.2 µm, against 3.7 to 7 µm of the
 preamplifier's and the comparators'. Every other plain picture passes:
 the comparators' and the preamplifier's by 37 to 75 times, the current
 DAC's grouped sources by 8.9 to 11.2 times, and the folded cascode's and

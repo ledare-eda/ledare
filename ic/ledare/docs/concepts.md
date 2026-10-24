@@ -478,11 +478,11 @@ overdrive, the offset it causes is linear in the gradient, so the offset
 per unit of gradient, over directions, compares a plain pair with a quad
 without knowing the real gradient's size ([Specs](#specs)): at the
 low-offset OTA's sizes, its quads take 0.025 µm (GF180MCU) and 0.056 µm
-(SKY130), in µV of offset per mV/mm of threshold gradient, and the plain
-pair 23.4 and 139 µm. Its spec bounds the figure at the gradients that
-it assumes, which the quads pass and the plain pair fails on SKY130; on
-GF180MCU the plain pair passes it too, and only the figures, a thousand
-times the quads', tell the two apart. For a common centroid that
+(SKY130), in µV of offset per mV/mm of threshold gradient, and a plain
+pair in their places 11.8 and 69.6 µm. Its spec bounds the figure at the
+gradients that it assumes, which the quads pass and the plain pair fails
+on SKY130; on GF180MCU the plain pair passes it too, and only the
+figures, five hundred times the quads', tell the two apart. For a common centroid that
 first-order term is about zero, and what is left depends on how the
 fingers are spread and where the cell's centre is, which a second-order
 measure would have to rank. The blocks drawn with common centroids or

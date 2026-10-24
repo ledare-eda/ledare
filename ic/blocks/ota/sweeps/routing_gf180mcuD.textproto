@@ -1,7 +1,0 @@
-# proto-file: ic/ledare/sweep/sweep.proto
-# proto-message: ledare.Sweep
-
-# Select ota_trunk_layout, ota_branch_layout or ota_m4_layout with --layout.
-# The full unchanged OTA spec; matching shortfalls remain visible in the report.
-pdk: "gf180mcuD"
-variants { name: "base" }
