@@ -61,36 +61,3 @@ py_test(
         "//tools/python:protobuf",
     ],
 )
-
-# Sweeps a real block through layout and post-layout simulation.
-py_test(
-    name = "sweep_inverter_test",
-    size = "small",
-    srcs = ["sweep_inverter_test.py"],
-    args = [
-        "$(rlocationpath //ic/blocks/inverter:params/gf180mcuD.textproto)",
-        "$(rlocationpath //tools/magic)",
-        "$(rlocationpath @eda//:netgen)",
-        "$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        "//ic/blocks/inverter:params/gf180mcuD.textproto",
-        "//tools/klayout:strmrun",
-        "//tools/magic",
-        "@eda//:netgen",
-    ],
-    # Two variant processes, each running one simulation at a time.
-    tags = ["cpu:2"],
-    deps = [
-        ":sweep",
-        ":sweep_py_pb2",
-        "//ic/blocks/inverter",
-        "//ic/blocks/inverter:inverter_py_pb2",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/spec",
-        "//ic/ledare/spec:spec_report_py_pb2",
-        "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
-    ],
-)

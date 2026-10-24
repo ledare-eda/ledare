@@ -941,8 +941,8 @@ def _diodes(n: _Kind, p: _Kind) -> _Rows:
 
 
 def _current_mirror(n: _Kind, p: _Kind) -> _Rows:
-    """ic/blocks/current_mirror with its parameters, M1 between M2's two
-    multipliers. (It has no PMOS.)"""
+    """An NMOS mirror of the test's own, M1 between M2's two multipliers.
+    (It has no PMOS.)"""
     devices = {
         "M1": (n(2000, 1000, fingers=2), "iin", "iin", "vss", "vss"),
         "M2": (n(2000, 1000, fingers=2, multiplier=2), "iout", "iin", "vss", "vss"),
@@ -956,11 +956,11 @@ def _strongarm(
     name: str = "strongarm",
     groups: tuple[tuple[str, int, int, Columns], ...] = (),
 ) -> _Rows:
-    """ic/blocks/strongarm in its earlier picture, with the internal nodes'
-    reset switches in a row of their own: with its parameters on gf180mcuD,
-    and its earlier ones on sky130A (two input multipliers, a 1 um NMOS
-    latch and a tail of two 4 um fingers); named `name`, with its rows in
-    `groups` (see `_Rows`), its input pair precise if it has any."""
+    """A StrongARM-style clocked comparator of the test's own, with the
+    internal nodes' reset switches in a row of their own and sizes per PDK
+    (on sky130A two input multipliers, a 1 um NMOS latch and a tail of two
+    4 um fingers); named `name`, with its rows in `groups` (see `_Rows`),
+    its input pair precise if it has any."""
     gf180 = n.core.pdk.name == "gf180mcuD"
     input_ = n(2000, 500, multiplier=6) if gf180 else n(2000, 300, multiplier=2)
     tail = n(2000, fingers=2) if gf180 else n(4000, fingers=2)

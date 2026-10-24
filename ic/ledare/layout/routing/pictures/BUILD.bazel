@@ -50,7 +50,7 @@ py_library(
     ],
 )
 
-# The main module of the test beside each `<block>_picture_explain` binary.
+# The main module of each block's picture_explain_test (ic/framework_tests).
 py_library(
     name = "explain_check",
     testonly = True,

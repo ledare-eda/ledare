@@ -641,8 +641,11 @@ the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). `picture_explain`, from the
 same file, makes `:inverter_picture_explain`, which prints what each
-element of the block's picture became, and a test that it explains on
-every PDK (`ic/blocks/inverter/BUILD.bazel`).
+element of the block's picture became (`ic/blocks/inverter/BUILD.bazel`).
+The test that it explains on every PDK checks Ledare rather than the
+block, so `picture_explain_test` declares it in `ic/framework_tests`
+(`:inverter_picture_explain_test`), with the other tests of Ledare that
+use real blocks (see its [README](../../framework_tests/README.md)).
 
 The symmetry test checks the electrical requirements in `intents`.
 For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from

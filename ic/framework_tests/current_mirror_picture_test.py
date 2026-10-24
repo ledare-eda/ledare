@@ -1,24 +1,23 @@
-"""Picture expansion, editing and lowering regressions on the mirror fixture.
+"""Picture expansion, editing and lowering regressions on the current mirror.
 
-Vary finger width, gate pitch and output split on both PDKs, with M2 and M3
-collectors, using the routing package's own schematic and pictures.
+Vary finger width, gate pitch and output split, as the block's qualified
+variants do, on both PDKs, with the block's m2 collector and the fixture's
+m3 one (current_mirror_case.py).
 """
 
 import unittest
 from collections import Counter
 from collections.abc import Iterator, Sequence
 
+from ic.blocks.current_mirror import current_mirror_layout
+from ic.blocks.current_mirror.current_mirror import current_mirror
+from ic.blocks.current_mirror.current_mirror_layout import ROUTING, place_mirror
+from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.framework_tests import current_mirror_case
+from ic.framework_tests.current_mirror_case import ROUTING_M3
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
-from ic.ledare.layout.routing import mirror_case
-from ic.ledare.layout.routing.mirror_case import (
-    ROUTING,
-    ROUTING_M3,
-    Params,
-    place_mirror,
-    schematic,
-)
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -36,18 +35,20 @@ from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.pdk import pdk as pdks
 
 
-def cases() -> Iterator[tuple[str, str, Params]]:
-    # Exercise changes to row height, gate pitch and the collector's span.
+def cases() -> Iterator[tuple[str, str, CurrentMirrorParams]]:
+    # Exercise changes to row height, gate pitch and the collector's span:
+    # the block's parameters and its qualified variants' overrides
+    # (ic/blocks/current_mirror/BUILD.bazel).
     for pdk in ("gf180mcuD", "sky130A"):
-        for name, width, length, ratio in (
-            ("base", 4000, 1000, 2),
-            ("width3p6", 3600, 1000, 2),
-            ("width4p4", 4400, 1000, 2),
-            ("length0p9", 4000, 900, 2),
-            ("length1p1", 4000, 1100, 2),
-            ("ratio1", 4000, 1000, 1),
+        for name, overrides in (
+            ("base", ""),
+            ("width3p6", "w { um: 3.6 }"),
+            ("width4p4", "w { um: 4.4 }"),
+            ("length0p9", "l { um: 0.9 }"),
+            ("length1p1", "l { um: 1.1 }"),
+            ("ratio1", "ratio: 1"),
         ):
-            yield name, pdk, Params(width_nm=width, length_nm=length, ratio=ratio)
+            yield name, pdk, current_mirror_case.params(pdk, overrides)
 
 
 def geometry(
@@ -72,46 +73,56 @@ class MirrorPictureTest(unittest.TestCase):
             pdk = pdks.load(pdk_name)
             with self.subTest(pdk=pdk_name, variant=name):
                 for picture in (ROUTING, ROUTING_M3):
-                    layout = Layout(schematic(p, pdk), pdk)
+                    layout = Layout(current_mirror(p, pdk), pdk)
                     native = place_mirror(layout)
                     expansion = expand(parse(picture), native, name="mirror")
                     completed = draw(layout, expansion, native).completed
                     self.assertEqual(completed, ())
 
     def test_a_nameless_port_beside_straps_takes_their_net(self) -> None:
+        # The block's picture names the ports of vss and iin once each,
+        # beside their straps; without the names, they take the straps' nets.
+        self.assertEqual((ROUTING.count("@vss"), ROUTING.count("@iin")), (1, 1))
+        nameless = ROUTING.replace("@vss", "@   ").replace("@iin", "@   ")
+        self.assertEqual(nameless.count("@"), ROUTING.count("@"))
+        self.assertNotIn("@vss", nameless)
+        self.assertNotIn("@iin", nameless)
+        misnamed = ROUTING.replace("@vss", "@iin")
         for name, pdk_name, p in cases():
             with self.subTest(pdk=pdk_name, variant=name):
                 pdk = pdks.load(pdk_name)
-                named = mirror_case.build(pdk, params=p)
-                nameless = ROUTING.replace("@vss", "@   ").replace("@iin", "@   ")
-                drawn = Layout(schematic(p, pdk), pdk)
+                named = current_mirror_case.build(pdk, p)
+                drawn = Layout(current_mirror(p, pdk), pdk)
                 native = place_mirror(drawn)
                 draw(drawn, expand(parse(nameless), native, name="mirror"), native)
                 self.assertEqual(geometry(drawn.cell), geometry(named.cell))
                 with self.assertRaisesRegex(PictureError, "@iin is drawn on vss"):
-                    expand(
-                        parse(ROUTING.replace("@vss", "@iin")), native, name="mirror"
-                    )
+                    expand(parse(misnamed), native, name="mirror")
 
     def test_accepted_edits_keep_the_routing(self) -> None:
         # Every case on both PDKs; the mirror declares no symmetry.
         for name, pdk_name, p in cases():
             with self.subTest(pdk=pdk_name, variant=name):
-                for layer in ("m2", "m3"):
+                for layer in current_mirror_case.LAYERS:
                     self.edits_keep_the_routing(pdk_name, p, layer)
 
-    def edits_keep_the_routing(self, pdk_name: str, p: Params, layer: str) -> None:
+    def edits_keep_the_routing(
+        self, pdk_name: str, p: CurrentMirrorParams, layer: str
+    ) -> None:
         pdk = pdks.load(pdk_name)
-        native = place_mirror(Layout(schematic(p, pdk), pdk))
+        native = place_mirror(Layout(current_mirror(p, pdk), pdk))
 
         def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
             if layer == "m3":
-                picture = parse(picture.formatted().replace("━", "═"))
+                # As current_mirror_case.ROUTING_M3 is the block's picture.
+                text = picture.formatted()
+                self.assertIn("━", text)
+                picture = parse(text.replace("━", "═"))
             return expand(picture, native, name="mirror", symmetry=symmetry)
 
         assert_edits_keep_routing(
             self,
-            mirror_case,
+            current_mirror_layout,
             [(Composition(("ROUTING",)), parse(ROUTING))],
             expanded,
             expected=EDITS,
@@ -124,14 +135,15 @@ class MirrorPictureTest(unittest.TestCase):
             pdk = pdks.load(pdk_name)
 
             def placed() -> tuple[Layout, NativeRows]:
-                layout = Layout(schematic(p, pdk), pdk)
+                layout = Layout(current_mirror(p, pdk), pdk)
                 return layout, place_mirror(layout)
 
-            for layer in ("m2", "m3"):
+            for layer, picture in zip(
+                current_mirror_case.LAYERS, (ROUTING, ROUTING_M3)
+            ):
                 with self.subTest(pdk=pdk_name, variant=name, layer=layer):
                     layout, native = placed()
-                    picture = parse(ROUTING if layer == "m2" else ROUTING_M3)
-                    expansion = expand(picture, native, name="mirror")
+                    expansion = expand(parse(picture), native, name="mirror")
                     first, renamed = fingerprints(
                         placed, drawn(layout, expansion, native)
                     )

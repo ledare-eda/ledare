@@ -30,10 +30,11 @@ inspect its symmetry and matching reports as well as its expectations.
 
 `bazel test //...` checks the nominal block through the standard block
 tests on both PDKs: DRC, LVS, matching, parasitics, the schematic and
-post-layout spec, and the geometry golden. `mirror_bank_layout_test` checks the
-picture: that it draws every finger and a pin of each port, its shield in the
-picture and in the drawn cell, its crossing's symmetry, every edit that the
-edit tools accept, and the refusal of other reference finger counts.
+post-layout spec, and the geometry golden. `mirror_bank_layout_test` checks
+that the picture draws every finger and a pin of each port, and the refusal of
+other reference finger counts; `ic/framework_tests/mirror_bank_picture_test`
+checks its shield in the picture and in the drawn cell, its crossing's
+symmetry, and every edit that the edit tools accept.
 
 ## Construction and support boundary
 

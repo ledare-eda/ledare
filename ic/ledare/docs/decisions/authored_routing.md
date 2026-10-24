@@ -61,23 +61,29 @@ space requires a placement or routing edit. This is an initial flat-stack
 contract, not a claim that every useful placement is expressible yet.
 *Rejected:* using automatic routing track counts to silently reserve space;
 choosing orientations by topology search; adding a joint placement/routing solver
-before a concrete need. The complete current-mirror specimen validates the public
-boundary with M2/M3 collectors and dummies on both PDKs; adopting it as a block
-default remains separate from this placement integration.
+before a concrete need. The current mirror and its framework specimen's M3
+collector validate the public boundary on both PDKs, and the mirror bank's rows
+with a dummy at each end; adopting it as a block default remains separate from
+this placement integration.
 
 **Adopt authored routing one complete block at a time.** The interleaved current
-mirror owns its native-row/M1/M2 construction and uses it by default. The core's
-mirror regression fixtures own their schematic, sizing, picture and placement,
-including M3/dummy variants; the block's layout stays one function for its M2
-construction, without test-only options. Routing and its tests do not depend on
-`ic.blocks`, so a block's changes cannot change the framework specimens.
+mirror owns its native-row/M1/M2 construction and uses it by default. Its
+framework specimens (`ic/framework_tests/current_mirror_case.py`) draw the
+block's own layout from its parameters, and an M3 collector as a picture of
+their own over the block's schematic and placement (`place_mirror`); the
+block's layout stays one construction, its M2 one, without test-only
+options. Routing and its tests in `ic/ledare` don't depend on `ic.blocks`
+(blocks.md, "Tests of Ledare that need real blocks are in
+ic/framework_tests").
 The two matching exceptions concern end dummies and unequal diffusion lengths.
 Geometry goldens, physical parameter tests and full-spec sweeps establish
 the documented discrete qualification points. Larger or odd-finger cases remain
 useful boundary probes, not implicitly qualified variants. *Rejected:* adopting
 all experimental blocks together; weakening limits to pass a new default;
 claiming that DRC/LVS alone qualifies every accepted parameter combination;
-importing a block's generators, parameters or pictures into framework fixtures.
+fixtures in `ic/ledare` that copy the block's schematic, sizing, picture and
+placement (!141), as a copy drifts from the block; test-only options in the
+block's layout (`layer=`, `dummies=`).
 
 **Keep terminal-specific topology in the block construction.** Odd finger groups
 can expose multiple native gate bars. The mirror's picture joins every bar and
@@ -86,10 +92,9 @@ expansion does for any row, merging coincident x positions and connecting the
 resulting points in physical order. It explicitly reserves a 2 um collector channel rather than
 searching placements during lowering. This favors an inspectable first adoption
 over minimum area; its area and parasitic measurements are recorded in the
-block's qualification. The optional regression-fixture dummies require
-native ties to VSS; isolated dummy gates raise a named error. *Rejected:* relying
-on the nominal row's single gate/drain contact; silently leaving dummy gates
-open; adding new routing or topology-inference machinery for this block.
+block's qualification. *Rejected:* relying on the nominal row's single
+gate/drain contact; adding new routing or topology-inference machinery for this
+block.
 
 **Keep intent assistance optional and bound to the authoring context.**
 `MatchedNets` validates full flat circuit symmetry and directly scoped parasitic
@@ -356,9 +361,9 @@ the steps, away from the axis, past the trunks to 0.61 µm from the gates'
 columns on gf180mcuD (drawn without the middle tracks' stubs, which only the
 half turn below holds), and the facing order never bound; with the pull, the
 steps and the stubs end with the rows engine's gaps, on both PDKs
-(`strongarm_layout_test`). An end whose only image is another end
-(the middle tracks' stubs, which a half turn pairs) is held too: the two
-approach each other until an order stops them. One glyph serves every layer and
+(`ic/framework_tests`'s `strongarm_picture_test`). An end whose only image
+is another end (the middle tracks' stubs, which a half turn pairs) is held
+too: the two approach each other until an order stops them. One glyph serves every layer and
 way: the one run that the dot touches says which way it goes out, so `parse`
 refuses a dot that touches no run, the ends of two or the middle of one. Like an
 arrow it names no layer, and its run shows its layer in a cell of its own.
@@ -635,13 +640,16 @@ the attached one (two spellings, and a label a column wider); always moving
 the word (it can leave what touches the label, its stubs and what its
 collector faces); refusing spaced input (ASCII `v` must be written apart).
 
-**Each picture block's test checks every edit that the edit tools accept,
-with the block's symmetry, and pins what the tools don't check.** The tools
-check an edit against the one picture they edit, not against the pictures it
-is composed with or the symmetry declarations, which only the block's Python
-states. `assert_edits_keep_routing` (`pictures/testing.py`) makes every edit
-of one line or column, composes and expands the result as the block does,
-declarations included, and compares through the names that the edit moved:
+**A test of each picture block in ic/framework_tests checks every edit that
+the edit tools accept, with the block's symmetry, and pins what the tools
+don't check.** The tools check an edit against the one picture they edit,
+not against the pictures it is composed with or the symmetry declarations,
+which only the block's Python states. The check tests the tools on a real
+block, so it is in `ic/framework_tests` (`<block>_picture_test`), not in the
+block's package (blocks.md, "Tests of Ledare that need real blocks are in
+ic/framework_tests"). `assert_edits_keep_routing` (`pictures/testing.py`)
+makes every edit of one line or column, composes and expands the result as
+the block does, declarations included, and compares through the names that the edit moved:
 the routing graph, the orders that the picture states between drawn objects,
 from which `draw` completes orders, and what the symmetry check finds, an
 order implied by others only where each of their steps names its layers or
@@ -667,8 +675,8 @@ it, go with it; runs that end at it stretch, and runs it crosses keep
 crossing it. A moved column that would cross another run, or stop crossing
 one, is refused, as is a label passing another of its bundle: those change
 which wire crosses which, or which contact a label takes. Each block's
-picture test expands every move and swap that the tool accepts, in each
-picture and in all of a composition's pictures alike, and allows changed
+framework picture test expands every move and swap that the tool accepts, in
+each picture and in all of a composition's pictures alike, and allows changed
 orders only between what went along and what it passed. *Rejected:*
 letting the column cross what it lands on (passing a via on a run it
 crosses, it would cross a wire nobody drew there); moving a column with its
@@ -771,7 +779,7 @@ lowers a picture's expansion. Where the separation proof lacks two drawn objects
 apart that no order relates on the layer of the proof's two shapes, it adds the
 order the picture states between them (by line, else left to right), for every
 such pair that the lowering lists (`Unproven.lacks`), lowers again, and returns
-the orders it added, which the block's test pins. Columns aren't to
+the orders it added, which the block's framework test pins. Columns aren't to
 scale, so the picture can't tell which diagonal neighbours end up close; the
 proof can. The added order separates the two shapes' layer, and for a cut the
 metals whose pads enclose it, which face wherever the cuts do, but for the

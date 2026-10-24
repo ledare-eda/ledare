@@ -122,99 +122,6 @@ py_test(
     ],
 )
 
-py_library(
-    name = "mirror_case",
-    testonly = True,
-    srcs = ["mirror_case.py"],
-    deps = [
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "mirror_case_test",
-    size = "small",
-    srcs = ["mirror_case_test.py"],
-    deps = [
-        ":mirror_case",
-        "//ic/ledare/layout",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
-
-py_test(
-    name = "mirror_picture_test",
-    size = "small",
-    srcs = ["mirror_picture_test.py"],
-    deps = [
-        ":mirror_case",
-        ":renaming",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:cells",
-        "//ic/ledare/layout/routing/pictures",
-        "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
-
-[
-    py_test(
-        name = "mirror_check_test_" + pdk,
-        size = "medium",
-        srcs = ["mirror_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "mirror_check_test.py",
-        deps = [
-            ":mirror_case",
-            "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
-            "//ic/ledare/layout:gds",
-            "//ic/ledare/pdk:" + pdk,
-            "//ic/ledare/layout:dummies",
-            "@rules_python//python/runfiles",
-        ],
-    )
-    for pdk in [
-        "sky130A",
-        "gf180mcuD",
-    ]
-]
-
-py_test(
-    name = "mirror_golden_test",
-    size = "small",
-    srcs = ["mirror_golden_test.py"],
-    args = [
-        "--golden=$(rlocationpath mirror_golden.textproto)",
-        "--source=ic/ledare/layout/routing/mirror_golden.textproto",
-        "--target=//ic/ledare/layout/routing:mirror_golden_test",
-    ],
-    data = ["mirror_golden.textproto"],
-    tags = ["layout_golden"],
-    deps = [
-        ":mirror_case",
-        "//ic/ledare/layout:golden",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
-
 proto_library(
     name = "inspection_proto",
     srcs = ["inspection.proto"],
@@ -324,8 +231,8 @@ py_binary(
     ],
 )
 
-# Names reversed, for the blocks' tests that the lowering draws their graphs
-# the same whatever their objects are called.
+# Names reversed, for the tests that the lowering draws a picture's graph the
+# same whatever its objects are called.
 py_library(
     name = "renaming",
     testonly = True,

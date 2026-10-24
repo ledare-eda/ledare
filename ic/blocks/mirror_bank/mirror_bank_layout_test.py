@@ -1,52 +1,28 @@
-"""The bank's picture is kept formatted, draws every finger and a pin of each
-port, states its shield, which expand and finish check, and keeps its routing
-through every edit that the edit tools accept, on both PDKs, but for the edits
-that change what its symmetry check finds, which it pins; the edit tool swaps
-its output columns, and names don't move what it draws."""
+"""The bank's layout: its picture is kept formatted, it draws every finger
+and a pin of each port, on both PDKs, and it refuses other than four
+reference fingers.
 
-import re
+What the layout draws is pinned by the block's layout golden. The tests of
+Ledare that use the bank's picture are in ic/framework_tests.
+"""
+
 import textwrap
 import unittest
-from collections.abc import Sequence
 from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ic.blocks.mirror_bank import mirror_bank_layout as bank_layout
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_layout import (
     ROUTING,
-    SYMMETRY,
-    TECHNIQUES,
-    draw_bank,
     mirror_bank_layout,
     place_bank,
 )
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
 from ic.ledare import parameters
 from ic.ledare.layout import fingers
-from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
-from ic.ledare.layout.routing.pictures import (
-    Expansion,
-    Picture,
-    PictureError,
-    Symmetry,
-    draw,
-    expand,
-    parse,
-)
-from ic.ledare.layout.routing.pictures.editing import swap_columns
-from ic.ledare.layout.routing.pictures.testing import (
-    Composition,
-    assert_edits_keep_routing,
-)
-from ic.ledare.layout.routing.renaming import (
-    drawn,
-    fingerprints,
-    relabelled_fingerprints,
-    relabelling,
-)
+from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
 
@@ -56,53 +32,6 @@ def params(name: str) -> MirrorBankParams:
     path = files.Rlocation(f"_main/ic/blocks/mirror_bank/params/{name}.textproto")
     assert path is not None
     return parameters.parse(Path(path).read_text(), MirrorBankParams)
-
-
-def placed(name: str) -> NativeRows:
-    pdk = pdks.load(name)
-    p = params(name)
-    return place_bank(p, Layout(mirror_bank(p, pdk), pdk))
-
-
-# How many edits the tools accept on the picture, and what they do. The
-# symmetry check finds otherwise after these:
-# - a line inserted in the crossing between r3 and r2 (lines 13 to 26), but
-#   beside its middle line, 19: mirror_y's axis moves half a line, and vias
-#   under the half turns lose their images;
-# - a column inserted between W and X, or Y and Z: it moves one column of a
-#   named pair and not the other, so the half turns can't place their centre;
-# - a column inserted or deleted between X and Y, right of the ibias
-#   accesses at column 41: the half turns' axis moves half a column off
-#   them, and the second loses their pair, which mirror_y still matches, so
-#   the report stays the same.
-# A line inserted above r4 or beside tap2 or tap1 adds an order between two
-# columns that then face each other, which the orders before imply only
-# where a column stands at its ends.
-# Moves and swaps of columns: column 41, the ibias accesses' vias, moved
-# off the half turns' axis loses their pair, as a column inserted there does;
-# the swaps of W (29) with 41 and of Z (57) with 67 move one column of a
-# named pair and not the other. The swaps of S with I and of I with T trade
-# orders between those columns, the tap rows and V, which the orders before
-# and after imply only where a column stands at its ends.
-# The swap of I (74) with V (77) changes the routing, as the picture says it
-# would: the rows face the other column of the two, on every layer, and the
-# one that moved away follows from them only through the two columns' order
-# on m3, which keeps their pads on other layers unordered against the rows.
-# It loses 8 orders between the rows and that column, and gains 12 with the
-# other.
-EDITS = """
-ROUTING
-  ROUTING: 96 same, 47 symmetry
-    moves and swaps: 12 same, 22 symmetry, 1 changed
-    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26, move_column 41>(19-24 31-38 43 48-52), swap_columns 29>41 57>67
-    changed: swap_columns 74>77 (orders lost 8, gained 12)
-    tolerated: insert_lines 7: wire.V.r5-r4 left of wire.C.r5+3-r1+2
-    tolerated: insert_lines 10: wire.S.tap3-tap2 left of wire.I.r4+2-tap2+1
-    tolerated: insert_lines 11: wire.I.r4+2-tap2+2 left of wire.T.tap2-tap1
-    tolerated: insert_lines 28: wire.S.tap2-tap1 left of wire.I.r2+5-tap1+1
-    tolerated: insert_lines 29: wire.I.r2+5-tap1+2 left of wire.T.tap1-tap0
-    tolerated: swap_columns 77>80: lost wire.T.tap2-tap1 left of wire.V.r2+4-tap1, wire.I.r2+5-tap1+1 left of via.V.tap1, wire.I.r4+2-tap2+1 left of via.V.tap2
-"""
 
 
 class BankLayoutTest(unittest.TestCase):
@@ -132,24 +61,6 @@ class BankLayoutTest(unittest.TestCase):
                     },
                 )
 
-    def test_completes_orders_on_m2_alone(self) -> None:
-        # In r1 and r5, the output's collector, on the row's edge, below the
-        # ground's, over the row: each of its vias and its bus against the
-        # other's, which the row, on its own layers, doesn't keep a spacing
-        # apart.
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=name):
-                pdk = pdks.load(name)
-                p = params(name)
-                completed = draw_bank(p, Layout(mirror_bank(p, pdk), pdk)).completed
-                self.assertEqual({o.layers for o in completed}, {("m2",)})
-                for row, out in (("r1", "outc"), ("r5", "outd")):
-                    self.assertIn(
-                        (f"{row}.{out}.sd.collect.bus0", f"{row}.vss.sd.collect.bus0"),
-                        [o.items for o in completed],
-                    )
-                self.assertEqual(len(completed), {"gf180mcuD": 17, "sky130A": 15}[name])
-
     def test_refuses_other_than_four_reference_fingers(self) -> None:
         for name in ("gf180mcuD", "sky130A"):
             with self.subTest(pdk=name):
@@ -160,174 +71,6 @@ class BankLayoutTest(unittest.TestCase):
                 with self.assertRaisesRegex(LayoutError, "four reference fingers"):
                     place_bank(p, layout)
                 self.assertIsNone(layout.native_rows)
-
-    def test_states_its_shield_which_a_swap_of_its_columns_breaks(self) -> None:
-        # expand checks the shield against the picture: S and T flank I.
-        # The edit tool's swap of S and I keeps the routing, but puts ibias's
-        # column outermost, with no vss column on its left.
-        native = placed("gf180mcuD")
-
-        def expanded(text: str) -> Expansion:
-            return expand(
-                parse(text),
-                native,
-                name="bank",
-                symmetry=SYMMETRY,
-                techniques=TECHNIQUES,
-            )
-
-        self.assertEqual(
-            [str(verdict) for verdict in expanded(ROUTING).techniques],
-            [
-                'shield("ibias", by="vss"): holds: ibias\'s column at L2–36C77 '
-                "flanked along each line by vss's metal of its layer, nearest on "
-                "both sides, landing on vss's rails or being its port, with no other "
-                "net's column over it or between them on a neighbouring layer"
-            ],
-        )
-        with self.assertRaisesRegex(
-            PictureError,
-            "^"
-            + re.escape(
-                'shield("ibias", by="vss"): ibias\'s column at L2C74 has no vss '
-                "column on its left (ibias's column at L2–36C74 flanked along "
-            ),
-        ):
-            expanded(swap_columns(ROUTING, "S", "I"))
-
-    def test_finish_checks_the_shield_in_the_drawn_cell(self) -> None:
-        # Metal of outc between I and T, drawn after the picture.
-        pdk = pdks.load("gf180mcuD")
-        p = params(pdk.name)
-        drawn = Layout(mirror_bank(p, pdk), pdk)
-        draw_bank(p, drawn)
-        ibias = [
-            s.rect for s in drawn.cell.shapes if s.layer == "m3" and s.net == "ibias"
-        ]
-        column = max(ibias, key=lambda r: r.height)
-        shields = [
-            s.rect
-            for s in drawn.cell.shapes
-            if s.layer == "m3" and s.net == "vss" and s.rect.x0 >= column.x1
-        ]
-        right = min(shields, key=lambda r: r.x0)
-        grid = drawn.tech.grid
-        between = Rect(column.x1 + grid, column.y0, right.x0 - grid, column.y1)
-        drawn.cell.add("m3", between, "outc")
-        with self.assertRaisesRegex(
-            LayoutError,
-            re.escape(
-                f'shield("ibias", by="vss"): ibias\'s m3 column at x = '
-                f"{column.cx / 1000:g} um has outc's m3 nearest on its right"
-            ),
-        ):
-            drawn.finish()
-
-    def test_only_the_output_crossover_is_asymmetric(self) -> None:
-        # Its two feeds (lines 18 and 20, r3+6 and r3+8), their vias and
-        # their ports, which no declared symmetry maps.
-        expansion = expand(
-            parse(ROUTING), placed("gf180mcuD"), name="bank", symmetry=SYMMETRY
-        )
-        self.assertTrue(expansion.asymmetric)
-        for problem in expansion.asymmetric:
-            self.assertRegex(
-                problem, r"^(via\.[A-Z]\.|port @out[ab] on wire\.)r3\+[68]\b"
-            )
-
-    def test_the_edit_tool_swaps_the_output_columns(self) -> None:
-        # The agent test's column task, done by the edit tool: outc's and
-        # outd's columns swap places, and each row's feeds still reach their
-        # own net's column, whose port goes along with it.
-        swapped = parse(swap_columns(ROUTING, "C", "D"))
-        self.assertLess(swapped.column("D"), swapped.column("C"))
-        expansion = expand(swapped, placed("gf180mcuD"), name="bank", symmetry=SYMMETRY)
-        exported = {export.segment: export.net for export in expansion.graph.exports}
-        segments = {segment.name: segment for segment in expansion.graph.segments}
-        # Each column keeps its name, as its header name goes along with it.
-        for name, net, column in (
-            ("C", "outc", "wire.C.r5+3-r1+2"),
-            ("D", "outd", "wire.D.r5+1-r1+4"),
-        ):
-            self.assertEqual(exported[column], net)
-            col = swapped.column(name)
-            feeds = [
-                r
-                for r in swapped.runs
-                if r.horizontal and r.end is not None and r.end[1] == col
-            ]
-            self.assertEqual(len(feeds), 2)
-            for feed in feeds:
-                assert feed.end is not None
-                segment = segments[expansion.wires[feed.index]]
-                self.assertIn(f".{net}.sd.collect.", segment.start)
-                self.assertEqual(segment.end, expansion.points[feed.end])
-
-    def test_accepted_edits_keep_the_routing(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
-            with self.subTest(pdk=name):
-                native = placed(name)
-
-                def expanded(
-                    picture: Picture,
-                    symmetry: Sequence[Symmetry],
-                    native: NativeRows = native,
-                ) -> Expansion:
-                    return expand(picture, native, name="bank", symmetry=symmetry)
-
-                assert_edits_keep_routing(
-                    self,
-                    bank_layout,
-                    [(Composition(("ROUTING",)), parse(ROUTING))],
-                    expanded,
-                    symmetry=SYMMETRY,
-                    expected=EDITS,
-                )
-
-    def test_reversed_names_draw_the_same(self) -> None:
-        # The lowering draws the picture's graph the same whatever its
-        # objects are called (ic/ledare/layout/routing/renaming.py).
-        for name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(name)
-            p = params(name)
-
-            def rows(p: MirrorBankParams = p) -> tuple[Layout, NativeRows]:
-                layout = Layout(mirror_bank(p, pdk), pdk)
-                return layout, place_bank(p, layout)
-
-            layout, native = rows()
-            expansion = expand(parse(ROUTING), native, name="bank", symmetry=SYMMETRY)
-            graph = drawn(layout, expansion, native)
-            with self.subTest(pdk=name):
-                first, renamed = fingerprints(rows, graph)
-                self.assertEqual(renamed, first)
-
-    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
-        # The picture's columns and lines relabelled so that their names
-        # sort the other way round draw the same layout
-        # (ic/ledare/layout/routing/renaming.py).
-        names = relabelling(ROUTING)
-        for name in ("gf180mcuD", "sky130A"):
-            pdk = pdks.load(name)
-            p = params(name)
-
-            def draws(
-                texts: Sequence[str],
-                symmetry: Sequence[Symmetry],
-                p: MirrorBankParams = p,
-            ) -> str:
-                layout = Layout(mirror_bank(p, pdk), pdk)
-                native = place_bank(p, layout)
-                (text,) = texts
-                expansion = expand(parse(text), native, name="bank", symmetry=symmetry)
-                draw(layout, expansion, native)
-                return layout.cell.fingerprint()
-
-            with self.subTest(pdk=name):
-                first, relabelled = relabelled_fingerprints(
-                    draws, [ROUTING], SYMMETRY, names
-                )
-                self.assertEqual(relabelled, first)
 
 
 if __name__ == "__main__":

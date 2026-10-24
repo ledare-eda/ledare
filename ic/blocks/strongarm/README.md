@@ -25,7 +25,8 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   four tracks, as the rows engine crosses them, on the default's rows and
   with its tail's column, which it imports from `strongarm_layout.py`; see
   [The picture's layout](#the-pictures-layout). `strongarm_layout_test.py`
-  tests both layouts.
+  tests both layouts, and `ic/framework_tests/strongarm_picture_test.py`
+  tests Ledare on them.
 * `strongarm_spec.py`: correct decisions for ±5 mV inputs, decision time,
   reset level and the energy of a decision over corners, temperatures and
   common-mode levels; the 3-sigma offset from mismatch over 30 Monte Carlo
@@ -1001,9 +1002,11 @@ beside the tail's, and the cell abuts its neighbours, its rails going on to
 its left and right edges (see Standing on the DAC, below). It is the block's
 default layout: the block's DRC, LVS, symmetry, matching and golden tests
 and its spec after layout check it, with `:strongarm_layout_test` (the
-picture's kept form, its symmetry check's report, the orders that `draw()`
-completes, the parameters' choices that it refuses and what each accepted
-edit does) and `:strongarm_picture_explain_test`. It states the clock
+picture's kept form, its pins and rails and the parameters' choices that
+it refuses); the tests of Ledare on it, its symmetry check's report, the
+orders that `draw()` completes and what each accepted edit does, are
+`//ic/framework_tests:strongarm_picture_test` and
+`//ic/framework_tests:strongarm_picture_explain_test`. It states the clock
 kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)` (see
 The clock kept from the outputs, below). It can't state the pair
 kept clear, `clear("pair")` (pictures.md, "Techniques"): `expand` refuses
@@ -1186,7 +1189,7 @@ at nothing"): `strongarm_four_tracks_layout` (in
 the outputs on four tracks above the upper `vdd` track, each output
 stepping just beside the axis and running on the other's tracks to the
 image of its step, and its steps and stubs end with the rows engine's gaps
-(`:strongarm_layout_test`). Against three levels,
+(`//ic/framework_tests:strongarm_picture_test`). Against three levels,
 with the parameter files, after layout (worst over the spec's conditions;
 `--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout`;
 capacitances extracted, each output's wiring to everything):

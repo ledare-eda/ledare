@@ -1,9 +1,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
-package(default_visibility = ["//visibility:public"])
+package(default_visibility = ["//ic/blocks:users"])
 
 proto_library(
     name = "current_mirror_proto",
@@ -89,19 +88,6 @@ _VARIANTS = {
     )
     for variant, overrides in _VARIANTS.items()
 ]
-
-py_test(
-    name = "current_mirror_layout_test",
-    size = "small",
-    srcs = ["current_mirror_layout_test.py"],
-    deps = [
-        ":current_mirror",
-        ":current_mirror_py_pb2",
-        "//ic/ledare/layout",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
-    ],
-)
 
 # What each element of the routing picture expands to, for reading it:
 # `bazel run //ic/blocks/current_mirror:current_mirror_picture_explain`.

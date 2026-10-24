@@ -30,10 +30,11 @@ construction), with the parts that they share in the default's file,
 which the other imports: they belong to a layout that draws them, the
 default, where a picture module would belong to none. The tests are a file
 per layout file, or one for the block where the alternative's tests are
-written against the default's, as the StrongARM's are; each layout file
-with pictures has its own `assert_edits_keep_routing` call, as the check
-asks that every picture of one module be used (pictures.md, "Reading and
-editing"). A variant of its parameters that the block qualifies is a
+written against the default's, as the StrongARM's are. The tests of
+Ledare on a block's pictures are in `ic/framework_tests` (below), where
+each layout file with pictures has its own `assert_edits_keep_routing`
+call, as the check asks that every picture of one module be used
+(pictures.md, "Reading and editing"). A variant of its parameters that the block qualifies is a
 `ledare_block` with `overrides` that runs the whole spec, as the current
 mirror's are, and a sweep explores the rest. Another module needs a reason
 that these files can't meet.
@@ -43,6 +44,42 @@ block copies their shape. *Rejected:* a picture module beside the layout,
 which splits one layout over two files and belongs to no layout; layout
 cases and check tests of a block's own, which a variant with the spec
 replaces; keeping a replaced layout to compare against.
+
+**Tests of Ledare that need real blocks are in ic/framework_tests.** A
+block's package holds what a production block would have: the tests that
+`ledare_block` makes (the spec before and after layout, DRC, LVS,
+matching, parasitic symmetry, golden, parameters and purity), its bench's
+test, tests of its own rules (the mirror bank's refusal of other than four
+reference fingers), the checks of an alternative layout that it keeps,
+and its author's tools (render, sweep, characterize, the
+`picture_explain` binary). A test that checks Ledare with a block as a
+realistic specimen is in `ic/framework_tests`: what its picture layouts
+explain (`picture_explain_test`), that every edit that the edit tools
+accept keeps its routing, what the rows engine or the lowering completes
+or `finish` reports on it, an error that Ledare raises for it, that names
+don't move what it draws, a picture or a plan of the test's own over its
+schematic and placement (the current mirror's m3 collector, the Miller
+OTA's repaired plans), a sweep of it. Where a fixture of Ledare's own
+that copies no block serves (the pictures' crossing cases, the routing
+IR's units), the test stays in Ledare. The dependencies run from
+`ic/framework_tests` to `ic/blocks` to `ic/ledare`, tests included. A
+block's package gives its targets the visibility of `//ic/blocks:users`
+(`//ic/blocks/...`, `//ic/framework_tests/...` and `//scratch/...`), and
+`ic/framework_tests`'s are private, so the build refuses a dependency the
+other way. So the blocks stay examples of production blocks,
+and Ledare's tests stay independent of them. A change to a block's
+picture, or to Ledare, can then fail a framework test that pins what the
+picture means, which the change updates. *Rejected:* tests in Ledare that
+depend on blocks, as `ic/ledare/sweep`'s `sweep_inverter_test` did (a
+block's change would fail Ledare's tests, and Ledare would depend on what
+it is the framework of); framework tests in the blocks' packages (a block
+would carry tests that a production block wouldn't, and an example would
+read as a test of the framework); fixtures in Ledare that copy a block's
+schematic, parameters, picture or placement, as the current mirror's did
+(!141): the copy drifts from the block, so the framework is tested on a
+specimen that no block draws; the package inside `ic/blocks` (it would
+read as a block, and `//ic/blocks/...` would run its tests as the
+blocks').
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose

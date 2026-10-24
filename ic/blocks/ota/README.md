@@ -21,9 +21,11 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   DC transfer curve, for the output range over which it still amplifies.
 * `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and
   their routing as a [routing picture](../../ledare/docs/pictures.md) (see
-  [Layout](#layout)). `ota_layout_test.py` checks the picture's symmetry,
-  what it expands to, and every edit that the edit tools accept on it; the
-  layout golden (`golden/`) pins what it draws.
+  [Layout](#layout)). `ota_layout_test.py` checks that the picture is
+  kept formatted, the fingers and pins that it draws and the parameters
+  that it refuses; the layout golden (`golden/`) pins what it draws, and
+  `ic/framework_tests/ota_picture_test.py` the picture's symmetry, what it
+  expands to and every edit that the edit tools accept on it.
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
   temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase

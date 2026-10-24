@@ -1,4 +1,5 @@
-"""Tests the preamplifier's rows with the tail row's turning stated, as
+"""The rows engine's completion of a partial plan, on the preamplifier's
+rows (ic/blocks/preamp) with the tail row's turning stated, as
 ic/ledare/docs/layout.md's "Completing a partial plan" writes them."""
 
 from __future__ import annotations
