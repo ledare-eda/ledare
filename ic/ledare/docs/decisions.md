@@ -488,10 +488,12 @@ Some area files list deferred work of their own.
 
 * **More for blocks of blocks.** Running an inner block's spec at the sizes a
   parent gives it (its limits often assume its own load, so a parent would
-  opt in per test); simulating a parent with some blocks' extracted netlists
-  in place of their schematics (`Block.instance` and `ExternalSpice` modules
-  allow it); extracting large hierarchies cell by cell; placement helpers for
-  arrays;
+  opt in per test), which
+  [proposals/block_instances.md](proposals/block_instances.md) would
+  replace with a declared target for every size used; simulating a parent
+  with some blocks' extracted netlists in place of their schematics
+  (`Block.instance` and `ExternalSpice` modules allow it); extracting large
+  hierarchies cell by cell; placement helpers for arrays;
   placing cells drawn elsewhere (`ExternalGds`), whose GDS the framework
   would read for the block.
 

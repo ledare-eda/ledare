@@ -94,6 +94,8 @@ comparator and a capacitor array) composes all of their parts:
 
 A block that is known to fail its spec post-layout can't be used by other
 blocks, so that building on an unfinished block can't hide the failure.
+[proposals/block_instances.md](proposals/block_instances.md) proposes that
+every block placed be a declared target, tested at its own parameters.
 
 ### What block code may not do
 
