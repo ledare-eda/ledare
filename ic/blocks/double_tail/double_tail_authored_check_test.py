@@ -1,9 +1,11 @@
 """DRC, LVS and the parasitic-symmetry check of the double tail's authored
 construction (`double_tail_authored_layout`, in
 double_tail_authored_layout.py), which the block keeps beside its pictures,
-on its PDK's parameters; and DRC and LVS of the size variants
-that take the other side of each of its routes that depend on the
-parameters, which the parameter files' sizes don't reach (`VARIANTS`).
+at its own sizes, which its BUILD file gives (on sky130A the switches in
+one finger, where the parameter file has two); and DRC and LVS of the size
+variants that take the other side of each of its routes that depend on the
+parameters, which its own sizes don't reach, and of the parameter file's
+sizes where they differ (`VARIANTS`).
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
@@ -37,15 +39,16 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block
 
-PDK = MAGIC = NETGEN = KLAYOUT = ""
+PDK = PARAMS = MAGIC = NETGEN = KLAYOUT = ""
 KNOWN: list[str] = []
 
-# The smallest set of the golden's size variants that takes the other side
-# of each choice that the parameter files' sizes take one side of (a
-# variant as block_golden names it: a size field and a change), by PDK.
-# The parameter files' sizes land each supply's via on its rail, beside the
-# outer strap, approach the latch's gates between them, and join two rows'
-# ground straps at one point on the axis.
+# The smallest set of the golden's size variants, of the construction's own
+# sizes, that takes the other side of each choice that those sizes take one
+# side of (a variant as block_golden names it: a size field and a change),
+# by PDK; and on sky130A the parameter file's sizes. Its own sizes land
+# each supply's via on its rail, beside the outer strap, approach the
+# latch's gates between them, and join two rows' ground straps at one point
+# on the axis.
 VARIANTS = {
     "gf180mcuD": {
         # The rail has no room beyond the PMOS row's outer strap: an m1
@@ -64,6 +67,9 @@ VARIANTS = {
         ("latch_p", "length*2"): "axis-side feedback",
         # A width that the pictures can't draw: an m1 rail extension.
         ("tail2", "width*3/2"): "m1 rail extension",
+        # The parameter file's switches, two fingers rather than its own
+        # one, at which its symmetry check would fail (BUILD.bazel).
+        ("switches", "fingers*2"): "the parameter file's sizes",
     },
 }
 
@@ -87,7 +93,7 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        cls.params = runfile(f"_main/ic/blocks/double_tail/params/{PDK}.textproto")
+        cls.params = runfile(PARAMS)
         p = parameters.parse(cls.params.read_text(), DoubleTailParams)
         cell = double_tail_authored_layout(p, pdk)
         block = double_tail(p, pdk)
@@ -171,7 +177,7 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    KNOWN = [arg for arg in sys.argv[5:] if arg.startswith("--known=")]
+    PDK, PARAMS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:6]
+    KNOWN = [arg for arg in sys.argv[6:] if arg.startswith("--known=")]
     del sys.argv[1:]
     unittest.main()

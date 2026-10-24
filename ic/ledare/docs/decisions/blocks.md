@@ -606,10 +606,11 @@ and the outputs' `m4` crossing drawn over the latch's lines `high` and `low`
 each also runs on the other line from its trunk, turning at `T` and `U`, and
 on to an end at nothing, which the crossing's half turn holds. It passes the
 unchanged spec after layout, DRC, LVS, the symmetry test and the matching
-test on both PDKs, with the authored construction's shortfalls: on SKY130 it
-decides in 495.4 ps at worst against the authored construction's 494.8 ps,
-at a 500 ps limit, in the same cell, and on GF180MCU in 586.7 against
-586.4 ps, in a cell 0.4 µm narrower (the README's "Layout").
+test on both PDKs, with the authored construction's shortfalls: on SKY130,
+with the switches in one finger, it decided in 495.4 ps at worst against
+the authored construction's 494.8 ps, at a 500 ps limit, in the same cell
+(473.0 ps with two), and on GF180MCU in 586.7 against 586.4 ps, in a cell
+0.4 µm narrower (the README's "Layout").
 The ends balance the outputs' coupling to `clkb`. The authored construction
 keeps its turns between the `clkb` risers and the gates' spines
 (`turn_clock_lane`), so that each output's `m4` passes under its own
@@ -650,20 +651,29 @@ corresponding extreme contacts, so that collected drains may have several.
 The voltage divider is the other authored block, without rows. Only the
 first is beyond a picture, which can draw either landing but states one
 for every size (proposals/routing_pictures.md, gap 17): of the golden's 86
-layouts the pictures, which land beside the outer strap, draw 72 and the
-authored construction 80, and each of the eight between fails at the
-supply's via, which the rail leaves no room for beyond the PMOS row's
-outer strap; the pictures draw the feedback wherever the authored
+layouts the pictures, which land beside the outer strap, draw 74 and the
+authored construction 80, and each of the eight that only it draws fails
+at the supply's via, which the rail leaves no room for beyond the PMOS
+row's outer strap; the pictures draw the feedback wherever the authored
 construction takes the axis side (their spine may stand over a gate's
 access), and the joints wherever it does.
-Its value is in those routes, which the parameter files' sizes take one
-side of, so its checks reach the other sides too, at little cost: DRC, LVS
-and the symmetry test on both PDKs, and DRC and LVS of the five size
-variants that take the extension, the axis-side branches and joints off the
-axis (`:double_tail_authored_check_test_<pdk>`); the matching test with the
-picture's shortfalls; and a golden of its parameters and their size
-variants. It passed the unchanged spec after layout as the block's layout
-(the qualification README); no test reruns that.
+Its value is in those routes, which its own sizes take one side of, so its
+checks reach the other sides too, at little cost: DRC, LVS and the
+symmetry test at its own sizes on both PDKs, and DRC and LVS of the five
+size variants that take the extension, the axis-side branches and joints
+off the axis (`:double_tail_authored_check_test_<pdk>`); the matching test
+at its own sizes; and a golden of its own sizes and their size variants.
+It passed the unchanged spec after layout as the block's layout (the
+qualification README); no test reruns that. Its own sizes, which
+`BUILD.bazel` states once for those tests, are the parameter files', but
+on SKY130 with the switches in one 3 µm finger, at which it was qualified;
+its check test runs DRC and LVS at the parameter file's two fingers too,
+as a size variant. With two, its outputs' capacitances to ground differ by
+27.0 aF, 1.07 of the symmetry test's tolerance: the second finger adds
+about 4 aF to that difference in both layouts (from 22.7 aF here, and
+from 14.9 to 19.0 aF in the pictures, which now stand at 0.76 of the
+tolerance), for a reason not established; it follows the NMOS row's
+height, not the number of fingers (the qualification README).
 *Rejected:* removing it (no block would show authored routing on rows whose
 routes depend on the sizes); checking it at its nominal sizes alone (they
 reach one side of each route, and the notch that the lowering fills beside
@@ -676,21 +686,39 @@ with its quad (a block keeps an alternative only where it shows a pattern:
 "A block is its schematic, bench, spec and layout"); selecting another
 route silently after a lowering error, or claiming that the nominal
 qualification covers every size (the golden pins the variants' drawings,
-and the check their DRC and LVS, not their electrical results).
+and the check their DRC and LVS, not their electrical results); checking
+its symmetry at one sizing and its matching and golden at another (one
+target, one statement of its sizes); giving the authored crossing the
+pictures' ends, so that it might pass at two fingers (not a small change:
+the other output's via pad on its spine, 0.505 to 0.835 µm from the axis,
+would stop an end at about 1.1 µm, against its turn's 1.27, so its spines
+would have to move too, which is another crossing than the one qualified,
+and with the cause unknown nothing shows that it would pass); listing the
+mismatch as known (`ParasiticSymmetry` is the schematic's requirement,
+which a layout meets rather than waives).
 
-**The double tail's SKY130 latch is 7/28 µm, for the decision time.** SKY130
-keeps the input stage and one-finger switches and uses a 7 µm PMOS latch
-with a 28 µm tail: the unchanged spec passes, at 495.4 ps worst decision and
-1.216 pJ supply and clock energy against 500 ps and 1.2625 pJ. A sweep of
-the pictures' layout measured the alternatives, as one of the authored
-construction had (the qualification README): 4/16 µm, the size before,
-takes 597 ps and 6/24 µm 515 ps; 8/32 µm decides in 479 ps but exceeds the
-energy limit. Two-finger switches decide sooner (473 ps at 7/28 µm); with
-the authored construction they added an output-to-ground capacitance
-mismatch, which the symmetry test failed, and with the pictures they don't,
-but they haven't been through the whole spec. *Rejected:* relaxing the
-timing, the energy or the parasitic intent; choosing the faster mismatched
-variants, as they were.
+**The double tail's SKY130 latch is 7/28 µm, and its switches two 1.5 µm
+fingers, for the decision time.** SKY130 keeps the input stage and uses a
+7 µm PMOS latch with a 28 µm tail and switches in two fingers: the
+unchanged spec passes, at 473.0 ps worst decision and 1.180 pJ supply and
+clock energy against 500 ps and 1.2625 pJ, in 173.6 µm². A sweep of the
+pictures' layout measured the latch's alternatives with one-finger
+switches, as one of the authored construction had (the qualification
+README): 4/16 µm, the size before, takes 597 ps and 6/24 µm 515 ps;
+7/28 µm 495 ps; 8/32 µm decides in 479 ps but exceeds the energy limit.
+The whole spec through layout then compared the switches: one 3 µm
+finger, the size before, 495.4 ps and 1.216 pJ in 187.3 µm²; two 1.5 µm
+fingers, which share their drain, so that the outputs' junctions are
+about half as large, 473.0 ps and 1.180 pJ, with the same offset (26.3
+against 26.6 mV); two of 1.25 µm 32.1 mV, over the 30 mV limit (the
+spec's verdict, though 30 samples can't tell it sharply from 26.3 mV),
+and two of 1.75 µm 501 ps and 1.30 pJ. *Rejected:* relaxing the timing,
+the energy or the parasitic intent; the 8/32 µm latch with one-finger
+switches (over the energy limit); narrower or wider two-finger switches
+(above); the 6/24 µm latch with two-finger switches, which decides in
+491.8 ps in 1.118 pJ and 169 µm² (the latch sweep; not through the whole
+spec): 7/28 µm keeps 27 ps of the 500 ps limit against its 8 ps, within
+the energy and area limits still.
 
 ## OTA
 
