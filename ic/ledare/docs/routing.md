@@ -456,7 +456,13 @@ and checks the sum that a linear conflict reports in exact arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment.
-Named segments and intermediate points remain inspectable. Joint fills close
+A run meets its layer's minimum area with the pads at its ends, which are one
+conductor with its wire: its ends are at least as far apart as the union of the
+wire and those pads needs, so two vias that one run joins stand closer than a
+wire of that area alone would, their pads overlapping (a column's via beside
+the access it lands on, `•━•` in a picture, 0.14 µm off the contact on
+gf180mcuD rather than 0.24). Named segments and intermediate points remain
+inspectable. Joint fills close
 the small same-net notches found so far, between an access's pad and its native
 bar, between two via pads on one run, and between a via pad on a run that
 leaves a native pin and the native metal that holds the pin, and between an

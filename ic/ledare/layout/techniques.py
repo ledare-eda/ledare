@@ -562,8 +562,9 @@ def unshielded_columns(
     cell as `unshielded` reads a plan's shields, but without the rows
     engine's pitch, which authored routing doesn't keep. A column is a
     vertical strip of a net's metal (its rectangles at one x, joined where
-    they overlap or touch) taller than a via's pads on its layer are alone
-    (`_columns`). Each column of a shielded net on "m3" or above has, at
+    they overlap or touch) taller than a via's pads on its layer are alone,
+    or joining two vias one above the other (`_columns`). Each column of a
+    shielded net on "m3" or above has, at
     every height along it:
 
     * as the nearest metal of its layer on each side that isn't its own
@@ -723,13 +724,20 @@ def _columns(
 ) -> list[tuple[str, list[Rect]]]:
     """The columns on `layer`, each with its net: a net's rectangles of one
     centre in x, joined where they overlap or touch in y, taller than they
-    are wide and than a via's pads on `layer` that are long in y are alone
-    (`_pad_height`), each as its rectangles from the bottom up."""
+    are wide, and either than a via's pads on `layer` that are long in y are
+    alone (`_pad_height`) or holding the cuts of two vias one above the
+    other, each as its rectangles from the bottom up. A wire between two
+    vias is a column however short: as short as its layer's minimum area
+    lets it be with the vias' pads, it can be shorter than one pad sized to
+    that area alone."""
     tallest = _pad_height(tech, layer)
     by_x: dict[tuple[str, int], list[Rect]] = {}
+    cuts: dict[str, list[Rect]] = {}
     for s in shapes:
         if s.layer == layer:
             by_x.setdefault((s.net, s.rect.x0 + s.rect.x1), []).append(s.rect)
+        elif tech.is_cut(s.layer) and layer in tech.connects(s.layer):
+            cuts.setdefault(s.net, []).append(s.rect)
     found: list[tuple[str, list[Rect]]] = []
     for (net, _), rects in sorted(by_x.items()):
         joined: list[list[Rect]] = []
@@ -740,7 +748,17 @@ def _columns(
                 joined.append([rect])
         for strip in joined:
             box = Rect.bounding(strip)
-            if box.height > max(box.width, tallest):
+            if box.height <= box.width:
+                continue
+            held = sorted(
+                (c.y0, c.y1)
+                for c in cuts.get(net, ())
+                if any(r.contains(c) for r in strip)
+            )
+            # Two cuts one above the other: the lowest's top below the
+            # highest's bottom.
+            two = bool(held) and held[0][1] <= max(y0 for y0, _ in held)
+            if box.height > tallest or two:
                 found.append((net, strip))
     return found
 

@@ -563,8 +563,11 @@ the cell names them:
 
 - for `shield`, each column of `net` on `m3` or above. A column is a
   vertical strip of a net's metal: its rectangles at one x, joined, taller
-  than they are wide and than a via's pads on the layer that are long in y
-  can be alone (an `m3` pad, sized to the layer's minimum area). At every
+  than they are wide, and either taller than a via's pads on the layer that
+  are long in y can be alone (an `m3` pad, sized to the layer's minimum
+  area) or joining two vias one above the other: a wire between two vias, as
+  short as the layer's minimum area lets it be with their pads, can be
+  shorter than such a pad. At every
   height along the column, as the nearest metal of its layer on either side
   that isn't `net`'s, it has `by`'s:
   - nearer than another wire of the layer's least width would fit between at
@@ -610,11 +613,20 @@ tracks that rise to one column of their net are as close as their other
 layers let them be (the four-track crossing's middle tracks, a pitch of `m2`
 apart, as the outer ones). Where the lowering still can't prove a separation
 between two drawn objects, such as their shapes on another layer, `draw` adds
-the order the picture states between them, on the layer of the two shapes
-that the proof names (for a cut, with the metals around it, but for the layer
-of a column that joins the two; for shapes on two layers, on every layer),
-for every such pair that the lowering lacks, lowers again, and returns the
-orders it added in `Drawn.completed`, which the block's test pins.
+the order the picture states between them, by line, else left to right, on
+the layer of the two shapes that the proof names (for a cut, with the metals
+around it, but for the layer of a run that joins the two, a column or a
+track, whose pads on it may overlap; for shapes on two layers, on every
+layer), for every such pair that the lowering lacks, lowers again, and
+returns the orders it added in `Drawn.completed`, which the block's test
+pins. Where orders it added by line take part in a conflict of the
+constraints, and the picture draws their objects in different columns as
+well, it turns them, with the orders between their images under the
+picture's symmetry, to their orders left to right and lowers again: on
+sky130A, the double tail's N column stands beside the clkb riser K, which
+the rows leave no room to stand above. Only orders that `draw` added turn,
+never the expansion's, and none for a conflict that the solve's budget
+left unnarrowed, or to an order that the contacts contradict.
 
 ## How elements are named
 

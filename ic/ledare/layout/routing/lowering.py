@@ -11,7 +11,7 @@ from itertools import combinations
 
 from ic.ledare.layout import abutment, primitives
 from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.graph import (
@@ -484,7 +484,7 @@ def lower(
                 for s in run
                 for n in (s.start, s.end)
             )
-            else max(tech.grid, -(-tech.area(first.layer) // wide) - wide),
+            else _least_length(tech, first, caps[before], caps[after], wide),
             f"run of {', '.join(s.name for s in run)}: minimum area",
             [s.name for s in run],
         )
@@ -590,14 +590,7 @@ def lower(
         (tech.space(s.layer) for s in graph.segments), default=tech.grid
     )
     for i, order in enumerate(graph.orders):
-        # A picture's orders are named "order.<a>.<b>" already.
-        label = (
-            order.name
-            if order.name.startswith("order.")
-            else f"order {order.name}"
-            if order.name
-            else f"orders[{i}]"
-        )
+        label = order.label(i)
         if order.direction not in ("left_to_right", "bottom_to_top", "top_to_bottom"):
             raise LayoutError(f"{label}: unsupported direction")
         if not order.items or len(set(order.items)) != len(order.items):
@@ -1492,6 +1485,38 @@ def _native_end(
         y1,
         pad.joins | held,
     )
+
+
+def _least_length(
+    tech: Tech,
+    run: Segment,
+    before: Sequence[Shape],
+    after: Sequence[Shape],
+    wide: int,
+) -> int:
+    """The least distance between the ends of the straight run that starts
+    with ``run`` at which its metal meets its layer's minimum area: its
+    wire, ``wide`` wide, with what its ends hold on its layer, ``before``
+    and ``after`` about their points, the vias' pads above all, which are one
+    conductor with it. Where the pads are longer or wider than the wire, that
+    is less than the wire alone needs, so that the vias stand closer and
+    their pads overlap; on the grid, and checked at every length from there
+    to the wire's own, at which the wire alone suffices."""
+    grid, need, layer = tech.grid, tech.area(run.layer), run.layer
+    alone = max(grid, -(-need // wide) - wide)
+    half = wide // 2
+    start = [s.rect for s in before if s.layer == layer]
+    end = [s.rect for s in after if s.layer == layer]
+
+    def area(length: int) -> int:
+        dx, dy = (length, 0) if run.horizontal else (0, length)
+        wire = Rect(-half, -half, dx + half, dy + half)
+        return union_area([wire, *start, *(r.moved(dx, dy) for r in end)])
+
+    length = -(-alone // grid) * grid
+    while length > grid and area(length - grid) >= need:
+        length -= grid
+    return min(alone, length)
 
 
 def _reach(

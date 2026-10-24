@@ -1283,20 +1283,24 @@ spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 666 ps | 255 ps | 375 ps | 1.5 ns, 500 ps |
+| Worst decision time | 526 ps | 666 ps | 255 ps | 373 ps | 1.5 ns, 500 ps |
 | 3-sigma offset | 18.5 mV | 14.4 mV | 10.6 mV | 9.7 mV | 30 mV |
 | Mean offset | 1.08 mV | 0.54 mV | 1.02 mV | 0.27 mV | 5 mV |
-| Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 200 µV | ±1.5 mV |
+| Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 150 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.399 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.400 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.53 µV per %/mm | 1.74 µV per %/mm | 2.03 µV per %/mm | 3 mV per %/mm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.53 µV per %/mm | 1.74 µV per %/mm | 2.04 µV per %/mm | 3 mV per %/mm |
 | Width | 14.86 µm | | 11.16 µm | | 57.58 µm, 37.575 µm |
 | Area | 267.3 µm² | | 176.4 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
 tt, 27 °C and half the supply (see "Spec" for other common modes).
+Since a run meets its minimum area with the pads at its ends
+(proposals/routing_pictures.md, gap 9), the outputs' columns stand nearer
+the contacts that they land on on sky130A, in the same cell, which decided
+in 375 ps before, its threshold without mismatch -75 to 200 µV.
 Before it stood on the DAC, the picture decided in 665 and 374 ps, in
 229.5 and 147 µm² (see Standing on the DAC). The rows-engine layout, at
 the same parameters, decided in 653 and 386 ps

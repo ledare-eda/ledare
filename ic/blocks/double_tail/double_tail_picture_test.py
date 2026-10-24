@@ -217,39 +217,71 @@ class DoubleTailPictureTest(unittest.TestCase):
     def test_both_alternatives_draw_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, by PDK and
         # alternative, all in one pass, with their mirror images: the clkb
-        # gate accesses above the lifts to high on N and P and the tracks
-        # they leave, the m4 vias on O and Q, at high and low, beside the
-        # turns at T, and on sky130A the latch's output collectors below its
-        # fn and fp gates' accesses, on m1, which their orders against the
-        # latch_n row no longer prove apart: on the row's own layers, it
-        # keeps their m1 m1's spacing from it, not m3's.
-        clkb = [
-            ("bottom_to_top", ("via.N.high", "latch_p.clkb.gate.access.via")),
-            ("bottom_to_top", ("wire.high.N-N+3", "latch_p.clkb.gate.access.via")),
-            ("bottom_to_top", ("via.P.high", "latch_p.clkb.gate.access.2.via")),
-            ("bottom_to_top", ("wire.high.N+19-P", "latch_p.clkb.gate.access.2.via")),
-        ]
+        # gate accesses, and the risers K and L that land on them, against
+        # the lifts to high on N and P, the tracks they leave and the columns
+        # N and P, which stand nearer the latch_n gates that they rise from
+        # than a wire of their own minimum area since the pads of the vias
+        # that a run joins may overlap; the m4 vias on O and Q, at high and
+        # low, beside the turns at T; and on sky130A the latch's output
+        # collectors below its fn and fp gates' accesses, on m1, which their
+        # orders against the latch_n row no longer prove apart: on the row's
+        # own layers, it keeps their m1 m1's spacing from it, not m3's. On
+        # sky130A, where the rows leave no room for N's top below the clkb
+        # access and K, draw turns those orders by line, which contradicted
+        # the rows' gaps, to the order left to right that the picture draws
+        # them in too.
+        up, beside = "bottom_to_top", "left_to_right"
+        access = "latch_p.clkb.gate.access.via"
+        access2 = "latch_p.clkb.gate.access.2.via"
+        k, l = "wire.K.vdd_top+1-latch_p+4", "wire.L.vdd_top+1-latch_p+4"
+        n, p = "wire.N.high-low", "wire.P.high-low"
         turn = [
-            ("left_to_right", ("via.O.high", "wire.F+22.high-low")),
-            ("left_to_right", ("wire.L+2.high-low", "via.Q.high")),
-            ("left_to_right", ("via.O.low", "wire.F+22.high-low")),
-            ("left_to_right", ("wire.L+2.high-low", "via.Q.low")),
+            (beside, ("via.O.high", "wire.F+22.high-low")),
+            (beside, ("wire.L+2.high-low", "via.Q.high")),
+            (beside, ("via.O.low", "wire.F+22.high-low")),
+            (beside, ("wire.L+2.high-low", "via.Q.low")),
         ]
         gates = [
-            (
-                "bottom_to_top",
-                ("latch_n.outp.sd.collect.via1", "latch_n.fn.gate.access.via"),
-            ),
-            (
-                "bottom_to_top",
-                ("latch_n.outn.sd.collect.via0", "latch_n.fp.gate.access.via"),
-            ),
+            (up, ("latch_n.outp.sd.collect.via1", "latch_n.fn.gate.access.via")),
+            (up, ("latch_n.outn.sd.collect.via0", "latch_n.fp.gate.access.via")),
+        ]
+        above = [
+            (up, ("via.N.high", access)),
+            (up, ("wire.high.N-N+3", access)),
+            (up, (n, access)),
+            (up, ("via.P.high", access2)),
+            (up, ("wire.high.N+19-P", access2)),
+            (up, (p, access2)),
+            turn[0],
+            (up, ("via.N.high", k)),
+            (up, ("via.P.high", l)),
+            *turn[1:],
+            (up, (n, k)),
+            (up, (p, l)),
+        ]
+        aside = [
+            *gates,
+            (beside, (access, "via.N.high")),
+            (up, ("via.N.low", access)),
+            (beside, (access, n)),
+            (beside, ("via.P.high", access2)),
+            (up, ("via.P.low", access2)),
+            (beside, (p, access2)),
+            turn[0],
+            (beside, (k, "via.N.high")),
+            (beside, ("via.P.high", l)),
+            *turn[1:3],
+            (up, ("via.N.low", k)),
+            (up, ("via.P.low", l)),
+            turn[3],
+            (beside, (k, n)),
+            (beside, (p, l)),
         ]
         completed = {
-            ("gf180mcuD", "balanced"): clkb + turn,
-            ("gf180mcuD", "direct"): clkb,
-            ("sky130A", "balanced"): gates + turn,
-            ("sky130A", "direct"): gates,
+            ("gf180mcuD", "balanced"): above,
+            ("gf180mcuD", "direct"): [o for o in above if o not in turn],
+            ("sky130A", "balanced"): aside,
+            ("sky130A", "direct"): [o for o in aside if o not in turn],
         }
         for (pdk_name, feedback), orders in completed.items():
             with self.subTest(pdk=pdk_name, feedback=feedback):

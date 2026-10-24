@@ -10,7 +10,7 @@ each other and could conflict, never coordinates.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -201,10 +201,11 @@ class Expansion:
     # picture draws it: `draw` states them to the layout, whose `finish`
     # checks them in the drawn cell.
     techniques: tuple[statements.Verdict, ...] = ()
-    # The pairs of vias that one column joins, by their names, and the
-    # column's layer: the expansion orders them on no layer, and draw()
-    # completes an order between them on any but the column's.
-    joined: Mapping[frozenset[str], str] = field(default_factory=dict)
+    # The pairs of vias that a run joins, by their names, and the layers
+    # of the runs that join them, on which their pads are one conductor: the
+    # expansion orders no two that a column joins, and draw() completes an
+    # order between two on any layer but those.
+    joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
@@ -289,13 +290,14 @@ class Expansion:
                     return self.elements[drawn[0]][0]
         return None
 
-    def relate(self, a: str, b: str) -> SpatialOrder | None:
+    def relate(self, a: str, b: str, *, beside: bool = False) -> SpatialOrder | None:
         """The order the picture states between two objects, if it states one:
-        by line where they are on different lines, else left to right."""
+        by line where they are on different lines, else left to right; or,
+        ``beside``, left to right only."""
         ea, eb = self._extent(a), self._extent(b)
         if ea is None or eb is None:
             return None
-        if ea[1] < eb[0] or eb[1] < ea[0]:
+        if not beside and (ea[1] < eb[0] or eb[1] < ea[0]):
             low, high = (a, b) if ea[0] > eb[1] else (b, a)
             return SpatialOrder(
                 "bottom_to_top", (low, high), f"picture: {low} below {high}"
@@ -397,7 +399,13 @@ def draw(
     for every such pair that the lowering finds, and lower again: the picture
     said it; the facing rules missed it, or the layers where the objects face
     don't keep their other layers apart. Each pass of added orders costs one
-    more lowering.
+    more lowering, up to ``attempts`` of them. Where orders that it added by
+    line take part in a conflict of the constraints, and the picture draws
+    their objects in different columns too, it turns them to their orders
+    left to right, with their images under the picture's symmetry, and
+    lowers again: a pass of turns costs a lowering too, up to ``attempts``
+    of them, apart from the passes of added orders (see _turns). Orders that
+    the expansion states never turn, only those that draw added.
 
     First, the picture's statements of techniques are stated to ``layout``
     (``Layout.state``), whose ``finish`` checks them in the drawn cell, and
@@ -418,16 +426,43 @@ def draw(
     checked = replace(expansion, native=native)
     _check(checked, graph, layout.pdk.name)
     completed: list[SpatialOrder] = []
-    for _ in range(attempts):
+    # The pairs whose order by line made the constraints contradict, which
+    # are ordered left to right instead (see _turns).
+    turned: set[frozenset[str]] = set()
+    passes = turnings = 0
+    while passes < attempts:
         try:
             lowered = lower(
                 layout, graph, native.pins, native.objects, native.object_layers
             )
             return Drawn(lowered, tuple(completed))
         except ConstraintError as error:
-            raise error.located(checked.located) from None
+            # A turn whose order left to right the contacts contradict is no
+            # way out: leave it, and report the conflict that it was to undo.
+            turns: dict[int, SpatialOrder] = {}
+            for i, order in sorted(_turns(expansion, completed, error).items()):
+                trial = turns | {i: order}
+                orders = [trial.get(k, o) for k, o in enumerate(completed)]
+                with_trial = replace(graph, orders=(*expansion.graph.orders, *orders))
+                if not checked.contradictions(layout.pdk.name, with_trial):
+                    turns = trial
+            located = error.located(checked.located)
+            if not turns:
+                raise located from None
+            if turnings == attempts:
+                raise ConstraintError(
+                    f"{located}\n(after {attempts} passes of orders that draw "
+                    "turned left to right, as the orders that it added by line "
+                    "contradicted the constraints)",
+                    error.conflict,
+                ) from None
+            turnings += 1
+            completed = [turns.get(i, order) for i, order in enumerate(completed)]
+            turned |= {frozenset(order.items) for order in turns.values()}
+            graph = replace(graph, orders=(*expansion.graph.orders, *completed))
         except Unproven as error:
-            added = _completions(layout, expansion, graph.orders, error.lacks)
+            passes += 1
+            added = _completions(layout, expansion, graph.orders, error.lacks, turned)
             if not added:
                 raise
             completed += added
@@ -440,17 +475,79 @@ def draw(
     raise PictureError(f"no proof after {attempts} passes of added orders")
 
 
+def _turns(
+    expansion: Expansion, completed: Sequence[SpatialOrder], error: ConstraintError
+) -> dict[int, SpatialOrder]:
+    """The orders by line among ``completed`` that take part in ``error``'s
+    conflict, and those between their objects' images under each of the
+    picture's symmetry declarations, by their index, each turned to the
+    order left to right that the picture states between its two objects
+    too, where it draws them in different columns as well as on different
+    lines: diagonal neighbours, which the proof may need apart either way,
+    and which the rows' room may let stand beside each other but not one
+    above the other. An image's order would take part in a conflict as its
+    image's does, which the correspondence holds it to, so it turns in the
+    same pass rather than a lowering later. Nothing turns for a conflict
+    that the solve's budget left unnarrowed (``stopped``), whose rows depend
+    on how fast the machine solved."""
+    conflict = error.conflict
+    if conflict is None or conflict.stopped:
+        return {}
+    rows = conflict.rows
+
+    def takes_part(order: SpatialOrder) -> bool:
+        # As the lowering gives its constraints' reasons; completed orders
+        # all have names, so their index among the graph's orders is moot.
+        label = f"{order.label(0)}: "
+        return any(row.reason.startswith(label) for row in rows)
+
+    pairs = {frozenset(order.items) for order in completed if takes_part(order)}
+    pairs |= {
+        frozenset(image[n] for n in pair)
+        for image in _images(expansion.graph)
+        for pair in pairs
+        if all(n in image for n in pair)
+    }
+    turns: dict[int, SpatialOrder] = {}
+    for i, order in enumerate(completed):
+        if order.direction == "left_to_right" or frozenset(order.items) not in pairs:
+            continue
+        beside = expansion.relate(*order.items, beside=True)
+        if beside is not None:
+            turns[i] = replace(beside, layers=order.layers)
+    return turns
+
+
+def _images(graph: core.Graph) -> list[dict[str, str]]:
+    """Each correspondence of ``graph`` as a map from a routing object's
+    name to its image's: the points that it pairs, either way round, and
+    the segments whose ends are images of each other's."""
+    images: list[dict[str, str]] = []
+    ends = {frozenset((s.start, s.end)): s.name for s in graph.segments}
+    for c in graph.correspondences:
+        image = {a: b for a, b in c.pairs} | {b: a for a, b in c.pairs}
+        for s in graph.segments:
+            if s.start in image and s.end in image:
+                mate = ends.get(frozenset((image[s.start], image[s.end])))
+                if mate is not None:
+                    image[s.name] = mate
+        images.append(image)
+    return images
+
+
 def _completions(
     layout: Layout,
     expansion: Expansion,
     orders: Sequence[SpatialOrder],
     lacks: Sequence[Lack],
+    turned: Collection[frozenset[str]] = (),
 ) -> list[SpatialOrder]:
     """The orders that the picture states between the objects of ``lacks``,
     each on the layer of its two shapes, those between the same two objects
     merged, but for those that ``orders`` already give: an order that keeps
     the two shapes apart, on every layer or on the ones this one would,
-    can't be the proof's lack."""
+    can't be the proof's lack. Two objects ``turned`` are ordered left to
+    right."""
 
     def given(order: SpatialOrder) -> bool:
         return any(
@@ -467,9 +564,11 @@ def _completions(
         order = expansion.relate(lack.first, lack.second)
         if order is None:
             continue
+        if frozenset(order.items) in turned:
+            order = expansion.relate(lack.first, lack.second, beside=True) or order
         if lack.first_layer == lack.second_layer and lack.first_layer:
-            column = expansion.joined.get(frozenset(order.items))
-            order = replace(order, layers=_completing(layout, lack.first_layer, column))
+            runs = expansion.joined.get(frozenset(order.items), frozenset())
+            order = replace(order, layers=_completing(layout, lack.first_layer, runs))
         if given(order):
             continue
         key = (order.direction, order.items)
@@ -485,21 +584,22 @@ def _completions(
 
 
 def _completing(
-    layout: Layout, layer: str, column: str | None = None
+    layout: Layout, layer: str, runs: Collection[str] = ()
 ) -> tuple[str, ...]:
     """The layers of an order that keeps apart two shapes on ``layer``: that
     layer alone, as on every layer it would also keep apart the objects'
     other pads, which the proof didn't ask for (the StrongARM's input
     fingers doubled on gf180mcuD then had no room with layered orders); with
     a cut, the metals whose pads enclose it, which face wherever the cuts
-    do, but for the layer of a ``column`` that joins the two objects, two
-    vias, whose pads on it are one conductor."""
+    do, but for the layers of ``runs`` that join the two objects, two vias,
+    whose pads on them are one conductor: a column, or a track, along which
+    the pads may overlap."""
     tech = layout.tech
     if not tech.is_cut(layer):
         return (layer,)
     return (
         layer,
-        *(m for m in tech.connects(layer) if m in tech.metals and m != column),
+        *(m for m in tech.connects(layer) if m in tech.metals and m not in runs),
     )
 
 
@@ -709,8 +809,8 @@ class _Expander:
     label_keys: dict[int, str] = field(default_factory=dict)
     # Where each element that the symmetry check reports is drawn.
     checked_at: dict[str, Cell] = field(default_factory=dict)
-    # The pairs of vias that one column joins, and its layer (see _joined).
-    joined: dict[frozenset[str], str] = field(default_factory=dict)
+    # The pairs of vias that a run joins, and its layers (see _joined).
+    joined: dict[frozenset[str], frozenset[str]] = field(default_factory=dict)
     # The wires that take each rail on to the cell's edges, by line.
     rail_wires: dict[int, list[Wire]] = field(default_factory=dict)
     naming: Names = field(init=False)
@@ -2064,7 +2164,8 @@ class _Expander:
             # puts one below the other and joins their pads on its layer,
             # which an order would keep a spacing apart. Their other shapes
             # are still the proof's, which the orders of what they join, or
-            # draw(), keep apart.
+            # draw(), keep apart. (Two that a track joins stand on one line,
+            # which orders only where they face on their other layers.)
             if (
                 direction == "bottom_to_top"
                 and frozenset((a.name, b.name)) in self.joined
@@ -2174,16 +2275,18 @@ class _Expander:
                 layers=[_layer(layer) for layer in sorted(layers)] if layers else (),
             )
 
-    def _joined(self) -> dict[frozenset[str], str]:
-        """The pairs of vias that one column joins, a vertical run from one
-        to the other, and the column's layer."""
-        found: dict[frozenset[str], str] = {}
+    def _joined(self) -> dict[frozenset[str], frozenset[str]]:
+        """The pairs of vias that a run joins, from one to the other, a
+        column or a track, and the layers of the runs that join them: two
+        runs of different layers may join the same two vias."""
+        found: dict[frozenset[str], frozenset[str]] = {}
         for run in self.picture.runs:
-            if run.horizontal or run.start is None or run.end is None:
+            if run.start is None or run.end is None:
                 continue
             a, b = self.points.get(run.start), self.points.get(run.end)
             if isinstance(a, Via) and isinstance(b, Via):
-                found[frozenset((a.name, b.name))] = run.layer
+                pair = frozenset((a.name, b.name))
+                found[pair] = found.get(pair, frozenset()) | {run.layer}
         return found
 
     def _tracks(self) -> dict[Cell, int]:

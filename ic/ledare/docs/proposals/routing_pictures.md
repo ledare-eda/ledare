@@ -1111,7 +1111,7 @@ four `rows_check_test` cases, which `:crossings_check_test_<pdk>` checks.
 
 "Worst" is the largest difference between a parasitic and its mirror
 image's, as a fraction of the symmetry test's tolerance. The pictures'
-cells are as audited, before gaps 4 and 5 below were fixed, which say what
+cells are as audited, before gaps 4, 5 and 9 below were fixed, which say what
 the fixes changed. Every layout passes
 DRC, LVS and the symmetry test. Each pair crosses on four tracks of its
 own, the pairs stacked as the rows engine stacks them, and the steps and
@@ -1250,6 +1250,46 @@ What a picture can't draw, from the ports and from the plan's statements
    vias; a picture's `•━•` keeps the two pads a spacing apart, so the
    latch's columns stand at ±1.04 µm rather than ±0.89 µm on gf180mcuD.
    *Proposal:* let the pads of two vias that one run joins overlap.
+   **Fixed:** no order kept them apart (the expansion orders no two vias
+   that a track joins on its layer, and on gf180mcuD their pads overlapped
+   already) but the run's minimum area: the lowering made a run long
+   enough for its wire alone to meet its layer's, 0.24 µm between the vias
+   on gf180mcuD and 0.345 µm on sky130A, not counting the pads at its
+   ends, which are one conductor with it. It now counts them (routing.md,
+   "Lowering boundary and limits"). The latch's columns stand 0.14 µm off
+   their contacts on gf180mcuD (±0.94 µm), where the pads and the wire
+   just meet `m2`'s area, and 0.145 µm on sky130A (±0.63 µm), where the
+   column's via's pad meets it alone and `m3`'s spacing from vdd's landing
+   holds the column: nearer than the rows engine's 0.19 µm there, and on
+   gf180mcuD 0.05 µm further, as the rows engine draws `m2` past both
+   pads. The crossing cases are 0.20 µm narrower on gf180mcuD and 0.40 to
+   0.68 µm on sky130A, as tall as they were:
+
+   | Case | gf180mcuD | sky130A |
+   |---|---|---|
+   | A latch | 4.70 → 4.50 × 10.03 µm | 4.55 → 4.15 × 8.345 µm |
+   | A latch below its resets | 5.82 → 5.62 × 13.71 µm | 5.81 → 5.41 × 12.055 µm |
+   | A cross-coupled quad | 11.26 → 11.06 × 20.58 µm | 11.20 → 10.74 × 18.295 µm |
+   | Two quads sharing their loads | 14.62 → 14.42 × 34.57 µm | 13.72 → 13.04 × 30.465 µm |
+
+   The picture blocks' cells keep their size, some columns nearer the
+   contacts that they land on (the StrongARM's outputs 0.255 µm nearer
+   on sky130A). Where the pads come within a spacing without overlapping,
+   the lowering's fill between two pads on one run closes the notch (the
+   StrongARM's outputs on sky130A, 25 nm). Two consequences needed
+   changes: on sky130A, the double tail's picture, whose N column the
+   shorter runs let stand anywhere near the clkb riser K, so that the
+   proof no longer found them apart wherever their free coordinates put
+   them (at the first lowering's point, their `m3` pads stood 0.955 µm
+   apart across and 0.175 µm up), got
+   an order by line between them, which contradicted the rows' gaps, and
+   `draw` now turns such an order to the order left to right that the
+   picture draws them in too (pictures.md, "What the expansion adds"); and
+   `finish`'s shield check counts a wire between two vias as a column
+   however short, as on sky130A it can now be shorter than one pad sized
+   to `m3`'s minimum area (pictures.md, "Techniques"). Three of the double
+   tail's sky130A size variants are 0.27 to 0.91 µm narrower, and
+   `latch_p length*2`, infeasible before, draws.
 10. **Wire widths.** A picture draws each layer's least width; the rows
     engine's tracks are a via pad wide (on sky130A 0.26 µm, against `m2`'s
     0.14). *Proposal:* a width per layer, in `parse` or `draw`.
