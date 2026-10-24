@@ -24,6 +24,7 @@ from ic.ledare.layout.routing.authoring import (
     Bundle,
     Collector,
     Design,
+    EscapeSide,
     Group,
     Junction,
     Layer,
@@ -58,6 +59,7 @@ from ic.ledare.layout.routing.pictures.picture import (
     Run,
     collectors,
 )
+from ic.ledare.layout.routing.pictures.picture import Collected as _Collected
 from ic.ledare.layout.routing.pictures.picture import (
     annotation_owner as annotation_owner,
 )
@@ -206,6 +208,11 @@ class Expansion:
     # expansion orders no two that a column joins, and draw() completes an
     # order between two on any layer but those.
     joined: Mapping[frozenset[str], frozenset[str]] = field(default_factory=dict)
+    # On each track that two rows share, the collector and the contact (its
+    # binding name) that each via, escape and access is of, by the member's
+    # name: draw() refuses two contacts that the lowering can't keep a via
+    # each apart on (_crowded).
+    shared: Mapping[str, tuple[str, str]] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
@@ -462,6 +469,7 @@ def draw(
             graph = replace(graph, orders=(*expansion.graph.orders, *completed))
         except Unproven as error:
             passes += 1
+            _crowded(checked, error.lacks, layout.pdk.name)
             added = _completions(layout, expansion, graph.orders, error.lacks, turned)
             if not added:
                 raise
@@ -533,6 +541,34 @@ def _images(graph: core.Graph) -> list[dict[str, str]]:
                     image[s.name] = mate
         images.append(image)
     return images
+
+
+def _crowded(expansion: Expansion, lacks: Sequence[Lack], pdk: str) -> None:
+    """Raise for two contacts of a track that two rows share whose vias,
+    escapes or accesses the separation proof lacks apart: the contacts fix
+    their x and the track their y, so no order can part them. One row's
+    contacts of a net stand further apart than a via's pitch; two rows' may
+    not."""
+    native = expansion.native
+    if native is None:
+        return
+    for lack in lacks:
+        a, b = expansion.shared.get(lack.first), expansion.shared.get(lack.second)
+        if a is None or b is None or a[0] != b[0] or a[1] == b[1]:
+            continue
+        found = contacts.contacts(native)
+        one, two = sorted((found[a[1]], found[b[1]]), key=lambda c: c.x)
+        layers = " and ".join(dict.fromkeys((lack.first_layer, lack.second_layer)))
+        raise PictureError(
+            f"{a[0]}: {one}, at x {contacts.um(one.x)}, and {two}, at x "
+            f"{contacts.um(two.x)}, are {contacts.um(two.x - one.x)} µm apart on "
+            f"{pdk}, too near for a via each on one track: the lowering's proof "
+            f"lacks {expansion.located(lack.first)} and "
+            f"{expansion.located(lack.second)} apart on {layers}, which no order "
+            "can give, as the contacts fix their x. Collect the two rows' "
+            "contacts on two tracks; one via for both (proposals/"
+            "routing_pictures.md, gap 8) isn't drawn yet"
+        )
 
 
 def _completions(
@@ -813,6 +849,11 @@ class _Expander:
     joined: dict[frozenset[str], frozenset[str]] = field(default_factory=dict)
     # The wires that take each rail on to the cell's edges, by line.
     rail_wires: dict[int, list[Wire]] = field(default_factory=dict)
+    # The bundles of tracks that two rows share, by name: each contact's
+    # row, and which of that row's it is, and of how many (see _shared).
+    shared: dict[str, dict[str, tuple[str, int, int]]] = field(default_factory=dict)
+    # Their members: Expansion.shared.
+    track_members: dict[str, tuple[str, str]] = field(default_factory=dict)
     naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
@@ -846,17 +887,36 @@ class _Expander:
         return f"{row}'s {n} {label.net} {kind} contacts"
 
     def which(self, bundle: Bundle, terminal: Terminal) -> str:
+        """Which of a bundle's contacts ``terminal`` is, and its x; on a
+        track that two rows share, which of its row's too."""
         k = bundle.contacts.index(terminal) + 1
         x = contacts.um(self.contact_x(terminal))
-        return f"contact {k} of {len(bundle.contacts)} (x {x})"
+        row = self._row_of(bundle, terminal)
+        return f"contact {k} of {len(bundle.contacts)}{row} (x {x})"
 
     def gap(self, bundle: Bundle, pair: tuple[Terminal, Terminal]) -> str:
         k = bundle.contacts.index(pair[0]) + 1
         a, b = (contacts.um(self.contact_x(t)) for t in pair)
+        rows = ""
+        if bundle.name in self.shared:
+            first, second = (self._row_of(bundle, t)[2:] for t in pair)
+            rows = f", {first} and {second}"
         return (
-            f"the gap between contacts {k} and {k + 1} of {len(bundle.contacts)} "
-            f"(x {a} and {b})"
+            f"the gap between contacts {k} and {k + 1} of {len(bundle.contacts)}"
+            f"{rows} (x {a} and {b})"
         )
+
+    def _row_of(self, bundle: Bundle, terminal: Terminal) -> str:
+        """``, qd's contact 1 of 5``: which of its row's contacts
+        ``terminal`` is, where ``bundle`` is a track's that two rows share,
+        else nothing. It stands outside the position, so that explain's
+        comparison of the PDKs reports a row that differs, and absorbs a
+        count, as for any contact."""
+        numbered = self.shared.get(bundle.name)
+        if numbered is None:
+            return ""
+        row, k, n = numbered[terminal.source]
+        return f", {row}'s contact {k} of {n}"
 
     def took(
         self, contact: Terminal | tuple[Terminal, Terminal], cell: Cell, text: str
@@ -973,6 +1033,7 @@ class _Expander:
             {index: wire.name for index, wire in self.wires.items()},
             verdicts,
             self.joined,
+            self.track_members,
         )
 
     def _techniques(
@@ -1137,21 +1198,45 @@ class _Expander:
             runs, nodes = list(collected.runs), list(collected.nodes)
             labels = list(collected.labels)
             both = collected.both
+            self._one_bundle(collected, attached)
+            # Each label names its row's contacts, on a channel line by its
+            # arrow: the labels of a run between them may name the two rows
+            # either side of the line, whose contacts the track takes both.
             band = self._band_for(a.label)
-            for x in labels[1:]:
-                # A collector collects one row's contacts, which each of its
-                # labels names: on a channel line, by its arrow.
-                other = self._band_for(x.label)
-                if other != band:
-                    raise _error(
-                        (x.label.line, x.label.start),
-                        f"{_drawn(x.label)} names {other.name}'s contacts, but the "
-                        f"collector's first label, {_drawn(a.label)}, names "
-                        f"{band.name}'s: a collector collects one row's contacts; "
-                        "join two rows' collectors through a via",
-                    )
-            bundle = self.bundle(a.label, band)
-            side = self._side(a.label)
+            rows = {id(x): self._band_for(x.label) for x in labels}
+            facing = next((rows[id(x)] for x in labels if rows[id(x)] != band), None)
+            if facing is not None and not both:
+                x = next(x for x in labels if rows[id(x)] == facing)
+                raise _error(
+                    (x.label.line, x.label.start),
+                    f"{_drawn(x.label)} names {facing.name}'s contacts, but the "
+                    f"collector's first label, {_drawn(a.label)}, names "
+                    f"{band.name}'s: one track takes two rows' contacts from a run "
+                    "between their labels; draw the run on to the label",
+                )
+            # The upper row's bundle first, whichever label is: which stands
+            # left means nothing, and the graph's order breaks the lowering's
+            # ties.
+            bands = list(self.picture.bands)
+            own = {
+                id(x): self.bundle(x.label, rows[id(x)])
+                for x in sorted(labels, key=lambda x: bands.index(rows[id(x)]))
+            }
+            if facing is None:
+                bundle = own[id(a)]
+                side: EscapeSide | tuple[EscapeSide, ...] = self._side(a.label)
+                for x in labels[1:]:
+                    if self._side(x.label) != side:
+                        raise _error(
+                            (x.label.line, x.label.start),
+                            f"{_drawn(x.label)} and {_drawn(a.label)} name "
+                            f"{band.name}'s contacts on one collector, escaping "
+                            "on sides that differ: one row's contacts escape to "
+                            "their track on one side (on a channel line, ↓ and ↑ "
+                            "name the rows above and below)",
+                        )
+            else:
+                bundle, side = self._shared(labels, rows, own)
             layer = runs[0].layer
             if both:
                 interior = nodes
@@ -1201,13 +1286,20 @@ class _Expander:
                     self.points[other.node] = last
                 elif other.label is ends[0].label and other.side == "l":
                     self.points[other.node] = first
-            side_word = "above" if side == "up" else "below"
             for x in labels:
+                mine, row = own[id(x)], rows[id(x)]
+                side_word = "above" if self._side(x.label) == "up" else "below"
+                with_other = (
+                    ""
+                    if facing is None
+                    else f", on one track with "
+                    f"{(facing if row == band else band).name}'s"
+                )
                 self.note(
                     (x.label.line, x.label.start),
                     f"{_drawn(x.label)}: collector {collector.name}: "
-                    f"{self.contacts(bundle, band.name, x.label)} on {layer}, "
-                    f"{side_word} them",
+                    f"{self.contacts(mine, row.name, x.label)} on {layer}, "
+                    f"{side_word} them{with_other}",
                 )
             for cell, point in self.points.items():
                 if point is collector.spine and spine is not None:
@@ -1232,12 +1324,30 @@ class _Expander:
                     )
                     self.took(bundle.contacts[k], cell, "•")
                     self.element(point, cell, f"{a.label.text}'s via")
-            # Its labels stand for all its contacts.
+            # Its labels stand for all its contacts: each label for its row's,
+            # where its row's vias, escapes and accesses are drawn, and the
+            # track's spine and wires at its left label.
             left = ends[0].label
             here = (left.line, left.start)
-            for contact in bundle.contacts:
-                self.took(contact, here, _word(left))
-            for member in (*collector.taps, collector.spine, *collector.wires):
+            at: dict[str, Label] = {}
+            for x in ends if facing is not None else ends[:1]:
+                for contact in own[id(x)].contacts:
+                    self.took(contact, (x.label.line, x.label.start), _word(x.label))
+                    at.setdefault(contact.source, x.label)
+            for contact, tap, access in zip(
+                bundle.contacts, collector.taps, collector.accesses, strict=True
+            ):
+                mine = at[contact.source]
+                for member in (tap, access.wire, access):
+                    self.element(
+                        member, (mine.line, mine.start), f"{mine.text}'s collector"
+                    )
+                    if facing is not None:
+                        self.track_members[member.name] = (
+                            collector.name,
+                            contact.source,
+                        )
+            for member in (collector.spine, *collector.wires):
                 self.element(member, here, f"{left.text}'s collector")
             cols = collected.columns
             line = runs[0].cells[0][0]
@@ -1267,7 +1377,93 @@ class _Expander:
                 )
             )
 
-    def _side(self, label: Label) -> Literal["up", "down"]:
+    def _one_bundle(self, collected: _Collected, attached: Sequence[_Attached]) -> None:
+        """A collector's track collects what its labels name, one bundle (of
+        one row, or of the two rows either side of its line): a label of
+        another bundle of its net is refused at the end of one of its runs,
+        a feed past its via included, which would make a collector of its
+        own that nothing joins to this one, and at one of its vias, which it
+        would take nothing from."""
+        a = collected.labels[0]
+        runs = {run.index for run in collected.runs}
+        vias = set(collected.nodes if collected.both else collected.nodes[:1])
+        # And the vias at its labels' ends.
+        vias |= {
+            x.node
+            for x in attached
+            if x.node is not None and any(x.label is y.label for y in collected.labels)
+        }
+        for x in attached:
+            if x.label.kind != "bundle" or x.label.text == a.label.text:
+                continue
+            if x.run is not None and x.run.horizontal and x.run.index in runs:
+                where = f"the run that {_drawn(a.label)} collects {a.label.text} on"
+            elif x.node is not None and x.node in vias:
+                where = f"the via that {_drawn(a.label)} collects {a.label.text} at"
+            else:
+                continue
+            raise _error(
+                (x.label.line, x.label.start),
+                f"{_drawn(x.label)} ends {where}: a track collects one bundle, of "
+                "one row or of the two rows either side of its line, which each "
+                "label names",
+            )
+
+    def _shared(
+        self,
+        labels: Sequence[_Attached],
+        rows: Mapping[int, Band],
+        own: Mapping[int, Bundle],
+    ) -> tuple[Bundle, tuple[EscapeSide, ...]]:
+        """One track for the contacts of the two rows either side of its
+        line, which face it: their bundles' contacts together, left to right
+        as the rows place them, and the side that each escapes on, towards
+        the track. Two contacts whose windows overlap across x would need
+        one via for both, which a track doesn't draw: refused, here without
+        the rules; draw() refuses two nearer than the rules let a via stand
+        on each (_crowded)."""
+        bands = list(self.picture.bands)
+        by_row: dict[str, tuple[Label, Band, Bundle]] = {}
+        for x in labels:
+            by_row.setdefault(rows[id(x)].name, (x.label, rows[id(x)], own[id(x)]))
+        upper, lower = sorted(by_row.values(), key=lambda r: bands.index(r[1]))
+        sides: dict[str, EscapeSide] = {}
+        numbered: dict[str, tuple[str, int, int]] = {}
+        for label, row, mine in (upper, lower):
+            for k, contact in enumerate(mine.contacts, 1):
+                sides[contact.source] = self._side(label)
+                numbered[contact.source] = (row.name, k, len(mine.contacts))
+        merged = sorted(
+            (*upper[2].contacts, *lower[2].contacts), key=lambda t: self.contact_x(t)
+        )
+        for one, two in zip(merged, merged[1:]):
+            left, right = (self.native.pins[t.source].rect for t in (one, two))
+            if left.x1 > right.x0:
+                found = contacts.contacts(self.native)
+                label = upper[0]
+                raise _error(
+                    (label.line, label.start),
+                    f"{_drawn(label)} and {_drawn(lower[0])} collect "
+                    f"{found[one.source]} and {found[two.source]}, at x "
+                    f"{contacts.um(self.contact_x(one))} and "
+                    f"{contacts.um(self.contact_x(two))}, whose windows overlap "
+                    "across x: one track takes a via for each contact, which "
+                    "can't stand on both. Collect the two rows' contacts on two "
+                    "tracks, or strap contacts that face each other on m1 (a "
+                    "join, or a stub between the rows' labels)",
+                )
+        label = upper[0]
+        bundle = self.design.bundle(
+            self.unique(
+                f"{upper[1].name}+{lower[1].name}.{label.net}.{label.terminal_kind}"
+            ),
+            sources=[t.source for t in merged],
+            layer="m1",
+        )
+        self.shared[bundle.name] = numbered
+        return bundle, tuple(sides[t.source] for t in merged)
+
+    def _side(self, label: Label) -> EscapeSide:
         if label.arrow not in ("up", "down"):
             raise _error(
                 (label.line, label.start),
@@ -1334,9 +1530,7 @@ class _Expander:
                 self._access(a.label, band, end, "down" if a.side == "d" else "up")
                 self.consumed.add(run.index)
 
-    def _access(
-        self, label: Label, band: Band, cell: Cell, side: Literal["up", "down"]
-    ) -> None:
+    def _access(self, label: Label, band: Band, cell: Cell, side: EscapeSide) -> None:
         bundle = self.bundle(label, band)
         terminal = self._own_contact(label, band, bundle)
         node = self.picture.nodes[cell]

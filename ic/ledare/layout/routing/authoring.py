@@ -21,6 +21,8 @@ from ic.ledare.layout.routing.transforms import (
 )
 
 Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
+# The side that a native contact's escape leaves it on.
+EscapeSide = Literal["up", "down"]
 OrderDirection = Literal["left_to_right", "bottom_to_top", "top_to_bottom"]
 Leg = core.Leg
 
@@ -142,17 +144,20 @@ class Access(Group):
     terminal: Terminal
     landing: Via
     wire: Wire
-    side: Literal["up", "down"]
+    side: EscapeSide
     envelope: tuple[Via, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
 class Collector(Group):
-    """Ordered native contacts gathered on one horizontal metal track."""
+    """Ordered native contacts gathered on one horizontal metal track. Each
+    contact escapes to it on ``side``, or, where ``side`` gives one side per
+    contact, on its own: a track between two rows collects contacts of both,
+    those of the row above escaping down to it and those below up."""
 
     bundle: Bundle
     layer: Layer
-    side: Literal["up", "down"]
+    side: EscapeSide | tuple[EscapeSide, ...]
     selection: Terminal | tuple[Terminal, Terminal] | None
     spine_layer: Layer | None
     spine: Via
@@ -162,6 +167,14 @@ class Collector(Group):
     @property
     def accesses(self) -> tuple[Access, ...]:
         return tuple(m for m in self.members if isinstance(m, Access))
+
+    @property
+    def sides(self) -> tuple[EscapeSide, ...]:
+        """The side that each contact's escape leaves it on, in the bundle's
+        order."""
+        if isinstance(self.side, tuple):
+            return self.side
+        return (self.side,) * len(self.bundle.contacts)
 
 
 T = TypeVar("T", bound=Named)
@@ -472,7 +485,7 @@ class Design:
         terminal: Terminal,
         *,
         layer: Layer,
-        side: Literal["up", "down"],
+        side: EscapeSide,
         bottom: Layer = "m1",
     ) -> Access:
         self._require(terminal)
@@ -490,18 +503,34 @@ class Design:
         bundle: Bundle,
         *,
         layer: Layer,
-        side: Literal["up", "down"],
+        side: EscapeSide | Sequence[EscapeSide],
         spine: Terminal | tuple[Terminal, Terminal] | None = None,
         spine_layer: Layer | None = None,
     ) -> Collector:
+        """Gather ``bundle``'s contacts, in its order, on one track of
+        ``layer``. Each contact's escape leaves it on ``side``, or on its own
+        side where ``side`` gives one per contact: a track between two rows
+        whose contacts face it from above and below."""
         self._require(bundle)
         if layer <= bundle.layer or (spine_layer is not None and spine_layer <= layer):
             raise LayoutError(
                 f"{name}: collector layers must ascend native, collector, spine"
             )
-        if side not in ("up", "down") or (spine is None) != (spine_layer is None):
+        # A str is a sequence too: one side for every contact.
+        one = isinstance(side, str)
+        sides: tuple[EscapeSide, ...] = (
+            (cast(EscapeSide, side),) * len(bundle.contacts)
+            if isinstance(side, str)
+            else tuple(side)
+        )
+        if (
+            len(sides) != len(bundle.contacts)
+            or any(s not in ("up", "down") for s in sides)
+            or (spine is None) != (spine_layer is None)
+        ):
             raise LayoutError(
-                f"{name}: select a vertical side and provide spine and spine_layer together"
+                f"{name}: select a vertical side, or one for each contact, and "
+                "provide spine and spine_layer together"
             )
         if isinstance(spine, tuple):
             self._require(*spine)
@@ -528,8 +557,8 @@ class Design:
             top = spine_layer if pin is spine else layer
             assert top is not None
             via = Via(f"{name}.via{i}", bundle.layer, top)
-            wire = Wire(f"{name}.escape{i}", pin, via, bundle.layer, side)
-            access = Access(f"{name}.access{i}", (via, wire), pin, via, wire, side)
+            wire = Wire(f"{name}.escape{i}", pin, via, bundle.layer, sides[i])
+            access = Access(f"{name}.access{i}", (via, wire), pin, via, wire, sides[i])
             members.append(access)
             points.append(via)
             taps.append(via)
@@ -550,7 +579,7 @@ class Design:
                 tuple(members),
                 bundle,
                 layer,
-                side,
+                sides[0] if one else sides,
                 spine,
                 spine_layer,
                 selected or points[-1],
@@ -713,7 +742,7 @@ class Design:
                     copy(n.terminal),
                     copy(n.landing),
                     copy(n.wire),
-                    cast(Literal["up", "down"], transformed(n.side, kind)),
+                    cast(EscapeSide, transformed(n.side, kind)),
                     tuple(copy(v) for v in n.envelope),
                 )
             elif isinstance(n, Collector):
@@ -724,12 +753,17 @@ class Design:
                     if n.selection is not None
                     else None
                 )
+                side = (
+                    cast(EscapeSide, transformed(n.side, kind))
+                    if isinstance(n.side, str)
+                    else tuple(cast(EscapeSide, transformed(s, kind)) for s in n.side)
+                )
                 target = Collector(
                     label,
                     tuple(copy(m) for m in n.members),
                     copy(n.bundle),
                     n.layer,
-                    cast(Literal["up", "down"], transformed(n.side, kind)),
+                    side,
                     cast(Terminal | tuple[Terminal, Terminal] | None, selected),
                     n.spine_layer,
                     copy(n.spine),

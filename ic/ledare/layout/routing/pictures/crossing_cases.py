@@ -11,9 +11,10 @@ nothing"), on the rows engine's rows. The blocks are rows_check_test's.
 - QUAD_*: a cross-coupled quad, its inputs and outputs crossing above the
   rows, each pair on four tracks; the rows engine orders the quad's columns
   differently on each PDK, so each has a picture of its own.
-- TWO_QUADS: two quads sharing their loads, three pairs crossing; under
-  TWO_QUADS_B, b's column below its gate's access, which passes over the
-  vdd, vss and bias vias on the axis.
+- TWO_QUADS: two quads sharing their loads, three pairs crossing, the lower
+  quad's t and the tail's on one track, as the rows engine collects them;
+  under TWO_QUADS_B, b's column below its gate's access, which passes over
+  the vdd, vss and bias vias on the axis.
 
 Where a picture can't draw what the rows engine does, these draw the
 nearest that it can (proposals/routing_pictures.md, "What the rows engine
@@ -428,9 +429,7 @@ qd       ║     ║     ║     ║     ║     ║   [               ║      
          ║     ║     ║     ║     ║     ║                   ║                    ║                       ║                    ║                   ║     ║     ║     ║     ║     ║
          ║     ║     ║     ║     •━━━━━║━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━•o2.sd↓ ║                       ║ o1.sd↓•━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━║━━━━━•     ║     ║     ║     ║
          ║     ║     ║     ║           ║                   ║                    ║                       ║                    ║                   ║           ║     ║     ║     ║
-         •━━━━━║━━━━━║━━━━━║━━━━━━━━━━━║━━━━━• t.sd↓━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━t.sd↓ •━━━━━║━━━━━━━━━━━║━━━━━║━━━━━║━━━━━•
-         ║     ║     ║     ║           ║                   ║                    ║                       ║                    ║                   ║           ║     ║     ║     ║
-         •━━━━━║━━━━━║━━━━━║━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━• t.sd↑━━━━━━━t.sd↑ •━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━║━━━━━║━━━━━║━━━━━•
+         •━━━━━║━━━━━║━━━━━║━━━━━━━━━━━║━━━━━• t.sd↓━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━t.sd↑ •━━━━━║━━━━━━━━━━━║━━━━━║━━━━━║━━━━━•
                ║     ║     ║           ║                   ║                    ║                       ║                    ║                   ║           ║     ║     ║
                •━━━━━║━━━━━║━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━•━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━║━━━━━║━━━━━•
                ║     ║     ║           ║                   ║                    ║           │           ║                    ║                   ║           ║     ║     ║
@@ -450,8 +449,6 @@ TWO_QUADS_B = """
                                                                                             B
 vdd
                                                                                             •
-                                                                                            ║
-                                                                                            ║
                                                                                             ║
                                                                                             ║
                                                                                             ║
@@ -551,10 +548,12 @@ def _quad_rows(layout: Layout) -> NativeRows:
 
 
 def _two_quads_rows(layout: Layout) -> NativeRows:
-    # As the quad's, with a track more in two channels on gf180mcuD.
+    # As the quad's, with a track more in two channels on gf180mcuD; but
+    # between the lower quad and the tail, whose t contacts share a track,
+    # the least that the picture fits in.
     gaps = {
-        "gf180mcuD": (840, 2670, 3280, 840, 1450, 3280, 3280, 840),
-        "sky130A": (600, 2600, 3100, 600, 1100, 3100, 3200, 600),
+        "gf180mcuD": (840, 2670, 3280, 840, 1450, 3280, 1830, 840),
+        "sky130A": (600, 2600, 3100, 600, 1100, 3100, 1760, 600),
     }
     return layout.place_rows(
         tap("vdd", name="vdd"),

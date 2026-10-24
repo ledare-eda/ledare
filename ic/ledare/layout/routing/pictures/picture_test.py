@@ -463,14 +463,15 @@ class ArrowTest(unittest.TestCase):
 
     def test_a_label_may_move_an_unmoved_collector_back_into_place(self) -> None:
         # q.sd's word must move right, off the end of j.sd's collector below,
-        # which hasn't moved. j.g can grow that collector's run to meet it.
+        # which hasn't moved. Its second label can grow that collector's run
+        # to meet it.
         self.assert_attached(
             "r [           q.sd ↑ •━━━━ q.sd↑   ]\n"
             "  [                                ]\n"
-            "  [j.sd↑ ━━━━━━ j.g ↓              ]\n",
+            "  [j.sd↑ ━━━━━━ j.sd ↑             ]\n",
             "r [            q.sd↑ •━━━━ q.sd↑   ]\n"
             "  [                                ]\n"
-            "  [j.sd↑ ━━━━━━━ j.g↓              ]\n",
+            "  [j.sd↑ ━━━━━━━ j.sd↑             ]\n",
         )
 
     def test_a_refusal_names_every_label_tried_and_what_it_changes(self) -> None:
