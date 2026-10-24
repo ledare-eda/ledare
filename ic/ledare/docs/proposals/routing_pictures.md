@@ -5,7 +5,8 @@ out on paper, expanded by hand and checked against each block's
 `Routing.python()` listing. The sections from "Notation v0" to "Findings from
 the paper prototype" are that paper design. It is now implemented as a parser
 and an expansion into the routing IR, and the implemented pictures are in
-`ic/blocks/<block>/<block>_picture.py`. Where the implementation departs from
+`ic/blocks/<block>/<block>_picture.py` (the current mirror keeps its pictures in
+`current_mirror_layout.py`). Where the implementation departs from
 the paper, a note marked **Implemented** says so, and
 [Implementation (prototype)](#implementation-prototype) gives the details.
 The notation as implemented, and the tools for reading and editing pictures,

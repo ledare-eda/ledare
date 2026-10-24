@@ -11,7 +11,8 @@ the routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
-examples: `ic/blocks/{current_mirror,ota,mirror_bank,double_tail}/*_picture.py`.
+examples: `ic/blocks/current_mirror/current_mirror_layout.py` and
+`ic/blocks/{ota,mirror_bank,double_tail}/*_picture.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -1068,8 +1069,9 @@ stacked pictures, lines run on through all of them.
     pictures meet, and the move is checked against its own picture only:
     make the same move in each picture that draws in the columns it moves or
     passes, then run `check` and the block's tests.
-- `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` files
-  in their kept form, so a picture can be written or edited in ASCII.
+- `bazel run //:format -- FILE` rewrites the pictures in `*_picture.py` and
+  `*_layout.py` files in their kept form, so a picture can be written or
+  edited in ASCII.
   `bazel run //:format.check` reports pictures that aren't.
 
 A picture in a block's Python is a module-level string constant that the

@@ -1717,7 +1717,8 @@ that a change meant to draw the same (a refactor of the rows engine, a
 port) shows that it does, and one meant to draw something else shows which
 layouts it changes:
 
-* `<block>_layout_golden.textproto` in each block's package, checked by
+* `<block>_layout_golden.textproto` in each block's package (or the path in
+  `ledare_block`'s `layout_golden` attribute), checked by
   `:<block>_layout_golden`: the block's layout on every PDK of its
   parameters, with the cells of the blocks it places, and variants of its
   sizes, each `ledare.MosfetSize` field with one more finger, twice the

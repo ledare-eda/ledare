@@ -11,13 +11,9 @@ transistor `ratio` times as large.
   the output transistor's fingers split in two around the input
   transistor's (`M2 M1 M2`), so that both have their centre in the middle
   of the row and a gradient along it changes both alike. Native row placement
-  supplies contacts, and the routing is drawn from the picture in
-  `current_mirror_picture.py`: M1 connections and one M2 output collector. The
-  previous automatic generator remains available for comparison.
-* `current_mirror_picture.py`: the routing as a [routing
-  picture](../../ledare/docs/pictures.md), with its output on M2, or on M3 in
-  `ROUTING_M3`. It replaced an authored construction that drew the same
-  geometry, which the layout golden pins.
+  supplies contacts, and the same file contains the [routing
+  picture](../../ledare/docs/pictures.md): M1 connections and one M2 output
+  collector in `ROUTING`. The layout golden pins its geometry.
 * `current_mirror_spec.py`: the current ratio over corners, temperatures and
   input currents, with the output at half the supply; the 3-sigma spread of
   the ratio from device mismatch, over 40 Monte Carlo samples; and what
@@ -32,9 +28,8 @@ test, 20 µA, its output may sink at most a quarter more than it sank
 when the limit was set, at worst over corners and temperatures: 40.6 µA
 on sky130A (40.5 µA after layout) and 40.9 µA on gf180mcuD (the same
 after layout). A variant with a larger ratio, whose ratio spreads less
-relative to its target, pays for its current. Its area may be at most a
-quarter more than the cell's when the limit was set, 8.18 × 4.48 µm
-(36.6 µm²) on sky130A and 9.94 × 5.27 µm (52.4 µm²) on gf180mcuD.
+relative to its target, pays for its current. Its area is limited to
+45.75 µm² on sky130A and 65.5 µm² on gf180mcuD.
 
 ## Post-layout
 
@@ -54,12 +49,33 @@ other random values than the schematic's devices with multipliers (whose
 mismatch the PDK scales by the multiplier), and a standard deviation from
 40 samples is only known to about 11 %.
 
-The [qualification record](qualification/README.md) gives paired automatic/authored
-area and parasitic comparisons, reproducible full-spec sweeps, and the tested
+The [qualification record](qualification/README.md) gives nominal layout and
+parasitic measurements, full-spec sweep instructions, and the tested
 parameter points. Nominal sizes, the tested nearby widths and lengths, and ratio 1 pass on
 both PDKs with the existing matching exceptions. Odd-finger variants add a
 current-direction shortfall; three and four fingers exceed area limits. Passing
 DRC/LVS alone does not qualify those variants.
+
+## Variants
+
+`BUILD.bazel` declares five further blocks using the same schematic, layout and
+spec, with inline `overrides` over the base parameter files:
+
+* `current_mirror_width3p6` and `current_mirror_width4p4`: input width 3.6 and 4.4 µm.
+* `current_mirror_length0p9` and `current_mirror_length1p1`: length 0.9 and 1.1 µm.
+* `current_mirror_ratio1`: a unity-ratio mirror.
+
+Each gets the standard DRC, LVS, matching, parasitic, schematic/post-layout spec
+and golden tests on both PDKs, with the same electrical limits and two matching
+shortfalls. The odd-finger and larger-size boundary probes remain in the
+qualification sweeps. Focused layout tests cover the extra gate bars of odd
+fingers and invalid splits.
+
+Framework picture regressions live in
+[`ic/ledare/layout/routing/mirror_picture_test.py`](../../ledare/layout/routing/mirror_picture_test.py).
+
+The base and variant layout goldens live in [golden/](golden/). Update them with
+`bazel run :<block>_layout_golden -- --update` from this package.
 
 ## Matching
 
@@ -75,9 +91,8 @@ for finger.
 The layout meets minimal on both PDKs, and of moderate's rules the
 current direction (half of each member's sources on the left),
 interdigitation (`M2 M1 M2` puts both centroids in the middle of the
-row) and the same metal on both PDKs. Authored routing removes the old SKY130
-metal-over-gate imbalance. It falls short of two rules on both PDKs, which
-`known_mismatches` in `BUILD.bazel` lists:
+row) and the same metal on both PDKs. It falls short of two rules on both
+PDKs, which `known_mismatches` in `BUILD.bazel` lists:
 
 * **Dummies.** M2's two outer fingers end the row's diffusion. The rows
   can draw a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of
@@ -87,10 +102,10 @@ metal-over-gate imbalance. It falls short of two rules on both PDKs, which
   diffusion lengths below to 29.6 % apart on gf180mcuD and 30.0 % on
   sky130A. But each is a finger 1 µm long beside the 1 µm gap to the
   next, and the cell grows from 9.94 to 12.98 µm wide on gf180mcuD
-  (8.18 to 10.74 µm on sky130A), 31 % in area, past the unchanged limits of
-  65.5 µm² and 45.75 µm², set from the historical automatic layout. So the
-  layout doesn't choose them; a use that gave the mirror more room, or a ratio
-  error that the spec could see (it can't: below), would.
+  (8.18 to 10.74 µm on sky130A), 31 % in area, past the limits of
+  65.5 µm² and 45.75 µm². So the layout doesn't choose them; a use that
+  gave the mirror more room, or a ratio error that the spec could see
+  (it can't: below), would.
 * **Same diffusion lengths.** M2's outer fingers are at the diffusion's
   ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
   1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over

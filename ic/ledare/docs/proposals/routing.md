@@ -15,7 +15,7 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 |---|---|
 | 1. Routing core (!105) | Typed constructions, graph expansion, explicit orders/transforms and metric lowering on placed terminals; physical regression fixtures on both PDKs |
 | 2. Native placement (!106) | `Layout.place_rows` shares rows-owned device/body primitives and supplies named bindings with explicit orientation and minimum gaps |
-| 3. First block (!107) | Current mirror uses authored routing by default, with a retained automatic comparison and [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
+| 3. First block (!107) | Current mirror uses authored routing, with [discrete qualification points](../../../blocks/current_mirror/qualification/README.md) |
 | 4. Optional assistance and inspection (!108) | Validated net queries, actual row declarations, pure union-based geometric reports and a complete native-row example; no block default changes |
 | 5. Mirror bank | Complete block-owned authored routing and public native placement; balanced crossing and surrounding collectors, with [full-spec qualification](../../../blocks/mirror_bank/qualification/README.md) |
 | 6. Double-tail adoption | Complete block-owned plain-pair default on both PDKs, with full-spec qualification and retained automatic/feedback comparisons |

@@ -180,7 +180,8 @@ def ledare_block(
         symmetry_batch_timeout = 300,
         visibility = None,
         layout_golden_size = "small",
-        layout_golden_shard_count = 1):
+        layout_golden_shard_count = 1,
+        layout_golden = None):
     """An IC block: its code, and tests that check it against its spec.
 
     Creates:
@@ -249,8 +250,8 @@ def ledare_block(
     * `name_layout_golden`: a test that what the layout generator draws, on
       each PDK, from the parameters and from variants of their
       `ledare.MosfetSize` fields, has the hashes in
-      `name_layout_golden.textproto`, and that the transistors' fingers
-      recognised in each layout are the schematic's (see
+      `name_layout_golden.textproto` (or `layout_golden`), and that the
+      transistors' fingers recognised in each layout are the schematic's (see
       ic/ledare/layout/fingers.py); `bazel run` it with `-- --update` to
       write the file (which leaves a failure for fingers as it is). See
       "Changing what layout code draws" in ic/ledare/docs/layout.md.
@@ -323,6 +324,8 @@ def ledare_block(
         Larger authored constructions can use medium's finite timeout.
       layout_golden_shard_count: Shards of the layout geometry regression
         (default 1); PDK/size variants are spread over them before drawing.
+      layout_golden: Golden file's path within the package (default
+        name_layout_golden.textproto); may include a subdirectory.
     """
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
@@ -404,6 +407,7 @@ def ledare_block(
             symmetry_batch_timeout,
             layout_golden_size,
             layout_golden_shard_count,
+            layout_golden,
         )
 
     for pdk, params_file in params.items():
@@ -599,7 +603,8 @@ def _layout(
         spec,
         symmetry_batch_timeout,
         layout_golden_size,
-        layout_golden_shard_count):
+        layout_golden_shard_count,
+        layout_golden):
     # The layout's targets are private to the package: elsewhere, a layout is
     # only used through name_<pdk>_gds, which exists only if the block passes
     # its spec post-layout.
@@ -610,7 +615,7 @@ def _layout(
     # and from variants of their sizes, on every PDK; see "Changing what
     # layout code draws" in ic/ledare/docs/layout.md. The golden file may
     # not exist yet: the test then says how to write it.
-    golden_file = name + "_layout_golden.textproto"
+    golden_file = layout_golden or name + "_layout_golden.textproto"
     golden = native.glob([golden_file], allow_empty = True)
     py_test(
         name = name + "_layout_golden",

@@ -681,7 +681,6 @@ class RunTest(unittest.TestCase):
 
     def test_update_writes_the_golden_file_into_the_source_tree(self) -> None:
         os.environ["BUILD_WORKSPACE_DIRECTORY"] = str(self.directory)
-        (self.directory / SOURCE).parent.mkdir(parents=True)
         status, out = self._run(_entries(), "--update")
         self.assertEqual((status, out), (0, f"Wrote {SOURCE}: 3 entries\n"))
         content = (self.directory / SOURCE).read_text()

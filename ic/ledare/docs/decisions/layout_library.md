@@ -611,7 +611,7 @@ canonical form (`Drawing` in `golden.proto`: the cells, sorted by name,
 each with its shapes sorted by layer, net and rectangle, its placements by
 name and its pins, also those of a cell drawn elsewhere, by net, layer and
 rectangle; what was drawn of each device; the bounding box; and
-`describe()`). A textproto golden file beside the test has an entry per
+`describe()`). A textproto golden file in the test's package has an entry per
 line: the SHA-256 of the Drawing without its description, the numbers of
 shapes, pins and cells, the bounding box in um and the SHA-256 of the
 description; or the error of an entry that can't be drawn. The
