@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.current_mirror.current_mirror import current_mirror
-from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.ledare.layout.layout import Layout, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 
@@ -28,7 +28,7 @@ def place_mirror(layout: Layout) -> NativeRows:
 
 
 @layout(schematic=current_mirror)
-def current_mirror_layout(p: CurrentMirrorParams, layout: Layout) -> None:
+def current_mirror_layout(p: CurrentMirrorParameters, layout: Layout) -> None:
     """Place the row (`place_mirror`) and route it from the picture."""
     native = place_mirror(layout)
     draw(layout, expand(parse(ROUTING), native, name="mirror"), native)

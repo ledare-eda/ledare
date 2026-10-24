@@ -1,0 +1,24 @@
+# proto-file: ic/blocks/ota/ota.proto
+# proto-message: ic.blocks.ota.OtaParameters
+
+# The same sizes as on SKY130, where the gain needed them: here 2 um long
+# input transistors gave 51 dB at the worst corner, against 48.5 dB with
+# 1 um ones at 8 um wide, and the 3-sigma offset fell from 8.6 to 5.4 mV.
+# Six fingers, so that both ends are sources and the tail is shared across
+# the layout's axis.
+input { w { um: 12 } l { um: 2 } fingers: 6 }
+# 2 um long for a smaller mismatch contribution; 8 um wide keeps the
+# output's upper limit where a 4 um wide load had it.
+load { w { um: 8 } l { um: 2 } fingers: 4 }
+# Two fingers, which the layout puts either side of its axis, sharing
+# their drain; the tail is twice as many of the same fingers, for a ratio
+# that doesn't depend on their size.
+bias { w { um: 4 } l { um: 1 } fingers: 2 }
+# A 20 uA tail from 10 uA of bias.
+tail_ratio: 2
+bias_current { amperes: 10e-6 }
+# The offset from mismatch, which the spec limits beside the gain and the
+# bandwidth, is the pair's and the load's: both moderate, as an amplifier's
+# whose offset is one of its targets (see README.md, "Matching").
+input_matching: MODERATE
+load_matching: MODERATE

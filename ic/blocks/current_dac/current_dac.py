@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import minimal_match, precise_match
 from ic.ledare.schematic.schematic import (
@@ -22,7 +22,7 @@ STEERING = ("MAp", "MAn", "MBp", "MBn", "MCp", "MCn", "MD")
 
 
 @generator(
-    params=CurrentDacParams,
+    parameters=CurrentDacParameters,
     ports=[
         bias("ibias", edge="bottom"),
         supply("vdd", edge="bottom"),
@@ -32,7 +32,7 @@ STEERING = ("MAp", "MAn", "MBp", "MBn", "MCp", "MCn", "MD")
         *(inp(net, edge="bottom") for bit in CONTROLS for net in (bit, bit + "n")),
     ],
 )
-def current_dac(p: CurrentDacParams, pdk: Pdk, netlist: Netlist) -> None:
+def current_dac(p: CurrentDacParameters, pdk: Pdk, netlist: Netlist) -> None:
     """outp sinks code times Iref, outn (8-code) times Iref.
 
     M4 is an electrical dummy LSB, permanently steered to outn through MD,

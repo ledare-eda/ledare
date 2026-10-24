@@ -11,7 +11,9 @@ from ic.ledare.schematic.intents import precise_match
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 
 
-@generator(params=NoParameters, ports=[inout("a"), inout("b"), inp("g"), ground("s")])
+@generator(
+    parameters=NoParameters, ports=[inout("a"), inout("b"), inp("g"), ground("s")]
+)
 def mismatched(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
     nmos = core.nmos(w=4 * core.min_length_nm, l=core.min_length_nm)

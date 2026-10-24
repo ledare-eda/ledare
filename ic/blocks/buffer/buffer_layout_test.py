@@ -15,7 +15,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.buffer.buffer_layout import buffer_layout
-from ic.blocks.buffer.buffer_pb2 import BufferParams
+from ic.blocks.buffer.buffer_pb2 import BufferParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.pdk import pdk as pdk_lib
@@ -27,15 +27,15 @@ from ic.ledare.pdk import pdk as pdk_lib
 _RANGE = {"gf180mcuD": (0.6, 4.95), "sky130A": (0.5, 5.0)}
 
 
-def _params(pdk: str, k: float) -> BufferParams:
+def _params(pdk: str, k: float) -> BufferParameters:
     """The buffer's parameters, with the second stage k times as wide as
     the first, on a 10 nm grid."""
-    name = f"_main/ic/blocks/buffer/params/{pdk}.textproto"
+    name = f"_main/ic/blocks/buffer/parameters/{pdk}.textproto"
     files = runfiles.Create()
     located = files.Rlocation(name) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{name} is not in the runfiles")
-    p = parameters.parse(Path(located).read_text(), BufferParams, name)
+    p = parameters.parse(Path(located).read_text(), BufferParameters, name)
     p.second.CopyFrom(p.first)
     p.second.wn.um = round(p.first.wn.um * k, 2)
     p.second.wp.um = round(p.first.wp.um * k, 2)

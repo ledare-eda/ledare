@@ -19,9 +19,9 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(...,
 
 _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
 
-_PARAMS = {
-    "gf180mcuD": "params/gf180mcuD.textproto",
-    "sky130A": "params/sky130A.textproto",
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
 }
 
 ledare_block(
@@ -46,7 +46,7 @@ ledare_block(
     },
     layout = "current_mirror_layout:current_mirror_layout",
     layout_golden = "golden/current_mirror_layout_golden.textproto",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     spec = "current_mirror_spec:CurrentMirrorSpec",
     deps = [
         ":current_mirror_py_pb2",
@@ -74,12 +74,12 @@ _VARIANTS = {
                 "dummies": "keeps the base mirror's M2 M1 M2 construction without end dummies",
                 "same diffusion lengths": "M2's outer fingers end the diffusion while M1's are inside it",
             }}
-            for pdk in _PARAMS
+            for pdk in _PARAMETERS_FILES
         },
         layout = "current_mirror_layout:current_mirror_layout",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.textproto",
         overrides = overrides,
-        params = _PARAMS,
+        parameters_files = _PARAMETERS_FILES,
         spec = "current_mirror_spec:CurrentMirrorSpec",
         deps = [
             ":current_mirror",
@@ -94,6 +94,6 @@ _VARIANTS = {
 picture_explain(
     name = "current_mirror_picture_explain",
     layout = "current_mirror_layout:current_mirror_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     deps = [":current_mirror"],
 )

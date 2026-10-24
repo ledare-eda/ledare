@@ -7,7 +7,7 @@ import "ic/ledare/units.proto";
 
 // A three-bit current-output trim DAC. Controls and their complements are
 // ports: the parent supplies the decoder, timing and output receiver.
-message CurrentDacParams {
+message CurrentDacParameters {
   ledare.MosfetSize unit = 1 [features.field_presence = LEGACY_REQUIRED];
   int32 reference_units = 2 [default = 2];
   ledare.MosfetSize steering = 3 [features.field_presence = LEGACY_REQUIRED];

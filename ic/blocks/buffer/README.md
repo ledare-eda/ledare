@@ -6,7 +6,7 @@ blocks: both inverters are instances of [the inverter block](../inverter),
 sized by the buffer's parameters.
 
 * `buffer.proto`: the parameters are the two inverters' own parameters
-  (`InverterParams`), so one parameter file sizes the whole buffer.
+  (`InverterParameters`), so one parameter file sizes the whole buffer.
 * `buffer.py`: the schematic, a drawing that places the two inverters with
   pin lists, `X1([a] y [vdd] [vss])`: the bracketed pins are on the nets of
   their names.

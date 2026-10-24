@@ -4,7 +4,8 @@ layout from the block's parameters on each PDK; and ic/framework_tests's
 size variants, of the layout from variants of those parameters' sizes.
 `layout_golden_test` in ic/ledare/ledare.bzl makes both.
 
-    block_golden --layout=module:generator --params=<pdk>=<rlocation> ...
+    block_golden --layout=module:generator
+                 --parameters-file=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
                  [--changes=<change> ...] [--update] [--dump=<dir>]
 
@@ -143,20 +144,20 @@ def _varied(
 
 
 def variants(
-    params: Message, grid: int, changes: Sequence[str] = tuple(CHANGES)
+    parameters: Message, grid: int, changes: Sequence[str] = tuple(CHANGES)
 ) -> Iterator[tuple[str, Callable[[], Message]]]:
-    """The variants that `changes`, names in CHANGES, make of `params` on a
+    """The variants that `changes`, names in CHANGES, make of `parameters` on a
     PDK whose grid is `grid` nm, by name ("<path> <change>"), each made when
     it is called: for each size in turn, each change in CHANGES's order."""
     unknown = sorted(set(changes) - set(CHANGES))
     if unknown:
         raise ValueError(f"no such change: {', '.join(unknown)}")
-    for k, (path, _) in enumerate(sizes(params)):
+    for k, (path, _) in enumerate(sizes(parameters)):
         for name, change in CHANGES.items():
             if name in changes:
                 yield (
                     f"{path} {name}",
-                    functools.partial(_varied, params, k, change, grid),
+                    functools.partial(_varied, parameters, k, change, grid),
                 )
 
 
@@ -181,13 +182,13 @@ def _entry(
 
 def entries(
     generator: LayoutGenerator[Message],
-    params: dict[str, Message],
+    parameters: dict[str, Message],
     unrecognised: list[str] | None = None,
     *,
     changes: Sequence[str] = (),
     shard: golden.Shard = golden.Shard(),
 ) -> Iterator[golden.Entry]:
-    """What `generator` draws on each PDK from its `params`, by the PDK's
+    """What `generator` draws on each PDK from its `parameters`, by the PDK's
     name; or, given `changes` (names in CHANGES), from the variants that
     they make of the parameters' sizes instead, by the PDK's name and the
     variant's; parameters without sizes for `changes` to vary are an error.
@@ -196,7 +197,7 @@ def entries(
     `shard` are made and drawn."""
     found = [] if unrecognised is None else unrecognised
     pending: list[Callable[[], golden.Entry]] = []
-    for pdk_name, p in params.items():
+    for pdk_name, p in parameters.items():
         if changes and not any(True for _ in sizes(p)):
             # A test of size variants that has none would pin nothing, and
             # pass whatever the layout drew.
@@ -234,7 +235,13 @@ def _runfile(rlocation: str) -> Path:
 def main() -> None:
     p = golden.parser()
     p.add_argument("--layout", required=True, help="module:generator")
-    p.add_argument("--params", action="append", default=[], help="pdk=rlocation")
+    p.add_argument(
+        "--parameters-file",
+        action="append",
+        default=[],
+        dest="parameters_files",
+        help="pdk=rlocation",
+    )
     p.add_argument(
         "--changes",
         action="append",
@@ -250,10 +257,12 @@ def main() -> None:
     if not isinstance(generator, LayoutGenerator):
         raise TypeError(f"{args.layout} is not a layout generator")
     params: dict[str, Message] = {}
-    for arg in args.params:
+    for arg in args.parameters_files:
         name, _, rlocation = arg.partition("=")
         params[name] = parameters.parse(
-            _runfile(rlocation).read_text(), generator.schematic.params_type, rlocation
+            _runfile(rlocation).read_text(),
+            generator.schematic.parameters_type,
+            rlocation,
         )
     unrecognised: list[str] = []
     drawn = entries(generator, params, unrecognised, changes=args.changes, shard=shard)

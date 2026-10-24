@@ -13,7 +13,7 @@ generator is code.
 
 from __future__ import annotations
 
-from ic.blocks.cdac.cdac_pb2 import CdacParams
+from ic.blocks.cdac.cdac_pb2 import CdacParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import precise_match
 from ic.ledare.schematic.schematic import (
@@ -36,12 +36,12 @@ def devices(bits: int) -> list[str]:
     return [f"C{k}" for k in range(bits)] + ["CD"]
 
 
-def _ports(p: CdacParams) -> list[PortSpec]:
+def _ports(p: CdacParameters) -> list[PortSpec]:
     return [out("top"), *(inp(net) for net in bottom_plates(p.bits)), ground("vss")]
 
 
-@generator(params=CdacParams, ports=_ports)
-def cdac(p: CdacParams, pdk: Pdk, netlist: Netlist) -> None:
+@generator(parameters=CdacParameters, ports=_ports)
+def cdac(p: CdacParameters, pdk: Pdk, netlist: Netlist) -> None:
     mim = pdk.capacitor_class("mim")
     counts = [2**k for k in range(p.bits)] + [1]
     for name, net, count in zip(devices(p.bits), bottom_plates(p.bits), counts):

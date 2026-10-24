@@ -12,7 +12,7 @@ from collections.abc import Iterator, Sequence
 from ic.blocks.current_mirror import current_mirror_layout
 from ic.blocks.current_mirror.current_mirror import current_mirror
 from ic.blocks.current_mirror.current_mirror_layout import ROUTING, place_mirror
-from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.framework_tests import current_mirror_case
 from ic.framework_tests.current_mirror_case import ROUTING_M3
 from ic.ledare.layout.cell import Cell
@@ -35,7 +35,7 @@ from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.pdk import pdk as pdks
 
 
-def cases() -> Iterator[tuple[str, str, CurrentMirrorParams]]:
+def cases() -> Iterator[tuple[str, str, CurrentMirrorParameters]]:
     # Exercise changes to row height, gate pitch and the collector's span:
     # the block's parameters and its qualified variants' overrides
     # (ic/blocks/current_mirror/BUILD.bazel).
@@ -107,7 +107,7 @@ class MirrorPictureTest(unittest.TestCase):
                     self.edits_keep_the_routing(pdk_name, p, layer)
 
     def edits_keep_the_routing(
-        self, pdk_name: str, p: CurrentMirrorParams, layer: str
+        self, pdk_name: str, p: CurrentMirrorParameters, layer: str
     ) -> None:
         pdk = pdks.load(pdk_name)
         native = place_mirror(Layout(current_mirror(p, pdk), pdk))

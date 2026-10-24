@@ -5,12 +5,12 @@ tests: "test_area"
 tests: "test_decisions"
 tests: "test_coupling"
 tests: "test_systematic_offset"
-variants { name: "base" params: "switches { fingers: 1 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
-variants { name: "switch2" params: "switches { w { um: 2 } fingers: 1 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
-variants { name: "switch3f2" params: "switches { fingers: 2 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
-variants { name: "switch2f2" params: "switches { w { um: 2 } fingers: 2 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
+variants { name: "base" parameters: "switches { fingers: 1 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
+variants { name: "switch2" parameters: "switches { w { um: 2 } fingers: 1 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
+variants { name: "switch3f2" parameters: "switches { fingers: 2 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
+variants { name: "switch2f2" parameters: "switches { w { um: 2 } fingers: 2 } latch_p { w { um: 4 } } tail2 { w { um: 16 } }" }
 axes {
   values { name: "latch1" }
-  values { name: "latch1p5" params: "latch_p { w { um: 6 } } tail2 { w { um: 24 } }" }
-  values { name: "tail1x2" params: "tail1 { w { um: 4 } }" }
+  values { name: "latch1p5" parameters: "latch_p { w { um: 6 } } tail2 { w { um: 24 } }" }
+  values { name: "tail1x2" parameters: "tail1 { w { um: 4 } }" }
 }

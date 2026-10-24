@@ -9,7 +9,7 @@ import numpy as np
 
 from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
-from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
+from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
@@ -88,12 +88,12 @@ _SAMPLES = 50
 _MAX_AREA = 3500e-12
 
 
-class MillerOtaSpec(Spec[MillerOtaParams]):
+class MillerOtaSpec(Spec[MillerOtaParameters]):
     def _bench(self, condition: Condition) -> MillerOtaBench:
         return MillerOtaBench(
             self.dut,
             condition,
-            self.params.bias_current.amperes,
+            self.parameters.bias_current.amperes,
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
             STAGE_LOAD_FARADS[self.pdk.name],
         )
@@ -136,7 +136,7 @@ class MillerOtaSpec(Spec[MillerOtaParams]):
     def test_operating_point(self, condition: Condition, bench: MillerOtaBench) -> None:
         """The supply current, and the offset without mismatch."""
         measured = bench.open_loop(_OUTPUT_IDLE * condition.vdd)
-        p = self.params
+        p = self.parameters
         expected = p.bias_current.amperes * (1 + p.tail_ratio + p.source_ratio)
         expect(measured.supply_current, "supply_current", "A").within_relative(
             expected, _SUPPLY_CURRENT_TOLERANCE

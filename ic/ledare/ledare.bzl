@@ -39,44 +39,44 @@ _unusable = rule(
 # What a block's own tests draw its layout from: for the matching tests of
 # the blocks that place it, which leave to its own test what the cell that
 # that test draws falls short of by itself (see ic/ledare/layout/matching.py).
-_BlockParamsInfo = provider(
+_BlockParametersInfo = provider(
     doc = "A block's layout generator and its parameter file on each PDK.",
     fields = {
         "layout": "The layout generator, module:function.",
-        "params": "Dict from PDK name to the parameter file (a File).",
+        "parameters_files": "Dict from PDK name to the parameter file (a File).",
     },
 )
 
-def _block_params_impl(ctx):
+def _block_parameters_impl(ctx):
     # No files or runfiles: the block's library carries this as data, and the
     # runfiles of what uses the library stay as they are. A matching test
     # that needs the parameter files gets them from _matching_tested.
     return [
         DefaultInfo(),
-        _BlockParamsInfo(
+        _BlockParametersInfo(
             layout = ctx.attr.layout,
-            params = {pdk: target.files.to_list()[0] for pdk, target in ctx.attr.params.items()},
+            parameters_files = {pdk: target.files.to_list()[0] for pdk, target in ctx.attr.parameters_files.items()},
         ),
     ]
 
-_block_params = rule(
-    implementation = _block_params_impl,
+_block_parameters = rule(
+    implementation = _block_parameters_impl,
     attrs = {
         "layout": attr.string(mandatory = True),
-        "params": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+        "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
     },
 )
 
 _DependedOnInfo = provider(
-    doc = "The blocks that a target depends on, by their _BlockParamsInfo.",
+    doc = "The blocks that a target depends on, by their _BlockParametersInfo.",
     fields = {"blocks": "Depset of (layout, PDK, parameter File) tuples."},
 )
 
 def _depended_on_impl(target, ctx):
     direct = []
-    if _BlockParamsInfo in target:
-        info = target[_BlockParamsInfo]
-        direct = [(info.layout, pdk, file) for pdk, file in info.params.items()]
+    if _BlockParametersInfo in target:
+        info = target[_BlockParametersInfo]
+        direct = [(info.layout, pdk, file) for pdk, file in info.parameters_files.items()]
     transitive = []
     for attribute in ("deps", "data"):
         value = getattr(ctx.rule.attr, attribute, [])
@@ -84,7 +84,7 @@ def _depended_on_impl(target, ctx):
             transitive += [dep[_DependedOnInfo].blocks for dep in value if _DependedOnInfo in dep]
     return [_DependedOnInfo(blocks = depset(direct, transitive = transitive))]
 
-# Gathers the _BlockParamsInfo of every block in a library's dependencies.
+# Gathers the _BlockParametersInfo of every block in a library's dependencies.
 _depended_on = aspect(
     implementation = _depended_on_impl,
     attr_aspects = ["deps", "data"],
@@ -120,7 +120,7 @@ _matching_tested = rule(
     },
 )
 
-def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, params, pdk, simulations, extracted = None, lvs = None):
+def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, parameters_file, pdk, simulations, extracted = None, lvs = None):
     pool = name + "_simulations"
     tool = pool + "_plan"
     py_binary(
@@ -135,7 +135,7 @@ def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_arg
         testonly = True,
         runner = ":" + tool,
         args = measurement_args,
-        params = params,
+        parameters_file = parameters_file,
         extracted = extracted,
         lvs = lvs,
         models = "//ic/ledare/pdk:" + pdk + "_simulation",
@@ -167,7 +167,7 @@ def ledare_block(
         srcs,
         generator,
         spec,
-        params,
+        parameters_files,
         layout = None,
         known_postlayout_failures = {},
         known_asymmetries = {},
@@ -189,10 +189,11 @@ def ledare_block(
       instead a target that fails to build, giving the reason, so that no
       other block can use it; the library is then `name_library`, which only
       the block's own package and scratch code (`//scratch/...`) can use.
-    * `name_<pdk>`: for each PDK in `params`, a test that builds the block for
-      that PDK and checks it against the spec. It writes a SpecReport textproto
-      to the test's undeclared outputs. With a layout generator, the spec's
-      tests can measure the layout it draws (`Spec.layout_size`).
+    * `name_<pdk>`: for each PDK in `parameters_files`, a test that builds
+      the block for that PDK and checks it against the spec. It writes a
+      SpecReport textproto to the test's undeclared outputs. With a layout
+      generator, the spec's tests can measure the layout it draws
+      (`Spec.layout_size`).
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
@@ -293,22 +294,22 @@ def ledare_block(
         `known_asymmetries`, this keeps the tests running: a shortfall of
         matching is often a trade-off that lasts, and the block's other
         groups and rules stay checked.
-      params: Dict from PDK name (e.g. "sky130A") to the textproto with the
-        block's parameters for that PDK.
+      parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
+        with the block's parameters for that PDK.
       overrides: An inline textproto snippet merged over the parameters of
         every PDK, or a dict from PDK name to the snippet for that PDK, so
         that a variant that differs from its base in a field or two needs
         no copied parameter file. The snippet is merged as a sweep's
         variant is (`parameters.overridden`): a field that it sets, a
         repeated one too, replaces the base's, and a message is merged field
-        by field. `name_<pdk>_params` builds each PDK's file,
-        `name_<pdk>_params.textproto`, from `params`, checking the snippet
-        against the block's parameters message (an unknown field fails the
-        build, naming the block and the PDK), and every target of the block
-        uses it. The generator's module must be importable from `deps` (a
-        variant takes it from its base block's library).
-      deps: Further dependencies, e.g. the block's params proto library and
-        other blocks.
+        by field. `name_<pdk>_parameters` builds each PDK's file,
+        `name_<pdk>_parameters.textproto`, from `parameters_files`, checking
+        the snippet against the block's parameters message (an unknown field
+        fails the build, naming the block and the PDK), and every target of
+        the block uses it. The generator's module must be importable from
+        `deps` (a variant takes it from its base block's library).
+      deps: Further dependencies, e.g. the proto library of the block's
+        parameters, and other blocks.
       size: Size of the prepared-data spec checks (default small).
       shard_count: Shards of each spec check (default 1); method/condition cases
         are spread over them, each shard running on one CPU.
@@ -330,13 +331,13 @@ def ledare_block(
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
     for pdk in known_postlayout_failures:
-        if not layout or pdk not in params:
+        if not layout or pdk not in parameters_files:
             fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
     for pdk in known_asymmetries:
-        if not layout or pdk not in params:
+        if not layout or pdk not in parameters_files:
             fail("known_asymmetries: %s has no layout on %s" % (name, pdk))
     for pdk, groups in known_mismatches.items():
-        if not layout or pdk not in params:
+        if not layout or pdk not in parameters_files:
             fail("known_mismatches: %s has no layout on %s" % (name, pdk))
         for group, rules in groups.items():
             for rule, why in rules.items():
@@ -344,7 +345,7 @@ def ledare_block(
                     fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
 
     if overrides:
-        params = _overridden(name, package, generator, params, overrides, deps)
+        parameters_files = _overridden(name, package, generator, parameters_files, overrides, deps)
 
     # A block that is known to fail post-layout isn't finished, so no other
     # block may build on it: that would hide the failure, which only its
@@ -369,16 +370,16 @@ def ledare_block(
     if layout:
         # For the matching tests of the blocks that place this one; see
         # _matching_tested.
-        _block_params(
-            name = name + "_block_params",
+        _block_parameters(
+            name = name + "_block_parameters",
             layout = _module(package, layout.partition(":")[0]) + ":" + layout.partition(":")[2],
-            params = params,
+            parameters_files = parameters_files,
             visibility = ["//visibility:private"],
         )
     py_library(
         name = library,
         srcs = srcs,
-        data = [":" + name + "_block_params"] if layout else [],
+        data = [":" + name + "_block_parameters"] if layout else [],
         deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
         visibility = library_visibility,
     )
@@ -392,7 +393,7 @@ def ledare_block(
             library,
             package,
             layout,
-            params,
+            parameters_files,
             known_postlayout_failures,
             known_asymmetries,
             known_mismatches,
@@ -402,11 +403,11 @@ def ledare_block(
             layout_golden,
         )
 
-    for pdk, params_file in params.items():
+    for pdk, parameters_file in parameters_files.items():
         runner_args = [
             "--generator=" + _module(package, generator_module) + ":" + generator_function,
             "--spec=" + _module(package, spec_module) + ":" + spec_class,
-            "--params=$(rlocationpath " + params_file + ")",
+            "--parameters-file=$(rlocationpath " + parameters_file + ")",
             "--pdk=" + pdk,
             "--block=//" + package + ":" + name,
         ] + (["--layout=" + layout_reference] if layout else [])
@@ -418,15 +419,15 @@ def ledare_block(
         _spec_check(
             name = name + "_" + pdk,
             args = runner_args,
-            data = [params_file],
+            data = [parameters_file],
             deps = runner_deps,
             size = size,
             shard_count = shard_count,
             tags = [],
             pdk = pdk,
             simulations = simulations or simulation_schedule(),
-            measurement_args = [arg for arg in runner_args if not arg.startswith("--params=")],
-            params = params_file,
+            measurement_args = [arg for arg in runner_args if not arg.startswith("--parameters-file=")],
+            parameters_file = parameters_file,
         )
         if layout:
             extracted = name + "_" + pdk + "_extracted.spice"
@@ -437,15 +438,15 @@ def ledare_block(
                     "--extracted=$(rlocationpath " + extracted + ")",
                     "--lvs=$(rlocationpath " + lvs_report + ")",
                 ],
-                data = [params_file, extracted, lvs_report],
+                data = [parameters_file, extracted, lvs_report],
                 deps = runner_deps,
                 size = size,
                 shard_count = shard_count,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
                 pdk = pdk,
                 simulations = simulations or simulation_schedule(),
-                measurement_args = [arg for arg in runner_args if not arg.startswith("--params=")],
-                params = params_file,
+                measurement_args = [arg for arg in runner_args if not arg.startswith("--parameters-file=")],
+                parameters_file = parameters_file,
                 extracted = extracted,
                 lvs = lvs_report,
             )
@@ -459,15 +460,15 @@ def ledare_block(
             "--generator=" + _module(package, generator_module) + ":" + generator_function,
             "--spec=" + _module(package, spec_module) + ":" + spec_class,
         ] + [
-            "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
-            for pdk, params_file in params.items()
+            "--parameters-file=" + pdk + "=$(rlocationpath " + parameters_file + ")"
+            for pdk, parameters_file in parameters_files.items()
         ] + ([
             "--layout=" + layout_reference,
             "--magic=$(rlocationpath //tools/magic)",
             "--netgen=$(rlocationpath @eda//:netgen)",
             "--klayout=$(rlocationpath //tools/klayout:strmrun)",
         ] if layout else []),
-        data = list(params.values()) + ([
+        data = list(parameters_files.values()) + ([
             "//tools/magic",
             "@eda//:netgen",
             "//tools/klayout:strmrun",
@@ -477,7 +478,7 @@ def ledare_block(
             # a sweep is how to explore fixes.
             ":" + library,
             "//ic/ledare/sweep",
-        ] + ["//ic/ledare/pdk:" + pdk for pdk in params],
+        ] + ["//ic/ledare/pdk:" + pdk for pdk in parameters_files],
     )
 
     py_test(
@@ -489,22 +490,22 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
-def _overridden(name, package, generator, params, overrides, deps):
-    """`params`, with the files that `overrides` changes built anew.
+def _overridden(name, package, generator, parameters_files, overrides, deps):
+    """`parameters_files`, with the files that `overrides` changes built anew.
 
     Each PDK's file that `overrides` has a snippet for is replaced by a file
     built from it (see `overrides` in `ledare_block`).
     """
     if type(overrides) == "string":
-        overrides = {pdk: overrides for pdk in params}
+        overrides = {pdk: overrides for pdk in parameters_files}
     for pdk, snippet in overrides.items():
-        if pdk not in params:
+        if pdk not in parameters_files:
             fail("overrides: %s has no parameters on %s" % (name, pdk))
         if not snippet.strip():
             fail("overrides: %s's snippet for %s is empty" % (name, pdk))
 
     # The tool imports the generator from `deps`, not from the block's own
-    # library, which carries the built files as data (_block_params).
+    # library, which carries the built files as data (_block_parameters).
     tool = name + "_overrides"
     py_binary(
         name = tool,
@@ -514,13 +515,13 @@ def _overridden(name, package, generator, params, overrides, deps):
     )
     generator_module, _, generator_function = generator.partition(":")
     built = {}
-    for pdk, base in params.items():
+    for pdk, base in parameters_files.items():
         if pdk not in overrides:
             built[pdk] = base
             continue
-        out = name + "_" + pdk + "_params.textproto"
+        out = name + "_" + pdk + "_parameters.textproto"
         native.genrule(
-            name = name + "_" + pdk + "_params",
+            name = name + "_" + pdk + "_parameters",
             srcs = [base],
             outs = [out],
             cmd = " ".join([
@@ -587,7 +588,7 @@ def _layout(
         library,
         package,
         layout,
-        params,
+        parameters_files,
         known_postlayout_failures,
         known_asymmetries,
         known_mismatches,
@@ -608,7 +609,7 @@ def _layout(
         name = name + "_layout_golden",
         block = ":" + library,
         layout = layout,
-        params = params,
+        parameters_files = parameters_files,
         golden = layout_golden or name + "_layout_golden.textproto",
     )
 
@@ -619,22 +620,22 @@ def _layout(
         deps = [
             ":" + library,
             "//ic/ledare/layout:generate",
-        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in params],
+        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in parameters_files],
         visibility = private,
     )
-    for pdk, params_file in params.items():
+    for pdk, parameters_file in parameters_files.items():
         gds = name + "_" + pdk + ".gds"
         cells = name + "_" + pdk + "_cells.binpb"
         spice = name + "_" + pdk + ".spice"
         circuit = name + "_" + pdk + "_circuit.binpb"
         native.genrule(
             name = name + "_" + pdk + "_layout",
-            srcs = [params_file],
+            srcs = [parameters_file],
             outs = [gds, cells, spice, circuit],
             cmd = " ".join([
                 "$(execpath :" + generate + ")",
                 "--layout=" + _module(package, layout_module) + ":" + layout_function,
-                "--params=$(execpath " + params_file + ")",
+                "--parameters-file=$(execpath " + parameters_file + ")",
                 "--pdk=" + pdk,
                 "--gds=$(execpath " + gds + ")",
                 "--cells=$(execpath " + cells + ")",
@@ -785,7 +786,7 @@ def _layout(
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
             ],
-            params = params_file,
+            parameters_file = parameters_file,
             circuit = circuit,
             extracted = extracted,
             models = "//ic/ledare/pdk:" + pdk + "_simulation",
@@ -814,10 +815,10 @@ def _layout(
                 "--pdk=" + pdk,
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
-                "--params=$(rlocationpath " + params_file + ")",
+                "--parameters-file=$(rlocationpath " + parameters_file + ")",
                 "--simulation-manifest=$(rlocationpath " + simulation_labels[0] + ")",
             ] + ["--simulation-results=$(rlocationpath " + label + ")" for label in simulation_labels[1:]] + known_mismatches_args(_read_by("symmetry", known_mismatches.get(pdk, {}))),
-            data = [extracted, circuit, params_file] + simulation_labels,
+            data = [extracted, circuit, parameters_file] + simulation_labels,
             deps = [
                 ":" + library,
                 "//ic/ledare/layout:check",
@@ -844,11 +845,11 @@ def _layout(
             main_module = "ic.ledare.layout.matching",
             args = [
                 "--layout=" + _module(package, layout_module) + ":" + layout_function,
-                "--params=$(rlocationpath " + params_file + ")",
+                "--parameters-file=$(rlocationpath " + parameters_file + ")",
                 "--pdk=" + pdk,
                 "@$(rlocationpath :" + tested + ")",
             ] + known_mismatches_args(_read_by("matching", known_mismatches.get(pdk, {}))),
-            data = [params_file, ":" + tested],
+            data = [parameters_file, ":" + tested],
             deps = [
                 ":" + library,
                 "//ic/ledare/layout:matching",
@@ -866,19 +867,19 @@ def layout_golden_test(
         name,
         block,
         layout,
-        params,
+        parameters_files,
         golden = None,
         changes = [],
         size = "small",
         shard_count = 1):
     """A golden test of what a layout generator draws.
 
-    The test draws the layout from the parameters on each PDK of `params`,
-    or, given `changes`, the variants that they make of the parameters'
-    `ledare.MosfetSize` fields instead, and checks the drawings' hashes
-    against the golden file and the fingers recognised in each layout
-    against the schematic (ic/ledare/layout/block_golden.py). `bazel run`
-    it with `-- --update` to write the file; `bazel run
+    The test draws the layout from the parameters on each PDK of
+    `parameters_files`, or, given `changes`, the variants that they make of
+    the parameters' `ledare.MosfetSize` fields instead, and checks the
+    drawings' hashes against the golden file and the fingers recognised in
+    each layout against the schematic (ic/ledare/layout/block_golden.py).
+    `bazel run` it with `-- --update` to write the file; `bazel run
     //ic/ledare/layout:golden_update` finds it by its tag, `layout_golden`,
     and updates it with the others. `ledare_block` makes one for a block's
     own parameters, `name_layout_golden`; a block's package makes one for
@@ -892,8 +893,8 @@ def layout_golden_test(
         "//ic/blocks/ota" or ":ota", whose package holds the layout's file.
       layout: the layout generator, as "module:function", where module is
         a file in the block's package without ".py".
-      params: dict from PDK name to the parameter file: its path in the
-        block's package, or a label.
+      parameters_files: dict from PDK name to the parameter file: its path
+        in the block's package, or a label.
       golden: the golden file's path in this package (default
         name.textproto); may include a subdirectory. It may not exist yet:
         the test then says how to write it.
@@ -907,7 +908,7 @@ def layout_golden_test(
     package = native.package_name()
     block_package = native.package_relative_label(block).package
     layout_module, _, layout_function = layout.partition(":")
-    labels = {pdk: _in_package(block_package, path) for pdk, path in params.items()}
+    labels = {pdk: _in_package(block_package, path) for pdk, path in parameters_files.items()}
     golden_file = golden or name + ".textproto"
     found = native.glob([golden_file], allow_empty = True)
     py_test(
@@ -920,7 +921,7 @@ def layout_golden_test(
             "--source=" + package + "/" + golden_file,
             "--target=//" + package + ":" + name,
         ] + [
-            "--params=" + pdk + "=$(rlocationpath " + label + ")"
+            "--parameters-file=" + pdk + "=$(rlocationpath " + label + ")"
             for pdk, label in labels.items()
         ] + ["--changes=" + change for change in changes] + [
             "--golden=$(rlocationpath " + file + ")"
@@ -934,56 +935,60 @@ def layout_golden_test(
         tags = ["layout_golden"],
     )
 
-def _explain_args(package, layouts, params):
+def _explain_args(package, layouts, parameters_files):
     """The explain binary's arguments, and the modules of `layouts`.
 
     The arguments name the first of `layouts`, each "module:function" in
-    `package`, and the parameter file of each PDK in `params`, a label.
+    `package`, and the parameter file of each PDK in `parameters_files`, a
+    label.
     """
     modules = [_module(package, m) + ":" + f for m, f in [entry.split(":") for entry in layouts]]
     args = ["--layout=" + modules[0]] + [
-        "--params=" + pdk + "=$(rlocationpath " + params_file + ")"
-        for pdk, params_file in params.items()
+        "--parameters-file=" + pdk + "=$(rlocationpath " + parameters_file + ")"
+        for pdk, parameters_file in parameters_files.items()
     ]
     return args, modules
 
-def picture_explain(name, layout, params, deps):
+def picture_explain(name, layout, parameters_files, deps):
     """A binary that explains a block's routing picture.
 
     It prints what each element of the picture expands to, and the rows'
     contacts, on one PDK, then what the picture means differently on each
-    PDK of `params`; see ic/ledare/docs/pictures.md. Its test is a test of
-    Ledare, which `picture_explain_test` declares in ic/framework_tests.
+    PDK of `parameters_files`; see ic/ledare/docs/pictures.md. Its test is a
+    test of Ledare, which `picture_explain_test` declares in
+    ic/framework_tests.
 
     Args:
       name: the binary, `<block>_picture_explain` by convention.
       layout: the picture's layout generator, as "module:function" in this
         package. `bazel run :<name> -- --layout=<module.path:function>`
         explains another.
-      params: the parameter file for each PDK, as for ledare_block. The
-        first PDK is explained in full unless `-- --pdk=<pdk>` says
-        otherwise; every PDK's picture is expanded to compare them.
+      parameters_files: the parameter file for each PDK, as for
+        ledare_block. The first PDK is explained in full unless
+        `-- --pdk=<pdk>` says otherwise; every PDK's picture is expanded to
+        compare them.
       deps: the library that holds the layout generator.
     """
-    args, _ = _explain_args(native.package_name(), [layout], params)
+    args, _ = _explain_args(native.package_name(), [layout], parameters_files)
     py_binary(
         name = name,
         main_module = "ic.ledare.layout.routing.pictures.explain",
         args = args,
-        data = list(params.values()),
+        data = list(parameters_files.values()),
         deps = deps + ["//ic/ledare/layout/routing/pictures:explain"] + [
             "//ic/ledare/pdk:" + pdk + "_descriptor"
-            for pdk in params
+            for pdk in parameters_files
         ],
     )
 
-def picture_explain_test(name, block, layout, params, also = [], deps = []):
+def picture_explain_test(name, block, layout, parameters_files, also = [], deps = []):
     """A test, for ic/framework_tests, that a block's pictures explain.
 
-    The explain binary's main, run for each PDK of `params`, and for
-    `layout` and each of `also`, prints every part of its explanation, with
-    no claim that the contacts contradict and no statement of a technique
-    that doesn't hold (ic/ledare/layout/routing/pictures/explain_check.py).
+    The explain binary's main, run for each PDK of `parameters_files`, and
+    for `layout` and each of `also`, prints every part of its explanation,
+    with no claim that the contacts contradict and no statement of a
+    technique that doesn't hold
+    (ic/ledare/layout/routing/pictures/explain_check.py).
 
     Args:
       name: the test, `<block>_picture_explain_test` by convention.
@@ -991,13 +996,13 @@ def picture_explain_test(name, block, layout, params, also = [], deps = []):
         holds the layouts and the parameter files.
       layout: the picture's layout generator, as "module:function" in the
         block's package, as for picture_explain.
-      params: the parameter file for each PDK, a path in the block's
-        package, as for picture_explain.
+      parameters_files: the parameter file for each PDK, a path in the
+        block's package, as for picture_explain.
       also: the block's other picture layouts, as `layout`.
       deps: further libraries that hold the layouts.
     """
     package = native.package_relative_label(block).package
-    labels = {pdk: "//" + package + ":" + path for pdk, path in params.items()}
+    labels = {pdk: "//" + package + ":" + path for pdk, path in parameters_files.items()}
     args, modules = _explain_args(package, [layout] + also, labels)
     py_test(
         name = name,

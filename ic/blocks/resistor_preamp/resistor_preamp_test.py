@@ -9,7 +9,7 @@ from python.runfiles import runfiles
 
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_layout import resistor_preamp_layout
-from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParams
+from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare import parameters, units
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.rows.plan_pb2 import Stack
@@ -25,20 +25,20 @@ from ic.ledare.schematic.schematic import (
 )
 
 
-def _params() -> ResistorPreampParams:
+def _params() -> ResistorPreampParameters:
     files = runfiles.Create()
     path = (
-        files.Rlocation("_main/ic/blocks/resistor_preamp/params/sky130A.textproto")
+        files.Rlocation("_main/ic/blocks/resistor_preamp/parameters/sky130A.textproto")
         if files
         else None
     )
     if path is None:
         raise FileNotFoundError("resistor preamp parameters are not in runfiles")
-    return parameters.parse(Path(path).read_text(), ResistorPreampParams, path)
+    return parameters.parse(Path(path).read_text(), ResistorPreampParameters, path)
 
 
 @generator(
-    params=ResistorPreampParams,
+    parameters=ResistorPreampParameters,
     ports=[
         inp("inp"),
         inp("inn"),
@@ -49,7 +49,7 @@ def _params() -> ResistorPreampParams:
         ground("vss"),
     ],
 )
-def parent(p: ResistorPreampParams, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+def parent(p: ResistorPreampParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     child = resistor_preamp(p, pdk)
     netlist.add("X", child, **{port: port for port in child.pins})
 

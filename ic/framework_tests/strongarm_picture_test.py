@@ -42,7 +42,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     place_strongarm,
     routing,
 )
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import lowering
@@ -77,12 +77,12 @@ from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
 
 
-def params(name: str) -> StrongArmParams:
+def params(name: str) -> StrongArmParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/strongarm/params/{name}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/strongarm/parameters/{name}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), StrongArmParams)
+    return parameters.parse(Path(path).read_text(), StrongArmParameters)
 
 
 def gaps(native: NativeRows) -> list[int]:

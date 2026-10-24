@@ -26,9 +26,9 @@ ledare_block(
     ],
     generator = "buffer:buffer",
     layout = "buffer_layout:buffer_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     spec = "buffer_spec:BufferSpec",
     deps = [
@@ -44,8 +44,8 @@ py_test(
     size = "small",
     srcs = ["buffer_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":buffer",

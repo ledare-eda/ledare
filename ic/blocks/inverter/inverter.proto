@@ -4,7 +4,7 @@ package ic.blocks.inverter;
 
 import "ic/ledare/units.proto";
 
-message InverterParams {
+message InverterParameters {
   // Total widths of the NMOS and PMOS transistors.
   ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];

@@ -25,7 +25,7 @@ from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.block_golden import CHANGES
@@ -77,7 +77,7 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
         params = runfile(PARAMS)
         for (field, change), branch in VARIANTS[PDK].items():
             with self.subTest(variant=f"{field} {change}", branch=branch):
-                p = parameters.parse(params.read_text(), DoubleTailParams)
+                p = parameters.parse(params.read_text(), DoubleTailParameters)
                 CHANGES[change](getattr(p, field), pdk.grid_nm)
                 cell = double_tail_authored_layout(p, pdk)
                 block = double_tail(p, pdk)

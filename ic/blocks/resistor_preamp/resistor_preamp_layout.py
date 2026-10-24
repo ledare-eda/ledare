@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
-from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParams
+from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare.layout.layout import (
     Item,
     Layout,
@@ -17,7 +17,7 @@ from ic.ledare.layout.layout import (
 
 
 @layout(schematic=resistor_preamp)
-def resistor_preamp_layout(p: ResistorPreampParams, layout: Layout) -> None:
+def resistor_preamp_layout(p: ResistorPreampParameters, layout: Layout) -> None:
     if p.tail_rows < 1:
         raise ValueError("tail_rows must be positive")
     tail: list[Item] = [row("M5 M0 | M0 M5", dummies=1)]

@@ -26,7 +26,7 @@ from ic.blocks.double_tail.double_tail_layout import (
     place_double_tail,
     routing,
 )
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import (
@@ -52,12 +52,12 @@ from ic.ledare.layout.routing.renaming import (
 from ic.ledare.pdk import pdk as pdks
 
 
-def params(name: str) -> DoubleTailParams:
+def params(name: str) -> DoubleTailParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/double_tail/params/{name}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/double_tail/parameters/{name}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), DoubleTailParams)
+    return parameters.parse(Path(path).read_text(), DoubleTailParameters)
 
 
 # How many edits the tools accept on each picture, and what they do. A line

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.inverter.inverter import inverter
-from ic.blocks.inverter.inverter_pb2 import InverterParams
+from ic.blocks.inverter.inverter_pb2 import InverterParameters
 from ic.ledare.layout.layout import Layout, layout, row, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 
@@ -49,7 +49,7 @@ _GAPS = {"gf180mcuD": [180, 0, 0], "sky130A": [0, 0, 0]}
 
 
 @layout(schematic=inverter)
-def inverter_layout(p: InverterParams, layout: Layout) -> None:
+def inverter_layout(p: InverterParameters, layout: Layout) -> None:
     """The PMOS above the NMOS, each beside the tap of its bulk, drawn so
     that a parent may abut it on the left and right."""
     native = layout.place_rows(

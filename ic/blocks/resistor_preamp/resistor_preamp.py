@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParams
+from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare import units
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
@@ -69,11 +69,11 @@ _REPLICA = """
 """
 
 
-def _drawing(p: ResistorPreampParams) -> str:
+def _drawing(p: ResistorPreampParameters) -> str:
     return _CORE + (_REPLICA if p.replica_bias else _DIODE)
 
 
-def _intents(p: ResistorPreampParams) -> list[Intent]:
+def _intents(p: ResistorPreampParameters) -> list[Intent]:
     intents: list[Intent] = [
         Symmetric(("M1", "M2")),
         Symmetric(("R1", "R2")),
@@ -88,7 +88,7 @@ def _intents(p: ResistorPreampParams) -> list[Intent]:
 
 
 @schematic(
-    params=ResistorPreampParams,
+    parameters=ResistorPreampParameters,
     intents=_intents,
     ports=[
         inp("inp"),
@@ -101,7 +101,7 @@ def _intents(p: ResistorPreampParams) -> list[Intent]:
     ],
     drawing=_drawing,
 )
-def resistor_preamp(p: ResistorPreampParams, pdk: Pdk) -> dict[str, Part]:
+def resistor_preamp(p: ResistorPreampParameters, pdk: Pdk) -> dict[str, Part]:
     if p.load_multiplier < 1:
         raise ValueError("load_multiplier must be positive")
     core = pdk.device_class("core")

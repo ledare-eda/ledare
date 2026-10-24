@@ -5,7 +5,7 @@ package ic.blocks.strongarm;
 import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 
-message StrongArmParams {
+message StrongArmParameters {
   // The input pair, M1 and M2.
   ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
   // The clocked tail transistor, M0.

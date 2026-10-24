@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.voltage_divider.voltage_divider_bench import VoltageDividerBench
-from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParams
+from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare import units
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
@@ -24,7 +24,7 @@ _MAX_CURRENT = {"sky130A": 1.25 * 99.6e-6, "gf180mcuD": 1.25 * 224e-6}
 _MAX_AREA_M2 = {"sky130A": 1.25 * 54.7e-12, "gf180mcuD": 1.25 * 53.6e-12}
 
 
-class VoltageDividerSpec(Spec[VoltageDividerParams]):
+class VoltageDividerSpec(Spec[VoltageDividerParameters]):
     def _bench(self, condition: Condition) -> VoltageDividerBench:
         return VoltageDividerBench(self.dut, condition)
 
@@ -33,7 +33,7 @@ class VoltageDividerSpec(Spec[VoltageDividerParams]):
         benches=((_bench, VoltageDividerBench.measure.call()),),
     )
     def test_ratio(self, condition: Condition, bench: VoltageDividerBench) -> None:
-        p = self.params
+        p = self.parameters
         measured = bench.measure()
         target = p.bottom_units / (p.top_units + p.bottom_units)
         expect(measured.ratio, "ratio").within_relative(target, 0.001)
@@ -53,7 +53,7 @@ class VoltageDividerSpec(Spec[VoltageDividerParams]):
     def test_resistance(self, condition: Condition, bench: VoltageDividerBench) -> None:
         """The total resistance is close to the estimate from the PDK's sheet
         and end resistance, at the nominal condition."""
-        p = self.params
+        p = self.parameters
         resistor = self.pdk.resistor_class("poly_high").descriptor
         width = resistor.fixed_width_nm or resistor.min_width_nm
         squares = units.length_nm(p.unit_length) / width

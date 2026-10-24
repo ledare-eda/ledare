@@ -1,6 +1,6 @@
 """Sweeps the inverter on GF180MCU, through layout and post-layout simulation.
 
-Usage: sweep_inverter_test.py <params rlocation> <magic rlocation>
+Usage: sweep_inverter_test.py <parameters rlocation> <magic rlocation>
        <netgen rlocation> <klayout strmrun rlocation>
 """
 
@@ -17,7 +17,7 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ic.blocks.inverter.inverter_layout import inverter_layout
-from ic.blocks.inverter.inverter_pb2 import InverterParams
+from ic.blocks.inverter.inverter_pb2 import InverterParameters
 from ic.blocks.inverter.inverter_spec import InverterSpec
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import spec_report_pb2
@@ -61,7 +61,7 @@ class InverterAreaSpec(InverterSpec):
 def _area(variant: sweep_pb2.VariantReport) -> float:
     """The area of the cell that the inverter's layout generator draws from
     the variant's parameters, in square meters."""
-    params = text_format.Parse(variant.params, InverterParams())
+    params = text_format.Parse(variant.parameters, InverterParameters())
     box = inverter_layout(params, pdk_lib.load("gf180mcuD")).bbox
     return box.width * box.height * 1e-18
 
@@ -73,7 +73,7 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
-            params={"gf180mcuD": _runfile(PARAMS)},
+            parameters_files={"gf180mcuD": _runfile(PARAMS)},
             magic=_runfile(MAGIC),
             netgen=_runfile(NETGEN),
             klayout=_runfile(KLAYOUT),
@@ -83,8 +83,8 @@ class SweepInverterTest(unittest.TestCase):
             pdk: "gf180mcuD"
             tests: "test_delay"
             tests: "test_area"
-            variants { name: "wide" params: "wn { um: 2 }" }
-            variants { name: "bad" params: "wn { um: 0.001 }" }
+            variants { name: "wide" parameters: "wn { um: 2 }" }
+            variants { name: "bad" parameters: "wn { um: 0.001 }" }
             """,
             sweep_pb2.Sweep(),
         )
@@ -93,7 +93,7 @@ class SweepInverterTest(unittest.TestCase):
 
         wide, bad = report.variants
         self.assertEqual((wide.name, wide.error), ("wide", ""))
-        self.assertIn("wn {\n  um: 2", wide.params)
+        self.assertIn("wn {\n  um: 2", wide.parameters)
         self.assertEqual(wide.drc.violations, 0)
         # The inverter's layout is measured for matching, but has no groups.
         self.assertEqual(
@@ -136,7 +136,12 @@ class SweepInverterTest(unittest.TestCase):
         self.assertAlmostEqual(
             schematic_area.worst.value / (wide.width_um * wide.height_um * 1e-12), 1
         )
-        for name in ("params.textproto", "layout.gds", "extracted.spice", "log.txt"):
+        for name in (
+            "parameters.textproto",
+            "layout.gds",
+            "extracted.spice",
+            "log.txt",
+        ):
             self.assertTrue((output / "wide" / name).exists(), name)
         # A variant that can't be built is reported, not raised.
         self.assertIn("Error", bad.error)
@@ -148,7 +153,7 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
-            params={"gf180mcuD": _runfile(PARAMS)},
+            parameters_files={"gf180mcuD": _runfile(PARAMS)},
             magic=None,
             netgen=None,
             klayout=None,
@@ -159,7 +164,7 @@ class SweepInverterTest(unittest.TestCase):
         variant = sweep.check_variant(
             block,
             plan,
-            sweep_pb2.Variant(name="wide", params="wn { um: 2 }"),
+            sweep_pb2.Variant(name="wide", parameters="wn { um: 2 }"),
             Path(tempfile.mkdtemp()),
         )
         self.assertEqual(variant.error, "")
@@ -178,7 +183,7 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout=None,
-            params={"gf180mcuD": _runfile(PARAMS)},
+            parameters_files={"gf180mcuD": _runfile(PARAMS)},
             magic=None,
             netgen=None,
             klayout=None,
@@ -201,7 +206,7 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout=None,
-            params={"gf180mcuD": _runfile(PARAMS)},
+            parameters_files={"gf180mcuD": _runfile(PARAMS)},
             magic=None,
             netgen=None,
             klayout=None,

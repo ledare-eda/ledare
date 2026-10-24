@@ -42,7 +42,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     expect_true,
-    params_type,
+    parameters_type,
     record,
     spec,
 )
@@ -130,15 +130,15 @@ class _ExampleSpec(Spec[NoParameters]):
         """Not a test: has no @spec."""
 
 
-class ParamsTypeTest(unittest.TestCase):
+class ParametersTypeTest(unittest.TestCase):
     def test_declared_type(self) -> None:
-        self.assertIs(params_type(_ExampleSpec), NoParameters)
+        self.assertIs(parameters_type(_ExampleSpec), NoParameters)
 
     def test_inherited_declaration(self) -> None:
         class Derived(_ExampleSpec):
             pass
 
-        self.assertIs(params_type(Derived), NoParameters)
+        self.assertIs(parameters_type(Derived), NoParameters)
 
 
 class RunnerTest(unittest.TestCase):
@@ -236,7 +236,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(len(report.errors), 1)
 
 
-@generator(params=NoParameters, ports=[inp("a"), out("y"), ground("vss")])
+@generator(parameters=NoParameters, ports=[inp("a"), out("y"), ground("vss")])
 def resistor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     device = pdk.resistor_class("poly_high").resistor(l=units.um(10))
     netlist.add("R1", device, a="a", b="y", body="vss")
@@ -250,7 +250,7 @@ class PostLayoutRunnerTest(unittest.TestCase):
         outputs = directory / "outputs"
         outputs.mkdir()
         name = resistor(NoParameters(), _sky130()).name
-        (directory / "params.textproto").write_text("")
+        (directory / "parameters.textproto").write_text("")
         (directory / "extracted.spice").write_text(
             f"* ledare: extracted from the GDS with sha256 5c1e\n"
             f".subckt {name} a y vss\nR0 a y 1k\n.ends\n"
@@ -277,7 +277,7 @@ class PostLayoutRunnerTest(unittest.TestCase):
                 [
                     f"--generator={__name__}:resistor",
                     f"--spec={__name__}:_ExampleSpec",
-                    f"--params={directory / 'params.textproto'}",
+                    f"--parameters-file={directory / 'parameters.textproto'}",
                     "--pdk=sky130A",
                     "--block=//test:resistor",
                     f"--extracted={directory / 'extracted.spice'}",
@@ -303,7 +303,7 @@ class PostLayoutRunnerTest(unittest.TestCase):
                 [
                     "--generator=m:f",
                     "--spec=m:S",
-                    "--params=p",
+                    "--parameters-file=p",
                     "--pdk=sky130A",
                     "--block=//b",
                     "--extracted=e",
@@ -312,7 +312,7 @@ class PostLayoutRunnerTest(unittest.TestCase):
 
 
 @generator(
-    params=NoParameters, ports=[inp("a"), out("y"), supply("vdd"), ground("vss")]
+    parameters=NoParameters, ports=[inp("a"), out("y"), supply("vdd"), ground("vss")]
 )
 def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
@@ -367,9 +367,9 @@ class _CountingLayout(LayoutGenerator[NoParameters]):
         super().__init__("counting_layout", inverter, _inverter_rows)
         self.calls = 0
 
-    def __call__(self, params: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
+    def __call__(self, parameters: NoParameters, pdk: pdk_lib.Pdk) -> Cell:
         self.calls += 1
-        return super().__call__(params, pdk)
+        return super().__call__(parameters, pdk)
 
 
 class _AreaAtConditionsSpec(Spec[NoParameters]):
@@ -453,7 +453,7 @@ class LayoutSizeTest(unittest.TestCase):
 
     def test_runner_measures_the_layout(self) -> None:
         directory = Path(tempfile.mkdtemp())
-        (directory / "params.textproto").write_text("")
+        (directory / "parameters.textproto").write_text("")
         printed = io.StringIO()
         with (
             mock.patch.dict(
@@ -466,7 +466,7 @@ class LayoutSizeTest(unittest.TestCase):
                 [
                     f"--generator={__name__}:inverter",
                     f"--spec={__name__}:_AreaSpec",
-                    f"--params={directory / 'params.textproto'}",
+                    f"--parameters-file={directory / 'parameters.textproto'}",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
                     f"--layout={__name__}:inverter_layout",
@@ -487,7 +487,7 @@ class LayoutSizeTest(unittest.TestCase):
                 [
                     f"--generator={__name__}:inverter",
                     f"--spec={__name__}:_AreaSpec",
-                    "--params=p",
+                    "--parameters-file=p",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
                     f"--layout={__name__}:resistor_layout",

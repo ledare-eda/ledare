@@ -16,13 +16,13 @@ the top plates' wiring beside them.
 from __future__ import annotations
 
 from ic.blocks.cdac.cdac import bottom_plates, cdac, devices
-from ic.blocks.cdac.cdac_pb2 import CdacParams
+from ic.blocks.cdac.cdac_pb2 import CdacParameters
 from ic.blocks.cdac.cdac_placement import common_centroid
 from ic.ledare.layout.layout import Layout, Rect, layout
 
 
 @layout(schematic=cdac)
-def cdac_layout(p: CdacParams, layout: Layout) -> None:
+def cdac_layout(p: CdacParameters, layout: Layout) -> None:
     """The units of the common-centroid grid, row 0 at the bottom, with a
     channel of tracks below each row; the top plate's column left of the
     array, and the bottom plates' and the substrate's right of it, each a

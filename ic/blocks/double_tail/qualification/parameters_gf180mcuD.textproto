@@ -1,8 +1,8 @@
 # proto-file: ic/ledare/sweep/sweep.proto
 # proto-message: ledare.Sweep
 pdk: "gf180mcuD"
-variants { name: "input_narrow" params: "input { w { um: 2.7 } }" }
-variants { name: "input_wide" params: "input { w { um: 3.3 } }" }
-variants { name: "switches4f" params: "switches { fingers: 4 }" }
-variants { name: "precharge2f" params: "precharge { fingers: 2 }" }
-variants { name: "switches1f" params: "switches { fingers: 1 }" }
+variants { name: "input_narrow" parameters: "input { w { um: 2.7 } }" }
+variants { name: "input_wide" parameters: "input { w { um: 3.3 } }" }
+variants { name: "switches4f" parameters: "switches { fingers: 4 }" }
+variants { name: "precharge2f" parameters: "precharge { fingers: 2 }" }
+variants { name: "switches1f" parameters: "switches { fingers: 1 }" }

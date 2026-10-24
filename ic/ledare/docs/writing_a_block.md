@@ -15,8 +15,8 @@ ic/blocks/inverter/
                           hashes of what the layout generator draws
   inverter_bench.py       measurements
   inverter_spec.py        requirements
-  params/sky130A.textproto
-  params/gf180mcuD.textproto
+  parameters/sky130A.textproto
+  parameters/gf180mcuD.textproto
 ```
 
 ## Parameters
@@ -26,7 +26,7 @@ The parameters are a proto message, so parameter files are type checked:
 ```proto
 edition = "2023";
 
-message InverterParams {
+message InverterParameters {
   ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
@@ -44,7 +44,7 @@ parameter file per supported PDK:
 
 ```text
 # proto-file: ic/blocks/inverter/inverter.proto
-# proto-message: ic.blocks.inverter.InverterParams
+# proto-message: ic.blocks.inverter.InverterParameters
 
 wn { um: 0.84 }
 wp { um: 2.1 }
@@ -57,7 +57,7 @@ A drawing for the topology, and a function that returns the parts placed in it:
 
 ```python
 @schematic(
-    params=InverterParams,
+    parameters=InverterParameters,
     ports=[inp("a", edge="top"), out("y", edge="top"), supply("vdd"), ground("vss")],
     drawing="""
                [vdd]
@@ -73,7 +73,7 @@ A drawing for the topology, and a function that returns the parts placed in it:
                [vss]
 """,
 )
-def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
+def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     return {"MP": core.pmos(w=p.wp, l=p.l), "MN": core.nmos(w=p.wn, l=p.l)}
 ```
@@ -250,10 +250,10 @@ class InverterSpec(Spec):
 * `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks.
   Keep labels stable: reports track them over time.
-* `self.dut`, `self.pdk` and `self.params` are the block under test, its PDK
-  and its parameters, and `self.layout_size()` the size of its layout (see
-  [What the block costs](#what-the-block-costs)). Limits that differ
-  between PDKs go in a dict keyed by `self.pdk.name`.
+* `self.dut`, `self.pdk` and `self.parameters` are the block under test,
+  its PDK and its parameters, and `self.layout_size()` the size of its
+  layout (see [What the block costs](#what-the-block-costs)). Limits that
+  differ between PDKs go in a dict keyed by `self.pdk.name`.
 * For statistics, wrap a bench declaration in `MonteCarlo(declaration, samples=n)`
   or `Gradients(declaration)`. The check receives `BenchSamples[BenchType]` and
   computes its statistic over prepared data. There are no inline simulation or
@@ -387,15 +387,15 @@ table](../../blocks/README.md#area-and-power) lists each block's limits
 and where they come from.
 
 * **Area.** `self.layout_size()` is the size of the layout that the
-  block's layout generator draws from `self.params`: its cell's bounding
-  box, over every shape, pin and placed block, as a parent places it, in
-  meters (`width`, `height`) and square meters (`area`). The framework
-  draws it in the test's process when a test first asks, in milliseconds,
-  and it is the same before and after layout, so a layout that outgrows
-  its limit fails the spec test before DRC and LVS run. The StrongARM
-  stands on the capacitor array's top edge, so it is no wider than the
-  array's column, and no floorplan gives it more room than its cell had,
-  with a quarter more (`ic/blocks/strongarm/strongarm_spec.py`):
+  block's layout generator draws from `self.parameters`: its cell's
+  bounding box, over every shape, pin and placed block, as a parent places
+  it, in meters (`width`, `height`) and square meters (`area`). The
+  framework draws it in the test's process when a test first asks, in
+  milliseconds, and it is the same before and after layout, so a layout
+  that outgrows its limit fails the spec test before DRC and LVS run. The
+  StrongARM stands on the capacitor array's top edge, so it is no wider
+  than the array's column, and no floorplan gives it more room than its
+  cell had, with a quarter more (`ic/blocks/strongarm/strongarm_spec.py`):
 
   ```python
   @spec()
@@ -498,7 +498,7 @@ _GAPS = {"gf180mcuD": [180, 0, 0], "sky130A": [0, 0, 0]}
 
 
 @layout(schematic=inverter)
-def inverter_layout(p: InverterParams, layout: Layout) -> None:
+def inverter_layout(p: InverterParameters, layout: Layout) -> None:
     """The PMOS above the NMOS, each beside the tap of its bulk, drawn so
     that a parent may abut it on the left and right."""
     native = layout.place_rows(
@@ -611,9 +611,9 @@ ledare_block(
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
     spec = "inverter_spec:InverterSpec",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     deps = [
         ":inverter_py_pb2",
@@ -703,8 +703,8 @@ merged field by field, as a sweep's variant is. It can't clear a field:
 on a repeated field, `pins {}` adds an empty element, which fails the
 check of its required fields, and on a message, an empty one leaves the
 base's fields; a block that needs a field unset has parameter files of
-its own. `:<name>_<pdk>_params` builds each PDK's file
-(`<name>_<pdk>_params.textproto`) and checks the snippet against the
+its own. `:<name>_<pdk>_parameters` builds each PDK's file
+(`<name>_<pdk>_parameters.textproto`) and checks the snippet against the
 block's parameters message, so that a misspelled field fails the build,
 naming the block and the PDK; every target of the block uses it. The
 generator is imported from `deps`, the base block's library. The current
@@ -760,9 +760,9 @@ is two inverters. Its parameters are the inverters' parameters:
 ```proto
 import "ic/blocks/inverter/inverter.proto";
 
-message BufferParams {
-  ic.blocks.inverter.InverterParams first = 1 [features.field_presence = LEGACY_REQUIRED];
-  ic.blocks.inverter.InverterParams second = 2 [features.field_presence = LEGACY_REQUIRED];
+message BufferParameters {
+  ic.blocks.inverter.InverterParameters first = 1 [features.field_presence = LEGACY_REQUIRED];
+  ic.blocks.inverter.InverterParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
 }
 ```
 
@@ -779,7 +779,7 @@ pin lists, whose bracketed pins are on the nets of their names:
 
 ```python
 @schematic(
-    params=BufferParams,
+    parameters=BufferParameters,
     ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
     drawing="""
     X1([a] y [vdd] [vss])     X2(a [y] [vdd] [vss])
@@ -787,7 +787,7 @@ pin lists, whose bracketed pins are on the nets of their names:
            *--------[mid]--------*
 """,
 )
-def buffer(p: BufferParams, pdk: Pdk) -> dict[str, Part]:
+def buffer(p: BufferParameters, pdk: Pdk) -> dict[str, Part]:
     return {"X1": inverter(p.first, pdk), "X2": inverter(p.second, pdk)}
 ```
 
@@ -798,7 +798,7 @@ their pins by net:
 
 ```python
 @layout(schematic=buffer)
-def buffer_layout(p: BufferParams, layout: Layout) -> None:
+def buffer_layout(p: BufferParameters, layout: Layout) -> None:
     layout.side_by_side(
         layout.instance("X1", inverter_layout),
         layout.instance("X2", inverter_layout),

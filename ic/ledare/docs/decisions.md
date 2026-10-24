@@ -119,7 +119,7 @@ is clearer as code.
 
 **A block's parameters contain the parameters of the blocks inside it.** A
 parameter message has fields of the inner blocks' parameter types (a buffer's
-`first` and `second` are `InverterParams`), or the generator computes them.
+`first` and `second` are `InverterParameters`), or the generator computes them.
 One parameter file then sizes the whole tree, required fields are checked at
 every depth (also for computed parameters, when a generator is called), and
 an optimizer sees every size. *Rejected:* pointing at the inner block's own

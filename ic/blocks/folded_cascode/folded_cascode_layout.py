@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from ic.blocks.folded_cascode.folded_cascode import folded_cascode
-from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
+from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
 from ic.ledare.layout.layout import Layout, layout, tap
 
 
 @layout(schematic=folded_cascode)
-def folded_cascode_layout(p: FoldedCascodeParams, layout: Layout) -> None:
+def folded_cascode_layout(p: FoldedCascodeParameters, layout: Layout) -> None:
     """The mirrored pairs in mirror image about a vertical axis, as the
     current flows from the supply down: the PMOS mirror and the PMOS
     cascodes in the supply tap's well, the NMOS cascodes, the sinks, and

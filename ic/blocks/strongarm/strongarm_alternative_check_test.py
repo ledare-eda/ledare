@@ -31,7 +31,7 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     strongarm_four_tracks_layout,
 )
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import parameters
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.layout import LayoutGenerator
@@ -39,7 +39,7 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
-LAYOUT: LayoutGenerator[StrongArmParams] = strongarm_four_tracks_layout
+LAYOUT: LayoutGenerator[StrongArmParameters] = strongarm_four_tracks_layout
 KNOWN: list[str] = []
 
 
@@ -62,8 +62,8 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        cls.params = runfile(f"_main/ic/blocks/strongarm/params/{PDK}.textproto")
-        p = parameters.parse(cls.params.read_text(), StrongArmParams)
+        cls.params = runfile(f"_main/ic/blocks/strongarm/parameters/{PDK}.textproto")
+        p = parameters.parse(cls.params.read_text(), StrongArmParameters)
         cell = LAYOUT(p, pdk)
         block = strongarm(p, pdk)
         cls.directory = Path(
@@ -111,7 +111,7 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
                 f"--pdk={PDK}",
                 "--generator=ic.blocks.strongarm.strongarm:strongarm",
                 "--spec=ic.blocks.strongarm.strongarm_spec:StrongArmSpec",
-                f"--params={self.params}",
+                f"--parameters-file={self.params}",
                 *KNOWN,
             ]
         )

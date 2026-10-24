@@ -5,6 +5,6 @@ tests: "test_operating_point"
 tests: "test_recovery"
 tests: "test_bias_headroom"
 tests: "test_area"
-variants { name: "plain_mirror" params: "replica_bias: false" }
-variants { name: "replica_long_bias" params: "bias { w { um: 16 } l { um: 1 } } tail_rows: 1" }
+variants { name: "plain_mirror" parameters: "replica_bias: false" }
+variants { name: "replica_long_bias" parameters: "bias { w { um: 16 } l { um: 1 } } tail_rows: 1" }
 variants { name: "chosen_replica" }

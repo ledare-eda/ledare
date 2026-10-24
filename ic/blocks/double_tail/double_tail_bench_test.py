@@ -19,7 +19,7 @@ from ic.blocks.double_tail import double_tail_spec
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_layout import double_tail_layout
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
@@ -35,7 +35,7 @@ from ic.ledare.spec.preparation import prepare
 from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
-_PARAMS = "_main/ic/blocks/double_tail/params/{}.textproto"
+_PARAMS = "_main/ic/blocks/double_tail/parameters/{}.textproto"
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The inputs' differences at clk's rising edge, from the offset found, that
@@ -76,7 +76,7 @@ def _spec(pdk_name: str) -> tuple[DoubleTailSpec, Condition]:
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), DoubleTailParams, path)
+    params = parameters.parse(Path(located).read_text(), DoubleTailParameters, path)
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(double_tail(params, pdk), double_tail_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)
@@ -221,7 +221,7 @@ class OffsetTest(_Case):
             sources = (_GATE_SOURCE, -_GATE_SOURCE)
             benches = [
                 DoubleTailSpec(
-                    _with_gate_source(spec.dut, v), spec.pdk, spec.params
+                    _with_gate_source(spec.dut, v), spec.pdk, spec.parameters
                 )._bench(condition)
                 for v in sources
             ]

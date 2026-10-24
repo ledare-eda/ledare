@@ -16,7 +16,7 @@ from ic.blocks.current_dac.current_dac_bench import (
     CurrentDacBench,
     TransferCurve,
 )
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare import parameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim.simulator import Op
@@ -28,12 +28,12 @@ _REFERENCE_A = 5e-6
 
 
 def _bench(name: str, *, supply_scale: float = 1.0) -> CurrentDacBench:
-    path = f"_main/ic/blocks/current_dac/params/{name}.textproto"
+    path = f"_main/ic/blocks/current_dac/parameters/{name}.textproto"
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), CurrentDacParams, path)
+    params = parameters.parse(Path(located).read_text(), CurrentDacParameters, path)
     pdk = pdk_lib.load(name)
     (condition,) = nominal.resolve(pdk)
     return CurrentDacBench(

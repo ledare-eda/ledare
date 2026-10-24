@@ -5,8 +5,8 @@ layout and each other one named, prints every part of its explanation,
 and finds no claim that the contacts contradict and no statement of a
 technique that doesn't hold, which would refuse to draw.
 
-Usage: explain_check --layout=module:generator --params=<pdk>=<path> ...
-    [--also=module:generator ...]
+Usage: explain_check --layout=module:generator
+    --parameters-file=<pdk>=<path> ... [--also=module:generator ...]
 """
 
 from __future__ import annotations
@@ -49,9 +49,9 @@ def main(argv: Sequence[str]) -> int:
     ]
     common = [a for a in argv if not a.startswith(("--layout=", "--also="))]
     pdks = [
-        argument.removeprefix("--params=").split("=", 1)[0]
+        argument.removeprefix("--parameters-file=").split("=", 1)[0]
         for argument in common
-        if argument.startswith("--params=")
+        if argument.startswith("--parameters-file=")
     ]
     parts = (*PARTS, BETWEEN) if len(pdks) > 1 else PARTS
     failed = False

@@ -4,7 +4,7 @@ package ic.blocks.cdac;
 
 import "ic/ledare/units.proto";
 
-message CdacParams {
+message CdacParameters {
   // Bits of the DAC: bit k is 2^k unit capacitors, so the array has
   // 2^bits units with the dummy LSB.
   int32 bits = 1 [features.field_presence = LEGACY_REQUIRED];

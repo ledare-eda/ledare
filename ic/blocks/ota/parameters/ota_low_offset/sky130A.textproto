@@ -1,0 +1,47 @@
+# proto-file: ic/blocks/ota/ota.proto
+# proto-message: ic.blocks.ota.OtaParameters
+
+# The offset from mismatch is mostly the pair's, so its area sets it: over
+# 100 Monte Carlo samples, with the load below, 96 x 5 um gives 1.46 mV at
+# 3 sigma, against the limit of 1.76 mV and the base OTA's 6.1 mV at
+# 12 x 2 um (with a 28 x 7 um load, 96 x 4 um gave 1.57 mV and 96 x 5 um
+# 1.42 mV). 1.46 mV may grow by 20 % before it reaches the limit, about as
+# much as the post-layout samples, which draw other random values, moved
+# the 3-sigma offset on gf180mcuD (-12 to +21 % in the pictures tried).
+# Sixteen fingers 6 um wide, four in each place of the quad: with
+# 112 x 4 um in 7 um fingers the offset grew to 2.12 mV, as the models'
+# mismatch changes with the finger's width, not only with the area.
+input { w { um: 96 } l { um: 5 } fingers: 16 }
+# Wide, for a low source-gate voltage: SKY130's PMOS threshold is high at
+# the slow PMOS corners, and the lower `x` is, the further the follower's
+# offset moves. A 28 x 7 um load (W/L 4) moved it 11.2 mV at fs, -40 C and
+# 0.9 of the supply, from its share of the nominal offset, against the
+# 1.58 mV allowed there; 112 x 7 um (W/L 16) 1.56 mV, 100 x 5 um (W/L 20)
+# 1.33 mV and 80 x 5 um 1.24 mV. Shorter loads move it less but match
+# worse: at 3 sigma, 1.46 mV with 100 x 5 um, 1.49 mV with 80 x 5 um, and
+# in eight fingers 1.56 mV with 96 x 4 um and 1.78 mV with 72 x 3 um.
+# Sixteen fingers, four in each place of the load's quad: in eight,
+# 12.5 um wide, the offset moved 1.40 mV, and the cell was 54.1 um tall
+# rather than 41.6 um.
+load { w { um: 100 } l { um: 5 } fingers: 16 }
+# As in the base OTA: a 20 uA tail from 10 uA of bias.
+bias { w { um: 4 } l { um: 1 } fingers: 2 }
+tail_ratio: 2
+bias_current { amperes: 10e-6 }
+# Precise: the offset from mismatch is the target, and the load is about a
+# third of its variance on sky130A; the layout draws both as cross-coupled
+# quads (see README.md, "Matching").
+input_matching: PRECISE
+load_matching: PRECISE
+# The pair's quad in a group whose columns are clear: only its own nets'
+# columns cross its rows, and ibias's and vdd's stand beside them, so
+# other nets' metal over each member's gates falls from 2.12 % to 0.475 %,
+# the other input's and the other side's drain's, which a quad kept clear
+# still has, within precise's 1 %; the cell is 87.6 x 41.6 um, 3642 um^2,
+# 3.0 % larger, and the spec's figures the same to 0.1 %. The load's quad
+# kept clear too would have 0.413 % over it, rather than 1.49 %, but the
+# cell would be 7.0 % larger again, 3896 um^2, and the inputs, whose
+# columns would stand beside the load, would couple 19.7 rather than
+# 9.54 fF to each other (finding 11; see README.md, "Keeping columns off
+# the quads").
+pair_columns: CLEAR

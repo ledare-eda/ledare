@@ -5,7 +5,7 @@ package ic.blocks.preamp;
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
-message PreampParams {
+message PreampParameters {
   // The NMOS input pair, M1 and M2.
   ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
   // The diode-connected PMOS loads, M3 and M4.

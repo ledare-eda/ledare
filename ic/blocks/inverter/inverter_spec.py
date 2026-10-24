@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.inverter.inverter_bench import InverterBench
-from ic.blocks.inverter.inverter_pb2 import InverterParams
+from ic.blocks.inverter.inverter_pb2 import InverterParameters
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
@@ -38,7 +38,7 @@ _MAX_ENERGY_PER_LOAD_CV2 = 2.0
 _MAX_AREA_M2 = {"sky130A": 1.25 * 24.4e-12, "gf180mcuD": 1.25 * 30.6e-12}
 
 
-class InverterSpec(Spec[InverterParams]):
+class InverterSpec(Spec[InverterParameters]):
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
 

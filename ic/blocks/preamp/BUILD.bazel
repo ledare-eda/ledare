@@ -41,8 +41,8 @@ ledare_block(
         },
     }},
     layout = "preamp_layout:preamp_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
     },
     spec = "preamp_spec:PreampSpec",
     deps = [
@@ -58,7 +58,7 @@ ledare_block(
 picture_explain(
     name = "preamp_picture_explain",
     layout = "preamp_layout:preamp_layout",
-    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     deps = [":preamp"],
 )
 
@@ -69,7 +69,7 @@ py_test(
     name = "preamp_layout_test",
     size = "small",
     srcs = ["preamp_layout_test.py"],
-    data = ["params/gf180mcuD.textproto"],
+    data = ["parameters/gf180mcuD.textproto"],
     deps = [
         ":preamp",
         ":preamp_py_pb2",

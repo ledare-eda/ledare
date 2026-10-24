@@ -14,7 +14,7 @@ from python.runfiles import runfiles
 
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_layout import GAPS_NM, ROUTING, ota_layout, place_ota
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
@@ -23,12 +23,12 @@ from ic.ledare.pdk import pdk as pdks
 PDKS = ("gf180mcuD", "sky130A")
 
 
-def params(name: str) -> OtaParams:
+def params(name: str) -> OtaParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/ota/params/{name}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/ota/parameters/{name}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), OtaParams)
+    return parameters.parse(Path(path).read_text(), OtaParameters)
 
 
 class OtaLayoutTest(unittest.TestCase):

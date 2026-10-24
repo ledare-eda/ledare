@@ -58,15 +58,15 @@ class SweepError(ValueError):
 
 
 def variants(
-    sweep: sweep_pb2.Sweep, params_type: type[Message]
+    sweep: sweep_pb2.Sweep, parameters_type: type[Message]
 ) -> list[sweep_pb2.Variant]:
     """The variants a sweep checks: its variants, or with axes, every
     combination of one value from each axis applied to each of them. A
-    combination's params are its parts' params, each replacing what the
-    ones before it set, as a variant's replace the base's
+    combination's parameters are its parts' parameters, each replacing what
+    the ones before it set, as a variant's replace the base's
     (`parameters.overridden`): later axes override earlier ones where they
     set the same field, a repeated field too. The parts are read as
-    `params_type`, the block's parameters message."""
+    `parameters_type`, the block's parameters message."""
     if not sweep.axes:
         result = list(sweep.variants)
     else:
@@ -76,14 +76,14 @@ def variants(
             for values in itertools.product(*(axis.values for axis in sweep.axes)):
                 parts = [base, *values]
                 name = "_".join(part.name for part in parts if part.name)
-                combined = params_type()
+                combined = parameters_type()
                 for part in parts:
                     combined = parameters.replaced(
-                        combined, part.params, f"variant {name}"
+                        combined, part.parameters, f"variant {name}"
                     )
                 result.append(
                     sweep_pb2.Variant(
-                        name=name, params=text_format.MessageToString(combined)
+                        name=name, parameters=text_format.MessageToString(combined)
                     )
                 )
     if not result:
@@ -114,7 +114,7 @@ class Block:
     generator: str
     spec: str
     layout: str | None
-    params: dict[str, Path]
+    parameters_files: dict[str, Path]
     magic: Path | None
     netgen: Path | None
     # //tools/klayout:strmrun, for PDKs with a KLayout DRC deck.
@@ -166,11 +166,11 @@ def _check_variant(
     pdk = pdk_lib.load(sweep.pdk)
     generator = _generator(block)
     spec_class = _spec_class(block)
-    path = block.params[sweep.pdk]
-    base = parameters.parse(path.read_text(), generator.params_type, str(path))
-    params = merged(base, variant.params, f"variant {variant.name}")
-    report.params = text_format.MessageToString(params)
-    (directory / "params.textproto").write_text(report.params)
+    path = block.parameters_files[sweep.pdk]
+    base = parameters.parse(path.read_text(), generator.parameters_type, str(path))
+    params = merged(base, variant.parameters, f"variant {variant.name}")
+    report.parameters = text_format.MessageToString(params)
+    (directory / "parameters.textproto").write_text(report.parameters)
 
     schematic = generator(params, pdk)
     layout = runner.layout_generator(block.layout, generator) if block.layout else None
@@ -306,16 +306,16 @@ def run(
     `workers` conditions at a time. Writes each variant's files to its
     directory in `output`, and the report so far to `report.textproto` there
     whenever a variant finishes. Prints progress."""
-    if sweep.pdk not in block.params:
+    if sweep.pdk not in block.parameters_files:
         raise SweepError(
             f"{block.label} has no parameters for {sweep.pdk!r}; it has "
-            f"{', '.join(sorted(block.params))}"
+            f"{', '.join(sorted(block.parameters_files))}"
         )
     known = runner.SpecRun.test_names(_spec_class(block))
     unknown = sorted(set(sweep.tests) - set(known))
     if unknown:
         raise SweepError(f"no test {', '.join(unknown)}; there are {', '.join(known)}")
-    todo = variants(sweep, _generator(block).params_type)
+    todo = variants(sweep, _generator(block).parameters_type)
     output.mkdir(parents=True, exist_ok=True)
     report = sweep_pb2.SweepReport(block=block.label, pdk=sweep.pdk)
     reports: dict[str, sweep_pb2.VariantReport] = {}
@@ -559,7 +559,13 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--generator", required=True)
     parser.add_argument("--spec", required=True)
     parser.add_argument("--layout")
-    parser.add_argument("--params", action="append", default=[], help="pdk=rlocation")
+    parser.add_argument(
+        "--parameters-file",
+        action="append",
+        default=[],
+        dest="parameters_files",
+        help="pdk=rlocation",
+    )
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
     parser.add_argument("--klayout")
@@ -570,9 +576,11 @@ def main(argv: Sequence[str]) -> int:
         generator=args.generator,
         spec=args.spec,
         layout=args.layout,
-        params={
+        parameters_files={
             pdk: _runfile(path)
-            for pdk, _, path in (entry.partition("=") for entry in args.params)
+            for pdk, _, path in (
+                entry.partition("=") for entry in args.parameters_files
+            )
         },
         magic=_runfile(args.magic) if args.magic else None,
         netgen=_runfile(args.netgen) if args.netgen else None,
@@ -586,7 +594,7 @@ def main(argv: Sequence[str]) -> int:
         workspace = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
         block_name = args.block.rpartition(":")[2]
         output = workspace / "scratch" / "sweeps" / f"{block_name}_{sweep_path.stem}"
-    count = len(variants(sweep, _generator(block).params_type))
+    count = len(variants(sweep, _generator(block).parameters_type))
     jobs = args.jobs or default_jobs(count, args.workers)
     print(
         f"Checking {count} variant(s) of {block.label} on {sweep.pdk}, {jobs} at "

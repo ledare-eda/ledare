@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from ic.blocks.inverter.inverter_pb2 import InverterParams
+from ic.blocks.inverter.inverter_pb2 import InverterParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import ground, inp, out, schematic, supply
 
 
 @schematic(
-    params=InverterParams,
+    parameters=InverterParameters,
     ports=[inp("a", edge="top"), out("y", edge="top"), supply("vdd"), ground("vss")],
     drawing="""
                [vdd]
@@ -25,7 +25,7 @@ from ic.ledare.schematic.schematic import ground, inp, out, schematic, supply
                [vss]
 """,
 )
-def inverter(p: InverterParams, pdk: Pdk) -> dict[str, Part]:
+def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     return {
         "MP": core.pmos(w=p.wp, l=p.l),

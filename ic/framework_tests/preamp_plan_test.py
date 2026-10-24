@@ -12,21 +12,21 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.blocks.preamp.preamp import preamp
-from ic.blocks.preamp.preamp_pb2 import PreampParams
+from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError, Transistors, row, tap
 from ic.ledare.layout.rows.plan import stack
 from ic.ledare.pdk import pdk as pdk_lib
 
-_PARAMS = "_main/ic/blocks/preamp/params/gf180mcuD.textproto"
+_PARAMS = "_main/ic/blocks/preamp/parameters/gf180mcuD.textproto"
 
 
-def _params() -> PreampParams:
+def _params() -> PreampParameters:
     files = runfiles.Create()
     located = files.Rlocation(_PARAMS) if files is not None else None
     if located is None:
         raise FileNotFoundError(f"{_PARAMS} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), PreampParams, _PARAMS)
+    return parameters.parse(Path(located).read_text(), PreampParameters, _PARAMS)
 
 
 class StatedTurningTest(unittest.TestCase):

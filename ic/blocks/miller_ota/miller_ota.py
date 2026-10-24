@@ -28,7 +28,7 @@ mirror, M8 with its copies M5 and M7, a ratioed one (see README.md,
 
 from __future__ import annotations
 
-from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
+from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk.pdk import DeviceClass, Pdk
 from ic.ledare.schematic.intents import (
@@ -49,7 +49,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int) -> Mosfet:
 
 
 @schematic(
-    params=MillerOtaParams,
+    parameters=MillerOtaParameters,
     # The switched-capacitor network that drives the inputs, with the
     # feedback capacitor, and the bias sink are above the amplifier, and
     # the capacitor array that the output drives below it, so a parent
@@ -110,7 +110,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int) -> Mosfet:
         *minimal_match(("M8", "M5", "M7")),
     ],
 )
-def miller_ota(p: MillerOtaParams, pdk: Pdk) -> dict[str, Part]:
+def miller_ota(p: MillerOtaParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     rz = pdk.resistor_class("poly_high")
     return {

@@ -40,7 +40,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ic.blocks.voltage_divider.voltage_divider import voltage_divider
-from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParams
+from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare.layout.layout import Devices, Layout, LayoutError, layout
 from ic.ledare.layout.routing import Design, DrawnGraph, Routing, lower
 
@@ -54,7 +54,7 @@ class DividerRouting:
     drawn: DrawnGraph
 
 
-def draw_divider(p: VoltageDividerParams, layout: Layout) -> DividerRouting:
+def draw_divider(p: VoltageDividerParameters, layout: Layout) -> DividerRouting:
     """The matched unit resistors in one row, in the order of the chain,
     turned alternately so that each meets the next at the end they share,
     where a straight M1 wire joins them. The last unit is upright, so that
@@ -110,6 +110,6 @@ def draw_divider(p: VoltageDividerParams, layout: Layout) -> DividerRouting:
 
 
 @layout(schematic=voltage_divider)
-def voltage_divider_layout(p: VoltageDividerParams, layout: Layout) -> None:
+def voltage_divider_layout(p: VoltageDividerParameters, layout: Layout) -> None:
     """Join the unit resistors with authored M1 routing; pins stay on M1."""
     draw_divider(p, layout)

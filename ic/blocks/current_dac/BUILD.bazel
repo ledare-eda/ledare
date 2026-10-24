@@ -20,8 +20,8 @@ py_test(
     size = "small",
     srcs = ["current_dac_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":current_dac",
@@ -41,8 +41,8 @@ py_test(
     size = "large",
     srcs = ["current_dac_bench_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":current_dac",
@@ -128,9 +128,9 @@ ledare_block(
         "sky130A": {"M0/M1/M2/M3/M4": _SOURCE_MISMATCHES},
     },
     layout = "current_dac_layout:current_dac_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     spec = "current_dac_spec:CurrentDacSpec",
     deps = [

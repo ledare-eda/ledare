@@ -13,7 +13,7 @@ ledare_block(
     generator = "unfinished:unfinished",
     known_postlayout_failures = {"gf180mcuD": "a test of known failures"},
     layout = "unfinished:unfinished_layout",
-    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "unfinished_spec:UnfinishedSpec",
 )
 
@@ -54,7 +54,7 @@ ledare_block(
     generator = "mismatched:mismatched",
     known_mismatches = {"gf180mcuD": _MISMATCHES},
     layout = "mismatched:mismatched_layout",
-    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
 )
 
@@ -83,7 +83,7 @@ ledare_block(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}},
     layout = "mismatched_parent:mismatched_parent_layout",
-    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_parent_spec:MismatchedParentSpec",
     deps = [":mismatched"],
 )

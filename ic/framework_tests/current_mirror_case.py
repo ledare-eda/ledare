@@ -20,7 +20,7 @@ from ic.blocks.current_mirror.current_mirror_layout import (
     current_mirror_layout,
     place_mirror,
 )
-from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.ledare import parameters
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, NativeRows
@@ -34,14 +34,14 @@ ROUTING_M3 = ROUTING.replace("━", "═")
 LAYERS: tuple[Literal["m2", "m3"], ...] = ("m2", "m3")
 
 
-def params(pdk: str, overrides: str = "") -> CurrentMirrorParams:
+def params(pdk: str, overrides: str = "") -> CurrentMirrorParameters:
     """The block's parameters on `pdk`, from its parameter file, with the
     textproto `overrides` merged over them as a variant's are."""
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/current_mirror/params/{pdk}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/current_mirror/parameters/{pdk}.textproto")
     assert path is not None
-    base = parameters.parse(Path(path).read_text(), CurrentMirrorParams)
+    base = parameters.parse(Path(path).read_text(), CurrentMirrorParameters)
     return parameters.overridden(base, overrides) if overrides else base
 
 
@@ -54,7 +54,7 @@ class Case:
 
 def build(
     pdk: Pdk,
-    p: CurrentMirrorParams | None = None,
+    p: CurrentMirrorParameters | None = None,
     *,
     layer: Literal["m2", "m3"] = "m2",
 ) -> Case:

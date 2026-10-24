@@ -3,7 +3,7 @@
 # Full spec, including 100-sample Monte Carlo, gradients and output range.
 pdk: "gf180mcuD"
 variants { name: "base" }
-variants { name: "width3p6" params: "unit { w { um: 3.6 } }" }
-variants { name: "width4p4" params: "unit { w { um: 4.4 } }" }
-variants { name: "length7p2" params: "unit { l { um: 7.2 } }" }
-variants { name: "length8p8" params: "unit { l { um: 8.8 } }" }
+variants { name: "width3p6" parameters: "unit { w { um: 3.6 } }" }
+variants { name: "width4p4" parameters: "unit { w { um: 4.4 } }" }
+variants { name: "length7p2" parameters: "unit { l { um: 7.2 } }" }
+variants { name: "length8p8" parameters: "unit { l { um: 8.8 } }" }

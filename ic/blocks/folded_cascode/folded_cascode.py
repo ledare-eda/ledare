@@ -27,7 +27,7 @@ and its drains to `out`.
 
 from __future__ import annotations
 
-from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
+from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk.pdk import DeviceClass, Pdk
 from ic.ledare.schematic.intents import (
@@ -50,7 +50,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int, pmos: bool) -> Mosf
 
 
 @schematic(
-    params=FoldedCascodeParams,
+    parameters=FoldedCascodeParameters,
     ports=[
         inp("inp"),
         inp("inn"),
@@ -150,7 +150,7 @@ def _copies(core: DeviceClass, size: MosfetSize, ratio: int, pmos: bool) -> Mosf
         *minimal_match(("MB3", "MB4")),
     ],
 )
-def folded_cascode(p: FoldedCascodeParams, pdk: Pdk) -> dict[str, Part]:
+def folded_cascode(p: FoldedCascodeParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     sink = _copies(core, p.n_bias, p.sink_ratio, pmos=False)
     return {

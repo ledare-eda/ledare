@@ -39,7 +39,7 @@ from __future__ import annotations
 
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_layout import SYMMETRY, TAIL, draw_from_picture
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare.layout.layout import Layout, layout
 from ic.ledare.layout.routing.pictures import (
     Drawn,
@@ -102,7 +102,7 @@ def four_tracks_routing() -> Picture:
     return overlay(parse(FOUR_TRACKS), parse(TAIL))
 
 
-def draw_four_tracks(p: StrongArmParams, layout: Layout) -> Drawn:
+def draw_four_tracks(p: StrongArmParameters, layout: Layout) -> Drawn:
     """Draw the plain pair from the four tracks' picture, to abut its
     neighbours with its inputs' pins where the parameters state, as the
     three levels' picture does. It chooses the pins as that picture does,
@@ -117,6 +117,6 @@ def draw_four_tracks(p: StrongArmParams, layout: Layout) -> Drawn:
 
 
 @layout(schematic=strongarm)
-def strongarm_four_tracks_layout(p: StrongArmParams, layout: Layout) -> None:
+def strongarm_four_tracks_layout(p: StrongArmParameters, layout: Layout) -> None:
     """The plain-pair StrongARM, its outputs crossing on four tracks."""
     draw_four_tracks(p, layout)

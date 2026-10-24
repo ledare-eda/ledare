@@ -26,7 +26,7 @@ from ic.blocks.ota.ota_layout import (
     ota_layout,
     place_ota,
 )
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import (
@@ -65,12 +65,12 @@ from ic.ledare.pdk import pdk as pdks
 PDKS = ("gf180mcuD", "sky130A")
 
 
-def params(name: str) -> OtaParams:
+def params(name: str) -> OtaParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/ota/params/{name}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/ota/parameters/{name}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), OtaParams)
+    return parameters.parse(Path(path).read_text(), OtaParameters)
 
 
 def without_stub(net: str) -> str:
@@ -398,7 +398,7 @@ class OtaPictureTest(unittest.TestCase):
             p = params(pdk_name)
 
             def placed(
-                p: OtaParams = p, pdk: pdks.Pdk = pdk
+                p: OtaParameters = p, pdk: pdks.Pdk = pdk
             ) -> tuple[Layout, NativeRows]:
                 layout = Layout(ota(p, pdk), pdk)
                 return layout, place_ota(layout)
@@ -423,7 +423,7 @@ class OtaPictureTest(unittest.TestCase):
             def draws(
                 texts: Sequence[str],
                 symmetry: Sequence[Symmetry],
-                p: OtaParams = p,
+                p: OtaParameters = p,
                 pdk: pdks.Pdk = pdk,
             ) -> str:
                 layout = Layout(ota(p, pdk), pdk)

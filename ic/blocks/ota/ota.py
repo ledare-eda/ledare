@@ -21,7 +21,7 @@ says why, and what each variant's layout meets.
 
 from __future__ import annotations
 
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import (
@@ -43,7 +43,7 @@ from ic.ledare.schematic.schematic import (
 )
 
 
-def _matching(p: OtaParams) -> tuple[Intent, ...]:
+def _matching(p: OtaParameters) -> tuple[Intent, ...]:
     presets = {
         circuit_pb2.MatchGroup.MINIMAL: minimal_match,
         circuit_pb2.MatchGroup.MODERATE: moderate_match,
@@ -59,7 +59,7 @@ def _matching(p: OtaParams) -> tuple[Intent, ...]:
 
 
 @schematic(
-    params=OtaParams,
+    parameters=OtaParameters,
     ports=[
         inp("inp"),
         inp("inn"),
@@ -100,7 +100,7 @@ def _matching(p: OtaParams) -> tuple[Intent, ...]:
         *_matching(p),
     ],
 )
-def ota(p: OtaParams, pdk: Pdk) -> dict[str, Part]:
+def ota(p: OtaParameters, pdk: Pdk) -> dict[str, Part]:
     core = pdk.device_class("core")
     tail = core.nmos(
         w=p.bias.w,

@@ -4,7 +4,7 @@ package ic.blocks.double_tail;
 
 import "ic/ledare/parameters.proto";
 
-message DoubleTailParams {
+message DoubleTailParameters {
   // The input stage's NMOS pair, M1 and M2.
   ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
   // The input stage's tail M0, clocked by clk.

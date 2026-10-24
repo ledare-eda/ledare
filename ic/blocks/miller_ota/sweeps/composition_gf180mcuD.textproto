@@ -1,7 +1,7 @@
 # Fixed-size baseline and separate-well composition; all specification tests.
 pdk: "gf180mcuD"
-variants { name: "baseline" params: "second_stage: OWN_ROWS" }
+variants { name: "baseline" parameters: "second_stage: OWN_ROWS" }
 variants {
   name: "composed"
-  params: "second_stage: BESIDE_CORE source_rows: 2 driver_rows: 1 frame_alignment: TOP source_bottom_tap: true stage_gap { um: 5 }"
+  parameters: "second_stage: BESIDE_CORE source_rows: 2 driver_rows: 1 frame_alignment: TOP source_bottom_tap: true stage_gap { um: 5 }"
 }

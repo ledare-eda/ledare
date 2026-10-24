@@ -17,7 +17,7 @@ from google.protobuf import text_format
 from ic.blocks.strongarm import characterize_pb2
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import parameters
 from ic.ledare.layout import extracted, names, parasitics
 from ic.ledare.pdk import pdk as pdk_lib
@@ -79,7 +79,7 @@ def characterize(
         if variant.error:
             raise ValueError(variant.error)
         pdk = pdk_lib.load(sweep.pdk)
-        params = parameters.parse(variant.params, StrongArmParams)
+        params = parameters.parse(variant.parameters, StrongArmParameters)
         schematic = strongarm(params, pdk)
         folder = directory / case.variant
         dut = extracted.from_files(

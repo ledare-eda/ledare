@@ -7,14 +7,16 @@ follow from the parameters, so this generator is code, not a drawing.
 
 from __future__ import annotations
 
-from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParams
+from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
 
 
-@generator(params=VoltageDividerParams, ports=[inp("vin"), out("out"), ground("vss")])
-def voltage_divider(p: VoltageDividerParams, pdk: Pdk, netlist: Netlist) -> None:
+@generator(
+    parameters=VoltageDividerParameters, ports=[inp("vin"), out("out"), ground("vss")]
+)
+def voltage_divider(p: VoltageDividerParameters, pdk: Pdk, netlist: Netlist) -> None:
     unit = pdk.resistor_class("poly_high").resistor(l=p.unit_length)
     chain = (
         ["vin"]

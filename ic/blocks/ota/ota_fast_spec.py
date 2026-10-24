@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks.ota.ota_bench import OtaBench
-from ic.blocks.ota.ota_pb2 import OtaParams
+from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
@@ -54,12 +54,12 @@ _MAX_SYSTEMATIC_OFFSET = 15e-3
 _MAX_AREA_M2 = {"sky130A": 1.25 * 184e-12, "gf180mcuD": 1.25 * 285e-12}
 
 
-class OtaFastSpec(Spec[OtaParams]):
+class OtaFastSpec(Spec[OtaParameters]):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
             self.dut,
             condition,
-            self.params.bias_current.amperes,
+            self.parameters.bias_current.amperes,
             condition.vdd / 2,
             _LOAD_FARADS,
         )
@@ -95,8 +95,8 @@ class OtaFastSpec(Spec[OtaParams]):
     def test_operating_point(self, condition: Condition, bench: OtaBench) -> None:
         """The supply current, and the offset without mismatch."""
         follower = bench.follower()
-        bias = self.params.bias_current.amperes
-        expected = bias * (1 + self.params.tail_ratio)
+        bias = self.parameters.bias_current.amperes
+        expected = bias * (1 + self.parameters.tail_ratio)
         expect(follower.supply_current, "supply_current", "A").within_relative(
             expected, 0.2
         )

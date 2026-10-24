@@ -59,7 +59,7 @@ def main(argv: Sequence[str]) -> int:
     if not isinstance(generator, Generator):
         raise TypeError(f"{args.generator} is not a schematic generator")
     base = parameters.parse(
-        Path(args.base).read_text(), generator.params_type, args.base
+        Path(args.base).read_text(), generator.parameters_type, args.base
     )
     try:
         text = write(base, args.overrides, args.base, args.source)

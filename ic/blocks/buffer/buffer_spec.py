@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.buffer.buffer_bench import BufferBench
-from ic.blocks.buffer.buffer_pb2 import BufferParams
+from ic.blocks.buffer.buffer_pb2 import BufferParameters
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
@@ -34,7 +34,7 @@ _MAX_ENERGY_PER_LOAD_CV2 = 2.0
 _MAX_AREA_M2 = {"sky130A": 1.25 * 108e-12, "gf180mcuD": 1.25 * 134e-12}
 
 
-class BufferSpec(Spec[BufferParams]):
+class BufferSpec(Spec[BufferParameters]):
     def _bench(self, condition: Condition) -> BufferBench:
         return BufferBench(self.dut, condition)
 

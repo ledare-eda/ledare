@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.current_dac.current_dac import current_dac
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare.layout.layout import Item, Layout, Sd, group, layout, row, tap
 
 # A name is one source finger at the default sizes. Every member is its
@@ -31,23 +31,28 @@ _GROUPED = (
 
 
 @layout(schematic=current_dac)
-def current_dac_layout(p: CurrentDacParams, layout: Layout) -> None:
+def current_dac_layout(p: CurrentDacParameters, layout: Layout) -> None:
     """Digital controls enter below the sources, current outputs above."""
-    if p.placement not in (CurrentDacParams.COMMON_CENTROID, CurrentDacParams.GROUPED):
+    if p.placement not in (
+        CurrentDacParameters.COMMON_CENTROID,
+        CurrentDacParameters.GROUPED,
+    ):
         raise ValueError("placement must be COMMON_CENTROID or GROUPED")
     if p.turning not in (
-        CurrentDacParams.OPEN,
-        CurrentDacParams.PAIRS_FACING,
-        CurrentDacParams.SOURCES_TO_TAPS,
+        CurrentDacParameters.OPEN,
+        CurrentDacParameters.PAIRS_FACING,
+        CurrentDacParameters.SOURCES_TO_TAPS,
     ):
         raise ValueError("turning must be OPEN, PAIRS_FACING or SOURCES_TO_TAPS")
-    names = _CENTROID if p.placement == CurrentDacParams.COMMON_CENTROID else _GROUPED
+    names = (
+        _CENTROID if p.placement == CurrentDacParameters.COMMON_CENTROID else _GROUPED
+    )
     sources: list[Item] = [tap("vss")]
     for index, names_in_row in enumerate(names):
         sd: Sd | None = None
-        if p.turning == CurrentDacParams.PAIRS_FACING:
+        if p.turning == CurrentDacParameters.PAIRS_FACING:
             sd = "down" if index % 2 == 0 else "up"
-        elif p.turning == CurrentDacParams.SOURCES_TO_TAPS:
+        elif p.turning == CurrentDacParameters.SOURCES_TO_TAPS:
             sd = "up" if index % 2 == 0 else "down"
         sources.append(row(names_in_row, sd=sd, dummies=p.dummies))
         if index % 2:

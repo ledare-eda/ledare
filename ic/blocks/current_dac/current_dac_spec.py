@@ -13,7 +13,7 @@ import numpy as np
 
 from ic.blocks import process
 from ic.blocks.current_dac.current_dac_bench import CurrentDacBench, TransferCurve
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt, sweep
@@ -78,10 +78,10 @@ _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
 _MAX_DRIVE_ENERGY_J = {"sky130A": 9e-12, "gf180mcuD": 16.5e-12}
 
 
-class CurrentDacSpec(Spec[CurrentDacParams]):
+class CurrentDacSpec(Spec[CurrentDacParameters]):
     def _bench(self, condition: Condition) -> CurrentDacBench:
         return CurrentDacBench(
-            self.dut, condition, self.params.reference_current.amperes
+            self.dut, condition, self.parameters.reference_current.amperes
         )
 
     def operating_point(self, condition: Condition) -> Block:
@@ -126,7 +126,7 @@ class CurrentDacSpec(Spec[CurrentDacParams]):
             receiver_resistance_ohms=resistance,
         )
         self._check_linearity(curve)
-        expected = 9 * self.params.reference_current.amperes
+        expected = 9 * self.parameters.reference_current.amperes
         expect(float(np.max(curve.current_budget_a)), "current_budget", "A").at_most(
             _MAX_CURRENT_A
         )

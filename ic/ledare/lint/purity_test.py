@@ -14,7 +14,7 @@ class PurityTest(unittest.TestCase):
             "import numpy as np\n"
             "from ic.ledare.schematic.schematic import schematic\n"
             "from ic.ledare.schematic.intents import Symmetric, precise_match\n"
-            "from ic.blocks.inverter.inverter_pb2 import InverterParams\n"
+            "from ic.blocks.inverter.inverter_pb2 import InverterParameters\n"
             "from ic.ledare import analysis\n"
             "from ic.ledare.schematic import parts\n"
             "x = math.pi\n"

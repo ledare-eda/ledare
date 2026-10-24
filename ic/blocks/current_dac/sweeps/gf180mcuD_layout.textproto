@@ -8,8 +8,8 @@ pdk: "gf180mcuD"
 tests: "test_area"
 tests: "test_gradient"
 variants { name: "centroid" }
-variants { name: "grouped" params: "placement: GROUPED" }
-variants { name: "no_dummies" params: "dummies: 0" }
-variants { name: "digital_columns_inside" params: "clear_columns: false" }
-variants { name: "sources_to_taps" params: "turning: SOURCES_TO_TAPS" }
-variants { name: "open_turning" params: "turning: OPEN" }
+variants { name: "grouped" parameters: "placement: GROUPED" }
+variants { name: "no_dummies" parameters: "dummies: 0" }
+variants { name: "digital_columns_inside" parameters: "clear_columns: false" }
+variants { name: "sources_to_taps" parameters: "turning: SOURCES_TO_TAPS" }
+variants { name: "open_turning" parameters: "turning: OPEN" }

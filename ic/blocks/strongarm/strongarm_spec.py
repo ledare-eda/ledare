@@ -7,7 +7,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
+from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import (
@@ -97,7 +97,7 @@ _GRADIENT_SHARE = 0.1
 _MAX_CLOCK_COUPLING_F = {"gf180mcuD": 520e-18, "sky130A": 670e-18}
 
 
-class StrongArmSpec(Spec[StrongArmParams]):
+class StrongArmSpec(Spec[StrongArmParameters]):
     def _bench(self, condition: Condition) -> StrongArmBench:
         return StrongArmBench(self.dut, condition, _CLOCK_PERIOD_S[self.pdk.name])
 

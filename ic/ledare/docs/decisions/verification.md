@@ -878,7 +878,7 @@ its own draws, counts against the parent, which lists it if it is on
 purpose. So a level of a hierarchy reports what its own shapes and sizes
 add, and what no other test sees. To know which cells blocks' own tests
 draw, `ledare_block` gives each block's library its layout generator and
-parameter files as data (`_block_params`, which adds nothing to the
+parameter files as data (`_block_parameters`, which adds nothing to the
 runfiles of what uses the library), and each matching test, in a file of
 arguments, those of every block that its library depends on, which an
 aspect gathers (`_matching_tested`); the test draws those whose module is

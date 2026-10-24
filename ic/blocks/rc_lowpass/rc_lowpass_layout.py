@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from ic.blocks.rc_lowpass.rc_lowpass import rc_lowpass
-from ic.blocks.rc_lowpass.rc_lowpass_pb2 import RcLowpassParams
+from ic.blocks.rc_lowpass.rc_lowpass_pb2 import RcLowpassParameters
 from ic.ledare.layout.layout import Layout, layout
 
 
 @layout(schematic=rc_lowpass)
-def rc_lowpass_layout(p: RcLowpassParams, layout: Layout) -> None:
+def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
     """The resistor upright on the left, above its tap, then the columns of
     the input and the output, the capacitor, and the ground's column beside
     the capacitor's bottom plate."""

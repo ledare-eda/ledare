@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from ic.blocks.miller_ota.miller_ota import miller_ota
-from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParams
+from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.layout.layout import (
     Beside,
     DrawnRows,
@@ -31,7 +31,7 @@ from ic.ledare.units import length_nm
 
 
 @layout(schematic=miller_ota)
-def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
+def miller_ota_layout(p: MillerOtaParameters, layout: Layout) -> None:
     """BESIDE_CORE composes independent transistor and passive frames with
     declared accesses and corridors. Otherwise, the first stage is in
     mirror image about a vertical axis, as the
@@ -51,7 +51,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     compensation's wires. See README.md for the layout that these stand
     for, and what the rows can't draw of it.
     """
-    if p.second_stage == MillerOtaParams.BESIDE_CORE:
+    if p.second_stage == MillerOtaParameters.BESIDE_CORE:
         layout.rows(_composed_plan(p, layout))
         return
     # The input pair's gates up, towards the tail, so that the inputs'
@@ -59,7 +59,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     # gates face the mirror, and the inputs' columns reach down beside the
     # wire from the capacitor to `out`'s column (README.md, finding 3).
     pair = _kept(p.pair_columns, "pair", row("M1 M2 | M1 M2", sd="down"))
-    if p.second_stage == MillerOtaParams.ROW_ENDS:
+    if p.second_stage == MillerOtaParameters.ROW_ENDS:
         core = layout.stack(
             tap("vdd"),
             "M7 M5 M8 | M8 M5 M7",
@@ -86,7 +86,7 @@ def miller_ota_layout(p: MillerOtaParams, layout: Layout) -> None:
     _compensation(p, layout, layout.rows(core))
 
 
-def _composed_plan(p: MillerOtaParams, layout: Layout) -> Plan[Beside]:
+def _composed_plan(p: MillerOtaParameters, layout: Layout) -> Plan[Beside]:
     """Separate wells and terminal-based compensation; all demands before packing."""
     if p.source_rows < 1 or p.driver_rows < 1:
         raise LayoutError("source_rows and driver_rows must be positive")
@@ -209,7 +209,7 @@ def _kept(columns: int, name: str, item: Item) -> Item:
     return item
 
 
-def _compensation(p: MillerOtaParams, layout: Layout, rows: DrawnRows) -> None:
+def _compensation(p: MillerOtaParameters, layout: Layout, rows: DrawnRows) -> None:
     """The Miller capacitor and the nulling resistor beside `rows`, on the
     right, low, joined to the rows' columns of `y`, `out` and `vss`."""
     tech = layout.tech

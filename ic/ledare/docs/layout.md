@@ -10,7 +10,7 @@ inverter block's own layout is a [routing picture](pictures.md),
 
 ```python
 @layout(schematic=inverter)
-def inverter_layout(p: InverterParams, layout: Layout) -> None:
+def inverter_layout(p: InverterParameters, layout: Layout) -> None:
     layout.rows(
         tap("vdd"),
         "MP",
@@ -963,7 +963,7 @@ StrongARM's (`ic/blocks/strongarm`):
 ```proto
 import "ic/ledare/layout/rows/plan.proto";
 
-message StrongArmParams {
+message StrongArmParameters {
   ...
   // How far the outputs' pins reach; unset: as the rows engine plans them.
   ledare.Stack.Port.Reach outputs_reach = 6;
@@ -1356,7 +1356,7 @@ spacing's evidence gate is met by a transient/matching trade-off").
 
 ```python
 @layout(schematic=buffer)
-def buffer_layout(p: BufferParams, layout: Layout) -> None:
+def buffer_layout(p: BufferParameters, layout: Layout) -> None:
     layout.side_by_side(
         layout.instance("X1", inverter_layout),
         layout.instance("X2", inverter_layout),
@@ -1453,7 +1453,7 @@ where the arrays' ground columns rise to meet the ground rail.
 
 ```python
 @layout(schematic=rc_lowpass)
-def rc_lowpass_layout(p: RcLowpassParams, layout: Layout) -> None:
+def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
     r = layout.resistors("R")
     pitch = layout.column_pitch()
     x_in = layout.tech.snap_up(r.bbox.x1 + r.clearance + pitch // 2)

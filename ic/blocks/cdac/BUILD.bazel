@@ -28,9 +28,9 @@ ledare_block(
     ],
     generator = "cdac:cdac",
     layout = "cdac_layout:cdac_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     spec = "cdac_spec:CdacSpec",
     deps = [
@@ -45,8 +45,8 @@ ledare_block(
 # so it names the package's.
 exports_files(
     [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     visibility = ["//ic/blocks:users"],
 )

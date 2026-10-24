@@ -13,7 +13,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.mirror_bank.mirror_bank import OUTPUTS
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench
-from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, sweep, temperatures
@@ -121,7 +121,7 @@ _MAX_STEP_SETTLING_0P2PCT_S = {"gf180mcuD": 210e-9, "sky130A": 295e-9}
 _MAX_IBIAS_COUPLING_F = {"gf180mcuD": 13.8e-15, "sky130A": 24.1e-15}
 
 
-class MirrorBankSpec(Spec[MirrorBankParams]):
+class MirrorBankSpec(Spec[MirrorBankParameters]):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Wiring from outputs that may step together into the common bias."""
@@ -133,7 +133,7 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
 
     def _bench(self, condition: Condition) -> MirrorBankBench:
         return MirrorBankBench(
-            self.dut, condition, self.params.reference_current.amperes
+            self.dut, condition, self.parameters.reference_current.amperes
         )
 
     def operating_point(self, condition: Condition) -> Block:
@@ -153,7 +153,7 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
         """Each output's current over the reference current, with the
         outputs at half the supply; the input's voltage; and the current
         that the bank takes, the reference's and the outputs'."""
-        reference = self.params.reference_current.amperes
+        reference = self.parameters.reference_current.amperes
         point = bench.operating_point(_NOMINAL_OUTPUT * condition.vdd)
         for net, weight in OUTPUTS.values():
             expect(point.currents[net] / reference, f"ratio_{net}").within_relative(
@@ -235,7 +235,7 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
         # share one simulation.
         highest_supply = max(c.vdd for c in pvt.resolve(self.pdk))
         curve = bench.output_curve(highest_supply)
-        reference = self.params.reference_current.amperes
+        reference = self.parameters.reference_current.amperes
         for net, weight in OUTPUTS.values():
             low, high = curve.span(net, weight * reference, _BAND)
             expect(low, f"compliance_{net}", "V").at_most(
@@ -256,7 +256,7 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
     ) -> None:
         """The spread of each output's ratio from mismatch, over Monte Carlo
         samples at each condition, with the outputs at half the supply."""
-        reference = self.params.reference_current.amperes
+        reference = self.parameters.reference_current.amperes
         samples = [self.measure_currents(bench.condition, bench) for bench in values]
         for net, weight in OUTPUTS.values():
             ratios = np.array([s[net] for s in samples]) / reference
@@ -266,7 +266,7 @@ class MirrorBankSpec(Spec[MirrorBankParams]):
     def measure_gradient(
         self, condition: Condition, bench: MirrorBankBench
     ) -> dict[str, float]:
-        reference = self.params.reference_current.amperes
+        reference = self.parameters.reference_current.amperes
         currents = bench.operating_point(_NOMINAL_OUTPUT * condition.vdd).currents
         return {
             net: currents[net] / (weight * reference)

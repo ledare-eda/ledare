@@ -6,7 +6,7 @@ pins fixed by its own layout before this one places it:
 
 * The comparator stands on the arrays, its bottom edge on their top edges.
   Its parameters state where its inputs' pins stand along its bottom edge,
-  beside its tail's column (`StrongArmParams.pins`), and it abuts its
+  beside its tail's column (`StrongArmParameters.pins`), and it abuts its
   neighbours (Layout.abut).
 * Each array's top plate's pin is a column at one side of its cell, which
   its own layout places. The left array is mirrored, so that its top
@@ -32,7 +32,7 @@ from __future__ import annotations
 from ic.blocks.cdac.cdac import bottom_plates
 from ic.blocks.cdac.cdac_layout import cdac_layout
 from ic.blocks.dac_comparator.dac_comparator import dac_comparator
-from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParams
+from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.ledare.layout.layout import Instance, Layout, Rect, layout
 
@@ -54,7 +54,7 @@ def _pin(layout: Layout, net: str, shape: Rect, layer: str) -> None:
 
 
 @layout(schematic=dac_comparator)
-def dac_comparator_layout(p: DacComparatorParams, layout: Layout) -> None:
+def dac_comparator_layout(p: DacComparatorParameters, layout: Layout) -> None:
     """The arrays side by side, the left one mirrored, under the comparator
     on their axis, their top plates' columns under its inputs; its rails
     taken on to this cell's edges."""

@@ -43,7 +43,7 @@ message Variant {
   // fields it sets replace the base's, recursively into nested messages, and
   // the rest keep the base's values. E.g. "tail { w { um: 4 } }" changes only
   // the tail's width. Empty for the base itself.
-  string params = 2;
+  string parameters = 2;
 }
 
 // One dimension of a grid of variants.
@@ -62,7 +62,7 @@ message SweepReport {
 message VariantReport {
   string name = 1;
   // The variant's complete parameters, as textproto.
-  string params = 2;
+  string parameters = 2;
   // Why the variant couldn't be checked, e.g. invalid parameters or an error
   // in the layout generator; empty if it could.
   string error = 3;

@@ -1112,12 +1112,12 @@ class Layout:
                 f"{name} is made by {origin.generator.name}, but {generator.name} "
                 f"lays out {generator.schematic.name}"
             )
-        if origin.generator(origin.params, self.pdk).name != block.name:
+        if origin.generator(origin.parameters, self.pdk).name != block.name:
             raise LayoutError(
                 f"{name}: {origin.generator.name} doesn't make {block.name} from "
                 "the parameters it was made from"
             )
-        cell = generator(origin.params, self.pdk)
+        cell = generator(origin.parameters, self.pdk)
         return self.cell.place(name, cell)
 
     def side_by_side(self, *instances: Instance) -> Rect:
@@ -1903,15 +1903,15 @@ class LayoutGenerator(Generic[P]):
         self._build = build
         self._cache: dict[tuple[bytes, str], Cell] = {}
 
-    def __call__(self, params: P, pdk: Pdk) -> Cell:
-        key = (params.SerializeToString(deterministic=True), pdk.name)
+    def __call__(self, parameters: P, pdk: Pdk) -> Cell:
+        key = (parameters.SerializeToString(deterministic=True), pdk.name)
         cell = self._cache.get(key)
         if cell is None:
-            cell = self.draw(params, pdk).cell
+            cell = self.draw(parameters, pdk).cell
             self._cache[key] = cell
         return cell
 
-    def draw(self, params: P, pdk: Pdk) -> Layout:
+    def draw(self, parameters: P, pdk: Pdk) -> Layout:
         """The layout drawn afresh, without the cache, and finished: its
         cell, what it drew of each device (`drawn`) and its rows'
         description (`describe`), for tests of what was drawn (see
@@ -1926,20 +1926,20 @@ class LayoutGenerator(Generic[P]):
         than ignoring them. Such a field in a nested message, such as a
         child block's parameters, is the child's, which drawing the child
         checks."""
-        names = _stated_fields(params)
+        names = _stated_fields(parameters)
         if len(names) > 1:
             raise LayoutError(
                 f"{self.name}: the parameters have {len(names)} fields of stated "
                 f"pins ({', '.join(names)}): a block states where its pins stand "
                 "in one top-level repeated ledare.EdgePin field"
             )
-        layout = Layout(self.schematic(params, pdk), pdk)
+        layout = Layout(self.schematic(parameters, pdk), pdk)
         try:
-            self._build(params, layout)
+            self._build(parameters, layout)
         except (CellError, TechError) as error:
             raise LayoutError(f"{self.name}: {error}") from error
         for name in names:
-            stated = list(getattr(params, name))
+            stated = list(getattr(parameters, name))
             if not stated or layout._pins_stated == stated:
                 continue
             ports = ", ".join(pin.port for pin in stated)

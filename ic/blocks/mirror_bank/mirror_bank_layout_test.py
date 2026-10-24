@@ -18,7 +18,7 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
     mirror_bank_layout,
     place_bank,
 )
-from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParams
+from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare import parameters
 from ic.ledare.layout import fingers
 from ic.ledare.layout.layout import Layout, LayoutError
@@ -26,12 +26,12 @@ from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
 
-def params(name: str) -> MirrorBankParams:
+def params(name: str) -> MirrorBankParameters:
     files = runfiles.Create()
     assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/mirror_bank/params/{name}.textproto")
+    path = files.Rlocation(f"_main/ic/blocks/mirror_bank/parameters/{name}.textproto")
     assert path is not None
-    return parameters.parse(Path(path).read_text(), MirrorBankParams)
+    return parameters.parse(Path(path).read_text(), MirrorBankParameters)
 
 
 class BankLayoutTest(unittest.TestCase):

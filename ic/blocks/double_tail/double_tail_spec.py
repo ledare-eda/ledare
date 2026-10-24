@@ -8,7 +8,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParams
+from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import (
     Condition,
@@ -103,7 +103,7 @@ _GRADIENT_SHARE = 0.1
 # sky130A (at sf, 125 C, 1.1 of the supply and a common mode of half of
 # it) and 2.95 pJ on gf180mcuD (at ff, 125 C, 1.1 of the supply and 0.8 of
 # it), with a quarter more: a variant that decides sooner from a larger
-# latch pays for its charge (see params/sky130A.textproto).
+# latch pays for its charge (see parameters/sky130A.textproto).
 _MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
 
 # The comparator stands where the StrongARM does, on the capacitor array's
@@ -126,7 +126,7 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 223e-12, "gf180mcuD": 1.25 * 271e-12}
 _MAX_INPUT_COUPLING_C = {"gf180mcuD": 0.077e-15, "sky130A": 0.118e-15}
 
 
-class DoubleTailSpec(Spec[DoubleTailParams]):
+class DoubleTailSpec(Spec[DoubleTailParameters]):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Aggressor wiring's charge into each input's differential signal."""

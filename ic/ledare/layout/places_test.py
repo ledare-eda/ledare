@@ -39,7 +39,7 @@ PLAIN = ("M1 | M2", "M0 | M0", tap("vss"))
 
 
 @generator(
-    params=NoParameters,
+    parameters=NoParameters,
     ports=[
         inp("inp"),
         inp("inn"),

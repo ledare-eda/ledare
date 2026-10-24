@@ -22,7 +22,7 @@ from google.protobuf import text_format
 
 from ic.blocks.current_dac.current_dac import current_dac
 from ic.blocks.current_dac.current_dac_bench import CurrentDacBench
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParams
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare import parameters
 from ic.ledare.layout import extracted, names, parasitics, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
@@ -150,7 +150,7 @@ def verify_extraction(
 @dataclass(frozen=True)
 class PhysicalVariant:
     name: str
-    params: CurrentDacParams
+    parameters: CurrentDacParameters
     schematic: Block
     extracted: Block
 
@@ -166,7 +166,7 @@ def _variant(
         raise ValueError(f"variant {name}: {found.error}")
     if Path(name).name != name or name in (".", ".."):
         raise ValueError(f"variant name must be one directory name: {name!r}")
-    params = parameters.parse(found.params, CurrentDacParams)
+    params = parameters.parse(found.parameters, CurrentDacParameters)
     schematic = current_dac(params, pdk)
     folder = directory / name
     block = verify_extraction(
@@ -272,7 +272,7 @@ def _transitions(
     condition: Condition,
     selected: list[tuple[int, int]] | None,
 ) -> None:
-    reference = variant.params.reference_current.amperes
+    reference = variant.parameters.reference_current.amperes
     updates = (
         selected
         if selected is not None
@@ -318,7 +318,7 @@ def _diagnostics(
     condition: Condition,
     selected: list[tuple[int, int]] | None,
 ) -> None:
-    reference = variant.params.reference_current.amperes
+    reference = variant.parameters.reference_current.amperes
     print(
         "COUPLING_FF",
         label,
@@ -386,7 +386,7 @@ def main() -> None:
     (condition,) = nominal.resolve(pdk)
     base = _variant(report, report_path.parent, args.variant, pdk)
     label = report.pdk + ":" + base.name
-    reference = base.params.reference_current.amperes
+    reference = base.parameters.reference_current.amperes
     print(
         "CHARACTERIZE",
         label,

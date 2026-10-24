@@ -15,7 +15,7 @@ The layout, which composes the blocks, is dac_comparator_layout.py.
 from __future__ import annotations
 
 from ic.blocks.cdac.cdac import bottom_plates, cdac
-from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParams
+from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric
@@ -31,7 +31,7 @@ from ic.ledare.schematic.schematic import (
 )
 
 
-def _ports(p: DacComparatorParams) -> list[PortSpec]:
+def _ports(p: DacComparatorParameters) -> list[PortSpec]:
     plates = bottom_plates(p.dac.bits)
     return [
         inp("topp", edge="bottom"),
@@ -46,8 +46,8 @@ def _ports(p: DacComparatorParams) -> list[PortSpec]:
     ]
 
 
-@generator(params=DacComparatorParams, ports=_ports)
-def dac_comparator(p: DacComparatorParams, pdk: Pdk, netlist: Netlist) -> None:
+@generator(parameters=DacComparatorParameters, ports=_ports)
+def dac_comparator(p: DacComparatorParameters, pdk: Pdk, netlist: Netlist) -> None:
     array = cdac(p.dac, pdk)
     plates = bottom_plates(p.dac.bits)
     for name, side in (("XP", "p"), ("XN", "n")):

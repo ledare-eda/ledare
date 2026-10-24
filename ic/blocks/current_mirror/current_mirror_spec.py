@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks.current_mirror.current_mirror_bench import CurrentMirrorBench
-from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParams
+from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
@@ -32,7 +32,7 @@ _MAX_OUTPUT_CURRENT = {"sky130A": 1.25 * 40.6e-6, "gf180mcuD": 1.25 * 40.9e-6}
 _MAX_AREA_M2 = {"sky130A": 45.75e-12, "gf180mcuD": 65.5e-12}
 
 
-class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
+class CurrentMirrorSpec(Spec[CurrentMirrorParameters]):
     def _bench(self, condition: Condition) -> CurrentMirrorBench:
         return CurrentMirrorBench(self.dut, condition)
 
@@ -60,7 +60,7 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
         input_current = condition["iin"]
         output = bench.output_current(input_current, condition.vdd / 2)
         ratio = output / input_current
-        expect(ratio, "current_ratio").within_relative(self.params.ratio, 0.1)
+        expect(ratio, "current_ratio").within_relative(self.parameters.ratio, 0.1)
 
     def _current_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
         return use(
@@ -96,7 +96,7 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParams]):
     ) -> None:
         """The spread of the current ratio from device mismatch, over Monte
         Carlo samples at the nominal condition."""
-        target = self.params.ratio
+        target = self.parameters.ratio
 
         ratios = np.array(
             [

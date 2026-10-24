@@ -82,8 +82,8 @@ A block lists the rules that its groups fall short of on purpose
 are exactly those. Groups of resistors, capacitors and instances are
 listed as not checked, until they have rules of their own.
 
-    matching --layout=module:generator --params=<rlocation> --pdk=<pdk>
-             [--known=<group>|<rule>|<why> ...]
+    matching --layout=module:generator --parameters-file=<rlocation>
+             --pdk=<pdk> [--known=<group>|<rule>|<why> ...]
              [--tested=<module:generator>|<rlocation> ...] [@<rlocation>]
 
 A `--tested` entry is a block's layout generator and the parameters that
@@ -1223,7 +1223,7 @@ def _generator(spec: str) -> LayoutGenerator[Any]:
 
 def _params(generator: LayoutGenerator[Any], rlocation: str) -> Message:
     return parameters.parse(
-        _runfile(rlocation).read_text(), generator.schematic.params_type, rlocation
+        _runfile(rlocation).read_text(), generator.schematic.parameters_type, rlocation
     )
 
 
@@ -1251,7 +1251,7 @@ def main(argv: Sequence[str]) -> int:
         fromfile_prefix_chars="@",
     )
     parser.add_argument("--layout", required=True, help="module:generator")
-    parser.add_argument("--params", required=True, help="rlocation")
+    parser.add_argument("--parameters-file", required=True, help="rlocation")
     parser.add_argument("--pdk", required=True)
     parser.add_argument(
         "--known", action="append", default=[], help="<group>|<rule>|<why>"
@@ -1264,7 +1264,7 @@ def main(argv: Sequence[str]) -> int:
         [f"@{_runfile(arg[1:])}" if arg.startswith("@") else arg for arg in argv]
     )
     generator = _generator(args.layout)
-    params = _params(generator, args.params)
+    params = _params(generator, args.parameters_file)
     pdk = pdk_lib.load(args.pdk)
     layout = generator.draw(params, pdk)
     result = report(

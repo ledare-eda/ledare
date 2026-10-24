@@ -154,7 +154,7 @@ def _configuration(value: object) -> object:
             type(value).__qualname__,
             _configuration(value.dut),
             _configuration(value.pdk),
-            _configuration(value.params),
+            _configuration(value.parameters),
         )
     if isinstance(value, (tuple, list)):
         return (type(value).__name__, tuple(_configuration(item) for item in value))
@@ -194,7 +194,7 @@ class Catalog:
         identity = hashlib.sha256()
         identity.update(instance.dut.package.SerializeToString(deterministic=True))
         identity.update(instance.pdk.descriptor.SerializeToString(deterministic=True))
-        identity.update(instance.params.SerializeToString(deterministic=True))
+        identity.update(instance.parameters.SerializeToString(deterministic=True))
         names = {
             name
             for name in dir(type(instance))

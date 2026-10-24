@@ -4,7 +4,7 @@ package ic.blocks.voltage_divider;
 
 import "ic/ledare/units.proto";
 
-message VoltageDividerParams {
+message VoltageDividerParameters {
   // Length of each unit resistor; its width is the PDK's minimum.
   ledare.Length unit_length = 1 [features.field_presence = LEGACY_REQUIRED];
   // Unit resistors in series between the input and the output, and between

@@ -191,21 +191,21 @@ def _drawn(
     return layout, draw(layout, expansion, native)
 
 
-@generator(params=supplies_test_pb2.Params, ports=_ports(_EDGES))
-def supplies(p: supplies_test_pb2.Params, pdk: pdks.Pdk, netlist: Netlist) -> None:
+@generator(parameters=supplies_test_pb2.Parameters, ports=_ports(_EDGES))
+def supplies(p: supplies_test_pb2.Parameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
     """The block, from parameters that state where its pins stand."""
     _devices(pdk, netlist)
 
 
 @declares_layout(schematic=supplies)
-def stating_layout(p: supplies_test_pb2.Params, layout: Layout) -> None:
+def stating_layout(p: supplies_test_pb2.Parameters, layout: Layout) -> None:
     """RAILS, with the pins where the parameters state them."""
     native = _rows(layout)
     layout.pins_at(p.pins)
     draw(layout, _expanded(layout, native, RAILS, [_SYMMETRY]), native)
 
 
-@generator(params=supplies_test_pb2.TwoPins, ports=_ports(_EDGES))
+@generator(parameters=supplies_test_pb2.TwoPins, ports=_ports(_EDGES))
 def two_pinned(p: supplies_test_pb2.TwoPins, pdk: pdks.Pdk, netlist: Netlist) -> None:
     """The block, from parameters with two fields of stated pins."""
     _devices(pdk, netlist)
@@ -219,7 +219,7 @@ def two_pinned_layout(p: supplies_test_pb2.TwoPins, layout: Layout) -> None:
 
 
 @declares_layout(schematic=supplies)
-def restating_layout(p: supplies_test_pb2.Params, layout: Layout) -> None:
+def restating_layout(p: supplies_test_pb2.Parameters, layout: Layout) -> None:
     """RAILS, stating no places of its own rather than the parameters'."""
     native = _rows(layout)
     layout.pins_at([])
@@ -227,7 +227,7 @@ def restating_layout(p: supplies_test_pb2.Params, layout: Layout) -> None:
 
 
 @declares_layout(schematic=supplies)
-def ignoring_layout(p: supplies_test_pb2.Params, layout: Layout) -> None:
+def ignoring_layout(p: supplies_test_pb2.Parameters, layout: Layout) -> None:
     """RAILS, ignoring where the parameters state the pins."""
     native = _rows(layout)
     draw(layout, _expanded(layout, native, RAILS, [_SYMMETRY]), native)
@@ -611,9 +611,9 @@ class StatedPinsTest(unittest.TestCase):
 
     def test_a_layout_takes_the_places_that_the_parameters_state(self) -> None:
         pdk = pdks.load("gf180mcuD")
-        (ina,) = _pins(ignoring_layout.draw(supplies_test_pb2.Params(), pdk), "ina")
+        (ina,) = _pins(ignoring_layout.draw(supplies_test_pb2.Parameters(), pdk), "ina")
         x = (ina.rect.x0 + ina.rect.x1) // 2
-        params = supplies_test_pb2.Params(pins=_stated(ina=x, inb=-x))
+        params = supplies_test_pb2.Parameters(pins=_stated(ina=x, inb=-x))
         stating_layout.draw(params, pdk)
         # A layout that doesn't read them would leave the pins wherever it
         # draws them.

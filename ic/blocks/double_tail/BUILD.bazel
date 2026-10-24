@@ -110,9 +110,9 @@ ledare_block(
     },
     layout = "double_tail_layout:double_tail_layout",
     layout_golden = "golden/double_tail_layout_golden.textproto",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     simulations = simulation_schedule(
         planning_batches = 16,
@@ -134,9 +134,9 @@ ledare_block(
 picture_explain(
     name = "double_tail_picture_explain",
     layout = "double_tail_layout:double_tail_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
     deps = [":double_tail"],
 )
@@ -151,8 +151,8 @@ py_test(
     size = "medium",
     srcs = ["double_tail_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":double_tail",
@@ -177,8 +177,8 @@ py_test(
     size = "medium",
     srcs = ["double_tail_authored_layout_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":double_tail",
@@ -216,13 +216,13 @@ py_binary(
 
 [
     genrule(
-        name = "double_tail_authored_" + pdk + "_params",
-        srcs = ["params/" + pdk + ".textproto"],
-        outs = ["double_tail_authored_" + pdk + "_params.textproto"],
+        name = "double_tail_authored_" + pdk + "_parameters",
+        srcs = ["parameters/" + pdk + ".textproto"],
+        outs = ["double_tail_authored_" + pdk + "_parameters.textproto"],
         cmd = " ".join([
             "$(execpath :double_tail_authored_overrides)",
             "--generator=ic.blocks.double_tail.double_tail:double_tail",
-            "--base=$(execpath params/" + pdk + ".textproto)",
+            "--base=$(execpath parameters/" + pdk + ".textproto)",
             "--overrides='" + overrides + "'",
             "--source='the authored construction on " + pdk + "'",
             "--out=$@",
@@ -232,8 +232,8 @@ py_binary(
     for pdk, overrides in _AUTHORED_OVERRIDES.items()
 ]
 
-_AUTHORED_PARAMS = {
-    pdk: "double_tail_authored_" + pdk + "_params.textproto" if pdk in _AUTHORED_OVERRIDES else "params/" + pdk + ".textproto"
+_AUTHORED_PARAMETERS_FILES = {
+    pdk: "double_tail_authored_" + pdk + "_parameters.textproto" if pdk in _AUTHORED_OVERRIDES else "parameters/" + pdk + ".textproto"
     for pdk in [
         "gf180mcuD",
         "sky130A",
@@ -246,9 +246,9 @@ _AUTHORED_PARAMS = {
 [
     alias(
         name = "double_tail_authored_" + pdk + "_sizes",
-        actual = params,
+        actual = parameters_file,
     )
-    for pdk, params in _AUTHORED_PARAMS.items()
+    for pdk, parameters_file in _AUTHORED_PARAMETERS_FILES.items()
 ]
 
 # What it falls short of at its own sizes.
@@ -275,13 +275,13 @@ _AUTHORED_SHORTFALLS = {
         srcs = ["double_tail_authored_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath " + _AUTHORED_PARAMS[pdk] + ")",
+            "$(rlocationpath " + _AUTHORED_PARAMETERS_FILES[pdk] + ")",
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
         ] + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
         data = [
-            _AUTHORED_PARAMS[pdk],
+            _AUTHORED_PARAMETERS_FILES[pdk],
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -319,10 +319,10 @@ _AUTHORED_SHORTFALLS = {
         size = "small",
         args = [
             "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
-            "--params=$(rlocationpath " + _AUTHORED_PARAMS[pdk] + ")",
+            "--parameters-file=$(rlocationpath " + _AUTHORED_PARAMETERS_FILES[pdk] + ")",
             "--pdk=" + pdk,
         ] + known_mismatches_args(_AUTHORED_SHORTFALLS[pdk]),
-        data = [_AUTHORED_PARAMS[pdk]],
+        data = [_AUTHORED_PARAMETERS_FILES[pdk]],
         main_module = "ic.ledare.layout.matching",
         deps = [
             ":double_tail",
@@ -345,7 +345,7 @@ layout_golden_test(
     block = ":double_tail",
     golden = "golden/double_tail_authored_layout_golden.textproto",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
-    params = _AUTHORED_PARAMS,
+    parameters_files = _AUTHORED_PARAMETERS_FILES,
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec.
@@ -357,7 +357,7 @@ py_test(
         "double_tail_sky130A.gds",
         "double_tail_sky130A_extracted.spice",
         "double_tail_sky130A_lvs_report.binarypb",
-        "params/sky130A.textproto",
+        "parameters/sky130A.textproto",
     ],
     main = "double_tail_coupling_test.py",
     deps = [
@@ -387,8 +387,8 @@ parallel_py_test(
     size = "large",
     srcs = ["double_tail_bench_test.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     shard_count = 3,
     workers = 4,
@@ -429,8 +429,8 @@ py_binary(
     name = "double_tail_inspection",
     srcs = ["double_tail_inspection.py"],
     data = [
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
+        "parameters/gf180mcuD.textproto",
+        "parameters/sky130A.textproto",
     ],
     deps = [
         ":double_tail",

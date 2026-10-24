@@ -36,7 +36,7 @@ _PDKS = ("gf180mcuD", "sky130A")
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@generator(params=units_pb2.Length, ports=_PORTS)
+@generator(parameters=units_pb2.Length, ports=_PORTS)
 def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
     core = pdk.device_class("core")
@@ -60,7 +60,7 @@ def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     )
 
 
-@generator(params=units_pb2.Length, ports=_PORTS)
+@generator(parameters=units_pb2.Length, ports=_PORTS)
 def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two inverters in a chain, the first 1 um wide and the second `p`."""
     first = inverter(units.um(1), pdk)
@@ -84,7 +84,7 @@ def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
 
 
 @generator(
-    params=units_pb2.Length,
+    parameters=units_pb2.Length,
     ports=[inp("a", edge="bottom"), out("y", edge="top"), supply("vdd"), ground("vss")],
 )
 def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
@@ -114,7 +114,7 @@ def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
     layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
 
 
-@generator(params=units_pb2.Length, ports=_PORTS)
+@generator(parameters=units_pb2.Length, ports=_PORTS)
 def stages(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two stages in a chain, the first 1 um wide and the second `p`."""
     netlist.add("X1", stage(units.um(1), pdk), a="a", y="mid", vdd="vdd", vss="vss")
@@ -122,7 +122,8 @@ def stages(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 
 @generator(
-    params=units_pb2.Length, ports=[out("q"), out("qb"), supply("vdd"), ground("vss")]
+    parameters=units_pb2.Length,
+    ports=[out("q"), out("qb"), supply("vdd"), ground("vss")],
 )
 def loop(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two stages in a loop, the first 1 um wide and the second `p`: q is
@@ -185,7 +186,7 @@ def pictured_chain_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.connect(net)
 
 
-@generator(params=units_pb2.Length, ports=[*_PORTS, inout("top"), inout("bottom")])
+@generator(parameters=units_pb2.Length, ports=[*_PORTS, inout("top"), inout("bottom")])
 def beside(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two inverters 3 um wide in a chain, and a MIM capacitor `p` wide and
     long, on nets of its own."""
@@ -212,7 +213,7 @@ def beside_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.pin(shape.net, shape.layer, shape.rect)
 
 
-@generator(params=units_pb2.Length, ports=[inout("top"), inout("bottom")])
+@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("bottom")])
 def capacitor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """A MIM capacitor `p` wide and long."""
     part = pdk.capacitor_class("mim").capacitor(w=p, l=p)
@@ -227,7 +228,7 @@ def capacitor_layout(p: units_pb2.Length, layout: Layout) -> None:
         layout.pin(shape.net, shape.layer, shape.rect)
 
 
-@generator(params=units_pb2.Length, ports=[inout("top"), inout("b1"), inout("b2")])
+@generator(parameters=units_pb2.Length, ports=[inout("top"), inout("b1"), inout("b2")])
 def capacitors(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two capacitors `p` wide and long, with their top plates joined."""
     for name, bottom in (("X1", "b1"), ("X2", "b2")):

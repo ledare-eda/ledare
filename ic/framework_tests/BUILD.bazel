@@ -6,9 +6,9 @@ load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test")
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
 package(default_visibility = ["//visibility:private"])
 
-_MIRROR_PARAMS = [
-    "//ic/blocks/current_mirror:params/gf180mcuD.textproto",
-    "//ic/blocks/current_mirror:params/sky130A.textproto",
+_MIRROR_PARAMETERS_FILES = [
+    "//ic/blocks/current_mirror:parameters/gf180mcuD.textproto",
+    "//ic/blocks/current_mirror:parameters/sky130A.textproto",
 ]
 
 # The current mirror's layout, and its picture with the output on m3.
@@ -16,7 +16,7 @@ py_library(
     name = "current_mirror_case",
     testonly = True,
     srcs = ["current_mirror_case.py"],
-    data = _MIRROR_PARAMS,
+    data = _MIRROR_PARAMETERS_FILES,
     deps = [
         "//ic/blocks/current_mirror",
         "//ic/blocks/current_mirror:current_mirror_py_pb2",
@@ -116,8 +116,8 @@ py_test(
     size = "small",
     srcs = ["ota_picture_test.py"],
     data = [
-        "//ic/blocks/ota:params/gf180mcuD.textproto",
-        "//ic/blocks/ota:params/sky130A.textproto",
+        "//ic/blocks/ota:parameters/gf180mcuD.textproto",
+        "//ic/blocks/ota:parameters/sky130A.textproto",
     ],
     deps = [
         "//ic/blocks/ota",
@@ -142,8 +142,8 @@ py_test(
     size = "medium",
     srcs = ["mirror_bank_picture_test.py"],
     data = [
-        "//ic/blocks/mirror_bank:params/gf180mcuD.textproto",
-        "//ic/blocks/mirror_bank:params/sky130A.textproto",
+        "//ic/blocks/mirror_bank:parameters/gf180mcuD.textproto",
+        "//ic/blocks/mirror_bank:parameters/sky130A.textproto",
     ],
     deps = [
         "//ic/blocks/mirror_bank",
@@ -166,7 +166,7 @@ py_test(
     name = "preamp_plan_test",
     size = "small",
     srcs = ["preamp_plan_test.py"],
-    data = ["//ic/blocks/preamp:params/gf180mcuD.textproto"],
+    data = ["//ic/blocks/preamp:parameters/gf180mcuD.textproto"],
     deps = [
         "//ic/blocks/preamp",
         "//ic/blocks/preamp:preamp_py_pb2",
@@ -185,7 +185,7 @@ py_test(
     name = "preamp_picture_test",
     size = "medium",
     srcs = ["preamp_picture_test.py"],
-    data = ["//ic/blocks/preamp:params/gf180mcuD.textproto"],
+    data = ["//ic/blocks/preamp:parameters/gf180mcuD.textproto"],
     deps = [
         "//ic/blocks/preamp",
         "//ic/blocks/preamp:preamp_py_pb2",
@@ -213,7 +213,7 @@ py_test(
         "$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
-        "//ic/blocks/miller_ota:params/gf180mcuD.textproto",
+        "//ic/blocks/miller_ota:parameters/gf180mcuD.textproto",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
@@ -244,8 +244,8 @@ py_test(
     size = "large",
     srcs = ["strongarm_picture_test.py"],
     data = [
-        "//ic/blocks/strongarm:params/gf180mcuD.textproto",
-        "//ic/blocks/strongarm:params/sky130A.textproto",
+        "//ic/blocks/strongarm:parameters/gf180mcuD.textproto",
+        "//ic/blocks/strongarm:parameters/sky130A.textproto",
     ],
     shard_count = 3,
     deps = [
@@ -275,8 +275,8 @@ py_test(
     size = "medium",
     srcs = ["double_tail_picture_test.py"],
     data = [
-        "//ic/blocks/double_tail:params/gf180mcuD.textproto",
-        "//ic/blocks/double_tail:params/sky130A.textproto",
+        "//ic/blocks/double_tail:parameters/gf180mcuD.textproto",
+        "//ic/blocks/double_tail:parameters/sky130A.textproto",
     ],
     deps = [
         "//ic/blocks/double_tail",
@@ -301,8 +301,8 @@ py_test(
     size = "medium",
     srcs = ["double_tail_authored_test.py"],
     data = [
-        "//ic/blocks/double_tail:params/gf180mcuD.textproto",
-        "//ic/blocks/double_tail:params/sky130A.textproto",
+        "//ic/blocks/double_tail:parameters/gf180mcuD.textproto",
+        "//ic/blocks/double_tail:parameters/sky130A.textproto",
     ],
     deps = [
         "//ic/blocks/double_tail",
@@ -381,9 +381,9 @@ _SIZE_CHANGES = [
     "length*2",
 ]
 
-_PARAMS = {
-    "gf180mcuD": "params/gf180mcuD.textproto",
-    "sky130A": "params/sky130A.textproto",
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
 }
 
 layout_golden_test(
@@ -392,7 +392,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/ota_size_variants_golden.textproto",
     layout = "ota_layout:ota_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
 )
 
 layout_golden_test(
@@ -401,9 +401,9 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/ota_fast_size_variants_golden.textproto",
     layout = "ota_layout:ota_layout",
-    params = {
-        "gf180mcuD": "params/ota_fast/gf180mcuD.textproto",
-        "sky130A": "params/ota_fast/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/ota_fast/gf180mcuD.textproto",
+        "sky130A": "parameters/ota_fast/sky130A.textproto",
     },
 )
 
@@ -413,7 +413,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/mirror_bank_size_variants_golden.textproto",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
 )
 
 layout_golden_test(
@@ -422,7 +422,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/preamp_size_variants_golden.textproto",
     layout = "preamp_layout:preamp_layout",
-    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
 )
 
 layout_golden_test(
@@ -432,7 +432,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_size_variants_golden.textproto",
     layout = "strongarm_layout:strongarm_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     shard_count = 2,
 )
 
@@ -443,7 +443,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_four_tracks_size_variants_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     shard_count = 2,
 )
 
@@ -454,7 +454,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.textproto",
     layout = "double_tail_layout:double_tail_layout",
-    params = _PARAMS,
+    parameters_files = _PARAMETERS_FILES,
     shard_count = 2,
 )
 
@@ -467,9 +467,9 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_authored_size_variants_golden.textproto",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
-    params = {
+    parameters_files = {
         pdk: "//ic/blocks/double_tail:double_tail_authored_" + pdk + "_sizes"
-        for pdk in _PARAMS
+        for pdk in _PARAMETERS_FILES
     },
     shard_count = 2,
 )
@@ -480,9 +480,9 @@ picture_explain_test(
     name = "current_mirror_picture_explain_test",
     block = "//ic/blocks/current_mirror",
     layout = "current_mirror_layout:current_mirror_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -490,9 +490,9 @@ picture_explain_test(
     name = "ota_picture_explain_test",
     block = "//ic/blocks/ota",
     layout = "ota_layout:ota_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -500,9 +500,9 @@ picture_explain_test(
     name = "double_tail_picture_explain_test",
     block = "//ic/blocks/double_tail",
     layout = "double_tail_layout:double_tail_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -510,9 +510,9 @@ picture_explain_test(
     name = "inverter_picture_explain_test",
     block = "//ic/blocks/inverter",
     layout = "inverter_layout:inverter_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -520,9 +520,9 @@ picture_explain_test(
     name = "mirror_bank_picture_explain_test",
     block = "//ic/blocks/mirror_bank",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -530,7 +530,7 @@ picture_explain_test(
     name = "preamp_picture_explain_test",
     block = "//ic/blocks/preamp",
     layout = "preamp_layout:preamp_layout",
-    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
 )
 
 picture_explain_test(
@@ -538,9 +538,9 @@ picture_explain_test(
     also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
     block = "//ic/blocks/strongarm",
     layout = "strongarm_layout:strongarm_layout",
-    params = {
-        "gf180mcuD": "params/gf180mcuD.textproto",
-        "sky130A": "params/sky130A.textproto",
+    parameters_files = {
+        "gf180mcuD": "parameters/gf180mcuD.textproto",
+        "sky130A": "parameters/sky130A.textproto",
     },
 )
 
@@ -551,13 +551,13 @@ py_test(
     size = "small",
     srcs = ["sweep_inverter_test.py"],
     args = [
-        "$(rlocationpath //ic/blocks/inverter:params/gf180mcuD.textproto)",
+        "$(rlocationpath //ic/blocks/inverter:parameters/gf180mcuD.textproto)",
         "$(rlocationpath //tools/magic)",
         "$(rlocationpath @eda//:netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
     ],
     data = [
-        "//ic/blocks/inverter:params/gf180mcuD.textproto",
+        "//ic/blocks/inverter:parameters/gf180mcuD.textproto",
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",

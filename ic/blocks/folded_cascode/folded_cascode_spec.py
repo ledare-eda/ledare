@@ -10,7 +10,7 @@ import numpy as np
 from ic.blocks import process
 from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
-from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParams
+from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
@@ -122,12 +122,12 @@ _SAMPLES = 50
 _GRADIENT_SHARE = 0.1
 
 
-class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
+class FoldedCascodeSpec(Spec[FoldedCascodeParameters]):
     def _bench(self, condition: Condition) -> FoldedCascodeBench:
         return FoldedCascodeBench(
             self.dut,
             condition,
-            self.params.bias_current.amperes,
+            self.parameters.bias_current.amperes,
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
             _LOAD_FARADS[self.pdk.name],
         )
@@ -172,9 +172,9 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParams]):
     ) -> None:
         """The supply current, and the offset without mismatch."""
         measured = bench.open_loop(_OUTPUT_IDLE * condition.vdd)
-        bias = self.params.bias_current.amperes
+        bias = self.parameters.bias_current.amperes
         # The sinks, and three bias branches besides the bias current's own.
-        expected = bias * (2 * self.params.sink_ratio + 4)
+        expected = bias * (2 * self.parameters.sink_ratio + 4)
         expect(measured.supply_current, "supply_current", "A").within_relative(
             expected, _SUPPLY_CURRENT_TOLERANCE
         )
