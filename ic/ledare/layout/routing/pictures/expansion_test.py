@@ -1,9 +1,9 @@
-"""What the expansion refuses, draws once or leaves unordered, on the
-latch's rows (crossing_cases.py): a collector whose labels name two rows, a
-landing with the rail drawn on both sides of it, two vias that one column
-or one track joins, whose pads may overlap, as they do where the latch's
-crossing columns land on their contacts, and an overlay's column on a
-collector's or an access's via, or passing over a via that it doesn't
+"""What the expansion collects once, refuses, draws once or leaves
+unordered, on the latch's rows (crossing_cases.py): a collector whose labels
+name two rows, a landing with the rail drawn on both sides of it, two vias
+that one column or one track joins, whose pads may overlap, as they do where
+the latch's crossing columns land on their contacts, and an overlay's column
+on a collector's or an access's via, or passing over a via that it doesn't
 join."""
 
 from __future__ import annotations
@@ -44,7 +44,8 @@ def _expanded(text: str) -> Expansion:
 
 
 # q's contacts of both transistor rows on one run: the label above it names
-# the PMOS row's, the one below the NMOS row's.
+# the PMOS row's, the one below the NMOS row's (shared_tracks_test.py draws
+# such a track between rows that face it).
 TWO_ROWS = """
 vdd     [──────── vdd ────────]
 pmos    [                     ]
@@ -78,13 +79,17 @@ vss     [──────── vss ───]
 
 
 class CollectorTest(unittest.TestCase):
-    def test_a_collector_collects_one_rows_contacts(self) -> None:
+    def test_a_run_between_two_rows_labels_collects_both(self) -> None:
+        # One track takes both rows' contacts, rather than the first label's
+        # row's alone, which finish then found open; here the two rows' q
+        # contacts stand at one x, where the track would need one via for
+        # both.
         with self.assertRaisesRegex(
             PictureError,
             re.escape(
-                "line 3, column 26: q.sd↑ names nmos's contacts, but the "
-                "collector's first label, q.sd↓, names pmos's: a collector "
-                "collects one row's contacts"
+                "line 3, column 11: q.sd↓ and q.sd↑ collect pmos's q sd contact 1 "
+                "of 1 and nmos's q sd contact 1 of 1, at x -0.80 and -0.80, whose "
+                "windows overlap across x"
             ),
         ):
             _expanded(TWO_ROWS)

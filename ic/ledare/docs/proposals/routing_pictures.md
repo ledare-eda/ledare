@@ -1230,9 +1230,44 @@ What a picture can't draw, from the ports and from the plan's statements
 6. **One track for two rows' contacts.** The rows engine collects the two
    quads' lower quad's `t` and the tail's on one track. A collector takes
    one bundle. *Proposal:* a run between labels of two facing rows (`t.sd↓
-   ━━━ t.sd↑`) collects both. **Fixed:** such a run was read as the first
-   label's row's collector alone, which `finish` then reported as an open;
-   `expand` now refuses it, naming the two rows.
+   ━━━ t.sd↑`) collects both. Such a run was read as the first label's
+   row's collector alone, which `finish` then reported as an open, and then
+   refused. **Fixed:** it collects both rows' contacts onto one track
+   (pictures.md, "One track for two rows"), without new notation: the
+   track's contacts are both rows' together, left to right, to which the
+   first, last and middle rules apply, each label standing for its row's
+   and escaping on its side. A track draws a via on each contact, so the
+   two rows' neighbours must stand a via's pitch apart (0.52 µm on
+   gf180mcuD, 0.40 µm on sky130A): `expand` refuses windows that overlap,
+   and `draw` contacts that the lowering's proof can't keep a via each
+   apart on, naming both; one via for both is gap 8. In the IR, `collect`
+   takes a side per contact. The two quads draw it so, the track
+   below the lower quad taking the tail's `t` too (the columns that cross
+   the tracks left out):
+
+   ```text
+   before   •━━━━━• t.sd↓━━━━━━━━━━━━━━━━━━━━━━━━━t.sd↓ •━━━━━•
+            ║                                                 ║
+            •━━━━━━━━━━━━━• t.sd↑━━━━━━━━t.sd↑ •━━━━━━━━━━━━━━•
+   after    •━━━━━• t.sd↓━━━━━━━━━━━━━━━━━━━━━━━━━t.sd↑ •━━━━━•
+   ```
+
+   That channel holds a track fewer: the least gap that the picture fits
+   in falls from 2390 to 1830 nm on gf180mcuD and from 2180 to 1760 nm on
+   sky130A, by `m2`'s pitch, and the cell, now drawn with that gap, is
+   14.42 × 33.12 µm rather than 14.42 × 33.68 (14.42 × 34.57 with the gap
+   it had) on gf180mcuD, and 13.04 × 29.025 µm rather than 13.04 × 29.445
+   (13.04 × 30.465) on sky130A; the rows engine's are 15.70 × 33.95 and
+   18.33 × 27.745 µm. Its closest neighbours on the track, on sky130A, are
+   0.43 µm apart. It passes DRC, LVS and the symmetry test. Of the blocks'
+   pictures, only the StrongARM's has one bundle of two rows facing one
+   channel, the latch's and the pair's internal nodes, `M1.d` and `M10.d`,
+   and it can't share a track: the latch's contact stands 0.11 µm from the
+   pair's outermost on both PDKs, their windows overlapping, which `expand`
+   refuses. It would gain nothing either, as the pair's track shares its
+   level with the clock's jog already. The OTA's load and pair face the
+   same way, the bank's facing collectors are of different nets, and the
+   double tail's quad has no picture.
 7. **A column landing on a collector between contacts.** Every `•` on a
    collector is a contact or its spine, so the preamplifier's tail track,
    which joins six contacts and two columns between them, is six labels with

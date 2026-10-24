@@ -441,6 +441,41 @@ capacitance between one output and ground than the other, 2.46 against
 2.51 fF, and failed the symmetry check); a port at each end of the column
 (two ports read as two pins).
 
+**A run between labels of the rows either side of a channel line collects
+both rows' contacts on one track.** There a `↓` label names the row above and
+a `↑` label the row below, so `t.sd↓ ━━━ t.sd↑` names both rows' bundle, and
+the track takes both rows' contacts, each escaping towards it on its label's
+side, as the rows engine collects the two quads' lower quad's `t` and the
+tail's. The track's contacts are both rows' together, left to right as each
+PDK places them, and the first, last and middle rules apply to them: the via
+at a label is the track's end contact, whichever row's it is. So which label
+stands left means nothing, and a mirror image that swaps them says the same;
+the expansion makes the upper row's bundle first either way, as the graph's
+order breaks the lowering's ties. A collector draws a via on each contact,
+whose x the contacts fix, so the two rows' neighbours must stand a via's
+pitch apart: `expand` refuses two whose windows overlap across x, and `draw`,
+which has the rules, two whose vias or escapes the lowering's proof lacks
+apart, as no order can part them, naming both contacts and their rows. Also
+refused: one row's collector with arrows that differ, a run that ends at a
+via which the other row's label touches, and a label of another bundle at
+the end of a collector's run or at its via, which drew nothing. In the IR,
+`Design.collect` takes a side per contact of a bundle that its caller
+orders, as `Design` knows no positions. *Rejected:* a glyph or a label form
+of its own (the two labels' arrows name the rows already, and `↕` is a
+join); the rules over each label's own row's contacts (a via at a label
+wouldn't be at the track's end where the other row's contacts reach further,
+and a mirror image would mean something else); one via for two contacts
+nearer than a via's pitch, as the rows engine shares one between close
+straps (gap 8; a collector's vias would no longer be its contacts); the
+pitch computed in the expansion from the rules (it has none, and would copy
+the lowering's pads and joins, which change, as gap 9 changed them); letting
+`draw` add orders between such vias (they can't help, and the conflict
+named an order the picture never stated); two bundles of one net on a track
+(`t.g↓ ━━━ t.sd↑`), which would change what `picture.collectors` reads as
+one collector for the formatter and the edit tools, before a block needs
+it; a collector of two bundles in the IR (`collect(..., facing=...)`),
+which can't order their contacts without positions.
+
 **A declaration over channel lines keeps its centre across them free.** A
 `mirror_y` or `half_turn` takes its centre across the lines from `about`'s
 contacts, or from those of its renamed nets; one whose lines hold no row's

@@ -113,6 +113,10 @@ A routing picture draws a reaching junction as a run's end at nothing
 `bundle` names an ordered set of native contacts. `access` chooses a vertical
 escape side and landing layer. `collect` gathers a bundle onto a horizontal
 track, optionally choosing a contact or adjacent-contact gap for a raised spine.
+Its `side` is one escape side for every contact, or one per contact in the
+bundle's order (`side=("down", "up", "down")`): a track between two rows takes
+contacts of both, from a bundle of both rows' contacts left to right, those of
+the row above escaping down to it and those of the row below up.
 Their native-clearance bounds remove some repetitive order statements; their
 layers and access sides remain explicit. Bundle sources are supplied left to
 right. Native access expects a fixed-x landing window covered by real same-net

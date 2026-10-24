@@ -314,3 +314,21 @@ py_test(
         "//ic/ledare/schematic",
     ],
 )
+
+py_test(
+    name = "shared_tracks_test",
+    size = "small",
+    srcs = ["shared_tracks_test.py"],
+    deps = [
+        ":explain",
+        ":pictures",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)

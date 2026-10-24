@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import Literal, assert_type, cast
 
@@ -18,6 +18,7 @@ from ic.ledare.layout.routing.authoring import (
     Access,
     Collector,
     Design,
+    EscapeSide,
     Routing,
 )
 from ic.ledare.layout.routing.lowering import DrawnGraph, lower
@@ -218,6 +219,82 @@ class NativeAccessTest(unittest.TestCase):
                         for n, s in lowered.shapes
                     )
                 )
+
+    def test_a_collector_between_two_rows_takes_each_contact_from_its_side(
+        self,
+    ) -> None:
+        # One track for contacts below it, whose escapes rise to it, and
+        # above it, whose escapes fall: each access is bounded by the native
+        # metal of other nets in its own lane, so the track lies between
+        # the bar over a's lane and the bar under b's.
+        for name in ("gf180mcuD", "sky130A"):
+            pdk = pdks.load(name)
+            fixture = segment_cases.prepare(pdk, "bend")
+            tech = fixture.layout.tech
+            half = -(-tech.width("m1") // (2 * tech.grid)) * tech.grid
+            pins = {
+                "a": Shape("m1", Rect(-half, 0, half, 2000), "link"),
+                "b": Shape("m1", Rect(4000 - half, 7000, 4000 + half, 9000), "link"),
+            }
+            bars = (
+                Shape("m1", Rect(-1000, 5000, 1000, 5400), "b0"),
+                Shape("m1", Rect(3000, 3000, 5000, 3400), "b0"),
+            )
+            d = Design("between")
+            contacts = d.bundle("contacts", sources=("a", "b"), layer="m1")
+            collector = d.collect("track", contacts, layer="m2", side=("up", "down"))
+            self.assertEqual(collector.sides, ("up", "down"))
+            self.assertEqual([a.side for a in collector.accesses], ["up", "down"])
+            program = d.finish()
+            namespace: dict[str, object] = {}
+            exec(program.python(), namespace)
+            replay = cast(Callable[[], Routing], namespace["build"])()
+            self.assertEqual(replay.graph(), program.graph())
+            layout = Layout(fixture.block, pdk)
+            for shape in (*pins.values(), *bars):
+                layout.add(shape.layer, shape.rect, shape.net)
+            drawn = lower(layout, program.graph(), pins)
+            at = {n: y for n, _, y in drawn.points}
+            low, high = at["track.via0"], at["track.via1"]
+            self.assertEqual(low, high)
+            self.assertGreater(low, bars[1].rect.y1)
+            self.assertLess(low, bars[0].rect.y0)
+            self.assertEqual(
+                {(b.access, b.side) for b in drawn.access_bounds},
+                {("track.access0", "below"), ("track.access1", "above")},
+            )
+            # Each escape reaches from its contact to the track.
+            escapes = {
+                n: s.rect for n, s in drawn.shapes if n.startswith("track.escape")
+            }
+            up, down = escapes["track.escape0"], escapes["track.escape1"]
+            self.assertTrue(up.y0 <= pins["a"].rect.y1 and up.y1 >= low)
+            self.assertTrue(down.y0 <= low and down.y1 >= pins["b"].rect.y0)
+        # A sequence of sides gives one for each contact, in the bundle's
+        # order; and a transform turns each.
+        d = Design("sides")
+        both = d.bundle("both", sources=["a", "b", "c"], layer="m1")
+        wrong: tuple[tuple[str, ...], ...] = (("up", "down"), ("up", "down", "left"))
+        for sides in wrong:
+            with self.assertRaisesRegex(LayoutError, "one for each contact"):
+                d.collect(
+                    "bad", both, layer="m2", side=cast(Sequence[EscapeSide], sides)
+                )
+        route = d.collect("route", both, layer="m2", side=["down", "up", "down"])
+        self.assertEqual(route.side, ("down", "up", "down"))
+        other = d.bundle("other", sources=["d", "e", "f"], layer="m1")
+        turned = d.transform(
+            "turned",
+            route,
+            kind="mirror_y",
+            attach=dict(zip(both.contacts, other.contacts, strict=True)),
+            about=(both.first, other.first),
+        )
+        copy = assert_type(turned.counterpart(route), Collector)
+        self.assertEqual(copy.sides, ("up", "down", "up"))
+        self.assertEqual([a.side for a in copy.accesses], ["up", "down", "up"])
+        # One side for all is kept as one.
+        self.assertEqual(d.collect("one", other, layer="m2", side="up").side, "up")
 
     def test_named_spines_layers_and_transformed_collector_survive_replay(self) -> None:
         d = Design("references")

@@ -107,7 +107,7 @@ not touched. What a label does depends on what it touches:
 
 | Touches | Is | Draws |
 |---|---|---|
-| A horizontal run | A **collector** | The contacts' m1 escapes and vias onto one track, of the run's layer, on the arrow's side of the contacts. The track runs from the label to its first via (see below), or, with no via, across all the contacts. A via touching the label's other side is the collector's end contact, not an access. |
+| A horizontal run | A **collector** | The contacts' m1 escapes and vias onto one track, of the run's layer, on the arrow's side of the contacts. The track runs from the label to its first via (see below), or, with no via, across all the contacts. A via touching the label's other side is the collector's end contact, not an access. Between labels of the rows either side of a channel line, both rows' contacts (see **One track for two rows** below). |
 | Only a via | An **access** | One contact's escape to that via, on the arrow's side. A bundle of several contacts is labelled once per contact, the labels taken left to right. |
 | A vertical m1 run | A **stub** | To a via that is a collector's contact, m1 from the label's contact straight above or below that via. To any other via, an access landing there. Between two rows' labels, a strap from each contact to the one facing it. A stub's label needs no arrow: the run says which way it goes. |
 | Nothing, in a band, with `↑` or `↓` | **Rail straps** | Every contact strapped on m1 to the rail of the tap row on that side, next to the band. |
@@ -128,9 +128,61 @@ feed leaving for one, or a stub. Which contact it is depends on the labels:
 | On the left only | the last contact |
 | On the right only | the first contact |
 | On both sides | the middle contact (for an odd count; a spine rising on a higher layer may use the gap between the middle two) |
-| Touching a label (`• net.sd↑`) | that label's end contact: the first for a left label, the last for a right one |
+| Touching a label (`• net.sd↑`) | the collector's end contact on that label's side: its first for a left label, its last for a right one |
 
 A run continuing past that via is a separate wire, a feed.
+
+**One track for two rows.** On a channel line, a `↓` label names the row
+above and a `↑` label the row below, so a run between two labels of one
+bundle, `t.sd↓ ━━━ t.sd↑`, collects both rows' contacts onto one track: the
+row above's escape down to it and the row below's up, each on its label's
+side. Here a pair's sources and a tail's drains share a track
+(`shared_tracks_test.py`), and the column on the axis rises from its middle
+contact, the third of five, the pair's second; the two quads of
+`crossing_cases.py` collect the lower quad's `t` and the tail's so, as the
+rows engine does:
+
+```text
+          A          T          B
+             i1.g↑ • ║ • i2.g↑
+pair    [            ║            ]  # M1 | M2
+          • t.sd↓ ━━━•━━━ t.sd↑ •
+tail    [                         ]  # M0 | M0
+vss     [────────── vss ──────────]
+```
+
+- The track's contacts are both rows' together, left to right as the rows
+  place them, and the table above applies to them: the `•` at a label is the
+  track's first or last contact, whichever row's it is, and a `•` between the
+  labels its middle one, or the gap between its middle two. So which label
+  stands left means nothing: `t.sd↑ ━━━ t.sd↓` says the same, and is the
+  other's mirror image.
+- Each label stands for its own row's contacts, which explain lists under
+  it, and a via's note says which of its row's it is: `•
+  qd+tail.t.sd.collect's via at contact 1 of 7, qd's contact 1 of 5 (x
+  -3.20)`. Each row's vias and escapes are drawn at its label, which
+  messages and the orders that `draw` adds name them by.
+- The track reaches from its first contact to its last, a via on each, and
+  is ordered against what the picture draws beside it, above and below, as
+  any collector is; each via stays clear of other nets' metal of either row
+  in its contact's lane, as a collector's vias stay clear of native metal.
+- A track draws a via on each contact, and the contacts fix the vias' x, so
+  neighbours must stand a via's pitch apart: their cuts and their `m1` pads
+  a spacing apart, 0.52 µm on gf180mcuD and 0.40 µm on sky130A. One row's
+  contacts of a net stand further apart; the two rows' may not. `expand` refuses two whose
+  windows overlap across x, and `draw`, which has the PDK's rules, two that
+  the lowering's proof can't keep apart, naming both contacts, their rows
+  and their x, on the PDK that places them so. Collect such contacts on
+  two tracks; one via for both, as the rows engine draws one between close
+  straps (proposals/routing_pictures.md, gap 8), isn't drawn yet, and
+  contacts that face each other at one x can be strapped on m1 with a join
+  or a stub.
+- One row's collector escapes on one side: on a band's line, where both
+  labels name the band's row, labels with arrows that differ are refused.
+- The labels stand at both ends of the run: one that ends at a via which the
+  other row's label touches is refused, as it doesn't say where the track
+  ends. So is a label of another bundle of the net at the run's end
+  (`t.sd↓ ━━━ t.g↑`), which would otherwise draw nothing.
 
 **Ports.** `@net` exports the wire it touches as the block's pin of `net`: a
 run it sits on (`━━@out━━`) or ends at (`@inp ━━•`), a column it stands right
@@ -634,7 +686,9 @@ The expansion names each routing object that it makes, and errors, explain
 and a block's tests name them so. What a label draws is named after its row
 and bundle: `pair.x.sd.collect` is the pair row's `x.sd` collector,
 `pmos.clk.gate.access` an access, and `vdd.landing` a landing on the vdd
-row's rail. The rest is named after the columns and lines it is drawn in:
+row's rail; a track that two rows share is named after both, the upper
+first, `qd+tail.t.sd.collect`. The rest is named after the columns and
+lines it is drawn in:
 
 | Element | Named by | Example |
 |---|---|---|
@@ -704,12 +758,15 @@ outn outn vss` on sky130A. A picture refers to contacts only through
 relations, and most of them hold whatever the sizes:
 
 - A bundle (`x.sd`) is all of the net's contacts in the row, and a collector
-  between two labels takes them all.
+  between two labels takes them all; between labels of two rows, both rows',
+  in whatever order each PDK places them. Which row's contact is its first,
+  its last or its middle one can differ between PDKs, which explain's
+  comparison reports, as more than counts.
 - A via at a label's end is its first or last contact.
 - Several labels of one net hand its contacts out left to right, if the net
   has as many contacts as labels on every PDK.
 
-Two kinds of relation depend on the sizes:
+Three kinds of relation depend on the sizes:
 
 - A `•` between a collector's two labels is the middle contact of an odd
   count and the gap between the middle two of an even one: it rises at a
@@ -718,8 +775,12 @@ Two kinds of relation depend on the sizes:
 - The order of different nets' contacts. A picture that draws outp's
   collector left of vss's, and runs that keep them in that order, says so
   on every PDK, and the contacts may contradict it on one.
+- The distance between two rows' contacts on a track that they share,
+  which must be a via's pitch on every PDK (see **One track for two rows**):
+  `expand` refuses windows that overlap, and `draw` contacts too near for a
+  via each, on each PDK.
 
-So draw with the first kind where you can, and check the second on every
+So draw with the first kind where you can, and check the others on every
 PDK.
 
 **Explain shows the contacts.** It lists each row's contacts left to right
