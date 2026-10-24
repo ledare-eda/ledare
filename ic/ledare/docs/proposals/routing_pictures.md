@@ -1437,9 +1437,10 @@ What a picture can't draw, from the ports and from the plan's statements
     double tail), and can't switch from one landing to another as the
     parameters change. The double tail's picture lands each `vdd` via
     beside the outer strap, drawn at the rail's end, so of its golden's 86
-    layouts the picture draws 72 and the authored construction 80, the
-    eight between all failing there (the PMOS latch's or its tail's width
-    changed alone on SKY130, or either's fingers doubled); any other
+    layouts the picture draws 74 and the authored construction 80, the
+    eight that only the construction draws all failing there (the PMOS
+    latch's or its tail's width changed alone on SKY130, or either's
+    fingers doubled); any other
     landing would change what the picture draws at the parameter files'
     sizes.
     The construction's other choices that depend on the sizes are no

@@ -33,21 +33,26 @@ precharge { w { um: 1 } l { um: 0.15 } }
 # 2 um; with this pair, 27.5 mV with 2 um and 25.2 mV with 3 um, which
 # decide in 400 and 440 ps. Longer switches, though larger, were slower
 # and had more offset (2 x 0.3 um: 29.1 mV and 688 ps, against 20.5 mV
-# and 601 ps for 2 x 0.15 um, with the 2 x 0.3 um pair). Two 1.5 um
-# fingers rather than one conduct the same way and decide sooner (473
-# rather than 495 ps with the latch below). The authored construction's
-# outputs then had unequal capacitances to ground, which the symmetry test
-# failed; the pictures' don't, but two fingers haven't been through the
-# whole spec (qualification/README.md).
-switches { w { um: 3 } l { um: 0.15 } }
+# and 601 ps for 2 x 0.15 um, with the 2 x 0.3 um pair).
+# In two 1.5 um fingers, which share their drain, a switch's junction on
+# its output is 0.42 rather than 0.795 um^2, and after layout, with the
+# latch below, the worst decision takes 473 rather than 495 ps and
+# 1.180 rather than 1.216 pJ, the cell is 174 rather than 187 um^2, and
+# the 3-sigma offset is 26.3 rather than 26.6 mV. Two 1.25 um
+# fingers had 32.1 mV, over the 30 mV limit (though 30 samples can't tell
+# that sharply from 26.3 mV), and two 1.75 um fingers took 501 ps and
+# 1.30 pJ (qualification/switches_sky130A.textproto).
+switches { w { um: 3 } l { um: 0.15 } fingers: 2 }
 # 2 um made decisions slower (433 rather than 400 ps, with 2 um switches).
 latch_n { w { um: 1 } l { um: 0.15 } }
-# A larger latch, for the 500 ps limit: a sweep after layout took 597 ps
-# with a 4 um PMOS latch and 16 um tail and 515 ps with 6/24 um. This
-# 7/28 um choice takes 495 ps, with 1.216 pJ worst-case supply/clock energy
-# below the unchanged 1.2625 pJ limit. 8/32 um reaches 479 ps but exceeds
-# that energy limit. The 3.5 um fingers of the PMOS latch and its tail
-# share diffusion. Full qualification is recorded in qualification/README.md.
+# A larger latch, for the 500 ps limit: a sweep after layout, with the
+# switches in one finger, took 597 ps with a 4 um PMOS latch and 16 um
+# tail and 515 ps with 6/24 um. This 7/28 um choice took 495 ps, with
+# 1.216 pJ worst-case supply/clock energy below the unchanged 1.2625 pJ
+# limit; 8/32 um 479 ps, but 1.267 pJ. With the two-finger switches, 6/24 um
+# takes 492 ps and 7/28 um 473 ps. The 3.5 um fingers of the PMOS latch and
+# its tail share diffusion. Full qualification is recorded in
+# qualification/README.md.
 #
 # The block's layout, drawn from its pictures, can't draw the PMOS latch's
 # or its tail's width changed alone, or either with twice its fingers:

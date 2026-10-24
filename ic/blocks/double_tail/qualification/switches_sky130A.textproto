@@ -1,0 +1,7 @@
+# proto-file: ic/ledare/sweep/sweep.proto
+# proto-message: ledare.Sweep
+pdk: "sky130A"
+variants { name: "one_finger" params: "switches { fingers: 1 }" }
+variants { name: "base" }
+variants { name: "narrow" params: "switches { w { um: 2.5 } }" }
+variants { name: "wide" params: "switches { w { um: 3.5 } }" }

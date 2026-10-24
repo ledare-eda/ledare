@@ -8,46 +8,93 @@ pictures were drawn from, kept beside them as the authored routing API's
 example of routes that depend on the parameters (see the block's
 [README](../README.md#layout)). Both place the stages' rows with
 `Layout.place_rows`, with explicit gaps between their envelopes, and use
-no automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail;
-GF180 sizes and every spec limit are as they were set.
+no automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail
+and switches in two 1.5 µm fingers; GF180 sizes and every spec limit are
+as they were set.
 
 ## Both layouts against the spec
 
 The complete spec passes before and after layout on both PDKs with either
-layout as the block's: all 60 conditions of the decisions, delayed
+layout as the block's, on SKY130 with the switches in one finger, as they
+were until they had two: all 60 conditions of the decisions, delayed
 `clkb`, coupling, area, the offset without mismatch, 30-sample Monte
 Carlo and gradients. Both pass DRC, LVS, the symmetry test and the
 matching test, with the same nine (GF180) and eleven (SKY130) geometric
 shortfalls and four unchecked drops, as a clocked comparator has no DC
-operating point. After layout, the worst over each test's conditions:
+operating point. With the switches in two fingers, the parameter file's,
+the pictures pass all of it too, with ten shortfalls on SKY130; the
+authored construction fails the symmetry test (below), and keeps the
+one-finger switches as its own sizes. After layout, the worst over each
+test's conditions:
 
-| Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, authored |
-|---|---:|---:|---:|---:|
-| Width x height (µm) | 14.41 x 19.64 | 14.81 x 19.64 | 9.16 x 20.45 | 9.16 x 20.45 |
-| Area (µm², limit 339 / 279) | 283.0 | 290.9 | 187.3 | 187.3 |
-| Worst decision (ps, limit 1500 / 500) | 586.7 | 586.4 | 495.4 | 494.8 |
-| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.774 | 2.775 | 1.216 | 1.214 |
-| Kickback (µV, limit 1000) | 169.9 | 169.6 | 411.6 | 411.1 |
-| Residual (µV, limit 1000) | 2.6 | 1.1 | 75.2 | 74.0 |
-| `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.967 | 2.967 | 1.588 | 1.588 |
-| Offset without mismatch (mV, limit 1) | 0.579 | 0.782 | 0.074 | 0.074 |
-| Offset, 3 sigma (mV, limit 30) | 19.0 | 19.3 | 26.6 | 26.6 |
-| Mean offset magnitude (mV, limit 5) | 2.51 | 2.44 | 1.12 | 1.12 |
-| Threshold-gradient sensitivity (µm, limit 300) | 6.93 | 6.93 | 4.06 | 4.06 |
-| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.62 | 9.60 | 1.18 | 1.17 |
-| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0183 | 0.0183 | 0.0143 | 0.0143 |
-| `clkb` to `outn` / `outp` (fF) | 0.1675 / 0.1657 | 0.1677 / 0.1654 | 0.2527 / 0.2521 | 0.2511 / 0.2497 |
-| `outp` to `outn` (fF) | 0.538 | 0.533 | 0.725 | 0.727 |
+| Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, pictures, one switch finger | SKY130, authored, one switch finger |
+|---|---:|---:|---:|---:|---:|
+| Width x height (µm) | 14.41 x 19.64 | 14.81 x 19.64 | 9.16 x 18.95 | 9.16 x 20.45 | 9.16 x 20.45 |
+| Area (µm², limit 339 / 279) | 283.0 | 290.9 | 173.6 | 187.3 | 187.3 |
+| Worst decision (ps, limit 1500 / 500) | 586.7 | 586.4 | 473.0 | 495.4 | 494.8 |
+| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.774 | 2.775 | 1.180 | 1.216 | 1.214 |
+| Kickback (µV, limit 1000) | 169.9 | 169.6 | 410.8 | 411.6 | 411.1 |
+| Residual (µV, limit 1000) | 2.6 | 1.1 | 76.2 | 75.2 | 74.0 |
+| `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.967 | 2.967 | 1.589 | 1.588 | 1.588 |
+| Offset without mismatch (mV, limit 1) | 0.579 | 0.782 | 0.088 | 0.074 | 0.074 |
+| Offset, 3 sigma (mV, limit 30) | 19.0 | 19.3 | 26.3 | 26.6 | 26.6 |
+| Mean offset magnitude (mV, limit 5) | 2.51 | 2.44 | 1.10 | 1.12 | 1.12 |
+| Threshold-gradient sensitivity (µm, limit 300) | 6.93 | 6.93 | 4.02 | 4.06 | 4.06 |
+| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.62 | 9.60 | 0.92 | 1.18 | 1.17 |
+| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0183 | 0.0183 | 0.0150 | 0.0143 | 0.0143 |
+| `clkb` to `outn` / `outp` (fF) | 0.1675 / 0.1657 | 0.1677 / 0.1654 | 0.2621 / 0.2615 | 0.2527 / 0.2521 | 0.2511 / 0.2497 |
+| `outp` to `outn` (fF) | 0.538 | 0.533 | 0.710 | 0.725 | 0.727 |
 
-SKY130's decision time is the tightest margin, 4.6 ps inside its 500 ps
-limit with the pictures and 5.2 ps with the authored construction, at ss,
--40 °C, 0.9 of the supply and a common mode of half of it. The pictures'
-crossing's ends at nothing cost 0.5 ps of it (494.9 ps without them),
-and pass the symmetry test, which `clkb`'s coupling to the outputs
+SKY130's tightest margins are its precharge, 3.2 % inside, and its
+decision time, 27.0 ps inside its 500 ps limit, both at ss, -40 °C, 0.9
+of the supply and a common mode of 0.8 of it. With the switches in one
+finger, the decision time was 4.6 ps inside with the pictures and 5.2 ps
+with the authored construction, at a common mode of half the supply. The
+pictures' crossing's ends at nothing cost 0.5 ps of it (494.9 ps without
+them), and pass the symmetry test, which `clkb`'s coupling to the outputs
 failed without them (0.249 against 0.236 fF): see the README's "The
 picture's crossing". The authored construction's figures are those of
-`main` before the pictures became the block's layout; this change leaves
-what it draws as it was.
+`main` before the pictures became the block's layout, which left what it
+draws as it was.
+
+With the switches in two fingers, the authored construction's outputs
+couple 1.526 (`outp`) and 1.499 fF (`outn`) to ground, 27.0 aF apart,
+1.07 of the symmetry test's tolerance (0.01 fF and 1 % of the larger).
+The second finger adds about 4 aF to that difference in both layouts, and
+takes a quarter of the pictures' margin; the authored construction's
+difference stays about 8 aF more than the pictures' (each of its outputs'
+`m4` runs on the crossing's other line only to its turn, 1.27 µm from
+the axis, where the pictures' ends reach 0.9 µm). Only the crossing
+is asymmetric, in both layouts, and its shapes are the same at both
+sizes. Extractions of other sizes (`crossing_sky130A.textproto`, area
+test only) find that the difference follows the NMOS latch row's height,
+which the switches' finger width sets, not their number of fingers;
+`outp`'s and `outn`'s capacitances to ground differ by, in aF and in
+parts of the tolerance:
+
+| SKY130 switches | NMOS row's height | Pictures | Authored |
+|---|---|---:|---:|
+| One 3 µm finger, the authored construction's own | 3 µm | 14.9 (0.58) | 22.7 (0.89) |
+| Two 3 µm fingers | 3 µm | 13.5 (0.48) | 20.8 (0.74) |
+| Two 1.75 µm fingers | 1.75 µm | 18.8 (0.73) | |
+| Two 1.5 µm fingers, the parameter file's | 1.5 µm | 19.0 (0.76) | 27.0 (1.07) |
+| One 1.5 µm finger | 1.5 µm | 19.9 (0.86) | 27.8 (1.20) |
+| Two 1.25 µm fingers | 1.25 µm | 19.7 (0.81) | |
+
+The rows below the NMOS row don't set it: with two 1.5 µm fingers and the
+gap below the NMOS row 1.5 µm wider, which puts them where a 3 µm row
+puts them, the pictures' difference is 19.6 aF (scratch code, the same
+extraction). Widening the channel above by 1.5 µm, which keeps the
+crossing's lines 0.77 µm above the NMOS row, lowers both, to 11.9 aF with
+one 3 µm finger and 15.9 aF with two 1.5 µm ones, and leaves the step
+between them. Why the row's height moves the crossing's coupling to
+ground isn't established. (In the authored construction the bare
+substrate under the lines where the outputs' `m4` differ grows by
+0.03 µm² with two fingers, about 0.3 aF: far too little.) The authored
+construction keeps the crossing that it was qualified with, and its own
+sizes are the one-finger switches, at which its check, matching and
+golden tests draw it (`BUILD.bazel`); its check test runs DRC and LVS at
+the parameter file's two fingers too, as a size variant.
 
 ## SKY130 sizing
 
@@ -60,21 +107,19 @@ the pictures' layout, and before them with the authored construction:
 |---|---:|---:|---:|---:|---:|---|
 | 4 / 16, one | 597.2 | 0.954 | 0 | 600.5 | 0 | Timing fails at five conditions |
 | 6 / 24, one | 514.8 | 1.151 | 0 | 515.7 | 0 | Timing fails at two conditions |
-| 7 / 28, one | 495.4 | 1.216 | 0 | 496.2 | 0 | Full spec passes; adopted |
+| 7 / 28, one | 495.4 | 1.216 | 0 | 496.2 | 0 | Full spec passes; adopted until two fingers |
 | 8 / 32, one | 479.4 | 1.267 | 0 | 480.1 | 1 | Energy exceeds 1.2625 pJ, by 4.1 fJ |
 | 6 / 24, two | 491.8 | 1.118 | 0 | 492.6 | 1 | Passes these tests with the pictures |
-| 7 / 28, two | 473.0 | 1.180 | 0 | 475.9 | 1 | Passes these tests with the pictures |
+| 7 / 28, two | 473.0 | 1.180 | 0 | 475.9 | 1 | Full spec passes with the pictures (below); adopted |
 
 At the one-finger points the pictures decide within a picosecond of the
 authored construction, and keep its outcomes. The two-finger
-switches differ: with the authored construction they added a capacitance
-mismatch between the outputs and ground, which the symmetry test failed,
-and the parameter file kept one finger; drawn from the pictures they pass
-it, decide sooner, in less energy and a smaller cell (169 and 174 rather
-than 187 µm²), and meet the switches' current direction (ten geometric
-shortfalls rather than eleven). They haven't been through the whole spec
-(Monte Carlo, gradients, delayed `clkb`), which adopting them would need.
-Doubling the input tail instead loses a decision at the slow cold
+switches differ: with the authored construction they add a capacitance
+mismatch between the outputs and ground, which the symmetry test fails
+(above); drawn from the pictures they pass it, decide sooner, in less
+energy and a smaller cell (169 and 174 rather than 187 µm²), and meet the
+switches' current direction (ten geometric shortfalls rather than
+eleven). Doubling the input tail instead loses a decision at the slow cold
 low-supply corner and high common mode (the authored construction's first
 screen, `timing_sky130A.textproto`). The authored construction's sweep
 was before the rows' bounds stood for their own layers
@@ -82,13 +127,33 @@ was before the rows' bounds stood for their own layers
 the pads at its ends (gap 9), which moved its routing within the same
 cell.
 
+The whole spec, through layout, with the 7/28 µm latch and the pictures'
+layout, of the switches in one 3 µm finger and in two fingers of 1.5,
+1.25 and 1.75 µm (`switches_sky130A.textproto`); after layout, the worst
+over each test's conditions:
+
+| Switches | Cell (µm) | Worst decision (ps) | Energy (pJ) | Offset, 3 sigma (mV) | Offset without mismatch (mV) | Threshold-gradient sensitivity (µm) | Shortfalls | Result |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| One 3 µm finger | 9.16 x 20.45 | 495.4 | 1.216 | 26.6 | 0.074 | 4.06 | 11 | Full spec passes |
+| Two 1.5 µm fingers | 9.16 x 18.95 | 473.0 | 1.180 | 26.3 | 0.088 | 4.02 | 10 | Full spec passes; adopted |
+| Two 1.25 µm fingers | 9.16 x 18.70 | 496.5 | 1.065 | 32.1 | 0.095 | 4.08 | 10 | 3-sigma offset over 30 mV, the spec's verdict, though 30 samples can't tell it sharply from 1.5 µm's |
+| Two 1.75 µm fingers | 9.16 x 19.20 | 501.4 | 1.302 | 22.2 | 0.083 | 3.96 | 10 | Decision time over 500 ps at one condition, energy over 1.2625 pJ |
+
+Two fingers share their drain, so that a switch's junction on its output
+is 0.42 rather than 0.795 µm²; the extracted wiring on each output is
+4.4 fF with either. At a common mode of half the supply, where one
+finger's decisions were slowest, two decide in 471.5 rather than
+495.4 ps; at 0.8 of it, in 473.0 rather than 478.6 ps, now the worst.
+Narrower fingers decide sooner at half the supply and later at 0.8 of it,
+with more offset; wider ones the other way, and take more energy.
+
 ## Parameter coverage
 
-Four more GF180 points pass DRC, LVS, the extracted parasitic checks and
+Five more GF180 points pass DRC, LVS, the extracted parasitic checks and
 every electrical expectation, Monte Carlo and gradients included, with the
-pictures' layout (`parameters_gf180mcuD.textproto`), as they did with the
-authored construction. After layout, the worst over each test's
-conditions:
+pictures' layout (`parameters_gf180mcuD.textproto`), as the first four
+did with the authored construction. After layout, the worst over each
+test's conditions:
 
 | GF180 point | Cell (µm) | Worst decision (ps) | Energy (pJ) | Offset without mismatch (mV) | Offset, 3 sigma (mV) | Threshold-gradient sensitivity (µm) | Shortfalls |
 |---|---|---:|---:|---:|---:|---:|---:|
@@ -96,23 +161,30 @@ conditions:
 | `input.w=3.3 µm` | 14.4 x 19.9 | 589 | 2.87 | 0.572 | 17.9 | 6.92 | 9 |
 | Four switch fingers | 14.4 x 19.6 | 593 | 2.79 | 0.375 | 20.6 | 6.29 | 10 |
 | Two precharge fingers | 14.4 x 19.1 | 586 | 2.78 | 0.573 | 13.9 | 6.93 | 9 |
+| One switch finger | 14.4 x 21.6 | 602 | 2.81 | 0.577 | 17.4 | 7.11 | 11 |
 
 Four switch fingers add a missing-dummy shortfall for M5/M6; that point is
-a boundary probe, not a qualified matching choice. These are discrete
-points, not a continuous range.
+a boundary probe, not a qualified matching choice. GF180's switches have
+two 2 µm fingers, which decide sooner than one 4 µm finger or four 1 µm
+ones, in a smaller cell; one finger's 3-sigma offset, 17.4 rather than
+19.0 mV, is within what 30 samples tell apart, and it misses the current
+direction and the dummies. These are discrete points, not a continuous
+range.
 
-The layout goldens pin what each layout draws from the parameters and
-from variants of their sizes: `:double_tail_layout_golden`, the pictures',
-and `:double_tail_authored_layout_golden`. Of their 86 layouts, the
-pictures draw 72 and the authored construction 80; the eight between all
-fail at the PMOS row's supply via, which the authored construction lands
-beyond the rail (the README's "The authored construction"). The parameter
-files say which sizes those are, and how to sweep them. DRC and LVS check
-the pictures' layout at the parameter files' sizes, and the authored
-construction's at those and at five variants that take the other sides of
-its routes that depend on the sizes (`:double_tail_authored_check_test_<pdk>`).
-A variant that draws isn't qualified by that: only the parameter files'
-sizes run the spec.
+The layout goldens pin what each layout draws from its sizes and from
+variants of them: `:double_tail_layout_golden`, the pictures', from the
+parameter files, and `:double_tail_authored_layout_golden`, the authored
+construction's, from its own sizes (on SKY130 one switch finger). Of
+their 86 layouts, the pictures draw 74 and the authored construction 80;
+the eight that only the authored construction draws all fail at the PMOS
+row's supply via, which it lands beyond the rail (the README's "The
+authored construction"). The parameter files say which sizes those are,
+and how to sweep them. DRC and LVS check the pictures' layout at the
+parameter files' sizes, and the authored construction's at its own, at
+five variants that take the other sides of its routes that depend on the
+sizes and on SKY130 at the parameter file's
+(`:double_tail_authored_check_test_<pdk>`). A variant that draws isn't
+qualified by that: only the parameter files' sizes run the spec.
 
 ## Reproduce
 
@@ -132,8 +204,11 @@ done
 Append
 `--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout`
 to sweep the authored construction. `parameters_gf180mcuD.textproto` runs
-the full spec at the four GF180 points above, and `timing_sky130A.textproto`
-and `latch_sky130A.textproto` the SKY130 sizing screens (area, decisions,
+the full spec at the five GF180 points above, `switches_sky130A.textproto`
+at the four SKY130 switch sizes, `crossing_sky130A.textproto` DRC, LVS
+and the symmetry test at two more (with either layout), and
+`timing_sky130A.textproto` and
+`latch_sky130A.textproto` the SKY130 sizing screens (area, decisions,
 coupling and the offset without mismatch; they don't qualify Monte Carlo
 or gradients). A completed sweep can contain failed expectations or
 errors; read its report.

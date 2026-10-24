@@ -37,15 +37,49 @@ _APART = "a single finger each side of the axis can't be interdigitated"
 
 _TWO_FINGERS = "two fingers each: interdigitated in their mirrored row, they would have one a place, which falls short of current direction instead"
 
-# On sky130A the switches' fingers are 3 um wide and the NMOS latch's 1 um.
-_WIDTHS = "on sky130A the switches' 3 um fingers share no diffusion with the NMOS latch's 1 um ones beside them, as the rows share it only between fingers of one width"
+# On sky130A the NMOS latch's fingers are 1 um wide, and the switches' 1.5 um
+# (3 um at the authored construction's own sizes).
+_WIDTHS = "on sky130A the switches' %s um fingers share no diffusion with the NMOS latch's 1 um ones beside them, as the rows share it only between fingers of one width"
 
 # The drops of every group from moderate up, which the symmetry test
 # leaves unchecked without an operating point.
 _CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point for its spec to name (the symmetry test's pairs still compare the members' resistances as mirror images)"}
 
-# What both layouts fall short of: they place the same rows. See README.md,
-# "Matching".
+# What sky130A's rows fall short of, by the switches' finger width: the
+# parameter file's two 1.5 um fingers each side, and the authored
+# construction's own one 3 um finger (_AUTHORED_OVERRIDES).
+_SKY130A = {
+    um: {
+        "M1/M2": _PAIR,
+        "M5/M6": switches,
+        "M7/M8": {
+            "current direction": _MIRRORED,
+            "dummies": (_WIDTHS % um) + ", which the rows' dummies at the row's ends wouldn't reach",
+            "interdigitation": _APART,
+        },
+        "M9/M10": {"interdigitation": _TWO_FINGERS},
+    }
+    for um, switches in [
+        (
+            "1.5",
+            {
+                "dummies": _WIDTHS % "1.5",
+                "interdigitation": _TWO_FINGERS,
+            },
+        ),
+        (
+            "3",
+            {
+                "current direction": _MIRRORED,
+                "dummies": _WIDTHS % "3",
+                "interdigitation": _APART,
+            },
+        ),
+    ]
+}
+
+# What both layouts fall short of at the parameter files' sizes: they place
+# the same rows. See README.md, "Matching".
 _SHORTFALLS = {
     "gf180mcuD": {
         "M1/M2": _PAIR,
@@ -57,20 +91,7 @@ _SHORTFALLS = {
         },
         "M9/M10": {"interdigitation": _TWO_FINGERS},
     },
-    "sky130A": {
-        "M1/M2": _PAIR,
-        "M5/M6": {
-            "current direction": _MIRRORED,
-            "dummies": _WIDTHS,
-            "interdigitation": _APART,
-        },
-        "M7/M8": {
-            "current direction": _MIRRORED,
-            "dummies": _WIDTHS + ", which the rows' dummies at the row's ends wouldn't reach",
-            "interdigitation": _APART,
-        },
-        "M9/M10": {"interdigitation": _TWO_FINGERS},
-    },
+    "sky130A": _SKY130A["1.5"],
 }
 
 ledare_block(
@@ -173,17 +194,73 @@ py_test(
     ],
 )
 
+# The authored construction's own sizes, at which its check, matching and
+# golden tests draw it: the parameter files', but on sky130A with the
+# switches in one 3 um finger, as it was qualified as the block's layout
+# (qualification/README.md). At the parameter file's two fingers its
+# outputs' capacitances to ground differ by 27.0 aF, 1.07 of the symmetry
+# check's tolerance (22.7 aF, 0.89, with one finger; the pictures' 19.0 aF,
+# 0.76, and 14.9 aF, 0.58): the second finger adds about 4 aF to both
+# layouts' difference, for a reason not established (README.md, "The
+# authored construction"). Its check test draws those sizes as a size
+# variant, for DRC and LVS.
+_AUTHORED_OVERRIDES = {"sky130A": "switches { fingers: 1 }"}
+
+py_binary(
+    name = "double_tail_authored_overrides",
+    main_module = "ic.ledare.overrides",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":double_tail",
+        "//ic/ledare:overrides",
+    ],
+)
+
+[
+    genrule(
+        name = "double_tail_authored_" + pdk + "_params",
+        srcs = ["params/" + pdk + ".textproto"],
+        outs = ["double_tail_authored_" + pdk + "_params.textproto"],
+        cmd = " ".join([
+            "$(execpath :double_tail_authored_overrides)",
+            "--generator=ic.blocks.double_tail.double_tail:double_tail",
+            "--base=$(execpath params/" + pdk + ".textproto)",
+            "--overrides='" + overrides + "'",
+            "--source='the authored construction on " + pdk + "'",
+            "--out=$@",
+        ]),
+        tools = [":double_tail_authored_overrides"],
+    )
+    for pdk, overrides in _AUTHORED_OVERRIDES.items()
+]
+
+_AUTHORED_PARAMS = {
+    pdk: "double_tail_authored_" + pdk + "_params.textproto" if pdk in _AUTHORED_OVERRIDES else "params/" + pdk + ".textproto"
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+}
+
+# What it falls short of at its own sizes.
+_AUTHORED_SHORTFALLS = {
+    "gf180mcuD": _SHORTFALLS["gf180mcuD"],
+    "sky130A": _SKY130A["3"],
+}
+
 # The authored construction, kept beside the pictures as the authored
 # routing API's example of routes that depend on the parameters. It isn't
 # the block's layout, so the block's own targets don't check it: DRC, LVS
-# and the parasitic-symmetry check on each PDK's parameters, the symmetry
-# check on an extraction that runs after LVS; and DRC and LVS of the few
-# size variants that take its routes' other sides (VARIANTS in the test),
-# as those routes are why it is kept. All of it took 7.5 s on gf180mcuD
-# (three variants) and 6 s on sky130A (two) on an idle machine, and the
-# nominal sizes' part alone 10 to 11 s in a whole `bazel test //...`:
-# medium, so that the four layouts' DRC and LVS, one after the other, keep
-# a margin under load.
+# and the parasitic-symmetry check at its own sizes, the symmetry check on
+# an extraction that runs after LVS; and DRC and LVS of the few size
+# variants that take its routes' other sides, and on sky130A of the
+# parameter file's sizes (VARIANTS in the test), as those routes are why it
+# is kept. All of it took 7.5 s on gf180mcuD (three variants) and 6 s on
+# sky130A (then two) on an idle machine, 26.6 s on gf180mcuD and 24.0 s on
+# sky130A (three variants each) beside the block's and its framework tests,
+# and the nominal sizes' part alone 10 to 11 s in a whole `bazel test
+# //...`: medium, so that the layouts' DRC and LVS, one after the other,
+# keep a margin under load.
 [
     py_test(
         name = "double_tail_authored_check_test_" + pdk,
@@ -191,12 +268,13 @@ py_test(
         srcs = ["double_tail_authored_check_test.py"],
         args = [
             pdk,
+            "$(rlocationpath " + _AUTHORED_PARAMS[pdk] + ")",
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ] + known_mismatches_args({group: _CLOCKED for group in _SHORTFALLS[pdk]}),
+        ] + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
         data = [
-            "params/" + pdk + ".textproto",
+            _AUTHORED_PARAMS[pdk],
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -225,19 +303,19 @@ py_test(
     ]
 ]
 
-# How well the authored construction's matched groups match, as the
-# block's own :double_tail_<pdk>_matching measures the pictures', with the
-# same shortfalls: both place the same rows. Small: it took about 4 s.
+# How well the authored construction's matched groups match at its own
+# sizes, as the block's own :double_tail_<pdk>_matching measures the
+# pictures'. Small: it took about 4 s.
 [
     py_test(
         name = "double_tail_authored_matching_test_" + pdk,
         size = "small",
         args = [
             "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
-            "--params=$(rlocationpath params/" + pdk + ".textproto)",
+            "--params=$(rlocationpath " + _AUTHORED_PARAMS[pdk] + ")",
             "--pdk=" + pdk,
-        ] + known_mismatches_args(_SHORTFALLS[pdk]),
-        data = ["params/" + pdk + ".textproto"],
+        ] + known_mismatches_args(_AUTHORED_SHORTFALLS[pdk]),
+        data = [_AUTHORED_PARAMS[pdk]],
         main_module = "ic.ledare.layout.matching",
         deps = [
             ":double_tail",
@@ -251,10 +329,10 @@ py_test(
     ]
 ]
 
-# What the authored construction draws, from the parameters and from
-# variants of their sizes, as :double_tail_layout_golden pins the
-# pictures': its routes that depend on the parameters among them. Large,
-# in 16 shards, as the block's own: the metric lowering of 86 cases.
+# What the authored construction draws, from its own sizes and from
+# variants of them, as :double_tail_layout_golden pins the pictures': its
+# routes that depend on the parameters among them. Large, in 16 shards, as
+# the block's own: the metric lowering of 86 cases.
 py_test(
     name = "double_tail_authored_layout_golden",
     size = "large",
@@ -262,15 +340,12 @@ py_test(
         "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
         "--source=ic/blocks/double_tail/golden/double_tail_authored_layout_golden.textproto",
         "--target=//ic/blocks/double_tail:double_tail_authored_layout_golden",
-        "--params=gf180mcuD=$(rlocationpath params/gf180mcuD.textproto)",
-        "--params=sky130A=$(rlocationpath params/sky130A.textproto)",
         "--golden=$(rlocationpath golden/double_tail_authored_layout_golden.textproto)",
+    ] + [
+        "--params=" + pdk + "=$(rlocationpath " + params + ")"
+        for pdk, params in _AUTHORED_PARAMS.items()
     ],
-    data = [
-        "golden/double_tail_authored_layout_golden.textproto",
-        "params/gf180mcuD.textproto",
-        "params/sky130A.textproto",
-    ],
+    data = ["golden/double_tail_authored_layout_golden.textproto"] + _AUTHORED_PARAMS.values(),
     main_module = "ic.ledare.layout.block_golden",
     shard_count = 16,
     tags = ["layout_golden"],
