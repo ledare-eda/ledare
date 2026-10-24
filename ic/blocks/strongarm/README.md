@@ -1000,7 +1000,9 @@ default layout: the block's DRC, LVS, symmetry, matching and golden tests
 and its spec after layout check it, with `:strongarm_picture_test` (the
 picture's kept form, its symmetry check's report, the orders that `draw()`
 completes, the parameters' choices that it refuses and what each accepted
-edit does) and `:strongarm_picture_explain_test`. It can't state the pair
+edit does) and `:strongarm_picture_explain_test`. It states the clock
+kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)` (see
+The clock kept from the outputs, below). It can't state the pair
 kept clear, `clear("pair")` (pictures.md, "Techniques"): `expand` refuses
 it, naming the clock's columns C and D within the pair's brackets, which the
 test pins. The figures from here to Standing on the DAC are the picture's
@@ -1216,7 +1218,9 @@ own tests check the default. Since two vias that one column joins have no
 order, and rows stand for their own layers (proposals/routing_pictures.md,
 gaps 4 and 5), the four tracks are each a pitch of `m2` apart, the middle
 two too, and the cells 17.61 and 15.285 µm tall (237.0 and 151.2 µm²); the
-table's figures are from before.
+table's figures are from before. It keeps the clock from the outputs as the
+default does, which leaves it over the spec's ceiling on the clock's
+coupling on gf180mcuD (see The clock kept from the outputs).
 
 ### Standing on the DAC
 
@@ -1247,7 +1251,8 @@ neighbour's rails. The four tracks' picture draws the same below its
 crossing (`:strongarm_four_tracks_picture_test` keeps their lines alike).
 
 Standing on the DAC costs area and little else. Against the picture
-before, after layout (see [Post-layout](#post-layout)): the cell is
+before, after layout, and before the clock was kept from the outputs
+(see below): the cell is
 14.86 × 17.99 µm (267 µm²) on gf180mcuD and 11.16 × 15.805 µm (176 µm²)
 on sky130A, 16 and 20 % larger, for the margins and the jogs, within the
 spec's limits; the worst decision moves by a picosecond (666 against
@@ -1261,6 +1266,74 @@ independent. gf180mcuD's ratio, 1.29, is within the 1.45 that two
 independent estimates of one spread from 30 samples each allow at 95 %
 confidence (the square root of F(29, 29)'s 97.5th percentile), and
 14.4 mV is within the spec's 30 mV.
+
+### The clock kept from the outputs
+
+The picture states `spacing("clk", ("outp", "outn"), times=2)`
+(pictures.md, "Techniques"): on each metal from `m2` up, the clock's metal
+stands at least twice the layer's least spacing from the outputs', which
+the lowering keeps and `finish` checks. They face in two places: in the
+gates' channel, where the clock's gate track runs below the outputs' gate
+accesses on `m2`, and on the axis, where the clock's column runs between
+the outputs' trunks on `m3`. On gf180mcuD the trunks already stood 0.74 µm
+from the column, and the channel is 100 nm taller for the tracks
+(`_SPACED_GATES`): the parameter files' sizes fit in 50 nm more, but twice
+the reset switches' fingers, one of the golden test's variants, needs 100,
+and the picture draws every variant that it drew before; on sky130A both fit as drawn, the
+trunks moving from 0.315 to 0.6 µm from the column and the tracks from
+0.15 to 0.29 µm apart. Against the picture without it, after layout, the
+worst over the spec's conditions:
+
+| | gf180mcuD, without | with | sky130A, without | with |
+|---|---|---|---|---|
+| Cell | 14.86 × 17.99 µm, 267.3 µm² | 14.86 × 18.09 µm, 268.8 µm² | 11.16 × 15.805 µm, 176.4 µm² | the same |
+| Clock to `outp` / `outn` | 534.5 / 534.5 aF | 508.8 / 508.8 aF | 726.7 / 726.8 aF | 621.7 / 621.9 aF |
+| `outp` to `outn` | 1151.7 aF | 1174.2 aF | 1127.0 aF | 1143.7 aF |
+| `outp` / `outn` to `vss` | 592.8 / 592.9 aF | 610.9 / 610.9 aF | 570.5 / 570.0 aF | 611.7 / 611.2 aF |
+| Worst decision | 666 ps | 668 ps | 373 ps | 375 ps |
+| Energy per decision | 1.47 pJ | 1.47 pJ | 0.400 pJ | 0.399 pJ |
+| Threshold without mismatch | 50 to 275 µV | 50 to 275 µV | -75 to 150 µV | -75 to 200 µV |
+
+It takes 4.8 % (gf180mcuD) and 14.5 % (sky130A) of the clock's coupling
+to each output, alike for both, which the offset doesn't follow: the
+clock is its own image, and its two couplings differ by 0.2 aF at most
+either way. Some of it moves to the outputs' other neighbours: each output
+has 18 and 41 aF more to `vss`, and the two 22 and 17 aF more to each
+other. The rest of the clock's coupling to each output, about 510 and
+620 aF, is in the rows' own metal and between layers, which a spacing
+doesn't reach. Each decision takes as much energy on gf180mcuD and
+0.25 % less on sky130A, and 2 ps longer on both, and the threshold's
+bracket moves by two of its 25 µV steps on sky130A, all within the
+spec's limits, in a cell 0.56 % larger on gf180mcuD. The 3-sigma offset
+is 15.0 against 14.4 mV on gf180mcuD (and 9.7 mV on sky130A either way),
+each from 30 Monte Carlo samples of its own extraction, which the spread
+of two such estimates allows (see Standing on the DAC). The mirror bank,
+whose picture shields `ibias`, keeps its shield over a spacing, which
+bought it nothing (its README, "The picture's shield against a spacing").
+
+The spec rewards it (`test_coupling`): a ceiling on the clock's coupling
+into each output, 520 aF on gf180mcuD and 670 aF on sky130A. The outputs
+are declared sensitive and are each other's images, and the clock is its
+own, so their difference is nothing; the spec bounds each output's alone
+(`Spec.coupling(net, difference=False)`), what the clock's swing of the
+supply at each edge kicks both by, in reset and as they regenerate. It is
+a regression ceiling that states the intent, as the double tail's are,
+not an allocation of a decision's time or energy: halfway between the
+adopted layout's coupling, 508.8 and 621.7 aF, and the picture's without
+the spacing, 534.5 and 726.7 aF, rounded down to 10 aF. The adopted layout
+may drift by 11 aF (2.2 %) on gf180mcuD and 48 aF (7.8 %) on sky130A
+before it fails, and the picture without the spacing fails by 14 and
+57 aF, on that test alone of the spec.
+
+The four-track picture states the same spacing, on the same rows: it takes
+that picture's coupling from 568 to 542 aF on gf180mcuD and from 763 to
+655 aF on sky130A, in a cell 0.1 µm higher on gf180mcuD (277.1 µm²) and
+as large on sky130A (181.1 µm²). It passes the whole spec on sky130A,
+deciding in 387 ps, and on gf180mcuD everything but the ceiling, which it
+exceeds by 22 aF, deciding in 687 ps: its clock and outputs stand as far
+apart on each layer as the default's, so what its crossing beside the
+axis adds is between layers or further off than a spacing of twice the
+least keeps.
 
 ## Post-layout
 
@@ -1283,16 +1356,17 @@ spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 666 ps | 255 ps | 373 ps | 1.5 ns, 500 ps |
-| 3-sigma offset | 18.5 mV | 14.4 mV | 10.6 mV | 9.7 mV | 30 mV |
-| Mean offset | 1.08 mV | 0.54 mV | 1.02 mV | 0.27 mV | 5 mV |
-| Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 150 µV | ±1.5 mV |
+| Worst decision time | 526 ps | 668 ps | 255 ps | 375 ps | 1.5 ns, 500 ps |
+| 3-sigma offset | 18.5 mV | 15.0 mV | 10.6 mV | 9.7 mV | 30 mV |
+| Mean offset | 1.08 mV | 0.14 mV | 1.02 mV | 0.27 mV | 5 mV |
+| Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 200 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.400 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.399 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.53 µV per %/mm | 1.74 µV per %/mm | 2.04 µV per %/mm | 3 mV per %/mm |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.54 µV per %/mm | 1.74 µV per %/mm | 2.03 µV per %/mm | 3 mV per %/mm |
+| Clock's coupling into each output | | 508.8 aF | | 621.7 aF | 520 aF, 670 aF |
 | Width | 14.86 µm | | 11.16 µm | | 57.58 µm, 37.575 µm |
-| Area | 267.3 µm² | | 176.4 µm² | | 321 µm², 194 µm² |
+| Area | 268.8 µm² | | 176.4 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
@@ -1300,7 +1374,9 @@ tt, 27 °C and half the supply (see "Spec" for other common modes).
 Since a run meets its minimum area with the pads at its ends
 (proposals/routing_pictures.md, gap 9), the outputs' columns stand nearer
 the contacts that they land on on sky130A, in the same cell, which decided
-in 375 ps before, its threshold without mismatch -75 to 200 µV.
+in 375 ps before, its threshold without mismatch -75 to 200 µV; without the
+clock kept from the outputs, the cell decided in 666 and 373 ps (see The
+clock kept from the outputs).
 Before it stood on the DAC, the picture decided in 665 and 374 ps, in
 229.5 and 147 µm² (see Standing on the DAC). The rows-engine layout, at
 the same parameters, decided in 653 and 386 ps

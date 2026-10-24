@@ -627,7 +627,8 @@ proposed on its own, as the plan was
 * **Sensitive nets and aggressors.** `Sensitive(net)` and `Aggressor(net)`
   in `intents=` classify local nets for `Spec.coupling`, including bias and
   clock defaults read from port roles. The query measures extracted wiring
-  into each sensitive signal, as a signed difference for a mirrored victim.
+  into each sensitive signal, as a signed difference for a mirrored victim,
+  or, asked, what reaches each side alone, which moves both alike.
   The Spec explicitly supplies any limit and swing weights; a classification
   alone adds no acceptance target. Stack-local `shield(net, by=...)` flanks
   columns with grounded or supply metal, checked from the drawn cell,

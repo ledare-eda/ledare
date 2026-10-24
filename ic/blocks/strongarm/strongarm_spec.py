@@ -81,6 +81,21 @@ _OFFSET_COMMON_MODE = 0.5
 # %/mm, on both PDKs.
 _GRADIENT_SHARE = 0.1
 
+# The clock's wiring coupling into each output, alike for both, so that it
+# moves no offset (the clock is its own image) but kicks both outputs at
+# every edge, as the clock swings the supply against them in reset and as
+# they regenerate: a charge of this capacitance times the supply. A ceiling
+# on it, a regression limit as the double tail's coupling ceilings are and
+# not an allocation of a decision's time or energy, states that the
+# picture keeps the clock from the outputs (strongarm_picture.TECHNIQUES):
+# halfway between the adopted layout's coupling and the picture's without
+# the clock kept from the outputs, 508.8 and 534.5 aF on gf180mcuD and 621.7
+# and 726.7 aF on sky130A (README.md, "The clock kept from the outputs"),
+# rounded down to 10 aF. The adopted layout may drift by 11 and 48 aF, 2.2
+# and 7.8 %, before it fails. The four-track picture, which keeps the
+# clock from the outputs too, fails it on gf180mcuD, at 542 aF.
+_MAX_CLOCK_COUPLING_F = {"gf180mcuD": 520e-18, "sky130A": 670e-18}
+
 
 class StrongArmSpec(Spec[StrongArmParams]):
     def _bench(self, condition: Condition) -> StrongArmBench:
@@ -130,6 +145,16 @@ class StrongArmSpec(Spec[StrongArmParams]):
         expect(max(energies), "energy_budget", "J").at_most(
             _MAX_ENERGY_J[self.pdk.name]
         )
+
+    @spec()
+    def test_coupling(self, condition: Condition) -> None:
+        """The clock's wiring coupling into each output, alone rather than
+        against the other's, which it moves alike."""
+        for net in ("outp", "outn"):
+            clock = self.coupling(net, difference=False)["clk"]
+            expect(clock, f"{net}_clock_coupling", "F").at_most(
+                _MAX_CLOCK_COUPLING_F[self.pdk.name]
+            )
 
     @spec()
     def test_area(self, condition: Condition) -> None:

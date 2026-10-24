@@ -22,3 +22,4 @@ from ic.ledare.layout.routing.pictures.statements import Stated as Stated
 from ic.ledare.layout.routing.pictures.statements import Verdict as Verdict
 from ic.ledare.layout.routing.pictures.statements import clear as clear
 from ic.ledare.layout.routing.pictures.statements import shield as shield
+from ic.ledare.layout.routing.pictures.statements import spacing as spacing

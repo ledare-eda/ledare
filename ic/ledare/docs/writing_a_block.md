@@ -297,7 +297,9 @@ def test_coupling(self, condition: Condition) -> None:
 ```
 
 It returns extracted wiring capacitance in farads by aggressor; for a mirrored
-victim it returns each aggressor's signed coupling difference to the two sides.
+victim it returns each aggressor's signed coupling difference to the two sides,
+or with `difference=False` its coupling to the victim alone, which moves both
+sides alike (the StrongARM bounds its clock's into each output so).
 The victim and its image are excluded as aggressors. Before layout each value
 is zero; an unknown or unclassified victim is still an error. The Spec supplies
 swings, weights and limits; the classification alone adds no acceptance target

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any, assert_type, cast
 
+from ic.ledare.layout.cell import Shape
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing import lower, segment_cases
 from ic.ledare.layout.routing.authoring import (
@@ -22,7 +25,9 @@ from ic.ledare.layout.routing.authoring import (
     Via,
     Wire,
 )
-from ic.ledare.layout.routing.graph import Correspondence
+from ic.ledare.layout.routing.graph import Correspondence, Pin, Segment, Spacing
+from ic.ledare.layout.routing.graph import Via as GraphVia
+from ic.ledare.layout.routing.lowering import Unproven
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.pdk import pdk as pdks
 
@@ -102,6 +107,141 @@ class NamedTest(unittest.TestCase):
         g = segment_cases.prepare(pdk, "dogleg")
         with self.assertRaisesRegex(LayoutError, "has no shape on m3"):
             lower(g.layout, graph, g.pins, g.objects)
+
+    def test_a_spacing_names_two_sets_of_nets_and_survives_replay(self) -> None:
+        d = Design("link")
+        stated = d.spacing("apart", "link", ("vss", "b0"), times=3)
+        self.assertEqual(
+            (stated.a, stated.b, stated.times), (("link",), ("vss", "b0"), 3)
+        )
+        source = d.finish()
+        self.assertEqual(
+            source.graph().spacings, (Spacing("apart", ("link",), ("vss", "b0"), 3),)
+        )
+        namespace: dict[str, object] = {}
+        exec(source.python(), namespace)
+        replay = cast(Callable[[], Routing], namespace["build"])()
+        self.assertEqual(source.graph(), replay.graph())
+        for a, b, times, message in (
+            ("link", (), 2, "name a net, or nets, on each side"),
+            ("link", "link", 2, "link is on both sides"),
+            ("link", "vss", 1, "times=1: a whole number"),
+        ):
+            with (
+                self.subTest(message),
+                self.assertRaisesRegex(LayoutError, f"link: spacing wrong: {message}"),
+            ):
+                Design("link").spacing("wrong", a, b, times=times)
+
+    def test_the_lowering_keeps_a_spacing_or_says_what_it_lacks(self) -> None:
+        # The transition's lifts reach m3, where vss's column stands left of
+        # R0: far enough for 6 times m3's least spacing, which the order
+        # against R0 proves, but not for 40.
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                graph = segment_cases.program("transition")
+                for times in (2, 6):
+                    f = segment_cases.prepare(pdk, "transition")
+                    spaced = (Spacing("apart", ("link",), ("vss",), times),)
+                    lower(f.layout, replace(graph, spacings=spaced), f.pins, f.objects)
+                f = segment_cases.prepare(pdk, "transition")
+                spaced = (Spacing("apart", ("link",), ("vss",), 40),)
+                with self.assertRaisesRegex(
+                    Unproven,
+                    r"\(m2, link\) and \S+ \(m2, vss\) lack a proven separation of "
+                    r"\S+ um, by spacing apart; ",
+                ):
+                    lower(f.layout, replace(graph, spacings=spaced), f.pins, f.objects)
+
+    def test_finish_checks_a_lowered_spacing_without_native_rows(self) -> None:
+        # The lowering keeps it for finish, which checks the drawn cell:
+        # here vss's m3 drawn after it, a spacing from link's lift.
+        pdk = pdks.load("gf180mcuD")
+        f = segment_cases.prepare(pdk, "transition")
+        spaced = (Spacing("apart", ("link",), ("vss",), 2),)
+        graph = replace(segment_cases.program("transition"), spacings=spaced)
+        drawn = lower(f.layout, graph, f.pins, f.objects)
+        lift = next(
+            s.rect for o, s in drawn.shapes if o == "a_lift" and s.layer == "m3"
+        )
+        space = f.layout.tech.space("m3")
+        near = Rect(lift.x1 + space, lift.y0, lift.x1 + 2 * space, lift.y1)
+        f.layout.cell.add("m3", near, "vss")
+        with self.assertRaisesRegex(
+            LayoutError,
+            re.escape('spacing("link", "vss", times=2): link\'s m3 at ')
+            + r".* um and vss's at .* are 0\.28 um apart, less than 0\.56 um, 2 "
+            "times m3's least spacing",
+        ):
+            f.layout.finish()
+
+    def test_the_proof_keeps_routed_nets_apart_that_no_order_relates(self) -> None:
+        # A second net, b0, lifted to m3 from R0's other terminal, which no
+        # order relates to link's lift from R0's first: the rules' space
+        # follows from the two terminals' windows, a larger spacing doesn't.
+        pdk = pdks.load("gf180mcuD")
+        graph = segment_cases.program("transition")
+        graph = replace(
+            graph,
+            nodes=(*graph.nodes, Pin("c", "R0.b"), GraphVia("c_lift", "m1", "m3")),
+            segments=(
+                *graph.segments,
+                Segment("native_c", "m1", "c", "c_lift", "right"),
+            ),
+        )
+
+        def lowered(times: int | None) -> None:
+            f = segment_cases.prepare(pdk, "transition")
+            pin = next(p for p in f.layout.cell.pins if p.net == "b0")
+            pins = {**f.pins, "R0.b": Shape(pin.layer, pin.rect, pin.net)}
+            spaced = (Spacing("apart", ("link",), ("b0",), times),) if times else ()
+            lower(f.layout, replace(graph, spacings=spaced), pins, f.objects)
+
+        lowered(None)
+        with self.assertRaisesRegex(
+            Unproven,
+            r"^(a_lift|c_lift) \(m\d, (link|b0)\) and (a_lift|c_lift) \(m\d, "
+            r"(link|b0)\) lack a proven separation of \S+ um, by spacing apart; ",
+        ):
+            lowered(40)
+
+    def test_the_lowering_refuses_a_spacing_that_keeps_nothing_apart(self) -> None:
+        pdk = pdks.load("gf180mcuD")
+        for kind, spaced, message in (
+            # The bend's link is m1 alone.
+            (
+                "bend",
+                (Spacing("apart", ("link",), ("vss",), 2),),
+                "spacing apart: link and vss have no shapes on one metal of m2, m3, "
+                "m4, m5, so it keeps nothing apart",
+            ),
+            (
+                "transition",
+                (
+                    Spacing("apart", ("link",), ("vss",), 2),
+                    Spacing("apart", ("link",), ("vss",), 3),
+                ),
+                "spacing 'apart': spacings need unique, nonempty names",
+            ),
+            (
+                "transition",
+                (Spacing("apart", ("link",), ("link",), 2),),
+                "spacing apart: link is on both sides",
+            ),
+            # A misspelling, beside a net that would keep something apart.
+            (
+                "transition",
+                (Spacing("apart", ("link", "lnik"), ("vss",), 2),),
+                "spacing apart: lnik is no net of the graph, its pins or what is "
+                "drawn before it",
+            ),
+        ):
+            with self.subTest(message):
+                f = segment_cases.prepare(pdk, kind)
+                graph = replace(segment_cases.program(kind), spacings=spaced)
+                with self.assertRaisesRegex(LayoutError, message):
+                    lower(f.layout, graph, f.pins, f.objects)
 
     def test_exported_terminal_is_the_pin_and_needs_no_wire_of_its_own(self) -> None:
         for name in ("gf180mcuD", "sky130A"):

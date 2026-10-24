@@ -28,7 +28,7 @@ from ic.blocks.strongarm.strongarm_four_tracks_picture import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParams
-from ic.blocks.strongarm.strongarm_picture import place_strongarm, undrawn
+from ic.blocks.strongarm.strongarm_picture import TECHNIQUES, place_strongarm, undrawn
 from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing import lowering
@@ -119,7 +119,13 @@ class FourTracksPictureTest(unittest.TestCase):
     def expanded(self, pdk_name: str) -> Expansion:
         pdk = pdks.load(pdk_name)
         native = place_strongarm(Layout(strongarm(params(pdk_name), pdk), pdk))
-        return expand(routing(), native, name="strongarm", symmetry=DECLARATIONS)
+        return expand(
+            routing(),
+            native,
+            name="strongarm",
+            symmetry=DECLARATIONS,
+            techniques=TECHNIQUES,
+        )
 
     def test_it_draws_what_the_default_picture_does_but_the_crossing(self) -> None:
         # The two pictures name the same columns, and draw the same pins
@@ -166,7 +172,8 @@ class FourTracksPictureTest(unittest.TestCase):
         # The orders draw() completes, all in one pass, by PDK, each on the
         # layers that the proof names: as the three levels' picture's
         # (strongarm_picture_test), but for its step, which the ends hold;
-        # all of them by a digest, which the failure lists to re-pin.
+        # all of them by a digest, which the failure lists to re-pin. With
+        # the clock kept from the outputs, 115 and 103 (93 and 107 without).
         everywhere = [
             ("bottom_to_top", ("via.E.clock+1", "via.C.clock"), ("m3",)),
             ("bottom_to_top", ("vdd.landing", "via.C10.low+1"), ("via2", "m2")),
@@ -179,7 +186,7 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                93,
+                115,
                 [
                     *everywhere,
                     (
@@ -195,7 +202,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                107,
+                103,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
@@ -217,7 +224,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "67d0544ab90beae6", "sky130A": "3e7a860223953ce8"}
+        digests = {"gf180mcuD": "412cda80834cf870", "sky130A": "fe1637ab97d3cf6d"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -308,7 +315,13 @@ class FourTracksPictureTest(unittest.TestCase):
         native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
 
         def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="strongarm", symmetry=symmetry)
+            return expand(
+                picture,
+                native,
+                name="strongarm",
+                symmetry=symmetry,
+                techniques=TECHNIQUES,
+            )
 
         assert_edits_keep_routing(
             self,
@@ -334,7 +347,11 @@ class FourTracksPictureTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name):
                 layout, native = placed()
                 expansion = expand(
-                    routing(), native, name="strongarm", symmetry=DECLARATIONS
+                    routing(),
+                    native,
+                    name="strongarm",
+                    symmetry=DECLARATIONS,
+                    techniques=TECHNIQUES,
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
@@ -357,6 +374,7 @@ class FourTracksPictureTest(unittest.TestCase):
                     native,
                     name="strongarm",
                     symmetry=symmetry,
+                    techniques=TECHNIQUES,
                 )
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()

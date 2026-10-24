@@ -67,7 +67,7 @@ from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
-from ic.ledare.layout.techniques import Stated
+from ic.ledare.layout.techniques import Spaced, Stated, stated_problem
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
 
@@ -426,6 +426,12 @@ def draw(
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
     layout.state(*(verdict.statement for verdict in expansion.techniques))
+    # A spacing's distance on each layer, by this layout's rules, which
+    # explain lists.
+    expansion = replace(
+        expansion,
+        techniques=tuple(v.measured(layout.tech) for v in expansion.techniques),
+    )
     if _explaining.get():
         raise Explained(expansion)
     _check_edges(layout, expansion)
@@ -761,7 +767,8 @@ def expand(
     or a rail faces on all of them (see the proposal's finding 2).
 
     ``techniques`` are statements of the techniques that the picture draws
-    (``shield``, ``clear``), which it is checked against: a PictureError
+    (``shield``, ``clear``, ``spacing``), which it is checked against, and a
+    spacing becomes the routing IR's, which the lowering keeps: a PictureError
     names each way that it breaks them, but while ``explaining``, when the
     expansion lists them instead."""
     return _Expander(picture, native, name).expand(symmetry, techniques)
@@ -967,6 +974,7 @@ class _Expander:
         self._exports(attached)
         self._rail_exports()
         self._orders()
+        self._spacings(techniques)
         routing = self.design.finish()
         graph = routing.graph()
         correspondences = list(graph.correspondences)
@@ -1016,7 +1024,7 @@ class _Expander:
                 extents.setdefault(item.ref.name.rsplit(".", 1)[0], extent)
         for cell, point in self.points.items():
             extents.setdefault(point.name, (cell[0], cell[0], cell[1], cell[1]))
-        verdicts = self._techniques(techniques)
+        verdicts = self._techniques(techniques, graph.orders)
         return Expansion(
             routing,
             graph,
@@ -1036,8 +1044,17 @@ class _Expander:
             self.track_members,
         )
 
+    def _spacings(self, techniques: Sequence[Stated]) -> None:
+        """Each spacing that the picture states, as the routing IR's, which
+        the lowering keeps, named as the statement is written."""
+        for statement in dict.fromkeys(techniques):
+            if isinstance(statement, Spaced) and not stated_problem(statement):
+                self.design.spacing(
+                    str(statement), statement.a, statement.b, times=statement.times
+                )
+
     def _techniques(
-        self, techniques: Sequence[Stated]
+        self, techniques: Sequence[Stated], orders: Sequence[SpatialOrder]
     ) -> tuple[statements.Verdict, ...]:
         """Each statement's verdict on the picture; a PictureError for those
         that it breaks, but while explaining, which lists them."""
@@ -1048,6 +1065,8 @@ class _Expander:
             self.node_nets,
             tuple(self.joins),
             {net: frozenset(keys) for net, keys in self.port_keys.items()},
+            orders,
+            {item.ref.name: item.net for item in self.items},
         )
         verdicts = tuple(statements.check(traced, s) for s in techniques)
         broken = [v.error() for v in verdicts if v.problems]

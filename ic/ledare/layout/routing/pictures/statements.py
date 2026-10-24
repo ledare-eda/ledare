@@ -1,16 +1,19 @@
 """A routing picture's statements of the techniques it draws, which
 ``expand`` checks against the picture and ``Layout.finish`` against the
 drawn cell: ``shield(net, by=...)``, a net's columns flanked by a supply's or
-ground's, and ``clear(*rows)``, rows over which no other net's metal is
-drawn. See ic/ledare/docs/pictures.md, "Techniques".
+ground's; ``clear(*rows)``, rows over which no other net's metal is drawn;
+and ``spacing(a, b, times=k)``, nets' metal kept a distance from other nets',
+which the lowering keeps (the routing IR's ``Spacing``). See
+ic/ledare/docs/pictures.md, "Techniques".
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 from ic.ledare.layout import layout as layout_lib
+from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import glyphs
 from ic.ledare.layout.routing.pictures.contacts import at
 from ic.ledare.layout.routing.pictures.picture import (
@@ -22,13 +25,20 @@ from ic.ledare.layout.routing.pictures.picture import (
 )
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.rows.plan import Taps, Transistors
+from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     Cleared,
     Shielded,
+    Spaced,
     Stated,
     cleared_rows,
+    least_spacing,
     stated_problem,
 )
+
+# The lowest layer that a spacing keeps apart: below it are the rows' own
+# metal and a contact's stubs and straps, which the lowering can't move.
+_SPACED = glyphs.layer_index("m2")
 
 # The lowest layer whose vertical runs are columns: m1's are a contact's
 # stubs and straps, and m2's steps between tracks. The rows engine shields
@@ -61,25 +71,67 @@ def clear(*rows: str) -> Cleared:
         raise PictureError(str(error)) from None
 
 
+def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Spaced:
+    """The metal of nets ``a`` (a net, or nets) kept from that of nets
+    ``b``, on each metal from m2 up, at least ``times`` that layer's least
+    spacing apart, edge to edge, which the lowering keeps: ``Layout``'s
+    ``spacing``, refused with a PictureError."""
+    try:
+        return layout_lib.spacing(a, b, times=times)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
 @dataclass(frozen=True)
 class Verdict:
     """What the check of a statement against a picture found: what the
-    statement asks of the picture, and each way the picture breaks it."""
+    statement asks of the picture, and each way the picture breaks it. For
+    a spacing, also the layers where both of its sets are drawn, the orders
+    that keep it there, each with its layers (``facing``), and once ``draw``
+    has the layout's rules, the distance on each of those layers, in nm, and
+    the PDK (``distances``, ``pdk``)."""
 
     statement: Stated
     asks: str
     problems: tuple[str, ...]
+    layers: tuple[str, ...] = ()
+    facing: tuple[str, ...] = ()
+    distances: tuple[tuple[str, int], ...] = field(default=())
+    pdk: str = ""
 
     def __str__(self) -> str:
         """As explain lists it."""
         if not self.problems:
-            return f"{self.statement}: holds: {self.asks}"
-        return "\n".join(
-            [
+            head = [f"{self.statement}: holds: {self.asks}"]
+        else:
+            head = [
                 f"{self.statement}: doesn't hold: {self.asks}, but",
                 *(f"  {p}" for p in self.problems),
             ]
+        if self.distances:
+            head.append(f"  {self.distance_text()}")
+        head += [f"  {line}" for line in self.facing]
+        return "\n".join(head)
+
+    def distance_text(self) -> str:
+        """``0.56 um on m2, 0.56 um on m3 (gf180mcuD)``, once measured."""
+        if not self.distances:
+            return ""
+        each = ", ".join(f"{nm / 1000:g} um on {layer}" for layer, nm in self.distances)
+        return f"{each} ({self.pdk})" if self.pdk else each
+
+    def measured(self, tech: Tech) -> Verdict:
+        """The verdict with its distances on each of its layers by ``tech``'s
+        rules, for a spacing."""
+        if not isinstance(self.statement, Spaced):
+            return self
+        times = self.statement.times
+        distances = tuple(
+            (layer, least_spacing(tech, layer, times))
+            for layer in self.layers
+            if tech.has(layer)
         )
+        return replace(self, distances=distances, pdk=tech.name)
 
     def error(self) -> str:
         """As ``expand`` refuses it."""
@@ -101,6 +153,10 @@ class Traced:
     node_nets: Mapping[Cell, str]
     joins: Sequence[tuple[Key, Key]]
     ports: Mapping[str, Collection[Key]]
+    # The orders generated, and the net of each item that they order, by
+    # its name: what keeps a spacing where its nets face.
+    orders: Sequence[SpatialOrder] = ()
+    item_nets: Mapping[str, str] = field(default_factory=dict)
 
 
 def check(traced: Traced, statement: Stated) -> Verdict:
@@ -111,6 +167,8 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         raise PictureError(wrong)
     if isinstance(statement, Shielded):
         return _shield(traced, statement)
+    if isinstance(statement, Spaced):
+        return _spacing(traced, statement)
     return _clear(traced, statement)
 
 
@@ -293,6 +351,66 @@ def _landed(traced: Traced, net: str) -> set[int | Cell]:
 
 def _whose(net: str) -> str:
     return f"{net}'s" if net else "a net-less"
+
+
+# Spacing ---------------------------------------------------------------------
+
+
+def _spacing(traced: Traced, statement: Spaced) -> Verdict:
+    """A spacing holds in a picture if both of its sets are drawn on one
+    metal from m2 up, where the lowering keeps them apart: the picture has
+    no distances to check. The orders between their items say where they
+    face."""
+    sides = (statement.a, statement.b)
+    upper = glyphs.LAYERS[_SPACED:]
+    drawn: list[set[str]] = [set(), set()]
+    for metal in _metal(traced).values():
+        for layer, net, _, _ in metal:
+            for k, nets in enumerate(sides):
+                if net in nets and layer in upper:
+                    drawn[k].add(layer)
+    layers = tuple(layer for layer in upper if layer in drawn[0] & drawn[1])
+    a, b = (_listed(list(nets)) for nets in sides)
+    asks = (
+        f"{a}'s metal and {b}'s, on each layer from m2 up where both are drawn"
+        + (f" ({', '.join(layers)})" if layers else "")
+        + f", at least {statement.times} times the layer's least spacing apart"
+    )
+    problems = [
+        f"{_listed(list(nets))} {'has' if len(nets) == 1 else 'have'} no metal "
+        "on m2 or above"
+        for k, nets in enumerate(sides)
+        if not drawn[k]
+    ]
+    if not problems and not layers:
+        problems.append(
+            f"{a} and {b} are drawn on no layer alike ({a} on "
+            f"{', '.join(sorted(drawn[0]))}, {b} on {', '.join(sorted(drawn[1]))}), "
+            "so nothing is kept apart"
+        )
+    facing: dict[str, list[str]] = {}
+    for order in traced.orders:
+        nets = [traced.item_nets.get(item, "") for item in order.items]
+        if len(nets) != 2 or not (
+            (nets[0] in sides[0] and nets[1] in sides[1])
+            or (nets[0] in sides[1] and nets[1] in sides[0])
+        ):
+            continue
+        on = [layer for layer in order.layers if layer in layers] or (
+            [] if order.layers else ["every layer"]
+        )
+        word = "below" if order.direction == "bottom_to_top" else "left of"
+        for layer in on:
+            facing.setdefault(layer, []).append(
+                f"{order.items[0]} {word} {order.items[1]}"
+            )
+    lines = tuple(
+        f"facing on {layer}: {'; '.join(pairs)}"
+        for layer, pairs in sorted(
+            facing.items(), key=lambda kv: (kv[0] == "every layer", kv[0])
+        )
+    )
+    return Verdict(statement, asks, tuple(problems), layers, lines)
 
 
 # Rows kept clear ------------------------------------------------------------

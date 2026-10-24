@@ -160,8 +160,9 @@ to be sensitive too. Aggressors need not include their images.
 
 `Spec.coupling(net)` returns farads by aggressor, excluding the victim and its
 image. For a victim with a distinct structural image it returns
-`C(aggressor, net) - C(aggressor, image)`; for a single-ended victim it returns
-the absolute capacitance. Values include extracted wiring only and are zero
+`C(aggressor, net) - C(aggressor, image)`, or with `difference=False`
+`C(aggressor, net)` alone, what moves both alike (a clock into a latch's
+outputs); for a single-ended victim it returns the absolute capacitance. Values include extracted wiring only and are zero
 before layout. Querying a net that is not sensitive is an error. Extracted
 blocks retain source-schematic metadata so internal names and images remain
 available. A child's classifications remain local to that child.

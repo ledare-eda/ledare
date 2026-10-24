@@ -26,6 +26,7 @@ from ic.blocks.strongarm.strongarm_picture import (
     ROUTING,
     SYMMETRY,
     TAIL,
+    TECHNIQUES,
     draw_strongarm_picture,
     place_strongarm,
     routing,
@@ -34,6 +35,7 @@ from ic.blocks.strongarm.strongarm_picture import (
 from ic.ledare import parameters, units
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -172,6 +174,7 @@ class StrongArmPictureTest(unittest.TestCase):
             place_strongarm(layout),
             name="strongarm",
             symmetry=[SYMMETRY],
+            techniques=TECHNIQUES,
         )
         self.assertEqual(
             expansion.asymmetric,
@@ -188,7 +191,13 @@ class StrongArmPictureTest(unittest.TestCase):
         # The dotted nets are in the mapping, as no keyword can name them.
         pdk = pdks.load("gf180mcuD")
         native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
-        expansion = expand(routing(), native, name="strongarm", symmetry=[SYMMETRY])
+        expansion = expand(
+            routing(),
+            native,
+            name="strongarm",
+            symmetry=[SYMMETRY],
+            techniques=TECHNIQUES,
+        )
         self.assertIn(
             "\nSymmetry:\n"
             '  mirror_x 0, 27 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
@@ -198,7 +207,8 @@ class StrongArmPictureTest(unittest.TestCase):
 
     def test_draws_on_both_pdks(self) -> None:
         # The orders draw() completes from the lowering's proof, all in one
-        # pass, by PDK: 95 on gf180mcuD and 109 on sky130A, most of them the
+        # pass, by PDK: 117 on gf180mcuD and 105 on sky130A (95 and 109
+        # without the clock's spacing from the outputs), most of them the
         # collectors' vias and buses below the clock's jog and the internal
         # nodes' drains, on m2, which the proof lacks pair by pair. Among
         # them, on both: the top of the input's column E below the foot of
@@ -224,7 +234,7 @@ class StrongArmPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                95,
+                117,
                 [
                     *everywhere,
                     (
@@ -235,7 +245,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                109,
+                105,
                 [
                     *everywhere,
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
@@ -252,7 +262,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "956d9c33ff47e1c2", "sky130A": "c9a539cf7a279863"}
+        digests = {"gf180mcuD": "275d4419c97c0425", "sky130A": "2b11a0b07052fb09"}
         for pdk_name, (count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -326,7 +336,13 @@ class StrongArmPictureTest(unittest.TestCase):
             E="F",
             about=("pair.M1.d.sd", "pair.M10.d.sd"),
         )
-        expansion = expand(routing(), native, name="strongarm", symmetry=[stated])
+        expansion = expand(
+            routing(),
+            native,
+            name="strongarm",
+            symmetry=[stated],
+            techniques=TECHNIQUES,
+        )
         self.assertTrue(expansion.graph.correspondences)
         with self.assertRaisesRegex(PictureError, "renamed twice: inp"):
             mirror_x({"inp": "inn"}, inp="inn")
@@ -364,6 +380,62 @@ class StrongArmPictureTest(unittest.TestCase):
                     ):
                         draw_strongarm_picture(p, layout)
 
+    def test_keeps_the_clock_from_the_outputs(self) -> None:
+        # On each layer from m2 up where both are drawn, m2 and m3, twice the
+        # layer's least spacing. On gf180mcuD the gates' channel is taller
+        # for it (_SPACED_GATES): without, the clock's gate track stands too
+        # near outp's gate access below it, and draw()'s
+        # turn of the latch's and the PMOS row's outp gate accesses to stand
+        # side by side instead contradicts their contacts.
+        for pdk_name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name)
+                layout = Layout(strongarm(p, pdk), pdk)
+                native = place_strongarm(layout)
+                expansion = expand(
+                    routing(),
+                    native,
+                    name="strongarm",
+                    symmetry=[SYMMETRY],
+                    techniques=TECHNIQUES,
+                )
+                (verdict,) = expansion.techniques
+                self.assertEqual(verdict.problems, ())
+                self.assertEqual(verdict.layers, ("m2", "m3"))
+                layout = Layout(strongarm(p, pdk), pdk)
+                draw_strongarm_picture(p, layout)
+                cell = layout.finish()
+                tech = layout.tech
+                for m in ("m2", "m3"):
+                    gap = min(
+                        max(
+                            s.rect.x0 - f.rect.x1,
+                            f.rect.x0 - s.rect.x1,
+                            s.rect.y0 - f.rect.y1,
+                            f.rect.y0 - s.rect.y1,
+                        )
+                        for f in cell.shapes
+                        if f.layer == m and f.net == "clk"
+                        for s in cell.shapes
+                        if s.layer == m and s.net in ("outp", "outn")
+                    )
+                    self.assertGreaterEqual(gap, 2 * tech.space(m), m)
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(strongarm(params(pdk.name), pdk), pdk)
+        native = place_strongarm(layout, spaced=False)
+        expansion = expand(
+            routing(),
+            native,
+            name="strongarm",
+            symmetry=[SYMMETRY],
+            techniques=TECHNIQUES,
+        )
+        with self.assertRaisesRegex(
+            ConstraintError, "latch.outp.gate.access.via .* left of pmos.outp.gate"
+        ):
+            draw(layout, expansion, native)
+
     def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
         # The pair's matching shortfall, "no unrelated metal" (BUILD.bazel):
         # the clock's columns C and D rise over it, which expand names, on
@@ -390,7 +462,7 @@ class StrongArmPictureTest(unittest.TestCase):
                         native,
                         name="strongarm",
                         symmetry=[SYMMETRY],
-                        techniques=[clear("pair")],
+                        techniques=[*TECHNIQUES, clear("pair")],
                     )
 
     def test_accepted_edits_keep_the_routing(self) -> None:
@@ -403,7 +475,13 @@ class StrongArmPictureTest(unittest.TestCase):
         native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))
 
         def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="strongarm", symmetry=symmetry)
+            return expand(
+                picture,
+                native,
+                name="strongarm",
+                symmetry=symmetry,
+                techniques=TECHNIQUES,
+            )
 
         assert_edits_keep_routing(
             self,
@@ -429,7 +507,11 @@ class StrongArmPictureTest(unittest.TestCase):
             with self.subTest(pdk=pdk_name):
                 layout, native = placed()
                 expansion = expand(
-                    routing(), native, name="strongarm", symmetry=[SYMMETRY]
+                    routing(),
+                    native,
+                    name="strongarm",
+                    symmetry=[SYMMETRY],
+                    techniques=TECHNIQUES,
                 )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
@@ -452,6 +534,7 @@ class StrongArmPictureTest(unittest.TestCase):
                     native,
                     name="strongarm",
                     symmetry=symmetry,
+                    techniques=TECHNIQUES,
                 )
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()

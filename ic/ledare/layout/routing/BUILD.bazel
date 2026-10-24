@@ -24,6 +24,7 @@ py_library(
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:techniques",
         "//ic/ledare/schematic",
         "@pypi//numpy",
         "@pypi//scipy",

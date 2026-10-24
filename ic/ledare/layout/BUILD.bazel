@@ -146,7 +146,7 @@ py_library(
 # Checks of the techniques that a cell's rows state in their plan, or that
 # authored routing states on native rows (Layout.state), from what was
 # drawn: where each pair of nets that cross the axis crosses, shields, rows
-# kept clear.
+# kept clear, nets kept a distance apart.
 py_library(
     name = "techniques",
     srcs = ["techniques.py"],

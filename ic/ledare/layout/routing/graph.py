@@ -133,6 +133,20 @@ class AccessBound:
 
 
 @dataclass(frozen=True)
+class Spacing:
+    """The shapes of nets ``a`` kept from those of nets ``b``, on each metal
+    from m2 up, at least ``times`` that layer's least spacing apart, edge to
+    edge: every order between an item of one and an item of the other keeps
+    it where their shapes face on one layer, and the separation proof asks
+    it of every pair of their shapes on one layer."""
+
+    name: str
+    a: tuple[str, ...]
+    b: tuple[str, ...]
+    times: int
+
+
+@dataclass(frozen=True)
 class Graph:
     nodes: tuple[Node, ...]
     segments: tuple[Segment, ...]
@@ -140,11 +154,12 @@ class Graph:
     exports: tuple[Export, ...] = ()
     correspondences: tuple[Correspondence, ...] = ()
     accesses: tuple[NativeAccess, ...] = ()
+    spacings: tuple[Spacing, ...] = ()
 
     def python(self) -> str:
         body = pformat(self, width=88, sort_dicts=False)
         return (
-            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess\n"
+            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing\n"
             "from ic.ledare.layout.routing.orders import SpatialOrder\n\n"
             "def build() -> Graph:\n"
             + "\n".join("    " + line for line in ("return " + body).splitlines())

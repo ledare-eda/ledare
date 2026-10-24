@@ -19,6 +19,7 @@ from ic.ledare.layout.routing.transforms import (
     transformed,
     transformed_side,
 )
+from ic.ledare.layout.techniques import spacing_problem
 
 Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
 # The side that a native contact's escape leaves it on.
@@ -203,6 +204,16 @@ class Order(Named):
 
 
 @dataclass(frozen=True, eq=False)
+class Spacing(Named):
+    """Nets ``a``'s shapes kept from nets ``b``'s, on each metal from m2 up,
+    at least ``times`` that layer's least spacing apart (graph.Spacing)."""
+
+    a: tuple[str, ...]
+    b: tuple[str, ...]
+    times: int
+
+
+@dataclass(frozen=True, eq=False)
 class Export(Named):
     """A module port's pin: a wire's drawn shape, or a native terminal's
     window; with ``run``, the shape of the whole straight run that the wire
@@ -262,6 +273,7 @@ class Routing:
         orders: list[SpatialOrder] = []
         exports: list[core.Export] = []
         accesses: list[core.NativeAccess] = []
+        spacings: list[core.Spacing] = []
         for n in objects:
             if isinstance(n, Access):
                 accesses.append(
@@ -317,6 +329,8 @@ class Routing:
                 )
             elif isinstance(n, Export):
                 exports.append(core.Export(n.net, n.at.name, n.run))
+            elif isinstance(n, Spacing):
+                spacings.append(core.Spacing(n.name, n.a, n.b, n.times))
         return core.Graph(
             tuple(nodes),
             tuple(wires),
@@ -324,6 +338,7 @@ class Routing:
             tuple(exports),
             tuple(relations),
             tuple(accesses),
+            tuple(spacings),
         )
 
     def python(self) -> str:
@@ -413,6 +428,8 @@ class Routing:
                 call = f"export({args}, {n.net!r}, {refs[n.at]})"
                 if n.run:
                     call = call[:-1] + ", run=True)"
+            elif isinstance(n, Spacing):
+                call = f"spacing({args}, {n.a!r}, {n.b!r}, times={n.times!r})"
             else:
                 raise LayoutError(f"unsupported definition {n}")
             refs[n] = variable
@@ -831,6 +848,29 @@ class Design:
         shapes on those layers."""
         self._require(*items)
         return self._add(Order(name, direction, tuple(items), tuple(layers)))
+
+    def spacing(
+        self,
+        name: str,
+        a: str | Sequence[str],
+        b: str | Sequence[str],
+        *,
+        times: int,
+    ) -> Spacing:
+        """Keep the shapes of nets ``a`` (a net, or nets) from those of nets
+        ``b``, on each metal from m2 up, at least ``times`` that layer's
+        least spacing apart, edge to edge: every order between their items
+        keeps it where they face on one layer, and the separation proof asks
+        it of every pair of their shapes on one layer, so that a pair that no
+        order relates raises ``Unproven``, for an order. ``times`` is a whole
+        number of at least 2."""
+        sides = tuple(
+            (nets,) if isinstance(nets, str) else tuple(nets) for nets in (a, b)
+        )
+        wrong = spacing_problem(sides[0], sides[1], times)
+        if wrong:
+            raise LayoutError(f"{self.name}: spacing {name}: {wrong}")
+        return self._add(Spacing(name, sides[0], sides[1], times))
 
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))

@@ -530,6 +530,45 @@ the plan's `Shield` and `Group` themselves (a plan's statements, with its
 images and its pitch); a shield of the column's layer alone (an aggressor one
 layer up could stand right over the column).
 
+**A spacing keeps two sets of nets a whole number of each layer's least
+spacing apart, which the IR carries and the lowering keeps.** A picture
+states orders, not distances, and the rows engine's `Stack.spacing` counts
+pitches, which the lowering doesn't keep. `spacing(a, b, times=k)` (and
+`Design.spacing` in authored routing) asks that, on each metal from `m2` up,
+every shape of a net of one set stay at least k times that layer's least
+spacing from every shape of a net of the other, edge to edge. The factor is
+the unit of routers' non-default rules ("double spacing"): it means the same
+on every PDK and layer, so one picture's text serves both PDKs, and it maps
+one to one onto the separation proof, which works in gaps. It covers every
+routed shape from `m2` up, tracks as well as columns, on one layer at a
+time, and not the rows' own metal, which the lowering can't move. The IR
+holds it as a statement on nets: every order between their items keeps the
+distance where they face on a layer, and the proof asks it of every pair of
+their shapes on a layer, so that `draw` completes an order for two that no
+order relates, which keeps it too; a conflict's order lines name it. As
+`shield` does, it names what it keeps apart and not its images. The
+lowering keeps each spacing of the IR for `finish`, which checks the drawn
+cell, so that authored routing (`Design.spacing`) is checked as pictures
+are, on native rows or not. A net isn't spaced from its own shield, which
+stands within room for another wire of it: a spacing contradicts that once
+it asks for the room (from 3 times the least spacing where a layer's wires
+are as wide as its spacing) and short of it only narrows it, so stating both
+is contradictory or close to redundant. *Rejected:* `apart`, the audit's name (the field and the
+rows engine say spacing); nm (one picture serves PDKs whose rules differ, and
+each layer's spacing differs); pitches (the picture's wires and pads aren't
+on a grid, so a distance between centres would depend on drawn widths); room
+for n more wires (coarse, about three spacings for one, and no double
+spacing); columns only (a picture draws either direction on any layer, so an
+aggressor drawn sideways would dodge it: on the StrongARM's picture, the
+clock's tracks, not its column, were nearest the outputs on gf180mcuD); a
+least distance on the orders that the expansion writes (it misses the pairs
+that no order names, which the proof finds, and authored routing would have
+no statement); a distance per layer (nothing yet separates layers); images
+added implicitly, as `Stack.spacing` adds them (a picture's `shield` names
+one net, and the correspondences carry the geometry across). *Deferred:* one
+set against every other net, as a clock's non-default rule is, and factors
+that aren't whole numbers.
+
 **Block code imports the pictures package as it imports the routing package.**
 `ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
 layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.

@@ -1,13 +1,15 @@
-"""A picture's statements of techniques, shield and clear: refused as
-written where they can't mean anything, checked by expand against the
+"""A picture's statements of techniques, shield, clear and spacing: refused
+as written where they can't mean anything, checked by expand against the
 picture, listed by explain, stated to the layout by draw and checked by
-finish against the drawn cell."""
+finish against the drawn cell; a spacing is kept by the lowering too."""
 
 from __future__ import annotations
 
 import re
 import unittest
 from collections.abc import Sequence
+from dataclasses import replace
+from typing import cast
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import layout as layout_lib
@@ -15,17 +17,23 @@ from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
+from ic.ledare.layout.routing.graph import Spacing
+from ic.ledare.layout.routing.lowering import lower
+from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
+    Explained,
     Picture,
     PictureError,
     Stated,
     clear,
     draw,
     expand,
+    explain,
     overlay,
     parse,
     shield,
+    spacing,
 )
 from ic.ledare.layout.routing.pictures.expansion import explaining
 from ic.ledare.pdk import pdk as pdks
@@ -283,11 +291,41 @@ class DeclarationTest(unittest.TestCase):
             with self.subTest(message), self.assertRaisesRegex(PictureError, message):
                 make()
 
+    def test_a_spacing_reads_one_way_whichever_set_comes_first(self) -> None:
+        stated = spacing(("outp", "outn"), "clk", times=2)
+        self.assertEqual(str(stated), 'spacing("clk", ("outn", "outp"), times=2)')
+        self.assertEqual(stated, spacing("clk", ["outn", "outp", "outn"], times=2))
+        self.assertNotEqual(stated, spacing("clk", ("outn", "outp"), times=3))
+
+    def test_a_spacing_that_means_nothing_is_refused(self) -> None:
+        for make, message in (
+            (lambda: spacing("clk", (), times=2), "name a net, or nets, on each side"),
+            (lambda: spacing("", "out", times=2), "name a net, or nets, on each side"),
+            (lambda: spacing("clk", ("clk", "out"), times=2), "clk is on both sides"),
+            (lambda: spacing("clk", "out", times=1), "times=1: a whole number"),
+            (lambda: spacing("clk", "out", times=0), "times=0: a whole number"),
+            # Factors that aren't whole numbers are deferred.
+            (
+                lambda: spacing("clk", "out", times=cast(int, 2.5)),
+                "times=2.5: a whole number",
+            ),
+            (lambda: spacing("clk", "out", times=True), "times=True: a whole number"),
+        ):
+            with self.subTest(message), self.assertRaisesRegex(PictureError, message):
+                make()
+
     def test_a_layout_without_a_picture_states_them_too(self) -> None:
         # Layout's own, which refuse with a LayoutError, not a PictureError.
         self.assertEqual(layout_lib.shield("clk", by="vss"), shield("clk", by="vss"))
         self.assertEqual(layout_lib.clear("pair"), clear("pair"))
-        for make in (lambda: layout_lib.shield("vss", by="vss"), layout_lib.clear):
+        self.assertEqual(
+            layout_lib.spacing("clk", "out", times=2), spacing("clk", "out", times=2)
+        )
+        for make in (
+            lambda: layout_lib.shield("vss", by="vss"),
+            layout_lib.clear,
+            lambda: layout_lib.spacing("clk", "out", times=1),
+        ):
             with self.assertRaises(LayoutError) as caught:
                 make()
             self.assertNotIsInstance(caught.exception, PictureError)
@@ -378,6 +416,134 @@ class ShieldTest(unittest.TestCase):
         )
 
 
+# What a spacing of ina from vss asks of SHIELDED, where both are drawn on
+# m2 and m3.
+SPACED_ASKS = (
+    "ina's metal and vss's, on each layer from m2 up where both are drawn "
+    "(m2, m3), at least 2 times the layer's least spacing apart"
+)
+
+
+def _least_gap(shapes: Sequence[Shape], a: str, b: str, layer: str) -> int:
+    """The least distance between ``a``'s and ``b``'s shapes on ``layer``,
+    along x or along y, as finish measures it."""
+    return min(
+        max(
+            s.rect.x0 - f.rect.x1,
+            f.rect.x0 - s.rect.x1,
+            s.rect.y0 - f.rect.y1,
+            f.rect.y0 - s.rect.y1,
+        )
+        for f in shapes
+        if f.layer == layer and f.net == a
+        for s in shapes
+        if s.layer == layer and s.net == b
+    )
+
+
+class SpacingTest(unittest.TestCase):
+    def test_nets_drawn_on_one_layer_hold_and_their_facing_orders_are_listed(
+        self,
+    ) -> None:
+        expansion = _expanded(SHIELDED, [spacing("ina", "vss", times=2)])
+        (verdict,) = expansion.techniques
+        self.assertEqual(verdict.problems, ())
+        self.assertEqual(verdict.layers, ("m2", "m3"))
+        text = str(verdict)
+        self.assertTrue(
+            text.startswith(f'spacing("ina", "vss", times=2): holds: {SPACED_ASKS}\n'),
+            text,
+        )
+        # A's column faces S's and T's, which the expansion orders on m3.
+        self.assertRegex(
+            text, r"\n  facing on m3: [^\n]*wire\.S\.[^\n]* left of wire\.A\.[^\n]*"
+        )
+        self.assertRegex(text, r"wire\.A\.\S+ left of wire\.T\.")
+        # Into the routing IR, named as written, for the lowering.
+        (ir,) = expansion.graph.spacings
+        self.assertEqual(
+            (ir.name, ir.a, ir.b, ir.times),
+            ('spacing("ina", "vss", times=2)', ("ina",), ("vss",), 2),
+        )
+
+    def test_a_net_without_metal_from_m2_up_is_named(self) -> None:
+        # y is the other row's gate, which SHIELDED doesn't draw.
+        self.assertEqual(
+            _refused(SHIELDED, [spacing("ina", "y", times=2)]),
+            'spacing("ina", "y", times=2): y has no metal on m2 or above '
+            "(ina's metal and y's, on each layer from m2 up where both are drawn, "
+            "at least 2 times the layer's least spacing apart)",
+        )
+
+    def test_nets_drawn_on_no_layer_alike_are_named(self) -> None:
+        # x's column over A is m4 alone.
+        over = overlay(parse(SHIELDED), parse(OVER, vertical="m4"))
+        self.assertEqual(
+            _refused(over, [spacing("ina", "x", times=2)]),
+            'spacing("ina", "x", times=2): ina and x are drawn on no layer alike '
+            "(ina on m2, m3, x on m4), so nothing is kept apart (ina's metal and "
+            "x's, on each layer from m2 up where both are drawn, at least 2 times "
+            "the layer's least spacing apart)",
+        )
+
+    def test_the_lowering_keeps_the_distance_where_the_nets_face(self) -> None:
+        # Without the statement, A stands a spacing from S and T; with it,
+        # twice that, on m2 and m3 alike, in a cell as large.
+        for pdk_name in _PDKS:
+            with self.subTest(pdk_name):
+                found = {}
+                for stated in ((), (spacing("ina", "vss", times=2),)):
+                    layout, native = _placed(pdk_name)
+                    expansion = _expanded(SHIELDED, stated, native)
+                    draw(layout, expansion, native)
+                    layout.finish()
+                    shapes = list(layout.cell.shapes)
+                    found[bool(stated)] = (
+                        {m: _least_gap(shapes, "ina", "vss", m) for m in ("m2", "m3")},
+                        layout.cell.bbox,
+                    )
+                tech = layout.tech
+                (plain, box), (spaced, spaced_box) = found[False], found[True]
+                self.assertEqual(box, spaced_box)
+                for m in ("m2", "m3"):
+                    self.assertLess(plain[m], 2 * tech.space(m), plain)
+                    self.assertGreaterEqual(spaced[m], 2 * tech.space(m), spaced)
+
+    def test_a_distance_that_cant_fit_names_the_spacing_in_the_conflict(
+        self,
+    ) -> None:
+        layout, native = _placed("gf180mcuD")
+        stated = [spacing("ina", "vss", times=20)]
+        expansion = _expanded(SHIELDED, stated, native)
+        with self.assertRaises(ConstraintError) as caught:
+            draw(layout, expansion, native)
+        self.assertRegex(
+            str(caught.exception),
+            r"\n  order\.\S+: \S+ \(L\d+C\d+\) (below|left of) \S+ \(L\d+C\d+\) on "
+            r"m[23], 5\.6 um apart on m[23] by spacing\(\"ina\", \"vss\", times=20\): ",
+        )
+
+    def test_explain_lists_each_layers_distance_once_drawn(self) -> None:
+        for pdk_name, expected in (
+            ("gf180mcuD", "0.56 um on m2, 0.56 um on m3 (gf180mcuD)"),
+            ("sky130A", "0.28 um on m2, 0.6 um on m3 (sky130A)"),
+        ):
+            with self.subTest(pdk_name):
+                layout, native = _placed(pdk_name)
+                stated = [spacing("ina", "vss", times=2)]
+                with explaining():
+                    expansion = _expanded(SHIELDED, stated, native)
+                    with self.assertRaises(Explained) as caught:
+                        draw(layout, expansion, native)
+                (verdict,) = caught.exception.expansion.techniques
+                self.assertEqual(verdict.distance_text(), expected)
+                self.assertIn(
+                    f'  spacing("ina", "vss", times=2): holds: {SPACED_ASKS}\n'
+                    f"    {expected}\n    facing on m2: ",
+                    caught.exception.expansion.explain(),
+                )
+
+
 class ClearTest(unittest.TestCase):
     def test_rows_with_only_their_own_metal_hold(self) -> None:
         # vss's columns S and T, the pair's bulk's and its sources', may
@@ -465,6 +631,25 @@ class ExplainTest(unittest.TestCase):
             "\nTechniques: none stated\n",
             expand(parse(OVER_PAIR), native, name="stated").explain(),
         )
+
+    def test_explain_compares_a_spacings_distances_between_pdks(self) -> None:
+        explained: dict[str, Expansion | str] = {}
+        for pdk_name in _PDKS:
+            layout, native = _placed(pdk_name)
+            with explaining():
+                stated = [spacing("ina", "vss", times=2)]
+                expansion = _expanded(SHIELDED, stated, native)
+                with self.assertRaises(Explained) as caught:
+                    draw(layout, expansion, native)
+            explained[pdk_name] = caught.exception.expansion
+        self.assertIn(
+            '\n  spacing("ina", "vss", times=2): 0.56 um on m2, 0.56 um on m3 '
+            "(gf180mcuD); 0.28 um on m2, 0.6 um on m3 (sky130A)\n",
+            explain.between(explained),
+        )
+        # Where the distances are the same, nothing is listed.
+        same = {"one": explained["gf180mcuD"], "other": explained["gf180mcuD"]}
+        self.assertNotIn("spacing(", explain.between(same))
 
     def test_draw_refuses_what_the_layout_cant_hold_even_while_explaining(
         self,
@@ -630,6 +815,78 @@ class FinishTest(unittest.TestCase):
                         "tap rail nor its pin through metal$",
                     )
 
+    def test_metal_nearer_than_a_spacing_asks(self) -> None:
+        # A vss strip just right of A's column, a spacing from it, where the
+        # spacing asks for twice that.
+        for pdk_name in _PDKS:
+            with self.subTest(pdk_name):
+                layout, native = _placed(pdk_name)
+                stated = [spacing("ina", "vss", times=2)]
+                draw(layout, _expanded(SHIELDED, stated, native), native)
+                tech = layout.tech
+                victim = _column(layout.cell.shapes, "ina")
+                space = tech.space("m3")
+                near = Rect(
+                    victim.x1 + space,
+                    victim.y0,
+                    victim.x1 + space + tech.width("m3"),
+                    victim.y0 + tech.width("m3"),
+                )
+                layout.cell.add("m3", near, "vss")
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    re.escape('spacing("ina", "vss", times=2): ina\'s m3 at ')
+                    + r"\(\S+, \S+\)-\(\S+, \S+\) um and vss's at "
+                    + re.escape(
+                        f"({near.x0 / 1000:g}, {near.y0 / 1000:g})-({near.x1 / 1000:g}, "
+                        f"{near.y1 / 1000:g}) um are {space / 1000:g} um apart, less "
+                        f"than {2 * space / 1000:g} um, 2 times m3's least spacing"
+                    ),
+                ):
+                    layout.finish()
+
+    def test_a_spacing_of_nets_without_metal_from_m2_up_is_named(self) -> None:
+        layout, _ = _placed("gf180mcuD")
+        tech = layout.tech
+        shapes = [
+            Shape("m1", Rect(0, 0, 1000, 280), "a"),
+            Shape("m3", Rect(0, 0, 280, 1000), "b"),
+        ]
+        self.assertEqual(
+            techniques.unspaced_nets(tech, shapes, [techniques.spaced("a", "b", 2)]),
+            [
+                'spacing("a", "b", times=2): a has no metal on m2, m3, m4, m5 to '
+                "keep apart"
+            ],
+        )
+        # Nor are two sets that are never on one layer, a on m2 and b on m3.
+        shapes[0] = Shape("m2", Rect(0, 0, 1000, 280), "a")
+        self.assertEqual(
+            techniques.unspaced_nets(tech, shapes, [techniques.spaced("a", "b", 2)]),
+            [
+                'spacing("a", "b", times=2): a and b have metal on no layer alike '
+                "(m2, against m3), so it keeps nothing apart"
+            ],
+        )
+
+    def test_metal_of_a_placed_block_nearer_than_a_spacing_asks(self) -> None:
+        # The inverter's vdd and y, which the parent names z, nearer than 20
+        # times the spacing within the inverter's cell.
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(_parent(pdk), pdk)
+        layout.place_rows(
+            row("M1", name="pair", sd="down"), tap("vss", name="ground"), gaps=[1000]
+        )
+        layout.state(spacing("vdd", "z", times=20))
+        layout.instance("X1", inverter_layout)
+        with self.assertRaisesRegex(
+            LayoutError,
+            r'spacing\("vdd", "z", times=20\): (vdd|z)\'s m\d at \(.*?\)-\(.*?\) um '
+            r"and (vdd|z)'s at \(.*?\)-\(.*?\) um are \S+ um apart, less than \S+ "
+            "um, 20 times",
+        ):
+            layout.finish()
+
     def test_metal_of_another_net_over_a_row_kept_clear(self) -> None:
         for pdk_name in _PDKS:
             with self.subTest(pdk_name):
@@ -688,6 +945,68 @@ class StateTest(unittest.TestCase):
         message = 'shield("out", by="vdd"): out is already shielded by vss'
         with self.assertRaisesRegex(LayoutError, re.escape(message)):
             layout.state(shield("out", by="vss"), shield("out", by="vdd"))
+
+    def test_a_spacing_names_the_schematics_nets(self) -> None:
+        layout, _ = _placed("gf180mcuD")
+        message = 'spacing("clk", "ina", times=2): clk is not a net of stated'
+        with self.assertRaisesRegex(LayoutError, re.escape(message)):
+            layout.state(spacing("ina", "clk", times=2))
+
+    def test_a_net_isnt_spaced_from_its_own_shield(self) -> None:
+        # In either order, and in one call; another net may be spaced from
+        # the shield.
+        message = (
+            'spacing("ina", "vss", times=2): vss shields ina (shield("ina", '
+            'by="vss")) within room for another wire of it, which a spacing of '
+            "the two contradicts once it asks for that room (from 3 times the "
+            "least spacing, where a layer's wires are as wide as its spacing) and "
+            "short of it narrows: state one or the other"
+        )
+        for first, second in (
+            ((shield("ina", by="vss"),), (spacing("ina", "vss", times=2),)),
+            ((spacing("ina", "vss", times=2),), (shield("ina", by="vss"),)),
+            ((), (shield("ina", by="vss"), spacing(("ina", "out"), "vss", times=2))),
+        ):
+            with self.subTest(first=first, second=second):
+                layout, _ = _placed("gf180mcuD")
+                layout.state(*first)
+                expected = (
+                    message.replace(
+                        'spacing("ina", "vss"', 'spacing(("ina", "out"), "vss"'
+                    )
+                    if not first
+                    else message
+                )
+                with self.assertRaisesRegex(LayoutError, re.escape(expected)):
+                    layout.state(*second)
+        layout, _ = _placed("gf180mcuD")
+        layout.state(shield("ina", by="vss"), spacing("out", "vss", times=2))
+        # A shielded net that sorts after its shield, x after vdd.
+        layout, _ = _placed("gf180mcuD", vdd=True)
+        layout.state(shield("x", by="vdd"))
+        with self.assertRaisesRegex(
+            LayoutError,
+            re.escape('spacing("vdd", "x", times=2): vdd shields x ('),
+        ):
+            layout.state(spacing("x", "vdd", times=2))
+        # The routing IR's spacing, which the lowering keeps, too.
+        layout, native = _placed("gf180mcuD")
+        layout.state(shield("ina", by="vss"))
+        graph = replace(
+            _expanded(SHIELDED, [], native).graph,
+            spacings=(Spacing("apart", ("ina",), ("vss",), 2),),
+        )
+        with self.assertRaisesRegex(
+            LayoutError,
+            re.escape('spacing apart: spacing("ina", "vss", times=2): vss shields ina'),
+        ):
+            lower(layout, graph, native.pins, native.objects, native.object_layers)
+        # A picture that states both is refused when drawn.
+        layout, native = _placed("gf180mcuD")
+        stated = [shield("ina", by="vss"), spacing("ina", "vss", times=2)]
+        expansion = _expanded(SHIELDED, stated, native)
+        with self.assertRaisesRegex(LayoutError, re.escape(message)):
+            draw(layout, expansion, native)
 
     def test_it_states_none_of_them_if_one_cant_hold(self) -> None:
         layout, native = _placed("gf180mcuD")
