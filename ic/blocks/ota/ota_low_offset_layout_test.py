@@ -2,9 +2,7 @@
 in a group whose columns are clear, or as the rows without a group, as
 README.md's "Keeping columns off the quads" compares them. Each draws and
 finishes, which checks from the drawn cell that no other net's column
-crosses a clear group's span, its rows and their diffusion's extent. And
-that the automatic reference layout, which ota_fast draws with the same
-parameters' message and which has no groups, refuses them clear."""
+crosses a clear group's span, its rows and their diffusion's extent."""
 
 from __future__ import annotations
 
@@ -14,18 +12,17 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ic.blocks.ota.ota_layout import automatic_ota_layout
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_pb2 import OtaParams
 from ic.ledare import parameters
-from ic.ledare.layout.layout import LayoutError, Stack, Transistors, grouped
+from ic.ledare.layout.layout import Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
 PDKS = ("gf180mcuD", "sky130A")
 
 
-def _params(pdk: str, extra: str = "", variant: str = "ota_low_offset/") -> OtaParams:
-    path = f"_main/ic/blocks/ota/params/{variant}{pdk}.textproto"
+def _params(pdk: str, extra: str = "") -> OtaParams:
+    path = f"_main/ic/blocks/ota/params/ota_low_offset/{pdk}.textproto"
     files = runfiles.Create()
     located = files.Rlocation(path) if files is not None else None
     if located is None:
@@ -82,31 +79,6 @@ class ClearTest(unittest.TestCase):
                         self.assertEqual(plan.group(name).columns, "clear")
                         self.assertEqual(_devices(plan, name), devices)
             self.assertEqual(grouped(plain.rows), ())
-
-
-class AutomaticLayoutTest(unittest.TestCase):
-    def test_the_base_layout_refuses_its_rows_clear(self) -> None:
-        """Its pair and load are rows in no group, so CLEAR, which it
-        wouldn't draw, is an error that names the parameter; ANY draws as
-        unset does."""
-        for pdk in PDKS:
-            with self.subTest(pdk):
-                plain = automatic_ota_layout.draw(
-                    _params(pdk, variant=""), pdk_lib.load(pdk)
-                )
-                (plan,) = plain.plans
-                self.assertEqual(grouped(plan.placement.rows), ())
-                any_ = _params(pdk, "pair_columns: ANY load_columns: ANY", "")
-                (drawn,) = automatic_ota_layout.draw(any_, pdk_lib.load(pdk)).plans
-                self.assertEqual(drawn, plan)
-                for name in ("pair_columns", "load_columns"):
-                    clear = _params(pdk, f"{name}: CLEAR", "")
-                    with self.assertRaisesRegex(
-                        LayoutError,
-                        f"^{name} is CLEAR, which this layout doesn't draw: its "
-                        "pair and load are rows in no group",
-                    ):
-                        automatic_ota_layout.draw(clear, pdk_lib.load(pdk))
 
 
 if __name__ == "__main__":

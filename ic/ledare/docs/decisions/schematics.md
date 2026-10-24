@@ -429,9 +429,10 @@ the bench and the spec, and that the layout generator's file must be in
 it: they may be in another block's library in `deps`, as `ota_fast` uses
 the base OTA's schematic, bench and layout generator, whose purity test
 checks them. `ledare_block` names a block's golden test and file after
-the block (`ota_fast_layout_golden.textproto`), so each variant pins what
-its layout generator draws from its own sizes, also a generator that
-another block's library provides.
+the block (`ota_fast_layout_golden.textproto`), at the path that
+`layout_golden =` gives if set (the OTAs' are in `golden/`), so each
+variant pins what its layout generator draws from its own sizes, also a
+generator that another block's library provides.
 The schematic's mirrored pairs come with it, so every variant's picture
 must mirror them, whether its target needs matching or not.
 *Rejected:* a package per variant (it would work alike, through the

@@ -31,7 +31,7 @@ _MAX_SUPPLY_CURRENT = 33e-6
 # No use gives the OTA room. The limit is its cell's area when the limit
 # was set, 27.97 x 11.87 um on sky130A and 31.46 x 13.68 um on gf180mcuD,
 # with a quarter more: a search pays for the area that it adds, and a
-# change of the rows engine that makes cells a little larger passes.
+# change of the layout that makes the cell a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 332e-12, "gf180mcuD": 1.25 * 430e-12}
 
 

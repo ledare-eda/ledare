@@ -11,8 +11,8 @@ the routing construction (see [routing.md](routing.md)).
 placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
-examples: `ic/blocks/current_mirror/current_mirror_layout.py` and
-`ic/blocks/{ota,mirror_bank,double_tail}/*_picture.py`.
+examples: `ic/blocks/{current_mirror,ota}/*_layout.py` and
+`ic/blocks/{mirror_bank,double_tail}/*_picture.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -465,9 +465,8 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   directly (no space between), or stands beside a column of either picture;
   it ignores `base`'s runs under it, and follows none of `base`'s
   annotations. `base`'s labels, in turn, ignore the overlay's runs and vias.
-  So an overlay may stand over `base`'s labels: the OTA's m4 output draws its
-  lift over the pair row's `out.sd` label. The OTA draws each of its three
-  outputs as an overlay of this kind.
+  So an overlay may stand over `base`'s labels: the double tail's m4
+  feedback crossing passes over the latch's gate accesses' labels.
 - Explain and the ruler show the two together. Each line of an overlay that
   draws something stands under the line of `base` that it draws on, column
   for column, marked by the overlay's highest layer where a line's number
@@ -475,12 +474,12 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   lines keep their numbers, which the notes and the parser's messages
   count; an overlay's elements are at `base`'s lines. Several overlays'
   lines follow one another in the order composed, and a stack shows as the
-  one picture it is, numbered through. The OTA's m4 output:
+  one picture it is, numbered through. The double tail's crossing:
 
   ```
-   6  pair   [    x.sd↑ ━━━━━━━━━•━━━━━━━━━━•          •━━━━━━━━━ out.sd↑   ]  # M1 | M2
-  m4  pair                                             •═══════════•┅┅@out
-   7         [                                                              ]
+  10  low         ║  ║                  outn.g↑ •━━•                     •━━• outp.g↑                  ║  ║
+  m4  low            •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┻┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•    ┗┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•
+  11              ║  ║@ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• fn.g↑   fp.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━• @║  ║
   ```
 
   Explain then lists where an overlay covers `base`'s text or metal without
@@ -489,8 +488,10 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
 
   ```
   Where an overlay covers the picture below:
-    L6C51–59  an m3 run passes over an m2 run, without connecting
-    L6C61–67  an m3 run, a via, an m4 run and @out pass over out.sd↑, without connecting
+    ...
+    L10C35–41  an m4 run and an m4 bend pass over outn.g↑, without connecting
+    L10C43–46  an m4 run passes over a via, an m2 run and a via, without connecting
+    L10C73–79  an m4 bend and an m4 run pass over outp.g↑, without connecting
   ```
 
   A via stacked on one below, a via on a run below, a via on a rail or
@@ -686,12 +687,11 @@ the cell names them:
   both sets have metal there.
 
 So a block that draws more after the picture, such as pins over the cell's
-height across the rows, can't state what the picture keeps: the OTA's
-default layout adds such pins to its picture's routing, and states no
-`clear`, which its picture layouts state. A layout without a picture states
-them with `Layout.state`, `shield`, `clear` and `spacing` from
-`ic.ledare.layout.layout`, which raise a `LayoutError` rather than a
-`PictureError`; authored routing keeps a spacing with `Design.spacing` too.
+height across the rows, can't state what the picture keeps. A layout
+without a picture states them with `Layout.state`, `shield`, `clear` and
+`spacing` from `ic.ledare.layout.layout`, which raise a `LayoutError`
+rather than a `PictureError`; authored routing keeps a spacing with
+`Design.spacing` too.
 
 Explain lists each statement and whether it holds, and for a spacing, the
 layers where both sets are drawn, the generated orders that keep it on

@@ -223,8 +223,8 @@ class OtaLowOffsetSpec(Spec[OtaParams]):
         and of current factor, worst over its direction, NMOS and PMOS each
         with its own (see `per_gradient`): what the pair's and the load's
         quads cancel, which Monte Carlo mismatch doesn't model. A plain
-        pair at these sizes gives 139 um on sky130A, beyond its limit, and
-        23.4 um on gf180mcuD, within it (see README.md)."""
+        pair in the quads' places gives 69.6 um on sky130A, beyond its
+        limit, and 11.8 um on gf180mcuD, within it (see README.md)."""
         gradient = gradient_sensitivity(
             [self.measure_gradient(bench.condition, bench) for bench in values]
         )

@@ -569,47 +569,51 @@ that nominal electrical qualification covers arbitrary parameter choices.
 
 ## OTA
 
-**Port the complete OTA construction as opt-in layout generators.** The OTA owns
-the checkpoint's bundles, collectors, partial reflections, diode/tail/supply
-connections and M3-trunk/M3-branch/M4-branch alternatives. Native placement uses
-`Layout.place_rows` with named, explicitly oriented rows and stated channel gaps,
-not the archived freeze/reconstruction adapter. The ordinary OTA sweep selects
-each generator through `--layout`, retaining the same schematic, parameters and
-specification. Physical tests and separate geometry goldens cover all six nominal
-PDK/output cases; electrical and matching qualification remain distinct. The
-automatic layout stays the default while that qualification is incomplete.
-*Rejected:* importing the private experimental adapter; copying automatic routes
-to recover native placement; changing the default or weakening the specification
-to accept an unfinished candidate; adding a second parameter selector when the
-existing sweep layout override already makes all three alternatives accessible.
+**The OTA and the fast OTA draw one picture, its m3 trunk the output, at
+stated gaps.** `ota_layout.py` places the rows with `Layout.place_rows`,
+each turned as stated, at least 600, 1000, 1200 and 600 nm apart top to
+bottom, and routes them from one picture; `ota_fast` draws the same
+generator at its sizes. The output's pin is on the m3 column that joins
+the load's `out` collector to the pair's, the mirror image of `x`'s, so
+it adds no metal. The picture's other outputs, an m3 branch from the
+trunk's foot and its lift to m4, passed the same spec, but each adds a
+run to `out` that `x` has no image of, and buys only another place for
+the pin, which no parent asks for. A gap sweep through the
+unchanged spec, DRC, LVS and matching chose the gaps: the next tighter
+it screened doesn't fit the picture on SKY130. `routing_gaps_nm` sets
+others for a sweep, which native placement validates; the low-offset
+OTA's layout refuses it. Sizes that the picture can't draw fail with the
+picture's or the rows' error, which the layout golden records.
+*Rejected:* keeping the rows engine's layout, or the branch outputs, as
+alternatives (a layout that a better one replaces goes; the double
+tail's crossing shows an overlay over labels); relaxing area or
+electrical limits; gaps chosen per PDK without qualification; falling
+back to the rows engine for sizes the picture can't draw.
 
-**Adopt the OTA's compact authored M3 trunk at the existing sizes.** A gap sweep
-compares stated native-envelope reserves through the unchanged spec and physical
-checks. The common-PDK construction uses 600, 1000, 1200 and 600 nm top to bottom;
-the next tighter screened point is geometrically infeasible on SKY130. Row gaps
-are an optional four-element parameter override, validated by native placement,
-so future sweeps can compare reserves without editing generators. Automatic rows
-and the low-offset quads reject that override. The old automatic generator stays
-explicitly selectable; the fast OTA retains it, being qualified with it. (The
-construction, now drawn from the OTA's picture, draws the fast OTA's ratio-nine
-tail on GF180MCU, unqualified; on SKY130 its port columns don't fit.) The low-offset gradient comparison also
-keeps its historical automatic reference. *Rejected:* relaxing area or electrical
-limits; choosing independent unqualified gaps per PDK; silently falling back to
-automatic routing for unsupported contacts; switching the fast or low-offset
-variants on the strength of the base OTA's qualification.
-
-**Keep full-height port access when adopting the authored OTA.** The standalone
-construction's local M1/M2/M3 segment exports do not preserve the unchanged
-no-edge port contract: a parent follower cannot join `inn` to `out`, and some
-local pins cannot accommodate a parent's via. The default lowers that same core
-without local exports and joins its anchors to full-height M3 columns using the
-public `column`, `wire` and `via` methods. Paired bias/supply columns and an
-unexported full-height `x` counterpart preserve the input surroundings. A parent
-follower regression connects every port on both PDKs. The three output specimens
-retain their local exports; their standalone qualification does not promise
-hierarchical pin compatibility. *Rejected:* silently changing the schematic's
-edge intent, keeping unconnectable pins because electrical simulation passes,
-or removing the local exports from an already drawn cell by mutating its pins.
+**The OTA's pins are where its picture exports them, for now.** Its pins
+are pieces of the picture's routing: `out`'s m3 trunk between the load
+and the pair, the inputs' m2 stubs, and the diode's and the supplies' m1
+straps. The ports declare no edge, and these pins fall short of what
+that promises, that a parent may join them anywhere along the cell's
+height (layout_library.md, "Where a parent joins a port is the
+schematic's"): placed in a parent, `connect` finds no room for `ibias`'s
+wire on either PDK, can't run one wire across the inputs' stubs, 0.14 µm
+tall, on SKY130, and in a follower can't join `inn` to `out` on either,
+as their pins don't overlap in height. `vdd`'s pin, the strap on
+M3's side, also moves the load's drops apart, 24.1 and 30.9 µV on
+GF180MCU and SKY130 rather than 0.06 and 1.55 µV, against limits of 170
+and 215 µV. No block places the OTA. When one does, the OTA's signal
+ports declare the edges where it joins them in `PortSpec.edge`, the
+picture runs their pins there with arrows, short, which `finish` checks,
+and its supplies stay rails and straps. *Rejected:* full-height m3
+columns drawn after the picture for every port (they served a follower
+that only a test built, were drawn by coordinate arithmetic outside the
+picture, and crossed the load and the pair, so that the layout couldn't
+state those rows kept clear; the fast OTA, whose rows-engine layout had
+such columns, has half the wiring on `out` and `inn` with the picture's
+pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more worst-case bandwidth
+after layout); edges and arrows now (deciding the interface for a parent
+that does not exist yet).
 
 ## Current-steering DAC
 

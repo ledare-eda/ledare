@@ -746,8 +746,8 @@ to be checked against what the merged code draws).
 > scheduling delay" in authored_routing.md.
 
 **Budget a block's layout golden independently of its prepared-data checks.**
-`layout_golden_size` defaults to small and lets the OTA reserve a medium timeout
-for its 38 complete authored layout/parameter cases. The metric solver retains its
+`layout_golden_size` defaults to small and lets the OTAs reserve a medium timeout
+for their 38 complete authored layout/parameter cases each. The metric solver retains its
 30-second per-object budget. *Rejected:* increasing every block's timeout or
 weakening the solver's bound to accommodate a larger regression suite.
 
