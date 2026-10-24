@@ -193,6 +193,13 @@ the axis side where their lane closes). Its
 [qualification](../../blocks/double_tail/qualification/README.md) gives both
 layouts' results against the full spec on both PDKs.
 
+The [preamplifier](../../blocks/preamp/preamp_layout.py) routes its
+cross-coupled quad from a picture on gf180mcuD: each pair of nets that
+cross the axis on four tracks above the rows, the outputs' next to the
+supply's rail, and the inputs' columns drawn in an overlay over the quad's
+drains on their x. Its [README](../../blocks/preamp/README.md#layout)
+gives its results against the unchanged spec.
+
 The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
 is this API's small example on passive terminals: `Layout.resistors` places the
 units and their tap, straight M1 wires join them, and its ports' pins are on M1,

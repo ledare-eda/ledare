@@ -20,7 +20,7 @@ passes on both PDKs, drawn from its pictures, with its qualified SKY130 latch.
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 | [dac_comparator](dac_comparator) | A layout without a spec yet: the two arrays of a differential DAC under the StrongARM, composed by abutment, the left array mirrored, the inputs meeting the top plates at the seam; DRC, LVS and the symmetry check of the composed cell |
-| [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout, with two pairs of nets crossing its axis |
+| [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout routed from a picture, with two pairs of nets crossing its axis, the inputs' columns drawn in an overlay over the quad's drains |
 | [mirror_bank](mirror_bank) | Binary-weighted NMOS current sinks from one reference: ratios, compliance and output impedance as an output range, matching over Monte Carlo; a two-dimensional common-centroid array with native rows and dummies, routed from a picture |
 | [current_dac](current_dac) | A three-bit current-steering DAC: an exhaustive signed DNL/INL transfer, mismatch and linear gradients, code updates into a defined current receiver; a second two-dimensional source array with row-end dummies, and measured alternatives that open the groups proposal's steps 6 to 8 |
 | [double_tail](double_tail) | A double-tail latched comparator, the StrongARM's alternative: two clock phases, kickback into a capacitor DAC's floating top plates; a symmetric layout of two stages routed from stacked pictures, its latch outputs crossing the axis in an overlay that a half turn balances; beside it, the authored construction of the same routing, whose routes depend on the parameters |
@@ -111,7 +111,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | strongarm | 176 / 269 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.399 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
 | buffer | 58 / 96 µm² | 135 / 168 µm² | 425 / 1576 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
 | cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
-| preamp | - / 638 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what it took. |
+| preamp | - / 545 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what the rows-engine layout took when the limit was set (638 µm²); the default is now the routing picture. |
 | mirror_bank | 1757 / 2095 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | current_dac | 3411 / 4058 µm² | 4265 / 5072.5 µm² | 45.410 / 45.482 µA static; 0.509 / 1.321 pJ per update from the control drivers | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: the reference layout plus a quarter; no floorplan is assigned. |
 | double_tail | 174 / 283 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.180 / 2.774 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
@@ -169,12 +169,13 @@ bank's figures are in ppm of a ratio's weight, and the current DAC's
 in µLSB of its signed DNL/INL entries. Each block's README has
 the figures before layout, each polarity's part and what each picture
 costs. The double tail's quad column is the rows engine's layout's, since
-removed.
+removed, and the preamplifier's plain pair a scratch layout of the rows
+engine's, which drew the block until a picture replaced it.
 
 | Block | Picture drawn | Budget, 3 sigma | Limits: threshold; current factor | Drawn | The other picture | The plain picture fails above |
 |---|---|---|---|---|---|---|
 | ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.056 / 0.025 µm; 0.036 / 0.108 µV per %/mm | Plain, in the quads' places, before layout: 69.6 / 11.8 µm; 41.3 / 14.2 µV per %/mm | 2.5 / 27 mV/mm |
-| preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.398 µm; - / 1.18 µV per %/mm | Plain pair: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
+| preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.397 µm; - / 1.18 µV per %/mm | Plain pair, in the rows engine's layout: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.70 / 6.34 µm; 2.03 / 9.53 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 638 / 473 mV/mm |
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.02 / 6.93 µm; 0.92 / 9.62 µV per %/mm | Quad, crossing below it, in the rows engine's layout: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 746 / 433 mV/mm |
 | folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.211 µm; - / 0.206 µV per %/mm | Plain pairs: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |

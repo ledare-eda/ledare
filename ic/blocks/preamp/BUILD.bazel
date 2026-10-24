@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -18,7 +19,7 @@ py_proto_library(
     deps = [":preamp_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the quad and the loads meet this rule, but the quad's rows end on the tail and the tail mirror's on ibias, so their dummies' gates are routed to vss, the tail mirror's row turns the other way, and the cell is 21 % larger; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the quad and the loads would meet this rule, but the quad's rows end on the tail and the tail mirror's on ibias, so the dummies' gates, on vss, would need routing to vss that the picture doesn't draw, whose cost a parameter and a sweep after layout would have to show worth it"
 
 ledare_block(
     name = "preamp",
@@ -33,7 +34,6 @@ ledare_block(
     known_mismatches = {"gf180mcuD": {
         "M1/M2": {
             "dummies": _DUMMIES,
-            "no unrelated metal": "the outputs' columns run over the quad, outp's over M1's gates and outn's over M2's: they are the quad's own drains, each over the other member's gates, which a group whose columns are clear (proposals/groups.md, step 10) lets cross its rows, so kept clear the quad has the same 9.06 % of its gate area under them, in a cell 2 % larger",
         },
         "M3/M4": {
             "dummies": _DUMMIES,
@@ -49,5 +49,34 @@ ledare_block(
         ":preamp_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks/cdac:sar_adc",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/preamp:preamp_picture_explain`.
+picture_explain(
+    name = "preamp_picture_explain",
+    layout = "preamp_layout:preamp_layout",
+    params = {"gf180mcuD": "params/gf180mcuD.textproto"},
+    deps = [":preamp"],
+)
+
+# The picture's kept form, and each port's pin a strap over the cell's
+# height. The tests of Ledare on the picture are
+# //ic/framework_tests:preamp_picture_test.
+py_test(
+    name = "preamp_layout_test",
+    size = "small",
+    srcs = ["preamp_layout_test.py"],
+    data = ["params/gf180mcuD.textproto"],
+    deps = [
+        ":preamp",
+        ":preamp_py_pb2",
+        "//ic/ledare:parameters",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "@rules_python//python/runfiles",
     ],
 )

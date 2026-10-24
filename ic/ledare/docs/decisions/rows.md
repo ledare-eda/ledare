@@ -113,8 +113,8 @@ entries and no drawn one: 28 blocks' entries that a device's fingers
 can't be split evenly between its places; nine of the rows golden
 test's, whose pictures still write `tap vss`; and the preamplifier's
 `input width*3/2`, which also named the picture's line (`line 4: the
-nearest tap vss row is 21.11 um away`) and names `preamp_layout.py:28`
-now, so lines added above a row string in a block's file can move that
+nearest tap vss row is 21.11 um away`) and named `preamp_layout.py:28`
+after it, so lines added above a row string in a block's file can move that
 block's golden errors. Printing statements as items write them, the rest
 of the groups proposal's step 1, was left to a change of its own, as it
 moves plan_test's listings and about 40 of validating_test's expected
@@ -147,12 +147,13 @@ from a `functools.partial`) or Python keeps no positions, is named by
 the call's line and its place among the items, counted from 0
 (`ota_layout.py:24, item 3`, the fourth). So a golden error that names
 a row string's line depends on the block's file being readable and on
-the positions: without them, the preamplifier's would name
-`preamp_layout.py:25, item 2`. Bazel runs the tests with both. The
-bytecode alone wouldn't give the line, as Python folds a tuple of
-strings into one constant at one line. A string that isn't a row fails
-at once, after its line: a second `|`, sides of different lengths, no
-names, several lines (a picture given whole), `tap ...` or `#`. So does
+the positions: without them, the preamplifier's rows-engine layout's
+would have named `preamp_layout.py:25, item 2`. Bazel runs the tests
+with both. The bytecode alone wouldn't give the line, as Python folds a
+tuple of strings into one constant at one line. A string that isn't a
+row fails at once, after its line: a second `|`, sides of different
+lengths, no names, several lines (a picture given whole), `tap ...` or
+`#`. So does
 a turning given to `row(..., sd=...)` that is none of "up", "down" and
 None, which the generator would otherwise take for down. `row(...)`
 raises a `PlanError`; within `Layout.rows` and `plan_rows`, it is a
@@ -559,12 +560,13 @@ tolerance, and in `rows_check_test`'s cases (a latch, a latch below its
 resets, so that the clock's track is just below the crossing, a
 cross-coupled quad, and two quads sharing their loads, with three pairs
 crossing) by at most 0.51 (GF180MCU, between the clock and an output in
-the latch below its resets). In the preamplifier (`ic/blocks/preamp`), a
-cross-coupled quad whose inputs and outputs both cross above its top tap
-row, they differ by at most 0.58 (GF180MCU), in the inputs' capacitances
-to vdd: the inputs' crossing is the lower one, next to the tap row's
-rail. Several pairs cross one above the other, each on four tracks of its
-own, so that each net's two tracks are as near its image's as can be (see
+the latch below its resets). In the preamplifier's rows-engine layout
+(`ic/blocks/preamp`, drawn from a picture since), a cross-coupled quad
+whose inputs and outputs both crossed above its top tap row, they differed
+by at most 0.58 (GF180MCU), in the inputs' capacitances to vdd: the
+inputs' crossing was the lower one, next to the tap row's rail. Several
+pairs cross one above the other, each on four tracks of its own, so that
+each net's two tracks are as near its image's as can be (see
 "A net that crosses the axis has one pin", next). That was rejected while
 the crossings passed under each other on `m1`, when the pairs' couplings
 to each other differed by up to 0.83 of the tolerance; on four `m2`
@@ -629,7 +631,7 @@ own), against 4.8 fF in a plain pair (`M1 | M2`): 5.2 fF on its two
 columns, 1.0 fF on the crossing's tracks (0.42 fF of it to the other
 output), 1.0 fF on its other tracks and 3.3 fF on its straps and in the
 rows. The second pin was 1.45 fF of it: with one pin, 9.1 fF, and the
-worst post-layout bandwidth is 404 MHz rather than 398 (a plain pair's:
+worst post-layout bandwidth was 404 MHz rather than 398 (a plain pair's:
 413). On SKY130, with the sizes the preamplifier first had there, 12.3 fF
 rather than 13.4 fF, and 700 MHz rather than 677 (a plain pair's: 821):
 there the quad's own wiring costs most, as each side of each channel has

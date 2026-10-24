@@ -22,6 +22,7 @@ from this page and [routing.md](../routing.md), not the archived private adapter
 | OTA construction and adoption | The [routing picture](../../../blocks/ota/README.md#layout), its M3 trunk the output, on public native rows is the layout of `ota` and `ota_fast` after their unchanged specs, DRC, LVS, symmetry and matching on both PDKs; the rows-engine layout and the branch outputs were removed |
 | Voltage divider | Authored M1 joints between placed resistor terminals, the first block without transistor rows, with native M1 pins; its only layout, kept as the small example of authored routing on passive terminals, as pictures don't route them yet ([routing_pictures.md](routing_pictures.md), gap 15); the M3-column construction was removed; [qualification](../../../blocks/voltage_divider/qualification/README.md) |
 | StrongARM adoption | The [routing picture](../../../blocks/strongarm/README.md#the-pictures-layout) is the default on both PDKs after the unchanged spec, DRC, LVS, symmetry and matching, and stands on a SAR ADC's DAC; the rows-engine layout was removed, and the four tracks' picture is the one alternative |
+| Preamplifier adoption | The [routing picture](../../../blocks/preamp/README.md#layout) is the layout on gf180mcuD, its one PDK, after the unchanged spec, DRC, LVS, symmetry and matching; the rows-engine layout was removed |
 
 The [double-tail comparator](../../../blocks/double_tail/qualification/README.md)
 is drawn from its pictures on public native placement, after full pre/post-layout

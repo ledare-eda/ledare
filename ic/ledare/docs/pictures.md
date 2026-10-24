@@ -12,7 +12,7 @@ placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
 examples:
-`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail}/*_layout.py`.
+`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp}/*_layout.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
