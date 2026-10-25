@@ -95,11 +95,16 @@ max_area { square_meters: 30.5e-12 }
 * The comments say where each value comes from: the use that gives it,
   or where no use gives one, what the block took when the limit was set
   (see [What the block costs](#what-the-block-costs)).
-* What a use sets is a requirement: its conditions, such as the load, and
-  the bounds that the spec checks the block's figures against. How a test
+* What a use sets is a requirement: its conditions, such as the load or
+  the range of voltages at which a receiver holds the outputs, and the
+  bounds that the spec checks the block's figures against. How a test
   measures, and the physical checks of the circuit (the conditions over
   which it measures, the output levels at 0.95 of the supply, the
-  switching threshold's window), stay in the spec's code.
+  switching threshold's window, a check that a current is what the
+  parameters' bias sets, beside the budget on it), stay in the spec's
+  code. So do the conditions that a test declares with itself, such as
+  the current mirror's sweep of its input currents, as they are declared
+  when the class is defined, before there are requirements.
 * A limit that depends on what the spec varies stays derived: the file
   holds the energy per load C V², not an energy, and the spec multiplies
   it by the load and the supply's square at each condition. A limit that
@@ -138,9 +143,10 @@ max_area { square_meters: 30.5e-12 }
   word. So does a unit without its value, `max_area {}`.
 * A sweep varies the parameters only: every variant has the block's
   requirements.
-* A block whose limits are still constants of its spec has no
-  requirement files, and its spec declares `NoRequirements` (see
-  [Spec](#spec)).
+* Every block with a spec has a message of its own, possibly empty,
+  where its use's requirements go. `NoRequirements` is for a spec that
+  requires nothing, such as Ledare's fixtures', which need no requirement
+  files (see [Spec](#spec)).
 
 ## Schematic generator
 
@@ -366,13 +372,13 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   requirements, `Spec[InverterParameters, InverterRequirements]`, so ty
   checks every field that the spec reads.
 * Limits, and conditions of the use such as a load, go in the
-  requirements, not in constants of the spec. A block not yet moved
-  keeps them as constants (in a dict keyed by `self.pdk.name` where they
-  differ between PDKs) and declares `NoRequirements`,
-  `Spec[CurrentMirrorParameters, NoRequirements]`; `git grep
-  'NoRequirements]'` lists those blocks. One that has moved only some
-  says in its message's comment that its spec's other conditions and
-  limits are "still constants of the spec", which `git grep` finds too.
+  requirements, not in constants of the spec. A block that has moved only
+  some, as the blocks around the SAR ADC's capacitor array moved only its
+  budget, keeps the others as constants (in a dict keyed by
+  `self.pdk.name` where they differ between PDKs) and says in its
+  message's comment that its spec's other conditions and limits are
+  "still constants of the spec", which `git grep 'still constants' --
+  '*.proto'` finds.
 * A bench declaration in `@spec(benches=...)` runs when the class is
   defined, before there is a `self`, so a measurement that takes a value
   of the requirements, such as the load, is declared by a bench factory
@@ -416,7 +422,7 @@ in the schematic's `intents=`; bias ports and clock ports supply those defaults.
 def test_coupling(self, condition: Condition) -> None:
     coupling = self.coupling("ibias")
     expect(sum(abs(c) for c in coupling.values()), "ibias_coupling", "F").at_most(
-        _MAX_IBIAS_COUPLING_F[self.pdk.name]
+        self.requirements.max_ibias_coupling.farads
     )
 ```
 
@@ -445,7 +451,7 @@ would move, declares its offset measurements under gradients:
 @spec(benches=(Gradients((_bench, OtaBench.offset.call())),))
 def test_gradient(self, condition: Condition, benches: BenchSamples[OtaBench]) -> None:
     gradient = gradient_sensitivity([bench.offset() for bench in benches])
-    budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
+    budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
     expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
         budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
     )

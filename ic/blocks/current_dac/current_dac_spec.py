@@ -5,6 +5,12 @@ current 500 ns after its complementary input edges finish. Endpoint gain
 and offset may be calibrated; DNL and INL leave room for mismatch and die
 gradients. Its complementary controls are supplied by the parent. See
 README.md for the budgets and the limits of this receiver model.
+
+What a use requires, the receiver's range and resistance and the limits
+on the linearity, the gain and offset, the mismatch, the current and its
+headroom, the updates' settling and drive energy and the area, are the
+requirements (`requirements/<pdk>.textproto`), whose comments say where
+each comes from.
 """
 
 from __future__ import annotations
@@ -13,8 +19,10 @@ import numpy as np
 
 from ic.blocks import process
 from ic.blocks.current_dac.current_dac_bench import CurrentDacBench, TransferCurve
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.current_dac.current_dac_pb2 import (
+    CurrentDacParameters,
+    CurrentDacRequirements,
+)
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt, sweep
@@ -28,84 +36,94 @@ from ic.ledare.spec.spec import (
     spec,
 )
 
-_MAX_SYSTEMATIC_LSB = 0.05
-_MAX_MATCHING_3SIGMA_LSB = 0.25
+# The change that each gradient across the die may cause: a tenth of the
+# budget for mismatch, the share that every spec gives a gradient.
 _GRADIENT_SHARE = 0.1
 _SAMPLES = 100
 
-# Separate absolute checks prevent endpoint normalization from concealing
-# a weak current source or an incorrectly scaled array. Three percent
-# gain and 0.15 LSB of offset can be removed by the parent's endpoint trim.
-_MAX_GAIN_ERROR = 0.03
-_MAX_OFFSET_LSB = 0.15
+# Each code's current is within this fraction of nine reference currents,
+# the parameters' design current: a check that the array draws what its
+# reference sets, as the OTA's of its supply current against its bias; the
+# requirements' fixed ceiling bounds what it costs.
 _CURRENT_TOLERANCE = 0.1
-_MAX_CURRENT_A = 49.5e-6
-_SOURCE_HEADROOM_V = 0.4
-# Selected cells, 4058 um^2 on GF180MCU and 3412 um^2 on SKY130,
-# rounded up to whole square micrometres, with a quarter more. No parent
-# supplies a floorplan; this is a regression ceiling, not an area budget
-# inferred from a converter (see ic/blocks/README.md, Area and power).
-_MAX_AREA_M2 = {"gf180mcuD": 1.25 * 4058e-12, "sky130A": 1.25 * 3412e-12}
 
-# The receiver keeps both outputs in this range. Each boundary and the
-# centre get the entire code transfer, rather than only the endpoints.
+# The static tests' cases: where the receiver holds each output, at the
+# lowest, the middle or the highest of its range, and whether through its
+# resistance rather than an ideal clamp. Each boundary and the centre get
+# the entire code transfer, rather than only the endpoints.
 _OUTPUT_CASES = (
-    (0.35, 0.35, 0.0),
-    (0.5, 0.5, 0.0),
-    (0.65, 0.65, 0.0),
-    (0.35, 0.65, 0.0),
-    (0.65, 0.35, 0.0),
+    ("lowest", "lowest", False),
+    ("middle", "middle", False),
+    ("highest", "highest", False),
+    ("lowest", "highest", False),
+    ("highest", "lowest", False),
     # The dynamic receiver's code-dependent DC drops must not be fitted
     # away by comparing each transient only to its own loaded DC point.
-    (0.5, 0.5, 100.0),
+    ("middle", "middle", True),
 )
 
-# A 1 MS/s code period leaves 500 ns after the input edges for recovery.
-# The current must then stay in band for the remaining observation window.
-# Each output sees 100 ohms to an ideal half-supply source, a defined input
-# impedance with at most 4 mV of nominal DC drop. This measures the DAC's
-# recovery under that load; it does not establish a TIA's bandwidth or
-# closed-loop response. Control-drive energy is bounded separately below.
-_RECEIVER_RESISTANCE_OHMS = 100.0
-_SETTLING_S = 500e-9
-_OBSERVE_S = 600e-9
-_DYNAMIC_ERROR_LSB = 0.05
+# The updates observe the current after the input edges for a fifth longer
+# than the requirements' settling time, after which it must stay in band:
+# 600 ns, for 500 ns of settling.
+_OBSERVATION_PER_SETTLING = 1.2
 _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
 
-# An update's digital drive may cost at most one extra 5 uA reference leg
-# over the 1 us period: 9 pJ at 1.8 V, 16.5 pJ at 3.3 V. This is a chosen
-# fixed example budget, including vdd's dummy-switch gate; it does not
-# scale with a variant's bias or the PVT supply. DC current is separate.
-_MAX_DRIVE_ENERGY_J = {"sky130A": 9e-12, "gf180mcuD": 16.5e-12}
 
-
-class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
+class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
     def _bench(self, condition: Condition) -> CurrentDacBench:
         return CurrentDacBench(
             self.dut, condition, self.parameters.reference_current.amperes
         )
 
+    def _levels(self, condition: Condition) -> dict[str, float]:
+        """The lowest, the middle and the highest of the voltages at which
+        the receiver holds the outputs, in volts."""
+        required = self.requirements
+        lowest = required.lowest_output_per_supply
+        highest = required.highest_output_per_supply
+        return {
+            "lowest": lowest * condition.vdd,
+            "middle": (lowest + highest) / 2 * condition.vdd,
+            "highest": highest * condition.vdd,
+        }
+
+    def _middle(self, condition: Condition) -> float:
+        """The middle of the receiver's range, where it holds both outputs
+        for the operating point, the mismatch, the gradients and the
+        updates."""
+        return self._levels(condition)["middle"]
+
     def operating_point(self, condition: Condition) -> Block:
-        """Midcode with both outputs held at half the supply.
+        """Midcode with both outputs held at the middle of the receiver's
+        range.
 
         This is the loading used by the matching and nominal-gradient
         measurements, and by the extracted wiring-drop calibration.
         """
-        return self._bench(condition).testbench(4, condition.vdd / 2)
+        return self._bench(condition).testbench(4, self._middle(condition))
 
     def _check_linearity(self, curve: TransferCurve) -> None:
+        required = self.requirements
         for name, value in curve.linearity().items():
-            expect(value, name, "LSB").within(0, _MAX_SYSTEMATIC_LSB)
-        expect(curve.gain_error, "gain_error").within(0, _MAX_GAIN_ERROR)
-        expect(curve.offset_lsb, "offset", "LSB").within(0, _MAX_OFFSET_LSB)
+            expect(value, name, "LSB").within(0, required.max_systematic_error_lsb)
+        expect(curve.gain_error, "gain_error").within(0, required.max_gain_error)
+        expect(curve.offset_lsb, "offset", "LSB").within(0, required.max_offset_lsb)
+
+    def _output_case(self, condition: Condition) -> tuple[float, float, float]:
+        """The voltages at which test_transfer's case holds outp and outn,
+        and the resistance through which it holds them, 0 for a clamp."""
+        positive, negative, loaded = _OUTPUT_CASES[int(condition["output_case"])]
+        levels = self._levels(condition)
+        resistance = self.requirements.receiver_resistance.ohms if loaded else 0.0
+        return levels[positive], levels[negative], resistance
 
     def _transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
-        positive, negative, resistance = _OUTPUT_CASES[int(condition["output_case"])]
+        positive, negative, resistance = self._output_case(condition)
         return use(
             self._bench(condition),
             CurrentDacBench.transfer.call(
-                positive * condition.vdd,
-                output_negative_voltage=negative * condition.vdd,
+                positive,
+                output_negative_voltage=negative,
                 receiver_resistance_ohms=resistance,
             ),
         )
@@ -120,16 +138,17 @@ class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
         The fixed current ceiling prevents a variant improving matching
         simply by raising its reference without paying for that current.
         """
-        positive, negative, resistance = _OUTPUT_CASES[int(condition["output_case"])]
+        positive, negative, resistance = self._output_case(condition)
         curve = bench.transfer(
-            positive * condition.vdd,
-            output_negative_voltage=negative * condition.vdd,
+            positive,
+            output_negative_voltage=negative,
             receiver_resistance_ohms=resistance,
         )
         self._check_linearity(curve)
+        required = self.requirements
         expected = 9 * self.parameters.reference_current.amperes
         expect(float(np.max(curve.current_budget_a)), "current_budget", "A").at_most(
-            _MAX_CURRENT_A
+            required.max_current.amperes
         )
         for code, current in enumerate(curve.current_budget_a):
             expect(float(current), f"current_code{code}", "A").within_relative(
@@ -137,22 +156,30 @@ class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
             )
             expect(
                 float(curve.input_voltage_v[code]), f"input_voltage_code{code}", "V"
-            ).at_most(condition.vdd - _SOURCE_HEADROOM_V)
+            ).at_most(condition.vdd - required.min_source_headroom.volts)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """A fixed area ceiling makes a sweep pay for larger matching units."""
         expect(self.layout_size().area, "area", "m^2").at_most(
-            _MAX_AREA_M2[self.pdk.name]
+            self.requirements.max_area.square_meters
+        )
+
+    def _middle_transfer_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
+        """The transfer with both outputs clamped at the middle of the
+        receiver's range."""
+        return use(
+            self._bench(condition),
+            CurrentDacBench.transfer.call(self._middle(condition)),
         )
 
     def measure_linearity(
         self, condition: Condition, bench: CurrentDacBench
     ) -> dict[str, float]:
         """Signed errors for one array realization, never an absolute maximum."""
-        return bench.transfer().linearity()
+        return bench.transfer(self._middle(condition)).linearity()
 
-    @spec(benches=(MonteCarlo((_bench, CurrentDacBench.transfer.call()), _SAMPLES),))
+    @spec(benches=(MonteCarlo(_middle_transfer_bench, _SAMPLES),))
     def test_matching(
         self, condition: Condition, values: BenchSamples[CurrentDacBench]
     ) -> None:
@@ -165,20 +192,23 @@ class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
         samples = [self.measure_linearity(bench.condition, bench) for bench in values]
         for name in samples[0]:
             spread = 3 * float(np.std([sample[name] for sample in samples], ddof=1))
-            expect(spread, f"{name}_3sigma", "LSB").at_most(_MAX_MATCHING_3SIGMA_LSB)
+            expect(spread, f"{name}_3sigma", "LSB").at_most(
+                self.requirements.max_matching_3sigma_lsb
+            )
 
-    @spec(benches=(Gradients((_bench, CurrentDacBench.transfer.call())),))
+    @spec(benches=(Gradients(_middle_transfer_bench),))
     def test_gradient(
         self, condition: Condition, values: BenchSamples[CurrentDacBench]
     ) -> None:
-        """Each gradient's worst direction consumes at most 0.025 LSB.
+        """Each gradient's worst direction consumes at most a tenth of the
+        mismatch budget.
 
         Central finite differences are taken on each signed code error
         before reducing the directions. A maximum absolute DNL or INL
         before differentiation would hide odd response at a centroid.
         The gradients assumed by process.py are not PDK guarantees.
         """
-        budget = _GRADIENT_SHARE * _MAX_MATCHING_3SIGMA_LSB
+        budget = _GRADIENT_SHARE * self.requirements.max_matching_3sigma_lsb
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         factor = budget / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name]
         for name, gradient in gradient_sensitivities(
@@ -197,14 +227,17 @@ class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
 
     def _code_transition_bench(self, condition: Condition) -> BenchUse[CurrentDacBench]:
         before, after = _TRANSITIONS[int(condition["transition"])]
+        required = self.requirements
         return use(
             self._bench(condition),
             CurrentDacBench.transition.call(
                 before,
                 after,
                 rise_s=1e-09,
-                observe_s=_OBSERVE_S,
-                receiver_resistance_ohms=_RECEIVER_RESISTANCE_OHMS,
+                observe_s=_OBSERVATION_PER_SETTLING
+                * required.max_settling_time.seconds,
+                output_voltage=self._middle(condition),
+                receiver_resistance_ohms=required.receiver_resistance.ohms,
             ),
         )
 
@@ -215,27 +248,28 @@ class CurrentDacSpec(Spec[CurrentDacParameters, NoRequirements]):
     def test_code_transition(
         self, condition: Condition, bench: CurrentDacBench
     ) -> None:
-        """Full-scale and major-carry updates into the 100-ohm receiver.
+        """Full-scale and major-carry updates into the receiver's resistance,
+        to the middle of its range.
 
         Both digital polarities ramp in 1 ns with zero relative skew.
         Timing skew can be characterized with the bench's skew_s argument;
         this spec assumes the parent supplies the stated complementary edges.
         """
         before, after = _TRANSITIONS[int(condition["transition"])]
+        required = self.requirements
+        settling = required.max_settling_time.seconds
         response = bench.transition(
             before,
             after,
             rise_s=1e-9,
-            observe_s=_OBSERVE_S,
-            receiver_resistance_ohms=_RECEIVER_RESISTANCE_OHMS,
+            observe_s=_OBSERVATION_PER_SETTLING * settling,
+            output_voltage=self._middle(condition),
+            receiver_resistance_ohms=required.receiver_resistance.ohms,
         )
-        expect(abs(response.error_lsb(_SETTLING_S)), "sampled_error", "LSB").at_most(
-            _DYNAMIC_ERROR_LSB
-        )
-        expect(response.settling_s(_DYNAMIC_ERROR_LSB), "settling", "s").at_most(
-            _SETTLING_S
-        )
+        band = required.max_sampled_error_lsb
+        expect(abs(response.error_lsb(settling)), "sampled_error", "LSB").at_most(band)
+        expect(response.settling_s(band), "settling", "s").at_most(settling)
         expect(response.drive_energy_j, "drive_energy", "J").at_least(0)
         expect(response.drive_energy_j, "drive_energy_budget", "J").at_most(
-            _MAX_DRIVE_ENERGY_J[self.pdk.name]
+            required.max_drive_energy.joules
         )

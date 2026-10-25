@@ -66,8 +66,8 @@ point uses the same load.
 This defines a resistive receiver input; it does not establish its
 bandwidth, closed-loop response or a voltage-output DAC's load response.
 Production transients use Gear integration with at most one thousandth
-of the observation window per internal step, 600 ps for the default
-600 ns window. Fast bias peaks receive separate 20 ps measurements and
+of the observation window per internal step, and at most 600 ps, which
+the default 600 ns window gives. Fast bias peaks receive separate 20 ps measurements and
 time-step refinement. Energy readouts at the default step are estimates;
 nominal refinement changes them by about 2–3 %. The causal table below
 uses Gear integration at 20 ps.
@@ -100,8 +100,8 @@ The same spec runs before and after layout, on each supported PDK:
   At 500 ns after the last source ramp finishes, the
   differential current is within 0.05 nominal LSB of the independent
   final-code DC value and stays in that band for the remainder of the
-  600 ns observation window. The bench can characterize skew and
-  refine its internal time step too.
+  600 ns observation window, a fifth longer than the settling time. The
+  bench can characterize skew and refine its internal time step too.
 * **Current and headroom:** each code draws nine reference currents
   within 10 %, with a fixed ceiling of 49.5 µA, the 45 µA design
   current plus 10 %. `ibias` stays at least 0.4 V below the supply.
@@ -124,6 +124,15 @@ The area ceiling follows the repository's rule for blocks with no
 floorplan: the selected cell's area, rounded up to whole square
 micrometres, plus a quarter. That gives 5072.5 µm² on GF180MCU and
 4265 µm² on SKY130, from baselines of 4058 and 3412 µm².
+
+The receiver's range and resistance and these limits are the block's
+requirements (`requirements/<pdk>.textproto`, `CurrentDacRequirements`),
+which the spec reads, with where each comes from. How the tests measure
+stays in the spec: the codes' transitions, their 1 ns edges, the
+observation a fifth longer than the settling time, the 100 samples, each
+code's current within 10 % of nine
+reference currents, which checks the array against its reference beside
+the fixed ceiling, and the gradients' tenth of the mismatch budget.
 
 ## Acceptance results
 

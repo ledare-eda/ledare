@@ -98,6 +98,7 @@ def _figures(
         spec_report_pb2.SpecReport(),
         tests=["test_gradient"],
         layout=None if plain else ota_low_offset_layout,
+        requirements=ota_low_offset_parameters.requirements(pdk_name),
     )
     if report.errors:
         raise AssertionError(report.errors[0].message)

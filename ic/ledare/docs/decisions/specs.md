@@ -59,7 +59,7 @@ the bounds that the spec checks the block's figures against. What
 defines how a test measures, and the physical checks of the circuit,
 stay in the spec's code: the conditions over which it measures (corners,
 temperatures, supplies), the output levels at 0.95 of the supply, the
-switching threshold's window, the swing at 0.7 of the supply.
+switching threshold's window.
 `ledare_block` builds `:<name>_<pdk>_requirements` for each process,
 from the file of `requirements_files` with the dict of `requirements`
 merged over it (keyed by process as `parameters_files` and `parameters`
@@ -100,18 +100,39 @@ The requirements are part of what a spec's prepared measurements are for
 parameters only, and checks every variant with the block's requirements
 on the sweep's process.
 
-A block whose limits are still constants of its spec gives no
-`requirements_files` and declares `NoRequirements`,
-`Spec[CurrentMirrorParameters, NoRequirements]`, which it reads, empty;
-so `git grep 'NoRequirements]'` lists the blocks still to move their
-limits, which each does when it is touched (proposals/block_instances.md,
-"A use's requirements are data"), until every block has a message of its
-own, possibly empty. A block that has moved only some, such as
-the budget's, says in its message's comment that its spec's other
-conditions and limits are "still constants of the spec", which
-`git grep` finds too. A spec given no requirements gets its message with
-nothing set, which fails, naming the fields, if the message has required
-ones.
+Every block with a spec declares a message of its own, possibly empty
+(a block may have none: "A block without a spec", above). A block that
+has moved only some of its limits, as the seven around the SAR ADC's
+capacitor array moved only the budget that it gives them, says in its
+message's comment that its spec's other conditions and limits are "still
+constants of the spec", so that `git grep 'still constants' -- '*.proto'`
+lists the blocks still to move theirs, which each does when it is
+touched (proposals/block_instances.md, "A use's requirements are data").
+`NoRequirements` stays as the message of a spec that requires nothing,
+as `NoParameters` stays for a generator without parameters: Ledare's
+fixtures declare it, `Spec[NoParameters, NoRequirements]`, and need no
+requirement files, but a block declares its own, where a use's
+requirements go once it has some. A spec given no requirements gets its
+message with nothing set, which fails, naming the fields, if the message
+has required ones.
+A number that a test compares with stays the spec's where it isn't
+what a use sets, or can't be read from the requirements: a condition
+that a test declares with itself, when its class is defined, before
+there are requirements, such as the current mirror's sweep of its input
+currents, which stays beside its corners and temperatures; a check that
+the circuit is what its parameters set, beside the budget on what it
+costs, such as the OTA's supply current within 20 % of its bias's and
+the current DAC's codes within 10 % of nine reference currents; a check
+of the circuit's physics, such as the RC filter's passband at 0 dB; and
+the share of a budget that each gradient may take, the same in every
+spec ("Every spec assumes the gradients ...", below). What a use holds
+the block to, or needs it to swing over, is a requirement, though a bench
+factory reads it as a stimulus: the voltages at which the mirror bank's
+loads and the current DAC's receiver hold their outputs, and the OTAs'
+output ranges. How a bench drives the block to measure it stays the
+spec's or the bench's, though a use would drive it alike: the
+low-offset OTA's reference at half the supply, the follower's input,
+and the current DAC's 1 ns control edges through 100 Ω drivers.
 *Rejected:* requirements as fields of the parameters message (a sweep
 varies parameters, and a variant would carry its own limits; a use's
 requirements and a block's sizes are chosen by different people, the
@@ -134,7 +155,16 @@ their specs import, as `ic/blocks/cdac/sar_adc.py` was (a limit that
 their requirements don't show, and that a variant can't change), a
 target that fills it into their requirements (more machinery for the
 same result), or a copy in each block's requirement files, kept alike by
-a test (each number written seven times).
+a test (each number written seven times); removing `NoRequirements` once
+no block declared it (each of Ledare's fixtures would need a message of
+its own that says nothing); a block's requirements in another block's
+message where both measure alike but for how, as `ota_fast` in
+`OtaRequirements` (a field would mean one measurement in one block and
+another in the other: blocks.md, "ota_fast and ota_low_offset are blocks
+of their own, ..."); for the current mirror's input currents, a sweep of
+indices into the requirements, as the current DAC's sweeps its
+receiver's cases (the conditions that its reports name, currents now,
+would become indices).
 
 ## Sweeps
 

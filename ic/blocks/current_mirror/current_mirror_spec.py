@@ -1,16 +1,30 @@
-"""Specification of the current mirror."""
+"""Specification of the current mirror.
+
+What a use requires, the limits on the ratio, its spread, the output's
+current and the area, are the requirements
+(`requirements/<pdk>.textproto`), whose comments say where each comes
+from. The input currents at which the tests measure the mirror are their
+conditions, which stay here.
+"""
 
 from __future__ import annotations
 
 import numpy as np
 
 from ic.blocks.current_mirror.current_mirror_bench import CurrentMirrorBench
-from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.current_mirror.current_mirror_pb2 import (
+    CurrentMirrorParameters,
+    CurrentMirrorRequirements,
+)
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
+
+# The input currents at which the tests measure the mirror are conditions
+# of the tests, as their corners and temperatures are: the sweep is
+# declared with test_ratio when the class is defined, before there are
+# requirements, so the currents are constants here.
 
 # The input current at which test_mismatch simulates the mirror, in amperes.
 _TYPICAL_INPUT = 10e-6
@@ -19,21 +33,8 @@ _TYPICAL_INPUT = 10e-6
 _LOWEST_INPUT = 5e-6
 _HIGHEST_INPUT = 20e-6
 
-# The mirror has no supply: what it costs is its output's current, `ratio`
-# times its input's, which the output's load draws from its supply. No use
-# gives it a budget. The limit is the most that the output sank at the
-# highest input when the limit was set, over corners and temperatures,
-# before and after layout, 40.6 uA on sky130A and 40.9 uA on gf180mcuD,
-# with a quarter more: a variant with a larger ratio, whose ratio spreads
-# less relative to its target, pays for its current.
-_MAX_OUTPUT_CURRENT = {"sky130A": 1.25 * 40.6e-6, "gf180mcuD": 1.25 * 40.9e-6}
 
-# No use gives the mirror room. Fixed exploration ceilings make a search
-# pay for the area it adds while leaving room above the nominal layout.
-_MAX_AREA_M2 = {"sky130A": 45.75e-12, "gf180mcuD": 65.5e-12}
-
-
-class CurrentMirrorSpec(Spec[CurrentMirrorParameters, NoRequirements]):
+class CurrentMirrorSpec(Spec[CurrentMirrorParameters, CurrentMirrorRequirements]):
     def _bench(self, condition: Condition) -> CurrentMirrorBench:
         return CurrentMirrorBench(self.dut, condition)
 
@@ -61,7 +62,9 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParameters, NoRequirements]):
         input_current = condition["iin"]
         output = bench.output_current(input_current, condition.vdd / 2)
         ratio = output / input_current
-        expect(ratio, "current_ratio").within_relative(self.parameters.ratio, 0.1)
+        expect(ratio, "current_ratio").within_relative(
+            self.parameters.ratio, self.requirements.max_ratio_error
+        )
 
     def _current_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
         return use(
@@ -75,14 +78,14 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParameters, NoRequirements]):
         output at half the supply."""
         output = bench.output_current(_HIGHEST_INPUT, condition.vdd / 2)
         expect(output, "current_budget", "A").at_most(
-            _MAX_OUTPUT_CURRENT[self.pdk.name]
+            self.requirements.max_output_current.amperes
         )
 
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The area of the layout that the layout generator draws."""
         expect(self.layout_size().area, "area", "m^2").at_most(
-            _MAX_AREA_M2[self.pdk.name]
+            self.requirements.max_area.square_meters
         )
 
     def _mismatch_bench(self, condition: Condition) -> BenchUse[CurrentMirrorBench]:
@@ -107,5 +110,8 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParameters, NoRequirements]):
             ]
         )
         three_sigma = 3 * float(np.std(ratios, ddof=1)) / target
-        expect(three_sigma, "ratio_3sigma").at_most(0.15)
-        expect(float(np.mean(ratios)), "ratio_mean").within_relative(target, 0.1)
+        required = self.requirements
+        expect(three_sigma, "ratio_3sigma").at_most(required.max_ratio_3sigma)
+        expect(float(np.mean(ratios)), "ratio_mean").within_relative(
+            target, required.max_ratio_error
+        )

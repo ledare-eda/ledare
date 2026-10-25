@@ -31,3 +31,53 @@ message CurrentDacParameters {
     SOURCES_TO_TAPS = 3;
   }
 }
+
+// What a use requires of the DAC, a coarse current trim whose code the
+// application updates at 1 MS/s (README.md, "Spec and measurement"): the
+// receiver of its outputs, and the limits of its spec. Errors in LSB are of
+// the differential LSB, `(I[7] - I[0]) / 7`, or of the nominal one, twice
+// the reference current, as each test says.
+message CurrentDacRequirements {
+  // The voltages between which the receiver keeps both outputs, as
+  // fractions of the supply. The static tests clamp the outputs at the
+  // lowest, the middle and the highest, both alike and one low with the
+  // other high, so that each boundary and the middle get the whole code
+  // transfer.
+  double lowest_output_per_supply = 1 [features.field_presence = LEGACY_REQUIRED];
+  double highest_output_per_supply = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The receiver's resistance from each output to its voltage, the middle
+  // of the range: the code updates', and one static case's. The operating
+  // point, the mismatch and the gradients clamp the outputs at the middle
+  // too.
+  ledare.Resistance receiver_resistance = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The most signed DNL and endpoint INL of each code, without mismatch,
+  // over corners, temperatures, supplies and the receiver's cases.
+  double max_systematic_error_lsb = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The most that the gain may differ from its nominal one, as a fraction,
+  // and the most offset of code zero, in nominal LSB: what an endpoint
+  // trim removes, but endpoint fitting alone can't show.
+  double max_gain_error = 5 [features.field_presence = LEGACY_REQUIRED];
+  double max_offset_lsb = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most 3-sigma spread of each signed DNL and INL entry from
+  // mismatch, over Monte Carlo samples at the nominal condition. The change
+  // that each gradient across the die causes may be a tenth of it, as in
+  // every spec.
+  double max_matching_3sigma_lsb = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The most current of any code, the reference's, both outputs' and
+  // vdd's: what the DAC costs at DC.
+  ledare.Current max_current = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The least that `ibias` stays below the supply, the room that what
+  // feeds the reference current into it needs.
+  ledare.Voltage min_source_headroom = 9 [features.field_presence = LEGACY_REQUIRED];
+  // The time after an update's control edges at which the parent reads the
+  // current: the differential current must then be within
+  // `max_sampled_error_lsb` nominal LSB of the final code's DC value, and
+  // stay within it.
+  ledare.Duration max_settling_time = 10 [features.field_presence = LEGACY_REQUIRED];
+  double max_sampled_error_lsb = 11 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that the control drivers take from their supply over
+  // an update: what the DAC costs its parent's drivers.
+  ledare.Energy max_drive_energy = 12 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 13 [features.field_presence = LEGACY_REQUIRED];
+}

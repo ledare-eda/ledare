@@ -271,8 +271,9 @@ declares both types, `Spec[InverterParameters, InverterRequirements]`,
 and reads
 `self.requirements`. What a use sets is a requirement; how a test
 measures, and the physical checks of the circuit, stay in the spec's
-code. A sweep varies parameters only. A block not yet moved declares
-`NoRequirements`. *Rejected:* limits in the parameters message (a sweep
+code. A sweep varies parameters only. Every block with a spec declares
+a message of its own; one that has moved only some of its limits says so
+in its comment. *Rejected:* limits in the parameters message (a sweep
 would vary them); constants of the spec (another use would need another
 spec). Details: [specs.md](decisions/specs.md).
 

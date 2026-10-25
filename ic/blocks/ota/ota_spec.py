@@ -1,9 +1,9 @@
 """Specification of the five-transistor OTA.
 
 What a use requires, the load and the limits on the gain, the bandwidth,
-the offsets, the supply current and the area, are the requirements
-(`requirements/<pdk>.textproto`), whose comments say where each comes
-from.
+the offsets, the output range, the supply current and the area, are the
+requirements (`requirements/<pdk>.textproto`), whose comments say where
+each comes from.
 """
 
 from __future__ import annotations
@@ -79,8 +79,13 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
         its peak."""
         curve = bench.transfer_curve(span=50e-3, step=0.1e-3)
         vdd = condition.vdd
-        expect(curve.high, "output_high", "V").at_least(0.7 * vdd)
-        expect(curve.low, "output_low", "V").at_most(0.4 * vdd)
+        required = self.requirements
+        expect(curve.high, "output_high", "V").at_least(
+            required.min_output_high_per_supply * vdd
+        )
+        expect(curve.low, "output_low", "V").at_most(
+            required.max_output_low_per_supply * vdd
+        )
 
     @spec()
     def test_area(self, condition: Condition) -> None:

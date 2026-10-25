@@ -1,0 +1,54 @@
+# proto-file: ic/blocks/ota/ota.proto
+# proto-message: ic.blocks.ota.OtaFastRequirements
+#
+# What a use of ota_fast requires on gf180mcuD: a unity-gain follower that
+# drives an on-chip sampling capacitor, from the base OTA's supply current,
+# whose settling is what counts (README.md, "ota_fast"). Its gain and
+# offset are static errors of the sampled signal, which the system
+# calibrates, so their limits are looser than the base OTA's.
+
+# An on-chip sampling capacitor of 100 fF, whose kT/C noise is 0.2 mV rms,
+# rather than the base OTA's 1 pF. At 1 pF the output's wiring, about
+# 5 fF, is half a percent of the load, so the layout couldn't show what it
+# costs.
+load { farads: 100e-15 }
+
+# A follower with gain A has a gain error of 1 / (1 + A): 3 % at 30 dB,
+# where the base OTA's 40 and 45 dB are 1 % and 0.6 %.
+min_dc_gain_db: 30.0
+
+# Of the follower's own loop. How fast it must settle depends on the
+# sampling period and accuracy of a system that the spec doesn't model, so
+# the limit is what the sizes reached after layout at the worst condition
+# when it was set, 204.7 MHz, less 5 % (to the MHz below): a change of
+# the layout or the sizes that costs more bandwidth than that fails (see
+# README.md).
+min_unity_gain_frequency { hertz: 194e6 }
+
+# A follower with 60 degrees settles with 9 % overshoot at most.
+min_phase_margin { degrees: 60.0 }
+
+# The base OTA's offset limits, three times as loose: short, small devices
+# match worse, and the follower's offset without mismatch, from the OTA's
+# finite gain, is larger.
+max_offset_3sigma { volts: 30e-3 }
+max_systematic_offset { volts: 15e-3 }
+
+# The base OTA's output range, from at most 0.4 of the supply up to at
+# least 0.7 of it, where the open-loop gain is at least half its peak, which
+# the spec measures over four times the base's span of input, as the gain
+# is lower. The low end is worst at ff and 125 C, 1.150 V before and after
+# layout, 0.35 of the 3.3 V supply, and the high end at ss and 125 C,
+# 2.881 V, 0.87 of it.
+max_output_low_per_supply: 0.4
+min_output_high_per_supply: 0.7
+
+# The supply current that the OTA may draw: the base OTA's 30 uA, within
+# the 10 % by which its tail and bias currents vary.
+max_supply_current { amperes: 33e-6 }
+
+# No use gives the OTA room: 1.25 times the 285 um^2 (21.62 x 13.18 um)
+# that its cell took when the limit was set, a quarter more, so that a
+# search pays for the area that it adds, and a change of the layout that
+# makes the cell a little larger passes.
+max_area { square_meters: 356.25e-12 }

@@ -67,6 +67,10 @@ ledare_block(
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
     parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "mirror_bank_spec:MirrorBankSpec",
     deps = [
         ":mirror_bank_py_pb2",

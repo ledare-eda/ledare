@@ -1,0 +1,26 @@
+# proto-file: ic/blocks/voltage_divider/voltage_divider.proto
+# proto-message: ic.blocks.voltage_divider.VoltageDividerRequirements
+#
+# What a use of the divider requires on gf180mcuD. No use is described,
+# so these are the divider's own, which bound what a search may add.
+
+# The ratio within 0.1 % of bottom / (top + bottom). Its origin isn't
+# recorded: it has been this since the block was added, as a constant of
+# its spec. The units are alike, so the ratio is the target's before
+# layout, and 0.004 % from it after.
+max_ratio_error: 0.001
+
+# No use gives the divider a budget: it draws its input's voltage over its
+# resistance from what drives `vin`, the supply in the bench. 1.25 times
+# the most that it drew when the limit was set, over corners and
+# temperatures, before and after layout, 224 uA (at 125 C, where its
+# 14.7 kOhm is lowest), a quarter more, so that a variant of shorter
+# units, which take less area, pays for their current.
+max_current { amperes: 280e-6 }
+
+# No use gives the divider room: 1.25 times the 53.6 um^2 (6.84 x
+# 7.84 um) that its cell took when the limit was set, with M3 port columns
+# beside the row, a quarter more, so that a search pays for the area that
+# it adds, and a change of the layout that makes the cell a little larger
+# passes.
+max_area { square_meters: 67e-12 }

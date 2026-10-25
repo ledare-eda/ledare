@@ -1056,6 +1056,31 @@ pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more worst-case bandwidth
 after layout); edges and arrows now (deciding the interface for a parent
 that does not exist yet).
 
+**`ota_fast` and `ota_low_offset` are blocks of their own, with
+requirements of their own.** A target for another use is a variant of
+its block, and a block of its own only where its measurements or its
+layout differ (decisions.md, "A block at other sizes, or for another
+use, is a variant of it; ..."). `ota_fast`'s spec has the base
+OTA's bench and five tests, but measures two of them otherwise: the
+unity-gain frequency and the phase margin on the follower's own loop
+(`OtaBench.loop`), which `inn`'s capacitance loads, where the base OTA's
+spec reads the open-loop bench, which gives 8 to 15 % more bandwidth at
+ota_fast's sizes; and the output range over four times the base's span
+of input, as its gain is lower. `ota_low_offset`'s measures more, the
+offset's drift over the supply and its offset per unit of a gradient,
+and it draws its own layout. So each declares its own message in
+`ota.proto`, `OtaFastRequirements` and `OtaLowOffsetRequirements`, with
+files in `requirements/ota_fast/` and `requirements/ota_low_offset/`.
+`ota_fast` is a block until the base OTA's spec measures as it does: the
+loop, which matches a follower in use, as the open-loop bench leaves out
+what `inn` adds to the output's load (README.md, "ota_fast"), and one
+span of input that suits both gains; it can then be a variant.
+*Rejected:* a requirement that chose the bench and the span (how a test
+measures is the spec's, not a use's); `ota_fast` declaring
+`OtaRequirements` (its unity-gain frequency would be another measurement
+under the same field, so that a use's limit meant one thing for one
+block and another for the other).
+
 ## Current-steering DAC
 
 **The current-steering DAC opens the two-dimensional array gate with a
@@ -1072,8 +1097,9 @@ The example interface updates at 1 MS/s, with 1 ns complementary edges
 and a 500 ns recovery allowance. Its numerical accuracy allocation is
 explicitly a chosen coarse-trim target, not a requirement of the SAR ADC.
 Static transfers cover ideal voltage clamps and the loaded receiver's
-complete transfer; updates see 100 ohms to an ideal half-supply source at
-each output, with the same resistance in the independent final DC point.
+complete transfer; updates see 100 ohms to an ideal source at the middle
+of the receiver's range, half the supply, at each output, with the same
+resistance in the independent final DC point.
 The loaded static case prevents that target from hiding code-dependent
 DC drops. Ideal current clamps exposed trapezoidal
 ringing in GF180MCU, which interpolation at one sample could hide; the
@@ -1091,8 +1117,9 @@ Transient analyses select Gear integration through the public `Tran.method`
 option. Even finite drivers leave trapezoidal current ringing in the
 extracted RC network; integrating only positive driver current counts
 that numerical oscillation as supply charge. Gear removes it. The long
-observation uses a 600 ps maximum step, checked against 50 ps for sampled
-recovery and drive energy; fast bias peaks use 20 and 10 ps. Refined Gear
+observation uses a 600 ps maximum step, a thousandth of its 600 ns,
+which the bench keeps as a ceiling for longer windows, checked against
+50 ps for sampled recovery and drive energy; fast bias peaks use 20 and 10 ps. Refined Gear
 and trapezoidal edge measurements agree. The coarse energy is an estimate,
 not a conservative bound; the budget has ample margin for the measured
 few-percent discretization error.
@@ -1141,7 +1168,8 @@ array can test their design.
 
 **The mirror bank measures an output step before it has a DAC budget.**
 `MirrorBankBench.output_step` ramps any output's voltage either way,
-holding the other outputs at half the supply with an ideal reference
+holding the other outputs at one voltage, half the supply by default and
+the outputs' nominal voltage in the spec, with an ideal reference
 current. Its `OutputStep` keeps the waveforms and measures the peak
 `ibias` kick, signed fractional current errors at chosen times and
 recovery within a band of each output's current before the step. Time

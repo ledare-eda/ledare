@@ -59,14 +59,18 @@ py_proto_library(
 )
 
 # Reads a completed physical sweep, checks its GDS/LVS/extraction
-# provenance and characterizes the verified cells and explicit what-ifs.
+# provenance and characterizes the verified cells and explicit what-ifs, at
+# the block's requirements on the sweep's process.
 # This tool's file I/O is outside the pure block sources below.
 py_binary(
     name = "current_dac_characterize",
+    # It reads the block's requirements from its parameters library.
+    testonly = True,
     srcs = ["characterize.py"],
     main = "characterize.py",
     deps = [
         ":current_dac",
+        ":current_dac_parameters",
         ":current_dac_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout:extracted",
@@ -123,6 +127,10 @@ ledare_block(
     },
     layout = "current_dac_layout:current_dac_layout",
     parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "current_dac_spec:CurrentDacSpec",
     deps = [
         ":current_dac_py_pb2",

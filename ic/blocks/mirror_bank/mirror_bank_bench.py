@@ -3,7 +3,8 @@
 An ideal current source feeds the reference current into `ibias`, and a
 voltage source holds every output at one voltage, through a 0 V source of
 its own that measures its current. In an output-step measurement one of
-those sources ramps its output, while the others stay at half the supply.
+those sources ramps its output, while the others stay at one voltage, half
+the supply by default (the spec gives the outputs' nominal voltage).
 """
 
 from __future__ import annotations
@@ -220,13 +221,15 @@ class MirrorBankBench(Bench):
         rise_s: float,
         observe_s: float,
         *,
+        held_v: float | None = None,
         max_step_s: float | None = None,
     ) -> Simulation:
         if output not in _AMMETERS:
             raise ValueError(
                 f"unknown output {output!r}; choose one of {tuple(_AMMETERS)}"
             )
-        if not all(math.isfinite(v) for v in (before_v, after_v)):
+        level = self.condition.vdd / 2 if held_v is None else held_v
+        if not all(math.isfinite(v) for v in (before_v, after_v, level)):
             raise ValueError("output voltages must be finite")
         if not all(math.isfinite(t) and t > 0 for t in (rise_s, observe_s)):
             raise ValueError("rise_s and observe_s must be finite and positive")
@@ -236,7 +239,6 @@ class MirrorBankBench(Bench):
             raise ValueError("max_step_s must be finite and positive")
         start = 20 * rise_s
         end = start + rise_s
-        level = self.condition.vdd / 2
         probe = parts.vsource(
             level - before_v,
             transient=[
@@ -272,10 +274,12 @@ class MirrorBankBench(Bench):
         rise_s: float,
         observe_s: float,
         *,
+        held_v: float | None = None,
         max_step_s: float | None = None,
     ) -> OutputStep:
         """Ramp `output` from `before_v` to `after_v`, either direction,
-        in `rise_s`, with the other outputs held at half the supply.
+        in `rise_s`, with the other outputs held at `held_v`, half the
+        supply if None.
 
         The reference current is constant. The initial operating point is
         held for twenty ramp times, followed by the ramp and `observe_s`

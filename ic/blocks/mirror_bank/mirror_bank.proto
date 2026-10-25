@@ -24,3 +24,48 @@ message MirrorBankParameters {
   // 3 dummy_fingers, 5 dummies, 6 turning and 7 ibias_shield.
   reserved 3, 5 to 7;
 }
+
+// What a use requires of the bank, as the bias of several blocks from one
+// reference current (README.md, "Context and spec"): the range of voltages
+// at which their loads hold its outputs, and the limits of its spec.
+message MirrorBankRequirements {
+  // The lowest and the highest voltages at which a load holds an output,
+  // as fractions of the supply. Over them each output sinks within
+  // `max_output_error` of its nominal current; the lowest is its
+  // compliance, and the highest says whether its output impedance is high
+  // enough. Their middle is the outputs' nominal voltage, at which the
+  // spec measures the ratios.
+  double lowest_output_per_supply = 1 [features.field_presence = LEGACY_REQUIRED];
+  double highest_output_per_supply = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The most that each output's current may differ from its nominal
+  // current, its weight times the reference current, as a fraction of it:
+  // with the outputs at their nominal voltage, over corners, temperatures
+  // and supplies.
+  double max_ratio_error = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The same, over the range of output voltages above.
+  double max_output_error = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The least that `ibias` stays below the supply, the room that what
+  // feeds the reference current into it needs.
+  ledare.Voltage min_source_headroom = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The most 3-sigma error of each output's ratio from mismatch, as a
+  // fraction of its weight. The error that each gradient across the die
+  // causes may be a tenth of it, as in every spec.
+  double max_ratio_3sigma = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most current that the bank takes, the reference's and every
+  // output's, with the outputs at their nominal voltage: what it costs.
+  ledare.Current max_current = 7 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 8 [features.field_presence = LEGACY_REQUIRED];
+  // Regression ceilings of a 1 V step on outd in 1 ns, either way about the
+  // nominal voltage, at the nominal condition: the most departure of
+  // ibias, and for each of the other outputs, the most change of its
+  // current 20 ns after the step, as a fraction of it, and the longest it
+  // takes to stay within 1 % and 0.2 % of it.
+  ledare.Voltage max_step_kick = 9 [features.field_presence = LEGACY_REQUIRED];
+  double max_step_error_20ns = 10 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Duration max_step_settling_1pct = 11 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Duration max_step_settling_0p2pct = 12 [features.field_presence = LEGACY_REQUIRED];
+  // A regression ceiling of the outputs' wiring capacitance to ibias,
+  // summed, as outputs may step together.
+  ledare.Capacitance max_ibias_coupling = 13 [features.field_presence = LEGACY_REQUIRED];
+}

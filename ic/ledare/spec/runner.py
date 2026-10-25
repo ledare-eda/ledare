@@ -22,9 +22,8 @@ path in the runfiles: a spec test gets all but `--test` so, from the file
 that BUILD writes from the block's LedareBlockInfo.
 
 Without --requirements-file, the spec gets its requirements message with
-nothing set, which fails if the message has required fields; a spec whose
-limits are still its own constants declares no requirements type, and
-reads NoRequirements.
+nothing set, which fails if the message has required fields; a spec that
+requires nothing declares NoRequirements, and reads it empty.
 
 With --layout, the block's layout generator, the spec's tests can measure
 the block's layout (`Spec.layout_size`), which it draws when a test asks.
