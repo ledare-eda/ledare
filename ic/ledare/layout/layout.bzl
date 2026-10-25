@@ -10,7 +10,7 @@ the layout's LedareLayoutInfo, as the symmetry test's pool does
 (ic/ledare/spec/simulation.bzl), and so do the rules that write the DRC, LVS
 and symmetry tests' arguments (ledare.bzl). So a block's layout targets can
 be made in any package, from the block's target alone, as `ledare_variant`
-is to make them (proposals/block_instances.md).
+makes a variant's.
 """
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")

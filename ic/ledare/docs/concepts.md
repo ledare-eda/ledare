@@ -103,7 +103,7 @@ building on an unfinished block can't hide what it lacks.
 Every block that a parent places is meant to be a declared target, tested
 at its own parameters: a parent that needs a block at other sizes than the
 block's own declares a variant of it, with the requirements of its use
-([proposals/block_instances.md](proposals/block_instances.md)).
+([writing_a_block.md](writing_a_block.md#variants)).
 
 ### What block code may not do
 

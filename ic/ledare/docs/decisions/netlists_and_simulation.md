@@ -215,8 +215,9 @@ runner), which the macro makes beside the test and the pool takes as its
 `runner`. So what is chosen when BUILD files load stays there (each
 check's name, the test's size, shards and tags, the PDK's models), the
 number of stages is known only at analysis time, and a check made in
-another package depends on the block's targets, never its sources
-(proposals/block_instances.md, `ledare_variant`). The symmetry test's
+another package depends on the block's targets, never its sources, as a
+variant's do (blocks.md, "A variant is made from its block's target,
+..."). The symmetry test's
 pool, `symmetry_simulations`, plans its calibration alike, with a planner
 and a schedule of its own (verification.md, "The symmetry and matching
 tests' simulations and arguments are rules ...").

@@ -38,8 +38,9 @@ written as code: the chains follow from the parameters.
   30 µA: such a divider needs longer units.
 
 `bazel test //...` runs the whole suite at the parameter files' sizes and at
-`voltage_divider_units2_2`, an even chain of 2 + 2 units, which turns the first
-unit over: the two qualified variants. The
+`voltage_divider_units2_2`, a variant (`ledare_variant` in `BUILD.bazel`) with
+an even chain of 2 + 2 units, which turns the first unit over: the two
+qualified sizes. The
 [qualification record](qualification/README.md) gives the layout's results
 over the full spec at those sizes and at six sweep points of the chain and the
 unit length on both PDKs, which its sweep reruns on demand, and says what the

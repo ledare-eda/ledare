@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 6 are built. The rule is decided; this
+Status: proposed; steps 0 to 7 are built. The rule is decided; this
 proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
@@ -30,7 +30,7 @@ own package, and names its children:
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
-    parameters = {  # widths, which the inverter exposes to variants
+    parameters = {  # widths; the inverter exposes wn, wp and l (proposed)
         "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
         "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
     },
@@ -419,8 +419,36 @@ current mirror's five); the rest stay sweep points.
    too (decisions/schematics.md, "A parent names its children's targets;
    the build fills in their fields, and a test checks the instances", and
    decisions/specs.md, "Every block's spec bounds its area and power ...").
-7. `ledare_variant` and `(ledare.variant)`. The current mirror's five
-   variants become `ledare_variant`s.
+7. `ledare_variant` and `(ledare.variant)`, built (!173). A variant's
+   `name` is `_block`, the rule of a block's `name`, with the block's
+   target in its `deps`, which it forwards; it returns LedareBlockInfo
+   with the block's entry points, binaries and children and the variant's
+   own label, processes, files and known mismatches. `_block_parameters`,
+   given the block, builds the variant's parameters with the block's
+   merger: per process, the block's built file, then the variant's file,
+   merged as a sweep's variant merges (`parameters.replaced`), then its
+   dict, then the block's children's fields, filled in again, which the
+   variant may not set; `_variant_requirements` builds its requirements
+   alike, with the block's checker. Outside the package of the block whose
+   parameters message it is, its `owner` in LedareBlockInfo (also for a
+   variant of a variant), a variant may set only the fields that the block
+   exposes with `[(ledare.variant) = true]`, an option of
+   ic/ledare/parameters.proto, which the merger checks, naming the field
+   and the exposed ones; a oneof's members are exposed alike. The fields
+   that blocks expose are their public API, for the user to decide on: this
+   step proposes the inverter's `wn`, `wp` and `l`, for step 8's buffer. `_block_checks` makes a variant's
+   checks, a block's with a layout; a variant of a block without one fails
+   to build at its parameters (`check_layout`), as do one on a process
+   that the block lacks and one of a block that is work in progress. A variant states its own size, shards and known
+   failures, and takes its block's schedules unless it states its own. The
+   current mirror's five variants and the voltage divider's `units2_2` are
+   `ledare_variant`s, with the same targets but for their code, binaries
+   and purity tests, and the same parameters (message bodies), goldens and
+   results; `ota_fast` stays a block, as its spec measures the loop
+   (decisions/schematics.md, "A block at other sizes, or for another use,
+   is a variant of it; ..." and "A variant states its parameters as what
+   differs from its block's, ..."; decisions/blocks.md, "A variant is made
+   from its block's target, ...").
 8. The buffer: `inverter_x3` and `children`.
 9. The matching test: a placed cell that no test of its own draws can
    now only be the parent's own module. Sweeps, which call

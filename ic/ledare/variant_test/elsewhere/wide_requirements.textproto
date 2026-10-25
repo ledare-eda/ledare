@@ -1,0 +1,7 @@
+# proto-file: ic/ledare/variant_test/sized.proto
+# proto-message: ledare.variant_test.SizedRequirements
+
+# Merged over the block's requirements, and under sized_wide's values,
+# which set the largest area again: a variant may change any requirement.
+max_area { square_meters: 60e-12 }
+min_area { square_meters: 1e-12 }

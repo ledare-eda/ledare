@@ -21,7 +21,10 @@ visibility(["//ic/ledare/..."])
 #
 # The block's code isn't a field: a rule that reads this reads PyInfo and
 # DefaultInfo from the same target, and a variant lists the block in its
-# `deps` and forwards it, as `name` forwards `name_code`.
+# `deps` and forwards it, as `name` forwards `name_code`. A variant's
+# `name` (ledare_variant) returns its block's entry points, binaries and
+# children, with its own label, processes, files, known mismatches and
+# schedules.
 LedareBlockInfo = provider(
     doc = """What a block's checks are built from: the entry points of its
 code, its built parameters and requirements on each process, what its
@@ -38,13 +41,14 @@ what depends on the block.
         "block": """The block's label, as its checks name it in their
 reports and arguments (`--block`), e.g. "//ic/blocks/inverter:inverter":
 the block's `name`, also where that target is the one that fails to build
-for a known post-layout failure and this comes from `name_library`.""",
+for a known post-layout failure and this comes from `name_library`. A
+variant's is its own, e.g. "//ic/blocks/buffer:inverter_x3".""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `block`, its label, `generator`, `processes` and
 `parameters_files`, as the child's own LedareBlockInfo has them, from which
 the children test and a variant's parameters are built. Empty for a block
-that names no children.""",
+that names no children; a variant's are its block's.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.
 "ic.blocks.inverter.inverter:inverter".""",
@@ -61,6 +65,12 @@ draws the layout from a parameter file on a process
 (`name_layout_generator`; ic/ledare/layout/generate.py), in the exec
 configuration, which `block_layout` runs (ic/ledare/layout/layout.bzl), or
 None for a block without a layout.""",
+        "owner": """The label of the block whose code and parameters
+message these are, as `block` is written: a block's own `block`, and a
+variant's block's `owner`, also for a variant of a variant. Whether a
+variant is in its owner's package decides which fields it may set, and a
+target of the same owner's code is no other block's to the children
+test.""",
         "parameters_files": """Dict from process to the File of the
 block's parameters there, as every target of the block uses them
 (`name_<pdk>_parameters`): its parameter file, or the file built from it

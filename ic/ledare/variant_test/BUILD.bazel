@@ -1,0 +1,222 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/ledare:block_info_test.bzl", "block_info_test")
+load("//ic/ledare:layout_check_test.bzl", "layout_action_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+
+# What a variant declares and what it may set: a block of one transistor,
+# whose parameters expose its width and fingers to variants in other
+# packages, a variant of it here, which sets its length too, and in
+# ./elsewhere, variants that set only what it exposes, and one that is
+# known to fail.
+
+proto_library(
+    name = "sized_proto",
+    srcs = ["sized.proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
+)
+
+py_proto_library(
+    name = "sized_py_pb2",
+    visibility = ["//ic/ledare/variant_test:__subpackages__"],
+    deps = [":sized_proto"],
+)
+
+ledare_block(
+    name = "sized",
+    srcs = [
+        "sized.py",
+        "sized_spec.py",
+    ],
+    generator = "sized:sized",
+    layout = "sized:sized_layout",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
+    # Not Ledare's defaults, which a variant that states no schedule takes
+    # from its block (sized_wide_block_info_test in ./elsewhere).
+    simulations = simulation_schedule(timeout = 240),
+    spec = "sized_spec:SizedSpec",
+    symmetry_batch_timeout = 200,
+    visibility = ["//ic/ledare/variant_test:__subpackages__"],
+    deps = [":sized_py_pb2"],
+)
+
+# In the block's own package, a variant may set any parameter, here the
+# length, which the block doesn't expose, and states its own schedule.
+ledare_variant(
+    name = "sized_long",
+    block = ":sized",
+    parameters = {"gf180mcuD": {"l": {"um": 1}}},
+    simulations = simulation_schedule(timeout = 120),
+    visibility = ["//ic/ledare/variant_test:__subpackages__"],
+)
+
+# What its `name` returns: the block's code, entry points and binaries, and
+# the variant's own label, files and schedule.
+block_info_test(
+    name = "sized_long_block_info_test",
+    binaries = {
+        "layout_generator": "ic/ledare/variant_test/sized_layout_generator",
+        "parameters_merger": "ic/ledare/variant_test/sized_merged_parameters",
+        "requirements_checker": "ic/ledare/variant_test/sized_requirements_check",
+    },
+    block = "//ic/ledare/variant_test:sized_long",
+    generator = "ic.ledare.variant_test.sized:sized",
+    layout = "ic.ledare.variant_test.sized:sized_layout",
+    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_requirements.textproto"},
+    simulations = json.encode(simulation_schedule(timeout = 120)),
+    sources = [
+        "ic/ledare/variant_test/sized.py",
+        "ic/ledare/variant_test/sized_spec.py",
+    ],
+    spec = "ic.ledare.variant_test.sized_spec:SizedSpec",
+    symmetry_simulations = json.encode(simulation_schedule(
+        timeout = 200,
+        stages = 3,
+    )),
+    target_under_test = ":sized_long",
+)
+
+# Its parameters: the block's built parameters, with its values merged
+# over them by the block's merger, which may set any field here.
+layout_action_test(
+    name = "sized_long_parameters_test",
+    absent = ["--exposed-by"],
+    arguments = [
+        "--generator=ic.ledare.variant_test.sized:sized",
+        "--variant-of=//ic/ledare/variant_test:sized",
+        "--source=//ic/ledare/variant_test:sized_long on gf180mcuD",
+        "--values={\"l\":{\"um\":1}}",
+    ],
+    environment = {},
+    executable = "ic/ledare/variant_test/sized_merged_parameters",
+    inputs = {"--base": "ic/ledare/variant_test/parameters/gf180mcuD.textproto"},
+    mnemonic = "LedareParameters",
+    outputs = {"--out": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
+    target_under_test = ":sized_long_gf180mcuD_parameters",
+)
+
+# A variant's processes are its block's: one on another fails to build, as
+# its parameters do.
+rules_for_tests.block_parameters(
+    name = "wrong_process_parameters",
+    block = ":sized",
+    pdk = "sky130A",
+    source = "a test of a variant's processes",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_process_test",
+    message = "a variant's processes are its block's, and //ic/ledare/variant_test:sized has no parameters on sky130A, only on gf180mcuD",
+    target_under_test = ":wrong_process_parameters",
+)
+
+# A block without a layout, of which no variant can be declared: a
+# variant's checks are a block's with a layout, so its targets fail to
+# build, naming the block, as its parameters do (`check_layout`).
+ledare_block(
+    name = "unlaid",
+    srcs = ["unlaid.py"],
+    generator = "unlaid:unlaid",
+    parameters = {"gf180mcuD": {}},
+    spec = "unlaid:UnlaidSpec",
+)
+
+rules_for_tests.block_parameters(
+    name = "unlaid_variant_parameters",
+    block = ":unlaid",
+    pdk = "gf180mcuD",
+    source = "a test of a variant of a block without a layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlaid_variant_test",
+    message = "//ic/ledare/variant_test:unlaid has no layout generator, so it has no layout to draw or check",
+    target_under_test = ":unlaid_variant_parameters",
+)
+
+# A block that is work in progress, without a spec, of which no variant can
+# be declared: through its `name`, which fails to build with its reason, and
+# through its library, which its package can use, as a variant's checks are
+# a complete block's.
+ledare_block(
+    name = "unspecified",
+    srcs = [],
+    generator = "unlaid:unlaid",
+    parameters = {"gf180mcuD": {}},
+    work_in_progress = "a test of a variant of a block without a spec",
+    deps = [":unlaid"],
+)
+
+rules_for_tests.block_parameters(
+    name = "unspecified_variant_parameters",
+    block = ":unspecified",
+    pdk = "gf180mcuD",
+    source = "a test of a variant of a block that is work in progress",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unspecified_variant_test",
+    message = "//ic/ledare/variant_test:unspecified is work in progress (a test of a variant of a block without a spec), so no other block can use it until it is complete",
+    target_under_test = ":unspecified_variant_parameters",
+)
+
+rules_for_tests.block_parameters(
+    name = "unspecified_library_variant_parameters",
+    block = ":unspecified_library",
+    pdk = "gf180mcuD",
+    source = "a test of a variant of a block that is work in progress",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unspecified_library_variant_test",
+    message = "//ic/ledare/variant_test:unspecified has no spec, as it is work in progress, so it has no variants",
+    target_under_test = ":unspecified_library_variant_parameters",
+)
+
+# A variant's requirements check its block as its parameters do.
+rules_for_tests.variant_requirements(
+    name = "unspecified_library_variant_requirements",
+    block = ":unspecified_library",
+    pdk = "gf180mcuD",
+    source = "a test of a variant of a block that is work in progress",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unspecified_library_variant_requirements_test",
+    message = "//ic/ledare/variant_test:unspecified has no spec, as it is work in progress, so it has no variants",
+    target_under_test = ":unspecified_library_variant_requirements",
+)
+
+# A variant here of an alias in another package to the block is in the
+# block's package, and may set any field.
+rules_for_tests.block_parameters(
+    name = "of_alias_elsewhere_parameters",
+    block = "//ic/ledare/variant_test/elsewhere:sized_alias",
+    pdk = "gf180mcuD",
+    source = "a test of a variant of an alias in another package",
+    tags = ["manual"],
+)
+
+layout_action_test(
+    name = "of_alias_elsewhere_parameters_test",
+    absent = ["--exposed-by"],
+    arguments = ["--variant-of=//ic/ledare/variant_test:sized"],
+    environment = {},
+    executable = "ic/ledare/variant_test/sized_merged_parameters",
+    inputs = {"--base": "ic/ledare/variant_test/parameters/gf180mcuD.textproto"},
+    mnemonic = "LedareParameters",
+    outputs = {"--out": "ic/ledare/variant_test/of_alias_elsewhere_parameters.textproto"},
+    target_under_test = ":of_alias_elsewhere_parameters",
+)

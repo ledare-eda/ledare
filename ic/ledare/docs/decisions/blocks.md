@@ -71,6 +71,35 @@ would go); more authored examples than these two (another would be a
 second construction of what a picture draws, kept and checked beside it,
 showing nothing of the API that these two don't).
 
+**Every use of a block depends on a declared target, whose whole suite
+runs at that use's parameters and requirements.** A use is an instance of
+a block in another block's schematic, layout or bench: a parent names the
+block's target, or a variant of it at the sizes that it needs and with
+the requirements of its use (`ledare_variant`), as a child, and its
+`name_<pdk>_children` test fails for another block's module at parameters
+that no child has (schematics.md, "A parent names its children's targets,
+..."). So every cell placed is one whose own spec, layout and checks pass
+at those parameters, before and after layout, and its spec holds it to the
+use's conditions and limits: the buffer's second stage, three times the
+inverter, is drawn by no test of the inverter's, and fails the inverter's
+energy budget, which is for 10 fF, where it drives 100 fF. A module made
+by the parent's own code (an array's unit cell) is the parent's, which
+its tests check; sweeps, searches, scratch code and tests that draw a
+block at other sizes to check its layout generator aren't uses, and a
+sweep's winner becomes a target. It is a guideline: a package could bypass
+`children` with a plain `py_library`, which isn't the intended use. The
+parent judges whether a target's requirements cover its use (the buffer's
+first stage drives 15.8 fF on gf180mcuD, against the inverter's 10 fF).
+The buffer lists its children tests in `known_undeclared_instances` until
+it names its stages (proposals/block_instances.md, step 8). *Rejected:* a
+qualified grid of a block's parameters, as for a pcell (most points sizes
+that nobody uses, at a whole suite each, and nothing between the points
+checked); composition with unqualified child parameters, as it was (no
+test of the child draws the cell placed, and the parent's spec checks the
+parent's conditions, not the child's); running a child's spec at the
+sizes that a parent gives it, by the parent's opt-in per test (the
+child's limits assume its own load; a variant states the use's).
+
 **Tests of Ledare that need real blocks are in ic/framework_tests.** A
 block's package holds what a production block would have: the tests that
 `ledare_block` makes (the spec before and after layout, DRC, LVS,
@@ -177,9 +206,10 @@ the tests' arguments, the matching test's through an aspect too;
 verification.md, "A block's layout, LVS and extraction are rules that read
 its LedareBlockInfo, ..." and "The symmetry and matching tests'
 simulations and arguments are rules ..."), rather than a macro that
-formats arguments from its own, and a variant's `name` can return the
-same provider with its own files, so that its checks depend on the
-block's targets, not its sources (proposals/block_instances.md). The
+formats arguments from its own, and a variant's `name` returns the same
+provider with its own files, so that its checks depend on the block's
+targets, not its sources ("A variant is made from its block's target,
+...", below). The
 library is in the rule's `deps`, a list of one, as the aspects that follow
 a library's dependencies (ty's, `_depended_on`) follow `deps`; a variant
 lists the block in its `deps` and forwards it alike, and a rule that reads
@@ -229,23 +259,23 @@ sweep (specs.md, "Every block's spec bounds its area and power ..."), the
 spec checks' size and shards, and the known post-layout failures,
 asymmetries and undeclared instances, which tag tests manual (a known
 failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
-test reads, and from which a variant's parameters are to be built
+test reads, and from which a variant's parameters are built
 (schematics.md, "A parent names its children's targets, ..."). A
-variant's checks can then be made in any package from its target and the
+variant's checks are made in any package from its target and the
 requirement that its block have a layout, which no other package can read
 of the block, and which the rules that read a layout generator check,
-naming the block (`check_layout`; proposals/block_instances.md,
-`ledare_variant`). Beside checking its attributes, `ledare_block` itself
+naming the block (`check_layout`; "A variant is made from its block's
+target, ...", below). Beside checking its attributes, `ledare_block` itself
 makes only what a variant makes another way, or not at all: the block's
 code (`name_code`) and the binaries that run it in build actions, the
 layout generator, `name_merged_parameters` and `name_requirements_check`,
 which import the code and which `name` names; the built parameters and
 requirements on each process, genrules that run those binaries (for a
 parent, `_block_parameters`, a rule that reads its children's targets),
-whose files `name` returns, so that they can't read `name` (a variant is
-to build its own from its block's provider, which `_block_parameters`
-takes too); `name`, and for a known post-layout failure or a block that is
-work in progress the target that fails to build in its place; and the purity test of the block's own
+whose files `name` returns, so that they can't read `name` (a variant
+builds its own from its block's provider, with `_block_parameters` given
+the block, below); `name`, and for a known post-layout failure or a block
+that is work in progress the target that fails to build in its place; and the purity test of the block's own
 sources, which a variant, without sources, has none of. *Rejected:* the
 built files as rules that read the block's own provider (a cycle, as
 `name` returns them); the purity test as a rule (it checks the files that
@@ -253,6 +283,63 @@ the BUILD file names, and a variant has none); the sweep's arguments in
 its `args`, formatted by the macro (a variant's sweep, which the proposal
 gives every variant, would name its block's entry points, which only the
 block's BUILD file states).
+
+**A variant is made from its block's target: the block's code and
+binaries, its own files and loading-time facts.** `ledare_variant` and
+`ledare_block` share one implementation. A variant's `name` is `_block`,
+the rule of a block's `name`, with the block's target in its `deps` in
+place of `name_code`: it forwards that target as a block's forwards its
+code, so that a parent imports the block's code through the variant, and
+returns LedareBlockInfo with the block's entry points (generator, spec,
+layout generator), binaries and children, read from the block's provider,
+and the variant's own label, processes, built files and known mismatches.
+Its built files, `name_<pdk>_parameters` and `_requirements`, are rules
+that run the block's binaries from the provider over the block's built
+files: `_block_parameters`, the parent's rule, given the block, which
+passes the block's children, so that their fields are filled in again
+after the variant's values, which may not set them; and
+`_variant_requirements`. `_block_checks` makes its checks from its
+`name`, as a block's. So a
+variant has no code, binaries or purity test of its own, and in another
+package it depends on the block's targets, never on its sources. What
+BUILD files choose when they load is the variant's own, as they can't
+read another package's: its processes, the keys of its dicts; its spec
+checks' size and shards; and its known failures, with Ledare's defaults.
+No reason is the block's, as each is a claim about sizes (the current
+mirror's "the cell 31 % larger, past its area limit" isn't true of its
+`ratio1`), and a known post-layout failure makes the variant's `name`
+fail to build, as a block's. Its simulations' schedules, which are in the
+provider, are the block's unless it states its own, as they follow the
+spec, which it shares. Its targets are a block's fixed set, known before
+its block is analysed: those of a layout, and the children test, which
+reads the children from the provider. A variant of a block without a
+layout fails to build at its parameters and its requirements, which every
+target of it needs, with the error of the rules that read a layout
+generator (`check_layout`), rather than only in the checks that need one;
+so does one on a process that the block lacks, and one of a block that is
+work in progress, which may lack a spec and can't be used, also as
+`name_library`; both rules check the block alike (`_variant_block`).
+Whether it is in the package of the block whose parameters message it is,
+which decides what it may set (schematics.md, "A variant states its
+parameters as what differs from its block's, ..."), the rule that builds
+its parameters reads from its own label and LedareBlockInfo's `owner`,
+that block's label, which a block states and a variant copies from its
+block; the children test takes no target of the same owner's code for
+another block's.
+*Rejected:* a rule of its own for a variant's `name` (two rules that
+forward a target and fill in one provider alike); a variant's parameters
+merged over the block's without its children's filled in again (the
+block's unfilled parameters are no target; and the merger would take the
+children's fields that the base has for the variant's own); its own merger and
+checker, as a block per size had (a binary of the block's code per
+variant, which only the block's package can make); a flag for whether
+the block has a layout, or its schedules copied, at loading time (facts
+that only the block's BUILD file states); the block's known failures for
+the variant (reasons about other sizes); the package compared in the
+macro (a flag that the action would trust, where the rule's labels say
+it); the package of the target that the variant names (a variant, in
+another package, of a variant or an alias in the block's would set any
+field); the owner found by comparing modules (exact only by the label).
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
@@ -1291,7 +1378,7 @@ complement, kept as examples"), as the double tail keeps its own on transistor
 rows. Its one choice that depends on the parameters is an orientation, which
 units `flipped` turns over, which keeps every wire straight at every size. The
 parameter files' chain of three takes one side of it, so
-`voltage_divider_units2_2`, an even chain, runs the whole suite too, for about
+`voltage_divider_units2_2`, a variant with an even chain, runs the whole suite too, for about
 two minutes of action time from a cold cache; the qualification sweep reruns
 the other points on demand.
 *Rejected:* keeping the M3-column construction that it replaced, for

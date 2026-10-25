@@ -28,6 +28,11 @@ def _block_info_test_impl(ctx):
     asserts.true(env, info.parameters_merger != None, "every block has its parameters merger")
     asserts.true(env, info.requirements_checker != None, "every block has its requirements checker")
 
+    # A variant's binaries are its block's.
+    for field, path in ctx.attr.binaries.items():
+        executable = getattr(info, field).executable.short_path
+        asserts.equals(env, path, executable, "%s's %s" % (target.label, field))
+
     # The block's code, forwarded: what depends on `name` imports its
     # sources and those of the blocks that it uses, and gets them in its
     # runfiles, but `name` has no default files, so that `$(locations)`
@@ -48,10 +53,15 @@ def _block_info_test_impl(ctx):
 
 # Tests that `target_under_test`, a block's `name` (or `name_library`),
 # returns the LedareBlockInfo that its ledare_block states, and forwards the
-# block's code.
+# block's code; or a variant's, its block's code.
 block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
+        # Dict from a field of the binaries (`layout_generator`,
+        # `parameters_merger`, `requirements_checker`) to the short path of
+        # its executable, which a variant's are its block's; others aren't
+        # checked.
+        "binaries": attr.string_dict(),
         "block": attr.string(mandatory = True),
         # Dict from a field to its child's label, for a parent.
         "children": attr.string_dict(),

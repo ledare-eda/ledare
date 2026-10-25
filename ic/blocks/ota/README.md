@@ -153,7 +153,7 @@ its own spec, its own parameter files (`parameters/ota_fast/`,
 (`golden/ota_fast_layout_golden.textproto`,
 `golden/ota_low_offset_layout_golden.textproto`) and, where its picture
 differs, its own layout generator; no file is in two blocks' `srcs` (see
-"A block sized for another target is another block" in
+"A block at other sizes, or for another use, is a variant of it" in
 [decisions/schematics.md](../../ledare/docs/decisions/schematics.md)).
 The schematic's mirrored pairs come with it, so both variants' pictures
 mirror the input pair and the load, whatever their targets need; its

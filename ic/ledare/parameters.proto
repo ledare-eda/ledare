@@ -8,7 +8,20 @@ edition = "2023";
 
 package ledare;
 
+import "google/protobuf/descriptor.proto";
 import "ic/ledare/units.proto";
+
+extend google.protobuf.FieldOptions {
+  // A field of a block's parameters message that a ledare_variant in
+  // another package may set, `[(ledare.variant) = true]`: a size that a
+  // parent would choose, such as the inverter's widths. A variant in the
+  // block's own package may set any field. Only the fields of the message
+  // that the block's generator takes are read, and an exposed field may be
+  // set whole, as a message's every field. The fields that blocks expose
+  // are their public API, so that a variant elsewhere depends only on what
+  // the block offers (see "Variants" in ic/ledare/docs/writing_a_block.md).
+  bool variant = 50000;
+}
 
 // The parameters of a generator that has none.
 message NoParameters {}
@@ -41,9 +54,9 @@ message MosfetSize {
 // edge there, in the block's own solve, and Layout.finish checks that the
 // drawn pins are where they are stated (see "Stated pin positions" in
 // ic/ledare/docs/layout.md). A block's parameter files state the places
-// that the parent it is drawn for needs. Another block, sized for another
-// parent, states others, in its ledare_block's `parameters`, where
-// `"pins": []` leaves them to the lowering.
+// that the parent it is drawn for needs. A variant for another parent
+// states others, in its ledare_variant's `parameters`, where `"pins": []`
+// leaves them to the lowering.
 message EdgePin {
   // The port, which the schematic joins at an edge.
   string port = 1 [features.field_presence = LEGACY_REQUIRED];

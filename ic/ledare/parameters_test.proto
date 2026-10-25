@@ -1,12 +1,15 @@
 // Parameters for parameters_test: nested messages, an enum, repeated
 // fields of messages and of numbers, a map, and a scalar of each kind, as
 // blocks' parameters messages have them, and bytes, which they don't, for
-// the values that BUILD states inline.
+// the values that BUILD states inline; and for merged_parameters_test, two
+// fields that a variant in another package may set (ledare.variant), and
+// oneofs whose members are exposed alike or not.
 
 edition = "2023";
 
 package ledare.parameters_test;
 
+import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
 message Size {
@@ -27,8 +30,8 @@ message Parameters {
   }
 
   Size input = 1 [features.field_presence = LEGACY_REQUIRED];
-  Size tail = 2;
-  InputPair input_pair = 3;
+  Size tail = 2 [(ledare.variant) = true];
+  InputPair input_pair = 3 [(ledare.variant) = true];
   repeated Pin pins = 4;
   repeated int32 weights = 5;
   bool dummies = 6;
@@ -36,4 +39,28 @@ message Parameters {
   string name = 8;
   map<string, double> gains = 9;
   bytes blob = 10;
+}
+
+// A oneof whose members are both exposed, one whose members aren't, and
+// one exposed unalike, which a variant could clear a member of by setting
+// the other.
+message ExposedOneof {
+  oneof size {
+    ledare.Length w = 1 [(ledare.variant) = true];
+    ledare.Area area = 2 [(ledare.variant) = true];
+  }
+}
+
+message UnexposedOneof {
+  oneof size {
+    ledare.Length w = 1;
+    ledare.Area area = 2;
+  }
+}
+
+message MixedOneof {
+  oneof size {
+    ledare.Length w = 1 [(ledare.variant) = true];
+    ledare.Area area = 2;
+  }
 }

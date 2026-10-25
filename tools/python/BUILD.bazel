@@ -19,6 +19,9 @@ alias(
 proto_lang_toolchain(
     name = "protobuf_python_upb",
     command_line = "--python_out=%s",
+    # The runtime has descriptor.proto's module, which Ledare's parameters
+    # proto imports to extend FieldOptions with (ledare.variant).
+    denylisted_protos = ["@protobuf//:descriptor_proto"],
     progress_message = "Generating Python proto_library %{label}",
     runtime = ":protobuf",
 )

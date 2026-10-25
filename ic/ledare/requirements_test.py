@@ -129,6 +129,84 @@ class ValuesTest(unittest.TestCase):
             )
 
 
+class VariantTest(unittest.TestCase):
+    """A variant's requirements: its block's, then its file, then its
+    values, any of which it may change, tighter or looser."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+        self.base = self.directory / "base.textproto"
+        self.base.write_text(_TEXT + "levels { volts: 1 } levels { volts: 2 }")
+        self.file = self.directory / "variant.textproto"
+        self.out = self.directory / "out.textproto"
+
+    def run_main(self, values: object | None, text: str | None) -> str:
+        if text is not None:
+            self.file.write_text(text)
+        code = requirements.main(
+            [
+                f"--spec={__name__}:_RequiringSpec",
+                "--source=//b:v on sky130A",
+                f"--out={self.out}",
+                "--variant-of=//a:block",
+                f"--base={self.base}",
+            ]
+            + ([f"--file={self.file}"] if text is not None else [])
+            + ([f"--values={json.dumps(values)}"] if values is not None else [])
+        )
+        self.assertEqual(code, 0)
+        return self.out.read_text()
+
+    def test_the_blocks_then_the_file_then_the_values(self) -> None:
+        text = self.run_main(
+            {"load": {"farads": 30e-15}},
+            "load { farads: 20e-15 } factor: 4 levels { volts: 3 }",
+        )
+        read = text_format.Parse(text, Requirements())
+        # The values' load over the file's, the file's factor and levels
+        # (in place of the block's, as a sweep's variant replaces them), and
+        # the block's area, which neither sets.
+        self.assertEqual(read.load.farads, 30e-15)
+        self.assertEqual(read.factor, 4)
+        self.assertEqual([level.volts for level in read.levels], [3])
+        self.assertEqual(read.max_area.square_meters, 24.4e-12)
+        self.assertIn(
+            "#\n# The requirements of //b:v on sky130A, a variant of //a:block:\n"
+            f"# its block's requirements there, with {self.file} merged over "
+            'them,\n# and these values over that:\n#   {"load": {"farads": 3e-14}}\n\n',
+            text,
+        )
+
+    def test_the_blocks_alone(self) -> None:
+        text = self.run_main(None, None)
+        self.assertEqual(
+            text_format.Parse(text, Requirements()),
+            requirements.parse(self.base.read_text(), _RequiringSpec, "x"),
+        )
+        self.assertIn(
+            "# The requirements of //b:v on sky130A, a variant of //a:block:\n"
+            "# its block's requirements there\n\n",
+            text,
+        )
+
+    def test_the_result_is_checked(self) -> None:
+        # An empty message merges, and keeps the block's value, in a file
+        # as in a dict; but a unit that the block doesn't state needs one.
+        self.file.write_text("max_area {}")
+        read = requirements.read(
+            _RequiringSpec, self.file, "x", {"load": {}}, self.base
+        )
+        assert isinstance(read, Requirements)
+        self.assertEqual(read.max_area.square_meters, 24.4e-12)
+        self.assertEqual(read.load.farads, 10e-15)
+        self.file.write_text("stage { max_delay {} }")
+        with self.assertRaisesRegex(
+            requirements.RequirementError,
+            "^x \\(.*\\): units without a value: stage.max_delay$",
+        ):
+            requirements.read(_RequiringSpec, self.file, "x", None, self.base)
+
+
 class ReadTest(unittest.TestCase):
     def test_without_a_file(self) -> None:
         self.assertEqual(

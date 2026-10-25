@@ -7,7 +7,10 @@ package(default_visibility = ["//ic/blocks:users"])
 proto_library(
     name = "inverter_proto",
     srcs = ["inverter.proto"],
-    deps = ["//ic/ledare:units_proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
 )
 
 py_proto_library(

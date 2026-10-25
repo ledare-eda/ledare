@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -42,14 +42,12 @@ ledare_block(
 # An even chain, which turns the first unit over, where the parameter
 # files' chain of three doesn't: the other side of the layout's one choice
 # that depends on the parameters, which units `flipped` turns over. Its
-# whole suite, 14 tests, takes about two minutes of action time from a
+# whole suite, 15 tests, takes about two minutes of action time from a
 # cold cache; the qualification sweep reruns the other points on demand
 # (qualification/README.md).
-ledare_block(
+ledare_variant(
     name = "voltage_divider_units2_2",
-    srcs = [],
-    generator = "voltage_divider:voltage_divider",
-    layout = "voltage_divider_layout:voltage_divider_layout",
+    block = ":voltage_divider",
     parameters = {
         pdk: {
             "bottom_units": 2,
@@ -57,12 +55,6 @@ ledare_block(
         }
         for pdk in _PARAMETERS_FILES
     },
-    parameters_files = _PARAMETERS_FILES,
-    spec = "voltage_divider_spec:VoltageDividerSpec",
-    deps = [
-        ":voltage_divider",
-        ":voltage_divider_py_pb2",
-    ],
 )
 
 # The divider's layout at the sizes that its targets declare.
