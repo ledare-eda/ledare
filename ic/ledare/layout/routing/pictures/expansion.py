@@ -69,7 +69,7 @@ from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
-from ic.ledare.layout.techniques import Spaced, Stated, stated_problem
+from ic.ledare.layout.techniques import Spaced, Stated, Widened, stated_problem
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
 # The side of a row that a rail is taken on beyond: its end's.
@@ -1120,6 +1120,7 @@ class _Expander:
         self._rail_exports()
         self._orders()
         self._spacings(techniques)
+        self._widths(techniques)
         routing = self.design.finish()
         graph = routing.graph()
         correspondences = list(graph.correspondences)
@@ -1169,7 +1170,7 @@ class _Expander:
                 extents.setdefault(item.ref.name.rsplit(".", 1)[0], extent)
         for cell, point in self.points.items():
             extents.setdefault(point.name, (cell[0], cell[0], cell[1], cell[1]))
-        verdicts = self._techniques(techniques, graph.orders)
+        verdicts = self._techniques(techniques, graph.orders, symmetry)
         return Expansion(
             routing,
             graph,
@@ -1198,8 +1199,18 @@ class _Expander:
                     str(statement), statement.a, statement.b, times=statement.times
                 )
 
+    def _widths(self, techniques: Sequence[Stated]) -> None:
+        """Each width that the picture states, as the routing IR's, which
+        the lowering draws, named as the statement is written."""
+        for statement in dict.fromkeys(techniques):
+            if isinstance(statement, Widened) and not stated_problem(statement):
+                self.design.width(str(statement), statement.nets, statement.nm)
+
     def _techniques(
-        self, techniques: Sequence[Stated], orders: Sequence[SpatialOrder]
+        self,
+        techniques: Sequence[Stated],
+        orders: Sequence[SpatialOrder],
+        symmetry: Sequence[Symmetry] = (),
     ) -> tuple[statements.Verdict, ...]:
         """Each statement's verdict on the picture; a PictureError for those
         that it breaks, but while explaining, which lists them."""
@@ -1212,6 +1223,16 @@ class _Expander:
             {net: frozenset(keys) for net, keys in self.port_keys.items()},
             orders,
             {item.ref.name: item.net for item in self.items},
+            tuple(
+                (str(s) if len(symmetry) == 1 else f"{s.transform} {i}", s.pairs)
+                for i, s in enumerate(symmetry)
+            ),
+            {
+                net: s.nm
+                for s in techniques
+                if isinstance(s, Widened) and not stated_problem(s)
+                for net in s.nets
+            },
         )
         verdicts = tuple(statements.check(traced, s) for s in techniques)
         broken = [v.error() for v in verdicts if v.problems]

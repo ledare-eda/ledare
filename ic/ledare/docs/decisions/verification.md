@@ -1127,6 +1127,20 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 
 ## Deferred
 
+* **Electromigration.** Nothing checks the current density in a block's
+  wires and vias against the foundry's limits, and the pinned PDKs carry
+  none: GF180MCU's design manual gives them (section 14.2: 1.0 mA per um
+  of thin metal at 110 °C, 0.67 at 125 °C, and 0.28 and 0.18 mA per via),
+  and SKY130's need a source. The folded cascode on gf180mcuD carries
+  about 1.0 mA per um in its 0.28 um supply columns, twice that where a
+  parent joins only one (ic/blocks/folded_cascode, finding 6), against those
+  limits; its specs can't see it, so widths have no reward there. A check
+  would need the limits in each descriptor, each wire's current at the
+  spec's operating point (`Spec.operating_point`) through a resistive
+  network of the drawn cell's metal, as Magic's extracted resistors don't
+  carry their widths, a test per block and PDK with its shortfalls listed,
+  and for blocks that switch, average and RMS currents from a transient. It
+  is to be proposed after widths (proposals/routing_pictures.md, gap 10).
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

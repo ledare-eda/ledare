@@ -232,6 +232,79 @@ py_library(
     ],
 )
 
+# Wires of a stated width, with arrays of cuts where they meet, a rail of a
+# stated width and wide metal, drawn from a picture.
+py_library(
+    name = "width_cases",
+    testonly = True,
+    srcs = ["width_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# DRC and LVS of width_cases, on each PDK. Small: drawing and checking its
+# two cases took 6 s.
+[
+    py_test(
+        name = "widths_check_test_" + pdk,
+        size = "small",
+        srcs = ["widths_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "widths_check_test.py",
+        deps = [
+            ":pictures",
+            ":width_cases",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
+# What a picture's widths draw, and what the expansion, the lowering, the
+# layout and native placement refuse. Small: it draws the width cases a
+# few times on each PDK, 26 tests in about 10 s.
+py_test(
+    name = "widths_test",
+    size = "small",
+    srcs = ["widths_test.py"],
+    deps = [
+        ":crossing_cases",
+        ":pictures",
+        ":width_cases",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # DRC and LVS of landing_cases, on each PDK. Small: drawing and checking
 # the five cases, and lowering each again under reversed names, took 14 s.
 [

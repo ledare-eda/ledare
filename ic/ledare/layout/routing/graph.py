@@ -152,6 +152,19 @@ class Spacing:
 
 
 @dataclass(frozen=True)
+class Width:
+    """The segments of nets ``nets`` on each metal from m2 up drawn ``nm``
+    wide, rather than at their layers' least width: a stated choice, which
+    the lowering draws, never one that it makes. Where such segments meet
+    at a via, the via's cuts between their layers are arrays that fill
+    them."""
+
+    name: str
+    nets: tuple[str, ...]
+    nm: int
+
+
+@dataclass(frozen=True)
 class Graph:
     nodes: tuple[Node, ...]
     segments: tuple[Segment, ...]
@@ -160,11 +173,12 @@ class Graph:
     correspondences: tuple[Correspondence, ...] = ()
     accesses: tuple[NativeAccess, ...] = ()
     spacings: tuple[Spacing, ...] = ()
+    widths: tuple[Width, ...] = ()
 
     def python(self) -> str:
         body = pformat(self, width=88, sort_dicts=False)
         return (
-            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing\n"
+            "from ic.ledare.layout.routing.graph import Graph, Pin, Junction, Via, Boundary, Segment, Export, Correspondence, NativeAccess, Spacing, Width\n"
             "from ic.ledare.layout.routing.orders import SpatialOrder\n\n"
             "def build() -> Graph:\n"
             + "\n".join("    " + line for line in ("return " + body).splitlines())

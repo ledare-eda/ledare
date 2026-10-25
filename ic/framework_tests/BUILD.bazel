@@ -137,6 +137,26 @@ py_test(
     ],
 )
 
+# Small: it draws the switch on both PDKs at its widths and at least
+# width, and expands the picture again for each edit that the edit tools
+# accept on it.
+py_test(
+    name = "power_switch_picture_test",
+    size = "small",
+    srcs = ["power_switch_picture_test.py"],
+    deps = [
+        "//ic/blocks/power_switch",
+        "//ic/blocks/power_switch:power_switch_parameters",
+        "//ic/blocks/power_switch:power_switch_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # Medium: it draws the bank on both PDKs, from its picture, and expands the
 # picture again for each edit, move and swap of columns that the edit tools
 # accept on it, on both PDKs.
@@ -511,6 +531,12 @@ picture_explain_test(
     name = "mirror_bank_picture_explain_test",
     layout = "mirror_bank_layout:mirror_bank_layout",
     parameters = "//ic/blocks/mirror_bank:mirror_bank_parameters",
+)
+
+picture_explain_test(
+    name = "power_switch_picture_explain_test",
+    layout = "power_switch_layout:power_switch_layout",
+    parameters = "//ic/blocks/power_switch:power_switch_parameters",
 )
 
 picture_explain_test(

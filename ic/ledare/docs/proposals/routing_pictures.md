@@ -1396,7 +1396,12 @@ What a picture can't draw, from the ports and from the plan's statements
    `latch_p length*2`, infeasible before, draws.
 10. **Wire widths.** A picture draws each layer's least width; the rows
     engine's tracks are a via pad wide (on sky130A 0.26 µm, against `m2`'s
-    0.14). *Proposal:* a width per layer, in `parse` or `draw`.
+    0.14). *Proposal:* a width per layer, in `parse` or `draw`. **Done,
+    differently:** a width of nets, `width(nets, nm)`, a statement beside
+    `spacing`, `shield` and `clear`, which the lowering draws with arrays
+    of cuts where wide wires meet, and a tap's rail width, native
+    placement's (see [Gap 10](#gap-10-wire-widths) below, and
+    pictures.md, "Techniques").
 11. **One order on both PDKs.** The rows engine orders a stack's columns and
     tracks by the contacts of each PDK, and a picture states one order: the
     quad's gf180mcuD picture can't fit sky130A's contacts, so it has one
@@ -1665,6 +1670,114 @@ column lands on a collector's track where it stands").
   third and fourth drains, it draws on sky130A, and on gf180mcuD `draw`
   refuses it, as the contacts put the fourth drain (1.52 µm) left of the
   upper row's source (1.60 µm).
+
+### Gap 10: wire widths
+
+**The need.** No block's spec failed or visibly lost margin for its
+wiring's resistance: the folded cascode's supply current is 0.12 % lower
+after layout and the same with every wiring resistance shorted, the
+StrongARM's wider wires would save a few ps (its README, finding 7), and
+the current DAC's return network costs about 3 × 10⁻⁴ LSB of a 0.25 LSB
+limit. The folded cascode's least-width wires are a design error by
+electromigration (about 1.0 mA per µm of its supply columns on gf180mcuD,
+against the manual's 0.67 at 125 °C), but nothing in Ledare checks that
+(decisions/verification.md, Deferred), and its layout is the rows
+engine's. So a new block carries the feature, whose spec sees the
+reason: the power switch (ic/blocks/power_switch), a PMOS header that
+gates the SAR ADC's analog domain, about 1 mA, at a drop of at most 1 %
+of the supply over PVT. Its current flows through the picture's wires and
+the rail that its sources strap to, end to end, so their resistance and
+their vias' add to the drop, which the post-layout spec measures pin to
+pin.
+
+**The notation.** A designer sizes a path, a supply or a high-current
+branch, so a width is a statement on nets, beside the techniques:
+
+```python
+width(("vdd", "vvdd"), p_wire_width_nm)    # their wires from m2 up that wide
+```
+
+The picture is unchanged, as it has no widths: the power switch's
+draws its tracks and columns as any other, and the statement sizes those
+of `vdd` and `vvdd`:
+
+```text
+                    G           V               O
+top                 ↑           ↑
+                    ║@sleep     ║@vdd
+upper     [         •━━━━━━━━━━━║━━━ sleep.g↑        ]  # MP
+          [         ║ vdd.sd↓   ║                    ]
+                    ║ vvdd.sd↓ ━║━━━━━━━━━━━━━━━━━━━•
+mid       [─────────║───────────•──── vdd ──────────║─]
+                    ║ vvdd.sd↑ ━━━━━━━━━━━━━━━━━━━━━•
+lower     [         ║ vdd.sd↑                       ║ ]  # MP
+          [         •━━━━━━━━━━━━━ sleep.g↓         ║ ]
+                                                    ║@vvdd
+bottom                                              ↓
+```
+
+- **Per net, from `m2` up, exactly `nm`.** Every routed segment of the
+  nets on each metal from `m2` up, tracks and columns alike; `m1` runs
+  are a contact's stubs and straps in its lane, whose width the contacts
+  set. The width is nm, from the block's parameters: what a current
+  needs is an absolute width, which differs by PDK and which a sweep
+  varies. It is a stated choice, which the lowering draws and never
+  makes.
+- **Images alike.** `expand` refuses a width whose net's image under a
+  symmetry declaration, drawn from `m2` up too, isn't stated as wide.
+- **Rails.** A tap row's rail is native placement's, which a picture
+  doesn't draw: `place_rows(..., rail_widths={name: nm})` states how tall placement draws
+  it, at least the least that holds a via's pad. The power switch's
+  sources strap to the rail between its rows, which carries the
+  domain's current to `vdd`'s column, so it states one.
+
+**The lowering.**
+
+- **Spacing** follows from the widths: a width is a fixed size of its
+  segments' footprints, which the orders and the separation proof keep
+  apart as any other, at the layer's spacing; an order keeps the
+  wide-metal space from a segment at least the layer's wide width
+  (3.005 µm on sky130A, 10.005 µm on gf180mcuD), its length being free,
+  and native placement keeps it from a wide rail.
+- **Via arrays** where wide wires meet: each cut of a via between layers
+  whose segments there all have a stated width, or that only the via's
+  pad holds, is the largest array whose pads fit the narrowest of them,
+  less the enclosures. GF180MCU keeps 0.36 µm between the cuts of an
+  array of 4 × 4 or more (V*.2b), which its descriptor now states.
+- **Pads and landings.** A contact's via stays one cut, as its escape in
+  the contact's lane is `m1` at its least; a landing on a rail fills the
+  rail's height, and a landing on a track (`◆`) the track's width, along
+  its column's.
+- **The metric solve** is unchanged. Where the wider wires need more
+  room, `auto` gaps widen to it (gap 19); where a gap is pinned, the
+  constraints contradict, and the conflict's lines name the widths and
+  the rail's height.
+- A via that no stated width meets is drawn as before, so no other
+  layout changes.
+
+**The evidence.** After layout, at `auto` gaps, the power switch's worst
+drop at the domain's current is 26.4 mV at least width and 13.1 mV with
+its 1.5 µm widths on sky130A, of the 16.2 mV that its spec allows, and
+33.1 and 22.9 mV of 29.7 on gf180mcuD: at least width it fails on both.
+On sky130A no size of the switch passes at least width, as the wiring
+alone takes more than the limit; on gf180mcuD a larger switch does,
+300 µm, with less margin and more gate energy. Most of what the widths buy
+is the cuts, which are 3.4 to 4.5 Ω each: at 0.6 µm, where each junction
+is still one cut, it fails (23.7 and 31.7 mV), and from 1.0 µm, 2 × 2
+arrays, it passes (14.5 and 24.4 mV). Its README ("Widths") has the
+table.
+
+**Rejected:** a width per layer (the audit's proposal: it widens every
+net's wires on the layer, costing every channel room and coupling for
+nets that carry nothing; a designer sizes a path); a mark per run in the
+text (a cell has no room for a number, columns aren't to scale, and an
+image would need it twice; a width over some of a net's lines, `within=`,
+is deferred); a multiple of the least width (`m3`'s least is twice
+`m2`'s on sky130A); a width derived from a current and the PDK's
+electromigration limits (the lowering would choose, and the pinned PDKs
+carry none); "at least" a width; a width per layer of a net (no block
+needs one yet). Electromigration checking comes after, as its own
+proposal (decisions/verification.md, Deferred).
 
 ## Composition (paper)
 

@@ -6,7 +6,7 @@ Each function returns shapes; it adds nothing to a cell itself.
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
@@ -21,13 +21,21 @@ def cut_count(tech: Tech, cut: str, length: int) -> int:
 
 def cuts(tech: Tech, cut: str, region: Rect, net: str) -> list[Shape]:
     """The largest array of cuts that fits in `region`, centred in it. At
-    least one cut, centred, even if `region` is smaller than a cut."""
+    least one cut, centred, even if `region` is smaller than a cut. An
+    array as long both ways as the cut's `array_cuts` keeps its cuts its
+    `array_space_nm` apart, where the PDK has that rule (GF180MCU's V*.2b),
+    which may fit fewer."""
     c = tech.cut(cut)
-    size, pitch = c.size_nm, c.size_nm + c.space_nm
+    size, space = c.size_nm, c.space_nm
     columns = cut_count(tech, cut, region.width)
     rows = cut_count(tech, cut, region.height)
-    span_x = columns * size + (columns - 1) * c.space_nm
-    span_y = rows * size + (rows - 1) * c.space_nm
+    if c.array_space_nm and min(columns, rows) >= c.array_cuts:
+        space = c.array_space_nm
+        columns = max(1, (region.width + space) // (size + space))
+        rows = max(1, (region.height + space) // (size + space))
+    pitch = size + space
+    span_x = columns * size + (columns - 1) * space
+    span_y = rows * size + (rows - 1) * space
     x0 = tech.snap_down(region.cx - span_x // 2)
     y0 = tech.snap_down(region.cy - span_y // 2)
     return [
@@ -110,10 +118,15 @@ def via(
     net: str,
     horizontal: dict[str, bool] | None = None,
     landed: Collection[str] = (),
+    regions: Mapping[str, Rect] | None = None,
 ) -> list[Shape]:
-    """A stack of single cuts at (x, y) from conductor `bottom` up to `top`,
-    with a pad on every conductor from `bottom` to `top`. If `bottom` is
-    diffusion or poly, it has no pad: the caller draws it.
+    """A stack of cuts at (x, y) from conductor `bottom` up to `top`, with a
+    pad on every conductor from `bottom` to `top`. If `bottom` is diffusion
+    or poly, it has no pad: the caller draws it. Each cut is single, but
+    for those that `regions` gives, by the cut's name, a region about
+    (x, y) that its pads may fill on both its layers: there it is the
+    largest array (`cuts`) whose pads, enclosing it as the rules require,
+    stay within the region, or one cut where none bigger does.
 
     `horizontal` says, by conductor, whether its pad's long side (its end
     enclosure) runs along x; by default along y on odd metals ("m1", "m3")
@@ -125,14 +138,21 @@ def via(
     pads: dict[str, Rect] = {}
     for cut in tech.stack(bottom, top):
         size = cut.size_nm
-        square = Shape(cut.name, Rect.centered(x, y, size, size), net)
-        cuts_.append(square)
         below = bottom if bottom in cut.below else cut.below[0]
-        for layer in (below, cut.above):
-            if layer not in tech.conductors:
-                continue
+        layers = [layer for layer in (below, cut.above) if layer in tech.conductors]
+        region = (regions or {}).get(cut.name)
+        squares = [Shape(cut.name, Rect.centered(x, y, size, size), net)]
+        if region is not None:
+            inset = max(
+                (tech.enclosure(layer, cut.name).ends for layer in layers), default=0
+            )
+            inner = region.moved(x, y).grown(-inset)
+            if inner.width >= size and inner.height >= size:
+                squares = cuts(tech, cut.name, inner, net)
+        cuts_ += squares
+        for layer in layers:
             along_x = (horizontal or {}).get(layer, _default_horizontal(tech, layer))
-            pad = enclose(tech, layer, [square], along_x, layer not in landed)
+            pad = enclose(tech, layer, squares, along_x, layer not in landed)
             pads[layer] = pads[layer].union(pad) if layer in pads else pad
         bottom = cut.above
     return cuts_ + [Shape(layer, rect, net) for layer, rect in pads.items()]

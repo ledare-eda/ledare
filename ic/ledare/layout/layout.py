@@ -67,8 +67,8 @@ edits, `row(...)` and the plan's other functions raise, and
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 `columns_from_proto`, which turn a block parameter's enum into the plan's
 choice; and the statements of techniques on native rows that
-`Layout.state` takes, `shield`, `clear` and `spacing` (`Shielded`,
-`Cleared`, `Spaced`, `Stated`). Within `rows` and
+`Layout.state` takes, `shield`, `clear`, `spacing` and `width`
+(`Shielded`, `Cleared`, `Spaced`, `Widened`, `Stated`). Within `rows` and
 `stack` and `plan`, an error of completion or drawing is a
 `LayoutError` that names the block.
 
@@ -186,7 +186,7 @@ from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
 from ic.ledare.layout.spacing import obstacles_of as _obstacles
 from ic.ledare.layout.tech import Tech, TechError
-from ic.ledare.layout.techniques import Cleared, Shielded, Spaced, Stated
+from ic.ledare.layout.techniques import Cleared, Shielded, Spaced, Stated, Widened
 from ic.ledare.parameters_pb2 import EdgePin
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
@@ -253,9 +253,11 @@ __all__ = [
     "Cleared",
     "Spaced",
     "Stated",
+    "Widened",
     "clear",
     "shield",
     "spacing",
+    "width",
     "Shape",
     "Style",
     "Taps",
@@ -310,7 +312,40 @@ def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Sp
     return _written(techniques.spaced(a, b, times))
 
 
-_S = TypeVar("_S", Shielded, Cleared, Spaced)
+def width(nets: str | Sequence[str], nm: int) -> Widened:
+    """A statement for `Layout.state`: the routed wires of nets `nets` (a
+    net, or nets), on each metal from "m2" up, `nm` wide (see
+    `techniques.narrow_wires`), which the routing lowering draws them. A
+    LayoutError if it names no net, or `nm` isn't a whole number of nm."""
+    return _written(techniques.widened(nets, nm))
+
+
+_S = TypeVar("_S", Shielded, Cleared, Spaced, Widened)
+
+
+def _width_problem(
+    statement: Widened, stated: Sequence[Stated], nets: Collection[str], name: str
+) -> str:
+    """Why `statement` isn't stated with `stated`, which includes it, in
+    `name`, whose nets are `nets`: a net that isn't one of them, or one
+    that another width statement sizes otherwise; "" if it can be stated."""
+    unknown = sorted(set(statement.nets) - set(nets))
+    if unknown:
+        return (
+            f"{statement}: {' and '.join(unknown)} "
+            f"{'is not a net' if len(unknown) == 1 else 'are not nets'} of {name}"
+        )
+    for other in stated:
+        if not isinstance(other, Widened) or other.nm == statement.nm:
+            continue
+        both = sorted(set(other.nets) & set(statement.nets))
+        if both:
+            return (
+                f"{statement}: {' and '.join(both)} {'is' if len(both) == 1 else 'are'} "
+                f"already {other.nm / 1000:g} um wide ({other}): a net's wires are "
+                "one width"
+            )
+    return ""
 
 
 def _spaced_from_shield(statement: Stated, stated: Sequence[Stated]) -> str:
@@ -650,7 +685,10 @@ class Layout:
         return drawn
 
     def place_rows(
-        self, *rows: Transistors | Taps, gaps: Sequence[Gap] = ()
+        self,
+        *rows: Transistors | Taps,
+        gaps: Sequence[Gap] = (),
+        rail_widths: Mapping[str, int] | None = None,
     ) -> NativeRows:
         """Draw native devices, taps and wells for explicitly authored routing.
 
@@ -662,16 +700,26 @@ class Layout:
         (``native_rows``); ``at_least(n)``, nonnegative integer nm, which
         it widens likewise; or a number of nm, pinned, which the routing
         can't move, PDK clearances enlarging it. Omitted, every gap is
-        ``auto``. No routing is generated and no pins exported. Nothing may
-        be drawn before the routing that widens a gap, which would stay
-        where it is as the rows move.
+        ``auto``. ``rail_widths`` states, by a tap row's name, how tall to
+        draw its "m1" rail, in nm, for a rail that carries current: at least
+        the least that holds a via's pad either way, which every other rail
+        is, and an even number of grid steps; the rows placed again keep it.
+        No routing is generated and no pins exported. Nothing may be drawn
+        before the routing that widens a gap, which would stay where it is
+        as the rows move.
         """
         if self._descriptions:
             raise LayoutError(
                 f"{self.schematic.name}: rows/place_rows draws one set of rows per cell"
             )
         try:
-            drawn = native_rows.place(self.tech, rows, self._mosfets(), gaps=gaps)
+            drawn = native_rows.place(
+                self.tech,
+                rows,
+                self._mosfets(),
+                gaps=gaps,
+                rail_widths=rail_widths or {},
+            )
             self._check_pairs(rows, planned=True)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
@@ -728,6 +776,7 @@ class Layout:
                 self._mosfets(),
                 gaps=gaps,
                 stated=native.stated,
+                rail_widths=native.rail_widths,
             )
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
@@ -743,15 +792,17 @@ class Layout:
         """States techniques of the routing on the native rows
         (`place_rows`), which `finish` checks from the drawn cell, whoever
         drew it: a net's columns shielded by a supply's or ground's
-        (`shield`), rows kept clear of other nets' metal (`clear`), and
-        nets' metal kept a distance from other nets' (`spacing`). A routing
+        (`shield`), rows kept clear of other nets' metal (`clear`), nets'
+        metal kept a distance from other nets' (`spacing`), and nets' wires
+        drawn wider than their layers' least (`width`). A routing
         picture's `draw` states its own so (see ic/ledare/docs/pictures.md,
         "Techniques"). Raises a LayoutError, and states none of them, if one
         can't hold here: before `place_rows` or after `finish`, in a layout
         of the rows engine, whose plans state their own; rows that aren't
         placed; a shield that isn't a supply or ground port, or a net
         shielded by two; a spacing of a net that isn't the schematic's, or
-        of a net from its own shield, which must stand beside it."""
+        of a net from its own shield, which must stand beside it; a width of
+        a net that isn't the schematic's, or of a net stated another width."""
         if not statements:
             return
         name = self.schematic.name
@@ -791,6 +842,8 @@ class Layout:
             elif not wrong and isinstance(statement, Cleared):
                 held = techniques.cleared_rows(statement, cells)
                 wrong = held if isinstance(held, str) else ""
+            if not wrong and isinstance(statement, Widened):
+                wrong = _width_problem(statement, stated, nets, name)
             if not wrong and isinstance(statement, Spaced):
                 unknown = sorted({*statement.a, *statement.b} - nets)
                 if unknown:
@@ -814,10 +867,23 @@ class Layout:
             return f"{statement}: {self.schematic.name} is finished"
         return _spaced_from_shield(statement, [*self._stated, statement])
 
-    def _keep_routed_spacings(self, statements: Sequence[Spaced]) -> None:
-        """The spacings that the routing lowering kept (`Design.spacing`),
-        for `finish` to check in the drawn cell as it checks those that
-        `state` takes, whether or not the rows are native."""
+    def _routed_width_problem(self, statement: Widened) -> str:
+        """Why the routing lowering can't draw `statement` here (a net of
+        another width, stated already); "" if it can."""
+        if self.cell.frozen:
+            return f"{statement}: {self.schematic.name} is finished"
+        return _width_problem(
+            statement,
+            [*self._stated, statement],
+            set(self.schematic.module.netlist.nets),
+            self.schematic.name,
+        )
+
+    def _keep_routed_spacings(self, statements: Sequence[Spaced | Widened]) -> None:
+        """The spacings and widths that the routing lowering kept
+        (`Design.spacing`, `Design.width`), for `finish` to check in the
+        drawn cell as it checks those that `state` takes, whether or not the
+        rows are native."""
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
@@ -1726,6 +1792,10 @@ class Layout:
                 else self.cell.shapes
             )
             problems += techniques.unspaced_nets(self.tech, drawn, spaced)
+        # Widths, stated or drawn by the routing lowering (Design.width).
+        widened = [s for s in self._stated if isinstance(s, Widened)]
+        if widened:
+            problems += techniques.narrow_wires(self.tech, self.cell.shapes, widened)
         if not problems:
             shapes = list(_flat(self.cell, self.schematic, "", {}))
             problems += [p.message for p in connectivity.check(shapes, self.tech)]

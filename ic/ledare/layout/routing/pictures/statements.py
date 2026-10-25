@@ -2,9 +2,11 @@
 ``expand`` checks against the picture and ``Layout.finish`` against the
 drawn cell: ``shield(net, by=...)``, a net's columns flanked by a supply's or
 ground's; ``clear(*rows)``, rows over which no other net's metal is drawn;
-and ``spacing(a, b, times=k)``, nets' metal kept a distance from other nets',
-which the lowering keeps (the routing IR's ``Spacing``). See
-ic/ledare/docs/pictures.md, "Techniques".
+``spacing(a, b, times=k)``, nets' metal kept a distance from other nets',
+which the lowering keeps (the routing IR's ``Spacing``); and ``width(nets,
+nm)``, nets' wires drawn wider than their layers' least, which the lowering
+draws (the routing IR's ``Width``). See ic/ledare/docs/pictures.md,
+"Techniques".
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from ic.ledare.layout.techniques import (
     Shielded,
     Spaced,
     Stated,
+    Widened,
     cleared_rows,
     least_spacing,
     stated_problem,
@@ -78,6 +81,17 @@ def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Sp
     ``spacing``, refused with a PictureError."""
     try:
         return layout_lib.spacing(a, b, times=times)
+    except layout_lib.LayoutError as error:
+        raise PictureError(str(error)) from None
+
+
+def width(nets: str | Sequence[str], nm: int) -> Widened:
+    """The wires of nets ``nets`` (a net, or nets), on each metal from m2
+    up, drawn ``nm`` wide rather than at their layers' least width, which
+    the lowering draws, with arrays of cuts where they meet at a via:
+    ``Layout``'s ``width``, refused with a PictureError."""
+    try:
+        return layout_lib.width(nets, nm)
     except layout_lib.LayoutError as error:
         raise PictureError(str(error)) from None
 
@@ -157,6 +171,11 @@ class Traced:
     # its name: what keeps a spacing where its nets face.
     orders: Sequence[SpatialOrder] = ()
     item_nets: Mapping[str, str] = field(default_factory=dict)
+    # Each symmetry declaration, as a block writes it, with the nets that
+    # it renames into each other; and the width that the statements give
+    # each net: a width's images are to be as wide.
+    renames: Sequence[tuple[str, Mapping[str, str]]] = ()
+    widths: Mapping[str, int] = field(default_factory=dict)
 
 
 def check(traced: Traced, statement: Stated) -> Verdict:
@@ -169,6 +188,8 @@ def check(traced: Traced, statement: Stated) -> Verdict:
         return _shield(traced, statement)
     if isinstance(statement, Spaced):
         return _spacing(traced, statement)
+    if isinstance(statement, Widened):
+        return _width(traced, statement)
     return _clear(traced, statement)
 
 
@@ -411,6 +432,54 @@ def _spacing(traced: Traced, statement: Spaced) -> Verdict:
         )
     )
     return Verdict(statement, asks, tuple(problems), layers, lines)
+
+
+# Widths ----------------------------------------------------------------------
+
+
+def _width(traced: Traced, statement: Widened) -> Verdict:
+    """A width holds in a picture if each of its nets is drawn on a metal
+    from m2 up, which the lowering draws that wide (the picture has no
+    widths to check), and each net's image under a symmetry declaration,
+    drawn there too, is as wide, so that the images stay alike."""
+    upper = glyphs.LAYERS[_SPACED:]
+    drawn: dict[str, set[str]] = {}
+    for metal in _metal(traced).values():
+        for layer, net, _, _ in metal:
+            if layer in upper:
+                drawn.setdefault(net, set()).add(layer)
+    nets = list(statement.nets)
+    held = sorted({layer for net in nets for layer in drawn.get(net, ())})
+    asks = (
+        f"{_listed(nets)}'s wires on each layer from m2 up"
+        + (f" ({', '.join(held)})" if held else "")
+        + f" {statement.nm / 1000:g} um wide, with arrays of cuts where they "
+        "meet at a via"
+    )
+    problems = [
+        f"{net} has no metal on m2 or above, which it would size"
+        for net in nets
+        if net not in drawn
+    ]
+    for declaration, pairs in traced.renames:
+        for net in nets:
+            image = pairs.get(net) or next(
+                (a for a, b in pairs.items() if b == net), net
+            )
+            if image == net or image not in drawn:
+                continue
+            nm = traced.widths.get(image)
+            if nm == statement.nm:
+                continue
+            now = (
+                "at its layers' least width" if nm is None else f"{nm / 1000:g} um wide"
+            )
+            problems.append(
+                f"{net}'s image under {declaration}, {image}, is drawn {now}: "
+                f"state it {statement.nm / 1000:g} um wide too, "
+                f'width(("{net}", "{image}"), {statement.nm})'
+            )
+    return Verdict(statement, asks, tuple(problems), tuple(held))
 
 
 # Rows kept clear ------------------------------------------------------------

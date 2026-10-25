@@ -5,17 +5,9 @@
 # of the StrongARM comparator (ic/blocks/strongarm) in a SAR ADC. What the
 # SAR ADC states about the preamplifier and the comparator, the column, the
 # comparator's clock, smallest input and offset, the load, the gain, the
-# outputs' common mode, the large input and the offsets, is SAR_ADC's
-# (ic/blocks/cdac/requirements/sar_adc.bzl), which BUILD merges over this
-# file. These are the preamplifier's costs.
-
-# The supply current that the preamplifier may draw: the 168 uA that the
-# parameter file chose for gain and recovery (a 144 uA tail from 24 uA of
-# bias), within the 10 % that its check against the parameters' bias allows,
-# as the OTAs' 30 uA is held to 33 uA. That check says that the tail is a
-# current source; this limit is what the preamplifier may cost, which a
-# larger bias would otherwise pass.
-max_supply_current { amperes: 184.8e-6 }
+# outputs' common mode, the large input, the offsets and the supply current,
+# is SAR_ADC's (ic/blocks/cdac/requirements/sar_adc.bzl), which BUILD merges
+# over this file. These are the preamplifier's other costs.
 
 # In a SAR ADC, the capacitor array's top plates join the preamplifier's
 # inputs, and its outputs the comparator's, which stands on the array's top

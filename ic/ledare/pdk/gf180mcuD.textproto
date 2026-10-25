@@ -348,13 +348,15 @@ layout {
     size_nm: 220
     space_nm: 250
   }
-  # V*.1 (exactly 0.26), V*.2a.
+  # V*.1 (exactly 0.26), V*.2a; V*.2b, in an array of 4 x 4 cuts or more.
   cuts {
     name: "via1"
     below: "m1"
     above: "m2"
     size_nm: 260
     space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
   }
   cuts {
     name: "via2"
@@ -362,6 +364,8 @@ layout {
     above: "m3"
     size_nm: 260
     space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
   }
   cuts {
     name: "via3"
@@ -369,6 +373,8 @@ layout {
     above: "m4"
     size_nm: 260
     space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
   }
   cuts {
     name: "via4"
@@ -376,6 +382,8 @@ layout {
     above: "m5"
     size_nm: 260
     space_nm: 260
+    array_space_nm: 360
+    array_cuts: 4
   }
   # Via4 on a MIM capacitor's top plate: V4.1 (exactly 0.26), MIMTM.9.
   cuts {

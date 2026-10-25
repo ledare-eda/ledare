@@ -65,6 +65,13 @@ def native_offsets(
         for la, top in tops.items():
             for lb, bottom in bottoms.items():
                 space = _space(tech, la, lb)
+                if la == lb and space:
+                    # Wide metal, such as a rail of a stated width
+                    # (place_rows's rail_widths), keeps more from the layer's other
+                    # shapes.
+                    space = max(
+                        space, _wide_space(tech, a, la), _wide_space(tech, b, la)
+                    )
                 if space:
                     gap = max(gap, space - (bottom - b.bottom) - (a.top - top))
         # Between diffusion of different implants or wells.
@@ -83,6 +90,21 @@ def native_offsets(
             offset = max(offset, bottom - b.active.y0)
         offsets.append(tech.snap_up(offset))
     return offsets
+
+
+def _wide_space(tech: Tech, row: mos.Row, layer: str) -> int:
+    """The space that `row`'s wide metal on `layer` keeps from the layer's
+    other shapes, where it has any (`Tech.wide_space`); else 0."""
+    if not tech.is_conductor(layer) or tech.is_cut(layer):
+        return 0
+    return max(
+        (
+            tech.wide_space(layer, min(s.rect.width, s.rect.height))
+            for s in row.shapes
+            if s.layer == layer
+        ),
+        default=0,
+    )
 
 
 def _extremes(

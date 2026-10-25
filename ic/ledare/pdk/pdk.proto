@@ -302,6 +302,11 @@ message Cut {
   string above = 3;
   int64 size_nm = 4;
   int64 space_nm = 5;
+  // Where an array of cuts at least `array_cuts` cuts long both ways keeps
+  // its cuts further apart than `space_nm` (GF180MCU's V*.2b): this far.
+  // 0 where the PDK has no such rule.
+  int64 array_space_nm = 6;
+  int32 array_cuts = 7;
 }
 
 // Rules between the shapes of two layers. A rule sets only the fields it

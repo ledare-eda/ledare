@@ -212,6 +212,34 @@ visibility(USERS)
 # one half, has more (the amplifiers' `min_phase_margin`). Its origin isn't
 # recorded: it has been this since the folded cascode was added, as a
 # constant of its spec, which the Miller OTA took for the same stage.
+#
+# The converter's analog domain, the stage's amplifier and the preamplifier,
+# which a power switch gates (ic/blocks/power_switch), whose load is the sum
+# of these two (its `load_current`):
+#
+# stage_supply_current: the most supply current that the stage's amplifier
+# may draw (the amplifiers' `max_supply_current`). On gf180mcuD, the
+# 560 uA that settling and slewing need at the folded cascode's sizes (two
+# sinks of 240 uA, from 20 uA of bias, and the bias branches; with 160 uA
+# sinks the stage settled too slowly), within 10 %, as the OTAs' 30 uA is
+# held to 33 uA: it draws 542.8 to 557.3 uA over the conditions, before and
+# after layout. The Miller OTA holds itself to less there, what the folded
+# cascode draws (its own requirement file). On sky130A, where the folded
+# cascode has no sizes that pass its spec, what it draws on gf180mcuD
+# (557 uA at most), for want of a budget of its own; the Miller OTA draws
+# up to about 318 uA there. Each amplifier's spec also checks its supply
+# current against its parameters' bias, which says that its copies are
+# current sources; this limit is what it may cost, which a larger bias
+# would otherwise pass.
+#
+# preamplifier_supply_current: the most supply current that the
+# preamplifier may draw (the preamplifiers' `max_supply_current`). On
+# gf180mcuD, the 168 uA that the preamplifier's parameter file chose for
+# gain and recovery (a 144 uA tail from 24 uA of bias), within the 10 % that
+# its check against the parameters' bias allows. On sky130A, the
+# resistor-load preamplifier's provisional exploration ceiling, no
+# allocation from an ADC power budget (ic/blocks/resistor_preamp,
+# "Specification"), so the power switch's load there is provisional too.
 SAR_ADC = {
     "gf180mcuD": {
         "column_width": {"um": 57.58},
@@ -230,6 +258,7 @@ SAR_ADC = {
         "preamplifier_min_gain_db": 10.0,
         "preamplifier_min_output_common_mode_per_supply": 0.5,
         "preamplifier_offset_per_comparator_offset": 0.5,
+        "preamplifier_supply_current": {"amperes": 184.8e-6},
         "preamplifier_systematic_offset": {"volts": 1e-3},
         "stage_feedback_capacitance": {"farads": 0.5e-12},
         "stage_highest_output_per_supply": 0.75,
@@ -239,6 +268,7 @@ SAR_ADC = {
         "stage_phase_margin": {"degrees": 60.0},
         "stage_sampling_capacitance": {"farads": 0.5e-12},
         "stage_settling_time": {"seconds": 50e-9},
+        "stage_supply_current": {"amperes": 616e-6},
         "stage_systematic_offset_per_full_scale": 0.001,
     },
     "sky130A": {
@@ -258,6 +288,7 @@ SAR_ADC = {
         "preamplifier_min_gain_db": 10.0,
         "preamplifier_min_output_common_mode_per_supply": 0.5,
         "preamplifier_offset_per_comparator_offset": 0.5,
+        "preamplifier_supply_current": {"amperes": 500e-6},
         "preamplifier_systematic_offset": {"volts": 1e-3},
         "stage_feedback_capacitance": {"farads": 0.5e-12},
         "stage_highest_output_per_supply": 0.8,
@@ -267,6 +298,7 @@ SAR_ADC = {
         "stage_phase_margin": {"degrees": 60.0},
         "stage_sampling_capacitance": {"farads": 0.5e-12},
         "stage_settling_time": {"seconds": 50e-9},
+        "stage_supply_current": {"amperes": 560e-6},
         "stage_systematic_offset_per_full_scale": 0.001,
     },
 }
