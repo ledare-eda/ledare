@@ -16,7 +16,10 @@ from ic.blocks.double_tail import double_tail_spec
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_layout import double_tail_layout
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
+from ic.blocks.double_tail.double_tail_pb2 import (
+    DoubleTailParameters,
+    DoubleTailRequirements,
+)
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
 from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
@@ -32,8 +35,10 @@ from ic.ledare.spec.preparation import prepare
 from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
-# The double tail's parameters on each PDK, which BUILD passes.
+# The double tail's parameters and requirements on each PDK, which BUILD
+# passes.
 _PARAMETER_FILES = built.parameter_files()
+_REQUIREMENT_FILES = built.requirement_files()
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The inputs' differences at clk's rising edge, from the offset found, that
@@ -73,7 +78,8 @@ def _spec(pdk_name: str) -> tuple[DoubleTailSpec, Condition]:
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(double_tail(params, pdk), double_tail_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)
-    return DoubleTailSpec(dut, pdk, params), condition
+    requirements = _REQUIREMENT_FILES.read(pdk_name, DoubleTailRequirements)
+    return DoubleTailSpec(dut, pdk, params, requirements=requirements), condition
 
 
 def _common_mode(condition: Condition) -> float:
@@ -214,7 +220,10 @@ class OffsetTest(_Case):
             sources = (_GATE_SOURCE, -_GATE_SOURCE)
             benches = [
                 DoubleTailSpec(
-                    _with_gate_source(spec.dut, v), spec.pdk, spec.parameters
+                    _with_gate_source(spec.dut, v),
+                    spec.pdk,
+                    spec.parameters,
+                    requirements=spec.requirements,
                 )._bench(condition)
                 for v in sources
             ]

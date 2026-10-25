@@ -1,19 +1,13 @@
 load("@rules_python//python:py_library.bzl", "py_library")
+load(":users.bzl", "USERS")
 
 package(default_visibility = [":users"])
 
 # What may depend on a block's targets, which each block's package gives as
-# its default visibility: other blocks, the framework's tests that need real
-# blocks (ic/framework_tests), and scratch code. Ledare itself never does
-# (decisions/blocks.md, "Tests of Ledare that need real blocks are in
-# ic/framework_tests").
+# its default visibility (users.bzl).
 package_group(
     name = "users",
-    packages = [
-        "//ic/blocks/...",
-        "//ic/framework_tests/...",
-        "//scratch/...",
-    ],
+    packages = USERS,
 )
 
 # What the blocks' specs assume about the process beyond what its PDK

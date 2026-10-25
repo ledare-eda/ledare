@@ -39,6 +39,12 @@ is Rust.
 to build the numerics and the layout library ourselves); Rust for block code
 (strong typing, but no layout ecosystem and heavy for circuit authoring).
 
+**A `.bzl` file of blocks' values holds data and simple composition,
+never sizing logic.** A value that several blocks' BUILD files share,
+such as the SAR ADC's budget (`ic/blocks/cdac/sar_adc.bzl`), is a
+constant there; sizing is Python block code, which the build checks.
+Details: [blocks.md](decisions/blocks.md).
+
 **Strict scope, enforced by the build.** Block code may compute anything but
 has no side effects. This is enforced with an import allowlist, banned calls,
 a dependency firewall, determinism tests, and ty type checking in strict mode.

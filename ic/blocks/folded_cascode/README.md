@@ -55,11 +55,12 @@ capacitor and a feedback capacitor of 0.5 pF each, so that the feedback
 factor β is about one half (less the input pair's capacitance). Its
 output is the array's input, so the load is the array with its wiring:
 1 pF on sky130A (the array is 0.64 pF) and 2 pF on gf180mcuD (1.74 pF).
-The load is a constant of `ic/blocks/cdac/sar_adc.py`, which the array's
-spec reads too: it holds the array's capacitance, with its top plate's to
-`vss`, 100 fF below the load, for the wiring. The spec of this
+The load is the requirements' `load`, the stage's load of
+`ic/blocks/cdac/sar_adc.bzl`, which the array's requirements take too:
+its spec holds the array's capacitance, with its top plate's to `vss`,
+100 fF below the load, for the wiring. The requirements of this
 amplifier's alternative for the stage, the [Miller OTA](../miller_ota),
-reads it as well.
+take it as well.
 The converter is to resolve 8 bits, so the stage must be accurate to half
 an LSB, 2^-9 of the full scale. The array has 5 bits so far, and the load
 is the array as it is: the margins below are for that load only. An

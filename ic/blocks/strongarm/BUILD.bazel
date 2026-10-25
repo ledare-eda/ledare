@@ -2,7 +2,8 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "built_parameters", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -15,6 +16,9 @@ _PARAMETERS_FILES = {
 # The block's parameters on each PDK, built from its files, which its tests
 # and binaries read (built_parameters in ic/ledare/ledare.bzl).
 _PARAMETERS = built_parameters(":strongarm", _PARAMETERS_FILES)
+
+# Its requirements on each PDK, for the tests that build its spec.
+_REQUIREMENTS = built_requirements(":strongarm", _PARAMETERS_FILES)
 
 py_test(
     name = "strongarm_intents_test",
@@ -39,6 +43,7 @@ proto_library(
     srcs = ["strongarm.proto"],
     deps = [
         "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
         "//ic/ledare/layout/rows:plan_proto",
     ],
 )
@@ -141,6 +146,12 @@ ledare_block(
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,
+    # The capacitor array's column, which the SAR ADC gives the comparator
+    # (ic/blocks/cdac/sar_adc.bzl).
+    requirements = {
+        process: {"max_width": SAR_ADC[process]["column_width"]}
+        for process in _PARAMETERS_FILES
+    },
     simulations = simulation_schedule(
         planning_batches = 16,
         stages = 4,
@@ -150,7 +161,6 @@ ledare_block(
         ":measurements_py_pb2",
         ":strongarm_py_pb2",
         "//ic/blocks:process",
-        "//ic/blocks/cdac:sar_adc",
         "//ic/ledare/layout/routing/pictures",
     ],
 )
@@ -178,8 +188,8 @@ parallel_py_test(
     name = "strongarm_bench_test",
     size = "large",
     srcs = ["strongarm_bench_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
+    args = _PARAMETERS.args + _REQUIREMENTS.args,
+    data = _PARAMETERS.data + _REQUIREMENTS.data,
     shard_count = 3,
     workers = 4,
     deps = [
@@ -293,8 +303,14 @@ _ALTERNATIVES = {
         ] + built_parameters(
             ":strongarm",
             [pdk],
+        ).args + built_requirements(
+            ":strongarm",
+            [pdk],
         ).args + known_mismatches_args(_UNCHECKED_DROPS),
         data = built_parameters(
+            ":strongarm",
+            [pdk],
+        ).data + built_requirements(
             ":strongarm",
             [pdk],
         ).data + [

@@ -77,3 +77,13 @@ message MillerOtaParameters {
   // keep the independent second-stage well away from the matched pair.
   ledare.Length stage_gap = 21;
 }
+
+// What a use requires of the Miller OTA: the budget that the SAR ADC gives
+// it (SAR_ADC in ic/blocks/cdac/sar_adc.bzl, which BUILD puts here). Its
+// spec's other conditions and limits are still constants of the spec, until
+// the block moves them here (proposals/block_instances.md).
+message MillerOtaRequirements {
+  // The load that the stage drives: the capacitor array, which samples
+  // its output, and the wiring between them.
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+}

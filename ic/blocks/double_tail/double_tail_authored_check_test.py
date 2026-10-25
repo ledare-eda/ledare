@@ -4,9 +4,11 @@ double_tail_authored_layout.py), which the block keeps beside its pictures,
 at its own sizes, which its BUILD file gives (on sky130A the switches in
 one finger, where the parameter file has two); and DRC and LVS at the
 block's parameters where they differ. BUILD passes both, as
-`double_tail_authored:<pdk>` and `double_tail:<pdk>`. DRC and LVS of the
-size variants that take the other side of each of its routes that depend
-on the parameters, which its own sizes don't reach, are Ledare's tests:
+`double_tail_authored:<pdk>` and `double_tail:<pdk>`, and the block's
+requirements, which the symmetry check's spec reads, as
+`double_tail:<pdk>`. DRC and LVS of the size variants that take the other
+side of each of its routes that depend on the parameters, which its own
+sizes don't reach, are Ledare's tests:
 //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
@@ -40,9 +42,10 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block
 
-# The construction's own sizes and the block's parameters, which BUILD
-# passes.
+# The construction's own sizes and the block's parameters, and the block's
+# requirements, which BUILD passes.
 _PARAMETER_FILES = built.parameter_files()
+_REQUIREMENT_FILES = built.requirement_files()
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 KNOWN: list[str] = []
@@ -63,11 +66,13 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
     netlist: Path | None
     circuit: Path
     params: Path
+    requirements: Path
 
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
         cls.params = _PARAMETER_FILES.path(f"double_tail_authored:{PDK}")
+        cls.requirements = _REQUIREMENT_FILES.path(f"double_tail:{PDK}")
         p = _PARAMETER_FILES.read(f"double_tail_authored:{PDK}", DoubleTailParameters)
         cell = double_tail_authored_layout(p, pdk)
         block = double_tail(p, pdk)
@@ -146,6 +151,7 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
                 "--generator=ic.blocks.double_tail.double_tail:double_tail",
                 "--spec=ic.blocks.double_tail.double_tail_spec:DoubleTailSpec",
                 f"--parameters-file={self.params}",
+                f"--requirements-file={self.requirements}",
                 *KNOWN,
             ]
         )

@@ -6,10 +6,9 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
-from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.preamp.preamp_pb2 import PreampParameters, PreampRequirements
+from ic.ledare import units
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -103,17 +102,17 @@ _MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 168e-6}
 # In a SAR ADC, the capacitor array's top plates join the preamplifier's
 # inputs, and its outputs the comparator's, which stands on the array's
 # top edge (ic/blocks/strongarm, "Pins"): so the preamplifier stands
-# between them, in the array's column, no wider than the column
-# (ic/blocks/cdac/sar_adc.py: 57.58 um on gf180mcuD), which the array's
-# spec holds the array to at least. No floorplan gives the preamplifier
-# more room than that. The limit on its area is its cell's area when the
-# limit was set, 22.50 x 28.37 um, with a quarter more: a search pays for
-# the area that it adds, and a change of the rows engine that makes cells
-# a little larger passes.
+# between them, in the array's column, no wider than the column (its
+# requirements' max_width, from ic/blocks/cdac/sar_adc.bzl: 57.58 um on
+# gf180mcuD), which the array's spec holds the array to at least. No
+# floorplan gives the preamplifier more room than that. The limit on its
+# area is its cell's area when the limit was set, 22.50 x 28.37 um, with a
+# quarter more: a search pays for the area that it adds, and a change of
+# the rows engine that makes cells a little larger passes.
 _MAX_AREA_M2 = {"gf180mcuD": 1.25 * 638e-12}
 
 
-class PreampSpec(Spec[PreampParameters, NoRequirements]):
+class PreampSpec(Spec[PreampParameters, PreampRequirements]):
     def _bench(self, condition: Condition) -> PreampBench:
         """With the inputs at half the supply, the common mode of the
         capacitor DAC's top plates in a SAR ADC."""
@@ -165,7 +164,9 @@ class PreampSpec(Spec[PreampParameters, NoRequirements]):
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.width, "width", "m").at_most(
+            units.length_m(self.requirements.max_width)
+        )
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     def _recovery_bench(self, condition: Condition) -> BenchUse[PreampBench]:

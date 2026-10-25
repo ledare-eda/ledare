@@ -40,13 +40,14 @@ capacitance is to.
   a quarter more than the cell's when the limit was set (below), as no
   floorplan gives it room, and the cell is at least as wide as the column
   that it gives the comparator and the preamplifier.
-* `sar_adc.py`: what the SAR ADC states about the blocks around the
-  array, which their specs share, so that the two sides of each
-  statement can't drift apart: the width of the array's column, which
-  the comparators' and the preamplifier's specs hold them to at most and
-  this spec the array to at least, and the stage's load, which the
-  folded cascode's and the Miller OTA's specs settle into and this spec
-  holds the array below.
+* `sar_adc.bzl`: what the SAR ADC states about the blocks around the
+  array, `SAR_ADC`, which their BUILD files put into their requirements,
+  so that the two sides of each statement can't drift apart: the width
+  of the array's column, which the comparators' and the preamplifiers'
+  specs hold them to at most (`max_width`) and this spec the array to at
+  least (`min_width`), and the stage's load, which the folded cascode's
+  and the Miller OTA's specs settle into (`load`) and this spec holds the
+  array below (`stage_load`).
 * `cdac_placement.py`: which unit goes where (`cdac_placement_test.py`
   checks it).
 * `cdac_layout.py`: the layout (see below).
@@ -97,7 +98,7 @@ gf180mcuD one without CAP_MK fails MIMTM.7), which the schematic would
 need too. The cell, 1790 µm² on sky130A and 3995 µm² on gf180mcuD, may
 grow by a quarter, the spec's limit. Its width, 37.575 µm and 57.58 µm,
 is the column of the comparator and the preamplifier, which stand on
-its top edge (`sar_adc.py`): the spec holds the cell to at least that
+its top edge (`sar_adc.bzl`): the spec holds the cell to at least that
 width, so a change that makes the array narrower fails it until the
 column, and with it their limits, changes too.
 

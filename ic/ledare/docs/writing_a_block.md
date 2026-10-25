@@ -107,6 +107,29 @@ max_area { square_meters: 30.5e-12 }
   `requirements`, a dict per PDK that merges over the file, as
   `parameters` does over the parameters (see [BUILD](#build)), such as a
   budget that several blocks share.
+* A budget that one use gives several blocks is a constant of a `.bzl`
+  file, which each block's BUILD file loads into its `requirements`, so
+  that each number is written once: the SAR ADC's column width and stage
+  load are `SAR_ADC` (`ic/blocks/cdac/sar_adc.bzl`), and the StrongARM's
+  `max_width` is its column width on each of its processes, so that a
+  process that the budget lacks is a KeyError naming it:
+
+  ```starlark
+  load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+
+  ledare_block(
+      name = "strongarm",
+      ...
+      parameters_files = _PARAMETERS_FILES,
+      requirements = {
+          process: {"max_width": SAR_ADC[process]["column_width"]}
+          for process in _PARAMETERS_FILES
+      },
+  )
+  ```
+
+  Such a file holds data and simple composition, never sizing logic
+  (decisions/blocks.md).
 * Make every field required: if the file and the dict together leave one
   out, the build fails, where a limit of 0 would pass or fail without a
   word. So does a unit without its value, `max_area {}`.
@@ -341,8 +364,10 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   requirements, not in constants of the spec. A block not yet moved
   keeps them as constants (in a dict keyed by `self.pdk.name` where they
   differ between PDKs) and declares `NoRequirements`,
-  `Spec[StrongArmParameters, NoRequirements]`; `git grep
-  'NoRequirements]'` lists those blocks.
+  `Spec[CurrentMirrorParameters, NoRequirements]`; `git grep
+  'NoRequirements]'` lists those blocks. One that has moved only some
+  says in its message's comment that its spec's other conditions and
+  limits are "still constants of the spec", which `git grep` finds too.
 * A bench declaration in `@spec(benches=...)` runs when the class is
   defined, before there is a `self`, so a measurement that takes a value
   of the requirements, such as the load, is declared by a bench factory
@@ -496,14 +521,20 @@ and where they come from.
   @spec()
   def test_area(self, condition: Condition) -> None:
       size = self.layout_size()
-      expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+      expect(size.width, "width", "m").at_most(
+          units.length_m(self.requirements.max_width)
+      )
       expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
   ```
 
-  Where a limit is room that another block gives, both blocks' specs read
-  it from one place, and the giver's spec holds it too: the capacitor
-  array's spec holds its cell to at least `COLUMN_WIDTH_M`
-  (`ic/blocks/cdac/sar_adc.py`), so that a narrower array can't leave
+  `units.length_m` gives a length in meters as `layout_size()` gives the
+  cell's, the double nearest to its nanometers (`units.nm_to_m`), so
+  that a cell exactly as wide as its limit meets it. Where a limit is
+  room that another block gives, both blocks' requirements take it from
+  one place, a `.bzl` file that their BUILD files load, and the giver's
+  spec holds it too: the column width of `SAR_ADC`
+  (`ic/blocks/cdac/sar_adc.bzl`) is the StrongARM's `max_width` and the
+  capacitor array's `min_width`, so that a narrower array can't leave
   the comparator a column that it no longer has. Datasheets and sweeps'
   tables give the limits in µm and µm². A block without a layout
   generator has no layout to measure: `layout_size()` raises.

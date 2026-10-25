@@ -1,8 +1,8 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0, 1, 2 and 4 are built. The rule is decided;
-this proposes its design. It builds on !152 and on the golden change,
-which makes each target's golden pin only its own parameters; both have
+Status: proposed; steps 0 to 4 are built. The rule is decided; this
+proposes its design. It builds on !152 and on the golden change, which
+makes each target's golden pin only its own parameters; both have
 merged.
 
 ## The buffer, before and after
@@ -135,15 +135,17 @@ message InverterRequirements {
       name = "strongarm",
       ...
       requirements = {
-          process: {"max_width": budget["column_width"]}
-          for process, budget in SAR_ADC.items()
+          process: {"max_width": SAR_ADC[process]["column_width"]}
+          for process in _PARAMETERS_FILES
       },
   )
   ```
 
   Each number is written once, a variant can still change it, and specs
-  get it only through requirements. The `.bzl` states its load
-  `visibility()` for the packages of `//ic/blocks:users`.
+  get it only through requirements. A block puts it in on its own
+  processes, so that a process that the budget lacks is a KeyError
+  naming it. The `.bzl` states its load `visibility()` for the packages
+  of `//ic/blocks:users`.
 * **A guideline:** `.bzl` files hold data and simple composition
   (constants, small functions for shared defaults), never sizing logic,
   as Starlark is a full language. Composition is by plain functions and
@@ -273,8 +275,23 @@ current mirror's five); the rest stay sweep points.
      sizes state theirs as dicts, with the same parameters as before
      (decisions/schematics.md, "A block sized for another target states
      its parameters as what differs from its base's").
-3. The SAR ADC's budget: `sar_adc.bzl`, which the seven blocks' BUILD
-   files load into their requirements; `sar_adc.py` goes.
+3. The SAR ADC's budget, built (!167): `SAR_ADC` in
+   `ic/blocks/cdac/sar_adc.bzl` holds the column width and the stage load
+   per process in the requirements' dict form (`{"um": 37.575}`,
+   `{"farads": 1e-12}`), which the seven blocks' BUILD files load into
+   their `requirements` on their own processes; `sar_adc.py` went. Its
+   load visibility and `//ic/blocks:users` share `ic/blocks/users.bzl`,
+   and decisions/blocks.md has the guideline for such files. Each
+   block's new requirements message has the field that its spec checks:
+   `max_width` for the StrongARM, the double tail and the two
+   preamplifiers, `min_width` and `stage_load` for the array, and `load`
+   for the folded cascode and the Miller OTA. `units.nm_to_m` gives a
+   length in meters as the double that the constant was, for a length's
+   limit (`units.length_m`) and the layout's size that it is compared
+   with (`Spec.layout_size`), which multiplied by 1e-9 before and moved
+   by an ulp. The blocks' other conditions and limits stay constants of
+   their specs, which each message's comment says ("still constants of
+   the spec"), until each block moves them.
 4. Built files, built (!165): tests and binaries read the
    `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that BUILD
    passes them. `ledare_block` makes the parameters' target on every PDK

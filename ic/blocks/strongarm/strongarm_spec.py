@@ -5,10 +5,12 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.strongarm.strongarm_pb2 import (
+    StrongArmParameters,
+    StrongArmRequirements,
+)
+from ic.ledare import units
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import (
@@ -42,14 +44,14 @@ _MAX_ENERGY_J = {"sky130A": 1.25 * 0.403e-12, "gf180mcuD": 1.25 * 1.51e-12}
 # In a SAR ADC, the capacitor array below the comparator joins its inputs
 # at the cell's bottom edge, and the SAR logic above it joins its outputs
 # at the top (see README.md, "Pins"): the comparator stands on the array's
-# top edge, in its column, so it is no wider than the column
-# (ic/blocks/cdac/sar_adc.py: 37.575 um on sky130A, 57.58 um on gf180mcuD),
-# which the array's spec holds the array to at least. No floorplan gives
-# the comparator more room than that. The limit on its area is its cell's
-# area when the limit was set, 9.89 x 15.65 um on sky130A and 13.46 x
-# 19.10 um on gf180mcuD, with a quarter more: a search pays for the area
-# that it adds, and a change of the rows engine that makes cells a little
-# larger passes.
+# top edge, in its column, so it is no wider than the column (its
+# requirements' max_width, from ic/blocks/cdac/sar_adc.bzl: 37.575 um on
+# sky130A, 57.58 um on gf180mcuD), which the array's spec holds the array
+# to at least. No floorplan gives the comparator more room than that. The
+# limit on its area is its cell's area when the limit was set, 9.89 x
+# 15.65 um on sky130A and 13.46 x 19.10 um on gf180mcuD, with a quarter
+# more: a search pays for the area that it adds, and a change of the rows
+# engine that makes cells a little larger passes.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 155e-12, "gf180mcuD": 1.25 * 257e-12}
 
 # The offset from mismatch, at 3 sigma, and the mean over the samples: an
@@ -98,7 +100,7 @@ _GRADIENT_SHARE = 0.1
 _MAX_CLOCK_COUPLING_F = {"gf180mcuD": 520e-18, "sky130A": 670e-18}
 
 
-class StrongArmSpec(Spec[StrongArmParameters, NoRequirements]):
+class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
     def _bench(self, condition: Condition) -> StrongArmBench:
         return StrongArmBench(self.dut, condition, _CLOCK_PERIOD_S[self.pdk.name])
 
@@ -162,7 +164,9 @@ class StrongArmSpec(Spec[StrongArmParameters, NoRequirements]):
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.width, "width", "m").at_most(
+            units.length_m(self.requirements.max_width)
+        )
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     def _systematic_offset_bench(

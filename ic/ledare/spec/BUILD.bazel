@@ -50,6 +50,7 @@ py_library(
         "//ic/ledare:parallel",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",
+        "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/layout",
         "//ic/ledare/layout:extracted",

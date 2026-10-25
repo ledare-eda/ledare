@@ -3,6 +3,7 @@ edition = "2023";
 package ic.blocks.double_tail;
 
 import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
 
 message DoubleTailParameters {
   // The input stage's NMOS pair, M1 and M2.
@@ -25,4 +26,14 @@ message DoubleTailParameters {
   // 8 input_pair (a plain pair or a cross-coupled quad) and 9
   // quad_crossings (where the quad's pairs crossed the axis).
   reserved 8, 9;
+}
+
+// What a use requires of the double tail: the budget that the SAR ADC gives
+// it (SAR_ADC in ic/blocks/cdac/sar_adc.bzl, which BUILD puts here). Its
+// spec's other conditions and limits are still constants of the spec, until
+// the block moves them here (proposals/block_instances.md).
+message DoubleTailRequirements {
+  // The most width of the cell: the capacitor array's column, on whose top
+  // edge the comparator stands.
+  ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
 }

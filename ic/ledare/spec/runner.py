@@ -49,7 +49,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import parameters
+from ic.ledare import parameters, units
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import canonical
 from ic.ledare.layout import extracted, places, verification_pb2
@@ -274,8 +274,6 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
         )
 
 
-_M_PER_NM = 1e-9
-
 P = TypeVar("P", bound=Message)
 
 
@@ -296,9 +294,12 @@ def layout_size(
         with lock:
             if not drawn:
                 box = generator(parameters, pdk).bbox
+                # In meters as a length's limit is (units.length_m), so
+                # that a cell exactly as wide as its limit meets it.
                 drawn.append(
                     spec_lib.LayoutSize(
-                        width=box.width * _M_PER_NM, height=box.height * _M_PER_NM
+                        width=units.nm_to_m(box.width),
+                        height=units.nm_to_m(box.height),
                     )
                 )
             return drawn[0]
