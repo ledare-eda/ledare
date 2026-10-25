@@ -26,9 +26,10 @@ load { farads: 10e-12 }
 min_dc_gain_db: 45.0
 
 # The base OTA's unity-gain frequency, 10 MHz into 1 pF, at ten times the
-# load: the sizes for a low offset may not give up the base OTA's
-# transconductance. No conversion sets it, as the spec doesn't model
-# them. The phase margin is the base OTA's.
+# load, both of the follower's own loop: the sizes for a low offset may not
+# give up the base OTA's transconductance. No conversion sets it, as the
+# spec doesn't model them. The phase margin, of the loop too, is the base
+# OTA's.
 min_unity_gain_frequency { hertz: 1e6 }
 min_phase_margin { degrees: 60.0 }
 

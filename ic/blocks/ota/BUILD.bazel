@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -103,21 +103,17 @@ ledare_block(
     ],
 )
 
-# The same OTA, sized for bandwidth into a smaller load: its own spec,
-# parameters and requirements, with the base's schematic, bench and layout.
-# A block, not a variant of the base, as its spec measures otherwise: the
-# unity-gain frequency and the phase margin on the follower's own loop, and
-# the output range over four times the base's span (README.md, "ota_fast").
-ledare_block(
+# The same OTA, sized for bandwidth into a smaller load: a variant, with
+# its own parameters and requirements, and the base's schematic, bench,
+# spec and layout (README.md, "ota_fast").
+ledare_variant(
     name = "ota_fast",
-    srcs = ["ota_fast_spec.py"],
-    generator = "ota:ota",
+    block = ":ota",
     # See README.md, "Matching".
     known_mismatches = {
         "gf180mcuD": _OTA_FAST_MISMATCHES,
         "sky130A": _OTA_FAST_MISMATCHES,
     },
-    layout = "ota_layout:ota_layout",
     layout_golden = "golden/ota_fast_layout_golden.textproto",
     parameters_files = {
         "gf180mcuD": "parameters/ota_fast/gf180mcuD.textproto",
@@ -127,11 +123,6 @@ ledare_block(
         "gf180mcuD": "requirements/ota_fast/gf180mcuD.textproto",
         "sky130A": "requirements/ota_fast/sky130A.textproto",
     },
-    spec = "ota_fast_spec:OtaFastSpec",
-    deps = [
-        ":ota",
-        ":ota_py_pb2",
-    ],
 )
 
 _LOW_OFFSET_PARAMETERS_FILES = {

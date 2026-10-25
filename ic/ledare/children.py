@@ -11,9 +11,10 @@ Each module that a generator made is classified, in this order:
    places.
 2. Misplaced, if a child's generator made it at other parameters.
 3. The block's own, if the block's generator made it, wherever that is
-   defined (the fast OTA's is the OTA's), or if no other block's code made
-   it (4): the test looks inside it, for the blocks that it places, but
-   doesn't check it, so an array's unit cell needs no target of its own.
+   defined (the low-offset OTA's is the OTA's), or if no other block's code
+   made it (4): the test looks inside it, for the blocks that it places,
+   but doesn't check it, so an array's unit cell needs no target of its
+   own.
 4. Misplaced, if another block's code made it: the declared generator of a
    block that the parent depends on (`--other`), the same object, or else
    a generator defined in one of that block's modules, its sources.

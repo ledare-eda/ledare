@@ -7,6 +7,13 @@
 # The load that the OTA drives, as a follower of half the supply.
 load { farads: 1e-12 }
 
+# The least gain, and the least unity-gain frequency and phase margin of the
+# follower's own loop, as in use. Their origin isn't recorded: they have
+# been these since the block was added, as constants of its spec, which then
+# read the unity-gain frequency and the phase margin from the open-loop
+# bench; the loop's unity-gain frequency is 4.8 to 7.0 % below the bench's
+# here. At the worst condition the loop's are 15.73 MHz and 80.6 degrees
+# before layout and 15.46 MHz and 80.1 degrees after.
 min_dc_gain_db: 40.0
 min_unity_gain_frequency { hertz: 10e6 }
 min_phase_margin { degrees: 60.0 }

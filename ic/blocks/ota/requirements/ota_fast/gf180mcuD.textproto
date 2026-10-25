@@ -1,5 +1,5 @@
 # proto-file: ic/blocks/ota/ota.proto
-# proto-message: ic.blocks.ota.OtaFastRequirements
+# proto-message: ic.blocks.ota.OtaRequirements
 #
 # What a use of ota_fast requires on gf180mcuD: a unity-gain follower that
 # drives an on-chip sampling capacitor, from the base OTA's supply current,
@@ -35,11 +35,10 @@ max_offset_3sigma { volts: 30e-3 }
 max_systematic_offset { volts: 15e-3 }
 
 # The base OTA's output range, from at most 0.4 of the supply up to at
-# least 0.7 of it, where the open-loop gain is at least half its peak, which
-# the spec measures over four times the base's span of input, as the gain
-# is lower. The low end is worst at ff and 125 C, 1.150 V before and after
-# layout, 0.35 of the 3.3 V supply, and the high end at ss and 125 C,
-# 2.881 V, 0.87 of it.
+# least 0.7 of it, where the open-loop gain is at least half its peak. The
+# low end is worst at ff and 125 C, 1.145 V before and after layout, 0.35
+# of the 3.3 V supply, and the high end at ss and 125 C, 2.883 V before
+# layout and 2.882 V after, 0.87 of it.
 max_output_low_per_supply: 0.4
 min_output_high_per_supply: 0.7
 

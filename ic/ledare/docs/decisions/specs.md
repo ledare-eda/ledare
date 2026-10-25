@@ -157,11 +157,7 @@ target that fills it into their requirements (more machinery for the
 same result), or a copy in each block's requirement files, kept alike by
 a test (each number written seven times); removing `NoRequirements` once
 no block declared it (each of Ledare's fixtures would need a message of
-its own that says nothing); a block's requirements in another block's
-message where both measure alike but for how, as `ota_fast` in
-`OtaRequirements` (a field would mean one measurement in one block and
-another in the other: blocks.md, "ota_fast and ota_low_offset are blocks
-of their own, ..."); for the current mirror's input currents, a sweep of
+its own that says nothing); for the current mirror's input currents, a sweep of
 indices into the requirements, as the current DAC's sweeps its
 receiver's cases (the conditions that its reports name, currents now,
 would become indices).

@@ -944,8 +944,9 @@ The same block at other sizes, or for a use with other requirements, is
 a variant of it, declared with `ledare_variant` (see
 [Variants](#variants)); a target that a spec measures otherwise or a
 layout draws otherwise is a `ledare_block` of its own in the first
-block's package, with its own spec and tests, as the OTA's `ota_fast` is
-(decisions.md, "A block at other sizes, or for another use, is a variant
+block's package, with its own spec and tests, as the OTA's
+`ota_low_offset` is, while `ota_fast`, which the OTA's spec measures as it
+needs, is a variant (decisions.md, "A block at other sizes, or for another use, is a variant
 of it").
 
 A layout that falls short of its matched groups' levels on purpose (a

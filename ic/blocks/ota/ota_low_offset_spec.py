@@ -75,18 +75,21 @@ class OtaLowOffsetSpec(Spec[OtaParameters, OtaLowOffsetRequirements]):
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        benches=((_bench, OtaBench.follower.call()),),
+        benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),),
     )
     def test_frequency_response(self, condition: Condition, bench: OtaBench) -> None:
-        """Open-loop gain, unity-gain frequency and phase margin, driving
-        the load, as a follower of the reference."""
-        follower = bench.follower()
+        """Open-loop gain, and the unity-gain frequency and phase margin of
+        the loop, driving the load, as a follower of the reference, as the
+        base OTA's spec measures them."""
         required = self.requirements
-        expect(follower.dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
-        expect(follower.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
+        expect(bench.follower().dc_gain_db, "dc_gain", "dB").at_least(
+            required.min_dc_gain_db
+        )
+        loop = bench.loop()
+        expect(loop.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
             required.min_unity_gain_frequency.hertz
         )
-        expect(follower.phase_margin_deg, "phase_margin", "deg").at_least(
+        expect(loop.phase_margin_deg, "phase_margin", "deg").at_least(
             required.min_phase_margin.degrees
         )
 
