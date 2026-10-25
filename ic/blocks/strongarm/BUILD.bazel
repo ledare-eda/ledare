@@ -373,7 +373,7 @@ layout_golden_test(
     block = ":strongarm",
     golden = "golden/strongarm_four_tracks_layout_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    parameters_files = _PARAMETERS.files,
+    processes = list(_PARAMETERS_FILES),
 )
 
 # Each picture's kept form; where the default draws its pins and rails,

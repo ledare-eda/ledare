@@ -37,7 +37,8 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, [], target[DefaultInfo].files.to_list())
 
     # Nothing of the provider's reaches the runfiles: the parameter files
-    # of a block reach a test only from BUILD or _matching_tested.
+    # of a block reach a test only from the rules that write its
+    # arguments, or from BUILD.
     for file in info.parameters_files.values() + info.requirements_files.values():
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)

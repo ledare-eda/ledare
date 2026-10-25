@@ -1,6 +1,9 @@
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test", "spec_simulations_test")
+load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ic/ledare/layout:layout.bzl", "block_layout")
 
 # Exercises shared populations, CPU budgets and whole-target condition
 # sharding with small declared simulations.
@@ -66,6 +69,7 @@ spec_simulations_test(
         "--requirements-file": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
     },
     planning_batches = 2,
+    seconds = 240,
     stages = 2,
     target_under_test = ":staged_gf180mcuD_simulations",
 )
@@ -84,4 +88,57 @@ spec_arguments_test(
         "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_1",
     ],
     target_under_test = ":staged_gf180mcuD_arguments",
+)
+
+# The sweep of a block without a layout: its arguments name no layout
+# generator and no tools, which the macro doesn't give it.
+check_arguments_test(
+    name = "scheduled_sweep_arguments_test",
+    arguments = [
+        "--block=//ic/ledare/scheduling_test:scheduled",
+        "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
+        "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/scheduling_test/parameters.textproto",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/scheduling_test/scheduled_gf180mcuD_requirements.textproto",
+    ],
+    files = [
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":scheduled_sweep_arguments",
+)
+
+# What reads a layout generator of a block without one fails to build,
+# naming the block, as a variant's checks would of a block without a
+# layout: its layout, and its sweep given the tools that check one.
+block_layout(
+    name = "no_layout_layout",
+    block = ":scheduled",
+    cells = "no_layout_cells.binpb",
+    circuit = "no_layout_circuit.binpb",
+    gds = "no_layout.gds",
+    pdk = "gf180mcuD",
+    spice = "no_layout.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "no_layout_test",
+    message = "//ic/ledare/scheduling_test:scheduled has no layout generator, so it has no layout to draw or check",
+    target_under_test = ":no_layout_layout",
+)
+
+rules_for_tests.sweep_arguments(
+    name = "no_layout_sweep_arguments",
+    block = ":scheduled",
+    klayout = "//tools/klayout:strmrun",
+    magic = "//tools/magic",
+    netgen = "@eda//:netgen",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "no_layout_sweep_test",
+    message = "//ic/ledare/scheduling_test:scheduled has no layout generator, so it has no layout to draw or check",
+    target_under_test = ":no_layout_sweep_arguments",
 )

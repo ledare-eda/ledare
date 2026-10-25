@@ -1,8 +1,9 @@
-"""Analysis tests of a block's layout and what checks it: rules that read
-the block's LedareBlockInfo, and the layout's LedareLayoutInfo."""
+"""Analysis tests of a block's layout and what checks it, and of its sweep:
+rules that read the block's LedareBlockInfo, and the layout's
+LedareLayoutInfo."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//ic/ledare/layout:layout.bzl", "LedareLayoutInfo")
+load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo")
 
 def _passes(argv, flag, path):
     """The arguments of `argv` that pass the file at `path` as `flag`.
@@ -57,6 +58,12 @@ def _layout_action_test_impl(ctx):
         asserts.equals(env, ctx.attr.pdk, info.pdk)
         for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("spice", "--spice"), ("circuit", "--circuit")):
             asserts.equals(env, ctx.attr.outputs[flag], getattr(info, field).short_path)
+
+    # And of an extraction: its netlist, and the layout that it is of.
+    if LedareExtractionInfo in target:
+        info = target[LedareExtractionInfo]
+        asserts.equals(env, ctx.attr.outputs["--out"], info.extracted.short_path)
+        asserts.equals(env, ctx.attr.inputs["--gds"], info.layout.gds.short_path)
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a block's `name_<pdk>_layout`,
@@ -65,7 +72,9 @@ def _layout_action_test_impl(ctx):
 # writing `outputs`, each a dict from the flag that passes a file to its
 # short path, passing `tools`, a dict from the flag to the end of the tool's
 # path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
-# `block`, `pdk` and the files, as `outputs` names them.
+# `block`, `pdk` and the files, as `outputs` names them; of an extraction,
+# its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
+# and `inputs` name them.
 layout_action_test = analysistest.make(
     _layout_action_test_impl,
     attrs = {
@@ -89,6 +98,14 @@ def _short_path(rlocation):
         return rlocation.removeprefix("_main/")
     return "../" + rlocation
 
+def _named_file(value):
+    """The path in the runfiles that an argument's value names.
+
+    It is the value, or its end after `<pdk>=` (`--parameters-file` of a
+    golden test or a sweep) or `<layout>|` (`--tested`).
+    """
+    return value.rpartition("|")[2].rpartition("=")[2]
+
 def _check_arguments_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -99,13 +116,15 @@ def _check_arguments_test_impl(ctx):
     # The test gets every file that its arguments name.
     runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
     for argument in ctx.attr.arguments:
-        flag, _, path = argument.partition("=")
+        flag, _, value = argument.partition("=")
         if flag in ctx.attr.files:
+            path = _named_file(value)
             asserts.true(env, _short_path(path) in runfiles, "%s's runfiles have %s" % (target.label, path))
     return analysistest.end(env)
 
-# Tests that `target_under_test`, a layout check's `<check>_arguments`,
-# writes `arguments`, one a line, and has the files that its arguments of
+# Tests that `target_under_test`, the `<check>_arguments` of a check of a
+# layout (DRC, LVS, symmetry, matching, the golden) or of a sweep, writes
+# `arguments`, one a line, and has the files that its arguments of
 # `files`, flags, name in its runfiles.
 check_arguments_test = analysistest.make(
     _check_arguments_test_impl,

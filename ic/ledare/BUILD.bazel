@@ -111,6 +111,22 @@ py_test(
     ],
 )
 
+# How the tests and binaries that Ledare's rules make read the files of
+# arguments that the rules write for them (`@<rlocation>`).
+py_library(
+    name = "arguments",
+    srcs = ["arguments.py"],
+    deps = ["@rules_python//python/runfiles"],
+)
+
+py_test(
+    name = "arguments_test",
+    size = "small",
+    srcs = ["arguments_test.py"],
+    data = ["arguments_test.args"],
+    deps = [":arguments"],
+)
+
 # The built parameter files that BUILD passes a test or binary of a block,
 # for it to read (`:<name>_<pdk>_parameters`; `built_parameters` in
 # ledare.bzl).

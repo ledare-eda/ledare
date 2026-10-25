@@ -113,7 +113,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import parameters
+from ic.ledare import arguments, parameters
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import fingers as fingers_lib
@@ -1248,7 +1248,6 @@ def tested_cells(entries: Sequence[str], cell: Cell, pdk: Pdk) -> list[Cell]:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Measures a block's layout by its matched groups' rules.",
-        fromfile_prefix_chars="@",
     )
     parser.add_argument("--layout", required=True, help="module:generator")
     parser.add_argument("--parameters-file", required=True, help="rlocation")
@@ -1260,11 +1259,7 @@ def main(argv: Sequence[str]) -> int:
         "--tested", action="append", default=[], help="<module:generator>|<rlocation>"
     )
     # A file of arguments, one a line, is named by its path in the runfiles.
-    if "@" in argv:
-        parser.error("@ names no file of arguments: give its path, @<rlocation>")
-    args = parser.parse_args(
-        [f"@{_runfile(arg[1:])}" if arg.startswith("@") else arg for arg in argv]
-    )
+    args = arguments.parse(parser, argv)
     generator = _generator(args.layout)
     params = _params(generator, args.parameters_file)
     pdk = pdk_lib.load(args.pdk)

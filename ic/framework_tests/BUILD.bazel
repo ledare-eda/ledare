@@ -1,5 +1,6 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "layout_golden_test", "picture_explain_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
@@ -32,8 +33,6 @@ _MILLER_OTA = built_parameters(
 _MIRROR_BANK = built_parameters("//ic/blocks/mirror_bank", _PDKS)
 
 _OTA = built_parameters("//ic/blocks/ota", _PDKS)
-
-_OTA_FAST = built_parameters("//ic/blocks/ota:ota_fast", _PDKS)
 
 _PREAMP = built_parameters(
     "//ic/blocks/preamp",
@@ -415,7 +414,11 @@ py_test(
 # goldens, which pin their parameters (decisions/layout_library.md, "The
 # picture layouts' size variants are Ledare's tests, of three changes").
 # They show what a change to Ledare draws at sizes that no block declares,
-# and how far each picture draws beyond its block's sizes. The OTAs', the
+# and how far each picture draws beyond its block's sizes. Each varies its
+# block's built parameters, which it reads, with the block's layout
+# generator, from the block's target (its LedareBlockInfo), as the block's
+# own golden does; the StrongARM's four tracks name their layout, and the
+# authored construction its parameters too. The OTAs', the
 # bank's and the preamplifier's are small: they took 8, 12, 14 and 12 s
 # beside other tests.
 # The StrongARM's two pictures and the double tail's two layouts lower each
@@ -432,17 +435,15 @@ layout_golden_test(
     block = "//ic/blocks/ota",
     changes = _SIZE_CHANGES,
     golden = "golden/ota_size_variants_golden.textproto",
-    layout = "ota_layout:ota_layout",
-    parameters_files = _OTA.files,
+    processes = _PDKS,
 )
 
 layout_golden_test(
     name = "ota_fast_size_variants_golden",
-    block = "//ic/blocks/ota",
+    block = "//ic/blocks/ota:ota_fast",
     changes = _SIZE_CHANGES,
     golden = "golden/ota_fast_size_variants_golden.textproto",
-    layout = "ota_layout:ota_layout",
-    parameters_files = _OTA_FAST.files,
+    processes = _PDKS,
 )
 
 layout_golden_test(
@@ -450,8 +451,7 @@ layout_golden_test(
     block = "//ic/blocks/mirror_bank",
     changes = _SIZE_CHANGES,
     golden = "golden/mirror_bank_size_variants_golden.textproto",
-    layout = "mirror_bank_layout:mirror_bank_layout",
-    parameters_files = _MIRROR_BANK.files,
+    processes = _PDKS,
 )
 
 layout_golden_test(
@@ -459,8 +459,7 @@ layout_golden_test(
     block = "//ic/blocks/preamp",
     changes = _SIZE_CHANGES,
     golden = "golden/preamp_size_variants_golden.textproto",
-    layout = "preamp_layout:preamp_layout",
-    parameters_files = _PREAMP.files,
+    processes = ["gf180mcuD"],
 )
 
 layout_golden_test(
@@ -469,8 +468,7 @@ layout_golden_test(
     block = "//ic/blocks/strongarm",
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_size_variants_golden.textproto",
-    layout = "strongarm_layout:strongarm_layout",
-    parameters_files = _STRONGARM.files,
+    processes = _PDKS,
     shard_count = 2,
 )
 
@@ -481,7 +479,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_four_tracks_size_variants_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    parameters_files = _STRONGARM.files,
+    processes = _PDKS,
     shard_count = 2,
 )
 
@@ -491,8 +489,7 @@ layout_golden_test(
     block = "//ic/blocks/double_tail",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.textproto",
-    layout = "double_tail_layout:double_tail_layout",
-    parameters_files = _DOUBLE_TAIL.files,
+    processes = _PDKS,
     shard_count = 2,
 )
 
@@ -507,6 +504,47 @@ layout_golden_test(
     layout = "double_tail_authored_layout:double_tail_authored_layout",
     parameters_files = _DOUBLE_TAIL_AUTHORED.files,
     shard_count = 2,
+)
+
+# The arguments that a golden test's rule writes, of a layout that its
+# block's package keeps beside the block's: from the block's
+# LedareBlockInfo but for the layout generator, as the four tracks', or
+# from the layout generator and parameter files that it is given, as the
+# authored construction's at its own sizes.
+check_arguments_test(
+    name = "strongarm_four_tracks_size_variants_golden_arguments_test",
+    arguments = [
+        "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
+        "--source=ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.textproto",
+        "--target=//ic/framework_tests:strongarm_four_tracks_size_variants_golden",
+        "--parameters-file=gf180mcuD=_main/ic/blocks/strongarm/parameters/gf180mcuD.textproto",
+        "--parameters-file=sky130A=_main/ic/blocks/strongarm/parameters/sky130A.textproto",
+    ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
+        "--golden=_main/ic/framework_tests/golden/strongarm_four_tracks_size_variants_golden.textproto",
+    ],
+    files = [
+        "--golden",
+        "--parameters-file",
+    ],
+    target_under_test = ":strongarm_four_tracks_size_variants_golden_arguments",
+)
+
+check_arguments_test(
+    name = "double_tail_authored_size_variants_golden_arguments_test",
+    arguments = [
+        "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
+        "--source=ic/framework_tests/golden/double_tail_authored_size_variants_golden.textproto",
+        "--target=//ic/framework_tests:double_tail_authored_size_variants_golden",
+        "--parameters-file=gf180mcuD=_main/ic/blocks/double_tail/parameters/gf180mcuD.textproto",
+        "--parameters-file=sky130A=_main/ic/blocks/double_tail/double_tail_authored_sky130A_parameters.textproto",
+    ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
+        "--golden=_main/ic/framework_tests/golden/double_tail_authored_size_variants_golden.textproto",
+    ],
+    files = [
+        "--golden",
+        "--parameters-file",
+    ],
+    target_under_test = ":double_tail_authored_size_variants_golden_arguments",
 )
 
 # Each picture layout's explanation on every PDK, as its block's

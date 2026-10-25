@@ -1,7 +1,8 @@
 """Shared solver sessions with dynamic request counts and bounded stage depth."""
 
-load("//ic/ledare:block_info.bzl", "LedareBlockInfo")
+load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_process")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
+load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "extracted_netlist", "layout_process")
 
 SimulationsInfo = provider(
     doc = """A pool's simulations, as the test that reads them names them:
@@ -48,8 +49,7 @@ def block_arguments(info, pdk):
       A list of arguments: the generator, the spec, the process, the
       block's label and, if it has one, its layout generator.
     """
-    if pdk not in info.processes:
-        fail("%s has no parameters on %s, only on %s" % (info.block, pdk, ", ".join(info.processes)))
+    check_process(info, pdk)
     return [
         "--generator=" + info.generator,
         "--spec=" + info.spec,
@@ -96,7 +96,6 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     """
     previous = None
     results = []
-    groups = {}
 
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
@@ -161,11 +160,8 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                 implementation = _solve,
             )
             results.append(result)
-            groups["results_%d" % stage] = depset([result])
-    groups["manifest"] = depset([previous])
     return [
         DefaultInfo(files = depset([previous] + results)),
-        OutputGroupInfo(**groups),
         SimulationsInfo(manifest = previous, results = results),
     ]
 
@@ -178,49 +174,6 @@ _ATTRS = {
     "_merge": attr.label(default = "//ic/ledare/spec:preparation_merge", executable = True, cfg = "exec"),
     "_timeout": attr.label(default = "//tools/python:timeout", executable = True, cfg = "exec"),
 }
-
-def _simulation_pool_impl(ctx):
-    return _pool(
-        ctx,
-        runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = ctx.attr.args,
-        parameters_file = ctx.file.parameters_file,
-        requirements_file = ctx.file.requirements_file,
-        files = [
-            (flag, file)
-            for flag, file in (
-                ("--extracted", ctx.file.extracted),
-                ("--lvs", ctx.file.lvs),
-                ("--circuit", ctx.file.circuit),
-            )
-            if file
-        ],
-        schedule = simulation_schedule(
-            stages = ctx.attr.stages,
-            planning_batches = ctx.attr.planning_batches,
-            timeout = ctx.attr.timeout,
-        ),
-    )
-
-# A pool that BUILD states whole: the symmetry test's, until it too reads
-# the block's LedareBlockInfo (proposals/block_instances.md, step 5d).
-simulation_pool = rule(
-    implementation = _simulation_pool_impl,
-    attrs = dict(_ATTRS, **{
-        "args": attr.string_list(),
-        "circuit": attr.label(allow_single_file = True),
-        "extracted": attr.label(allow_single_file = True),
-        "lvs": attr.label(allow_single_file = True),
-        "parameters_file": attr.label(allow_single_file = True, mandatory = True),
-        "planning_batches": attr.int(mandatory = True),
-        # The block's requirements, which its spec's bench declarations may
-        # read.
-        "requirements_file": attr.label(allow_single_file = True, mandatory = True),
-        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
-        "stages": attr.int(mandatory = True),
-        "timeout": attr.int(mandatory = True),
-    }),
-)
 
 def _spec_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
@@ -259,6 +212,55 @@ spec_simulations = rule(
         # macro that makes the check makes beside it. It isn't the
         # provider's: with it, every PDK's files would enter the closure of
         # everything that depends on a block.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    }),
+)
+
+def _symmetry_simulations_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    return _pool(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "symmetry-plan",
+            "--pdk=" + pdk,
+            "--generator=" + info.generator,
+            "--spec=" + info.spec,
+        ],
+        parameters_file = info.parameters_files[pdk],
+        requirements_file = info.requirements_files[pdk],
+        files = [
+            ("--extracted", extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])),
+            ("--circuit", layout.circuit),
+        ],
+        schedule = info.symmetry_simulations,
+    )
+
+# The simulations of the symmetry test of `block`'s `layout`: the
+# calibration of the drops at the operating point that the block's spec
+# names, planned by `runner` on the layout's process from the block's
+# parameters and requirements there, with the symmetry test's schedule, all
+# of which it reads from the block's LedareBlockInfo, and from the layout's
+# circuit, which it reads from the layout's LedareLayoutInfo, and its
+# extraction's netlist, from the extraction's LedareExtractionInfo, which
+# must be of the layout.
+symmetry_simulations = rule(
+    implementation = _symmetry_simulations_impl,
+    attrs = dict(_ATTRS, **{
+        # The block's `name` (`name_library` for a known post-layout
+        # failure), whose LedareBlockInfo says what to plan.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
+        # gives the netlist extracted from it.
+        "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The planner: the symmetry test's own program,
+        # ic/ledare/layout/check.py as a binary that imports the block's code
+        # and its PDK, which the macro makes beside the test, as
+        # `spec_simulations`'s.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )

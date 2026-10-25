@@ -705,6 +705,32 @@ the blocks' goldens, as they were (up to 86 entries a block, which no
 reviewer reads, which pin no claim about the block, and whose cost took
 up to 16 shards).
 
+**A golden test reads the layout generator and the parameters from the
+block's target.** `layout_golden_test` writes the test's arguments with a
+rule, `<test>_arguments`, which reads the block's layout generator and its
+built parameters on each process from the LedareBlockInfo of its `name`,
+so that a block's golden test, which `ledare_block` makes, and a variant's,
+which `ledare_variant` is to make in any package
+(proposals/block_instances.md), need nothing but the block's target. The
+test, a py_test of ic/ledare/layout/block_golden.py, gets `@<its path in
+the runfiles>`, as the checks of a layout do, and `bazel run` adds
+`--update` after it. The tests of size variants in `ic/framework_tests`
+read their blocks' alike, from the blocks' targets; a layout that a
+block's package keeps beside the block's names its layout generator (the
+StrongARM's four tracks), and one at sizes that no block's target returns
+names its parameter files too (the double tail's authored construction,
+and the DAC and the comparator composed, a library). What is chosen when
+BUILD files load stays there: the test's name, size, shards and tag, the
+golden file, which a glob finds, and the processes, whose PDKs'
+descriptors the test depends on, and which must be the block's.
+*Rejected:* the arguments in the test's `args`, which the macro formats
+from what the block's BUILD file states, as they were (a variant's golden
+would have to name its block's layout generator and files, which only the
+block's BUILD file states); a macro for blocks' goldens and another for
+the other layouts (a test's arguments written two ways); the processes from
+the provider alone (a test's dependencies are chosen when BUILD files
+load).
+
 **The picture layouts' size variants are Ledare's tests, of three
 changes.** What a layout draws at sizes that no block declares is a
 cheap check that a change to Ledare draws what it drew, at many sizes,

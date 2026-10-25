@@ -1,5 +1,6 @@
 """Analysis tests of a spec check: its arguments and its simulations, which
-rules build from the block's LedareBlockInfo."""
+rules build from the block's LedareBlockInfo; and of the symmetry test's
+simulations, which `spec_simulations_test` tests too."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo")
@@ -39,6 +40,10 @@ def _spec_simulations_test_impl(ctx):
     asserts.equals(env, (ctx.attr.stages + 1) * ctx.attr.planning_batches, len(plans))
     asserts.equals(env, ctx.attr.stages + 1, len(merges))
     asserts.equals(env, ctx.attr.stages, len(target[SimulationsInfo].results))
+
+    # Each planning and merging action within the schedule's timeout.
+    for action in plans + merges:
+        asserts.true(env, "--seconds=%d" % ctx.attr.seconds in action.argv, "%s plans within %d s" % (target.label, ctx.attr.seconds))
     for plan in plans:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
@@ -56,16 +61,20 @@ def _spec_simulations_test_impl(ctx):
             asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, path, flag))
     return analysistest.end(env)
 
-# Tests that `target_under_test`, a spec check's `<check>_simulations`,
-# plans in the stages and batches that its block's schedule gives, with
-# `arguments` and `files`, a dict from flag to the short path of the file
-# that it names.
+# Tests that `target_under_test`, a pool of simulations (a spec check's
+# `<check>_simulations`, or the symmetry test's), plans in the stages and
+# batches that its block's schedule gives, each action within its
+# timeout, `seconds`, with `arguments` and `files`, a dict from flag to the short
+# path of the file that it names.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     attrs = {
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_dict(mandatory = True),
         "planning_batches": attr.int(default = 1),
+        # The schedule's timeout, the seconds of each action (300 by
+        # default).
+        "seconds": attr.int(default = 300),
         "stages": attr.int(default = 1),
     },
 )

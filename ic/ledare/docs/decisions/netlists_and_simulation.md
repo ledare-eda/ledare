@@ -202,9 +202,12 @@ requirement files on the process, and `simulations` schedule, all from the
 provider. `<check>_arguments` writes the test's arguments, one a line, from
 the provider and the pool, which says how many stages it has, and has the
 files that they name in its runfiles; an argument that is empty or has a
-line break, which a line can't carry, or that starts with `@`, which
-argparse would read as another file's path from the working directory,
-fails the build. The test, a py_test
+line break, which a line can't carry (any character at which Python's
+`str.splitlines()`, with which argparse reads the file, breaks a line:
+`\n`, `\r`, `\v`, `\f`, `\x1c` to `\x1e`, U+0085, U+2028 and U+2029), or
+that starts with `@`, which argparse would read as another file's path from
+the working directory, fails the build. Each runner reads the file with
+ic/ledare/arguments.py. The test, a py_test
 of ic/ledare/spec/runner.py, gets `@<its path in the runfiles>`, and
 `--test` after it. The planner, `<check>_simulations_plan`, is the runner
 as a binary with the test's dependencies (the block's `name`, its PDK, the
@@ -213,7 +216,10 @@ runner), which the macro makes beside the test and the pool takes as its
 check's name, the test's size, shards and tags, the PDK's models), the
 number of stages is known only at analysis time, and a check made in
 another package depends on the block's targets, never its sources
-(proposals/block_instances.md, `ledare_variant`).
+(proposals/block_instances.md, `ledare_variant`). The symmetry test's
+pool, `symmetry_simulations`, plans its calibration alike, with a planner
+and a schedule of its own (verification.md, "The symmetry and matching
+tests' simulations and arguments are rules ...").
 *Rejected:* the planners in the provider (a cycle, testonly, and their
 PDKs in the closure of everything that depends on a block: blocks.md, "A
 block's name is a rule that forwards its code and returns

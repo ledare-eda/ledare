@@ -2,10 +2,10 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test", "spec_simulations_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
-load("//ic/ledare/spec:simulation.bzl", "spec_simulations")
+load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
 load(":known_failure_test.bzl", "fails_to_build_test")
 
 # A block that is known to fail post-layout, and what that blocks.
@@ -61,10 +61,16 @@ ledare_block(
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
+    # Not the default, so that mismatched_symmetry_simulations_test shows
+    # that the symmetry test's pool takes this, not the spec's timeout.
+    symmetry_batch_timeout = 280,
 )
 
-# The arguments that the matching and symmetry tests get for _MISMATCHES,
-# each those of its own rules, which must parse to the reasons as written.
+# The arguments that known_mismatches_args gives _MISMATCHES, for a test of
+# another layout that a block's package keeps (as the StrongARM's four
+# tracks' matching test), quoted in its `args`, which must parse to the
+# reasons as written. The block's own matching and symmetry tests get them
+# from their files of arguments (mismatched_matching_arguments_test, below).
 py_test(
     name = "known_mismatches_test",
     size = "small",
@@ -358,4 +364,276 @@ fails_to_build_test(
     name = "wrong_process_layout_test",
     message = "//ic/ledare/known_failure_test:mismatched has no parameters on sky130A, only on gf180mcuD",
     target_under_test = ":wrong_process_layout",
+)
+
+# The symmetry test's simulations and arguments, which rules build from the
+# block's LedareBlockInfo and its layout's LedareLayoutInfo, and the
+# matching test's arguments, from the LedareBlockInfo of the block and of
+# the blocks that it depends on: each test gets its own rules of
+# known_mismatches, with their reasons as written, `$`, `|` and `'`
+# included, which a file of arguments needs no quoting for.
+spec_simulations_test(
+    name = "mismatched_symmetry_simulations_test",
+    arguments = [
+        "symmetry-plan",
+        "--pdk=gf180mcuD",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+    ],
+    files = {
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--extracted": "ic/ledare/known_failure_test/mismatched_gf180mcuD_extracted.spice",
+        "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+    },
+    seconds = 280,
+    stages = 3,
+    target_under_test = ":mismatched_gf180mcuD_symmetry_simulations",
+)
+
+check_arguments_test(
+    name = "mismatched_symmetry_arguments_test",
+    arguments = [
+        "symmetry",
+        "--extracted=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_extracted.spice",
+        "--circuit=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--pdk=gf180mcuD",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+        "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--simulation-manifest=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/stage_3.binpb",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/results_0",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/results_1",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_simulations/results_2",
+        "--known=M2/M1|same coupling|" + _MISMATCHES["M2/M1"]["same coupling"],
+        "--known=M2/M1|same drops|" + _MISMATCHES["M2/M1"]["same drops"],
+    ],
+    files = [
+        "--circuit",
+        "--extracted",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-results",
+    ],
+    target_under_test = ":mismatched_gf180mcuD_symmetry_arguments",
+)
+
+check_arguments_test(
+    name = "mismatched_matching_arguments_test",
+    arguments = [
+        "--layout=ic.ledare.known_failure_test.mismatched:mismatched_layout",
+        "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--pdk=gf180mcuD",
+        "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+    ] + [
+        "--known=M2/M1|%s|%s" % (
+            rule,
+            _MISMATCHES["M2/M1"][rule],
+        )
+        for rule in [
+            "common centroid",
+            "current direction",
+            "dummies",
+            "interdigitation",
+        ]
+    ],
+    files = [
+        "--parameters-file",
+        "--tested",
+    ],
+    target_under_test = ":mismatched_gf180mcuD_matching_arguments",
+)
+
+# The parent's matching test knows the placed block as drawn by its own
+# test, from the parameters that the block's LedareBlockInfo names, as it
+# knows itself.
+check_arguments_test(
+    name = "mismatched_parent_matching_arguments_test",
+    arguments = [
+        "--layout=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
+        "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--pdk=gf180mcuD",
+        "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--tested=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--known=X1:M2/M1|no unrelated metal|a test of what a parent adds: the wire of b across M1's gate",
+    ],
+    files = [
+        "--parameters-file",
+        "--tested",
+    ],
+    target_under_test = ":mismatched_parent_gf180mcuD_matching_arguments",
+)
+
+# The golden test's and the sweep's arguments, from the LedareBlockInfo of
+# the unfinished block's library, which name the block.
+check_arguments_test(
+    name = "unfinished_layout_golden_arguments_test",
+    arguments = [
+        "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
+        "--source=ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
+        "--target=//ic/ledare/known_failure_test:unfinished_layout_golden",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--golden=_main/ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
+    ],
+    files = [
+        "--golden",
+        "--parameters-file",
+    ],
+    target_under_test = ":unfinished_layout_golden_arguments",
+)
+
+check_arguments_test(
+    name = "unfinished_sweep_arguments_test",
+    arguments = [
+        "--block=//ic/ledare/known_failure_test:unfinished",
+        "--generator=ic.ledare.known_failure_test.unfinished:unfinished",
+        "--spec=ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
+        "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
+        "--magic=+http_archive+magic/magic",
+        "--netgen=+conda+eda/netgen",
+        "--klayout=_main/tools/klayout/strmrun",
+    ],
+    files = [
+        "--klayout",
+        "--magic",
+        "--netgen",
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":unfinished_sweep_arguments",
+)
+
+# A symmetry test's simulations of another block's layout fail to build,
+# naming both blocks.
+symmetry_simulations(
+    name = "wrong_layout_simulations",
+    testonly = True,
+    block = ":mismatched",
+    extraction = ":unfinished_gf180mcuD_extraction",
+    layout = ":unfinished_gf180mcuD_layout",
+    model_root = "//ic/ledare/pdk:gf180mcuD_root",
+    models = "//ic/ledare/pdk:gf180mcuD_simulation",
+    runner = ":mismatched_gf180mcuD_symmetry_plan_tool",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_layout_test",
+    message = "the layout is //ic/ledare/known_failure_test:unfinished's, not //ic/ledare/known_failure_test:mismatched's",
+    target_under_test = ":wrong_layout_simulations",
+)
+
+# Or of the block's layout, but with the extraction of another, naming
+# both.
+symmetry_simulations(
+    name = "wrong_extraction_simulations",
+    testonly = True,
+    block = ":mismatched",
+    extraction = ":unfinished_gf180mcuD_extraction",
+    layout = ":mismatched_gf180mcuD_layout",
+    model_root = "//ic/ledare/pdk:gf180mcuD_root",
+    models = "//ic/ledare/pdk:gf180mcuD_simulation",
+    runner = ":mismatched_gf180mcuD_symmetry_plan_tool",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_extraction_test",
+    message = "the extraction is of ic/ledare/known_failure_test/unfinished_gf180mcuD.gds, not of the layout ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
+    target_under_test = ":wrong_extraction_simulations",
+)
+
+# A golden test's arguments fail to build, saying why: given processes that
+# aren't the block's; given a library that isn't a block's `name`, without
+# the parameter files and the layout generator that a block's provider
+# would give; and given both `processes` and `parameters_files`, or
+# neither, which `layout_golden_test` passes on.
+rules_for_tests.golden_arguments(
+    name = "wrong_processes_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    processes = ["sky130A"],
+    source = "ic/ledare/known_failure_test/wrong_processes_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:wrong_processes_golden",
+)
+
+fails_to_build_test(
+    name = "wrong_processes_golden_test",
+    message = "//ic/ledare/known_failure_test:mismatched has parameters on gf180mcuD, not on sky130A",
+    target_under_test = ":wrong_processes_golden_arguments",
+)
+
+rules_for_tests.golden_arguments(
+    name = "no_block_golden_arguments",
+    testonly = True,
+    block = ":mismatched_code",
+    layout = "ic.ledare.known_failure_test.mismatched:mismatched_layout",
+    processes = ["gf180mcuD"],
+    source = "ic/ledare/known_failure_test/no_block_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:no_block_golden",
+)
+
+fails_to_build_test(
+    name = "no_block_golden_test",
+    message = "//ic/ledare/known_failure_test:mismatched_code is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters_files`",
+    target_under_test = ":no_block_golden_arguments",
+)
+
+rules_for_tests.golden_arguments(
+    name = "both_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    processes = ["gf180mcuD"],
+    source = "ic/ledare/known_failure_test/both_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:both_golden",
+)
+
+fails_to_build_test(
+    name = "both_golden_test",
+    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters_files`, not both",
+    target_under_test = ":both_golden_arguments",
+)
+
+rules_for_tests.golden_arguments(
+    name = "neither_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    source = "ic/ledare/known_failure_test/neither_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:neither_golden",
+)
+
+fails_to_build_test(
+    name = "neither_golden_test",
+    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters_files`, not neither",
+    target_under_test = ":neither_golden_arguments",
+)
+
+# An argument that Python's str.splitlines() would split, with which the
+# runner's argparse reads the file, fails to build: here a line separator
+# (U+2028, as its UTF-8 bytes), which a known mismatch's reason could hold
+# as well as this change.
+rules_for_tests.golden_arguments(
+    name = "line_break_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    changes = ["fingers+1\342\200\250length*2"],
+    processes = ["gf180mcuD"],
+    source = "ic/ledare/known_failure_test/line_break_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:line_break_golden",
+)
+
+fails_to_build_test(
+    name = "line_break_test",
+    message = "is more than a line: it has a line separator (U+2028)",
+    target_under_test = ":line_break_golden_arguments",
 )
