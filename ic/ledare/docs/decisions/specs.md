@@ -57,6 +57,15 @@ supply's square at each condition. A limit that is a constant per
 process is one value, with its provenance in its comment: the
 inverter's area on sky130A is `max_area { square_meters: 30.5e-12 }`,
 "1.25 times the 24.4 µm² that its cell took when the limit was set".
+A budget that one use gives several blocks is a constant of a `.bzl`
+file, which each block's BUILD file loads into its `requirements`, so
+that each number is written once and a spec gets it only through its
+requirements: `SAR_ADC` in `ic/blocks/cdac/sar_adc.bzl`, the SAR ADC's
+column width and stage load, is the comparators' and the preamplifiers'
+`max_width`, the capacitor array's `min_width` and `stage_load`, and the
+stage's amplifiers' `load`. Such a file holds data and simple
+composition, never sizing logic (blocks.md, "A .bzl file of blocks'
+values holds data and simple composition, never sizing logic").
 The requirements are part of what a spec's prepared measurements are for
 (the catalog's identity), as its parameters are. A sweep varies
 parameters only, and checks every variant with the block's requirements
@@ -64,10 +73,13 @@ on the sweep's process.
 
 A block whose limits are still constants of its spec gives no
 `requirements_files` and declares `NoRequirements`,
-`Spec[StrongArmParameters, NoRequirements]`, which it reads, empty; so
-`git grep 'NoRequirements]'` lists the blocks still to move their limits
-(proposals/block_instances.md), until every block has a message of its
-own, possibly empty. A spec given no requirements gets its message with
+`Spec[CurrentMirrorParameters, NoRequirements]`, which it reads, empty;
+so `git grep 'NoRequirements]'` lists the blocks still to move their
+limits (proposals/block_instances.md), until every block has a message
+of its own, possibly empty. A block that has moved only some, such as
+the budget's, says in its message's comment that its spec's other
+conditions and limits are "still constants of the spec", which
+`git grep` finds too. A spec given no requirements gets its message with
 nothing set, which fails, naming the fields, if the message has required
 ones.
 *Rejected:* requirements as fields of the parameters message (a sweep
@@ -81,13 +93,18 @@ rejects); a limit that is constant per process stored as its inputs,
 the comment gives as well); the area in µm² (every measurement is in SI
 units, which the report's limits are compared in); a default for the
 requirements type, so that a spec not yet moved writes
-`Spec[StrongArmParameters]` (Python 3.12's `TypeVar` has no default:
+`Spec[CurrentMirrorParameters]` (Python 3.12's `TypeVar` has no default:
 it needs typing_extensions' or Python 3.13's, and it would serve only
 while the blocks move, as every block is to have requirements); the type
 as an annotation of the attribute in the spec's body,
 `requirements: InverterRequirements` (ty doesn't check it against the
 base's, and the framework would find it otherwise than the parameters'
-type).
+type); for a budget that several blocks share, a Python module that
+their specs import, as `ic/blocks/cdac/sar_adc.py` was (a limit that
+their requirements don't show, and that a variant can't change), a
+target that fills it into their requirements (more machinery for the
+same result), or a copy in each block's requirement files, kept alike by
+a test (each number written seven times).
 
 ## Sweeps
 
@@ -239,35 +256,36 @@ power budget. A limit comes from the first of these that the block has:
   widths of the comparators and the preamplifier, which stand in it; the
   switched-capacitor stage's load bounds the array's capacitance, with
   its top plate's to `vss`, at the load less 100 fF for the wiring
-  between them. Each is one constant (`ic/blocks/cdac/sar_adc.py`) that
-  the specs on both sides read, and the giver's spec holds its side too:
-  the array's cell is at least as wide as the column, so that a narrower
-  array fails rather than leaving the blocks above it a column that it
-  no longer has. Every block on a side reads its constant: the folded
-  cascode's spec and its alternative's, the Miller OTA's, both drive the
-  stage's load. And a gate's load bounds the energy of its
-  cycle at twice the load's C V²: the load's, and as much again for the
-  gate's own capacitance, the current through both transistors at each
-  edge and its wiring. That is a budget, not a rule of fanout. Were a gate's
-  drains to have its input's capacitance, one that drives at least that
-  much would have no more of its own than its load; but the current and
-  the wiring come on top, and the PDKs' devices differ. After layout the
-  limit is reached at a fanout of about 1.05 on SKY130 and 1.2 on
-  GF180MCU, by the charge that the input's source drives in: 2.6 and 1.6
-  times the inverter's widths (ic/blocks/inverter, "What it costs"). A
-  chain has more capacitance of its own than a gate: a buffer's is the
-  second inverter's gates and both inverters' drains, within its load's
-  only where each stage has a fanout of at least 1 + √2, about 2.4 (the
-  buffer's first has 3.0, and its second 9.2 on SKY130 and 6.3 on
-  GF180MCU). And an alternative for a use is bounded by what the block it
-  stands in for takes: the Miller OTA by the folded cascode's area and
-  current for the same stage on GF180MCU, and on SKY130, where the folded
-  cascode has no sizes, by the same, for want of its own. *Rejected,*
-  for the stage's load: a load of the alternative's own, 2 pF on both
-  PDKs, as the Miller OTA first had, to leave room for a larger array on
-  sky130A, where the load is 1 pF: its spec then checked a load that the
-  array's spec doesn't hold the array to, and a change of the constant
-  would leave it behind.
+  between them. Each is one value of `SAR_ADC`
+  (`ic/blocks/cdac/sar_adc.bzl`) that the blocks on both sides put into
+  their requirements (see "What a use requires of a block is data"), and
+  the giver's spec holds its side too: the array's cell is at least as
+  wide as the column, so that a narrower array fails rather than leaving
+  the blocks above it a column that it no longer has. Every block on a
+  side takes its value: the folded cascode's spec and its alternative's,
+  the Miller OTA's, both drive the stage's load. And a gate's load
+  bounds the energy of its cycle at twice the load's C V²: the load's,
+  and as much again for the gate's own capacitance, the current through
+  both transistors at each edge and its wiring. That is a budget, not a
+  rule of fanout. Were a gate's drains to have its input's capacitance,
+  one that drives at least that much would have no more of its own than
+  its load; but the current and the wiring come on top, and the PDKs'
+  devices differ. After layout the limit is reached at a fanout of about
+  1.05 on SKY130 and 1.2 on GF180MCU, by the charge that the input's
+  source drives in: 2.6 and 1.6 times the inverter's widths
+  (ic/blocks/inverter, "What it costs"). A chain has more capacitance of
+  its own than a gate: a buffer's is the second inverter's gates and
+  both inverters' drains, within its load's only where each stage has a
+  fanout of at least 1 + √2, about 2.4 (the buffer's first has 3.0, and
+  its second 9.2 on SKY130 and 6.3 on GF180MCU). And an alternative for
+  a use is bounded by what the block it stands in for takes: the Miller
+  OTA by the folded cascode's area and current for the same stage on
+  GF180MCU, and on SKY130, where the folded cascode has no sizes, by the
+  same, for want of its own. *Rejected,* for the stage's load: a load of
+  the alternative's own, 2 pF on both PDKs, as the Miller OTA first had,
+  to leave room for a larger array on sky130A, where the load is 1 pF:
+  its spec then checked a load that the array's spec doesn't hold the
+  array to, and a change of the budget would leave it behind.
 * The current that its design is for, as its README or parameter file
   gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the
@@ -570,7 +588,7 @@ the low-offset OTA, the preamplifier, the StrongARM, the double tail,
 the folded cascode and the mirror bank (proposals/gradient.md's step 5).
 The size of a gradient is an assumption about the process, not about a
 block: the blocks of one die see one. So `ic/blocks/process.py` states it
-once, per PDK, as `ic/blocks/cdac/sar_adc.py` states what the converter
+once, per PDK, as `ic/blocks/cdac/sar_adc.bzl` states what the converter
 gives the blocks around its array, and every spec reads it there: 10 mV/mm
 of threshold and 1 %/mm of current factor on both PDKs, each polarity a
 gradient of its own in any direction, the low-offset OTA's assumption

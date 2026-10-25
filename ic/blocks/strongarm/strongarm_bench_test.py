@@ -22,7 +22,10 @@ from ic.blocks.strongarm.strongarm_bench import (
     _decision_bracket,
 )
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
-from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
+from ic.blocks.strongarm.strongarm_pb2 import (
+    StrongArmParameters,
+    StrongArmRequirements,
+)
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
 from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
@@ -42,8 +45,10 @@ from ic.ledare.spec.spec import (
 )
 from tools.python import sharded_unittest
 
-# The StrongARM's parameters on each PDK, which BUILD passes.
+# The StrongARM's parameters and requirements on each PDK, which BUILD
+# passes.
 _PARAMETER_FILES = built.parameter_files()
+_REQUIREMENT_FILES = built.requirement_files()
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The inputs, from the offset found, of the cycles that show where the
@@ -79,7 +84,8 @@ def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)
-    return StrongArmSpec(dut, pdk, params), condition
+    requirements = _REQUIREMENT_FILES.read(pdk_name, StrongArmRequirements)
+    return StrongArmSpec(dut, pdk, params, requirements=requirements), condition
 
 
 def _common_mode(condition: Condition) -> float:

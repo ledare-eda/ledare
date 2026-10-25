@@ -8,10 +8,11 @@ import math
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.cdac.sar_adc import STAGE_LOAD_FARADS
 from ic.blocks.folded_cascode.folded_cascode_bench import FoldedCascodeBench
-from ic.blocks.folded_cascode.folded_cascode_pb2 import FoldedCascodeParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.folded_cascode.folded_cascode_pb2 import (
+    FoldedCascodeParameters,
+    FoldedCascodeRequirements,
+)
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
@@ -48,13 +49,6 @@ _INPUT_LEVEL = {"sky130A": 0.15, "gf180mcuD": 0.3}
 _SAMPLING_FARADS = 0.5e-12
 _FEEDBACK_FARADS = 0.5e-12
 _FEEDBACK_FACTOR = 0.5
-
-# The load: the SAR's capacitor array, which samples the stage's output,
-# with its wiring, 1 pF on sky130A and 2 pF on gf180mcuD
-# (ic/blocks/cdac/sar_adc.py). The array is 0.64 pF and 1.74 pF, and its
-# spec holds its capacitance, with its top plate's to vss, 100 fF below
-# the load, for the wiring.
-_LOAD_FARADS = STAGE_LOAD_FARADS
 
 # A conversion takes two phases of this time. In one, the stage amplifies
 # and the array, its load, samples its output; in the other, the SAR
@@ -123,14 +117,19 @@ _SAMPLES = 50
 _GRADIENT_SHARE = 0.1
 
 
-class FoldedCascodeSpec(Spec[FoldedCascodeParameters, NoRequirements]):
+class FoldedCascodeSpec(Spec[FoldedCascodeParameters, FoldedCascodeRequirements]):
     def _bench(self, condition: Condition) -> FoldedCascodeBench:
         return FoldedCascodeBench(
             self.dut,
             condition,
             self.parameters.bias_current.amperes,
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
-            _LOAD_FARADS[self.pdk.name],
+            # The load: the SAR's capacitor array, which samples the
+            # stage's output, with its wiring, 1 pF on sky130A and 2 pF on
+            # gf180mcuD (ic/blocks/cdac/sar_adc.bzl). The array is 0.64 pF
+            # and 1.74 pF, and its spec holds its capacitance, with its top
+            # plate's to vss, 100 fF below the load, for the wiring.
+            self.requirements.load.farads,
         )
 
     def operating_point(self, condition: Condition) -> Block:

@@ -34,3 +34,13 @@ message FoldedCascodeParameters {
   // The bias current the amplifier is sized for, which the spec feeds it.
   ledare.Current bias_current = 13 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// What a use requires of the folded-cascode OTA: the budget that the SAR
+// ADC gives it (SAR_ADC in ic/blocks/cdac/sar_adc.bzl, which BUILD puts
+// here). Its spec's other conditions and limits are still constants of the
+// spec, until the block moves them here (proposals/block_instances.md).
+message FoldedCascodeRequirements {
+  // The load that the stage drives: the capacitor array, which samples
+  // its output, and the wiring between them.
+  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
+}

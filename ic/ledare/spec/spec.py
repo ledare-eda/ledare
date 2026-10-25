@@ -77,9 +77,10 @@ class Spec(Generic[P, R]):
     which the tests measure (a load) and the limits that they hold the
     measurements to (a delay, an energy factor, an area), which the block's
     requirement file gives. A block whose limits are still constants of its
-    spec declares `NoRequirements`, `Spec[StrongArmParameters,
+    spec declares `NoRequirements`, `Spec[CurrentMirrorParameters,
     NoRequirements]`, so that `git grep 'NoRequirements]'` lists the blocks
-    still to move theirs. Without `requirements`, a spec gets its message
+    still to move theirs (and one that has moved only some says so in its
+    message's comment). Without `requirements`, a spec gets its message
     with nothing set, which fails if the message has required fields.
     `layout_size` measures the layout that the block's layout generator
     draws from `parameters`, if it has one; the framework passes it in, and

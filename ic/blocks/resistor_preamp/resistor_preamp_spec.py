@@ -5,11 +5,13 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.preamp.preamp_bench import PreampBench
 from ic.blocks.resistor_preamp.resistor_preamp_bench import ResistorPreampBench
-from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.resistor_preamp.resistor_preamp_pb2 import (
+    ResistorPreampParameters,
+    ResistorPreampRequirements,
+)
+from ic.ledare import units
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
@@ -34,7 +36,7 @@ _MAX_CURRENT = 500e-6
 _MAX_AREA = 1000e-12
 
 
-class ResistorPreampSpec(Spec[ResistorPreampParameters, NoRequirements]):
+class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequirements]):
     def _bench(self, condition: Condition) -> ResistorPreampBench:
         return ResistorPreampBench(
             self.dut,
@@ -142,5 +144,7 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, NoRequirements]):
     @spec()
     def test_area(self, condition: Condition) -> None:
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.width, "width", "m").at_most(
+            units.length_m(self.requirements.max_width)
+        )
         expect(size.area, "area", "m^2").at_most(_MAX_AREA)

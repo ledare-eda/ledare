@@ -6,10 +6,12 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks import process
-from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.double_tail.double_tail_pb2 import (
+    DoubleTailParameters,
+    DoubleTailRequirements,
+)
+from ic.ledare import units
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import (
     Condition,
@@ -109,9 +111,10 @@ _MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
 
 # The comparator stands where the StrongARM does, on the capacitor array's
 # top edge, in its column (ic/blocks/strongarm/strongarm_spec.py), so it is
-# no wider than the column (ic/blocks/cdac/sar_adc.py: 37.575 um on
-# sky130A, 57.58 um on gf180mcuD), which the array's spec holds the array
-# to at least. No floorplan gives the comparator more room than that. The
+# no wider than the column (its requirements' max_width, from
+# ic/blocks/cdac/sar_adc.bzl: 37.575 um on sky130A, 57.58 um on
+# gf180mcuD), which the array's spec holds the array to at least. No
+# floorplan gives the comparator more room than that. The
 # limit on its area is its cell's area when the limit was set, 10.77 x
 # 20.69 um on sky130A and 12.34 x 21.93 um on gf180mcuD, with a quarter
 # more: a search pays for the area that it adds, and a change of the rows
@@ -127,7 +130,7 @@ _MAX_AREA_M2 = {"sky130A": 1.25 * 223e-12, "gf180mcuD": 1.25 * 271e-12}
 _MAX_INPUT_COUPLING_C = {"gf180mcuD": 0.077e-15, "sky130A": 0.118e-15}
 
 
-class DoubleTailSpec(Spec[DoubleTailParameters, NoRequirements]):
+class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Aggressor wiring's charge into each input's differential signal."""
@@ -211,7 +214,9 @@ class DoubleTailSpec(Spec[DoubleTailParameters, NoRequirements]):
         """The width and area of the layout that the layout generator
         draws."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_most(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.width, "width", "m").at_most(
+            units.length_m(self.requirements.max_width)
+        )
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:

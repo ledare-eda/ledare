@@ -77,11 +77,12 @@ it, to the feedback capacitor, whose other plate is on `inn`, and below
 it, to the array.
 
 * **Load: 1 pF on sky130A and 2 pF on gf180mcuD**, the array with its
-  wiring, as for the folded cascode: the stage's load, a constant of
-  `ic/blocks/cdac/sar_adc.py` that the folded cascode's spec and the
-  array's read too. The array's spec holds its capacitance, with its top
-  plate's to `vss`, 100 fF below the load, for the wiring; the 5-bit
-  arrays are 0.64 pF (sky130A) and 1.74 pF (gf180mcuD).
+  wiring, as for the folded cascode: the requirements' `load`, the
+  stage's load of `ic/blocks/cdac/sar_adc.bzl`, which the folded
+  cascode's requirements and the array's take too. The array's spec
+  holds its capacitance, with its top plate's to `vss`, 100 fF below the
+  load, for the wiring; the 5-bit arrays are 0.64 pF (sky130A) and
+  1.74 pF (gf180mcuD).
 * **DC gain, at least 54.2 dB, also at the ends of the output's range.**
   As for the folded cascode: the stage's static error is 1/(Aβ) of the
   output's distance from where the amplifier idles, at most half the full

@@ -38,8 +38,10 @@ from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-# The StrongARM's parameters on the test's PDK, which BUILD passes.
+# The StrongARM's parameters and requirements on the test's PDK, which
+# BUILD passes.
 _PARAMETER_FILES = built.parameter_files()
+_REQUIREMENT_FILES = built.requirement_files()
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 LAYOUT: LayoutGenerator[StrongArmParameters] = strongarm_four_tracks_layout
@@ -61,11 +63,13 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
     netlist: Path | None
     circuit: Path
     params: Path
+    requirements: Path
 
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
         cls.params = _PARAMETER_FILES.path(PDK)
+        cls.requirements = _REQUIREMENT_FILES.path(PDK)
         p = _PARAMETER_FILES.read(PDK, StrongArmParameters)
         cell = LAYOUT(p, pdk)
         block = strongarm(p, pdk)
@@ -115,6 +119,7 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
                 "--generator=ic.blocks.strongarm.strongarm:strongarm",
                 "--spec=ic.blocks.strongarm.strongarm_spec:StrongArmSpec",
                 f"--parameters-file={self.params}",
+                f"--requirements-file={self.requirements}",
                 *KNOWN,
             ]
         )

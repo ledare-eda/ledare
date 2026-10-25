@@ -5,9 +5,8 @@ from __future__ import annotations
 import numpy as np
 
 from ic.blocks.cdac.cdac_bench import CdacBench
-from ic.blocks.cdac.cdac_pb2 import CdacParameters
-from ic.blocks.cdac.sar_adc import COLUMN_WIDTH_M, STAGE_LOAD_FARADS
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements
+from ic.ledare import units
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
 
@@ -26,13 +25,13 @@ _SAMPLES = 50
 # and the SAR's switches every conversion, C V^2 for a full-scale step.
 # The stage's amplifier (ic/blocks/folded_cascode, or its alternative
 # ic/blocks/miller_ota) drives the array and the wiring between them as
-# one load (sar_adc.STAGE_LOAD_FARADS: 1 pF on sky130A, 2 pF on
-# gf180mcuD). So the array's capacitance, with its top plate's to
-# vss, which comes with it, may be at most that load less this much for
-# the wiring: about 1.2 mm of m3 at the 0.081 fF per um that the folded
-# cascode's README measures on gf180mcuD, between blocks that are each
-# less than 90 um on a side. Larger units, which match better, pay for
-# their capacitance.
+# one load (its requirements' stage_load, from sar_adc.bzl: 1 pF on
+# sky130A, 2 pF on gf180mcuD). So the array's capacitance, with its top
+# plate's to vss, which comes with it, may be at most that load less this
+# much for the wiring: about 1.2 mm of m3 at the 0.081 fF per um that the
+# folded cascode's README measures on gf180mcuD, between blocks that are
+# each less than 90 um on a side. Larger units, which match better, pay
+# for their capacitance.
 _WIRING_FARADS = 100e-15
 
 # No floorplan gives the array room: it is the converter's largest block,
@@ -42,12 +41,12 @@ _WIRING_FARADS = 100e-15
 # more: a search pays for the area that it adds beside the capacitors, and
 # a change of the layout that makes the cell a little larger passes. The
 # cell is at least as wide as the column that it gives the comparator and
-# the preamplifier (sar_adc.COLUMN_WIDTH_M), which a narrower array would
-# take from them.
+# the preamplifier (its requirements' min_width, from sar_adc.bzl), which
+# a narrower array would take from them.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 1790e-12, "gf180mcuD": 1.25 * 3995e-12}
 
 
-class CdacSpec(Spec[CdacParameters, NoRequirements]):
+class CdacSpec(Spec[CdacParameters, CdacRequirements]):
     def _bench(self, condition: Condition) -> CdacBench:
         return CdacBench(self.dut, condition, self.parameters.bits)
 
@@ -68,7 +67,7 @@ class CdacSpec(Spec[CdacParameters, NoRequirements]):
         expect(weights.gain, "gain").at_least(_MIN_GAIN)
         capacitance = weights.array + weights.parasitic
         expect(capacitance, "capacitance_budget", "F").at_most(
-            STAGE_LOAD_FARADS[self.pdk.name] - _WIRING_FARADS
+            self.requirements.stage_load.farads - _WIRING_FARADS
         )
 
     @spec()
@@ -77,7 +76,9 @@ class CdacSpec(Spec[CdacParameters, NoRequirements]):
         draws: at least the width of the column that the array gives the
         blocks on its top edge."""
         size = self.layout_size()
-        expect(size.width, "width", "m").at_least(COLUMN_WIDTH_M[self.pdk.name])
+        expect(size.width, "width", "m").at_least(
+            units.length_m(self.requirements.min_width)
+        )
         expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
 
     @spec(benches=(MonteCarlo((_bench, CdacBench.weights.call()), samples=_SAMPLES),))

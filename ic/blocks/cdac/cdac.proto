@@ -12,3 +12,18 @@ message CdacParameters {
   ledare.Length unit_width = 2 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length unit_length = 3 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// What a use requires of the array: the budget that the SAR ADC gives it
+// (SAR_ADC in sar_adc.bzl, which BUILD puts here). Its spec's other
+// conditions and limits are still constants of the spec, until the block
+// moves them here (proposals/block_instances.md).
+message CdacRequirements {
+  // The least width of the cell, the column that the array gives the
+  // comparator and the preamplifier that stand on its top edge.
+  ledare.Length min_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The load that the switched-capacitor stage in front of the converter
+  // drives, the array and the wiring between them: the array's
+  // capacitance, with its top plate's to vss, may be at most this less
+  // the wiring's share, which the spec states.
+  ledare.Capacitance stage_load = 2 [features.field_presence = LEGACY_REQUIRED];
+}

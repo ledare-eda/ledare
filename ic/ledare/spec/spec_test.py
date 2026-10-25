@@ -412,7 +412,7 @@ class LayoutSizeTest(unittest.TestCase):
         size = runner.layout_size(inverter_layout, NoParameters(), pdk)
         assert size is not None
         box = inverter_layout(NoParameters(), pdk).bbox
-        self.assertEqual(size(), LayoutSize(box.width * 1e-9, box.height * 1e-9))
+        self.assertEqual(size(), LayoutSize(box.width / 1e9, box.height / 1e9))
         self.assertAlmostEqual(size().area / _inverter_area(), 1)
 
     def test_without_a_layout_generator(self) -> None:

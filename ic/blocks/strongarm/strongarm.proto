@@ -4,6 +4,7 @@ package ic.blocks.strongarm;
 
 import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
+import "ic/ledare/units.proto";
 
 message StrongArmParameters {
   // The input pair, M1 and M2.
@@ -63,4 +64,14 @@ message StrongArmParameters {
     // quad's two rows stay next to each other.
     BELOW_QUAD = 3;
   }
+}
+
+// What a use requires of the StrongARM: the budget that the SAR ADC gives
+// it (SAR_ADC in ic/blocks/cdac/sar_adc.bzl, which BUILD puts here). Its
+// spec's other conditions and limits are still constants of the spec, until
+// the block moves them here (proposals/block_instances.md).
+message StrongArmRequirements {
+  // The most width of the cell: the capacitor array's column, on whose top
+  // edge the comparator stands.
+  ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
 }

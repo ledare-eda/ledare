@@ -1,10 +1,15 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
+load(":sar_adc.bzl", "SAR_ADC")
 
 package(default_visibility = ["//ic/blocks:users"])
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
 
 proto_library(
     name = "cdac_proto",
@@ -28,22 +33,18 @@ ledare_block(
     ],
     generator = "cdac:cdac",
     layout = "cdac_layout:cdac_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
+    parameters_files = _PARAMETERS_FILES,
+    # The budget that the SAR ADC gives the array (sar_adc.bzl): the
+    # column that it gives the blocks on its top edge, and the stage's load.
+    requirements = {
+        process: {
+            "min_width": SAR_ADC[process]["column_width"],
+            "stage_load": SAR_ADC[process]["stage_load"],
+        }
+        for process in _PARAMETERS_FILES
     },
     spec = "cdac_spec:CdacSpec",
-    deps = [
-        ":cdac_py_pb2",
-        ":sar_adc",
-    ],
-)
-
-# What the converter states about the blocks around the array, which their
-# specs share: a library of its own, so that they don't depend on the array.
-py_library(
-    name = "sar_adc",
-    srcs = ["sar_adc.py"],
+    deps = [":cdac_py_pb2"],
 )
 
 py_test(

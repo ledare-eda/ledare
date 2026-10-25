@@ -138,6 +138,26 @@ that carries the mapping (a target per block and set of PDKs, whose files
 reach everything that depends on it, and a binary's files no longer on its
 command line, where `bazel run` can give others).
 
+**A .bzl file of blocks' values holds data and simple composition, never
+sizing logic.** A value that several blocks' BUILD files share is a
+constant of a `.bzl` file, which they load: the budget that the SAR ADC
+gives the blocks around its capacitor array, `SAR_ADC` in
+`ic/blocks/cdac/sar_adc.bzl`, which their `requirements` take (specs.md,
+"What a use requires of a block is data"). Values compose by plain dicts
+and small functions, such as one for a shared default, with nothing like
+GCL's inheritance or late binding, so that a value is what its dict says;
+a wrong one fails when the block's parameters or requirements are built,
+naming its field's path. Sizing, a value that a designer's rule computes
+from others, is block code: Starlark is a full language, but the purity
+lint, ty and the tests check Python, and a generator, a spec or an
+optimizer computes sizes there. Such a file states its load
+`visibility()` as the packages of `//ic/blocks:users`, from
+`ic/blocks/users.bzl`, which the package group takes too. *Rejected:*
+sizing logic in Starlark (nothing checks it as block code is checked,
+and it would compute what an optimizer is to search); a Python module
+that the specs import, as `sar_adc.py` was (specs.md); the users listed
+in each file (a copy of the package group, which could drift from it).
+
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
 transistors must match declares them (the current mirror, the three OTAs,

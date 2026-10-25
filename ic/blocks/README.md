@@ -49,10 +49,11 @@ Each limit comes from the first of these that the block has:
   OTA's, drive 1 pF on sky130A and 2 pF on gf180mcuD, the array and the
   wiring between them, so the array's capacitance, with its top plate's to
   `vss`, is at most that load less 100 fF for the wiring.
-  Both are constants in [cdac/sar_adc.py](cdac/sar_adc.py), which the
-  specs on both sides read, and the array's spec holds its side too: its
-  cell is at least as wide as the column, so that a narrower array fails
-  rather than leaving the blocks above it room that it no longer has.
+  Both are in [cdac/sar_adc.bzl](cdac/sar_adc.bzl), which the blocks on
+  both sides put into their requirements, and the array's spec holds its
+  side too: its cell is at least as wide as the column, so that a
+  narrower array fails rather than leaving the blocks above it room that
+  it no longer has.
   The inverter's and the buffer's loads give a third: a cycle of the
   input may take twice the load's C V² from the supply, the load's and
   as much again for the block's own capacitance, the current through
@@ -87,8 +88,12 @@ Each limit comes from the first of these that the block has:
   it, with its reason.
 
 The inverter's, the buffer's and the OTA's limits are their requirements
-(`requirements/<pdk>.textproto`), with these comments; the other blocks'
-are still constants of their specs (see "Requirements" in
+(`requirements/<pdk>.textproto`), with these comments. So are the
+budgets that the SAR ADC gives the blocks around its capacitor array,
+the column width and the stage load (`SAR_ADC` in
+[cdac/sar_adc.bzl](cdac/sar_adc.bzl), which their BUILD files put into
+their requirements). The other limits are still constants of the
+blocks' specs (see "Requirements" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
 The areas are the cells' bounding boxes, as `Spec.layout_size` measures
