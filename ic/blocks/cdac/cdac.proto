@@ -14,9 +14,8 @@ message CdacParameters {
 }
 
 // What a use requires of the array: the budget that the SAR ADC gives it
-// (SAR_ADC in requirements/sar_adc.bzl, which BUILD puts here). Its spec's
-// other conditions and limits are still constants of the spec, until the block
-// moves them here (proposals/block_instances.md).
+// (SAR_ADC in requirements/sar_adc.bzl, which BUILD puts here), and the
+// limits of its spec, which requirements/<pdk>.textproto give.
 message CdacRequirements {
   // The least width of the cell, the column that the array gives the
   // comparator and the preamplifier that stand on its top edge.
@@ -24,6 +23,21 @@ message CdacRequirements {
   // The load that the switched-capacitor stage in front of the converter
   // drives, the array and the wiring between them: the array's
   // capacitance, with its top plate's to vss, may be at most this less
-  // the wiring's share, which the spec states.
+  // `wiring_capacitance`.
   ledare.Capacitance stage_load = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The share of `stage_load` that the wiring between the stage and the
+  // array takes.
+  ledare.Capacitance wiring_capacitance = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The most |DNL| and |INL| without mismatch, in LSB, at the nominal
+  // condition.
+  double max_systematic_lsb = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The least gain, the fraction of a step on the bottom plates that
+  // reaches the top plate, without mismatch.
+  double min_gain = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The most 3-sigma spread of DNL and of INL from the capacitors'
+  // mismatch, in LSB, at the code where it is largest, over Monte Carlo
+  // samples at the nominal condition.
+  double max_mismatch_3sigma_lsb = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 7 [features.field_presence = LEGACY_REQUIRED];
 }

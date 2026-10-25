@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 from google.protobuf import text_format
 
-from ic.blocks.strongarm import characterize_pb2
+from ic.blocks.strongarm import characterize_pb2, strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_bench import StrongArmBench
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
@@ -100,7 +100,10 @@ def characterize(
             pdk, corner=case.corner or "tt", temperature_c=case.temperature_c
         )
         common = case.common_mode_fraction * condition.vdd
-        period = 2e-9 if pdk.name == "sky130A" else 5e-9
+        # The clock and the load that the spec's bench has, from the block's
+        # requirements on the process.
+        requirements = strongarm_parameters.requirements(pdk.name)
+        period = requirements.clock_period.seconds
         methods: dict[int, IntegrationMethod] = {
             case.TRAPEZOIDAL: "trapezoidal",
             case.GEAR: "gear",
@@ -109,6 +112,7 @@ def characterize(
             dut,
             condition,
             period,
+            requirements.load.farads,
             max_step_s=period / (case.steps_per_period or 400),
             method=methods[case.integration],
         )

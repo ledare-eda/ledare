@@ -180,10 +180,12 @@ class OffsetTest(_Case):
         decisions change within a microvolt of it."""
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
-            period = spec._bench(condition).period
+            bench = spec._bench(condition)
             sources = (_GATE_SOURCE, -_GATE_SOURCE)
             benches = [
-                StrongArmBench(_with_gate_source(spec.dut, v), condition, period)
+                StrongArmBench(
+                    _with_gate_source(spec.dut, v), condition, bench.period, bench.load
+                )
                 for v in sources
             ]
             results = map_conditions(_around, benches)
@@ -278,12 +280,14 @@ class DecisionThresholdTest(unittest.TestCase):
     def test_known_input_offsets_are_inside_the_brackets(self) -> None:
         for pdk in _PDKS:
             spec, condition = _spec(pdk)
+            bench = spec._bench(condition)
             sources = (_GATE_SOURCE, -_GATE_SOURCE)
             benches = [
                 StrongArmBench(
                     _with_gate_source(spec.dut, volts),
                     condition,
-                    spec._bench(condition).period,
+                    bench.period,
+                    bench.load,
                 )
                 for volts in sources
             ]

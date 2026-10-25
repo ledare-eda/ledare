@@ -1,0 +1,27 @@
+# proto-file: ic/blocks/folded_cascode/folded_cascode.proto
+# proto-message: ic.blocks.folded_cascode.FoldedCascodeRequirements
+#
+# What a use of the folded-cascode OTA requires on gf180mcuD, as the
+# amplifier of the switched-capacitor stage in front of the SAR ADC
+# (README.md, "Spec"). What the SAR ADC states about the stage, load,
+# converter_bits, max_settling_time, sampling_capacitance,
+# feedback_capacitance, the output's range, the offset's fractions of it and
+# min_phase_margin, is SAR_ADC's (ic/blocks/cdac/requirements/sar_adc.bzl),
+# which BUILD merges over this file. These are the amplifier's costs.
+
+# The supply current that the amplifier may draw: the 560 uA that settling
+# and slewing need at these sizes (two sinks of 240 uA, from 20 uA of bias,
+# and the bias branches; with 160 uA sinks the stage settled too slowly, see
+# the parameter file), within 10 %, as the OTAs' 30 uA is held to 33 uA: it
+# draws 542.8 to 557.3 uA over the conditions, before and after layout. The
+# spec's check of the supply current against the parameters' bias says that
+# the copies are current sources; this limit is what the amplifier may cost,
+# which a larger bias would otherwise pass.
+max_supply_current { amperes: 616e-6 }
+
+# No floorplan gives the stage's amplifier room: it is in front of the
+# converter, but the READMEs don't place it. 1.25 times the 3469 um^2 (40.74
+# x 85.16 um) that its cell took when the limit was set, a quarter more, so
+# that a search pays for the area that it adds, and a change of the rows
+# engine that makes cells a little larger passes.
+max_area { square_meters: 4336.25e-12 }

@@ -33,6 +33,10 @@ message Capacitance {
   double farads = 1;
 }
 
+message Charge {
+  double coulombs = 1;
+}
+
 message Frequency {
   double hertz = 1;
 }

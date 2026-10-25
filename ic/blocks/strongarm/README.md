@@ -100,6 +100,21 @@ is low and deciding while it is high.
   it, as in every spec. The limits are 300 µm (µV of offset per mV/mm)
   and 3 mV per %/mm on both PDKs (see [Gradients](#gradients)).
 
+These conditions and limits are the block's requirements
+(`StrongArmRequirements`), which the spec reads, with where each comes
+from: what the SAR ADC states about its comparator, the column, the
+clock, the load, the 5 mV input, the time to decide it and the offset
+from mismatch, is `SAR_ADC`'s
+([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the double tail
+takes too, and the energy, the area, the clock's coupling into the
+outputs (see "The clock kept from the outputs") and the guard on the
+offset without mismatch (see "Systematic offset and numerical
+refinement") are in `requirements/<pdk>.textproto`. How the tests
+measure stays in the spec: the conditions, the reset to 0.95 of the
+supply, the common mode of half the supply at which the offset is
+measured, the 30 samples, the bracket's half-width, and the gradients'
+tenth of the offset budget.
+
 On sky130A, the decision time is the hard limit, and what the ADC's clock
 leaves for the SAR logic gives no reason to relax it.
 

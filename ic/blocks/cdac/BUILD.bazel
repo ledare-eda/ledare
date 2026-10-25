@@ -44,6 +44,10 @@ ledare_block(
         }
         for process in _PARAMETERS_FILES
     },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "cdac_spec:CdacSpec",
     deps = [":cdac_py_pb2"],
 )

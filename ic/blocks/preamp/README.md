@@ -49,9 +49,10 @@ the area's:
   StrongARM's input transistor while it evaluates, W L Cox and the
   overlaps (12 × 0.5 µm: 29 fF, measured by AC analysis of the StrongARM
   with its clock high; 9 fF with it low), with room for the wiring between
-  the two blocks. (The spec has sky130A's limits too: 50 fF, for the
-  StrongARM's 16 × 0.3 µm input transistor there, 41 fF, and 732 MHz from
-  its 2 ns clock.)
+  the two blocks. (Its spec had sky130A's limits too, which are now the
+  requirements of the [resistor-load preamplifier](../resistor_preamp),
+  sized for sky130A: 50 fF, for the StrongARM's 16 × 0.3 µm input
+  transistor there, 41 fF, and 732 MHz from its 2 ns clock.)
 * The bandwidth lets the outputs settle to 1 % of a small step, 4.6 time
   constants, in half the StrongARM's clock period, while it resets:
   293 MHz with its 5 ns clock.
@@ -110,6 +111,20 @@ the area's:
   StrongARM's "Pins"), so it stands between them, in the column. No
   floorplan gives it more room than that, so its area is at most a
   quarter more than it was when the limit was set, 638 µm².
+
+These conditions and limits are the block's requirements
+(`PreampRequirements`), which the spec reads, with where each comes from:
+what the SAR ADC states about the preamplifier and the comparator, the
+column, the comparator's clock, 5 mV input and offset, the load, the
+gain, the outputs' common mode, the large input, the share of the
+comparator's offset and the other offsets, is `SAR_ADC`'s
+([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the resistor-load
+preamplifier takes on sky130A, and the supply current and the area are in
+`requirements/gf180mcuD.textproto`. The bandwidth and the offset's limit
+are derived. How the tests measure stays in the spec: the conditions, the
+inputs at half the supply, the settling in half a clock period, the
+supply current within 10 % of the bias's, the 50 samples, and the
+gradients' tenth of the offset budget.
 
 The spec doesn't measure the kickback, which needs a bench with the
 StrongARM (no other block could use it while it was known to fail

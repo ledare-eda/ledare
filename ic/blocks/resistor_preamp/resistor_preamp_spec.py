@@ -1,4 +1,14 @@
-"""The SKY130 preamplifier driving the StrongARM's input load."""
+"""The SKY130 preamplifier driving the StrongARM's input load.
+
+What a use requires, what the SAR ADC states about the preamplifier and
+the comparator (the column, the comparator's clock, smallest input and
+offset, the load, the gain, the outputs' common mode, the large input and
+the offsets) and the limits on the supply current and the area, are the
+requirements (`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`,
+and `requirements/<pdk>.textproto`), whose comments say where each comes
+from: the preamplifier's (ic/blocks/preamp), on sky130A. The bandwidth and
+the offset's limit are derived from them.
+"""
 
 from __future__ import annotations
 
@@ -25,15 +35,14 @@ from ic.ledare.spec.spec import (
     spec,
 )
 
-# Same interface and behavioral budgets as the existing preamp's SKY130
-# specification: 2 ns StrongARM clock, 50 fF per output, 10 dB gain,
-# 15 mV input-referred offset at three sigma, and recovery from a SAR step.
-_PERIOD = 2e-9
-_LOAD = 50e-15
-_OFFSET = 15e-3
-# Provisional exploration ceiling, not an allocated ADC power budget.
-_MAX_CURRENT = 500e-6
-_MAX_AREA = 1000e-12
+# The tail mirrors the bias current `tail_ratio` times, so the supply
+# current is the bias current times 1 + tail_ratio, within this fraction,
+# unless the tail has too little voltage across it to be a current source.
+_SUPPLY_CURRENT_TOLERANCE = 0.1
+
+# The share of the offset budget that each gradient across the die may
+# take, as in every spec.
+_GRADIENT_SHARE = 0.1
 
 
 class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequirements]):
@@ -43,7 +52,16 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
             condition,
             self.parameters.bias_current.amperes,
             condition.vdd / 2,
-            _LOAD,
+            self.requirements.load.farads,
+        )
+
+    def _max_offset_3sigma(self) -> float:
+        """The most 3-sigma offset from mismatch: a share of the
+        comparator's, as for the preamplifier (ic/blocks/preamp)."""
+        required = self.requirements
+        return (
+            required.comparator_offset_3sigma.volts
+            * required.max_offset_3sigma_per_comparator_offset
         )
 
     def operating_point(self, condition: Condition) -> Block:
@@ -52,44 +70,57 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
     @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
     def test_frequency_response(self, condition: Condition, bench: PreampBench) -> None:
         measured = bench.measure()
-        expect(measured.gain_db, "gain", "dB").at_least(10)
+        expect(measured.gain_db, "gain", "dB").at_least(self.requirements.min_gain_db)
+        # The outputs settle to 1 % of a small step, 4.6 time constants, in
+        # half a clock period, while the StrongARM resets.
         expect(measured.bandwidth_hz, "bandwidth", "Hz").at_least(
-            4.6 / (np.pi * _PERIOD)
+            4.6 / (np.pi * self.requirements.clock_period.seconds)
         )
 
     @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
     def test_operating_point(self, condition: Condition, bench: PreampBench) -> None:
+        required = self.requirements
         measured = bench.measure()
         expect(measured.output_common_mode, "output_common_mode", "V").between(
-            0.5 * condition.vdd,
-            0.8 * condition.vdd,
+            required.min_output_common_mode_per_supply * condition.vdd,
+            required.max_output_common_mode_per_supply * condition.vdd,
         )
         expect(measured.supply_current, "supply_current", "A").within_relative(
             self.parameters.bias_current.amperes * (1 + self.parameters.tail_ratio),
-            0.1,
+            _SUPPLY_CURRENT_TOLERANCE,
         )
         expect(measured.supply_current, "supply_current_budget", "A").at_most(
-            _MAX_CURRENT
+            required.max_supply_current.amperes
         )
-        expect(measured.offset, "systematic_offset", "V").within(0, 1e-3)
+        expect(measured.offset, "systematic_offset", "V").within(
+            0, required.max_systematic_offset.volts
+        )
+
+    def _recovery_inputs(self, condition: Condition) -> tuple[float, float, float]:
+        """The clock period, the large input and the small one that
+        follows it, as the recovery test steps the inputs."""
+        required = self.requirements
+        return (
+            required.clock_period.seconds,
+            required.large_input_per_supply * condition.vdd,
+            required.smallest_input.volts,
+        )
 
     def _recovery(self, condition: Condition) -> BenchUse[ResistorPreampBench]:
         return use(
             self._bench(condition),
             ResistorPreampBench.checked_recovery.call(
-                _PERIOD,
-                condition.vdd / 2,
-                5e-3,
-                self.parameters.replica_bias,
+                *self._recovery_inputs(condition), self.parameters.replica_bias
             ),
         )
 
     @spec(pvt, benches=(_recovery,))
     def test_recovery(self, condition: Condition, bench: ResistorPreampBench) -> None:
+        period, large, small = self._recovery_inputs(condition)
         result = bench.checked_recovery(
-            _PERIOD, condition.vdd / 2, 5e-3, self.parameters.replica_bias
+            period, large, small, self.parameters.replica_bias
         )
-        expect(result.output, "output_after_large_input", "V").at_least(5e-3)
+        expect(result.output, "output_after_large_input", "V").at_least(small)
         for name, (low, high) in result.nodes.items():
             expect(low, name + "_recovery_min", "V").at_least(0)
             expect(high, name + "_recovery_max", "V").at_most(condition.vdd)
@@ -105,26 +136,33 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
         self, condition: Condition, samples: BenchSamples[PreampBench]
     ) -> None:
         values = np.array([bench.offset() for bench in samples])
-        expect(3 * float(np.std(values, ddof=1)), "offset_3sigma", "V").at_most(_OFFSET)
-        expect(abs(float(np.mean(values))), "offset_mean", "V").at_most(3e-3)
+        expect(3 * float(np.std(values, ddof=1)), "offset_3sigma", "V").at_most(
+            self._max_offset_3sigma()
+        )
+        expect(abs(float(np.mean(values))), "offset_mean", "V").at_most(
+            self.requirements.max_mean_offset.volts
+        )
 
     @spec(benches=(Gradients((_bench, PreampBench.offset.call())),))
     def test_gradient(
         self, condition: Condition, values: BenchSamples[PreampBench]
     ) -> None:
         sensitivity = gradient_sensitivity([bench.offset() for bench in values])
+        offset = self._max_offset_3sigma()
         expect(
             sensitivity.threshold.worst, "offset_per_threshold_gradient", "m"
         ).at_most(
-            0.1 * _OFFSET / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name],
+            _GRADIENT_SHARE
+            * offset
+            / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name],
         )
         expect(
             sensitivity.current_factor.worst,
             "offset_per_current_factor_gradient",
             "V/(%/mm)",
         ).at_most(
-            0.1
-            * _OFFSET
+            _GRADIENT_SHARE
+            * offset
             / process.CURRENT_FACTOR_GRADIENT_PERCENT_PER_MM[self.pdk.name],
         )
 
@@ -147,4 +185,6 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
         expect(size.width, "width", "m").at_most(
             units.length_m(self.requirements.max_width)
         )
-        expect(size.area, "area", "m^2").at_most(_MAX_AREA)
+        expect(size.area, "area", "m^2").at_most(
+            self.requirements.max_area.square_meters
+        )

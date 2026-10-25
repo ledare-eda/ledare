@@ -1,0 +1,49 @@
+# proto-file: ic/blocks/strongarm/strongarm.proto
+# proto-message: ic.blocks.strongarm.StrongArmRequirements
+#
+# What a use of the StrongARM requires on sky130A. What the SAR ADC states
+# about its comparator, max_width, clock_period, load, smallest_input,
+# max_decision_time, max_offset_3sigma and max_mean_offset, is SAR_ADC's
+# (ic/blocks/cdac/requirements/sar_adc.bzl), which BUILD merges over this
+# file. These are the StrongARM's own, which bound what a search may add.
+
+# The energy that a decision may take from the supply and the clock's
+# driver. The converter's READMEs give its clock, but no budget for its
+# power: 1.25 times the most that a decision took when the limit was set,
+# over the decision test's conditions, after layout, 0.403 pJ (at sf, 125 C
+# and a common mode of 0.8 of the supply), a quarter more, so that a variant
+# that decides sooner or with less offset from larger devices pays for their
+# charge.
+max_energy { joules: 0.50375e-12 }
+
+# In a SAR ADC, the capacitor array below the comparator joins its inputs at
+# the cell's bottom edge, and the SAR logic above it joins its outputs at
+# the top (README.md, "Pins"): the comparator stands on the array's top
+# edge, in its column, so it is no wider than the column (max_width), and no
+# floorplan gives it more room than that: 1.25 times the 155 um^2 (9.89 x
+# 15.65 um) that its cell took when the limit was set, a quarter more, so
+# that a search pays for the area that it adds, and a change of the rows
+# engine that makes cells a little larger passes.
+max_area { square_meters: 193.75e-12 }
+
+# The clock's wiring coupling into each output, alike for both, so that it
+# moves no offset (the clock is its own image) but kicks both outputs at
+# every edge, as the clock swings the supply against them in reset and as
+# they regenerate: a charge of this capacitance times the supply. A ceiling
+# on it, a regression limit as the double tail's coupling ceilings are and
+# not an allocation of a decision's time or energy, states that the picture
+# keeps the clock from the outputs (strongarm_layout.TECHNIQUES): halfway
+# between the adopted layout's coupling and the picture's without the clock
+# kept from the outputs, 621.7 and 726.7 aF (README.md, "The clock kept from
+# the outputs"), rounded down to 10 aF. The adopted layout may drift by
+# 48 aF, 7.8 %, before it fails.
+max_clock_coupling { farads: 670e-18 }
+
+# The decision threshold without mismatch or gradient, over process,
+# temperature and common mode: the whole resolved bracket within 1.5 mV of
+# zero. The experiment's largest bracket magnitude was 1.05 mV (README.md,
+# "Systematic offset and numerical refinement"). A 1.5 mV regression guard
+# leaves headroom, without claiming an application budget; the ADC's
+# allocation, and the preamplifier's gain at high common mode, still need to
+# justify a final limit.
+max_systematic_offset { volts: 1.5e-3 }

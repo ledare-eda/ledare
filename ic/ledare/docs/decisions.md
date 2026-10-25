@@ -272,10 +272,10 @@ and reads
 `self.requirements`. What a use sets is a requirement; how a test
 measures, and the physical checks of the circuit, stay in the spec's
 code. A sweep varies parameters only. Every block with a spec declares
-a message of its own; one that has moved only some of its limits says so
-in its comment. *Rejected:* limits in the parameters message (a sweep
-would vary them); constants of the spec (another use would need another
-spec). Details: [specs.md](decisions/specs.md).
+a message of its own, which holds its limits. *Rejected:* limits in the
+parameters message (a sweep would vary them); constants of the spec
+(another use would need another spec). Details:
+[specs.md](decisions/specs.md).
 
 **Optimizers live outside generators.** Sizing is an external optimization over
 the parameters a block declares, using spec margins. Generators never simulate.
@@ -314,7 +314,7 @@ relative to the parameters moves with the variant it should bound. A limit
 comes from the block's use where it gives one, else from the current that
 the design is for, with 10 % more, else from what the block took with a
 quarter more, which the limit's comment says, in the block's requirement
-files, or in its spec, for blocks not yet moved. Costs have fixed labels
+files. Costs have fixed labels
 (`area`, `supply_current_budget`, `energy_budget`, ...). *Rejected:* no
 limit where no use gives one; limits relative to the parameters; area
 measured only by the spec test after layout (a cell that outgrows its

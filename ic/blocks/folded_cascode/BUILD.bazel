@@ -68,13 +68,27 @@ ledare_block(
     }},
     layout = "folded_cascode_layout:folded_cascode_layout",
     parameters_files = _PARAMETERS_FILES,
-    # The load of the switched-capacitor stage in front of the SAR ADC,
-    # which the converter gives its amplifier
-    # (ic/blocks/cdac/requirements/sar_adc.bzl).
+    # What the SAR ADC states about the switched-capacitor stage in front
+    # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
+    # the load, the converter's resolution, the settling time, the
+    # capacitors, the output's range, the offset as fractions of it, and
+    # the phase margin.
     requirements = {
-        process: {"load": SAR_ADC[process]["stage_load"]}
+        process: {
+            "converter_bits": SAR_ADC[process]["converter_bits"],
+            "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
+            "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
+            "load": SAR_ADC[process]["stage_load"],
+            "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
+            "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
+            "max_settling_time": SAR_ADC[process]["stage_settling_time"],
+            "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
+            "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
+            "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
+        }
         for process in _PARAMETERS_FILES
     },
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [
         ":folded_cascode_py_pb2",

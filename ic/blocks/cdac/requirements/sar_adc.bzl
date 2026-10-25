@@ -1,11 +1,22 @@
 """What the SAR ADC that the capacitor array is for states about the blocks
 around the array, per process, as values of their requirements.
 
+It holds the budgets that one block gives another, such as the column
+width that the array gives the comparator, and what the converter states
+about each role that two or more blocks fill: the comparator (the
+StrongARM, or its alternative, the double tail), the preamplifier in front
+of it (one on gf180mcuD, the resistor-load one on sky130A) and the
+switched-capacitor stage's amplifier (the folded cascode, or its
+alternative, the Miller OTA). It states each on every process, also where
+one block alone fills the role, so that the blocks of a role can't drift
+apart. What a block chooses itself, such as its costs and its regression
+guards, is in its own requirement files.
+
 Each block's BUILD file loads `SAR_ADC` and puts the values that its spec
 checks into its `requirements` (ledare_block) on each of its processes,
-so that the specs on both sides of each statement read the same number,
-and one side can't change while the other keeps the old one; a process
-that the budget lacks is a KeyError naming it:
+so that every spec that a statement concerns reads the same number, and
+one can't change while another keeps the old one. A process that the
+budget lacks is a KeyError naming it:
 
     requirements = {
         process: {"max_width": SAR_ADC[process]["column_width"]}
@@ -24,7 +35,9 @@ load("//ic/blocks:users.bzl", "USERS")
 visibility(USERS)
 
 # For each process, in the form of a requirements dict (a Length, a
-# Capacitance):
+# Capacitance, a Duration, a Voltage, an Angle, or a number).
+#
+# Between the blocks:
 #
 # column_width: the width of the array's column. The comparator
 # (ic/blocks/strongarm, ic/blocks/double_tail) stands on the array's top
@@ -50,13 +63,210 @@ visibility(USERS)
 # into this load (their requirements' `load`). The array's spec holds the
 # array's capacitance, with its top plate's to vss, below it by the
 # wiring's share (its `stage_load`).
+#
+# The comparator, whose clock and smallest input the preamplifier takes
+# too:
+#
+# comparator_clock_period: the comparator's clock, on which it compares the
+# DAC's top plates once per bit, resetting while the clock is low and
+# deciding while it is high (ic/blocks/strongarm, "Spec"). The comparators
+# decide on it, and the preamplifiers settle in half of it, while the
+# comparator resets, and recover from a large input within one (their
+# requirements' `clock_period`). Its origin isn't recorded: it has been
+# this since the StrongARM was added, as a constant of its spec.
+#
+# comparator_decision_time: the longest that the comparator may take to
+# decide comparator_smallest_input, from the clock's rising edge until its
+# outputs are half the supply apart: half of the 1 ns evaluation phase on
+# sky130A and 60 % of the 2.5 ns one on gf180mcuD, so that the rest of the
+# phase, 0.5 ns and 1 ns, is left for the SAR logic to latch the decision
+# before the clock falls and resets the comparator (the comparators'
+# `max_decision_time`).
+#
+# comparator_smallest_input: the smallest input that the SAR needs
+# resolved. With a 5-bit DAC whose full scale is the supply, it is about a
+# tenth of the LSB on sky130A (56 mV) and a twentieth on gf180mcuD
+# (103 mV). The comparators decide it within comparator_decision_time, and
+# after a large input of the other sign the preamplifiers' outputs differ
+# by at least as much at the comparator's next decision (their
+# requirements' `smallest_input`). It is set against the 5-bit array that
+# the converter has so far, not against converter_bits: an array of more
+# bits, whose LSB is smaller, needs it revisited.
+#
+# comparator_load: the load on each of the comparator's outputs, the SAR
+# logic's input (the comparators' `load`). Its origin isn't recorded: it
+# has been this since the StrongARM was added, as its bench's default.
+#
+# comparator_dac_capacitance: the capacitance of the DAC's top plate that
+# each of the comparator's inputs is: the capacitor array of ic/blocks/cdac,
+# 5 bits (32 units) of 20 fF units on sky130A and of 54.5 fF units on
+# gf180mcuD, as its schematic has them. It turns the comparator's kickback
+# into a voltage, which the double tail's spec bounds (its
+# `dac_capacitance`); the StrongARM's bench drives its inputs from ideal
+# sources.
+#
+# comparator_offset_3sigma, comparator_mean_offset: the most 3-sigma
+# offset of the comparator from mismatch, and the most mean offset over
+# its Monte Carlo samples, on the difference between its inputs where it
+# decides (the comparators' `max_offset_3sigma` and `max_mean_offset`). An
+# offset shifts every code of the ADC alike, and 30 mV is about half an
+# LSB on sky130A. The origin of the 5 mV isn't recorded: it has been this
+# since the StrongARM was added, as a constant of its spec. The
+# preamplifiers take the 3-sigma one too (their `comparator_offset_3sigma`),
+# a share of which is theirs.
+#
+# The preamplifier in front of the comparator, whose limits follow from the
+# comparator's (ic/blocks/preamp, "Spec"; ic/blocks/resistor_preamp,
+# "Specification"):
+#
+# preamplifier_load: the load on each output: the comparator's input, with
+# room for the wiring between the two. Its input is the gate of an input
+# transistor, whose capacitance is largest while it evaluates, W L Cox and
+# the overlaps: 12 x 0.5 um on gf180mcuD, 29 fF, and 16 x 0.3 um on
+# sky130A, 41 fF (measured by AC analysis of the StrongARM's schematic with
+# its clock high, at tt and 27 C; with it low, 9 and 15 fF) (the
+# preamplifiers' `load`).
+#
+# preamplifier_min_gain_db: the gain divides the comparator's offset and
+# noise, referred to the preamplifier's input. The StrongARM's offset grows
+# with its inputs' common mode: its spec limits it to 30 mV at half the
+# supply, and on gf180mcuD it is 36 mV at 0.72 of the supply, the top of the
+# preamplifier's outputs' common mode there. With at least 10 dB and the
+# preamplifier's offset limit, the two together are then at most 19 mV,
+# against the StrongARM's 36 mV alone (the preamplifiers' `min_gain_db`).
+#
+# preamplifier_min_output_common_mode_per_supply,
+# preamplifier_max_output_common_mode_per_supply: the outputs' common mode,
+# as fractions of the supply: the comparator's input range, which the
+# StrongARM's spec checks from 0.5 to 0.8 of the supply (the preamplifiers'
+# `min_output_common_mode_per_supply` and
+# `max_output_common_mode_per_supply`).
+#
+# preamplifier_large_input_per_supply: a large input, as a fraction of the
+# supply, followed by comparator_smallest_input of the other sign, as in a
+# SAR conversion: with a fully differential DAC whose references are the
+# supply, the inputs differ by up to the supply, and a residue near zero
+# follows at most half of it (an input just under half the full scale, from
+# which the MSB's step leaves a residue just past zero); a longer run of
+# large inputs ends in a smaller one. The small input is also how far the
+# outputs must differ at the comparator's next decision, half a period
+# later (the preamplifiers' `large_input_per_supply`).
+#
+# preamplifier_offset_per_comparator_offset: the preamplifier's 3-sigma
+# offset from mismatch, as a fraction of comparator_offset_3sigma: half, so
+# that with the comparator's offset divided by the gain, the two together
+# are well within the comparator's alone (the preamplifiers'
+# `max_offset_3sigma_per_comparator_offset`).
+#
+# preamplifier_mean_offset, preamplifier_systematic_offset: the most mean
+# offset over the Monte Carlo samples, known to the offset's standard
+# deviation over the square root of their number, about 0.55 mV, and the
+# most offset without mismatch, the layout's asymmetry, as the schematic
+# has none (the preamplifiers' `max_mean_offset` and
+# `max_systematic_offset`). Their origins aren't recorded: they have been
+# these since the preamplifier was added, as constants of its spec, which
+# the resistor-load preamplifier took.
+#
+# The switched-capacitor stage in front of the converter, whose amplifier
+# is the folded-cascode OTA or the Miller OTA (ic/blocks/folded_cascode,
+# "Spec"):
+#
+# converter_bits: the converter's resolution. The stage settles to half
+# its LSB, 2^-9 of the full scale, from which its amplifiers' specs
+# derive their least gain and unity-gain frequency (their
+# `converter_bits`). The array has 5 bits so far, against which
+# comparator_smallest_input is set.
+#
+# stage_settling_time: a conversion takes two phases of this time. In one,
+# the stage amplifies and the array, its load, samples its output; in the
+# other, the SAR converts on the array, in 10 periods of the comparator's
+# clock on gf180mcuD (5 ns), while the stage samples the next input. So
+# the stage settles within one phase, and the converter runs at 10 MS/s,
+# the same on sky130A (the amplifiers' `max_settling_time`).
+#
+# stage_sampling_capacitance, stage_feedback_capacitance: the stage's
+# sampling capacitor, into the amplifier's virtual ground, and its feedback
+# capacitor, from there to the output, alike, so that the feedback factor
+# is about one half, less the input pair's capacitance (the amplifiers'
+# `sampling_capacitance` and `feedback_capacitance`).
+#
+# stage_lowest_output_per_supply, stage_highest_output_per_supply: the ends
+# of the stage's output range, its full scale, as fractions of the supply,
+# around the middle, where the amplifier idles (the amplifiers'
+# `lowest_output_per_supply` and `highest_output_per_supply`). On gf180mcuD
+# half the supply, which both amplifiers give, so that they can be compared
+# for one stage. On sky130A 0.6 of it, which the Miller OTA's second stage
+# allows, one transistor from each supply; the folded cascode's four leave
+# it 0.4, 0.3 to 0.7, and it has no sizes there (ic/blocks/miller_ota,
+# "Spec").
+#
+# stage_offset_3sigma_per_full_scale, stage_systematic_offset_per_full_scale:
+# the most offset of the stage's amplifier, as fractions of its output's
+# full scale: 1 % at 3 sigma, from mismatch (2.6 LSB), and a tenth of that
+# without mismatch. The offset shifts every sample alike, an offset of the
+# converter (the amplifiers' `max_offset_3sigma_per_full_scale` and
+# `max_systematic_offset_per_full_scale`).
+#
+# stage_phase_margin: the least phase margin of the stage's amplifier, at
+# unity feedback, where it is the least; the stage, at a feedback factor of
+# one half, has more (the amplifiers' `min_phase_margin`). Its origin isn't
+# recorded: it has been this since the folded cascode was added, as a
+# constant of its spec, which the Miller OTA took for the same stage.
 SAR_ADC = {
     "gf180mcuD": {
         "column_width": {"um": 57.58},
+        "comparator_clock_period": {"seconds": 5e-9},
+        "comparator_dac_capacitance": {"farads": 1.74e-12},
+        "comparator_decision_time": {"seconds": 1.5e-9},
+        "comparator_load": {"farads": 5e-15},
+        "comparator_mean_offset": {"volts": 5e-3},
+        "comparator_offset_3sigma": {"volts": 30e-3},
+        "comparator_smallest_input": {"volts": 5e-3},
+        "converter_bits": 8,
+        "preamplifier_large_input_per_supply": 0.5,
+        "preamplifier_load": {"farads": 40e-15},
+        "preamplifier_max_output_common_mode_per_supply": 0.8,
+        "preamplifier_mean_offset": {"volts": 3e-3},
+        "preamplifier_min_gain_db": 10.0,
+        "preamplifier_min_output_common_mode_per_supply": 0.5,
+        "preamplifier_offset_per_comparator_offset": 0.5,
+        "preamplifier_systematic_offset": {"volts": 1e-3},
+        "stage_feedback_capacitance": {"farads": 0.5e-12},
+        "stage_highest_output_per_supply": 0.75,
         "stage_load": {"farads": 2e-12},
+        "stage_lowest_output_per_supply": 0.25,
+        "stage_offset_3sigma_per_full_scale": 0.01,
+        "stage_phase_margin": {"degrees": 60.0},
+        "stage_sampling_capacitance": {"farads": 0.5e-12},
+        "stage_settling_time": {"seconds": 50e-9},
+        "stage_systematic_offset_per_full_scale": 0.001,
     },
     "sky130A": {
         "column_width": {"um": 37.575},
+        "comparator_clock_period": {"seconds": 2e-9},
+        "comparator_dac_capacitance": {"farads": 640e-15},
+        "comparator_decision_time": {"seconds": 500e-12},
+        "comparator_load": {"farads": 5e-15},
+        "comparator_mean_offset": {"volts": 5e-3},
+        "comparator_offset_3sigma": {"volts": 30e-3},
+        "comparator_smallest_input": {"volts": 5e-3},
+        "converter_bits": 8,
+        "preamplifier_large_input_per_supply": 0.5,
+        "preamplifier_load": {"farads": 50e-15},
+        "preamplifier_max_output_common_mode_per_supply": 0.8,
+        "preamplifier_mean_offset": {"volts": 3e-3},
+        "preamplifier_min_gain_db": 10.0,
+        "preamplifier_min_output_common_mode_per_supply": 0.5,
+        "preamplifier_offset_per_comparator_offset": 0.5,
+        "preamplifier_systematic_offset": {"volts": 1e-3},
+        "stage_feedback_capacitance": {"farads": 0.5e-12},
+        "stage_highest_output_per_supply": 0.8,
         "stage_load": {"farads": 1e-12},
+        "stage_lowest_output_per_supply": 0.2,
+        "stage_offset_3sigma_per_full_scale": 0.01,
+        "stage_phase_margin": {"degrees": 60.0},
+        "stage_sampling_capacitance": {"farads": 0.5e-12},
+        "stage_settling_time": {"seconds": 50e-9},
+        "stage_systematic_offset_per_full_scale": 0.001,
     },
 }

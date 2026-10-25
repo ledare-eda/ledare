@@ -28,12 +28,54 @@ message DoubleTailParameters {
   reserved 8, 9;
 }
 
-// What a use requires of the double tail: the budget that the SAR ADC gives
-// it (SAR_ADC in ic/blocks/cdac/requirements/sar_adc.bzl, which BUILD puts
-// here). Its spec's other conditions and limits are still constants of the
-// spec, until the block moves them here (proposals/block_instances.md).
+// What a use requires of the double tail: what the SAR ADC states about its
+// comparator (SAR_ADC in ic/blocks/cdac/requirements/sar_adc.bzl, which
+// BUILD puts here), as for the StrongARM, whose alternative it is, and the
+// conditions and limits of its own, which requirements/<pdk>.textproto
+// give.
 message DoubleTailRequirements {
   // The most width of the cell: the capacitor array's column, on whose top
   // edge the comparator stands.
   ledare.Length max_width = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The clock's period: the comparator resets while clk is low and decides
+  // while it is high.
+  ledare.Duration clock_period = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The load on each output.
+  ledare.Capacitance load = 3 [features.field_presence = LEGACY_REQUIRED];
+  // The capacitance of the DAC's top plate that each input is, which turns
+  // the comparator's kickback into a voltage.
+  ledare.Capacitance dac_capacitance = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The smallest input that a use needs resolved, which the decision tests
+  // give of either sign.
+  ledare.Voltage smallest_input = 5 [features.field_presence = LEGACY_REQUIRED];
+  // The longest that a decision of `smallest_input` may take, from clk's
+  // rising edge until the outputs are half the supply apart, with the
+  // clocks' nominal timing.
+  ledare.Duration max_decision_time = 6 [features.field_presence = LEGACY_REQUIRED];
+  // The most kickback, how far the comparator moves the difference between
+  // its inputs from clk's rising edge until its latch has committed, and
+  // the most residual, how far they have moved by the next rising edge, as
+  // fractions of `smallest_input`.
+  double max_kickback_per_smallest_input = 7 [features.field_presence = LEGACY_REQUIRED];
+  // How late clkb may fall after clk rises, as a fraction of the clock
+  // period, which the late-clkb test decides with: what the clock
+  // generator that makes both phases has to meet.
+  double clkb_delay_per_clock_period = 8 [features.field_presence = LEGACY_REQUIRED];
+  // The most 3-sigma offset from mismatch, and the most mean offset, over
+  // Monte Carlo samples at the nominal condition, on the difference
+  // between the inputs at clk's rising edge, as the bench measures it: the
+  // inputs' own capacitance takes a share of each of the DAC's steps.
+  ledare.Voltage max_offset_3sigma = 9 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Voltage max_mean_offset = 10 [features.field_presence = LEGACY_REQUIRED];
+  // The most offset without mismatch, at the decision tests' common modes.
+  ledare.Voltage max_systematic_offset = 11 [features.field_presence = LEGACY_REQUIRED];
+  // The most energy that a decision may take from the supply and the
+  // clocks' drivers.
+  ledare.Energy max_energy = 12 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 13 [features.field_presence = LEGACY_REQUIRED];
+  // The most charge that the aggressors' wiring couples into each input's
+  // differential signal, each weighted by its swing before the latch
+  // commits.
+  ledare.Charge max_input_coupling = 14 [features.field_presence = LEGACY_REQUIRED];
 }

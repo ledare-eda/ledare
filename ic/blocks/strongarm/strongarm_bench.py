@@ -134,7 +134,7 @@ class StrongArmBench(Bench):
         dut: Block,
         condition: Condition,
         clock_period_s: float,
-        load_farads: float = 5e-15,
+        load_farads: float,
         *,
         max_step_s: float | None = None,
         method: IntegrationMethod = "trapezoidal",

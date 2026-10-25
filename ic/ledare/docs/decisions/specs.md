@@ -89,10 +89,20 @@ inverter's area on sky130A is `max_area { square_meters: 30.5e-12 }`,
 A budget that one use gives several blocks is a constant of a `.bzl`
 file, which each block's BUILD file loads into its `requirements`, so
 that each number is written once and a spec gets it only through its
-requirements: `SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`, the
-SAR ADC's column width and stage load, is the comparators' and the
-preamplifiers' `max_width`, the capacitor array's `min_width` and
-`stage_load`, and the stage's amplifiers' `load`. Such a file holds data and
+requirements: `SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`,
+what the SAR ADC states about the blocks around its capacitor array. It
+holds the budgets that one block gives another: the column width, the
+comparators' and the preamplifiers' `max_width` and the array's
+`min_width`, and the stage load, the array's `stage_load` and the stage's
+amplifiers' `load`. And it holds what the converter states about each
+role that two or more blocks fill, on every process, also where one block
+alone fills it there: the comparator (the StrongARM, the double tail),
+the preamplifier (one block per PDK) and the stage's amplifier (the
+folded cascode, the Miller OTA), such as the comparator's clock and
+smallest input, which the preamplifiers read too, and the stage's
+settling time and full scale. So the blocks of a role read one number and
+can't drift apart. What a block chooses itself, its costs and its
+regression guards, is in its own files. Such a file holds data and
 simple composition, never sizing logic (blocks.md, "A .bzl file of blocks'
 values holds data and simple composition, never sizing logic").
 The requirements are part of what a spec's prepared measurements are for
@@ -101,13 +111,11 @@ parameters only, and checks every variant with the block's requirements
 on the sweep's process.
 
 Every block with a spec declares a message of its own, possibly empty
-(a block may have none: "A block without a spec", above). A block that
-has moved only some of its limits, as the seven around the SAR ADC's
-capacitor array moved only the budget that it gives them, says in its
-message's comment that its spec's other conditions and limits are "still
-constants of the spec", so that `git grep 'still constants' -- '*.proto'`
-lists the blocks still to move theirs, which each does when it is
-touched (proposals/block_instances.md, "A use's requirements are data").
+(a block may have none: "A block without a spec", above), and keeps its
+use's conditions and limits there, not in constants of its spec: the
+seven around the SAR ADC's capacitor array, which first moved only the
+budget that it gives them, were the last to move the rest
+(proposals/block_instances.md, "A use's requirements are data").
 `NoRequirements` stays as the message of a spec that requires nothing,
 as `NoParameters` stays for a generator without parameters: Ledare's
 fixtures declare it, `Spec[NoParameters, NoRequirements]`, and need no
@@ -123,16 +131,23 @@ currents, which stays beside its corners and temperatures; a check that
 the circuit is what its parameters set, beside the budget on what it
 costs, such as the OTA's supply current within 20 % of its bias's and
 the current DAC's codes within 10 % of nine reference currents; a check
-of the circuit's physics, such as the RC filter's passband at 0 dB; and
+of the circuit's physics, such as the RC filter's passband at 0 dB;
 the share of a budget that each gradient may take, the same in every
-spec ("Every spec assumes the gradients ...", below). What a use holds
+spec ("Every spec assumes the gradients ...", below); a block's own split
+of a use's budget, its designer's choice, which the spec also measures
+whole, such as the Miller OTA's share of its settling time for slewing
+and the preamplifiers' bandwidth, to settle in half the comparator's clock
+period; and a bound on a measurement's quality, such as the StrongARM's on
+the half-width of the bracket in which it finds its threshold. What a use holds
 the block to, or needs it to swing over, is a requirement, though a bench
 factory reads it as a stimulus: the voltages at which the mirror bank's
 loads and the current DAC's receiver hold their outputs, and the OTAs'
 output ranges. How a bench drives the block to measure it stays the
 spec's or the bench's, though a use would drive it alike: the
 low-offset OTA's reference at half the supply, the follower's input,
-and the current DAC's 1 ns control edges through 100 Ω drivers.
+the stage's amplifiers' inputs at its virtual ground, low where their
+PMOS pairs work, and the current DAC's 1 ns control edges through 100 Ω
+drivers.
 *Rejected:* requirements as fields of the parameters message (a sweep
 varies parameters, and a variant would carry its own limits; a use's
 requirements and a block's sizes are chosen by different people, the
@@ -143,10 +158,10 @@ rejects); a limit that is constant per process stored as its inputs,
 `area_taken` and `area_room: 1.25` (two fields for one number, which
 the comment gives as well); the area in µm² (every measurement is in SI
 units, which the report's limits are compared in); a default for the
-requirements type, so that a spec not yet moved writes
+requirements type, so that a spec not yet moved could write
 `Spec[CurrentMirrorParameters]` (Python 3.12's `TypeVar` has no default:
-it needs typing_extensions' or Python 3.13's, and it would serve only
-while the blocks move, as every block is to have requirements); the type
+it needs typing_extensions' or Python 3.13's, and it would have served
+only while the blocks moved, as every block was to have requirements); the type
 as an annotation of the attribute in the spec's body,
 `requirements: InverterRequirements` (ty doesn't check it against the
 base's, and the framework would find it otherwise than the parameters'
@@ -155,7 +170,11 @@ their specs import, as `ic/blocks/cdac/sar_adc.py` was (a limit that
 their requirements don't show, and that a variant can't change), a
 target that fills it into their requirements (more machinery for the
 same result), or a copy in each block's requirement files, kept alike by
-a test (each number written seven times); removing `NoRequirements` once
+a test (each number written seven times); a rule by readers, a value in
+`SAR_ADC` where two or more blocks read it on a process (it breaks where
+one block alone fills a role on a process, as the Miller OTA does on
+sky130A, and a role's statements would move between files as its blocks
+gain or lose processes); removing `NoRequirements` once
 no block declared it (each of Ledare's fixtures would need a message of
 its own that says nothing); for the current mirror's input currents, a sweep of
 indices into the requirements, as the current DAC's sweeps its
@@ -371,9 +390,8 @@ block has:
   the golden files came (6fd9f52), no change of the rows engine has
   moved a block's cell, and the StrongARM's own changes moved its cell
   by 16 % (its new layout, 5fb7514) and 18 % (its pins, !49), both
-  smaller. The limit's comment, in the block's requirement files (or in
-  its spec, for a block that hasn't moved its limits), says that the
-  limit is what the block took, so that a search reads it as a budget,
+  smaller. The limit's comment, in the block's requirement files, says
+  that the limit is what the block took, so that a search reads it as a budget,
   not as what a use requires, and a change that needs more raises it,
   with its reason.
 
