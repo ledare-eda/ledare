@@ -1056,30 +1056,36 @@ pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more worst-case bandwidth
 after layout); edges and arrows now (deciding the interface for a parent
 that does not exist yet).
 
-**`ota_fast` and `ota_low_offset` are blocks of their own, with
-requirements of their own.** A target for another use is a variant of
-its block, and a block of its own only where its measurements or its
-layout differ (decisions.md, "A block at other sizes, or for another
-use, is a variant of it; ..."). `ota_fast`'s spec has the base
-OTA's bench and five tests, but measures two of them otherwise: the
+**`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of its
+own.** A target for another use is a variant of its block, and a block of
+its own only where its measurements or its layout differ (decisions.md,
+"A block at other sizes, or for another use, is a variant of it; ...").
+The OTA's spec measures as both the OTA and `ota_fast` need: the
 unity-gain frequency and the phase margin on the follower's own loop
-(`OtaBench.loop`), which `inn`'s capacitance loads, where the base OTA's
-spec reads the open-loop bench, which gives 8 to 15 % more bandwidth at
-ota_fast's sizes; and the output range over four times the base's span
-of input, as its gain is lower. `ota_low_offset`'s measures more, the
-offset's drift over the supply and its offset per unit of a gradient,
-and it draws its own layout. So each declares its own message in
-`ota.proto`, `OtaFastRequirements` and `OtaLowOffsetRequirements`, with
-files in `requirements/ota_fast/` and `requirements/ota_low_offset/`.
-`ota_fast` is a block until the base OTA's spec measures as it does: the
-loop, which matches a follower in use, as the open-loop bench leaves out
-what `inn` adds to the output's load (README.md, "ota_fast"), and one
-span of input that suits both gains; it can then be a variant.
-*Rejected:* a requirement that chose the bench and the span (how a test
-measures is the spec's, not a use's); `ota_fast` declaring
-`OtaRequirements` (its unity-gain frequency would be another measurement
-under the same field, so that a use's limit meant one thing for one
-block and another for the other).
+(`OtaBench.loop`), with `inn` joined to `out` as in use, so that what
+`inn` adds to the output's load is in it, which the open-loop bench, as
+it holds `inn`, leaves out; and the output range over 200 mV of input
+either way in steps of 0.1 mV, enough for `ota_fast`'s gain of about
+30 dB and fine enough for the OTA's 51 dB. So `ota_fast` is a
+`ledare_variant` of `ota`, with its parameters and an `OtaRequirements`
+of its own. `ota_low_offset`'s spec measures more, the offset's drift over
+the supply and its offset per unit of a gradient, and it draws its own
+layout, so it is a block, with `OtaLowOffsetRequirements`; it reads the
+unity-gain frequency and the phase margin from the loop too, so that the
+whole family measures them alike, and its 1 MHz, the OTA's 10 MHz at ten
+times the load, is on the measurement that the OTA's limit is. The
+open-loop bench gives only the open-loop gain at DC, with the offset and
+the supply current. *Rejected:* the OTAs' specs reading the open-loop
+bench, and `ota_fast` a block of its own with a copy of the OTA's five
+tests that measured the loop (the loop's unity-gain frequency is 2.4 to
+7.0 % below the bench's on the OTA, 7.8 to 11.3 % on `ota_fast` before
+layout and 0.9 to 8.5 % on `ota_low_offset`, so the bench overstates what
+a follower in use has; and the copy differed from the OTA's spec in those
+two measurements only); a requirement that chose the bench and the span
+(how a test measures is the spec's, not a use's); a span per target (the span is how the test
+measures, and one for both measures the OTA's range as before, within
+5 nV, where `ota_fast`'s 0.25 mV steps gave way to finer ones, which move
+its range by up to 7 mV).
 
 ## Current-steering DAC
 

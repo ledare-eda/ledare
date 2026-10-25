@@ -169,8 +169,9 @@ message InverterRequirements {
   value shows at build time, not loading time, hence the error's path.
 * **How a measurement is made stays code.** `ota_fast` measures the
   unity-gain frequency on the follower's loop, so it stays a block unless
-  the OTA's spec measures the loop too; `ota_low_offset` draws its own
-  layout, so it stays a block.
+  the OTA's spec measures the loop too, which it came to (!183), when
+  `ota_fast` became a variant; `ota_low_offset` measures more and draws
+  its own layout, so it stays a block.
 
 ## Variants
 
@@ -476,8 +477,8 @@ current mirror's five); the rest stay sweep points.
    current mirror's five variants and the voltage divider's `units2_2` are
    `ledare_variant`s, with the same targets but for their code, binaries
    and purity tests, and the same parameters (message bodies), goldens and
-   results; `ota_fast` stays a block, as its spec measures the loop
-   (decisions/schematics.md, "A block at other sizes, or for another use,
+   results; `ota_fast` stayed a block, as its spec measured the loop, until
+   !183 (decisions/schematics.md, "A block at other sizes, or for another use,
    is a variant of it; ..." and "A variant states its parameters as what
    differs from its block's, ..."; decisions/blocks.md, "A variant is made
    from its block's target, ...").
@@ -582,13 +583,27 @@ mirror, the RC filter, the voltage divider, the mirror bank, the current
 DAC, `ota_fast` and `ota_low_offset`, each with a message of its own and
 files whose comments say where each value comes from. Every spec report
 is as before but for three limits that moved by an ulp, where `1.25 * x`
-or `1.1 * x` isn't the double of the product written. `ota_fast` stays a block
-until the base OTA's spec measures the loop and one span of input for
-both, and so does
-`ota_low_offset`, with its own tests and layout (decisions/blocks.md,
-"ota_fast and ota_low_offset are blocks of their own, ..."). No block
-declares `NoRequirements`, which stays for Ledare's fixtures
+or `1.1 * x` isn't the double of the product written. `ota_fast` stayed a
+block, until the base OTA's spec measured the loop and one span of input
+for both, and so does `ota_low_offset`, with its own tests and layout. No
+block declares `NoRequirements`, which stays for Ledare's fixtures
 (decisions/specs.md, "What a use requires of a block is data").
+
+Then, built (!183): the OTA's spec reads the unity-gain frequency and the
+phase margin from the follower's own loop, as `ota_fast`'s did, and
+measures the output range over 200 mV of input either way in steps of
+0.1 mV, so that `ota_fast` is a `ledare_variant` of `ota`, with an
+`OtaRequirements` of its own, and its spec and `OtaFastRequirements` went
+(decisions/blocks.md, "ota_fast is a variant of the OTA; ota_low_offset
+is a block of its own"). The OTA's verdicts are as before: its loop has
+2.4 to 7.0 % less bandwidth than its open-loop bench and 1.1 to 3.8° more
+phase margin, and its output range moves by at most 5 nV. `ota_fast`'s
+reports are as before but for its output range, which the finer steps
+move by up to 7 mV. The low-offset OTA's spec reads the loop too, so that
+the family measures alike: its loop has 0.9 to 1.1 % (gf180mcuD) and 7.6
+to 8.5 % (sky130A) less bandwidth than its open-loop bench and 0.4 to 6.3°
+more phase margin, and its verdicts are as before; the follower's
+open-loop bench gives the open-loop gain at DC only.
 
 ## Decisions this changes
 

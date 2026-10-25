@@ -5,9 +5,11 @@ Most measurements are of the OTA as a unity-gain follower at DC: a large
 inductor feeds the output back to `inn`, and a large capacitor holds `inn`
 at its DC level for AC analysis, so that the loop is closed at DC (which
 sets the operating point whatever the offset) and open at every frequency
-the AC analysis looks at. With `inn` held, its capacitance doesn't load the
-output, as it does in a follower, where `inn` is the output; `loop` measures
-the follower's loop gain with it.
+the AC analysis looks at, which gives the open-loop gain at DC. With `inn`
+held, its capacitance doesn't load the output, as it does in a follower,
+where `inn` is the output, so `follower` gives no unity-gain frequency or
+phase margin: `loop` measures the follower's loop gain with `inn` joined to
+`out`, from which the specs read them.
 """
 
 from __future__ import annotations
@@ -49,10 +51,6 @@ class Follower:
     supply_current: float
     # The open-loop gain from inp to out at the lowest frequency, in dB.
     dc_gain_db: float
-    # Where the open-loop gain falls to 1, in hertz.
-    unity_gain_hz: float
-    # 180 degrees plus the open-loop phase at the unity-gain frequency.
-    phase_margin_deg: float
 
 
 @dataclass(frozen=True)
@@ -138,19 +136,16 @@ class OtaBench(Bench):
 
     @measurement(prepare=_prepare_follower)
     def follower(self, data: MeasurementData) -> Follower:
-        """The operating point and open-loop frequency response of the OTA
-        as a follower of the common-mode level, in one simulation."""
+        """The operating point and open-loop gain at DC of the OTA as a
+        follower of the common-mode level, in one simulation."""
         (op, ac) = data.sessions[0]
         response = np.asarray(ac.v("out"))
-        unity_gain_hz, phase_margin_deg = _unity_gain(ac.x, response)
         return Follower(
             offset=op.scalar_v("inp") - op.scalar_v("out"),
             # The source's current flows from p through it to n; the OTA
             # draws current out of p.
             supply_current=-op.scalar_i("VDD"),
             dc_gain_db=float(analysis.db(response)[0]),
-            unity_gain_hz=unity_gain_hz,
-            phase_margin_deg=phase_margin_deg,
         )
 
     def _prepare_offset(self) -> Simulation:

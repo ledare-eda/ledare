@@ -35,18 +35,25 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        benches=((_bench, OtaBench.follower.call()),),
+        benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),),
     )
     def test_frequency_response(self, condition: Condition, bench: OtaBench) -> None:
-        """Open-loop gain, unity-gain frequency and phase margin, driving
-        the load, as a follower of half the supply."""
-        follower = bench.follower()
+        """Open-loop gain, and the unity-gain frequency and phase margin of
+        the loop, driving the load, as a follower of half the supply."""
         required = self.requirements
-        expect(follower.dc_gain_db, "dc_gain", "dB").at_least(required.min_dc_gain_db)
-        expect(follower.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
+        expect(bench.follower().dc_gain_db, "dc_gain", "dB").at_least(
+            required.min_dc_gain_db
+        )
+        # The follower's own loop, as in use, whose output `inn`'s
+        # capacitance loads, which the open-loop bench leaves out, as it
+        # holds `inn`: the loop's unity-gain frequency is 2.4 to 7.0 % below
+        # the bench's at the OTA's sizes, and 7.8 to 11.3 % below at
+        # ota_fast's before layout.
+        loop = bench.loop()
+        expect(loop.unity_gain_hz, "unity_gain_frequency", "Hz").at_least(
             required.min_unity_gain_frequency.hertz
         )
-        expect(follower.phase_margin_deg, "phase_margin", "deg").at_least(
+        expect(loop.phase_margin_deg, "phase_margin", "deg").at_least(
             required.min_phase_margin.degrees
         )
 
@@ -72,12 +79,16 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
 
     @spec(
         corners() * temperatures(-40, 27, 125),
-        benches=((_bench, OtaBench.transfer_curve.call(span=0.05, step=0.0001)),),
+        benches=((_bench, OtaBench.transfer_curve.call(span=0.2, step=0.0001)),),
     )
     def test_output_swing(self, condition: Condition, bench: OtaBench) -> None:
         """The output range over which the open-loop gain is at least half
         its peak."""
-        curve = bench.transfer_curve(span=50e-3, step=0.1e-3)
+        # The input sweeps 200 mV either way, so that the output reaches
+        # where the gain falls to half at the lowest gains that the OTA is
+        # sized for, ota_fast's about 30 dB, in steps of 0.1 mV, 3 to 36 mV
+        # of output at 30 to 51 dB.
+        curve = bench.transfer_curve(span=0.2, step=0.0001)
         vdd = condition.vdd
         required = self.requirements
         expect(curve.high, "output_high", "V").at_least(

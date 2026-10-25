@@ -15,10 +15,11 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   fields sets its own group's level.
 * `ota_bench.py`: the OTA as a unity-gain follower, closed at DC through a
   large inductor and open for AC through a large capacitor: its offset and
-  supply current (operating point) and its open-loop gain, unity-gain
-  frequency and phase margin (AC) in one simulation; the follower's loop
-  gain with `inn` joined to `out`, as in use (`loop`); and the open-loop
-  DC transfer curve, for the output range over which it still amplifies.
+  supply current (operating point) and its open-loop gain at DC (AC) in
+  one simulation; the follower's loop gain with `inn` joined to `out`, as
+  in use (`loop`), from which the specs read the unity-gain frequency and
+  the phase margin; and the open-loop DC transfer curve, for the output
+  range over which it still amplifies.
 * `ota_layout.py`: the layout, which `ota_fast` draws too: the rows, and
   their routing as a [routing picture](../../ledare/docs/pictures.md) (see
   [Layout](#layout)). `ota_layout_test.py` checks that the picture is
@@ -30,20 +31,22 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   tools accept on it.
 * `ota_spec.py`: with the bias current of the parameters (10 µA), a
   1 pF load and the inputs at half the supply, over corners and
-  temperatures (-40, 27 and 125 °C): DC gain, unity-gain frequency, phase
-  margin, supply current (within 20 % of the 30 µA that the bias current
+  temperatures (-40, 27 and 125 °C): DC gain, the unity-gain frequency
+  and phase margin of the follower's own loop, supply current (within
+  20 % of the 30 µA that the bias current
   sets, and at most 33 µA, what the OTA may cost), the offset without
   mismatch, and the output range where the gain is at least half its
-  peak; the 3-sigma offset from mismatch over 50 Monte Carlo samples
+  peak, over 200 mV of input either way in steps of 0.1 mV; the 3-sigma
+  offset from mismatch over 50 Monte Carlo samples
   at the nominal condition; and the cell's area, at most a quarter more
   than it was when the limit was set, as no use gives the OTA room (see
   "Area and power" in [the blocks' README](../README.md#area-and-power)).
 * `requirements/`: what a use requires of the base OTA on each PDK, which
   its spec reads: the 1 pF load and the limits above
   (`OtaRequirements`), with where each comes from.
-* `ota_fast_spec.py`, `parameters/ota_fast/`, `requirements/ota_fast/`:
-  the [`ota_fast`](#ota_fast) block's spec, parameters and requirements
-  (`OtaFastRequirements`).
+* `parameters/ota_fast/`, `requirements/ota_fast/`: the
+  [`ota_fast`](#ota_fast) variant's parameters and requirements
+  (`OtaRequirements`).
 * `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,
   `parameters/ota_low_offset/`, `requirements/ota_low_offset/`: the
   [`ota_low_offset`](#ota_low_offset) block's spec, layout generator,
@@ -54,8 +57,8 @@ without mismatch is the follower's error from the OTA's finite gain and
 the difference between the mirror's diode voltage and the output: up to
 3.3 mV on sky130A and 1.7 mV on gf180mcuD.
 
-The package has two more blocks: the same OTA sized for other targets,
-which pull its sizes and its layout in different directions,
+The package has a variant and a block more: the same OTA sized for other
+targets, which pull its sizes and its layout in different directions,
 [`ota_fast`](#ota_fast) for bandwidth and
 [`ota_low_offset`](#ota_low_offset) for a low offset from mismatch. What
 the low-offset OTA's layout, which the rows engine draws, says about the
@@ -124,8 +127,8 @@ Before and after layout, the worst case over each test's conditions:
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
 | DC gain | 43.35 dB | 43.35 dB | 51.16 dB | 51.16 dB | 40 dB, 45 dB |
-| Unity-gain frequency (1 pF) | 16.70 MHz | 16.51 MHz | 12.83 MHz | 12.75 MHz | 10 MHz |
-| Phase margin | 76.9° | 76.4° | 80.3° | 79.8° | 60° |
+| Unity-gain frequency of the loop (1 pF) | 15.73 MHz | 15.46 MHz | 12.52 MHz | 12.39 MHz | 10 MHz |
+| Phase margin of the loop | 80.6° | 80.1° | 81.6° | 81.1° | 60° |
 | Supply current (target 30 µA) | 27.05 µA | 27.02 µA | 29.59 µA | 29.59 µA | ±20 % |
 | Supply current, highest | 28.68 µA | 28.66 µA | 30.08 µA | 30.09 µA | 33 µA |
 | Offset without mismatch | 3.31 mV | 3.34 mV | -1.70 mV | -1.69 mV | ±5 mV |
@@ -147,30 +150,28 @@ starts the network of a net without a driver from the net itself (see
 
 ## Variants
 
-`BUILD.bazel` declares two more blocks: the same schematic and bench
-(from `:ota`'s library), sized and checked for other targets. Each has
-its own spec, its own parameter files (`parameters/ota_fast/`,
-`parameters/ota_low_offset/`) and requirements, a message of its own in
-`ota.proto` with files in `requirements/ota_fast/` and
-`requirements/ota_low_offset/`, its own golden file of what its layout draws
-(`golden/ota_fast_layout_golden.textproto`,
-`golden/ota_low_offset_layout_golden.textproto`) and, where its picture
-differs, its own layout generator; no file is in two blocks' `srcs` (see
-"A block at other sizes, or for another use, is a variant of it" in
-[decisions/schematics.md](../../ledare/docs/decisions/schematics.md)).
-They are blocks, not `ledare_variant`s of `ota`, as their specs measure
-otherwise: `ota_fast`'s the unity-gain frequency and the phase margin on
-the follower's own loop, which the base OTA's spec doesn't yet, and the
-output range over four times the base's span of input, and
-`ota_low_offset`'s the offset's drift over the supply and its offset per
-unit of a gradient, with its own layout (see
-"ota_fast and ota_low_offset are blocks of their own" in
-[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
-The schematic's mirrored pairs come with it, so both blocks' pictures
+`BUILD.bazel` declares the same schematic and bench, sized and checked
+for other targets, twice. `ota_fast` is a variant of `ota`
+(`ledare_variant`): the base's spec and layout at its own parameters
+(`parameters/ota_fast/`) and requirements (`requirements/ota_fast/`, an
+`OtaRequirements`), with a golden file of its own of what its layout draws
+(`golden/ota_fast_layout_golden.textproto`). `ota_low_offset` is a block
+of its own, as its spec measures more, the offset's drift over the supply
+and its offset per unit of a gradient, and it draws its own layout: its
+own spec, layout generator, parameters (`parameters/ota_low_offset/`) and
+requirements (`requirements/ota_low_offset/`, an
+`OtaLowOffsetRequirements`), from `:ota`'s library, with its golden file
+(`golden/ota_low_offset_layout_golden.textproto`); no file is in two
+blocks' `srcs` (see "A block at other sizes, or for another use, is a
+variant of it" in
+[decisions/schematics.md](../../ledare/docs/decisions/schematics.md), and
+"ota_fast is a variant of the OTA; ota_low_offset is a block of its own"
+in [decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
+The schematic's mirrored pairs come with it, so both targets' pictures
 mirror the input pair and the load, whatever their targets need; its
 matched groups come with it too, but the pair's and the load's levels
-are in each block's parameters (see [Matching](#matching)). Their
-targets are named after the blocks, in this package:
+are in each target's parameters (see [Matching](#matching)). Their
+targets are named after them, in this package:
 `//ic/blocks/ota:ota_fast_sweep`,
 `//ic/blocks/ota:ota_low_offset_sky130A_render`, and so on.
 
@@ -192,8 +193,9 @@ targets are named after the blocks, in this package:
 
 The OTA as a unity-gain follower driving an on-chip sampling capacitor,
 whose settling is what counts: the unity-gain frequency of its loop, with
-at least 60° of phase margin (9 % overshoot at most). Its requirement
-files (`requirements/ota_fast/`) say why each limit is what it is:
+at least 60° of phase margin (9 % overshoot at most). It is the base
+OTA's spec, with its own requirement files (`requirements/ota_fast/`),
+which say why each limit is what it is:
 
 * The load is 100 fF, a sampling capacitor with 0.2 mV rms of kT/C noise,
   rather than the base OTA's 1 pF. At 1 pF the output's wiring, 3 to 7 fF,
@@ -210,11 +212,11 @@ files (`requirements/ota_fast/`) say why each limit is what it is:
   the follower). Over the corners and temperatures, the loop's
   unity-gain frequency is 7.8 to 11.3 % below the bench's before layout,
   and its phase margin 0.4 to 4.6° higher. In the base OTA at 1 pF it is
-  2.4 to 6.4 % below before layout, and in `ota_low_offset` at 10 pF 0.9
-  to 1.1 % (gf180mcuD) and 7.6 to 8.4 % (sky130A, whose pair is twenty
-  times the base's area) below, with 0.4 to 6.3° more phase margin.
-  Their specs keep the bench's, which errs the safe way on the phase
-  margin, with room to spare on the unity-gain frequency.
+  2.4 to 6.4 % below before layout and 2.8 to 7.0 % after, with 1.1 to
+  3.8° more phase margin, and the base OTA's spec reads the loop too. In
+  `ota_low_offset` at 10 pF it is 0.9 to 1.1 % (gf180mcuD) and 7.6 to
+  8.5 % (sky130A, whose pair is twenty times the base's area) below, with
+  0.4 to 6.3° more phase margin, and its spec reads the loop too.
 * The unity-gain frequency is at least 219 MHz (sky130A) and 194 MHz
   (gf180mcuD): what the sizes below reached after layout at the worst
   condition when the limit was set, 231.5 and 204.7 MHz, less 5 %. How
@@ -224,8 +226,8 @@ files (`requirements/ota_fast/`) say why each limit is what it is:
 * Gain at least 30 dB, a 3 % gain error, and the offset limits of the base
   OTA three times as loose (30 mV at 3 sigma, 15 mV without mismatch):
   short, small devices gain less and match worse, and a sampled system
-  calibrates static errors. The output range is the base OTA's, measured
-  over ±200 mV of input rather than ±50 mV, as the gain is lower.
+  calibrates static errors. The output range is the base OTA's, which the
+  spec measures over ±200 mV of input, enough for a gain this low.
 * The cell's area is at most a quarter more than it was when the limit
   was set, 184 µm² (sky130A) and 285 µm² (gf180mcuD), as no use gives the
   OTA room: a variant that buys bandwidth with wider devices pays for
@@ -297,7 +299,7 @@ Before and after layout, the worst case over each test's conditions:
 | Phase margin of the loop | 79.6° | 78.1° | 75.4° | 74.3° | 60° |
 | Supply current, highest | 28.27 µA | 28.27 µA | 31.09 µA | 31.09 µA | 33 µA |
 | Offset without mismatch | 7.16 mV | 7.20 mV | -12.99 mV | -12.99 mV | ±15 mV |
-| Output range | 0.461 to 1.501 V | 0.459 to 1.498 V | 1.150 to 2.881 V | 1.150 to 2.881 V | 0.4 to 0.7 of the supply |
+| Output range | 0.459 to 1.505 V | 0.457 to 1.502 V | 1.145 to 2.883 V | 1.145 to 2.882 V | 0.4 to 0.7 of the supply |
 | 3-sigma offset (50 samples) | 23.8 mV | 21.1 mV | 16.3 mV | 15.6 mV | 30 mV |
 | Area | 186 µm² | | 259 µm² | | 230 µm², 356 µm² |
 
@@ -336,8 +338,9 @@ the buffer's offset is a gain error of the ADC. Its requirement files
   times the ADC's capacitor array, and an 8-bit array of
   [cdac](../cdac)'s unit capacitors is 5.1 pF on sky130A and 14 pF on
   gf180mcuD. The spec doesn't model the conversions.
-* The unity-gain frequency is at least 1 MHz, the base OTA's limit of
-  10 MHz into 1 pF at ten times the load, so that the sizes for a low
+* The unity-gain frequency of the follower's loop is at least 1 MHz, the
+  base OTA's limit of 10 MHz into 1 pF at ten times the load, measured
+  alike on the loop, so that the sizes for a low
   offset keep the base OTA's transconductance. Gain at least the base
   OTA's 40 and 45 dB: the systematic offset, above, bounds the follower's
   error from it. The output range must include the reference ±10 %.
@@ -502,7 +505,8 @@ The critique, on both PDKs:
   sky130A. The fingers at the rows' ends have no dummies.
 * Critical nets: at 10 pF, none; at tt and 27 °C, layout costs 0.57 %
   (gf180mcuD) and 1.35 % (sky130A) of the unity-gain frequency and 0.72°
-  and 0.22° of phase margin. The wiring is large all the same: `x` has
+  and 0.22° of phase margin, on the open-loop bench that the spec read
+  then. The wiring is large all the same: `x` has
   27.5 fF (gf180mcuD) and 129.9 fF (sky130A), `out` 16.1 and 66.4 fF, of
   which 6.7 and 30.2 fF between them (finding 3), and each input 16.0 and
   68.3 fF, against 4.9 and 6.7 fF in the base OTA. On sky130A, the load's
@@ -544,8 +548,8 @@ operating point's include 0.9 and 1.1 of the supply):
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
 | DC gain | 47.28 dB | 47.28 dB | 54.20 dB | 54.20 dB | 40 dB, 45 dB |
-| Unity-gain frequency (10 pF) | 2.16 MHz | 2.13 MHz | 2.08 MHz | 2.07 MHz | 1 MHz |
-| Phase margin | 69.1° | 68.9° | 83.4° | 82.7° | 60° |
+| Unity-gain frequency of the loop (10 pF) | 1.99 MHz | 1.96 MHz | 2.06 MHz | 2.05 MHz | 1 MHz |
+| Phase margin of the loop | 75.2° | 75.1° | 83.8° | 83.1° | 60° |
 | Supply current (target 30 µA) | 27.00 µA | 26.97 µA | 29.53 µA | 29.54 µA | ±20 % |
 | Supply current, highest | 29.42 µA | 29.40 µA | 30.22 µA | 30.22 µA | 33 µA |
 | Offset without mismatch | 2.21 mV | 2.22 mV | 0.88 mV | 0.88 mV | ±5 mV |
@@ -653,7 +657,10 @@ A sweep compared the quads kept clear on each PDK through layout, DRC,
 LVS, the matching test, the symmetry test and the spec after layout
 (worst over each test's conditions, after layout; each net's capacitance
 summed from the extracted netlist; "metal" is other nets' `m3` over each
-member's gate area). All pass DRC, LVS, the symmetry test and the spec:
+member's gate area; the unity-gain frequency and the phase margin are the
+open-loop bench's, which the spec read then, 1 % (gf180mcuD) and 8 %
+(sky130A) above the loop's that it reads now, and 0.4° and 6° below).
+All pass DRC, LVS, the symmetry test and the spec:
 
 | PDK, quads kept clear | Cell | Metal over the pair's gates | Metal over the load's gates | Unity-gain frequency | Phase margin | Offset per threshold gradient | 3-sigma offset | Each input's wiring | Between the inputs | `ibias`'s wiring |
 |---|---|---|---|---|---|---|---|---|---|---|

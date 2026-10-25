@@ -243,9 +243,9 @@ class MisplacedTest(unittest.TestCase):
         )
 
     def test_a_parent_whose_generator_is_another_blocks_is_its_own(self) -> None:
-        # As the fast OTA's generator is the OTA's: the parent under test in
-        # a bench is the parent's, though another block declares its
-        # generator, and what it places is checked.
+        # As the low-offset OTA's generator is the OTA's: the parent under
+        # test in a bench is the parent's, though another block declares
+        # its generator, and what it places is checked.
         base = Other(
             "//ic/blocks/parent:base",
             f"{_PARENT}:parent",

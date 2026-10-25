@@ -44,40 +44,9 @@ message OtaParameters {
   repeated int32 routing_gaps_nm = 10;
 }
 
-// What a use requires of the base OTA, the `ota` block: the load that it
-// drives, and the limits of its spec.
+// What a use requires of the OTA, the `ota` block and its variant
+// `ota_fast`: the load that it drives, and the limits of its spec.
 message OtaRequirements {
-  // The load that the OTA drives, as a follower of half the supply.
-  ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
-  // The least open-loop DC gain, unity-gain frequency and phase margin,
-  // driving the load.
-  double min_dc_gain_db = 2 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Frequency min_unity_gain_frequency = 3 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Angle min_phase_margin = 4 [features.field_presence = LEGACY_REQUIRED];
-  // The most 3-sigma offset from mismatch, over Monte Carlo samples at the
-  // nominal condition.
-  ledare.Voltage max_offset_3sigma = 5 [features.field_presence = LEGACY_REQUIRED];
-  // The most offset without mismatch, at every condition, and the most
-  // mean offset over the Monte Carlo samples.
-  ledare.Voltage max_systematic_offset = 6 [features.field_presence = LEGACY_REQUIRED];
-  // The most supply current, what the OTA may cost.
-  ledare.Current max_supply_current = 7 [features.field_presence = LEGACY_REQUIRED];
-  // The most area of the cell that the layout generator draws.
-  ledare.Area max_area = 8 [features.field_presence = LEGACY_REQUIRED];
-  // The output range that a use swings the output over: the range over
-  // which the open-loop gain is at least half its peak reaches from at most
-  // this fraction of the supply up to at least that one.
-  double max_output_low_per_supply = 9 [features.field_presence = LEGACY_REQUIRED];
-  double min_output_high_per_supply = 10 [features.field_presence = LEGACY_REQUIRED];
-}
-
-// What a use requires of ota_fast, the OTA sized for bandwidth: the load
-// that it drives, and the limits of its spec. Its fields are the base
-// OTA's but for the unity-gain frequency and the phase margin, which are
-// the follower's own loop's (`OtaBench.loop`), where the base OTA's are
-// the open-loop bench's, which gives 8 to 15 % more bandwidth: a use's
-// limit on one isn't a limit on the other.
-message OtaFastRequirements {
   // The load that the OTA drives, as a follower of half the supply.
   ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
   // The least open-loop DC gain, driving the load.
@@ -111,9 +80,10 @@ message OtaFastRequirements {
 message OtaLowOffsetRequirements {
   // The load that the OTA drives, as a follower of the reference.
   ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
-  // The least open-loop DC gain, unity-gain frequency and phase margin,
-  // driving the load.
+  // The least open-loop DC gain, driving the load.
   double min_dc_gain_db = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The least unity-gain frequency and phase margin of the follower's own
+  // loop, with `inn` joined to `out`, driving the load.
   ledare.Frequency min_unity_gain_frequency = 3 [features.field_presence = LEGACY_REQUIRED];
   ledare.Angle min_phase_margin = 4 [features.field_presence = LEGACY_REQUIRED];
   // The most 3-sigma offset from mismatch, over Monte Carlo samples at the

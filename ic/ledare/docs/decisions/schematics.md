@@ -461,7 +461,7 @@ parameters of one of the children (ic/ledare/children.py). A module is
 classified in that order: a child's (a child's generator at its
 parameters), whose inside its own tests check; misplaced (a child's
 generator at other parameters); the block's own (its generator, wherever
-that is defined, as `ota_fast`'s is the OTA's), whose inside the test
+that is defined, as `ota_low_offset`'s is the OTA's), whose inside the test
 checks but not its parameters, so an array's unit cell needs no target;
 and misplaced if another block that the block depends on declares the
 generator, or else defines it in its sources, which the `_depended_on`
@@ -536,9 +536,11 @@ with the block (the current mirror's five, the voltage divider's
 names it as its child (the buffer's second stage, `inverter_x3`). How it
 may differ from its block is the next entry's.
 Where how a target is measured or drawn differs, it is a `ledare_block`
-of its own, declared in the first one's package: `ota_fast` measures the
-unity-gain frequency on the follower's loop, which the OTA's spec doesn't,
-and `ota_low_offset` draws its own layout. Such a block has its own spec,
+of its own, declared in the first one's package: `ota_low_offset`
+measures its offset's drift and its offset under gradients, which the
+OTA's spec doesn't, and draws its own layout, while `ota_fast`, which the
+OTA's spec measures as it needs, is a variant (blocks.md, "ota_fast is a
+variant of the OTA; ..."). Such a block has its own spec,
 parameters and, if its picture differs, layout generator in its `srcs`,
 and the first block's library in its `deps` for the schematic and the
 bench. Declarations in one package can use each other's targets. Each
@@ -546,9 +548,9 @@ file is in one block's `srcs`, so that it has one owner and one purity
 test; Bazel would accept a file in two (the macro's `exports_files` of it
 twice), so that is a convention, not a check. The generator and the
 layout generator are named by module, which the library provides, so
-they may be in another block's library in `deps`, as `ota_fast` uses the
-base OTA's schematic, bench and layout generator, whose purity test checks
-them. `ledare_block` and `ledare_variant` name a target's golden test and
+they may be in another block's library in `deps`, as `ota_low_offset`
+uses the base OTA's schematic and bench, whose purity test checks them.
+`ledare_block` and `ledare_variant` name a target's golden test and
 file after it (`ota_fast_layout_golden.textproto`), at the path that
 `layout_golden =` gives if set (the OTAs' and the current mirror's are in
 `golden/`), so each pins what its layout generator draws from its own
