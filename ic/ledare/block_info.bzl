@@ -124,11 +124,12 @@ def check_layout(info):
     """Fails unless the block of `info` has a layout generator.
 
     A rule that reads the block's layout generator from its LedareBlockInfo
-    `info`, to draw or check its layout, calls it first. Whether a block has
-    a layout is known when its BUILD file loads, and decides whether the
-    layout's targets exist; a variant in another package can't read that
-    there, so its block must have one (proposals/block_instances.md), and
-    its checks fail to build, naming the block, if it has none.
+    `info`, to draw or check its layout, calls it first. The macros make
+    such rules only for a block with a layout: a block's BUILD file states
+    whether it has one (`layout`), and a variant's states it of its block
+    (`has_layout`), which the variant's parameters and requirements check
+    against the block's LedareBlockInfo. So this fails only for a rule made
+    by hand, naming the block.
 
     Args:
       info: The block's LedareBlockInfo.

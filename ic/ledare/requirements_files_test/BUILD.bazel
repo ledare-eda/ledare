@@ -25,5 +25,7 @@ ledare_block(
     parameters_files = {"gf180mcuD": "parameters.textproto"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     spec = "required:RequiredSpec",
+    # For ic/ledare/variant_test's variant of a block without a layout.
+    visibility = ["//ic/ledare/variant_test:__pkg__"],
     deps = [":required_py_pb2"],
 )

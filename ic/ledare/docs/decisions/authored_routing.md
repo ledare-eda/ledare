@@ -659,7 +659,8 @@ make the IR package depend on its own front end.
 **A block's pictures are module-level constants that its `*_layout.py`
 files parse,** each in the file of the layout that draws it; a picture that
 two layouts share stays in the default's file, which the other imports
-(blocks.md, "A block is its schematic, bench, spec and layout"). The
+(blocks.md, "A block is its schematic, bench and spec, and its layout
+once drawn"). The
 formatter in `bazel run //:format` and the edit tool find them that way, in
 the file that defines them, with the layer defaults of the `parse` call
 (string literals); the formatter also reads the `*_picture.py` files of the

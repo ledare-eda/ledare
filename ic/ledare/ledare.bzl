@@ -114,15 +114,21 @@ def _path(file):
 def _variant_block(ctx, pdk):
     """The LedareBlockInfo of a variant's block, `ctx.attr.block`, checked.
 
-    A variant's targets are a complete block's, with a spec and a layout,
-    on the block's processes, so its block must have both and `pdk` must be
-    one of its processes. A block that is work in progress, which may lack a
-    spec, is refused also where a variant reaches it as `name_library`
-    rather than `name`, which fails to build. Each rule that builds a
-    variant's files from its block calls this first.
+    A variant's targets are a complete block's, with a spec, on the block's
+    processes, so its block must have one and `pdk` must be one of its
+    processes. A block that is work in progress, which may lack a spec, is
+    refused also where a variant reaches it as `name_library` rather than
+    `name`, which fails to build. And they are a block's with a layout, or
+    without one, as the variant states (`has_layout`, the rules'
+    `layoutless`), which must be whether its block has one. Each rule that
+    builds a variant's files from its block calls this first, and every
+    target of the variant reads those files.
 
     Args:
-      ctx: The rule's context, whose `block` is the variant's block.
+      ctx: The rule's context, whose `block` is the variant's block, and
+        `layoutless` whether the variant states that it has no layout;
+        with `sizes`, the parameters of a layout that the block keeps,
+        which have no targets of a block's, so `layoutless` isn't checked.
       pdk: The process.
 
     Returns:
@@ -131,9 +137,18 @@ def _variant_block(ctx, pdk):
     info = ctx.attr.block[LedareBlockInfo]
     if not info.spec:
         fail("%s has no spec, as it is work in progress, so it has no variants: a variant's checks are a complete block's" % info.block)
-    check_layout(info)
     if pdk not in info.processes:
         fail("%s: a variant's processes are its block's, and %s has no parameters on %s, only on %s" % (ctx.label, info.block, pdk, ", ".join(info.processes)))
+
+    # Whether its block has a layout decides which targets a variant has,
+    # which its macro chose when BUILD files loaded and can't read of a
+    # block in another package, so a variant states it; it must agree with
+    # the block, so that no variant lacks the checks of its block's layout,
+    # nor has checks of a layout that its block lacks.
+    if not getattr(ctx.attr, "sizes", False) and ctx.attr.layoutless == bool(info.layout):
+        if ctx.attr.layoutless:
+            fail("%s: the variant states `has_layout = False`, but its block %s has a layout, which the variant's checks would leave out: remove `has_layout = False` from its ledare_variant" % (ctx.attr.source, info.block))
+        fail("%s: the variant's block %s has no layout, so the variant has none to draw or check: state `has_layout = False` in its ledare_variant" % (ctx.attr.source, info.block))
     return info
 
 def _block_parameters_impl(ctx):
@@ -170,6 +185,13 @@ def _block_parameters_impl(ctx):
         if (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
             variant.append("--exposed-by=" + info.owner)
     else:
+        # A parent with a layout places each child's cell, as the child's
+        # own tests draw it, so each child must have a layout.
+        if not ctx.attr.layoutless:
+            for field, target in ctx.attr.children.items():
+                child = target[LedareBlockInfo]
+                if not child.layout:
+                    fail("%s: the parent has a layout, but its child in `%s`, %s, has none, so the parent's layout would place a cell that no test of the child's draws: give %s a layout, or leave out the parent's" % (ctx.attr.source, field, child.block, child.block))
         children = _children_of(ctx.attr.children)
         merger = ctx.attr.merger[DefaultInfo].files_to_run if ctx.attr.merger else None
         generator = ctx.attr.generator
@@ -210,9 +232,10 @@ def _block_parameters_impl(ctx):
 # again, all of which the block's LedareBlockInfo names; outside the block's
 # package of the block whose parameters message it is, `--exposed-by`.
 # Depending on the children's `name`s, it fails to build, with the reason,
-# for a child known to fail post-layout, and for a child without parameters
-# on the process; a variant's, for a block that is work in progress or
-# without a layout, or without parameters on the process (`_variant_block`). The merger fails if the
+# for a child known to fail post-layout, for a child without parameters on
+# the process, and for a child without a layout, where the parent has one; a
+# variant's, for a block that is work in progress, without parameters on the
+# process, or whose layout the variant misstates (`_variant_block`). The merger fails if the
 # parent's file or values set a child's field, or a variant's a field that
 # it may not set (ic/ledare/merged_parameters.py). In the runfiles of what
 # has it in its `data`, as a genrule's outputs are.
@@ -232,6 +255,11 @@ _block_parameters = rule(
         # With `children`, the parent's generator, "module:function" with
         # the module's dotted path, whose parameters message the file has.
         "generator": attr.string(),
+        # Whether the parent, or the variant, has no layout: a parent with
+        # one must have children with layouts, and a variant's must be
+        # whether its block has one (`has_layout`). Not checked with
+        # `sizes`.
+        "layoutless": attr.bool(),
         # With `children`, the binary that builds the file, which imports
         # the parent's code and its children's: its `name_merged_parameters`.
         "merger": attr.label(cfg = "exec", executable = True),
@@ -422,6 +450,9 @@ _variant_requirements = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The variant's requirement file on the process, if it has one.
         "file": attr.label(allow_single_file = [".textproto"]),
+        # Whether the variant states that it has no layout
+        # (`has_layout = False`), which must be whether its block has none.
+        "layoutless": attr.bool(),
         "pdk": attr.string(mandatory = True),
         # What the file's header and errors name: the variant and the
         # process.
@@ -615,7 +646,7 @@ def parameters_library(name, block, parameters, visibility = None):
 
     Args:
       name: What the parameters are of, e.g. "double_tail_authored".
-      block: The block's `name`, a block with a spec and a layout.
+      block: The block's `name`, a block with a spec.
       parameters: Dict from process, one of the block's, to a dict of
         values that merge over its parameters there, as `ledare_variant`'s
         `parameters`; `{}` keeps the block's.
@@ -1254,8 +1285,10 @@ def ledare_block(
         is known to fail post-layout fails `name`, with its reason, and in
         its LedareBlockInfo, and the children test (`name_<pdk>_children`)
         checks that the schematic and the benches place other blocks'
-        modules only so. A field is one message: a repeated field or a map
-        can't be named by one target.
+        modules only so. A block with a layout places its children's cells,
+        so each child must have a layout too, or the block's parameters
+        fail to build, naming it. A field is one message: a repeated field
+        or a map can't be named by one target.
       work_in_progress: Why the block is work in progress, which mustn't
         be blank, or None for a complete block. Such a block may lack a
         `spec`, and then has no spec checks, before or after layout, no
@@ -1274,7 +1307,8 @@ def ledare_block(
         (default 300). The final symmetry check uses the medium test timeout.
       visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
-        name_layout_golden.textproto); may include a subdirectory.
+        name_layout_golden.textproto); may include a subdirectory. Only
+        with a `layout`.
     """
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
@@ -1299,6 +1333,8 @@ def ledare_block(
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
     _check_known(name, processes, bool(layout), known_postlayout_failures, known_asymmetries, known_mismatches)
+    if layout_golden != None and not layout:
+        fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
     required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
     if required and required != sorted(processes):
@@ -1311,7 +1347,7 @@ def ledare_block(
     # Each PDK's parameters, which every target of the block uses, and its
     # tests and binaries read through `name_parameters`.
     code = ":" + name + "_code"
-    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children)
+    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, bool(layout))
 
     library, library_visibility = _library(name, package, visibility, known_postlayout_failures, work_in_progress)
 
@@ -1403,6 +1439,7 @@ def ledare_variant(
         requirements_files = {},
         parameters = {},
         requirements = {},
+        has_layout = True,
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
@@ -1418,27 +1455,32 @@ def ledare_variant(
     requirements: the buffer's second stage, three times the inverter, is
     `ledare_variant(name = "inverter_x3", block = "//ic/blocks/inverter",
     ...)` in the buffer's package. It has the block's code, schematic,
-    spec and layout generator, which it reads from the block's
-    LedareBlockInfo, and parameters and requirements of its own, which
-    merge over the block's on each process: the block's built file first,
-    then the variant's file, then its dict, as `parameters` merges over a
-    file in `ledare_block`. In the package of the block whose parameters
-    message it is (its `owner`, also for a variant of a variant), a variant
-    may set any parameter; elsewhere, only the fields that the block
-    exposes, `[(ledare.variant) = true]` on the fields of its parameters
-    message, which the build checks. It may change any requirement, and set
-    none of the fields that the block's children fill in, which the build
-    fills in from the block's children.
+    spec and layout generator, if the block has one, which it reads from
+    the block's LedareBlockInfo, and parameters and requirements of its
+    own, which merge over the block's on each process: the block's built
+    file first, then the variant's file, then its dict, as `parameters`
+    merges over a file in `ledare_block`. In the package of the block
+    whose parameters message it is (its `owner`, also for a variant of a
+    variant), a variant may set any parameter; elsewhere, only the fields
+    that the block exposes, `[(ledare.variant) = true]` on the fields of
+    its parameters message, which the build checks. It may change any
+    requirement, and set none of the fields that the block's children fill
+    in, which the build fills in from the block's children.
 
-    Its targets are those of a block with a layout, with the same names,
-    made from the variant's `name` as `ledare_block` makes a block's from
-    its own (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
-    `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
-    the layout's and its checks, `name_<pdk>_gds`, `name_layout_golden` and
-    `name_sweep`; see `ledare_block`), but none of a block's code: no
-    `name_code`, binaries or purity test. Its block must have a layout, or
-    the variant fails to build, naming the block (`check_layout` in
-    block_info.bzl).
+    Its targets are its block's, with the same names, made from the
+    variant's `name` as `ledare_block` makes a block's from its own
+    (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
+    `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`
+    and `name_sweep`, and for a block with a layout, the layout's and its
+    checks, the spec after layout, `name_<pdk>_gds` and
+    `name_layout_golden`; see `ledare_block`), but none of a block's code:
+    no `name_code`, binaries or purity test. Which they are is chosen when
+    BUILD files load, and a variant's can't read its block's, so a variant
+    of a block without a layout states `has_layout = False`; its parameters
+    and requirements, which every target of it reads, fail to build, naming
+    the block and the fix, if that disagrees with the block. So adding a
+    layout to a block, or removing one, breaks each variant of it that
+    doesn't say so, in every package, until it does.
 
     * `name` is a rule that forwards the block's target, so that what
       depends on the variant imports the block's code, and returns
@@ -1477,6 +1519,12 @@ def ledare_variant(
         2.52}}}`.
       requirements: Dict from PDK name to a dict of requirements that merge
         over the block's and the file's there, as `parameters`.
+      has_layout: Whether the block has a layout, as its `layout` says:
+        True, the default, for one that has, whose layout the variant
+        draws and checks; False for one with only a schematic, a bench and
+        a spec, whose variant has only the targets before layout, as the
+        block has, and takes neither `known_*`, `symmetry_batch_timeout`
+        nor `layout_golden`, which are of a layout.
       known_postlayout_failures: As `ledare_block`'s, for the variant: no
         reason is the block's, as each is a claim about its sizes.
       known_asymmetries: As `ledare_block`'s, for the variant.
@@ -1488,22 +1536,30 @@ def ledare_variant(
         whole schedule: what they leave out is Ledare's default, not the
         block's.
       symmetry_batch_timeout: Seconds for the symmetry test's planning and
-        each calibration action, or None for the block's.
+        each calibration action, or None for the block's. Not with
+        `has_layout = False`.
       visibility: Visibility of `name`, the variant.
       layout_golden: Golden file's path within the package (default
-        name_layout_golden.textproto); may include a subdirectory.
+        name_layout_golden.textproto); may include a subdirectory. Not
+        with `has_layout = False`.
     """
     if symmetry_batch_timeout != None and (type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1):
         fail("symmetry_batch_timeout must be a positive integer")
     if type(block) != "string":
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
+    if type(has_layout) != "bool":
+        fail("has_layout: %s's has_layout is a %s, not whether its block has a layout, True or False" % (name, type(has_layout)))
     processes = _processes(name, {
         "parameters": parameters,
         "parameters_files": parameters_files,
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
-    _check_known(name, processes, True, known_postlayout_failures, known_asymmetries, known_mismatches)
+    _check_known(name, processes, has_layout, known_postlayout_failures, known_asymmetries, known_mismatches)
+    if not has_layout:
+        for attribute, value in (("symmetry_batch_timeout", symmetry_batch_timeout), ("layout_golden", layout_golden)):
+            if value != None:
+                fail("%s: %s states has_layout = False, so it has no layout, whose %s this would be" % (attribute, name, attribute))
     package = native.package_name()
     library, library_visibility = _library(name, package, visibility, known_postlayout_failures)
 
@@ -1519,6 +1575,7 @@ def ledare_variant(
             block = block,
             pdk = pdk,
             file = parameters_files.get(pdk),
+            layoutless = not has_layout,
             values = json.encode(parameters.get(pdk, {})),
             source = source,
         )
@@ -1529,6 +1586,7 @@ def ledare_variant(
             block = block,
             pdk = pdk,
             file = requirements_files.get(pdk),
+            layoutless = not has_layout,
             values = json.encode(requirements[pdk]) if pdk in requirements else "",
             source = source,
         )
@@ -1551,12 +1609,12 @@ def ledare_variant(
         visibility = library_visibility,
     )
 
-    # Every check of a block with a layout, as a block's are made.
+    # Every check of its block, as a block's are made.
     _block_checks(
         name = name,
         block = ":" + library,
         processes = processes,
-        layout = True,
+        layout = has_layout,
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
         shard_count = shard_count,
@@ -1607,12 +1665,13 @@ def _requirements(name, package, spec, processes, requirements_files, requiremen
         built[pdk] = ":" + target
     return built
 
-def _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children):
+def _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, layout):
     """The parameter files that the block's targets use, by PDK.
 
     Each is `name_<pdk>_parameters`: for a parent, a file built from its
     file of `parameters_files` and its values of `parameters`, if it has
-    them, with its children's filled in (`_block_parameters`); else, where
+    them, with its children's filled in (`_block_parameters`), which fails
+    for a child without a layout where the parent has one (`layout`); else, where
     the block states `parameters` on the PDK, a file built from them,
     merged over its file of `parameters_files` if it has one; both
     `name_<pdk>_parameters.textproto` (see `parameters` and `children` in
@@ -1646,6 +1705,7 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
                 file = file,
                 values = json.encode(parameters.get(pdk, {})),
                 children = children,
+                layoutless = not layout,
                 pdk = pdk,
             )
             built[pdk] = ":" + target
@@ -2535,10 +2595,10 @@ def _block_checks(
       processes: The block's processes.
       layout: Whether the block has a layout generator, which decides
         whether the layout's targets, and those of the spec after it,
-        exist. A block's BUILD file states it; a variant in another
-        package can't read it there, so a variant's block must have one,
-        and the rules that read a layout generator fail, naming the
-        block, if it has none (`check_layout`).
+        exist. A block's BUILD file states it (`layout`); a variant in
+        another package can't read it there, so a variant's states it of
+        its block (`has_layout`), which the variant's parameters and
+        requirements check against the block's LedareBlockInfo.
       golden: The golden file's path in the package.
       size: The spec checks' size.
       shard_count: The spec checks' shards.

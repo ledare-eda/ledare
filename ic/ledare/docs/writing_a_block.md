@@ -497,10 +497,12 @@ draws other random values, and so do the devices named after it.
 A sweep, or an agent's search, ranks variants by the spec alone, so the
 spec states what the block may cost as well as what it must do: without
 limits on its area and power, the biggest variants tend to win. Every
-block's spec has both. Derive them, like the other limits, from where
-the block is used, as its README describes it: the room that a parent
-or a floorplan leaves it, what its load needs, or the current that its
-design is for. Where nothing gives a budget, the limit is what the block
+block's spec bounds its power, and its area once it has a layout: until
+then its sweep ranks variants without an area cost, which is acceptable
+for work that isn't silicon-ready. Derive them, like the other limits,
+from where the block is used, as its README describes it: the room that
+a parent or a floorplan leaves it, what its load needs, or the current
+that its design is for. Where nothing gives a budget, the limit is what the block
 takes, the worst over the spec's conditions before and after layout,
 with a quarter more, and its comment in the requirement file says so,
 with what the block took, so that a change that needs more raises it
@@ -539,7 +541,9 @@ and where they come from.
   and the capacitor array's `min_width`, so that a narrower array can't
   leave the comparator a column that it no longer has. Datasheets and
   sweeps' tables give the limits in µm and µm². A block without a layout
-  generator has no layout to measure: `layout_size()` raises.
+  generator has no layout to measure, and no area limit until it has
+  one: `layout_size()` raises, and an area test that it passes would
+  claim nothing.
 * **Power.** A bench measures it, and the spec bounds it with a fixed
   limit: the supply current where the block idles (`OtaBench` reads the
   current of the testbench's supply source, `-op.scalar_i("VDD")`); for
@@ -1004,7 +1008,7 @@ ledare_variant(
 ```
 
 Name a variant by what it is (`current_mirror_ratio1`, `inverter_x3`).
-Its targets are a block's, named after it: `:current_mirror_ratio1`, which
+Its targets are its block's, named after it: `:current_mirror_ratio1`, which
 a parent depends on as on a block, its spec tests before and after layout
 on each PDK, its layout and DRC, LVS, symmetry, matching and children
 tests, its GDS, golden test and sweep, but no purity test, as it has no
@@ -1080,8 +1084,16 @@ sources.
   schedule, so `simulation_schedule(timeout = 600)` takes Ledare's default
   stages and planning batches, not the block's.
 * **Its block is complete.** A variant's checks are those of a block with
-  a spec and a layout, so a variant of a block without a layout, or of
-  one that is work in progress, fails to build, saying so.
+  a spec, so a variant of one that is work in progress fails to build,
+  saying so.
+* **Its block's layout.** A block may have only a schematic, a bench and
+  a spec, which is useful work, though not silicon-ready. A variant of
+  one states `has_layout = False`, as its BUILD file can't read the
+  block's, and has only the checks before layout, as the block has, and
+  no `known_*`, `symmetry_batch_timeout` or `layout_golden`. If that
+  disagrees with the block, either way, the variant fails to build,
+  naming the block and the fix: a layout added to a block, or removed,
+  breaks each variant of it, in every package, until it says so.
 
 Each variant runs the whole suite: a size declared twice is simulated
 twice, so declare a size when a parent needs it or its block's owner
@@ -1117,6 +1129,9 @@ ledare_block(
     parameters = {pdk: {} for pdk in _PDKS},
 )
 ```
+
+A block with a layout places its children's cells, so each child must
+have a layout too; the build fails, naming the child, for one without.
 
 Every block has a test on each PDK, `<name>_<pdk>_children`, which builds
 the schematic and the spec's benches and fails, naming the instance, if

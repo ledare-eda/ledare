@@ -1,8 +1,8 @@
 """The modules of a block's and its variants' parameters libraries, as
 ledare_block and ledare_variant write them: their processes, the types of
-their messages, a variant's values merged over its block's, and a message
-of its own each call; and a block without a spec, which has no
-requirements."""
+their messages, a variant's values merged over its block's, also of a
+block without a layout, and a message of its own each call; and a block
+without a spec, which has no requirements."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import unittest
 from ic.ledare import parameters, parameters_library, units
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.variant_test import (
+    required_high_parameters,
     sized_long_parameters,
     sized_parameters,
     unlaid_parameters,
@@ -92,6 +93,21 @@ class VariantTest(unittest.TestCase):
         self.assertEqual(
             sized_long_parameters.requirements("gf180mcuD"),
             sized_parameters.requirements("gf180mcuD"),
+        )
+
+    def test_a_variant_of_a_block_without_a_layout(self) -> None:
+        # Its own requirements, 1 V and 1.5 V, merged over its block's
+        # 0.25 V and 0.5 V.
+        self.assertEqual(required_high_parameters.PROCESSES, ("gf180mcuD",))
+        self.assertIs(
+            type(required_high_parameters.parameters("gf180mcuD")), NoParameters
+        )
+        r = required_high_parameters.requirements("gf180mcuD")
+        self.assertEqual(r.level.volts, 1.0)
+        self.assertEqual(r.max_level.volts, 1.5)
+        self.assertEqual(
+            required_high_parameters.requirements_file("gf180mcuD").name,
+            "required_high_gf180mcuD_requirements.textproto",
         )
 
 

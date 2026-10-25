@@ -109,8 +109,8 @@ check_arguments_test(
 )
 
 # What reads a layout generator of a block without one fails to build,
-# naming the block, as a variant's checks would of a block without a
-# layout: its layout, and its sweep given the tools that check one.
+# naming the block: its layout, and its sweep given the tools that check
+# one, which the macros make only for a block with a layout.
 block_layout(
     name = "no_layout_layout",
     block = ":scheduled",

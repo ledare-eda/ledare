@@ -283,21 +283,25 @@ the parameters a block declares, using spec margins. Generators never simulate.
 **Sweeps run the block's own spec, through layout.** A sweep checks
 variants of a block's parameters, textproto merged over its parameter
 file, with the spec's tests at all their conditions and the block's
-requirements, before and after layout, with DRC and LVS. Exploring the StrongARM by hand showed why: five
+requirements, before and after layout, with DRC and LVS, or for a block
+without a layout, before layout only. Exploring the StrongARM by hand showed why: five
 hand-picked conditions missed the real worst one, and without LVS, a layout
 whose n-well wasn't connected to the supply looked 10 % faster than it was.
 *Rejected:* a sweep with its own conditions or figures of merit (they would
 drift from the spec); a Bazel target per variant. Details:
 [specs.md](decisions/specs.md); usage: [sweeps.md](sweeps.md).
 
-**Every block's spec bounds its area and power.** A sweep or a search ranks
+**Every block's spec bounds its power, and its area once it has a
+layout.** A sweep or a search ranks
 variants by the spec alone, and without limits on what a variant costs, the
 biggest variants tend to win. Every block has a complete spec, used or not,
 demos included, but a block marked work in progress (`work_in_progress`,
 as `dac_comparator`), which may lack one and which no other block can use
 until it is complete. Area is the size of the layout that the
 block's layout generator draws (`self.layout_size()`), measured alike
-before and after layout; power is a fixed limit on what the bench measures
+before and after layout, and its limit comes with the layout; until then
+a sweep of a block without one ranks variants without an area cost, which
+is acceptable for work that isn't silicon-ready. Power is a fixed limit on what the bench measures
 (supply current, or energy per cycle, the clocks' included), as a limit
 relative to the parameters moves with the variant it should bound. A limit
 comes from the block's use where it gives one, else from the current that
@@ -305,8 +309,12 @@ the design is for, with 10 % more, else from what the block took with a
 quarter more, which the limit's comment says, in the block's requirement
 files, or in its spec, for blocks not yet moved. Costs have fixed labels
 (`area`, `supply_current_budget`, `energy_budget`, ...). *Rejected:* no
-limit where no use gives one; limits relative to the parameters; area only
-after layout. Details: [specs.md](decisions/specs.md).
+limit where no use gives one; limits relative to the parameters; area
+measured only by the spec test after layout (a cell that outgrows its
+limit would show only after DRC, LVS and extraction); an area measure
+before there is a layout (a second measure with another meaning); an
+area test that a block without a layout passes (vacuous). Details:
+[specs.md](decisions/specs.md).
 
 **Gradients across the die are conditions of a spec, which bounds what
 changes per unit of gradient.** Monte Carlo mismatch doesn't depend on
@@ -397,6 +405,11 @@ error in the block it is in, and a block used many times is drawn once.
 *Rejected:* flattening everything (LVS errors would no longer say which
 block they are in); passing the parameters to `Layout.instance` again
 (written twice). Details: [layout_library.md](decisions/layout_library.md).
+
+**A block may lack a layout**, as work that isn't silicon-ready: it then
+has the checks before layout, and its sweep stops before layout. A variant
+of one states `has_layout = False`, and a parent with a layout needs
+children with layouts. Details: [blocks.md](decisions/blocks.md).
 
 **A child's layout never depends on its parent.** Its pins are where its
 own layout puts them, at places that its parameters may state, before any

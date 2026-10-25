@@ -3,15 +3,17 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
-load("//ic/ledare:layout_check_test.bzl", "layout_action_test")
+load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # What a variant declares and what it may set: a block of one transistor,
 # whose parameters expose its width and fingers to variants in other
 # packages, a variant of it here, which sets its length too, and in
 # ./elsewhere, variants that set only what it exposes, and one that is
-# known to fail.
+# known to fail. Then a variant of a block without a layout, and what
+# fails where a variant and its block disagree on whether it has one.
 
 proto_library(
     name = "sized_proto",
@@ -120,15 +122,87 @@ fails_to_build_test(
     target_under_test = ":wrong_process_parameters",
 )
 
-# A block without a layout, of which no variant can be declared: a
-# variant's checks are a block's with a layout, so its targets fail to
-# build, naming the block, as its parameters do (`check_layout`).
+# A variant of a block without a layout, which says so, in another package
+# than the block's, with requirements of its own: its targets are those
+# before layout, as its block's are, its spec check at its requirements, its
+# children test, its parameters library (parameters_library_test) and its
+# sweep, and none of a layout.
+ledare_variant(
+    name = "required_high",
+    block = "//ic/ledare/requirements_files_test:required",
+    has_layout = False,
+    requirements = {"gf180mcuD": {
+        "level": {"volts": 1.0},
+        "max_level": {"volts": 1.5},
+    }},
+)
+
+block_info_test(
+    name = "required_high_block_info_test",
+    binaries = {
+        "parameters_merger": "ic/ledare/requirements_files_test/required_merged_parameters",
+        "requirements_checker": "ic/ledare/requirements_files_test/required_requirements_check",
+    },
+    block = "//ic/ledare/variant_test:required_high",
+    generator = "ic.ledare.requirements_files_test.required:required",
+    parameters_files = {"gf180mcuD": "ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto"},
+    simulations = json.encode(simulation_schedule()),
+    sources = ["ic/ledare/requirements_files_test/required.py"],
+    spec = "ic.ledare.requirements_files_test.required:RequiredSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":required_high",
+)
+
+# Its spec check reads its own requirements, and names no layout.
+spec_arguments_test(
+    name = "required_high_spec_arguments_test",
+    arguments = [
+        "--generator=ic.ledare.requirements_files_test.required:required",
+        "--spec=ic.ledare.requirements_files_test.required:RequiredSpec",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/variant_test:required_high",
+        "--parameters-file=_main/ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto",
+        "--requirements-file=_main/ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
+        "--simulation-manifest=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
+        "--simulation-results=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/results_0",
+    ],
+    target_under_test = ":required_high_gf180mcuD_arguments",
+)
+
+# Its sweep names no layout generator and no tools, as its block's.
+check_arguments_test(
+    name = "required_high_sweep_arguments_test",
+    arguments = [
+        "--block=//ic/ledare/variant_test:required_high",
+        "--generator=ic.ledare.requirements_files_test.required:required",
+        "--spec=ic.ledare.requirements_files_test.required:RequiredSpec",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
+    ],
+    files = [
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":required_high_sweep_arguments",
+)
+
+# A variant's parameters and requirements fail to build, naming its block
+# and the fix, where what the variant states of its block's layout
+# (`has_layout`, their `layoutless`), from which its macro made its
+# targets, isn't what the block's LedareBlockInfo says; every target of the
+# variant reads them. Both ways: a variant that leaves `has_layout` True,
+# of a block without a layout, ...
 ledare_block(
     name = "unlaid",
     srcs = ["unlaid.py"],
     generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
     spec = "unlaid:UnlaidSpec",
+    # For known_failure_test's parent with a layout, whose child it can't
+    # be.
+    visibility = ["//ic/ledare/known_failure_test:__pkg__"],
 )
 
 rules_for_tests.block_parameters(
@@ -141,8 +215,76 @@ rules_for_tests.block_parameters(
 
 fails_to_build_test(
     name = "unlaid_variant_test",
-    message = "//ic/ledare/variant_test:unlaid has no layout generator, so it has no layout to draw or check",
+    message = "a test of a variant of a block without a layout: the variant's block //ic/ledare/variant_test:unlaid has no layout, so the variant has none to draw or check: state `has_layout = False` in its ledare_variant",
     target_under_test = ":unlaid_variant_parameters",
+)
+
+rules_for_tests.variant_requirements(
+    name = "unlaid_variant_requirements",
+    block = ":unlaid",
+    pdk = "gf180mcuD",
+    source = "a test of a variant of a block without a layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlaid_variant_requirements_test",
+    message = "a test of a variant of a block without a layout: the variant's block //ic/ledare/variant_test:unlaid has no layout, so the variant has none to draw or check: state `has_layout = False` in its ledare_variant",
+    target_under_test = ":unlaid_variant_requirements",
+)
+
+# ... and one that states `has_layout = False`, of a block with a layout.
+rules_for_tests.block_parameters(
+    name = "sized_unlaid_variant_parameters",
+    block = ":sized",
+    layoutless = True,
+    pdk = "gf180mcuD",
+    source = "a test of a variant that misstates its block's layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sized_unlaid_variant_test",
+    message = "a test of a variant that misstates its block's layout: the variant states `has_layout = False`, but its block //ic/ledare/variant_test:sized has a layout, which the variant's checks would leave out: remove `has_layout = False` from its ledare_variant",
+    target_under_test = ":sized_unlaid_variant_parameters",
+)
+
+rules_for_tests.variant_requirements(
+    name = "sized_unlaid_variant_requirements",
+    block = ":sized",
+    layoutless = True,
+    pdk = "gf180mcuD",
+    source = "a test of a variant that misstates its block's layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "sized_unlaid_variant_requirements_test",
+    message = "a test of a variant that misstates its block's layout: the variant states `has_layout = False`, but its block //ic/ledare/variant_test:sized has a layout, which the variant's checks would leave out: remove `has_layout = False` from its ledare_variant",
+    target_under_test = ":sized_unlaid_variant_requirements",
+)
+
+# A variant that states `has_layout = False` of a block without a layout
+# builds its parameters, which merge over the block's as any variant's.
+rules_for_tests.block_parameters(
+    name = "unlaid_layoutless_variant_parameters",
+    block = ":unlaid",
+    layoutless = True,
+    pdk = "gf180mcuD",
+    source = "a test of a variant of a block without a layout",
+    tags = ["manual"],
+)
+
+layout_action_test(
+    name = "unlaid_layoutless_variant_parameters_test",
+    absent = ["--exposed-by"],
+    arguments = ["--variant-of=//ic/ledare/variant_test:unlaid"],
+    environment = {},
+    executable = "ic/ledare/variant_test/unlaid_merged_parameters",
+    inputs = {"--base": "ic/ledare/variant_test/unlaid_gf180mcuD_parameters.textproto"},
+    mnemonic = "LedareParameters",
+    outputs = {"--out": "ic/ledare/variant_test/unlaid_layoutless_variant_parameters.textproto"},
+    target_under_test = ":unlaid_layoutless_variant_parameters",
 )
 
 # A block that is work in progress, without a spec, of which no variant can
@@ -227,15 +369,16 @@ layout_action_test(
     target_under_test = ":of_alias_elsewhere_parameters",
 )
 
-# The modules of the blocks' and the variant's parameters libraries
+# The modules of the blocks' and the variants' parameters libraries
 # (`<name>_parameters`): their processes, their messages' types, the
-# variant's values over its block's, a message of its own each call, and no
-# requirements for the block without a spec.
+# variants' values over their blocks', a message of its own each call, and
+# no requirements for the block without a spec.
 py_test(
     name = "parameters_library_test",
     size = "small",
     srcs = ["parameters_library_test.py"],
     deps = [
+        ":required_high_parameters",
         ":sized_long_parameters",
         ":sized_parameters",
         ":sized_py_pb2",

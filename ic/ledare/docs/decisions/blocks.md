@@ -20,10 +20,20 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 ## All blocks
 
-**A block is its schematic, bench, spec and layout.** Its code is
-`<block>.py`, `<block>_bench.py`, `<block>_spec.py` and `<block>_layout.py`,
-with their tests, beside the proto of its parameters and requirements and
-their files (`parameters/`, `requirements/`). A layout's
+**A block is its schematic, bench and spec, and its layout once
+drawn.** Its code is `<block>.py`, `<block>_bench.py`, `<block>_spec.py`
+and `<block>_layout.py`, with their tests, beside the proto of its
+parameters and requirements and their files (`parameters/`,
+`requirements/`). Ledare accepts a block with only a schematic, a bench
+and a spec (`ledare_block` without `layout`, and its variants with
+`has_layout = False`), which is useful work, though not silicon-ready:
+it has the checks before layout, its sweep stops before layout, and its
+spec bounds its power, and its area once it has a layout (specs.md); the
+blocks in ic/blocks have layouts, as examples. A block with a layout
+places its children's cells, as their own tests draw them, so each of its
+children has a layout too: its parameters, which every target of it
+reads, fail to build, naming the child and both fixes (a layout for the
+child, or none for the parent), for one without. A layout's
 routing pictures are in its layout's file. A block that keeps more than
 one layout may give each its own `<block>_<name>_layout.py`, where that
 reads more clearly (the StrongARM's four tracks, the double tail's authored
@@ -44,7 +54,12 @@ them. The blocks are examples of the API as well as its tests, and a new
 block copies their shape. *Rejected:* a picture module beside the layout,
 which splits one layout over two files and belongs to no layout; layout
 cases and check tests of a block's own, which a variant with the spec
-replaces; keeping a replaced layout to compare against.
+replaces; keeping a replaced layout to compare against; requiring a
+layout, as !171 did of a variant's block (work before layout is useful);
+a parent with a layout that draws a child without one itself, or leaves
+the error to its matching test (the cell would be one that no test of
+the child's draws, and the matching test's "place it as a child's target
+draws it" points at another fix).
 
 **A block's default layout is a routing picture wherever pictures can
 draw it; authored routing is a complement, kept as examples.** Each block's
@@ -273,17 +288,18 @@ known post-layout failure) and what is chosen when BUILD files load: the
 targets' names, the block's processes and whether it has a layout, which
 decide which targets exist, whether it has a spec, which a block that is
 work in progress may lack and without which it has no spec checks and no
-sweep (specs.md, "Every block's spec bounds its area and power ..."), the
+sweep (specs.md, "Every block's spec bounds its power, and its area
+once it has a layout ..."), the
 spec checks' size and shards, and the known post-layout failures and
 asymmetries, which tag tests manual (a known
 failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
 test reads, and from which a variant's parameters are built
 (schematics.md, "A parent names its children's targets, ..."). A
-variant's checks are made in any package from its target and the
-requirement that its block have a layout, which no other package can read
-of the block, and which the rules that read a layout generator check,
-naming the block (`check_layout`; "A variant is made from its block's
-target, ...", below). Beside checking its attributes, `ledare_block` itself
+variant's checks are made in any package from its target and whether
+its block has a layout, which no other package can read of the block, so
+the variant states it (`has_layout`), and its parameters and
+requirements check it against the block's provider ("A variant is made
+from its block's target, ...", below). Beside checking its attributes, `ledare_block` itself
 makes only what a variant makes another way, or not at all: the block's
 code (`name_code`) and the binaries that run it in build actions, the
 layout generator, `name_merged_parameters` and `name_requirements_check`,
@@ -321,22 +337,29 @@ after the variant's values, which may not set them; and
 variant has no code, binaries or purity test of its own, and in another
 package it depends on the block's targets, never on its sources. What
 BUILD files choose when they load is the variant's own, as they can't
-read another package's: its processes, the keys of its dicts; its spec
-checks' size and shards; and its known failures, with Ledare's defaults.
+read another package's: its processes, the keys of its dicts; whether
+its block has a layout (`has_layout`, below); its spec checks' size and
+shards; and its known failures, with Ledare's defaults.
 No reason is the block's, as each is a claim about sizes (the current
 mirror's "the cell 31 % larger, past its area limit" isn't true of its
 `ratio1`), and a known post-layout failure makes the variant's `name`
 fail to build, as a block's. Its simulations' schedules, which are in the
 provider, are the block's unless it states its own, as they follow the
 spec, which it shares. Its targets are a block's fixed set, known before
-its block is analysed: those of a layout, and the children test, which
-reads the children from the provider. A variant of a block without a
-layout fails to build at its parameters and its requirements, which every
-target of it needs, with the error of the rules that read a layout
-generator (`check_layout`), rather than only in the checks that need one;
-so does one on a process that the block lacks, and one of a block that is
-work in progress, which may lack a spec and can't be used, also as
-`name_library`; both rules check the block alike (`_variant_block`).
+its block is analysed: those of a layout, unless it states
+`has_layout = False` of a block without one, and the children test, which
+reads the children from the provider; with `has_layout = False` it takes
+none of a layout's attributes (`known_*`, `symmetry_batch_timeout`,
+`layout_golden`). Its parameters and its requirements, which every target
+of it needs, fail to build, naming the block and the fix, where
+`has_layout` disagrees with the block's provider, either way, so that the
+fact is written twice but never wrong without an error. That is what it
+costs: adding a layout to a block breaks every variant of it, in every
+package, until each drops `has_layout = False`, and removing one breaks
+the others until each states it. They fail so too on a process that the
+block lacks, and for a block that is work in progress, which may lack a
+spec and can't be used, also as `name_library`; both rules check the
+block alike (`_variant_block`).
 Whether it is in the package of the block whose parameters message it is,
 which decides what it may set (schematics.md, "A variant states its
 parameters as what differs from its block's, ..."), the rule that builds
@@ -350,10 +373,14 @@ merged over the block's without its children's filled in again (the
 block's unfilled parameters are no target; and the merger would take the
 children's fields that the base has for the variant's own); its own merger and
 checker, as a block per size had (a binary of the block's code per
-variant, which only the block's package can make); a flag for whether
-the block has a layout, or its schedules copied, at loading time (facts
-that only the block's BUILD file states); the block's known failures for
-the variant (reasons about other sizes); the package compared in the
+variant, which only the block's package can make); its block's schedules
+copied at loading time (only the block's BUILD file states them, and the
+provider carries them, as no target's existence depends on them);
+refusing a variant of a block without a layout, as !171 did (such a block
+is accepted, and its variants are as useful); the layout's targets for
+it, passing trivially (a DRC of nothing that passes misleads); the
+block's known failures for the variant (reasons about other sizes); the
+package compared in the
 macro (a flag that the action would trust, where the rule's labels say
 it); the package of the target that the variant names (a variant, in
 another package, of a variant or an alias in the block's would set any
@@ -942,8 +969,8 @@ Monte Carlo and gradients included, for a layout that no block uses);
 keeping its other crossings, the direct and the reversed, and the single
 supply trunk, which only compared crossings, and the rows engine's layout,
 with its quad (a block keeps an alternative only where it shows a pattern:
-"A block is its schematic, bench, spec and layout"); selecting another
-route silently after a lowering error, or claiming that the nominal
+"A block is its schematic, bench and spec, and its layout once
+drawn"); selecting another route silently after a lowering error, or claiming that the nominal
 qualification covers every size (Ledare's tests pin the variants'
 drawings and their DRC and LVS, not their electrical results); checking
 its symmetry at one sizing and its matching and golden at another (one
@@ -1192,7 +1219,8 @@ the latter.
 *Rejected:* keeping the authored Python as the layout (the same
 construction in some 300 lines that neither the edit tools nor explain
 read, against a picture of 37 lines that both do); keeping either as an
-alternative ("A block is its schematic, bench, spec and layout").
+alternative ("A block is its schematic, bench and spec, and its layout
+once drawn").
 
 **Balance the crossing's surroundings as well as its own construction.**
 Equal access dimensions and via counts left two capacitance mismatches
@@ -1400,7 +1428,8 @@ parameter files' chain of three takes one side of it, so
 two minutes of action time from a cold cache; the qualification sweep reruns
 the other points on demand.
 *Rejected:* keeping the M3-column construction that it replaced, for
-comparisons ("A block is its schematic, bench, spec and layout"); layout cases
+comparisons ("A block is its schematic, bench and spec, and its layout
+once drawn"); layout cases
 with DRC and LVS checks of the block's own, which that entry rejects too, as a
 declared variant with the spec replaces them; replacing this construction with
 the picture once pictures route passives (no block would show authored routing

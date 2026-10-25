@@ -116,7 +116,8 @@ a test (each number written seven times).
 **Sweeps run the block's own spec, through layout.** A sweep
 (`:<block>_sweep`, [sweeps.md](../sweeps.md)) checks variants of a block's
 parameters with the spec's tests at all their conditions, before and after
-layout, with DRC and LVS. Exploring the StrongARM by hand showed why each
+layout, with DRC and LVS; a sweep of a block without a layout stops before
+layout, as the block's checks do. Exploring the StrongARM by hand showed why each
 part matters: five hand-picked conditions missed the real worst one, so a
 change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
 the time); and without LVS, a layout whose n-well wasn't connected to the
@@ -139,7 +140,8 @@ generated from a grid.
 draws.** A sweep or a search ranks the variants that a block's intent
 allows by its spec alone, so the spec states what a variant may cost as
 well as what it must do: without a limit on area, the biggest variants
-tend to win ([sweeps.md](../sweeps.md)). A spec test measures the layout
+tend to win ([sweeps.md](../sweeps.md)). A block without a layout has no
+area to bound until it has one (below). A spec test measures the layout
 with `self.layout_size()`: the width, height and area of the cell that
 the block's layout generator draws from the spec's parameters, its
 bounding box over every shape, pin and placed block, which is what a
@@ -253,12 +255,17 @@ specs keep to the labels it says no more than they do; it can be added
 when a reader, such as a search that weighs costs against performance,
 needs more than the label).
 
-**Every block's spec bounds its area and power: from its use, its design,
-or what it took.** A search ranks the variants that a block's intent
-allows by its spec alone, and without limits on what a variant costs the
-biggest tend to win, so every block's spec has them, though no README
-gives a block the room that it has in a floorplan, or the converter a
-power budget. Every block has a complete spec, whether anything uses it or
+**Every block's spec bounds its power, and its area once it has a
+layout: from its use, its design, or what it took.** A search ranks the
+variants that a block's intent allows by its spec alone, and without
+limits on what a variant costs the biggest tend to win, so every block's
+spec has them, though no README gives a block the room that it has in a
+floorplan, or the converter a power budget. A block without a layout,
+which Ledare accepts as work that isn't silicon-ready (blocks.md, "A
+block is its schematic, bench and spec, ..."), bounds its power; its area
+limit comes with its layout, from its use, its design or what it took, as
+any other. Until then a sweep of it ranks variants without an area cost,
+which is acceptable for such work. Every block has a complete spec, whether anything uses it or
 not, as a demo, but a block that its BUILD file marks work in progress,
 saying why (`ledare_block`'s `work_in_progress`): it may lack a spec, and
 then has no spec checks, no requirements and no sweep, but every other
@@ -267,8 +274,11 @@ until it is complete, as for a known post-layout failure. `dac_comparator`
 is one, without a spec yet of what the DAC and the comparator do together.
 *Rejected:* an empty spec class for such a block (a spec that claims
 nothing, and that a runner would have to accept for every block); a
-comment (the status would be visible nowhere that the build checks). A
-limit comes from the first of these that the block has:
+comment (the status would be visible nowhere that the build checks); an
+area measure before there is a layout (a second measure, with another
+meaning than the cell that a parent places); an area test that a block
+without a layout passes (vacuous). A limit comes from the first of these
+that the block has:
 
 * A budget that its use gives. The capacitor array's column bounds the
   widths of the comparators and the preamplifier, which stand in it; the
