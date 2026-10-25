@@ -1,0 +1,81 @@
+"""LedareBlockInfo: what a block's checks are built from.
+
+A block's `name` target, which `ledare_block` makes, returns it beside the
+block's code (decisions/blocks.md, "A block's name is a rule that forwards
+its code and returns LedareBlockInfo"). It is in a file of its own so that
+the rules of Ledare's other packages, such as ic/ledare/spec/simulation.bzl,
+which ledare.bzl loads, can read it too.
+"""
+
+# Ledare's rules read it; blocks use the macros that make it.
+visibility(["//ic/ledare/..."])
+
+# Its binaries are those that run the block's code to build files: the
+# layout generator and the tools that build its parameters and
+# requirements, which import `name_code`, as `name` depends on them. The
+# binaries that plan the spec's and the symmetry test's simulations aren't
+# among them: each depends on the block's `name`, its target rather than
+# its sources, and is testonly, and the check takes it as its runner, as
+# `simulation_pool` does (decisions/blocks.md).
+#
+# The block's code isn't a field: a rule that reads this reads PyInfo and
+# DefaultInfo from the same target, and a variant lists the block in its
+# `deps` and forwards it, as `name` forwards `name_code`.
+LedareBlockInfo = provider(
+    doc = """What a block's checks are built from: the entry points of its
+code, its built parameters and requirements on each process, what its
+checks are told of it, and the binaries that run its code in build actions.
+
+A rule that reads it builds a check's actions at analysis time, as
+`_matching_tested` in ledare.bzl does for the blocks that a layout places,
+through the `_depended_on` aspect. None of its files reach the runfiles of
+what depends on the block.
+""",
+    fields = {
+        "block": """The block's label, as its checks name it in their
+reports and arguments (`--block`), e.g. "//ic/blocks/inverter:inverter":
+the block's `name`, also where that target is the one that fails to build
+for a known post-layout failure and this comes from `name_library`.""",
+        "generator": """The schematic generator, "module:function", with
+the module's dotted path from the workspace's root, e.g.
+"ic.blocks.inverter.inverter:inverter".""",
+        "known_mismatches": """Dict from process to the rules of matching
+that the layout falls short of there, as `ledare_block`'s
+`known_mismatches` has them: a dict from a matched group ("M1/M2",
+"X1:M1/M2") to a dict from each rule to why. The symmetry and the matching
+tests each read their own rules of it; a process without shortfalls has no
+key.""",
+        "layout": """The layout generator, "module:function" as
+`generator`, or None for a block without a layout.""",
+        "layout_generator": """The FilesToRunProvider of the binary that
+draws the layout from a parameter file on a process
+(`name_layout_generator`; ic/ledare/layout/generate.py), in the exec
+configuration, or None for a block without a layout.""",
+        "parameters_files": """Dict from process to the File of the
+block's parameters there, as every target of the block uses them
+(`name_<pdk>_parameters`): its parameter file, or the file built from it
+and its `parameters`. Keyed in the order of `processes`.""",
+        "parameters_merger": """The FilesToRunProvider of the binary that
+builds a parameter file from a file and a dict of values
+(`name_merged_parameters`; ic/ledare/merged_parameters.py), in the exec
+configuration. Every block has it, also one that states no `parameters`.""",
+        "processes": """The block's processes, the PDK names that its
+parameters and requirements are keyed by, in the order of
+`parameters_files`, then `parameters`.""",
+        "requirements_checker": """The FilesToRunProvider of the binary
+that builds and checks a requirement file against the spec's requirements
+message (`name_requirements_check`; ic/ledare/requirements.py), in the exec
+configuration.""",
+        "requirements_files": """Dict from process to the File of the
+block's requirements there, checked against the spec's requirements
+message (`name_<pdk>_requirements`). Keyed in the order of `processes`.""",
+        "simulations": """The spec checks' schedule, a
+`simulation_schedule(...)` struct of `stages`, `planning_batches` and
+`timeout`, the seconds of each planning and solver action.""",
+        "spec": """The spec class, "module:Class" as `generator`, e.g.
+"ic.blocks.inverter.inverter_spec:InverterSpec".""",
+        "symmetry_simulations": """The symmetry test's schedule, a
+`simulation_schedule(...)` struct as `simulations`, whose `timeout` is
+`ledare_block`'s `symmetry_batch_timeout`.""",
+    },
+)

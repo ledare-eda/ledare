@@ -1,13 +1,20 @@
 """Bazel macros for Ledare blocks."""
 
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
+load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:simulation.bzl", "simulation_pool", _simulation_schedule = "simulation_schedule")
+load(":block_info.bzl", "LedareBlockInfo")
 load(":parallel.bzl", "parallel_py_test")
 
 simulation_schedule = _simulation_schedule
+
+# The symmetry test's simulation stages: as many as its calibration's
+# measurement takes (`max_stages` in ic/ledare/layout/calibration.py).
+_SYMMETRY_STAGES = 3
 
 _FRAMEWORK_DEPS = [
     "//ic/ledare:analysis",
@@ -37,55 +44,125 @@ _unusable = rule(
     attrs = {"reason": attr.string(mandatory = True)},
 )
 
-# What a block's own tests draw its layout from: for the matching tests of
-# the blocks that place it, which leave to its own test what the cell that
-# that test draws falls short of by itself (see ic/ledare/layout/matching.py).
-_BlockParametersInfo = provider(
-    doc = "A block's layout generator and its parameter file on each PDK.",
-    fields = {
-        "layout": "The layout generator, module:function.",
-        "parameters_files": "Dict from PDK name to the parameter file (a File).",
-    },
-)
+def _single_file(target):
+    """The one file of `target`, such as a built parameter file."""
+    files = target.files.to_list()
+    if len(files) != 1:
+        fail("%s has %d files, not one" % (target.label, len(files)))
+    return files[0]
 
-def _block_parameters_impl(ctx):
-    # No files or runfiles: the block's library carries this as data, and the
-    # runfiles of what uses the library stay as they are. A matching test
-    # that needs the parameter files gets them from _matching_tested.
-    return [
-        DefaultInfo(),
-        _BlockParametersInfo(
-            layout = ctx.attr.layout,
-            parameters_files = {pdk: target.files.to_list()[0] for pdk, target in ctx.attr.parameters_files.items()},
+def _files_to_run(target):
+    """`target`'s FilesToRunProvider, or None without a target."""
+    return target[DefaultInfo].files_to_run if target else None
+
+def _block_impl(ctx):
+    if len(ctx.attr.deps) != 1:
+        fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
+    code = ctx.attr.deps[0]
+
+    # The block's code, forwarded unchanged, so that what depends on the
+    # block imports it as it would the library itself: rules_python reads
+    # PyInfo, the default runfiles and, for C extensions,
+    # PyCcLinkParamsInfo of a dependency; coverage reads
+    # InstrumentedFilesInfo. A rule that reads LedareBlockInfo reads these
+    # from the same target. No default files: `$(locations ...)` of a block
+    # names none of its sources, which are private to its package.
+    providers = [
+        DefaultInfo(
+            files = depset(),
+            default_runfiles = code[DefaultInfo].default_runfiles,
+            data_runfiles = code[DefaultInfo].data_runfiles,
         ),
+        code[PyInfo],
     ]
+    for forwarded in (PyCcLinkParamsInfo, InstrumentedFilesInfo, OutputGroupInfo):
+        if forwarded in code:
+            providers.append(code[forwarded])
 
-_block_parameters = rule(
-    implementation = _block_parameters_impl,
+    # Nothing here reaches the runfiles of what depends on the block: a
+    # check that needs a file gets it from this provider, as the matching
+    # test gets the parameter files of the blocks that it knows as drawn by
+    # their own tests (_matching_tested).
+    providers.append(LedareBlockInfo(
+        block = ctx.attr.block,
+        generator = ctx.attr.generator,
+        layout = ctx.attr.layout or None,
+        layout_generator = _files_to_run(ctx.attr.layout_generator),
+        known_mismatches = {pdk: json.decode(groups) for pdk, groups in ctx.attr.known_mismatches.items()},
+        parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
+        parameters_merger = _files_to_run(ctx.attr.parameters_merger),
+        processes = ctx.attr.processes,
+        requirements_checker = _files_to_run(ctx.attr.requirements_checker),
+        requirements_files = {pdk: _single_file(target) for pdk, target in ctx.attr.requirements_files.items()},
+        simulations = simulation_schedule(
+            stages = ctx.attr.stages,
+            planning_batches = ctx.attr.planning_batches,
+            timeout = ctx.attr.timeout,
+        ),
+        spec = ctx.attr.spec,
+        symmetry_simulations = simulation_schedule(
+            stages = _SYMMETRY_STAGES,
+            planning_batches = 1,
+            timeout = ctx.attr.symmetry_timeout,
+        ),
+    ))
+    return providers
+
+# A block's `name` (or `name_library`, for a known post-layout failure): its
+# code, which it forwards, and LedareBlockInfo, which `ledare_block` fills
+# in. See LedareBlockInfo in block_info.bzl for each value.
+_block = rule(
+    implementation = _block_impl,
     attrs = {
-        "layout": attr.string(mandatory = True),
-        "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+        "block": attr.string(mandatory = True),
+        # The block's code, `name_code`: a list of one, under the name
+        # that the aspects which follow a library's dependencies (ty's, and
+        # _depended_on) follow.
+        "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
+        "generator": attr.string(mandatory = True),
+        # Dict from process to `known_mismatches` there, as json.encode
+        # gives it: an attribute's encoding of nested dicts, not a file
+        # format.
+        "known_mismatches": attr.string_dict(),
+        "layout": attr.string(),
+        "layout_generator": attr.label(cfg = "exec", executable = True),
+        "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"], mandatory = True),
+        "parameters_merger": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "planning_batches": attr.int(mandatory = True),
+        "processes": attr.string_list(mandatory = True),
+        "requirements_checker": attr.label(cfg = "exec", executable = True, mandatory = True),
+        "requirements_files": attr.string_keyed_label_dict(allow_files = [".textproto"], mandatory = True),
+        "spec": attr.string(mandatory = True),
+        "stages": attr.int(mandatory = True),
+        "symmetry_timeout": attr.int(mandatory = True),
+        "timeout": attr.int(mandatory = True),
     },
 )
 
 _DependedOnInfo = provider(
-    doc = "The blocks that a target depends on, by their _BlockParametersInfo.",
+    doc = "The blocks that a target depends on, by their LedareBlockInfo.",
     fields = {"blocks": "Depset of (layout, PDK, parameter File) tuples."},
 )
 
 def _depended_on_impl(target, ctx):
+    # What a block's own tests draw its layout from: for the matching tests
+    # of the blocks that place it, which leave to its own test what the cell
+    # that that test draws falls short of by itself (see
+    # ic/ledare/layout/matching.py).
     direct = []
-    if _BlockParametersInfo in target:
-        info = target[_BlockParametersInfo]
+    if LedareBlockInfo in target and target[LedareBlockInfo].layout:
+        info = target[LedareBlockInfo]
         direct = [(info.layout, pdk, file) for pdk, file in info.parameters_files.items()]
     transitive = []
     for attribute in ("deps", "data"):
         value = getattr(ctx.rule.attr, attribute, [])
         if type(value) == "list":
             transitive += [dep[_DependedOnInfo].blocks for dep in value if _DependedOnInfo in dep]
-    return [_DependedOnInfo(blocks = depset(direct, transitive = transitive))]
 
-# Gathers the _BlockParametersInfo of every block in a library's dependencies.
+    # A block's own after those of the blocks that its code depends on.
+    return [_DependedOnInfo(blocks = depset(transitive = transitive + [depset(direct)]))]
+
+# Gathers the LedareBlockInfo of every block in a library's dependencies.
 _depended_on = aspect(
     implementation = _depended_on_impl,
     attr_aspects = ["deps", "data"],
@@ -124,6 +201,10 @@ _matching_tested = rule(
 def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, parameters_file, requirements_file, pdk, simulations, extracted = None, lvs = None):
     pool = name + "_simulations"
     tool = pool + "_plan"
+
+    # The planner depends on the block's `name`, its target, not its
+    # sources, and the pool takes it as its runner: it isn't in
+    # LedareBlockInfo (see block_info.bzl).
     py_binary(
         name = tool,
         testonly = True,
@@ -188,14 +269,19 @@ def ledare_block(
 
     Creates:
 
-    * `name`: a py_library of the block's code, for other blocks to use. If
-      the block is known to fail its spec post-layout on any PDK, it is
-      instead a target that fails to build, giving the reason, so that no
-      other block can use it; the library is then `name_library`, which only
-      the block's own package and scratch code (`//scratch/...`) can use.
-    * `name_code`: the block's code without the files that `name` carries,
-      private to the package, for the tools that build its parameters and
-      requirements.
+    * `name`: the block, for other blocks to use: a rule that forwards the
+      block's code (`name_code`), so that what depends on it imports the
+      code as from a py_library, and returns LedareBlockInfo (see
+      block_info.bzl), what the block's checks are built from. If the block
+      is known to fail its spec post-layout on any PDK, it is instead a
+      target that fails to build, giving the reason, so that no other block
+      can use it; the block is then `name_library`, which only the block's
+      own package and scratch code (`//scratch/...`) can use.
+    * `name_code`: the py_library of the block's code, private to the
+      package, which `name` forwards, and which the binaries that its
+      LedareBlockInfo names import (the layout generator, and the tools
+      that build the block's parameters and requirements): `name` depends
+      on them, so they can't depend on it.
     * `name_<pdk>`: for each of the block's PDKs, the keys of
       `parameters_files` and `parameters`, a test that builds the block for
       that PDK and checks it against the spec, with its requirements for
@@ -358,7 +444,7 @@ def ledare_block(
         sessions are deduplicated before check sharding; every solve uses one CPU.
       symmetry_batch_timeout: Seconds for planning and each calibration action
         (default 300). The final symmetry check uses the medium test timeout.
-      visibility: Visibility of the library.
+      visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.textproto); may include a subdirectory.
     """
@@ -440,42 +526,51 @@ def ledare_block(
             tags = ["manual"],
             visibility = visibility,
         )
-    if layout:
-        # For the matching tests of the blocks that place this one; see
-        # _matching_tested.
-        _block_parameters(
-            name = name + "_block_parameters",
-            layout = _module(package, layout.partition(":")[0]) + ":" + layout.partition(":")[2],
-            parameters_files = parameters_files,
-            visibility = ["//visibility:private"],
-        )
 
-    # The block's code, without the files that its library carries as data,
-    # for the tools that build its parameters and requirements: its
-    # parameters are among those files, so a tool that depended on the
-    # library would depend on what it builds.
+    # The block's code, which `name` forwards, and which the binaries that
+    # `name` names import: `name` depends on them, so they can't depend on
+    # it.
+    code = ":" + name + "_code"
     py_library(
         name = name + "_code",
         srcs = srcs,
         deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
         visibility = ["//visibility:private"],
     )
-    py_library(
-        name = library,
-        data = [":" + name + "_block_parameters"] if layout else [],
-        deps = [":" + name + "_code"],
-        visibility = library_visibility,
-    )
 
-    # Other packages use the block's code through its library, not its files.
+    # Other packages use the block's code through `name`, not its files.
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
     requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements)
+    schedule = simulations or simulation_schedule()
+
+    # The block: its code, and what its checks are built from.
+    _block(
+        name = library,
+        deps = [code],
+        block = "//%s:%s" % (package, name),
+        generator = _module(package, generator_module) + ":" + generator_function,
+        spec = _module(package, spec_module) + ":" + spec_class,
+        layout = layout_reference if layout else "",
+        processes = processes,
+        parameters_files = parameters_files,
+        requirements_files = requirement_targets,
+        known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
+        stages = schedule.stages,
+        planning_batches = schedule.planning_batches,
+        timeout = schedule.timeout,
+        symmetry_timeout = symmetry_batch_timeout,
+        layout_generator = ":" + name + "_layout_generator" if layout else None,
+        requirements_checker = ":" + name + "_requirements_check",
+        parameters_merger = ":" + name + "_merged_parameters",
+        visibility = library_visibility,
+    )
 
     if layout:
         _layout(
             name,
             library,
+            code,
             package,
             layout,
             parameters_files,
@@ -522,7 +617,7 @@ def ledare_block(
             shard_count = shard_count,
             tags = [],
             pdk = pdk,
-            simulations = simulations or simulation_schedule(),
+            simulations = schedule,
             measurement_args = measurement_args,
             parameters_file = parameters_file,
             requirements_file = requirements_file,
@@ -542,7 +637,7 @@ def ledare_block(
                 shard_count = shard_count,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
                 pdk = pdk,
-                simulations = simulations or simulation_schedule(),
+                simulations = schedule,
                 measurement_args = measurement_args,
                 parameters_file = parameters_file,
                 requirements_file = requirements_file,
@@ -642,16 +737,18 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
     `parameters_files` if it has one, `name_<pdk>_parameters.textproto`
     (see `parameters` in `ledare_block`); elsewhere, an alias of its file.
     """
+
+    # The tool imports the generator from the block's code (see
+    # `name_code`). Every block has it, also one that states no
+    # `parameters`, as its LedareBlockInfo names it for what merges values
+    # over the block's.
     tool = name + "_merged_parameters"
-    if parameters:
-        # The tool imports the generator from the block's code (see
-        # `name_code`).
-        py_binary(
-            name = tool,
-            main_module = "ic.ledare.merged_parameters",
-            deps = [":" + name + "_code", "//ic/ledare:merged_parameters"],
-            visibility = ["//visibility:private"],
-        )
+    py_binary(
+        name = tool,
+        main_module = "ic.ledare.merged_parameters",
+        deps = [":" + name + "_code", "//ic/ledare:merged_parameters"],
+        visibility = ["//visibility:private"],
+    )
     generator_module, _, generator_function = generator.partition(":")
     built = {}
     for pdk in processes:
@@ -793,6 +890,7 @@ def _read_by(test, known_mismatches):
 def _layout(
         name,
         library,
+        code,
         package,
         layout,
         parameters_files,
@@ -821,12 +919,14 @@ def _layout(
         golden = layout_golden or name + "_layout_golden.textproto",
     )
 
+    # It imports the block's code from `code`, as LedareBlockInfo names it
+    # (see `name_code`).
     generate = name + "_layout_generator"
     py_binary(
         name = generate,
         main_module = "ic.ledare.layout.generate",
         deps = [
-            ":" + library,
+            code,
             "//ic/ledare/layout:generate",
         ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in parameters_files],
         visibility = private,
@@ -976,6 +1076,9 @@ def _layout(
         symmetry_name = name + "_" + pdk + "_symmetry"
         plan_tool = symmetry_name + "_plan_tool"
         pool = symmetry_name + "_simulations"
+
+        # As the spec's planner, it depends on the block's `name`, and the
+        # pool takes it as its runner.
         py_binary(
             name = plan_tool,
             testonly = True,
@@ -1001,14 +1104,14 @@ def _layout(
             extracted = extracted,
             models = "//ic/ledare/pdk:" + pdk + "_simulation",
             model_root = "//ic/ledare/pdk:" + pdk + "_root",
-            stages = 3,
+            stages = _SYMMETRY_STAGES,
             planning_batches = 1,
             timeout = symmetry_batch_timeout,
             tags = ["manual"],
             visibility = private,
         )
         simulation_labels = []
-        for group in ["manifest", "results_0", "results_1", "results_2"]:
+        for group in ["manifest"] + ["results_%d" % stage for stage in range(_SYMMETRY_STAGES)]:
             label = pool + "_" + group
             native.filegroup(name = label, testonly = True, srcs = [":" + pool], output_group = group, tags = ["manual"])
             simulation_labels.append(":" + label)

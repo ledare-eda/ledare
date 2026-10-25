@@ -1,6 +1,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block")
+load("//ic/ledare:block_info_test.bzl", "block_info_test")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "simulation_schedule")
 load(":known_failure_test.bzl", "fails_to_build_test")
 
 # A block that is known to fail post-layout, and what that blocks.
@@ -86,6 +87,50 @@ ledare_block(
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_parent_spec:MismatchedParentSpec",
     deps = [":mismatched"],
+)
+
+# What a block's `name` returns for its checks, LedareBlockInfo, and the
+# code that it forwards, which what depends on it imports: of a block that
+# places another and lists shortfalls, and of the unfinished block, whose
+# `name` fails to build and whose library returns them.
+block_info_test(
+    name = "mismatched_parent_block_info_test",
+    block = "//ic/ledare/known_failure_test:mismatched_parent",
+    generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+    known_mismatches = json.encode({"gf180mcuD": {"X1:M2/M1": {
+        "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
+    }}}),
+    layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
+    parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto"},
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ic/ledare/known_failure_test/mismatched.py",
+        "ic/ledare/known_failure_test/mismatched_parent.py",
+        "ic/ledare/known_failure_test/mismatched_parent_spec.py",
+    ],
+    spec = "ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":mismatched_parent",
+)
+
+block_info_test(
+    name = "unfinished_block_info_test",
+    block = "//ic/ledare/known_failure_test:unfinished",
+    generator = "ic.ledare.known_failure_test.unfinished:unfinished",
+    layout = "ic.ledare.known_failure_test.unfinished:unfinished_layout",
+    parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto"},
+    simulations = json.encode(simulation_schedule()),
+    sources = [
+        "ic/ledare/known_failure_test/unfinished.py",
+        "ic/ledare/known_failure_test/unfinished_spec.py",
+    ],
+    spec = "ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":unfinished_library",
 )
 
 fails_to_build_test(

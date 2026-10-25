@@ -1,4 +1,5 @@
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:block_info_test.bzl", "block_info_test")
+load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 
 # Exercises shared populations, CPU budgets and whole-target condition
 # sharding with small declared simulations.
@@ -9,4 +10,40 @@ ledare_block(
     parameters_files = {"gf180mcuD": "parameters.textproto"},
     shard_count = 2,
     spec = "scheduled:ScheduledSpec",
+)
+
+# The same code, with its parameters stated inline (an empty dict, as its
+# parameters have no fields) and planned in two batches over two stages:
+# what its `name` returns says so (staged_block_info_test).
+ledare_block(
+    name = "staged",
+    srcs = [],
+    generator = "scheduled:scheduled",
+    parameters = {"gf180mcuD": {}},
+    parameters_files = {"gf180mcuD": "parameters.textproto"},
+    simulations = simulation_schedule(
+        timeout = 240,
+        planning_batches = 2,
+        stages = 2,
+    ),
+    spec = "scheduled:ScheduledSpec",
+    deps = [":scheduled"],
+)
+
+block_info_test(
+    name = "staged_block_info_test",
+    block = "//ic/ledare/scheduling_test:staged",
+    generator = "ic.ledare.scheduling_test.scheduled:scheduled",
+    parameters_files = {"gf180mcuD": "ic/ledare/scheduling_test/staged_gf180mcuD_parameters.textproto"},
+    processes = ["gf180mcuD"],
+    requirements_files = {"gf180mcuD": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto"},
+    simulations = json.encode(simulation_schedule(
+        timeout = 240,
+        planning_batches = 2,
+        stages = 2,
+    )),
+    sources = ["ic/ledare/scheduling_test/scheduled.py"],
+    spec = "ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
+    target_under_test = ":staged",
 )

@@ -481,9 +481,9 @@ empty them), and a dict for a message is merged field by field, as a
 sweep's variant merges, though its `pins: []` leaves the base's values;
 no value unsets a field, so a block that needs one unset has files of
 its own. The step imports the block's generator or spec from
-`<name>_code`, the block's code without the files that its library
-carries, among them the built parameters, so that a block whose
-generator is in its own `srcs` states values too. A check
+`<name>_code`, the block's code, which `name` forwards (`name` depends
+on the built parameters, which its LedareBlockInfo holds), so that a
+block whose generator is in its own `srcs` states values too. A check
 before it holds each value to its field's kind and the keys to the
 fields' names, so that a misspelled or ill-typed field fails that build,
 naming the block, the process and the field's path. A dict reaches the
