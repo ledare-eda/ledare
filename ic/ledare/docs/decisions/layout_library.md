@@ -484,7 +484,7 @@ for the DAC under it. An arrangement for another consumer is another
 block, sized for that target, with its own spec (decisions.md, "A block
 sized for another target is another block"), made only when a real
 consumer needs one; it may state what differs from its base's parameters
-with `overrides` (schematics.md, "A block sized for another target
+in `parameters` (schematics.md, "A block sized for another target
 states its parameters as what differs from its base's"). The lowering of authored routing puts the
 boundary of each stated port's exported wire there, as a constraint of the
 block's own solve, and `finish` checks from the drawn

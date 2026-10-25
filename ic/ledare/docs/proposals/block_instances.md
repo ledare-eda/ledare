@@ -1,8 +1,9 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0, 1, 2a and 4 are built. The rule is decided; this proposes
-its design. It builds on !152 and on the golden change, which makes each
-target's golden pin only its own parameters; both have merged.
+Status: proposed; steps 0, 1, 2 and 4 are built. The rule is decided;
+this proposes its design. It builds on !152 and on the golden change,
+which makes each target's golden pin only its own parameters; both have
+merged.
 
 ## The buffer, before and after
 
@@ -187,14 +188,15 @@ never on its sources.
   so the number of stages needn't be known at loading time.
 * **Where.** A size point that keeps the block's requirements lives
   with the block (the current mirror's five, with `parameters =
-  {"gf180mcuD": "ratio: 1", ...}`). A variant for one parent's use lives
+  {"gf180mcuD": {"ratio": 1}, ...}`). A variant for one parent's use lives
   with that parent (`//ic/blocks/buffer:inverter_x3`).
 
 In `ledare.bzl`, `_BlockParametersInfo` becomes `LedareBlockInfo`, the
 macros that format each check's arguments (`_spec_check`, `_layout`, the
 golden, symmetry and matching tests) become rules that read it, and
-`_overridden` becomes the merging of the four attributes. `ledare_block`
-keeps its targets' names.
+`_merged_parameters` and `_requirements`, which merge the four
+attributes, put a variant's block's built file before its own.
+`ledare_block` keeps its targets' names.
 
 ## Children
 
@@ -257,9 +259,20 @@ current mirror's five); the rest stay sweep points.
      moved declares `NoRequirements`, so `git grep 'NoRequirements]'`
      lists the blocks still to move (decisions/specs.md, "What a use
      requires of a block is data").
-   * 2b, to do: the `parameters` and `requirements` dicts mapped onto
-     messages. `overrides` goes, and the current mirror's variants state
-     theirs in `parameters`.
+   * 2b, built (!166): the `parameters` and `requirements` dicts mapped
+     onto messages. `ledare_block` passes each process's dict as
+     `json.encode` to the step that builds `<name>_<pdk>_parameters`
+     (`ic/ledare/merged_parameters.py`) or `_requirements`, which checks
+     each value's kind and field name, then merges it over the file with
+     `json_format.ParseDict`, as `overrides` merged, but `[]` empties a
+     repeated field. The steps import the block's code from
+     `<name>_code`, so a base block states values too, and every process
+     key is checked against `ic/ledare/pdk/pdks.bzl` when the BUILD file
+     loads. `overrides` went; the current mirror's five variants,
+     the voltage divider's `units2_2` and the double tail's authored
+     sizes state theirs as dicts, with the same parameters as before
+     (decisions/schematics.md, "A block sized for another target states
+     its parameters as what differs from its base's").
 3. The SAR ADC's budget: `sar_adc.bzl`, which the seven blocks' BUILD
    files load into their requirements; `sar_adc.py` goes.
 4. Built files, built (!165): tests and binaries read the

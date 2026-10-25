@@ -1,0 +1,39 @@
+// Parameters for parameters_test: nested messages, an enum, repeated
+// fields of messages and of numbers, a map, and a scalar of each kind, as
+// blocks' parameters messages have them, and bytes, which they don't, for
+// the values that BUILD states inline.
+
+edition = "2023";
+
+package ledare.parameters_test;
+
+import "ic/ledare/units.proto";
+
+message Size {
+  ledare.Length w = 1 [features.field_presence = LEGACY_REQUIRED];
+  int32 fingers = 2 [default = 1];
+}
+
+message Pin {
+  string port = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length at = 2;
+}
+
+message Parameters {
+  enum InputPair {
+    INPUT_PAIR_UNSPECIFIED = 0;
+    PLAIN = 1;
+    QUAD = 2;
+  }
+
+  Size input = 1 [features.field_presence = LEGACY_REQUIRED];
+  Size tail = 2;
+  InputPair input_pair = 3;
+  repeated Pin pins = 4;
+  repeated int32 weights = 5;
+  bool dummies = 6;
+  double ratio = 7 [default = 1];
+  string name = 8;
+  map<string, double> gains = 9;
+  bytes blob = 10;
+}

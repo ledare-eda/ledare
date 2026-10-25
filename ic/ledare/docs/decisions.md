@@ -135,10 +135,11 @@ used at its own sizes).
 **A block sized for another target is another block.** The same circuit
 sized for another target (the OTA for bandwidth, `ota_fast`, or for a low
 offset, `ota_low_offset`) is a `ledare_block` of its own, with its own
-spec, parameter files and, if it draws differently, layout generator,
+spec, parameters and, if it draws differently, layout generator,
 declared in the first block's package and using its library for the
 schematic and the bench. A spec has one set of limits per PDK, and a block
-one parameter file per PDK. *Rejected:* variants as parameter files under
+one set of parameters per PDK, which may name the first block's files and
+state what differs inline. *Rejected:* variants as parameter files under
 one block (one spec, one set of limits); a copy of the schematic per
 variant (two drawings to keep alike). Details:
 [schematics.md](decisions/schematics.md).
@@ -242,9 +243,10 @@ drawn or on `PYTHONHASHSEED`. Details:
 **What a use requires of a block is data, which its spec reads.** The
 conditions and limits of a use (a load, a delay, an area) are a message
 beside the block's parameters message, with a textproto per process
-(`requirements/<pdk>.textproto`, `ledare_block`'s `requirements_files`),
-checked when built. The spec declares both types,
-`Spec[InverterParameters, InverterRequirements]`, and reads
+(`requirements/<pdk>.textproto`, `ledare_block`'s `requirements_files`,
+over which its `requirements` merge), checked when built. The spec
+declares both types, `Spec[InverterParameters, InverterRequirements]`,
+and reads
 `self.requirements`. What a use sets is a requirement; how a test
 measures, and the physical checks of the circuit, stay in the spec's
 code. A sweep varies parameters only. A block not yet moved declares

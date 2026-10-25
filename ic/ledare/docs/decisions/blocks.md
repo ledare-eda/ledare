@@ -36,7 +36,7 @@ Ledare on a block's pictures are in `ic/framework_tests` (below), where
 each layout file with pictures has its own `assert_edits_keep_routing`
 call, as the check asks that every picture of one module be used
 (pictures.md, "Reading and editing"). A variant of its parameters that the block qualifies is a
-`ledare_block` with `overrides` that runs the whole spec, as the current
+`ledare_block` with `parameters` that runs the whole spec, as the current
 mirror's are, and a sweep explores the rest. Another module needs a reason
 that these files can't meet.
 A layout that a better one replaces goes, with its comparisons: git keeps
@@ -115,18 +115,19 @@ blocks').
 **A test or binary reads a block's parameters and requirements from the
 built `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that
 BUILD passes it.** `ledare_block` makes both on every PDK, as the block's
-own targets use them: its parameter file with what merges over it
-(`overrides`), or else the file itself, and its requirements checked
-against the spec's message. BUILD passes each as
+own targets use them: its parameter file with its `parameters` merged
+over it, or else the file itself, and its requirement file with its
+`requirements`, checked against the spec's message. BUILD passes each as
 `--parameters-file=<pdk>=$(rlocationpath ...)` or `--requirements-file=`,
 as the framework's tools take theirs (`built_parameters` and
 `built_requirements` in ledare.bzl write the arguments and the data);
 `ic/ledare/built.py` takes them out of `sys.argv` as the test's module is
 imported, and a library that a test uses gets them from the test. A
 framework test reads a block's alike. So a test checks the values that the
-block's targets check, also once variants and inline values merge over a
-block's (proposals/block_instances.md). *Rejected:* runfiles paths that
-the code builds to `parameters/<pdk>.textproto` or
+block's targets check, also where inline values merge over the files, and
+once variants merge over a block's (proposals/block_instances.md).
+*Rejected:* runfiles paths that the code builds to
+`parameters/<pdk>.textproto` or
 `requirements/<pdk>.textproto` (the checked-in file, not what the block's
 targets use); a path to the built file that the code builds from
 its name (the code would depend on BUILD's naming); parsing the arguments

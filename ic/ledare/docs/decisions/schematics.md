@@ -431,9 +431,9 @@ global nets do, which hides connections that are easy to get wrong.
 
 **A block sized for another target is another block, declared in the
 first one's package.** A spec has one set of limits per PDK and a block
-one parameter file per PDK, so the same circuit sized for another target
+one set of parameters per PDK, so the same circuit sized for another target
 (the OTA for bandwidth, `ota_fast`, or for a low offset, `ota_low_offset`)
-is a `ledare_block` of its own: its own spec, parameter files and, if its
+is a `ledare_block` of its own: its own spec, parameters and, if its
 picture differs, layout generator in its `srcs`, and the first block's
 library in its `deps` for the schematic and the bench. Declarations in
 one package can use each other's targets. Each file is in one block's
@@ -462,21 +462,49 @@ drawings to keep alike).
 **A block sized for another target states its parameters as what
 differs from its base's.** Such a block is another block, with its own
 spec (above); where its parameters differ from the base's in a field or
-two, its `ledare_block` states those fields (`overrides`, one snippet or
-one per PDK) rather than copies of the base's files. They replace the
-base's, a repeated field's values too, as a sweep's variant does, but
-can't clear a field: a block that needs one unset has files of its own.
-No block states its parameters so yet. The merged files are checked
-against the parameters message when the block is built, so that a
-misspelled field fails that build, naming the block and the PDK.
+two, its `ledare_block` names the base's files and states those fields
+inline rather than in copies of the files. `ledare_block` takes four
+attributes, each keyed by process (the PDK's name): `parameters_files`
+and `requirements_files`, textproto files, and `parameters` and
+`requirements`, Starlark dicts such as `{"sky130A": {"w": {"um": 3.6}},
+...}`. Per process the file comes first, then the dict. A block's
+processes are the keys that it names, each a PDK of
+`ic/ledare/pdk/pdks.bzl`, checked when the BUILD file loads, as a
+misspelled one would leave the PDK meant with its file's values; its
+parameters and requirements name the same ones, and there is no value
+for all processes. The step that builds `<name>_<pdk>_parameters` or
+`_requirements` maps each dict onto the message by its descriptor, with
+`json_format.ParseDict`: nested dicts become messages, lists repeated
+fields, enum names their values, and `{"um": 3.6}` a `Length`. A key
+replaces the file's value, a list or a map too (`[]` and a map's `{}`
+empty them), and a dict for a message is merged field by field, as a
+sweep's variant merges, though its `pins: []` leaves the base's values;
+no value unsets a field, so a block that needs one unset has files of
+its own. The step imports the block's generator or spec from
+`<name>_code`, the block's code without the files that its library
+carries, among them the built parameters, so that a block whose
+generator is in its own `srcs` states values too. A check
+before it holds each value to its field's kind and the keys to the
+fields' names, so that a misspelled or ill-typed field fails that build,
+naming the block, the process and the field's path. A dict reaches the
+step as `json.encode` on its command line, an action's argument, not a
+file format, so the rule against JSON files stands.
 *Rejected:* copied parameter files (the base's comments and sizes, kept
-alike by hand); appending a repeated field's values to the base's, as
-`MergeFrom` does (a base that states pins would get each port's twice,
-and the OTA's `routing_gaps_nm` would grow); merging when a test reads
-the file (each tool that reads parameter files would need the snippet,
-and a typo would fail every test rather than one build); choosing in the
-layout code by the block's name (a choice that no parameter file states,
-which sweeps and goldens wouldn't see).
+alike by hand); inline textproto snippets, `overrides`, which this
+replaced (a dict can be computed, by comprehensions and from `.bzl`
+constants, and its errors name the field's path);
+`proto.encode_text` on structs (neither runs in BUILD files, it quotes
+enum names, which the parser refuses, and it encodes nested dicts as
+maps); `ParseDict` alone (it also takes the fields' JSON names,
+`inputPair`, numbers as strings, a bool as a number, an enum's number,
+and None, which clears a field); a value for all processes (which
+processes a block has would be implicit); appending a repeated field's
+values to the base's, as `MergeFrom` does (a base that states pins would
+get each port's twice, and the OTA's `routing_gaps_nm` would grow);
+merging when a test reads the file (each tool that reads parameter files
+would need the values, and a typo would fail every test rather than one
+build); choosing in the layout code by the block's name (a choice that
+no parameter file states, which sweeps and goldens wouldn't see).
 
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.

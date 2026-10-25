@@ -59,7 +59,7 @@ DRC/LVS alone does not qualify those variants.
 ## Variants
 
 `BUILD.bazel` declares five further blocks using the same schematic, layout and
-spec, with inline `overrides` over the base parameter files:
+spec, with inline `parameters` over the base parameter files:
 
 * `current_mirror_width3p6` and `current_mirror_width4p4`: input width 3.6 and 4.4 µm.
 * `current_mirror_length0p9` and `current_mirror_length1p1`: length 0.9 and 1.1 µm.

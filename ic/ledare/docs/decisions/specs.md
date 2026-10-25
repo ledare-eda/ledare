@@ -36,10 +36,11 @@ stay in the spec's code: the conditions over which it measures (corners,
 temperatures, supplies), the output levels at 0.95 of the supply, the
 switching threshold's window, the swing at 0.7 of the supply.
 `ledare_block` builds `:<name>_<pdk>_requirements` for each process,
-from the file of `requirements_files` (keyed by process as
-`parameters_files` is, with the same keys), or from none for a block
-without them, and checks it against the message that the spec declares:
-a misspelled field, a missing one, or a unit without its value
+from the file of `requirements_files` with the dict of `requirements`
+merged over it (keyed by process as `parameters_files` and `parameters`
+are, naming the same processes), or from none for a block without
+either, and checks it against the message that the spec declares: a
+misspelled or ill-typed field, a missing one, or a unit without its value
 (`min_phase_margin {}`, which reads as 0) fails the build, naming the
 block and the process, and so does a spec whose message has required
 fields and no file. The spec tests before and after layout, their

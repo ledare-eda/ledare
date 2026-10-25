@@ -53,6 +53,9 @@ wp { um: 2.1 }
 l { um: 0.15 }
 ```
 
+BUILD can state values inline, which merge over the file (see
+[BUILD](#build)).
+
 ## Requirements
 
 What a use requires of the block, the conditions under which its spec
@@ -100,9 +103,13 @@ max_area { square_meters: 30.5e-12 }
   is a constant per process is one value, with where it comes from in its
   comment, as `max_area` is.
 * Values are in SI units, as measurements are (`Area` in square meters).
-* Make every field required: a file that leaves one out fails the build,
-  where a limit of 0 would pass or fail without a word. So does a unit
-  without its value, `max_area {}`.
+* BUILD can state requirements inline too, in `ledare_block`'s
+  `requirements`, a dict per PDK that merges over the file, as
+  `parameters` does over the parameters (see [BUILD](#build)), such as a
+  budget that several blocks share.
+* Make every field required: if the file and the dict together leave one
+  out, the build fails, where a limit of 0 would pass or fail without a
+  word. So does a unit without its value, `max_area {}`.
 * A sweep varies the parameters only: every variant has the block's
   requirements.
 * A block whose limits are still constants of its spec has no
@@ -790,7 +797,7 @@ Every block also gets `:inverter_sweep`, for exploring its parameters (see
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with what
-`ledare_block` merges over it (`overrides`, below). A test or binary of
+`ledare_block` merges over it (`parameters`, below). A test or binary of
 the block's own that reads its parameters, such as a layout test or a
 bench's test, reads that target, which BUILD passes it, never a runfiles
 path that it builds to `parameters/<pdk>.textproto`, which would read the
@@ -834,26 +841,63 @@ A binary takes them before it parses its arguments, and a test in
 block's requirements reads `:inverter_sky130A_requirements` alike:
 `built_requirements` passes it, and `built.requirement_files()` takes it.
 
+A block states its parameters and requirements per process in four
+attributes of `ledare_block`, each keyed by the PDK's name:
+`parameters_files` and `requirements_files`, textproto files, and
+`parameters` and `requirements`, dicts of values. Per process, the file
+comes first and the dict is merged over it; a process without a file has
+the dict's values alone. The block's processes are the keys that its
+parameters name, and its requirements name the same ones, or none for a
+spec of `NoRequirements`. Each key is a PDK of `ic/ledare/pdk/pdks.bzl`,
+or the BUILD file fails to load, naming the attribute, so that a
+misspelled one can't leave the PDK meant with its file's values. There
+is no shorthand for all processes: each has its own dict. The files hold
+most values, with comments that say where each comes from; a dict states
+a field or two where a copy of a file would differ from it only there.
+
 A block sized for another target (another consumer, another limit) is a
 `ledare_block` of its own in the first block's package, with its own
-spec, parameter files and tests, as the OTA's `ota_fast` is (decisions.md,
-"A block sized for another target is another block"). Where its
-parameters differ from the base's in a field or two, `overrides` states
-them rather than copies of the base's files: an inline textproto snippet
-merged over each PDK's parameter file, or a dict with one snippet per
-PDK, such as `overrides = {"sky130A": "tail { w { um: 4 } }"}`. A field
-that it sets replaces the base's, a repeated one too, and a message is
-merged field by field, as a sweep's variant is. It can't clear a field:
-on a repeated field, `pins {}` adds an empty element, which fails the
-check of its required fields, and on a message, an empty one leaves the
-base's fields; a block that needs a field unset has parameter files of
-its own. `:<name>_<pdk>_parameters` builds each PDK's file
-(`<name>_<pdk>_parameters.textproto`) and checks the snippet against the
-block's parameters message, so that a misspelled field fails the build,
-naming the block and the PDK; every target of the block uses it. The
-generator is imported from `deps`, the base block's library. The current
-mirror's variants use `overrides`
-(`ic/blocks/current_mirror/BUILD.bazel`).
+spec and tests, as the OTA's `ota_fast` is (decisions.md, "A block sized
+for another target is another block"). Where its parameters differ from
+the base's in a field or two, it names the base's files and states those
+fields in `parameters`, as the current mirror's variants do
+(`ic/blocks/current_mirror/BUILD.bazel`):
+
+```python
+ledare_block(
+    name = "current_mirror_width3p6",
+    srcs = [],
+    generator = "current_mirror:current_mirror",
+    layout = "current_mirror_layout:current_mirror_layout",
+    spec = "current_mirror_spec:CurrentMirrorSpec",
+    parameters_files = _PARAMETERS_FILES,  # the base's
+    parameters = {
+        "gf180mcuD": {"w": {"um": 3.6}},
+        "sky130A": {"w": {"um": 3.6}},
+    },
+    deps = [":current_mirror", ":current_mirror_py_pb2"],
+    ...
+)
+```
+
+The message's descriptor maps a dict: a key is a field's name, a dict
+sets a message (`{"um": 3.6}` is a `Length`), a list a repeated field's
+values, and a string an enum's value by its name (`"PLAIN"`); an integer,
+a number, a string or `True` sets a scalar of that kind. A key replaces
+the file's value: a scalar's, a list's, so `[]` empties a repeated field,
+and a map's, so a map's `{}` empties the map. A dict for a message is
+merged field by field, so a message's `{}` changes nothing: `{"l": {"nm":
+300}}` replaces only `l`. A sweep's variant merges alike, but for `[]`:
+its `pins: []` sets no values and leaves the base's. No value unsets a
+field (`None` is refused), so a block that needs one unset has files of
+its own.
+`:<name>_<pdk>_parameters` builds the merged parameters
+(`<name>_<pdk>_parameters.textproto`), and `:<name>_<pdk>_requirements`
+the requirements, checking them against the message, so that a
+misspelled or ill-typed field fails the build, naming the block, the
+process and the field's path; every target of the block uses them. A
+dict reaches that step as `json.encode` on its command line, an action's
+argument, not a file format, so the rule against JSON files stands.
 
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow)

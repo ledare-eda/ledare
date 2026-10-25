@@ -1087,10 +1087,9 @@ StrongARM's do for the SAR ADC's DAC under it
 an arrangement for another consumer is another block, sized for that
 target, with its own spec (decisions.md, "A block sized for another
 target is another block"), which may state what differs from its base's
-parameters with `overrides` (see
-[writing_a_block.md](writing_a_block.md#build)). `overrides` can set
-fields but not clear them, so a block that leaves its pins to the
-lowering, where its base states them, needs parameter files of its own.
+parameters in `parameters` (see
+[writing_a_block.md](writing_a_block.md#build)), where `"pins": []`
+leaves its pins to the lowering though its base's files state them.
 
 ### Where a pair crosses
 

@@ -56,7 +56,7 @@ _CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating p
 
 # What sky130A's rows fall short of, by the switches' finger width: the
 # parameter file's two 1.5 um fingers each side, and the authored
-# construction's own one 3 um finger (_AUTHORED_OVERRIDES).
+# construction's own one 3 um finger (_AUTHORED_SIZES).
 _SKY130A = {
     um: {
         "M1/M2": _PAIR,
@@ -199,15 +199,18 @@ py_test(
 # layouts' difference, for a reason not established (README.md, "The
 # authored construction"). Its check test draws the block's sizes too, for
 # DRC and LVS.
-_AUTHORED_OVERRIDES = {"sky130A": "switches { fingers: 1 }"}
+_AUTHORED_SIZES = {"sky130A": {"switches": {"fingers": 1}}}
 
+# Merges them over the block's parameters, as ledare_block merges its
+# `parameters` (ic/ledare/merged_parameters.py), given as json.encode of the
+# dict, an argument of the action.
 py_binary(
-    name = "double_tail_authored_overrides",
-    main_module = "ic.ledare.overrides",
+    name = "double_tail_authored_merged_parameters",
+    main_module = "ic.ledare.merged_parameters",
     visibility = ["//visibility:private"],
     deps = [
         ":double_tail",
-        "//ic/ledare:overrides",
+        "//ic/ledare:merged_parameters",
     ],
 )
 
@@ -217,16 +220,16 @@ py_binary(
         srcs = [":double_tail_" + pdk + "_parameters"],
         outs = ["double_tail_authored_" + pdk + "_parameters.textproto"],
         cmd = " ".join([
-            "$(execpath :double_tail_authored_overrides)",
+            "$(execpath :double_tail_authored_merged_parameters)",
             "--generator=ic.blocks.double_tail.double_tail:double_tail",
-            "--base=$(execpath :double_tail_" + pdk + "_parameters)",
-            "--overrides='" + overrides + "'",
+            "--file=$(execpath :double_tail_" + pdk + "_parameters)",
+            "--values='" + json.encode(values) + "'",
             "--source='the authored construction on " + pdk + "'",
             "--out=$@",
         ]),
-        tools = [":double_tail_authored_overrides"],
+        tools = [":double_tail_authored_merged_parameters"],
     )
-    for pdk, overrides in _AUTHORED_OVERRIDES.items()
+    for pdk, values in _AUTHORED_SIZES.items()
 ]
 
 # On the other PDKs, its own sizes are the block's.
@@ -236,7 +239,7 @@ py_binary(
         actual = ":double_tail_" + pdk + "_parameters",
     )
     for pdk in _PARAMETERS_FILES
-    if pdk not in _AUTHORED_OVERRIDES
+    if pdk not in _AUTHORED_SIZES
 ]
 
 # Its own sizes on each PDK, as a block's parameters are passed, for its

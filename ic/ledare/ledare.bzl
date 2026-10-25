@@ -3,6 +3,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:simulation.bzl", "simulation_pool", _simulation_schedule = "simulation_schedule")
 load(":parallel.bzl", "parallel_py_test")
 
@@ -168,13 +169,14 @@ def ledare_block(
         srcs,
         generator,
         spec,
-        parameters_files,
+        parameters_files = {},
         requirements_files = {},
+        parameters = {},
+        requirements = {},
         layout = None,
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
-        overrides = {},
         deps = [],
         size = "small",
         shard_count = 1,
@@ -191,24 +193,30 @@ def ledare_block(
       instead a target that fails to build, giving the reason, so that no
       other block can use it; the library is then `name_library`, which only
       the block's own package and scratch code (`//scratch/...`) can use.
-    * `name_<pdk>`: for each PDK in `parameters_files`, a test that builds
-      the block for that PDK and checks it against the spec, with the
-      requirements of `requirements_files` for that PDK. It writes a
+    * `name_code`: the block's code without the files that `name` carries,
+      private to the package, for the tools that build its parameters and
+      requirements.
+    * `name_<pdk>`: for each of the block's PDKs, the keys of
+      `parameters_files` and `parameters`, a test that builds the block for
+      that PDK and checks it against the spec, with its requirements for
+      that PDK (`name_<pdk>_requirements`). It writes a
       SpecReport textproto to the test's undeclared outputs. With a layout
       generator, the spec's tests can measure the layout it draws
       (`Spec.layout_size`).
     * `name_<pdk>_requirements`: for each PDK, the requirements that every
       target of the block reads, `name_<pdk>_requirements.textproto`, built
-      from the PDK's file of `requirements_files` after checking it against
-      the requirements message that the spec declares, or, for a block
-      without one, from none, which only a spec of `NoRequirements` accepts
-      (see ic/ledare/requirements.py). A test or binary that reads the
-      block's requirements gets this file from BUILD (`built_requirements`).
+      from the PDK's file of `requirements_files` with its values of
+      `requirements` merged over it, after checking them against the
+      requirements message that the spec declares, or, for a block without
+      either, from none, which only a spec of `NoRequirements` accepts (see
+      ic/ledare/requirements.py). A test or binary that reads the block's
+      requirements gets this file from BUILD (`built_requirements`).
     * `name_<pdk>_parameters`: for each PDK, the block's parameters, as
-      its targets use them: the file of `parameters_files` with
-      `overrides` merged over it, or else an alias of the file. A test or
-      binary that reads the block's parameters gets this file from BUILD
-      (`built_parameters`).
+      its targets use them: the file of `parameters_files` with its values
+      of `parameters` merged over it, `name_<pdk>_parameters.textproto`
+      (see ic/ledare/merged_parameters.py), or else an alias of the file. A
+      test or binary that reads the block's parameters gets this file from
+      BUILD (`built_parameters`).
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
@@ -310,28 +318,36 @@ def ledare_block(
         matching is often a trade-off that lasts, and the block's other
         groups and rules stay checked.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
-        with the block's parameters for that PDK.
+        with the block's parameters for that PDK. The block's PDKs are the
+        keys of this and of `parameters`, each one of `PDKS` in
+        ic/ledare/pdk/pdks.bzl, as are the keys of `requirements_files` and
+        `requirements`; another fails when the BUILD file loads.
       requirements_files: Dict from PDK name to the textproto with what the
         block's use requires on that PDK, the conditions and limits that its
         spec reads as `self.requirements`: a message of the type that the
         spec declares (`Spec[InverterParameters, InverterRequirements]`).
-        Its keys are those of `parameters_files`. A field that the message
-        doesn't have, a required one that the file leaves out, or a unit
-        without its value, fails the build, naming the block and the PDK.
-        Empty (the default) for a block whose spec declares
-        `NoRequirements`, whose limits are still constants of its spec.
-      overrides: An inline textproto snippet merged over the parameters of
-        every PDK, or a dict from PDK name to the snippet for that PDK, so
-        that a variant that differs from its base in a field or two needs
-        no copied parameter file. The snippet is merged as a sweep's
-        variant is (`parameters.overridden`): a field that it sets, a
-        repeated one too, replaces the base's, and a message is merged field
-        by field. `name_<pdk>_parameters` builds each PDK's file,
-        `name_<pdk>_parameters.textproto`, from `parameters_files`, checking
-        the snippet against the block's parameters message (an unknown field
-        fails the build, naming the block and the PDK), and every target of
-        the block uses it. The generator's module must be importable from
-        `deps` (a variant takes it from its base block's library).
+        Its keys and those of `requirements` are the block's PDKs. A field
+        that the message doesn't have, a required one that the file and
+        `requirements` leave out, or a unit without its value, fails the
+        build, naming the block and the PDK. Both are empty (the default)
+        for a block whose spec declares `NoRequirements`, whose limits are
+        still constants of its spec.
+      parameters: Dict from PDK name to a dict of parameters that the block
+        states inline on that PDK, such as `{"gf180mcuD": {"w": {"um":
+        3.6}}, "sky130A": {...}}`, a dict per PDK. Each is merged over the
+        PDK's file of `parameters_files`, or is the block's parameters there
+        if it has none. The parameters message's descriptor maps it
+        (`parameters.with_values`): a key names a field, a dict sets a
+        message (`{"um": 3.6}` a `Length`), a list a repeated field, and a
+        string an enum by its value's name. A key replaces the file's value,
+        a list too, and a dict is merged field by field.
+        `name_<pdk>_parameters` gets the dict as `json.encode` on its
+        command line, an action's argument, not a file format, and fails,
+        naming the block, the PDK and the field's path, on a misspelled or
+        ill-typed field.
+      requirements: Dict from PDK name to a dict of requirements that the
+        block states inline on that PDK, merged over its file of
+        `requirements_files` as `parameters` is, and checked as the file is.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
       size: Size of the prepared-data spec checks (default small).
@@ -348,6 +364,30 @@ def ledare_block(
     """
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
+    for attribute, inline in (("parameters", parameters), ("requirements", requirements)):
+        if type(inline) != "dict":
+            fail("%s: %s's %s is a %s, not a dict from PDK name to a dict of values" % (attribute, name, attribute, type(inline)))
+        for pdk, values in inline.items():
+            if type(values) != "dict":
+                fail("%s: %s's %s on %s is a %s, not a dict of values" % (attribute, name, attribute, pdk, type(values)))
+
+    # A misspelled PDK would be a process of its own, and the one meant
+    # would keep its file's values.
+    for attribute, by_pdk in (
+        ("parameters_files", parameters_files),
+        ("requirements_files", requirements_files),
+        ("parameters", parameters),
+        ("requirements", requirements),
+    ):
+        for pdk in by_pdk:
+            if pdk not in PDKS:
+                fail("%s: %s names %s, which isn't a PDK of Ledare's (%s; ic/ledare/pdk/pdks.bzl)" % (attribute, name, pdk, ", ".join(PDKS)))
+
+    # The block's PDKs, which its parameters and requirements name, in the
+    # order of `parameters_files`.
+    processes = list(parameters_files) + [pdk for pdk in parameters if pdk not in parameters_files]
+    if not processes:
+        fail("%s has no parameters on any PDK: parameters_files and parameters are empty" % name)
     package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
     spec_module, _, spec_class = spec.partition(":")
@@ -355,41 +395,30 @@ def ledare_block(
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
     for pdk in known_postlayout_failures:
-        if not layout or pdk not in parameters_files:
+        if not layout or pdk not in processes:
             fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
     for pdk in known_asymmetries:
-        if not layout or pdk not in parameters_files:
+        if not layout or pdk not in processes:
             fail("known_asymmetries: %s has no layout on %s" % (name, pdk))
     for pdk, groups in known_mismatches.items():
-        if not layout or pdk not in parameters_files:
+        if not layout or pdk not in processes:
             fail("known_mismatches: %s has no layout on %s" % (name, pdk))
         for group, rules in groups.items():
             for rule, why in rules.items():
                 if not why.strip():
                     fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
 
-    if requirements_files and sorted(requirements_files) != sorted(parameters_files):
-        fail("requirements_files: %s has parameters on %s, but requirements on %s" % (
+    required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
+    if required and required != sorted(processes):
+        fail("requirements_files and requirements: %s has parameters on %s, but requirements on %s" % (
             name,
-            ", ".join(sorted(parameters_files)),
-            ", ".join(sorted(requirements_files)),
+            ", ".join(sorted(processes)),
+            ", ".join(required),
         ))
 
-    overridden = {}
-    if overrides:
-        overridden = {pdk: overrides for pdk in parameters_files} if type(overrides) == "string" else overrides
-        parameters_files = _overridden(name, package, generator, parameters_files, overridden, deps)
-
-    # Each PDK's parameters, which tests and binaries read (see
-    # `built_parameters`): the genrule that `overrides` made, or else an
-    # alias of the block's own file.
-    for pdk, parameters_file in parameters_files.items():
-        if pdk in overridden:
-            continue
-        built = name + "_" + pdk + "_parameters"
-        if native.existing_rule(built):
-            fail("%s: the package already has a rule %s, which is the name of the block's parameters on %s" % (name, built, pdk))
-        native.alias(name = built, actual = parameters_file)
+    # Each PDK's parameters, which every target of the block uses and tests
+    # and binaries read (see `built_parameters`).
+    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters)
 
     # A block that is known to fail post-layout isn't finished, so no other
     # block may build on it: that would hide the failure, which only its
@@ -420,18 +449,28 @@ def ledare_block(
             parameters_files = parameters_files,
             visibility = ["//visibility:private"],
         )
+
+    # The block's code, without the files that its library carries as data,
+    # for the tools that build its parameters and requirements: its
+    # parameters are among those files, so a tool that depended on the
+    # library would depend on what it builds.
+    py_library(
+        name = name + "_code",
+        srcs = srcs,
+        deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        visibility = ["//visibility:private"],
+    )
     py_library(
         name = library,
-        srcs = srcs,
         data = [":" + name + "_block_parameters"] if layout else [],
-        deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        deps = [":" + name + "_code"],
         visibility = library_visibility,
     )
 
     # Other packages use the block's code through its library, not its files.
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
-    requirements = _requirements(name, library, package, spec, parameters_files, requirements_files)
+    requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements)
 
     if layout:
         _layout(
@@ -440,7 +479,7 @@ def ledare_block(
             package,
             layout,
             parameters_files,
-            requirements,
+            requirement_targets,
             known_postlayout_failures,
             known_asymmetries,
             known_mismatches,
@@ -451,7 +490,7 @@ def ledare_block(
         )
 
     for pdk, parameters_file in parameters_files.items():
-        requirements_file = requirements[pdk]
+        requirements_file = requirement_targets[pdk]
         runner_args = [
             "--generator=" + _module(package, generator_module) + ":" + generator_function,
             "--spec=" + _module(package, spec_module) + ":" + spec_class,
@@ -524,14 +563,14 @@ def ledare_block(
             for pdk, parameters_file in parameters_files.items()
         ] + [
             "--requirements-file=" + pdk + "=$(rlocationpath " + requirements_file + ")"
-            for pdk, requirements_file in requirements.items()
+            for pdk, requirements_file in requirement_targets.items()
         ] + ([
             "--layout=" + layout_reference,
             "--magic=$(rlocationpath //tools/magic)",
             "--netgen=$(rlocationpath @eda//:netgen)",
             "--klayout=$(rlocationpath //tools/klayout:strmrun)",
         ] if layout else []),
-        data = list(parameters_files.values()) + list(requirements.values()) + ([
+        data = list(parameters_files.values()) + list(requirement_targets.values()) + ([
             "//tools/magic",
             "@eda//:netgen",
             "//tools/klayout:strmrun",
@@ -553,29 +592,29 @@ def ledare_block(
         deps = ["//ic/ledare/lint:purity"],
     )
 
-def _requirements(name, library, package, spec, parameters_files, requirements_files):
+def _requirements(name, package, spec, processes, requirements_files, requirements):
     """The requirement files that the block's targets read, by PDK.
 
-    Each PDK's file of `requirements_files` is checked against the
-    requirements message that the spec declares, and built anew as
+    Each PDK's file of `requirements_files`, with its values of
+    `requirements` merged over it, is checked against the requirements
+    message that the spec declares, and built anew as
     `name_<pdk>_requirements.textproto` (see `requirements_files` in
-    `ledare_block`). A block without requirement files has them built from
-    none, which checks that its spec needs none (`NoRequirements`): a spec
-    that declares a message with required fields fails there, naming them.
+    `ledare_block`). A block without either has them built from none,
+    which checks that its spec needs none (`NoRequirements`): a spec that
+    declares a message with required fields fails there, naming them.
     """
 
-    # The tool imports the spec from the block's library, which carries
-    # the parameter files but not these (_block_parameters).
+    # The tool imports the spec from the block's code (see `name_code`).
     tool = name + "_requirements_check"
     py_binary(
         name = tool,
         main_module = "ic.ledare.requirements",
-        deps = [":" + library, "//ic/ledare:requirements"],
+        deps = [":" + name + "_code", "//ic/ledare:requirements"],
         visibility = ["//visibility:private"],
     )
     spec_module, _, spec_class = spec.partition(":")
     built = {}
-    for pdk in parameters_files:
+    for pdk in processes:
         file = requirements_files.get(pdk)
         target = name + "_" + pdk + "_requirements"
         native.genrule(
@@ -587,53 +626,55 @@ def _requirements(name, library, package, spec, parameters_files, requirements_f
                 "--spec=" + _module(package, spec_module) + ":" + spec_class,
                 "--source=" + _quoted("//%s:%s on %s" % (package, name, pdk)),
                 "--out=$@",
-            ] + (["--file=$(execpath " + file + ")"] if file else [])),
+            ] + (["--file=$(execpath " + file + ")"] if file else []) + (
+                ["--values=" + _quoted(json.encode(requirements[pdk]))] if pdk in requirements else []
+            )),
             tools = [":" + tool],
         )
         built[pdk] = ":" + target
     return built
 
-def _overridden(name, package, generator, parameters_files, overrides, deps):
-    """`parameters_files`, with the files that `overrides` changes built anew.
+def _merged_parameters(name, package, generator, processes, parameters_files, parameters):
+    """The parameter files that the block's targets use, by PDK.
 
-    Each PDK's file that `overrides`, a dict from PDK name to a snippet, has
-    a snippet for is replaced by a file built from it, by a genrule named
-    `name_<pdk>_parameters` (see `overrides` in `ledare_block`).
+    Each is `name_<pdk>_parameters`: where the block states `parameters` on
+    the PDK, a file built from them, merged over its file of
+    `parameters_files` if it has one, `name_<pdk>_parameters.textproto`
+    (see `parameters` in `ledare_block`); elsewhere, an alias of its file.
     """
-    for pdk, snippet in overrides.items():
-        if pdk not in parameters_files:
-            fail("overrides: %s has no parameters on %s" % (name, pdk))
-        if not snippet.strip():
-            fail("overrides: %s's snippet for %s is empty" % (name, pdk))
-
-    # The tool imports the generator from `deps`, not from the block's own
-    # library, which carries the built files as data (_block_parameters).
-    tool = name + "_overrides"
-    py_binary(
-        name = tool,
-        main_module = "ic.ledare.overrides",
-        deps = deps + _FRAMEWORK_DEPS + ["//ic/ledare:overrides"],
-        visibility = ["//visibility:private"],
-    )
+    tool = name + "_merged_parameters"
+    if parameters:
+        # The tool imports the generator from the block's code (see
+        # `name_code`).
+        py_binary(
+            name = tool,
+            main_module = "ic.ledare.merged_parameters",
+            deps = [":" + name + "_code", "//ic/ledare:merged_parameters"],
+            visibility = ["//visibility:private"],
+        )
     generator_module, _, generator_function = generator.partition(":")
     built = {}
-    for pdk, base in parameters_files.items():
-        if pdk not in overrides:
-            built[pdk] = base
+    for pdk in processes:
+        target = name + "_" + pdk + "_parameters"
+        if native.existing_rule(target):
+            fail("%s: the package already has a rule %s, which is the name of the block's parameters on %s" % (name, target, pdk))
+        file = parameters_files.get(pdk)
+        if pdk not in parameters:
+            native.alias(name = target, actual = file)
+            built[pdk] = file
             continue
-        out = name + "_" + pdk + "_parameters.textproto"
+        out = target + ".textproto"
         native.genrule(
-            name = name + "_" + pdk + "_parameters",
-            srcs = [base],
+            name = target,
+            srcs = [file] if file else [],
             outs = [out],
             cmd = " ".join([
                 "$(execpath :" + tool + ")",
                 "--generator=" + _module(package, generator_module) + ":" + generator_function,
-                "--base=$(execpath " + base + ")",
-                "--overrides=" + _quoted(overrides[pdk]),
+                "--values=" + _quoted(json.encode(parameters[pdk])),
                 "--source=" + _quoted("//%s:%s on %s" % (package, name, pdk)),
                 "--out=$@",
-            ]),
+            ] + (["--file=$(execpath " + file + ")"] if file else [])),
             tools = [":" + tool],
         )
         built[pdk] = ":" + out
