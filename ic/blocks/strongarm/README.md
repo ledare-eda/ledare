@@ -80,9 +80,9 @@ is low and deciding while it is high.
   that checks the measurement.
 * The cell is no wider than the capacitor array's column, 37.575 µm on
   sky130A and 57.58 µm on gf180mcuD (its requirements' `max_width`, from
-  `ic/blocks/cdac/sar_adc.bzl`, which the array's spec holds the array to
-  at least), as it stands on the array's top edge (see "Pins"); and no
-  floorplan gives it more room than that, so its area is at most a
+  `ic/blocks/cdac/requirements/sar_adc.bzl`, which the array's spec holds
+  the array to at least), as it stands on the array's top edge (see "Pins");
+  and no floorplan gives it more room than that, so its area is at most a
   quarter more than it was when the limit was set, 155 µm² and 257 µm².
 * The 3-sigma offset from mismatch is at most 30 mV, about half an LSB on
   sky130A, and the mean at most 5 mV, over 30 Monte Carlo samples at tt,

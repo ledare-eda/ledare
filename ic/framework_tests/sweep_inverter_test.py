@@ -115,7 +115,7 @@ class SweepInverterTest(unittest.TestCase):
                 [(e.test, e.label) for e in spec_report.expectations],
                 [
                     ("test_area", "area"),
-                    ("test_delay", "delay_10ff"),
+                    ("test_delay", "delay"),
                     ("test_delay", "energy"),
                     ("test_delay", "energy_budget"),
                 ],

@@ -3,10 +3,17 @@
 Two inverters in a chain, the second three times as wide as the first, to
 drive larger loads than an inverter. The simplest block built from other
 blocks: both inverters are instances of [the inverter block](../inverter),
-sized by the buffer's parameters.
+each at the parameters of a target of it, whose own suite checks the cell
+placed: the inverter's own target for the first, and for the second
+`inverter_x3`, a variant of the inverter declared here, with the buffer's
+load (see [Its stages](#its-stages)).
 
+* `BUILD.bazel`: the buffer names its stages' targets, its children,
+  `{"first": "//ic/blocks/inverter", "second": ":inverter_x3"}`, and
+  declares `inverter_x3`.
 * `buffer.proto`: the parameters are the two inverters' own parameters
-  (`InverterParameters`), so one parameter file sizes the whole buffer.
+  (`InverterParameters`), which the build fills in from the children's
+  targets, so the buffer has no parameter files.
 * `buffer.py`: the schematic, a drawing that places the two inverters with
   pin lists, `X1([a] y [vdd] [vss])`: the bracketed pins are on the nets of
   their names.
@@ -32,9 +39,14 @@ sized by the buffer's parameters.
   temperatures and supply; delays driving 100 fF over corners, and the
   energy that a cycle of the input takes from the supply; and the cell's
   area.
-* `requirements/`: what a use requires on each PDK, which the spec reads:
-  the 100 fF load and the limits on the delays, the energy and the area
-  (`BufferRequirements`), with where each comes from.
+* `requirements/` and `requirements/buffer_use.bzl`: what a use requires on
+  each PDK, which the spec reads: the 100 fF load and the limits on the
+  delays, the energy and the area (`BufferRequirements`), with where each
+  comes from; and in `requirements/inverter_x3/`, what the buffer requires
+  of its second stage (`InverterRequirements`). The load and the delay
+  limit, which both share, are `BUFFER_USE` in
+  `requirements/buffer_use.bzl`, which `BUILD.bazel` puts into both's
+  requirements, so that each is written once.
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
@@ -71,3 +83,64 @@ GF180MCU, and by that sum the buffer's own capacitance is about 0.25 and
 No use gives the buffer room, so its area may be at most a quarter more
 than the cell's when the limit was set: 8.55 × 12.59 µm (108 µm²) on
 SKY130 and 8.64 × 15.46 µm (134 µm²) on GF180MCU.
+
+## Its stages
+
+Each stage is a target of the inverter, and the buffer's children test
+(`buffer_<pdk>_children`) checks that the schematic and the benches place
+the inverter only at their parameters, so that each cell in the buffer's
+GDS is one whose own spec, layout, DRC, LVS, symmetry, matching and golden
+tests pass at those parameters, before and after layout.
+
+The second stage is `inverter_x3`: the inverter with three times its
+widths, 2.52 and 6.3 µm on SKY130 and 3.0 and 7.5 µm on GF180MCU, and its
+length, which a variant in another package may set as the inverter
+exposes them (`(ledare.variant)` in `inverter.proto`). The inverter's own
+requirements are for 10 fF, and at three times its widths it fails their
+energy budget (its README, "What it costs"), as its own capacitance is
+as much as that load or more; but it drives the buffer's 100 fF, so its
+requirements are the buffer's use of it (`requirements/inverter_x3/`
+and `requirements/buffer_use.bzl`, with why each value is what it is): the
+buffer's load; the buffer's delay limit, as the buffer's delay is the first
+stage's and then this one's, though only loosely, as this stage's spec
+bounds the average of its two edges from a sharp input edge; the
+inverter's energy budget, twice the load's C V², at the
+buffer's load, as the buffer's own is; and, as no use gives the buffer
+room, its cell's area when the limit was set, with a quarter more, as for
+the inverter. Worst over corners, driving 100 fF:
+
+| `inverter_x3` | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
+|---|---|---|---|---|
+| Delay, the average of the rising and the falling one | 112 ps | 148 ps (limit 400) | 149 ps | 154 ps (limit 500) |
+| Energy per cycle of the input | 354 fJ | 364 fJ (limit 648) | 1275 fJ | 1297 fJ (limit 2178) |
+| Area (the same after layout) | 28.4 µm² (limit 35.5) | | 46.3 µm² (limit 57.9) | |
+
+So a cycle takes 1.12 times the load's C V² after layout on SKY130 and
+1.19 times on GF180MCU, and the margins after layout are 63 and 69 % of
+the delay's limits, 44 and 40 % of the energy's and 20 % of the area's.
+
+The first stage is the inverter's own target, whose requirements the
+buffer judges cover its use, as `BUILD.bazel` records: it drives the
+second stage's input, 10.9 fF on SKY130 and 15.8 fF on GF180MCU (by the
+charge that the input's source drives in over an edge, before layout, at
+tt and 27 °C, without the wire between the stages; see "What it costs"),
+not the inverter's 10 fF, but at those loads the inverter's spec finds
+60.8 and 89.7 ps after layout, within the inverter's 100 and 400 ps, and
+1.40 and 1.42 times the load's C V², within its 2; and the buffer's own
+spec measures the stage at its load. A variant for those loads would run
+another whole suite for the cell that the inverter's own targets check.
+To measure them again, declare the inverter at those loads in
+`scratch/BUILD.bazel`, run its spec after layout, and delete it, as a
+variant's tests aren't tagged manual:
+
+```starlark
+load("//ic/ledare:ledare.bzl", "ledare_variant")
+ledare_variant(name = "first_stage", block = "//ic/blocks/inverter", requirements = {"gf180mcuD": {"load": {"farads": 15.8e-15}}, "sky130A": {"load": {"farads": 10.9e-15}}})
+```
+
+and `bazel test //scratch:first_stage_sky130A_postlayout
+//scratch:first_stage_gf180mcuD_postlayout`.
+
+`buffer_layout_test` draws the buffer with second stages from 0.5 to
+5.05 times the first's widths, which no target declares: those draws
+check the layout generator, and aren't uses of the inverter.

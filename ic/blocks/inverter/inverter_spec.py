@@ -49,7 +49,7 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
         required = self.requirements
         load = required.load.farads
         delay = bench.propagation_delay(load)
-        expect(delay, "delay_10ff", "s").at_most(required.max_delay.seconds)
+        expect(delay, "delay", "s").at_most(required.max_delay.seconds)
         load_cv2 = load * condition.vdd**2
         energy = bench.energy_per_cycle(load)
         # When the input falls, the supply charges the load from ground to

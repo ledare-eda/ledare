@@ -50,8 +50,8 @@ class BufferSpec(Spec[BufferParameters, BufferRequirements]):
         load = required.load.farads
         delays = bench.delays(load)
         limit = required.max_delay.seconds
-        expect(delays.rising, "rising_delay_100ff", "s").at_most(limit)
-        expect(delays.falling, "falling_delay_100ff", "s").at_most(limit)
+        expect(delays.rising, "rising_delay", "s").at_most(limit)
+        expect(delays.falling, "falling_delay", "s").at_most(limit)
         load_cv2 = load * condition.vdd**2
         energy = bench.energy_per_cycle(load)
         # When the input rises, the supply charges the load from ground to

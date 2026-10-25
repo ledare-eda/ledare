@@ -112,7 +112,7 @@ _MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
 # The comparator stands where the StrongARM does, on the capacitor array's
 # top edge, in its column (ic/blocks/strongarm/strongarm_spec.py), so it is
 # no wider than the column (its requirements' max_width, from
-# ic/blocks/cdac/sar_adc.bzl: 37.575 um on sky130A, 57.58 um on
+# ic/blocks/cdac/requirements/sar_adc.bzl: 37.575 um on sky130A, 57.58 um on
 # gf180mcuD), which the array's spec holds the array to at least. No
 # floorplan gives the comparator more room than that. The
 # limit on its area is its cell's area when the limit was set, 10.77 x

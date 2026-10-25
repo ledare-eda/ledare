@@ -68,7 +68,7 @@ The 500 µA current ceiling and 1000 µm² area ceiling are provisional block
 exploration budgets. They are not allocations from an ADC power or area
 budget. The cell must also fit the capacitor array's 37.575 µm-wide SKY130
 column (its requirements' `max_width`, from
-[sar_adc.bzl](../cdac/sar_adc.bzl)).
+[sar_adc.bzl](../cdac/requirements/sar_adc.bzl)).
 
 ## Verification
 

@@ -3,10 +3,17 @@
 #
 # What a use of the inverter requires on gf180mcuD. No use gives the
 # inverter its own: it is the reference block for checking Ledare, and
-# the buffer's stages, which the buffer's limits bound.
+# the buffer's first stage, whose use the buffer judges these cover
+# (ic/blocks/buffer/BUILD.bazel).
 
 # The load of the delay test, 10 fF.
 load { farads: 10e-15 }
+
+# The longest delay, the average of the rising and the falling one from a
+# 20 ps input edge. Its origin isn't recorded: it has been this since the
+# block was added, as a constant of its spec. The cell takes 64.5 ps
+# before layout and 68.3 ps after, at the worst corner, so the limit is
+# 5.9 times what it takes.
 max_delay { seconds: 400e-12 }
 
 # A cycle's energy, in units of the load's C V^2: the load's, and as much

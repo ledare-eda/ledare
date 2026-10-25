@@ -954,10 +954,10 @@ plate covers more of it than a wire does).
 **A placed block's groups are measured in the parent, and a shortfall
 is the block's only where the block's own test draws the cell placed.**
 A parent's wires run over the blocks it places, and its diffusion,
-transistors and wells can come beside them; and a parent places a block
-at sizes of its own, which the block's own matching test, drawing only
-the block's parameters, never sees (the buffer's second inverter is three
-times as wide as the inverter's). So the matching test also measures the
+transistors and wells can come beside them; and a parent can place a
+block at sizes of its own, which no matching test of the block's, drawing
+only its targets' parameters, sees (a sweep's variant of the buffer that
+widens its second stage). So the matching test also measures the
 groups of every block placed in the cell, by every rule of their levels,
 named by the instance's path as `Cell.flat` gives it (`X1:M1/M2`,
 `X1/X3:M1/M2`), with their nets as the parent names them. A rule that

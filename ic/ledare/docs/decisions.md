@@ -41,8 +41,9 @@ to build the numerics and the layout library ourselves); Rust for block code
 
 **A `.bzl` file of blocks' values holds data and simple composition,
 never sizing logic.** A value that several blocks' BUILD files share,
-such as the SAR ADC's budget (`ic/blocks/cdac/sar_adc.bzl`), is a
-constant there; sizing is Python block code, which the build checks.
+such as the SAR ADC's budget (`ic/blocks/cdac/requirements/sar_adc.bzl`),
+is a constant there, in the `requirements/` directory of the block whose
+use it states; sizing is Python block code, which the build checks.
 Details: [blocks.md](decisions/blocks.md).
 
 **Strict scope, enforced by the build.** Block code may compute anything but
@@ -139,10 +140,7 @@ the field in from that target's built parameters, which the parent's own
 files may not set, and every block's `<name>_<pdk>_children` test fails if
 its schematic or a bench places another block's module at parameters that
 no child has, so that every cell placed is one that its own tests check. A
-module of the block's own code is its own. The buffer, whose second stage
-has no target until the inverter's variant `inverter_x3`
-(proposals/block_instances.md, step 8), lists its test in
-`known_undeclared_instances` until then.
+module of the block's own code is its own.
 *Rejected:* a generator that computes another block's parameters (no target
 checks the cell that it places); block code that reads the inner block's
 files (file I/O). Details: [schematics.md](decisions/schematics.md), "A

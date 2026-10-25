@@ -45,8 +45,8 @@ _MAX_ENERGY_J = {"sky130A": 1.25 * 0.403e-12, "gf180mcuD": 1.25 * 1.51e-12}
 # at the cell's bottom edge, and the SAR logic above it joins its outputs
 # at the top (see README.md, "Pins"): the comparator stands on the array's
 # top edge, in its column, so it is no wider than the column (its
-# requirements' max_width, from ic/blocks/cdac/sar_adc.bzl: 37.575 um on
-# sky130A, 57.58 um on gf180mcuD), which the array's spec holds the array
+# requirements' max_width, from ic/blocks/cdac/requirements/sar_adc.bzl: 37.575
+# um on sky130A, 57.58 um on gf180mcuD), which the array's spec holds the array
 # to at least. No floorplan gives the comparator more room than that. The
 # limit on its area is its cell's area when the limit was set, 9.89 x
 # 15.65 um on sky130A and 13.46 x 19.10 um on gf180mcuD, with a quarter

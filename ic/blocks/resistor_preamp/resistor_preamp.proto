@@ -20,9 +20,9 @@ message ResistorPreampParameters {
 }
 
 // What a use requires of the preamplifier: the budget that the SAR ADC
-// gives it (SAR_ADC in ic/blocks/cdac/sar_adc.bzl, which BUILD puts here).
-// Its spec's other conditions and limits are still constants of the spec,
-// until the block moves them here (proposals/block_instances.md).
+// gives it (SAR_ADC in ic/blocks/cdac/requirements/sar_adc.bzl, which BUILD
+// puts here). Its spec's other conditions and limits are still constants of
+// the spec, until the block moves them here (proposals/block_instances.md).
 message ResistorPreampRequirements {
   // The most width of the cell: the capacitor array's column, between the
   // array and the comparator on its top edge.

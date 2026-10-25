@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -42,7 +42,7 @@ ledare_block(
     layout = "resistor_preamp_layout:resistor_preamp_layout",
     parameters_files = _PARAMETERS_FILES,
     # The capacitor array's column, which the SAR ADC gives the
-    # preamplifier (ic/blocks/cdac/sar_adc.bzl).
+    # preamplifier (ic/blocks/cdac/requirements/sar_adc.bzl).
     requirements = {
         process: {"max_width": SAR_ADC[process]["column_width"]}
         for process in _PARAMETERS_FILES

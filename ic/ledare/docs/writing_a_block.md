@@ -110,12 +110,12 @@ max_area { square_meters: 30.5e-12 }
 * A budget that one use gives several blocks is a constant of a `.bzl`
   file, which each block's BUILD file loads into its `requirements`, so
   that each number is written once: the SAR ADC's column width and stage
-  load are `SAR_ADC` (`ic/blocks/cdac/sar_adc.bzl`), and the StrongARM's
-  `max_width` is its column width on each of its processes, so that a
-  process that the budget lacks is a KeyError naming it:
+  load are `SAR_ADC` (`ic/blocks/cdac/requirements/sar_adc.bzl`), and the
+  StrongARM's `max_width` is its column width on each of its processes, so
+  that a process that the budget lacks is a KeyError naming it:
 
   ```starlark
-  load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+  load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 
   ledare_block(
       name = "strongarm",
@@ -344,7 +344,7 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
     def test_delay(self, condition: Condition, bench: InverterBench) -> None:
         required = self.requirements
         delay = bench.propagation_delay(required.load.farads)
-        expect(delay, "delay_10ff", "s").at_most(required.max_delay.seconds)
+        expect(delay, "delay", "s").at_most(required.max_delay.seconds)
 ```
 
 * Conditions combine with `*`: `corners()`, `temperatures(...)`,
@@ -352,7 +352,9 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   as `condition[name]`) and `monte_carlo(n)`.
 * `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks.
-  Keep labels stable: reports track them over time.
+  Keep labels stable: reports track them over time. A label names what is
+  measured, not a requirement's value (the inverter's `delay`, not
+  `delay_10ff`), as a variant measures at its own.
 * `self.dut`, `self.pdk`, `self.parameters` and `self.requirements` are
   the block under test, its PDK, its parameters and what its use
   requires on the PDK, from its requirement file, and `self.layout_size()`
@@ -533,10 +535,10 @@ and where they come from.
   room that another block gives, both blocks' requirements take it from
   one place, a `.bzl` file that their BUILD files load, and the giver's
   spec holds it too: the column width of `SAR_ADC`
-  (`ic/blocks/cdac/sar_adc.bzl`) is the StrongARM's `max_width` and the
-  capacitor array's `min_width`, so that a narrower array can't leave
-  the comparator a column that it no longer has. Datasheets and sweeps'
-  tables give the limits in µm and µm². A block without a layout
+  (`ic/blocks/cdac/requirements/sar_adc.bzl`) is the StrongARM's `max_width`
+  and the capacitor array's `min_width`, so that a narrower array can't
+  leave the comparator a column that it no longer has. Datasheets and
+  sweeps' tables give the limits in µm and µm². A block without a layout
   generator has no layout to measure: `layout_size()` raises.
 * **Power.** A bench measures it, and the spec bounds it with a fixed
   limit: the supply current where the block idles (`OtaBench` reads the
@@ -849,12 +851,12 @@ file rather than the parameters that the block's targets check
 the data:
 
 ```python
-_PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
-}
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
 
-_PARAMETERS = built_parameters(":buffer", _PARAMETERS_FILES)
+_PARAMETERS = built_parameters(":buffer", _PDKS)
 
 py_test(
     name = "buffer_layout_test",
@@ -960,9 +962,7 @@ A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed
 block's own matching test draws, from its parameters: then that test
 reports it, and this block lists only what its own shapes add (see
-[Checks](layout.md#checks)). A block placed at sizes of the parent's, as
-the buffer's second inverter is, is drawn by no test of its own, so its
-shortfalls are listed here.
+[Checks](layout.md#checks)).
 
 ## Variants
 
@@ -1033,12 +1033,12 @@ sources.
   there.
 * **Where it lives.** A size that keeps the block's requirements lives with
   the block, as the current mirror's five do. A variant for one parent's
-  use lives with that parent, which names it as a child, as the buffer is
-  to name its second stage (proposals/block_instances.md, step 8):
+  use lives with that parent, which names it as a child, as the buffer
+  names its second stage:
 
   ```python
-  # In the buffer's package (step 8): its second stage, three times the
-  # inverter, driving the buffer's 100 fF.
+  # In the buffer's package: its second stage, three times the inverter,
+  # driving the buffer's 100 fF.
   ledare_variant(
       name = "inverter_x3",
       block = "//ic/blocks/inverter",
@@ -1054,14 +1054,14 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_postlayout_failures`, `known_asymmetries`, `known_mismatches`
-  and `known_undeclared_instances`, with Ledare's defaults: none are its
-  block's, as each reason is a claim about sizes that may not hold at the
-  variant's. A known post-layout failure makes its `name` fail to build,
-  as a block's. Its simulations' schedules are its block's, unless it
-  states `simulations` or `symmetry_batch_timeout`; `simulations` then
-  replaces the whole schedule, so `simulation_schedule(timeout = 600)`
-  takes Ledare's default stages and planning batches, not the block's.
+  `known_postlayout_failures`, `known_asymmetries` and `known_mismatches`,
+  with Ledare's defaults: none are its block's, as each reason is a claim
+  about sizes that may not hold at the variant's. A known post-layout
+  failure makes its `name` fail to build, as a block's. Its simulations'
+  schedules are its block's, unless it states `simulations` or
+  `symmetry_batch_timeout`; `simulations` then replaces the whole
+  schedule, so `simulation_schedule(timeout = 600)` takes Ledare's default
+  stages and planning batches, not the block's.
 * **Its block is complete.** A variant's checks are those of a block with
   a spec and a layout, so a variant of a block without a layout, or of
   one that is work in progress, fails to build, saying so.
@@ -1088,15 +1088,16 @@ Each such field is a child: a block placed at the parameters of a target
 of it. BUILD names the target in `children`, and the build fills the field
 in from that target's built parameters on each PDK, so that the cell placed
 is the one that the target's own tests check, and the parent's files don't
-state it; the build fails if they do. A buffer whose stages were both
-targets would name them so, and state no parameters of its own:
+state it; the build fails if they do. The buffer's stages are the
+inverter and its variant `inverter_x3`, so it names them so, and states
+no parameters of its own:
 
 ```python
 ledare_block(
     name = "buffer",
     ...
     children = {"first": "//ic/blocks/inverter", "second": ":inverter_x3"},
-    parameters = {"gf180mcuD": {}, "sky130A": {}},
+    parameters = {pdk: {} for pdk in _PDKS},
 )
 ```
 
@@ -1108,17 +1109,14 @@ code, such as an array's unit cell, is its own. The benches are built as
 the first stage of each measurement builds them, so a later stage must not
 place a block that the first doesn't. A child's field is one message, not
 a repeated field. A size that a parent needs and no target of the block
-has is a variant of it (see [Variants](#variants)): the buffer's second
-stage, three times the inverter, has none yet, so its files still state
-both:
-
-```text
-first { wn { um: 0.84 } wp { um: 2.1 } l { um: 0.15 } }
-second { wn { um: 2.52 } wp { um: 6.3 } l { um: 0.15 } }
-```
-
-and its BUILD file lists its children tests in `known_undeclared_instances`,
-with why, which tags them manual until it names its children.
+has is a variant of it, with the requirements of the parent's use (see
+[Variants](#variants)): the buffer's second stage, three times the
+inverter, is `inverter_x3`, which drives the buffer's 100 fF. Whether a
+target's requirements cover a use is the parent's judgement, which a
+comment beside its `children` gives: the buffer's first stage drives
+15.8 fF on gf180mcuD, not the inverter's 10 fF, and meets the inverter's
+limits there too. An undeclared instance has no `known_*` exemption, as
+a known post-layout failure has: declaring a variant is the fix.
 
 The schematic places the blocks its generator returns, connected by
 pin lists, whose bracketed pins are on the nets of their names:

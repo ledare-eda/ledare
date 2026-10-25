@@ -5,10 +5,10 @@ and XN, whose top plates, `topp` and `topn`, are the StrongARM
 comparator's inputs (ic/blocks/strongarm), XC. A SAR's switches drive the
 arrays' bottom plates, `b0p` ... `bdp` and `b0n` ... `bdn`, from below, and
 its logic takes the comparator's outputs and drives its clock from above
-(ic/blocks/cdac/sar_adc.bzl). The two halves are mirror images, the
-comparator on their axis, so the schematic declares the arrays a symmetric
-pair, and the comparator maps its own inputs and outputs by its own
-symmetry.
+(ic/blocks/cdac/requirements/sar_adc.bzl). The two halves are mirror
+images, the comparator on their axis, so the schematic declares the arrays
+a symmetric pair, and the comparator maps its own inputs and outputs by its
+own symmetry.
 
 The layout, which composes the blocks, is dac_comparator_layout.py.
 """

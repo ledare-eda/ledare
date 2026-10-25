@@ -22,8 +22,9 @@ that Ledare works on every PDK.
   that drives another load declares the inverter at its own sizes, with
   the requirements of that load (see "Variants" in
   [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)).
-  They are the inverter's public API, proposed for the buffer's second
-  stage (proposals/block_instances.md, step 8).
+  They are the inverter's public API, as proposed
+  (proposals/block_instances.md, step 7); the buffer's second stage,
+  `inverter_x3`, sets the widths ([buffer](../buffer#its-stages)).
 
 ## Layout
 
@@ -121,10 +122,14 @@ worst corner takes, before and after layout:
 So after layout the limit is reached at about 2.6 times the parameters'
 widths on SKY130 and 1.6 times on GF180MCU, at a fanout of about 1.05 and
 1.2; an inverter of fanout 1 takes about 2.0 and 2.2 times its load's
-C V². The cell stays within the area's limit over the table (28.4 µm²
-of 30.5 at three times the widths on SKY130, 34.2 µm² of 38.3 at twice
-on GF180MCU). Doubling only the NMOS on GF180MCU passes (187 / 198 fJ,
-25.7 µm²): within the area's limit, a variant pays nothing for its area.
+C V². The buffer's second stage, three times as wide, drives 100 fF: it
+is `inverter_x3`, a variant with the buffer's load and limits, at which a
+cycle takes 1.12 and 1.19 times the load's C V² after layout
+([buffer](../buffer#its-stages)). The cell stays within the area's limit
+over the table (28.4 µm² of 30.5 at three times the widths on SKY130,
+34.2 µm² of 38.3 at twice on GF180MCU). Doubling only the NMOS on
+GF180MCU passes (187 / 198 fJ, 25.7 µm²): within the area's limit, a
+variant pays nothing for its area.
 The limit is what the rows engine's layout took with a quarter more, so
 that this layout leaves 55 % of it unused on SKY130 and 42 % on
 GF180MCU.

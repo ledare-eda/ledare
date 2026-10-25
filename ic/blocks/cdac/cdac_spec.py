@@ -25,8 +25,8 @@ _SAMPLES = 50
 # and the SAR's switches every conversion, C V^2 for a full-scale step.
 # The stage's amplifier (ic/blocks/folded_cascode, or its alternative
 # ic/blocks/miller_ota) drives the array and the wiring between them as
-# one load (its requirements' stage_load, from sar_adc.bzl: 1 pF on
-# sky130A, 2 pF on gf180mcuD). So the array's capacitance, with its top
+# one load (its requirements' stage_load, from requirements/sar_adc.bzl: 1 pF
+# on sky130A, 2 pF on gf180mcuD). So the array's capacitance, with its top
 # plate's to vss, which comes with it, may be at most that load less this
 # much for the wiring: about 1.2 mm of m3 at the 0.081 fF per um that the
 # folded cascode's README measures on gf180mcuD, between blocks that are
@@ -41,8 +41,8 @@ _WIRING_FARADS = 100e-15
 # more: a search pays for the area that it adds beside the capacitors, and
 # a change of the layout that makes the cell a little larger passes. The
 # cell is at least as wide as the column that it gives the comparator and
-# the preamplifier (its requirements' min_width, from sar_adc.bzl), which
-# a narrower array would take from them.
+# the preamplifier (its requirements' min_width, from
+# requirements/sar_adc.bzl), which a narrower array would take from them.
 _MAX_AREA_M2 = {"sky130A": 1.25 * 1790e-12, "gf180mcuD": 1.25 * 3995e-12}
 
 

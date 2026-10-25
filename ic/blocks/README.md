@@ -17,7 +17,7 @@ passes on both PDKs, drawn from its pictures, with its qualified SKY130 latch.
 | [ota_fast](ota#ota_fast) | The OTA sized for bandwidth into 100 fF from the same current: a variant declared in the base block's package, with its own spec and parameters, and the base's schematic, bench and layout |
 | [ota_low_offset](ota#ota_low_offset) | The OTA sized for a low offset from mismatch, as a reference buffer: 100 Monte Carlo samples, a limit on the systematic offset's drift over the supply, corners and temperatures, and on the offset per unit of a gradient across the die; the input pair and the load as cross-coupled quads |
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo, and per unit of a gradient across the die from where the latch's regeneration starts; a symmetric layout with symmetric pairs; sizes found by sweeps through layout, and what the layout's wiring costs; a plain input pair chosen over a quad by a sweep that weighs both; drawn to abut its neighbours, its rails to its edges and its inputs' pins where its parameters state, so that a SAR ADC's DAC stands under it |
-| [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout |
+| [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout; its children, the stages, each at a target's parameters, the inverter's own and `inverter_x3`, a variant of the inverter declared in the buffer's package with the buffer's load and limits |
 | [cdac](cdac) | A SAR ADC's binary-weighted capacitor array: ports that follow from parameters; DNL and INL from AC weights, with Monte Carlo; a common-centroid layout of unit capacitors |
 | [dac_comparator](dac_comparator) | Work in progress, without a spec yet: the two arrays of a differential DAC under the StrongARM, composed by abutment, the left array mirrored, the inputs meeting the top plates at the seam, each block at its own target's parameters (`children`); a block's checks but the spec's |
 | [preamp](preamp) | A fully differential preamplifier for the StrongARM: differential gain and bandwidth into the comparator's input capacitance, recovery from a large input in a SAR's sequence of inputs, the outputs' common mode, offset over Monte Carlo; a cross-coupled quad input pair in a mirror-symmetric layout routed from a picture, with two pairs of nets crossing its axis, the inputs' columns drawn in an overlay over the quad's drains |
@@ -49,11 +49,12 @@ Each limit comes from the first of these that the block has:
   OTA's, drive 1 pF on sky130A and 2 pF on gf180mcuD, the array and the
   wiring between them, so the array's capacitance, with its top plate's to
   `vss`, is at most that load less 100 fF for the wiring.
-  Both are in [cdac/sar_adc.bzl](cdac/sar_adc.bzl), which the blocks on
-  both sides put into their requirements, and the array's spec holds its
-  side too: its cell is at least as wide as the column, so that a
-  narrower array fails rather than leaving the blocks above it room that
-  it no longer has.
+  Both are in
+  [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which
+  the blocks on both sides put into their requirements, and the array's
+  spec holds its side too: its cell is at least as wide as the column, so
+  that a narrower array fails rather than leaving the blocks above it room
+  that it no longer has.
   The inverter's and the buffer's loads give a third: a cycle of the
   input may take twice the load's C V² from the supply, the load's and
   as much again for the block's own capacitance, the current through
@@ -88,12 +89,13 @@ Each limit comes from the first of these that the block has:
   it, with its reason.
 
 The inverter's, the buffer's and the OTA's limits are their requirements
-(`requirements/<pdk>.textproto`), with these comments. So are the
-budgets that the SAR ADC gives the blocks around its capacitor array,
-the column width and the stage load (`SAR_ADC` in
-[cdac/sar_adc.bzl](cdac/sar_adc.bzl), which their BUILD files put into
-their requirements). The other limits are still constants of the
-blocks' specs (see "Requirements" in
+(`requirements/<pdk>.textproto`), with these comments, and so are
+`inverter_x3`'s, in the buffer's package (`requirements/inverter_x3/`).
+So are the budgets that the SAR ADC gives the blocks around its
+capacitor array, the column width and the stage load (`SAR_ADC` in
+[cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which their
+BUILD files put into their requirements). The other limits are still
+constants of the blocks' specs (see "Requirements" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
 The areas are the cells' bounding boxes, as `Spec.layout_size` measures
@@ -111,7 +113,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 
 | Block | Area, sky130A / gf180mcuD | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
 |---|---|---|---|---|---|
-| inverter | 14 / 22 µm² | 30.5 / 38.3 µm² | 46.6 / 181 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.05 (sky130A) and 1.2 (gf180mcuD) after layout, 2.6 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's stages. |
+| inverter | 14 / 22 µm² | 30.5 / 38.3 µm² | 46.6 / 181 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.05 (sky130A) and 1.2 (gf180mcuD) after layout, 2.6 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's first stage. |
 | current_mirror | 41 / 52 µm² | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | Fixed area exploration ceilings; no use gives it a floorplan. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
 | rc_lowpass | 696 / 599 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
 | voltage_divider | 27 / 39 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, before authored routing removed its M3 columns; no use is described. |
@@ -120,6 +122,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | ota_low_offset | 3536 / 1033 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
 | strongarm | 176 / 269 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.399 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
 | buffer | 58 / 96 µm² | 135 / 168 µm² | 425 / 1576 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
+| inverter_x3 | 28 / 46 µm² | 35.5 / 57.9 µm² | 364 / 1297 fJ a cycle, driving 100 fF | 648 / 2178 fJ | The buffer's second stage, a variant of the inverter in the buffer's package: as the inverter, at the buffer's load. |
 | cdac | 1790 / 3995 µm² | 2238 / 4994 µm², at least 37.575 / 57.58 µm wide | 682 / 1782 fF, the array's with its top plate's to `vss` | 0.9 / 1.9 pF | Capacitance: the switched-capacitor stage's load, less 100 fF for the wiring. Width: the column that it gives the comparator. Area: what it took. It has no supply: switching it takes its drivers' energy, in proportion to its capacitance. |
 | preamp | - / 545 µm² | - / 798 µm², 57.58 µm wide | - / 168.9 µA | - / 184.8 µA | Width: the array's column. Power: the 168 µA of its parameter file. Area: what the rows-engine layout took when the limit was set (638 µm²); the default is now the routing picture. |
 | mirror_bank | 1757 / 2095 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |

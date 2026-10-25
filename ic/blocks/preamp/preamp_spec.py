@@ -103,8 +103,8 @@ _MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 168e-6}
 # inputs, and its outputs the comparator's, which stands on the array's
 # top edge (ic/blocks/strongarm, "Pins"): so the preamplifier stands
 # between them, in the array's column, no wider than the column (its
-# requirements' max_width, from ic/blocks/cdac/sar_adc.bzl: 57.58 um on
-# gf180mcuD), which the array's spec holds the array to at least. No
+# requirements' max_width, from ic/blocks/cdac/requirements/sar_adc.bzl: 57.58
+# um on gf180mcuD), which the array's spec holds the array to at least. No
 # floorplan gives the preamplifier more room than that. The limit on its
 # area is its cell's area when the limit was set, 22.50 x 28.37 um, with a
 # quarter more: a search pays for the area that it adds, and a change of

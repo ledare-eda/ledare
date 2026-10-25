@@ -78,8 +78,8 @@ it, to the array.
 
 * **Load: 1 pF on sky130A and 2 pF on gf180mcuD**, the array with its
   wiring, as for the folded cascode: the requirements' `load`, the
-  stage's load of `ic/blocks/cdac/sar_adc.bzl`, which the folded
-  cascode's requirements and the array's take too. The array's spec
+  stage's load of `ic/blocks/cdac/requirements/sar_adc.bzl`, which the
+  folded cascode's requirements and the array's take too. The array's spec
   holds its capacitance, with its top plate's to `vss`, 100 fF below the
   load, for the wiring; the 5-bit arrays are 0.64 pF (sky130A) and
   1.74 pF (gf180mcuD).

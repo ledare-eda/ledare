@@ -104,9 +104,9 @@ the area's:
   33 µA. No README gives the converter a power budget to divide.
 * The cell is no wider than the capacitor array's column, 57.58 µm on
   gf180mcuD (its requirements' `max_width`, from
-  `ic/blocks/cdac/sar_adc.bzl`, which the array's spec holds the array to
-  at least): the array's top plates join its inputs, and its outputs
-  join the comparator, which stands on the array's top edge (see the
+  `ic/blocks/cdac/requirements/sar_adc.bzl`, which the array's spec holds
+  the array to at least): the array's top plates join its inputs, and its
+  outputs join the comparator, which stands on the array's top edge (see the
   StrongARM's "Pins"), so it stands between them, in the column. No
   floorplan gives it more room than that, so its area is at most a
   quarter more than it was when the limit was set, 638 µm².

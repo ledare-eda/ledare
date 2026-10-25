@@ -7,7 +7,7 @@ hand: two capacitor arrays ([cdac](../cdac)), XP and XN, whose top plates,
 XC. A SAR's switches drive the arrays' bottom plates (`b0p` ... `bdp`,
 `b0n` ... `bdn`) and the stage in front of the converter samples onto the
 top plates, from below; the SAR logic takes the comparator's outputs and
-drives its clock from above (`ic/blocks/cdac/sar_adc.bzl`).
+drives its clock from above (`ic/blocks/cdac/requirements/sar_adc.bzl`).
 
 * `dac_comparator.proto`: the parameters, the arrays' and the
   comparator's, which are its children's: BUILD names their targets

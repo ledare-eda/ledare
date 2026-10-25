@@ -14,8 +14,8 @@ message CdacParameters {
 }
 
 // What a use requires of the array: the budget that the SAR ADC gives it
-// (SAR_ADC in sar_adc.bzl, which BUILD puts here). Its spec's other
-// conditions and limits are still constants of the spec, until the block
+// (SAR_ADC in requirements/sar_adc.bzl, which BUILD puts here). Its spec's
+// other conditions and limits are still constants of the spec, until the block
 // moves them here (proposals/block_instances.md).
 message CdacRequirements {
   // The least width of the cell, the column that the array gives the

@@ -1,0 +1,36 @@
+# proto-file: ic/blocks/inverter/inverter.proto
+# proto-message: ic.blocks.inverter.InverterRequirements
+#
+# What the buffer requires on sky130A of its second stage, inverter_x3
+# (BUILD.bazel), the inverter three times as wide, which drives the
+# buffer's load: the buffer's conditions and limits, where the inverter's
+# own are for 10 fF (ic/blocks/inverter/requirements/).
+#
+# Its load and its delay limit are the buffer's, BUFFER_USE
+# (requirements/buffer_use.bzl), which BUILD.bazel merges over this file: it
+# drives the buffer's load, and the buffer's delay is the first stage's and
+# then this one's, so this stage may take no more than the buffer may in
+# all, and the buffer's own test bounds the two together. That holds only
+# loosely: this stage's spec bounds the average of its rising and falling
+# delays, from a 20 ps input edge, where the buffer's bounds each edge, and
+# in the buffer this stage's input is the first stage's slower edge.
+# Not the buffer's limit less the first stage's: the inverter's limits
+# are its own, not shares of the buffer's (on gf180mcuD, 400 of its
+# 500 ps).
+
+# A cycle's energy, in units of the load's C V^2: the inverter's budget,
+# the load's and as much again for the stage's own, its drains'
+# capacitance, the current through both transistors at each edge and its
+# wiring, at the buffer's load, as the buffer's own budget is. At these
+# widths the inverter fails it for its 10 fF after layout (69.3 fJ
+# against 64.8; its README, "What it costs"), as its own capacitance is
+# about as much as that load, a fanout of 0.92; at the buffer's 100 fF, a
+# fanout of 9.2 (the buffer's README, "What it costs"), its own is a small
+# part.
+max_energy_per_load_cv2: 2.0
+
+# No use gives the stage room, as none gives the buffer: 1.25 times the
+# 28.4 um^2 (2.52 x 11.285 um) that its cell took when the limit was set,
+# a quarter more, as for the inverter. With the inverter's 30.5 um^2 for
+# the first stage, the stages' limits are within the buffer's 135 um^2.
+max_area { square_meters: 35.5e-12 }
