@@ -92,13 +92,10 @@ The limits are the blocks' requirements (`requirements/<pdk>.textproto`,
 and `requirements/ota_fast/` and `requirements/ota_low_offset/` in the
 OTA's package), with these comments, and so are `inverter_x3`'s, in the
 buffer's package (`requirements/inverter_x3/`). So are the budgets that
-the SAR ADC gives the blocks around its capacitor array, the column width
-and the stage load (`SAR_ADC` in
+the SAR ADC gives several of the blocks around its capacitor array, such
+as the column width and the stage load (`SAR_ADC` in
 [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which their
-BUILD files put into their requirements); those blocks' other limits, the
-StrongARM's, the double tail's, the two preamplifiers', the array's, the
-folded cascode's and the Miller OTA's, are still constants of their specs
-(see "Requirements" in
+BUILD files put into their requirements; see "Requirements" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
 The areas are the cells' bounding boxes, as `Spec.layout_size` measures

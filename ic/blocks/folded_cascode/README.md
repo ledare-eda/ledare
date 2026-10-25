@@ -152,6 +152,22 @@ the pair's source-gate voltage is 1.17 V, so with the inputs at 0.15 of
 1.62 V, 0.24 V, the tail is left 0.21 V. NMOS switches at a virtual
 ground near ground conduct well.
 
+These conditions and limits are the block's requirements
+(`FoldedCascodeRequirements`), which the spec reads, with where each comes
+from: what the SAR ADC states about the stage, the load, the 8 bits, the
+50 ns, the 0.5 pF capacitors, the output's range on gf180mcuD, the offset
+as fractions of it and the phase margin, is `SAR_ADC`'s
+([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the Miller OTA
+takes too, and the supply current and the area are in
+`requirements/gf180mcuD.textproto`. The block has no sizes for sky130A,
+so it has no requirements there; `SAR_ADC`'s range there is the Miller
+OTA's, and the range above for sky130A is the README's alone. The least
+gain and unity-gain frequency are derived from the requirements, and the
+amplifier idles in the middle of the range. How the tests measure stays
+in the spec: the conditions, the inputs' common mode, the supply current
+within 20 % of the copies', the 50 samples, and the gradients' tenth of
+the offset budget.
+
 ## Design
 
 * **Bulk of the input pair on its source.** It removes the body effect

@@ -372,13 +372,7 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   requirements, `Spec[InverterParameters, InverterRequirements]`, so ty
   checks every field that the spec reads.
 * Limits, and conditions of the use such as a load, go in the
-  requirements, not in constants of the spec. A block that has moved only
-  some, as the blocks around the SAR ADC's capacitor array moved only its
-  budget, keeps the others as constants (in a dict keyed by
-  `self.pdk.name` where they differ between PDKs) and says in its
-  message's comment that its spec's other conditions and limits are
-  "still constants of the spec", which `git grep 'still constants' --
-  '*.proto'` finds.
+  requirements, not in constants of the spec.
 * A bench declaration in `@spec(benches=...)` runs when the class is
   defined, before there is a `self`, so a measurement that takes a value
   of the requirements, such as the load, is declared by a bench factory
@@ -537,7 +531,9 @@ and where they come from.
       expect(size.width, "width", "m").at_most(
           units.length_m(self.requirements.max_width)
       )
-      expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
+      expect(size.area, "area", "m^2").at_most(
+          self.requirements.max_area.square_meters
+      )
   ```
 
   `units.length_m` gives a length in meters as `layout_size()` gives the

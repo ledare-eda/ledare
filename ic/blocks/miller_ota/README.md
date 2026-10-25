@@ -144,6 +144,20 @@ earlier sizing, M5 was left 0.06 V, in its linear region, and the falling
 step took 58 ns to settle (into 2 pF, the load then). On gf180mcuD at the
 same corner the tail has 0.72 V.
 
+These conditions and limits are the block's requirements
+(`MillerOtaRequirements`), which the spec reads, with where each comes
+from: what the SAR ADC states about the stage, the load, the 8 bits, the
+50 ns, the 0.5 pF capacitors, the output's range, the offset as
+fractions of it and the phase margin, is `SAR_ADC`'s
+([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the folded
+cascode takes too, and the supply current and the area are in
+`requirements/<pdk>.textproto`. The least gain, unity-gain frequency and
+slew rate are derived from them, with the 40 % for slewing, the
+amplifier's own split of the settling time, which stays in the spec, and
+the amplifier idles in the middle of the range. How the tests measure
+stays in the spec too: the conditions, the inputs' common mode, the
+supply current within 20 % of the copies', and the 50 samples.
+
 ## Design
 
 SKY130's 1 pF sizing keeps the input pair, mirror load, 20 µA bias and

@@ -47,12 +47,29 @@ ledare_block(
     }},
     layout = "preamp_layout:preamp_layout",
     parameters_files = _PARAMETERS_FILES,
-    # The capacitor array's column, which the SAR ADC gives the
-    # preamplifier (ic/blocks/cdac/requirements/sar_adc.bzl).
+    # What the SAR ADC states about the preamplifier in front of its
+    # comparator (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor
+    # array's column, the comparator's clock, smallest input and offset,
+    # the load, the gain, the outputs' common mode, the large input, and
+    # the offsets.
     requirements = {
-        process: {"max_width": SAR_ADC[process]["column_width"]}
+        process: {
+            "clock_period": SAR_ADC[process]["comparator_clock_period"],
+            "comparator_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
+            "large_input_per_supply": SAR_ADC[process]["preamplifier_large_input_per_supply"],
+            "load": SAR_ADC[process]["preamplifier_load"],
+            "max_mean_offset": SAR_ADC[process]["preamplifier_mean_offset"],
+            "max_offset_3sigma_per_comparator_offset": SAR_ADC[process]["preamplifier_offset_per_comparator_offset"],
+            "max_output_common_mode_per_supply": SAR_ADC[process]["preamplifier_max_output_common_mode_per_supply"],
+            "max_systematic_offset": SAR_ADC[process]["preamplifier_systematic_offset"],
+            "max_width": SAR_ADC[process]["column_width"],
+            "min_gain_db": SAR_ADC[process]["preamplifier_min_gain_db"],
+            "min_output_common_mode_per_supply": SAR_ADC[process]["preamplifier_min_output_common_mode_per_supply"],
+            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+        }
         for process in _PARAMETERS_FILES
     },
+    requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     spec = "preamp_spec:PreampSpec",
     deps = [
         ":preamp_py_pb2",

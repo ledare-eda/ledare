@@ -1,0 +1,24 @@
+# proto-file: ic/blocks/miller_ota/miller_ota.proto
+# proto-message: ic.blocks.miller_ota.MillerOtaRequirements
+#
+# What a use of the Miller OTA requires on sky130A, as the amplifier of the
+# switched-capacitor stage in front of the SAR ADC, the folded-cascode OTA's
+# alternative (README.md, "Spec"). What the SAR ADC states about the stage,
+# load, converter_bits, max_settling_time, sampling_capacitance,
+# feedback_capacitance, the output's range, the offset's fractions of it and
+# min_phase_margin, is SAR_ADC's (ic/blocks/cdac/requirements/sar_adc.bzl),
+# which BUILD merges over this file. These are the amplifier's costs.
+
+# What the amplifier may draw from the supply: what the folded-cascode OTA
+# draws for the same stage on gf180mcuD (557 uA at most). Here, where the
+# folded cascode has no sizes that pass its spec, gf180mcuD's budget, for
+# want of one of its own; this OTA's sizes draw up to about 318 uA
+# (README.md, "Spec").
+max_supply_current { amperes: 560e-6 }
+
+# No floorplan gives the stage its room: the room that the folded-cascode
+# OTA takes for the same stage on gf180mcuD (3469 um^2). Here gf180mcuD's
+# figure too, for want of one of its own, as for the supply current; the
+# folded cascode's closest sizes here, for the same load and its narrower
+# range, take about as much, 3527 um^2 (README.md, "Spec").
+max_area { square_meters: 3500e-12 }

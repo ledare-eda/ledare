@@ -1,10 +1,8 @@
 # Proposal: every use of a block is a declared, fully tested target
 
 Status: built; steps 0 to 10 are built, and every block with a spec
-declares a requirements message of its own (!181). The seven blocks
-around the SAR ADC's capacitor array moved only its budget, and move
-their other limits as they are touched: `git grep 'still constants' --
-'*.proto'` lists them. The rule is decided; this is its design. It builds
+keeps its limits in a requirements message of its own (!181, !185). The
+rule is decided; this is its design. It builds
 on !152 and on the golden change, which makes each target's golden pin
 only its own parameters; both have merged.
 
@@ -336,9 +334,8 @@ current mirror's five); the rest stay sweep points.
    length in meters as the double that the constant was, for a length's
    limit (`units.length_m`) and the layout's size that it is compared
    with (`Spec.layout_size`), which multiplied by 1e-9 before and moved
-   by an ulp. The blocks' other conditions and limits stay constants of
-   their specs, which each message's comment says ("still constants of
-   the spec"), until each block moves them.
+   by an ulp. The blocks' other conditions and limits stayed constants of
+   their specs, which each message's comment said, until !185 moved them.
 4. Built files, built (!165): tests and binaries read the
    `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that BUILD
    passes them. `ledare_block` makes the parameters' target on every PDK
@@ -604,6 +601,26 @@ the family measures alike: its loop has 0.9 to 1.1 % (gf180mcuD) and 7.6
 to 8.5 % (sky130A) less bandwidth than its open-loop bench and 0.4 to 6.3°
 more phase margin, and its verdicts are as before; the follower's
 open-loop bench gives the open-loop gain at DC only.
+
+Then, built (!185): the seven blocks around the SAR ADC's capacitor
+array, which had moved only its budget, moved the rest of their
+conditions and limits, so that every block with a spec keeps its limits
+in its requirements. What the converter states about each role that two
+or more of them fill, on every process, joined the column width and the
+stage load in `SAR_ADC`: the comparator's clock, load, DAC, smallest
+input, time to decide it and offset, of which the preamplifiers read the
+clock, the input and the offset; the preamplifier's load, gain, outputs'
+common mode, large input, share of the comparator's offset and other
+offsets; and the stage's resolution,
+settling time, capacitors, full scale, offset as fractions of it and
+phase margin. Each block's own costs and regression guards are in its
+files, whose comments say where each value comes from. Derived limits
+stay derived (the stage's least gain and unity-gain frequency, the
+preamplifiers' bandwidth and offset, the double tail's kickback), and a
+block's own split of a use's budget stays in its spec. Every spec report
+is as before but for two limits that moved by an ulp, where `1.25 * x`
+isn't the double of the product written (decisions/specs.md, "What a use
+requires of a block is data").
 
 ## Decisions this changes
 

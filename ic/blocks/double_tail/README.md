@@ -154,6 +154,21 @@ the double tail is for:
   array's top edge; and its area is at most a quarter more than it was when
   the limit was set, 223 µm² and 271 µm².
 
+These conditions and limits are the block's requirements
+(`DoubleTailRequirements`), which the spec reads, with where each comes
+from: what the SAR ADC states about its comparator, the column, the
+clock, the load, the DAC that the inputs are, the 5 mV input, the time to
+decide it and the offset from mismatch, is `SAR_ADC`'s
+([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)), which the StrongARM
+takes too, and how late `clkb` may be, the kickback's fifth of the input,
+the offset without mismatch, the energy, the area and the inputs'
+coupling (see [Coupling regression](#coupling-regression)) are in
+`requirements/<pdk>.textproto`. How the tests measure stays in the spec:
+the conditions, the outputs' and `fn` and `fp`'s reset within 5 % of the
+supply, the common mode of 0.6 of the supply at which the offset is
+measured, the 30 samples, the coupling's weights, and the gradients'
+tenth of the offset budget.
+
 ## Coupling regression
 
 `Sensitive` in the schematic's `intents=` names `inp`, `inn`, `fn`, `fp`,

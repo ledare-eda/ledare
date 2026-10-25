@@ -115,7 +115,7 @@ class DoubleTailBench(Bench):
         condition: Condition,
         clock_period_s: float,
         dac_farads: float,
-        load_farads: float = 5e-15,
+        load_farads: float,
         clkb_delay_s: float = 0.0,
     ) -> None:
         self.dut = dut

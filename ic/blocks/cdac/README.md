@@ -40,14 +40,23 @@ capacitance is to.
   a quarter more than the cell's when the limit was set (below), as no
   floorplan gives it room, and the cell is at least as wide as the column
   that it gives the comparator and the preamplifier.
+* `requirements/<pdk>.textproto`: what a use requires of the array on
+  each PDK, which the spec reads (`CdacRequirements`): the wiring's share
+  of the stage's load, and the limits on the nonlinearity, the gain, the
+  spread from mismatch and the area, with where each comes from.
 * `requirements/sar_adc.bzl`: what the SAR ADC states about the blocks
   around the array, `SAR_ADC`, which their BUILD files put into their
-  requirements, so that the two sides of each statement can't drift apart:
-  the width of the array's column, which the comparators' and the
-  preamplifiers' specs hold them to at most (`max_width`) and this spec the
-  array to at least (`min_width`), and the stage's load, which the folded
-  cascode's and the Miller OTA's specs settle into (`load`) and this spec
-  holds the array below (`stage_load`).
+  requirements, so that the blocks that each statement concerns can't
+  drift apart: the width of the array's column, which the comparators' and
+  the preamplifiers' specs hold them to at most (`max_width`) and this
+  spec the array to at least (`min_width`), and the stage's load, which
+  the folded cascode's and the Miller OTA's specs settle into (`load`) and
+  this spec holds the array below (`stage_load`); and what the converter
+  states about each role that two or more blocks fill, on every process:
+  the comparator (its clock, load, DAC, smallest input, time to decide it
+  and offset), the preamplifier in front of it, and the stage's amplifier
+  (its resolution, settling time, capacitors, full scale, offset and
+  phase margin).
 * `cdac_placement.py`: which unit goes where (`cdac_placement_test.py`
   checks it).
 * `cdac_layout.py`: the layout (see below).

@@ -70,6 +70,18 @@ budget. The cell must also fit the capacitor array's 37.575 µm-wide SKY130
 column (its requirements' `max_width`, from
 [sar_adc.bzl](../cdac/requirements/sar_adc.bzl)).
 
+These conditions and limits are the block's requirements
+(`ResistorPreampRequirements`), which the spec reads, with where each
+comes from: the behavioral limits above are what the SAR ADC states about
+the preamplifier and the comparator, `SAR_ADC`'s, which the preamplifier
+takes on gf180mcuD, and the supply current and the area are in
+`requirements/sky130A.textproto`. The bandwidth and the offset's limit
+are derived. How the tests measure stays in the spec: the conditions, the
+inputs at half the supply, the settling in half a clock period, the
+supply current within 10 % of the bias's, the bias nodes between ground
+and the supply, the 50 samples, and the gradients' tenth of the offset
+budget.
+
 ## Verification
 
 The selected parameters pass all 45 deterministic PVT conditions and all

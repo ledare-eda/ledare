@@ -137,11 +137,25 @@ ledare_block(
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,
-    # The capacitor array's column, which the SAR ADC gives the comparator
-    # (ic/blocks/cdac/requirements/sar_adc.bzl).
+    # What the SAR ADC states about its comparator
+    # (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor array's
+    # column, the clock, the load, the smallest input, the time to decide
+    # it, and the offset.
     requirements = {
-        process: {"max_width": SAR_ADC[process]["column_width"]}
+        process: {
+            "clock_period": SAR_ADC[process]["comparator_clock_period"],
+            "load": SAR_ADC[process]["comparator_load"],
+            "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
+            "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],
+            "max_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
+            "max_width": SAR_ADC[process]["column_width"],
+            "smallest_input": SAR_ADC[process]["comparator_smallest_input"],
+        }
         for process in _PARAMETERS_FILES
+    },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
     },
     simulations = simulation_schedule(
         planning_batches = 16,
@@ -208,13 +222,17 @@ py_proto_library(
     deps = [":characterize_proto"],
 )
 
+# Testonly, as it reads the block's built requirements, its clock and its
+# load, from `:strongarm_parameters`.
 py_binary(
     name = "strongarm_characterize",
+    testonly = True,
     srcs = ["characterize.py"],
     main = "characterize.py",
     deps = [
         ":characterize_py_pb2",
         ":strongarm",
+        ":strongarm_parameters",
         ":strongarm_py_pb2",
         "//ic/ledare:parameters",
         "//ic/ledare/layout:extracted",

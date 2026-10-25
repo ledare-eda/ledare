@@ -1,5 +1,15 @@
 """Specification of the double-tail comparator, as the comparator of the
-SAR ADC that the StrongARM (ic/blocks/strongarm) is specified for."""
+SAR ADC that the StrongARM (ic/blocks/strongarm) is specified for.
+
+What a use requires, what the SAR ADC states about its comparator (as
+for the StrongARM: the clock, the load, the DAC that its inputs are, the
+smallest input, the time to decide it and the offset), how late clkb may
+be, and the limits on the kickback, the offset without mismatch, the
+energy, the area and the inputs' coupling, are the requirements
+(`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`, and
+`requirements/<pdk>.textproto`), whose comments say where each comes
+from.
+"""
 
 from __future__ import annotations
 
@@ -31,40 +41,9 @@ from ic.ledare.spec.spec import (
     spec,
 )
 
-# The StrongARM's clock period, and its longest allowed decision time for a
-# 5 mV input, per PDK.
-_CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
-_MAX_DECISION_TIME_S = {"sky130A": 500e-12, "gf180mcuD": 1.5e-9}
-
-# The capacitance of the DAC's top plate that each input is: the capacitor
-# array of ic/blocks/cdac, 5 bits (32 units) of 20 fF units on sky130A, of
-# 54.5 fF units on gf180mcuD, as its schematic has them.
-_DAC_FARADS = {"sky130A": 640e-15, "gf180mcuD": 1.74e-12}
-
-# The smallest input the SAR needs resolved, as the StrongARM's spec has it.
-_INPUT = 5e-3
-
-# The kickback until the latch commits moves the input the comparator
-# decides on: at most a fifth of the smallest input, so that a 5 mV input
-# still has 4 mV when it is decided. What it kicks back after that can't
-# change the decision, and comes back as the comparator resets; what
-# doesn't come back by the next rising edge, the residual, is an error in
-# the next decision's input, and has the same limit.
-_MAX_KICKBACK = _INPUT / 5
-
 # The outputs reset to ground, and fn and fp to the supply, within this
 # fraction of the supply.
 _RESET_FRACTION = 0.05
-
-# How much later than clk's rising edge clkb may fall, as a fraction of the
-# clock period: half a clock edge, 20 ps on sky130A and 50 ps on gf180mcuD,
-# which the clock generator has to meet. Later, fn and fp can both be below
-# the switches' threshold before the latch's tail turns on, and the latch
-# then starts from nearly equal outputs, where the switches' gates have
-# coupled the wrong sign: after layout, a whole clock edge late (40 ps,
-# 100 ps) loses decisions at the conditions where fn and fp fall fastest
-# against the latch (see README.md).
-_CLKB_LATE_FRACTION = 0.01
 
 # The StrongARM's conditions (every corner, -40 and 125 C, common modes of
 # 0.5 and 0.8 of the supply), at 0.9, 1.0 and 1.1 of the nominal supply
@@ -75,15 +54,6 @@ _DECISION_CONDITIONS = (
     * supplies(0.9, 1.0, 1.1)
     * sweep("common_mode", 0.5, 0.8)
 )
-
-# The StrongARM's offset limits, on the difference between the inputs at
-# clk's rising edge (the bench measures it: the inputs' own capacitance
-# takes a share of each of the DAC's steps).
-_MAX_OFFSET_3SIGMA = 30e-3
-_MAX_MEAN_OFFSET = 5e-3
-# Without mismatch, the layout's asymmetry: the schematic is symmetric, and
-# reads zero to within the measurement's step, about 0.2 mV.
-_MAX_SYSTEMATIC_OFFSET = 1e-3
 
 # The common mode at which test_offset and test_gradient measure the
 # offset, as a fraction of the supply.
@@ -99,41 +69,15 @@ _OFFSET_COMMON_MODE = 0.6
 # and 3 mV per %/mm, on both PDKs.
 _GRADIENT_SHARE = 0.1
 
-# The energy that a decision may take from the supply and the clocks'
-# drivers, in joules. The converter's READMEs give its clock, but no budget
-# for its power. The limit is the most that a decision took when the limit
-# was set, over the decision test's conditions, after layout, 1.01 pJ on
-# sky130A (at sf, 125 C, 1.1 of the supply and a common mode of half of
-# it) and 2.95 pJ on gf180mcuD (at ff, 125 C, 1.1 of the supply and 0.8 of
-# it), with a quarter more: a variant that decides sooner from a larger
-# latch pays for its charge (see parameters/sky130A.textproto).
-_MAX_ENERGY_J = {"sky130A": 1.25 * 1.01e-12, "gf180mcuD": 1.25 * 2.95e-12}
-
-# The comparator stands where the StrongARM does, on the capacitor array's
-# top edge, in its column (ic/blocks/strongarm/strongarm_spec.py), so it is
-# no wider than the column (its requirements' max_width, from
-# ic/blocks/cdac/requirements/sar_adc.bzl: 37.575 um on sky130A, 57.58 um on
-# gf180mcuD), which the array's spec holds the array to at least. No
-# floorplan gives the comparator more room than that. The
-# limit on its area is its cell's area when the limit was set, 10.77 x
-# 20.69 um on sky130A and 12.34 x 21.93 um on gf180mcuD, with a quarter
-# more: a search pays for the area that it adds, and a change of the rows
-# engine that makes cells a little larger passes.
-_MAX_AREA_M2 = {"sky130A": 1.25 * 223e-12, "gf180mcuD": 1.25 * 271e-12}
-
-# Coupling into the input difference, weighted by swing before the latch
-# commits: each output moves half the 0.1 VDD differential swing, the
-# integrating nodes half of 45 mV, and clocks the supply. The fixed charge
-# ceilings are the adopted layout's weighted coupling with a quarter more;
-# README.md records the measured baselines. They are regression limits,
-# not a new allocation of the kickback budget.
-_MAX_INPUT_COUPLING_C = {"gf180mcuD": 0.077e-15, "sky130A": 0.118e-15}
-
 
 class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
-        """Aggressor wiring's charge into each input's differential signal."""
+        """Aggressor wiring's charge into each input's differential signal,
+        weighted by swing before the latch commits: each output moves half
+        the 0.1 VDD differential swing, the integrating nodes half of
+        45 mV, and clocks the supply. The weights keep the coupling's
+        regression comparison (README.md, "Coupling regression")."""
         for net in ("inp", "inn"):
             contributions = self.coupling(net)
             swings = {
@@ -148,23 +92,30 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
                 abs(c) * swings[aggressor] for aggressor, c in contributions.items()
             )
             expect(charge, f"{net}_coupling", "C").at_most(
-                _MAX_INPUT_COUPLING_C[self.pdk.name]
+                self.requirements.max_input_coupling.coulombs
             )
 
     def _bench(
         self, condition: Condition, clkb_delay_s: float = 0.0
     ) -> DoubleTailBench:
+        required = self.requirements
         return DoubleTailBench(
             self.dut,
             condition,
-            _CLOCK_PERIOD_S[self.pdk.name],
-            _DAC_FARADS[self.pdk.name],
+            required.clock_period.seconds,
+            required.dac_capacitance.farads,
+            load_farads=required.load.farads,
             clkb_delay_s=clkb_delay_s,
         )
 
+    def _inputs(self, *signs: int) -> list[float]:
+        """The smallest input, with each of `signs` in turn."""
+        smallest = self.requirements.smallest_input.volts
+        return [sign * smallest for sign in signs]
+
     def _decisions_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
         common_mode = condition["common_mode"] * condition.vdd
-        sequence = [_INPUT, -_INPUT, -_INPUT, _INPUT, _INPUT]
+        sequence = self._inputs(1, -1, -1, 1, 1)
         return use(
             self._bench(condition), DoubleTailBench.cycles.call(sequence, common_mode)
         )
@@ -176,19 +127,23 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         in between. Each sign follows each sign once, and the residual is
         measured where an input repeats. And the energy that a decision
         takes."""
+        required = self.requirements
         common_mode = condition["common_mode"] * condition.vdd
-        sequence = [_INPUT, -_INPUT, -_INPUT, _INPUT, _INPUT]
+        sequence = self._inputs(1, -1, -1, 1, 1)
         cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
             "correct_decisions",
         )
         expect(max(c.decision_time for c in cycles), "decision_time", "s").at_most(
-            _MAX_DECISION_TIME_S[self.pdk.name]
+            required.max_decision_time.seconds
         )
-        expect(max(c.kickback for c in cycles), "kickback", "V").at_most(_MAX_KICKBACK)
+        kickback = (
+            required.smallest_input.volts * required.max_kickback_per_smallest_input
+        )
+        expect(max(c.kickback for c in cycles), "kickback", "V").at_most(kickback)
         residuals = [abs(c.residual) for c in cycles if c.residual is not None]
-        expect(max(residuals), "residual", "V").at_most(_MAX_KICKBACK)
+        expect(max(residuals), "residual", "V").at_most(kickback)
         # The first cycle starts from the initial operating point.
         vdd = condition.vdd
         expect(max(c.reset_level for c in cycles[1:]), "reset_level", "V").at_most(
@@ -205,9 +160,7 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         # decision's energy).
         energies = [c.energy for c in cycles[1:]]
         expect(min(energies), "energy", "J").at_least(bench.load * vdd**2)
-        expect(max(energies), "energy_budget", "J").at_most(
-            _MAX_ENERGY_J[self.pdk.name]
-        )
+        expect(max(energies), "energy_budget", "J").at_most(required.max_energy.joules)
 
     @spec()
     def test_area(self, condition: Condition) -> None:
@@ -217,12 +170,15 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         expect(size.width, "width", "m").at_most(
             units.length_m(self.requirements.max_width)
         )
-        expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
+        expect(size.area, "area", "m^2").at_most(
+            self.requirements.max_area.square_meters
+        )
 
     def _late_clkb_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
+        required = self.requirements
         common_mode = condition["common_mode"] * condition.vdd
-        delay = _CLKB_LATE_FRACTION * _CLOCK_PERIOD_S[self.pdk.name]
-        sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
+        delay = required.clkb_delay_per_clock_period * required.clock_period.seconds
+        sequence = self._inputs(1, -1, 1, -1)
         return use(
             self._bench(condition, delay),
             DoubleTailBench.cycles.call(sequence, common_mode),
@@ -235,7 +191,7 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         longer, where the margin is smallest by more than clkb is late; the
         time limit is for the clocks' nominal timing.)"""
         common_mode = condition["common_mode"] * condition.vdd
-        sequence = [_INPUT, -_INPUT, _INPUT, -_INPUT]
+        sequence = self._inputs(1, -1, 1, -1)
         cycles = bench.cycles(sequence, common_mode)
         expect_true(
             all(c.decision == (1 if c.input_difference > 0 else -1) for c in cycles),
@@ -259,7 +215,9 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         (the schematic is symmetric)."""
         common_mode = condition["common_mode"] * condition.vdd
         offset = bench.offset(common_mode, span=6e-3, steps=60)
-        expect(offset, "systematic_offset", "V").within(0, _MAX_SYSTEMATIC_OFFSET)
+        expect(offset, "systematic_offset", "V").within(
+            0, self.requirements.max_systematic_offset.volts
+        )
 
     def _offset_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
         return use(
@@ -276,7 +234,10 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         """Input-referred offset from device mismatch, over Monte Carlo
         samples at the nominal condition and a common mode of 0.6 of the
         supply, where the StrongARM's spec measured it when these sizes were
-        chosen; it now measures it at half the supply (see README.md)."""
+        chosen; it now measures it at half the supply (see README.md). The
+        StrongARM's limits bound the difference between the inputs at clk's
+        rising edge, as the bench measures it: the inputs' own capacitance
+        takes a share of each of the DAC's steps."""
 
         offsets = np.array(
             [
@@ -287,10 +248,10 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
             ]
         )
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
-            _MAX_OFFSET_3SIGMA
+            self.requirements.max_offset_3sigma.volts
         )
         expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
-            _MAX_MEAN_OFFSET
+            self.requirements.max_mean_offset.volts
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[DoubleTailBench]:
@@ -329,7 +290,7 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
         gradient = gradient_sensitivity(
             [self.measure_gradient(bench.condition, bench) for bench in values]
         )
-        budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
+        budget = _GRADIENT_SHARE * self.requirements.max_offset_3sigma.volts
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         )

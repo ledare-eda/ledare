@@ -107,7 +107,7 @@ def test_mismatch(
 ) -> None:
     dnl = np.stack([bench.weights().dnl() for bench in benches])
     expect(3 * float(dnl.std(axis=0, ddof=1).max()), "dnl_3sigma", "LSB").at_most(
-        _MAX_MISMATCH_LSB
+        self.requirements.max_mismatch_3sigma_lsb
     )
 ```
 

@@ -1,5 +1,14 @@
 """Specification of the preamplifier, as the input stage of the StrongARM
-comparator (ic/blocks/strongarm) in a SAR ADC."""
+comparator (ic/blocks/strongarm) in a SAR ADC.
+
+What a use requires, what the SAR ADC states about the preamplifier and
+the comparator (the column, the comparator's clock, smallest input and
+offset, the load, the gain, the outputs' common mode, the large input and
+the offsets) and the limits on the supply current and the area, are the
+requirements (`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`,
+and `requirements/<pdk>.textproto`), whose comments say where each comes
+from. The bandwidth and the offset's limit are derived from them.
+"""
 
 from __future__ import annotations
 
@@ -22,62 +31,11 @@ from ic.ledare.spec.spec import (
     spec,
 )
 
-# The StrongARM's clock period, as its spec has it, in seconds.
-_CLOCK_PERIOD_S = {"sky130A": 2e-9, "gf180mcuD": 5e-9}
-
-# The load on each output, in farads: the StrongARM's input, with room for
-# the wiring between the two. Its input is the gate of an input transistor,
-# whose capacitance is largest while it evaluates, W L Cox and the
-# overlaps: 16 x 0.3 um on sky130A, 41 fF, and 12 x 0.5 um on gf180mcuD,
-# 29 fF (measured by AC analysis of the StrongARM's schematic with its clock
-# high, at tt and 27 C; with it low, 15 and 9 fF).
-_LOAD_FARADS = {"sky130A": 50e-15, "gf180mcuD": 40e-15}
-
-# The outputs settle to 1 % of a small step, 4.6 time constants, in half a
-# clock period, while the StrongARM resets: 732 MHz on sky130A, 293 MHz on
-# gf180mcuD.
-_MIN_BANDWIDTH_HZ = {
-    pdk: 4.6 / (np.pi * period) for pdk, period in _CLOCK_PERIOD_S.items()
-}
-
-# The gain divides the StrongARM's offset and noise, referred to the
-# preamplifier's input. The StrongARM's offset grows with its inputs' common
-# mode: its spec limits it to 30 mV at half the supply, and on gf180mcuD it
-# is 36 mV at 0.72 of the supply, the top of these outputs' common mode.
-# With at least 10 dB and the offset limit below, the two together are then
-# at most 19 mV, against the StrongARM's 36 mV alone.
-_MIN_GAIN_DB = 10.0
-
-# The outputs' common mode, as fractions of the supply: the StrongARM's
-# input range, which its spec checks from 0.5 to 0.8 of the supply.
-_OUTPUT_COMMON_MODE = (0.5, 0.8)
-
 # The tail mirrors the bias current `tail_ratio` times, so the supply
 # current is the bias current times 1 + tail_ratio, unless the tail has too
 # little voltage across it to be a current source.
 _SUPPLY_CURRENT_TOLERANCE = 0.1
 
-# A large input, as a fraction of the supply, followed by a small one of
-# the other sign, as in a SAR conversion: with a fully differential DAC
-# whose references are the supply, the inputs differ by up to the supply,
-# and a residue near zero follows at most half of it (an input just under
-# half the full scale, from which the MSB's step leaves a residue just past
-# zero); a longer run of large inputs ends in a smaller one. The small
-# input, in volts, is the one the StrongARM's spec resolves, which is also
-# how far the outputs must differ at its next decision, half a period
-# later.
-_LARGE_INPUT = 0.5
-_SMALL_INPUT = 5e-3
-
-# Half the StrongARM's limit, 30 mV, so that with the StrongARM's offset
-# divided by the gain, the two together are well within the StrongARM's
-# alone.
-_MAX_OFFSET_3SIGMA = 15e-3
-# Without mismatch, the layout's asymmetry; the schematic has none.
-_MAX_SYSTEMATIC_OFFSET = 1e-3
-# The mean of the Monte Carlo samples is known to the offset's standard
-# deviation over the square root of their number, about 0.55 mV.
-_MAX_MEAN_OFFSET = 3e-3
 _SAMPLES = 50
 
 # The offset that each of the gradients across the die that the specs
@@ -90,27 +48,6 @@ _SAMPLES = 50
 # %/mm.
 _GRADIENT_SHARE = 0.1
 
-# The supply current that the preamplifier may draw, in amperes: the
-# 168 uA that the parameter file chose for gain and recovery (a 144 uA
-# tail from 24 uA of bias), within the 10 % that its check against the
-# parameters' bias allows, as the OTAs' 30 uA is held to 33 uA. That check
-# says that the tail is a current source; this limit is what the
-# preamplifier may cost, which a larger bias would otherwise pass. The
-# block has sizes for gf180mcuD only.
-_MAX_SUPPLY_CURRENT = {"gf180mcuD": 1.1 * 168e-6}
-
-# In a SAR ADC, the capacitor array's top plates join the preamplifier's
-# inputs, and its outputs the comparator's, which stands on the array's
-# top edge (ic/blocks/strongarm, "Pins"): so the preamplifier stands
-# between them, in the array's column, no wider than the column (its
-# requirements' max_width, from ic/blocks/cdac/requirements/sar_adc.bzl: 57.58
-# um on gf180mcuD), which the array's spec holds the array to at least. No
-# floorplan gives the preamplifier more room than that. The limit on its
-# area is its cell's area when the limit was set, 22.50 x 28.37 um, with a
-# quarter more: a search pays for the area that it adds, and a change of
-# the rows engine that makes cells a little larger passes.
-_MAX_AREA_M2 = {"gf180mcuD": 1.25 * 638e-12}
-
 
 class PreampSpec(Spec[PreampParameters, PreampRequirements]):
     def _bench(self, condition: Condition) -> PreampBench:
@@ -121,7 +58,17 @@ class PreampSpec(Spec[PreampParameters, PreampRequirements]):
             condition,
             self.parameters.bias_current.amperes,
             condition.vdd / 2,
-            _LOAD_FARADS[self.pdk.name],
+            self.requirements.load.farads,
+        )
+
+    def _max_offset_3sigma(self) -> float:
+        """The most 3-sigma offset from mismatch: a share of the
+        comparator's, so that with the comparator's offset divided by the
+        gain, the two together are well within the comparator's alone."""
+        required = self.requirements
+        return (
+            required.comparator_offset_3sigma.volts
+            * required.max_offset_3sigma_per_comparator_offset
         )
 
     def operating_point(self, condition: Condition) -> Block:
@@ -134,29 +81,33 @@ class PreampSpec(Spec[PreampParameters, PreampRequirements]):
     def test_frequency_response(self, condition: Condition, bench: PreampBench) -> None:
         """Differential gain and bandwidth, driving the load."""
         measured = bench.measure()
-        expect(measured.gain_db, "gain", "dB").at_least(_MIN_GAIN_DB)
+        expect(measured.gain_db, "gain", "dB").at_least(self.requirements.min_gain_db)
+        # The outputs settle to 1 % of a small step, 4.6 time constants, in
+        # half a clock period, while the StrongARM resets: 293 MHz on
+        # gf180mcuD.
         expect(measured.bandwidth_hz, "bandwidth", "Hz").at_least(
-            _MIN_BANDWIDTH_HZ[self.pdk.name]
+            4.6 / (np.pi * self.requirements.clock_period.seconds)
         )
 
     @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
     def test_operating_point(self, condition: Condition, bench: PreampBench) -> None:
         """The outputs' common mode, the supply current, and the offset
         without mismatch."""
+        required = self.requirements
         measured = bench.measure()
-        low, high = _OUTPUT_COMMON_MODE
         expect(measured.output_common_mode, "output_common_mode", "V").between(
-            low * condition.vdd, high * condition.vdd
+            required.min_output_common_mode_per_supply * condition.vdd,
+            required.max_output_common_mode_per_supply * condition.vdd,
         )
         bias = self.parameters.bias_current.amperes
         expect(measured.supply_current, "supply_current", "A").within_relative(
             bias * (1 + self.parameters.tail_ratio), _SUPPLY_CURRENT_TOLERANCE
         )
         expect(measured.supply_current, "supply_current_budget", "A").at_most(
-            _MAX_SUPPLY_CURRENT[self.pdk.name]
+            required.max_supply_current.amperes
         )
         expect(measured.offset, "systematic_offset", "V").within(
-            0, _MAX_SYSTEMATIC_OFFSET
+            0, required.max_systematic_offset.volts
         )
 
     @spec()
@@ -167,28 +118,33 @@ class PreampSpec(Spec[PreampParameters, PreampRequirements]):
         expect(size.width, "width", "m").at_most(
             units.length_m(self.requirements.max_width)
         )
-        expect(size.area, "area", "m^2").at_most(_MAX_AREA_M2[self.pdk.name])
+        expect(size.area, "area", "m^2").at_most(
+            self.requirements.max_area.square_meters
+        )
+
+    def _recovery_inputs(self, condition: Condition) -> tuple[float, float, float]:
+        """The clock period, the large input and the small one that
+        follows it, as the recovery test steps the inputs."""
+        required = self.requirements
+        return (
+            required.clock_period.seconds,
+            required.large_input_per_supply * condition.vdd,
+            required.smallest_input.volts,
+        )
 
     def _recovery_bench(self, condition: Condition) -> BenchUse[PreampBench]:
         return use(
             self._bench(condition),
-            PreampBench.recovery.call(
-                _CLOCK_PERIOD_S[self.pdk.name],
-                _LARGE_INPUT * condition.vdd,
-                _SMALL_INPUT,
-            ),
+            PreampBench.recovery.call(*self._recovery_inputs(condition)),
         )
 
     @spec(pvt, benches=(_recovery_bench,))
     def test_recovery(self, condition: Condition, bench: PreampBench) -> None:
         """After a large input for a clock period, a small one of the other
         sign still reaches the StrongARM at its next decision."""
-        difference = bench.recovery(
-            _CLOCK_PERIOD_S[self.pdk.name],
-            _LARGE_INPUT * condition.vdd,
-            _SMALL_INPUT,
-        )
-        expect(difference, "output_after_large_input", "V").at_least(_SMALL_INPUT)
+        period, large, small = self._recovery_inputs(condition)
+        difference = bench.recovery(period, large, small)
+        expect(difference, "output_after_large_input", "V").at_least(small)
 
     def _offset_bench(self, condition: Condition) -> BenchUse[PreampBench]:
         return use(self._bench(condition), PreampBench.offset.call())
@@ -205,10 +161,10 @@ class PreampSpec(Spec[PreampParameters, PreampRequirements]):
 
         offsets = np.array([bench.offset() for bench in samples])
         expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
-            _MAX_OFFSET_3SIGMA
+            self._max_offset_3sigma()
         )
         expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
-            _MAX_MEAN_OFFSET
+            self.requirements.max_mean_offset.volts
         )
 
     def measure_gradient(self, condition: Condition, bench: PreampBench) -> float:
@@ -228,7 +184,7 @@ class PreampSpec(Spec[PreampParameters, PreampRequirements]):
         gradient = gradient_sensitivity(
             [self.measure_gradient(bench.condition, bench) for bench in values]
         )
-        budget = _GRADIENT_SHARE * _MAX_OFFSET_3SIGMA
+        budget = _GRADIENT_SHARE * self._max_offset_3sigma()
         expect(gradient.threshold.worst, "offset_per_threshold_gradient", "m").at_most(
             budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]
         )
