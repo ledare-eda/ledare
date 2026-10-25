@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -11,10 +11,6 @@ _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.textproto",
     "sky130A": "parameters/sky130A.textproto",
 }
-
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":miller_ota", _PARAMETERS_FILES)
 
 proto_library(
     name = "miller_ota_proto",
@@ -86,12 +82,10 @@ py_test(
     name = "miller_ota_layout_test",
     size = "small",
     srcs = ["miller_ota_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":miller_ota",
+        ":miller_ota_parameters",
         ":miller_ota_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
@@ -104,6 +98,7 @@ py_test(
 # The block's ordinary spec continues to use the PDK's nominal passives.
 py_binary(
     name = "sky130_passive_sweep",
+    testonly = True,
     srcs = ["sky130_passive_sweep.py"],
     args = [
         "--block=//ic/blocks/miller_ota:miller_ota",
@@ -113,26 +108,15 @@ py_binary(
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath @eda//:netgen)",
         "--klayout=$(rlocationpath //tools/klayout:strmrun)",
-    ] + built_parameters(
-        ":miller_ota",
-        ["sky130A"],
-    ).args + built_requirements(
-        ":miller_ota",
-        ["sky130A"],
-    ).args,
-    data = built_parameters(
-        ":miller_ota",
-        ["sky130A"],
-    ).data + built_requirements(
-        ":miller_ota",
-        ["sky130A"],
-    ).data + [
+    ],
+    data = [
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
     ],
     deps = [
         ":miller_ota",
+        ":miller_ota_parameters",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
@@ -156,20 +140,14 @@ py_test(
 
 py_binary(
     name = "sky130_overlap_sensitivity",
+    testonly = True,
     srcs = ["sky130_overlap_sensitivity.py"],
-    args = built_requirements(
-        ":miller_ota",
-        ["sky130A"],
-    ).args,
-    data = built_requirements(
-        ":miller_ota",
-        ["sky130A"],
-    ).data,
     deps = [
         ":miller_ota",
+        ":miller_ota_parameters",
         ":miller_ota_py_pb2",
         ":sky130_passive_sweep",
-        "//ic/ledare:built",
+        "//ic/ledare:parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/pdk",

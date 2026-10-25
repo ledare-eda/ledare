@@ -104,9 +104,9 @@ its own matching test draws it from on the PDK; an `--other` entry, a
 block whose code another block's is, as the children test reads it
 (ic/ledare/child.py). `ledare_block` gives the test those of every block
 that its library depends on, in a file of arguments (`@`, its path in the
-runfiles). A test given neither, as a hand-written test of another layout
-that a block's package keeps is, takes every module placed as the block's
-own and every shortfall as the block's.
+runfiles), and `layout_matching_test` alike for another layout that a
+block's package keeps. A test given neither takes every module placed as
+the block's own and every shortfall as the block's.
 """
 
 from __future__ import annotations

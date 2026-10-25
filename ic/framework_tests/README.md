@@ -40,11 +40,20 @@ What belongs here, for any block:
 - the tools run on a real block, as `sweep_inverter_test` sweeps the
   inverter.
 
-A test here that reads a block's parameters or requirements reads the
-block's built `//ic/blocks/<block>:<block>_<pdk>_parameters` or
-`_requirements`, which BUILD passes it (`built_parameters` and
-`built_requirements` in `ic/ledare/ledare.bzl`, and `ic/ledare/built.py`),
-not the block's files.
+A test here that reads a block's parameters or requirements depends on
+the block's parameters library, `//ic/blocks/<block>:<block>_parameters`
+(a variant's is its own, such as
+`//ic/blocks/current_mirror:current_mirror_ratio1_parameters`), and calls
+it, not the block's files: `parameters(process)` and
+`requirements(process)` read the block's built
+`:<block>_<pdk>_parameters` and `_requirements`, which its targets use,
+and are typed by its messages:
+
+```python
+from ic.blocks.ota import ota_parameters
+
+p = ota_parameters.parameters("gf180mcuD")  # an OtaParameters
+```
 
 What doesn't: a block's own tests stay in its package (the targets that
 `ledare_block` makes, its bench's test, tests of its own rules and of a

@@ -335,7 +335,7 @@ current mirror's five); the rest stay sweep points.
    and `dac_comparator`'s composition take the built parameters too.
    Before, block and framework tests and `double_tail_inspection.py`
    built `parameters/` runfiles paths by hand, reading the files, not the
-   merged values.
+   merged values. Replaced by !176, after step 9.
 5. `LedareBlockInfo`, and `ledare_block`'s checks as rules that read it,
    a kind of check per MR, with the same targets and goldens:
    * 5a, built (!168): the provider. A block's `name` (`name_library`
@@ -510,6 +510,20 @@ current mirror's five); the rest stay sweep points.
    code made is one that a test of its own draws, ...", and
    decisions/layout_library.md, "A block's layout is made in the process
    that needs it, ...", whose reason narrows to sweeps and tests).
+
+After step 9, built (!176): tests and binaries get a block's built
+parameters and requirements from its parameters library,
+`:<name>_parameters`, which `ledare_block` and `ledare_variant` make, a
+testonly module typed by the block's generator and spec with the files in
+its runfiles, in place of step 4's arguments: `built_parameters`,
+`built_requirements`, their `--parameters-file=<pdk>=...` and
+`--requirements-file=...`, and `ic/ledare/built.py` went, and every test
+reads the same values as before (decisions/blocks.md, "A test or binary
+reads a block's parameters and requirements from its parameters library,
+..."). `layout_golden_test`, `picture_explain(_test)` and the new
+`layout_matching_test` take a library's label, and `parameters_library`
+builds the double tail's authored sizes.
+
 10. Sweeps report the undeclared instances ("Children"): a variant that
     changes a child's field places a cell that no target declares, which
     the sweep's report names, as the children test would, so that a winner

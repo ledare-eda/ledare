@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "layout_matching_test", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -13,23 +13,14 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.textproto",
 }
 
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":strongarm", _PARAMETERS_FILES)
-
-# Its requirements on each PDK, for the tests that build its spec.
-_REQUIREMENTS = built_requirements(":strongarm", _PARAMETERS_FILES)
-
 py_test(
     name = "strongarm_intents_test",
     size = "small",
     srcs = ["strongarm_intents_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":strongarm",
+        ":strongarm_parameters",
         ":strongarm_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout:mirror",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
@@ -172,8 +163,7 @@ ledare_block(
 picture_explain(
     name = "strongarm_picture_explain",
     layout = "strongarm_layout:strongarm_layout",
-    parameters_files = _PARAMETERS.files,
-    deps = [":strongarm"],
+    parameters = ":strongarm_parameters",
 )
 
 # The offset from the regeneration's start, which the gradient test
@@ -188,14 +178,11 @@ parallel_py_test(
     name = "strongarm_bench_test",
     size = "large",
     srcs = ["strongarm_bench_test.py"],
-    args = _PARAMETERS.args + _REQUIREMENTS.args,
-    data = _PARAMETERS.data + _REQUIREMENTS.data,
     shard_count = 3,
     workers = 4,
     deps = [
         ":strongarm",
-        ":strongarm_py_pb2",
-        "//ic/ledare:built",
+        ":strongarm_parameters",
         "//ic/ledare:parallel",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -300,20 +287,8 @@ _ALTERNATIVES = {
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
             "--layout=" + generator,
-        ] + built_parameters(
-            ":strongarm",
-            [pdk],
-        ).args + built_requirements(
-            ":strongarm",
-            [pdk],
-        ).args + known_mismatches_args(_UNCHECKED_DROPS),
-        data = built_parameters(
-            ":strongarm",
-            [pdk],
-        ).data + built_requirements(
-            ":strongarm",
-            [pdk],
-        ).data + [
+        ] + known_mismatches_args(_UNCHECKED_DROPS),
+        data = [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -321,8 +296,8 @@ _ALTERNATIVES = {
         main = "strongarm_alternative_check_test.py",
         deps = [
             ":strongarm",
+            ":strongarm_parameters",
             ":strongarm_py_pb2",
-            "//ic/ledare:built",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:extracted",
@@ -342,24 +317,15 @@ _ALTERNATIVES = {
 # shortfalls: below the crossing the two pictures are the same. Small: it
 # took about 4 s.
 [
-    py_test(
+    layout_matching_test(
         name = "strongarm_four_tracks_matching_test_" + pdk,
-        size = "small",
-        args = [
-            "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-            "--parameters-file=$(rlocationpath " + _PARAMETERS.files[pdk] + ")",
-            "--pdk=" + pdk,
-        ] + known_mismatches_args({
+        block = ":strongarm",
+        known_mismatches = {
             group: rules | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
             for group, rules in _SHORTFALLS[pdk].items()
-        }),
-        data = [_PARAMETERS.files[pdk]],
-        main_module = "ic.ledare.layout.matching",
-        deps = [
-            ":strongarm",
-            "//ic/ledare/layout:matching",
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ],
+        },
+        layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
+        pdk = pdk,
     )
     for pdk in _PARAMETERS_FILES
 ]
@@ -390,13 +356,11 @@ py_test(
     name = "strongarm_layout_test",
     size = "medium",
     srcs = ["strongarm_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     shard_count = 2,
     deps = [
         ":strongarm",
+        ":strongarm_parameters",
         ":strongarm_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",

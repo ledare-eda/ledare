@@ -3,10 +3,10 @@ construction (`double_tail_authored_layout`, in
 double_tail_authored_layout.py), which the block keeps beside its pictures,
 at its own sizes, which its BUILD file gives (on sky130A the switches in
 one finger, where the parameter file has two); and DRC and LVS at the
-block's parameters where they differ. BUILD passes both, as
-`double_tail_authored:<pdk>` and `double_tail:<pdk>`, and the block's
-requirements, which the symmetry check's spec reads, as
-`double_tail:<pdk>`. DRC and LVS of the size variants that take the other
+block's parameters where they differ. It reads both from their parameters
+libraries, `:double_tail_authored_parameters` and `:double_tail_parameters`,
+and the block's requirements, which the symmetry check's spec reads, from
+the block's. DRC and LVS of the size variants that take the other
 side of each of its routes that depend on the parameters, which its own
 sizes don't reach, are Ledare's tests:
 //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
@@ -30,22 +30,19 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.blocks.double_tail import (
+    double_tail_authored_parameters,
+    double_tail_parameters,
+)
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import built
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block
-
-# The construction's own sizes and the block's parameters, and the block's
-# requirements, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-_REQUIREMENT_FILES = built.requirement_files()
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 KNOWN: list[str] = []
@@ -71,9 +68,9 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        cls.params = _PARAMETER_FILES.path(f"double_tail_authored:{PDK}")
-        cls.requirements = _REQUIREMENT_FILES.path(f"double_tail:{PDK}")
-        p = _PARAMETER_FILES.read(f"double_tail_authored:{PDK}", DoubleTailParameters)
+        cls.params = double_tail_authored_parameters.parameters_file(PDK)
+        cls.requirements = double_tail_parameters.requirements_file(PDK)
+        p = double_tail_authored_parameters.parameters(PDK)
         cell = double_tail_authored_layout(p, pdk)
         block = double_tail(p, pdk)
         cls.directory = Path(
@@ -112,8 +109,8 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
         # two fingers rather than one, at which its symmetry check would
         # fail (BUILD.bazel).
         pdk = pdks.load(PDK)
-        own = _PARAMETER_FILES.read(f"double_tail_authored:{PDK}", DoubleTailParameters)
-        p = _PARAMETER_FILES.read(f"double_tail:{PDK}", DoubleTailParameters)
+        own = double_tail_authored_parameters.parameters(PDK)
+        p = double_tail_parameters.parameters(PDK)
         if p == own:
             return
         cell = double_tail_authored_layout(p, pdk)

@@ -15,6 +15,7 @@ from typing import cast
 from unittest.mock import patch
 
 from ic.blocks.ota import ota_layout as layout_module
+from ic.blocks.ota import ota_parameters
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_layout import (
     ROUTING,
@@ -24,7 +25,6 @@ from ic.blocks.ota.ota_layout import (
     place_ota,
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import (
     Bundle,
@@ -59,14 +59,11 @@ from ic.ledare.layout.routing.renaming import (
 )
 from ic.ledare.pdk import pdk as pdks
 
-PDKS = ("gf180mcuD", "sky130A")
-
-# The OTA's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
+PDKS = ota_parameters.PROCESSES
 
 
 def params(name: str) -> OtaParameters:
-    return _PARAMETER_FILES.read(name, OtaParameters)
+    return ota_parameters.parameters(name)
 
 
 def without_stub(net: str) -> str:

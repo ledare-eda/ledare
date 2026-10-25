@@ -7,6 +7,8 @@ technique that doesn't hold, which would refuse to draw.
 
 Usage: explain_check --layout=module:generator
     --parameters-file=<pdk>=<path> ... [--also=module:generator ...]
+
+or a file of them, `@<rlocation>`, which picture_explain_test writes.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ import re
 import sys
 from collections.abc import Sequence
 
+from ic.ledare import arguments
 from ic.ledare.layout.routing.pictures import explain
 
 # The picture's first line under the ruler: its number, 1, within the
@@ -42,6 +45,7 @@ BROKEN = re.compile(r"^  .*: doesn't hold: ", re.MULTILINE)
 
 
 def main(argv: Sequence[str]) -> int:
+    argv = arguments.expanded(argv)
     layouts = [
         argument.split("=", 1)[1]
         for argument in argv

@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from unittest.mock import patch
 
 from ic.blocks.mirror_bank import mirror_bank_layout as bank_layout
+from ic.blocks.mirror_bank import mirror_bank_parameters
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_layout import (
     ROUTING,
@@ -27,7 +28,6 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
     place_bank,
 )
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ic.ledare import built
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing.pictures import (
@@ -52,12 +52,9 @@ from ic.ledare.layout.routing.renaming import (
 )
 from ic.ledare.pdk import pdk as pdks
 
-# The bank's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params(name: str) -> MirrorBankParameters:
-    return _PARAMETER_FILES.read(name, MirrorBankParameters)
+    return mirror_bank_parameters.parameters(name)
 
 
 def placed(name: str) -> NativeRows:
@@ -113,7 +110,7 @@ class BankPictureTest(unittest.TestCase):
         # vss, and authored routing: neither the rows engine's completion,
         # drawing nor routing draws any of it, and the native placement
         # draws none of the routing's layers.
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 with (
                     patch(
@@ -142,7 +139,7 @@ class BankPictureTest(unittest.TestCase):
         # ground's, over the row: each of its vias and its bus against the
         # other's, which the row, on its own layers, doesn't keep a spacing
         # apart.
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
@@ -258,7 +255,7 @@ class BankPictureTest(unittest.TestCase):
                 self.assertEqual(segment.end, expansion.points[feed.end])
 
     def test_accepted_edits_keep_the_routing(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 native = placed(name)
 
@@ -281,7 +278,7 @@ class BankPictureTest(unittest.TestCase):
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the picture's graph the same whatever its
         # objects are called (ic/ledare/layout/routing/renaming.py).
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             pdk = pdks.load(name)
             p = params(name)
 
@@ -301,7 +298,7 @@ class BankPictureTest(unittest.TestCase):
         # sort the other way round draw the same layout
         # (ic/ledare/layout/routing/renaming.py).
         names = relabelling(ROUTING)
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             pdk = pdks.load(name)
             p = params(name)
 

@@ -155,7 +155,10 @@ def _block_parameters_impl(ctx):
         generator = info.generator
         base = info.parameters_files[pdk]
         inputs.append(base)
-        variant = ["--variant-of=" + info.block, "--base=" + base.path]
+        variant = [
+            ("--sizes-of=" if ctx.attr.sizes else "--variant-of=") + info.block,
+            "--base=" + base.path,
+        ]
 
         # Outside the package of the block whose parameters message it is,
         # its owner, a variant sets only what that block exposes: a variant
@@ -231,12 +234,38 @@ _block_parameters = rule(
         # the parent's code and its children's: its `name_merged_parameters`.
         "merger": attr.label(cfg = "exec", executable = True),
         "pdk": attr.string(mandatory = True),
+        # With `block`, whether these are the block's parameters at other
+        # sizes (`parameters_library`), which merge as a variant's do, but
+        # whose header says that they are no variant.
+        "sizes": attr.bool(),
         # What the file's header and errors name: the parent and the process.
         "source": attr.string(mandatory = True),
         # The parent's values on the process, as json.encode gives them.
         "values": attr.string(default = "{}"),
     },
 )
+
+def _forwarded(library):
+    """The providers of a py_library, forwarded unchanged.
+
+    What depends on the target that returns them imports the library as it
+    would the library itself: rules_python reads PyInfo, the default
+    runfiles and, for C extensions, PyCcLinkParamsInfo of a dependency;
+    coverage reads InstrumentedFilesInfo; and the aspects' output groups,
+    such as ty's, are forwarded. No default files.
+    """
+    providers = [
+        DefaultInfo(
+            files = depset(),
+            default_runfiles = library[DefaultInfo].default_runfiles,
+            data_runfiles = library[DefaultInfo].data_runfiles,
+        ),
+        library[PyInfo],
+    ]
+    for forwarded in (PyCcLinkParamsInfo, InstrumentedFilesInfo, OutputGroupInfo):
+        if forwarded in library:
+            providers.append(library[forwarded])
+    return providers
 
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
@@ -249,24 +278,11 @@ def _block_impl(ctx):
     # and its children. Its built files and loading-time facts are its own.
     base = code[LedareBlockInfo] if LedareBlockInfo in code else None
 
-    # The block's code, forwarded unchanged, so that what depends on the
-    # block imports it as it would the library itself: rules_python reads
-    # PyInfo, the default runfiles and, for C extensions,
-    # PyCcLinkParamsInfo of a dependency; coverage reads
-    # InstrumentedFilesInfo. A rule that reads LedareBlockInfo reads these
-    # from the same target. No default files: `$(locations ...)` of a block
-    # names none of its sources, which are private to its package.
-    providers = [
-        DefaultInfo(
-            files = depset(),
-            default_runfiles = code[DefaultInfo].default_runfiles,
-            data_runfiles = code[DefaultInfo].data_runfiles,
-        ),
-        code[PyInfo],
-    ]
-    for forwarded in (PyCcLinkParamsInfo, InstrumentedFilesInfo, OutputGroupInfo):
-        if forwarded in code:
-            providers.append(code[forwarded])
+    # The block's code, forwarded unchanged (`_forwarded`). A rule that
+    # reads LedareBlockInfo reads these from the same target. No default
+    # files: `$(locations ...)` of a block names none of its sources, which
+    # are private to its package.
+    providers = _forwarded(code)
 
     if base:
         shared = base
@@ -413,6 +429,218 @@ _variant_requirements = rule(
         "values": attr.string(),
     },
 )
+
+_ParametersInfo = provider(
+    doc = """A parameters library's built files, which the rules that write
+the arguments of a golden, explain or matching test read in place of a
+block's (`layout_golden_test`, `picture_explain`, `layout_matching_test`).""",
+    fields = {
+        "files": "Dict from process to the File of the parameters there.",
+        "processes": "The processes, in the order of `files`.",
+        "source": "What the files are of, e.g. \"//ic/blocks/ota:ota\".",
+    },
+)
+
+def _parameters_text(source, library, generator, spec, parameters, requirements):
+    """The module of a parameters library, `library`, of `source`.
+
+    It makes a `Library` of the generator and the spec, or a `Parameters` of
+    the generator alone, without `spec`, from the files' paths in the
+    runfiles, and names its members (ic/ledare/parameters_library.py).
+    """
+    generator_module, _, generator_function = generator.partition(":")
+    spec_module, _, spec_class = spec.partition(":")
+    imports = ["from %s import %s as _generator" % (generator_module, generator_function)]
+    arguments = ["_generator"]
+    if spec:
+        imports.append("from %s import %s as _Spec" % (spec_module, spec_class))
+        arguments.append("_Spec")
+    arguments.append(json.encode(source))
+    names = ["PROCESSES = _LIBRARY.processes", "parameters = _LIBRARY.parameters", "parameters_file = _LIBRARY.parameters_file"]
+    files = [("parameters", parameters)]
+    if spec:
+        files.append(("requirements", requirements))
+        names += ["requirements = _LIBRARY.requirements", "requirements_file = _LIBRARY.requirements_file"]
+    for kind, rlocations in files:
+        arguments.append("%s={\n%s    }" % (kind, "".join([
+            "        %s: %s,\n" % (json.encode(pdk), json.encode(rlocation))
+            for pdk, rlocation in rlocations.items()
+        ])))
+    return "\n".join([
+        '"""The built %s of a block, on each of its processes.' % ("parameters and requirements" if spec else "parameters"),
+        "",
+        "Of " + source + ", as its targets use them. ic/ledare/ledare.bzl",
+        "writes this module for its parameters library,",
+        library + ", whose runfiles have the files",
+        "(see ic/ledare/parameters_library.py).",
+        '"""',
+        "",
+    ] + imports + [
+        "from ic.ledare import parameters_library",
+        "",
+        "_LIBRARY = parameters_library.%s(" % ("Library" if spec else "Parameters"),
+    ] + ["    %s," % argument for argument in arguments] + [
+        ")",
+        "",
+    ] + names) + "\n"
+
+def _parameters_module_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    if ctx.attr.parameters_files:
+        # Parameters that aren't the block's own (`parameters_library`),
+        # without its requirements.
+        parameters = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()}
+        requirements = {}
+        spec = ""
+    else:
+        parameters = info.parameters_files
+        requirements = info.requirements_files
+        spec = info.spec or ""
+    out = ctx.actions.declare_file(ctx.attr.module + ".py")
+    ctx.actions.write(out, _parameters_text(
+        ctx.attr.source,
+        "//%s:%s" % (ctx.label.package, ctx.attr.module),
+        info.generator,
+        spec,
+        {pdk: _rlocationpath(ctx, file) for pdk, file in parameters.items()},
+        {pdk: _rlocationpath(ctx, file) for pdk, file in requirements.items()},
+    ))
+    return [
+        DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = list(parameters.values()) + list(requirements.values())),
+        ),
+        _ParametersInfo(files = parameters, processes = list(parameters), source = ctx.attr.source),
+    ]
+
+# The module of a parameters library, `<module>.py`, written from the
+# LedareBlockInfo of a block or a variant: it imports the block's generator
+# and spec, by which ty types what it reads, the block's built parameters
+# and requirements on each process (ic/ledare/parameters_library.py). With
+# the files in its runfiles, for the library's `data`, and in
+# _ParametersInfo.
+_parameters_module = rule(
+    implementation = _parameters_module_impl,
+    attrs = {
+        # The block's `name` (`name_library` for one that isn't finished),
+        # or a variant's.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The module's name, the library's.
+        "module": attr.string(mandatory = True),
+        # Dict from process to parameter files in place of the block's,
+        # whose module then has no requirements (`parameters_library`).
+        "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+        # What the module's docstring and errors name the files of.
+        "source": attr.string(mandatory = True),
+    },
+)
+
+def _parameters_library_impl(ctx):
+    return _forwarded(ctx.attr.deps[0]) + [ctx.attr.module[_ParametersInfo]]
+
+# A parameters library, `name`: its module's py_library, which it forwards,
+# so that what depends on it imports the module, and the module's
+# _ParametersInfo, so that a golden, explain or matching test can take the
+# library's label.
+_parameters_library_rule = rule(
+    implementation = _parameters_library_impl,
+    attrs = {
+        # The module's py_library, a list of one, under the name that ty's
+        # aspect follows.
+        "deps": attr.label_list(mandatory = True, providers = [PyInfo]),
+        "module": attr.label(mandatory = True, providers = [_ParametersInfo]),
+    },
+)
+
+def _parameters_library(name, block, source, visibility, parameters_files = {}):
+    """A parameters library, `name`, of `block`'s parameters.
+
+    It is testonly, as no block's code may read files: block code can't
+    depend on it (and the purity test refuses its import).
+
+    Args:
+      name: The library, `<block>_parameters` for a block's or a variant's.
+      block: The block's `name`, or `name_library`, whose code the library
+        depends on, so that its module imports the generator and the spec.
+      source: What its module names the files of: the block's label.
+      visibility: The library's: the block's, so that a block that isn't
+        finished keeps its library to its package and scratch code.
+      parameters_files: Parameter files in place of the block's, by process.
+    """
+    _parameters_module(
+        name = name + "_module",
+        testonly = True,
+        block = block,
+        module = name,
+        parameters_files = parameters_files,
+        source = source,
+        visibility = ["//visibility:private"],
+    )
+    py_library(
+        name = name + "_code",
+        testonly = True,
+        srcs = [":" + name + "_module"],
+        data = [":" + name + "_module"],
+        deps = [
+            block,
+            "//ic/ledare:parameters_library",
+        ],
+        visibility = ["//visibility:private"],
+    )
+    _parameters_library_rule(
+        name = name,
+        testonly = True,
+        deps = [":" + name + "_code"],
+        module = ":" + name + "_module",
+        visibility = visibility,
+    )
+
+def parameters_library(name, block, parameters, visibility = None):
+    """A block's parameters at other sizes, and their library, for its tests.
+
+    For the parameters of a layout that a block keeps beside its own, at the
+    sizes that it is drawn at: the double tail's authored construction
+    (`//ic/blocks/double_tail:double_tail_authored_parameters`). A use of a
+    block at other sizes is a variant (`ledare_variant`), whose whole suite
+    runs at them; these run only the tests that read them.
+
+    Creates `name_<pdk>_parameters`, on each process of `parameters`, the
+    block's built parameters there with its values merged over them, as a
+    variant's are (outside the package of the block whose parameters
+    message it is, only the fields that the block exposes), and
+    `name_parameters`, their library, typed by the block's parameters
+    message, without requirements (see `ledare_block`).
+
+    Args:
+      name: What the parameters are of, e.g. "double_tail_authored".
+      block: The block's `name`, a block with a spec and a layout.
+      parameters: Dict from process, one of the block's, to a dict of
+        values that merge over its parameters there, as `ledare_variant`'s
+        `parameters`; `{}` keeps the block's.
+      visibility: The library's.
+    """
+    if not parameters:
+        fail("parameters: %s states no processes, so it would be %s's own parameters, whose library is its `name_parameters`" % (name, block))
+    package = native.package_name()
+    files = {}
+    for pdk, values in parameters.items():
+        target = name + "_" + pdk + "_parameters"
+        _block_parameters(
+            name = target,
+            block = block,
+            pdk = pdk,
+            values = json.encode(values),
+            source = "//%s:%s on %s" % (package, name, pdk),
+            sizes = True,
+        )
+        files[pdk] = ":" + target
+    _parameters_library(
+        name = name + "_parameters",
+        block = block,
+        source = "//%s:%s" % (package, name),
+        visibility = visibility,
+        parameters_files = files,
+    )
 
 _DependedOnInfo = provider(
     doc = "The blocks that a target depends on, by their LedareBlockInfo.",
@@ -817,14 +1045,30 @@ def ledare_block(
       `requirements` merged over it, after checking them against the
       requirements message that the spec declares, or, for a block without
       either, from none, which only a spec of `NoRequirements` accepts (see
-      ic/ledare/requirements.py). A test or binary that reads the block's
-      requirements gets this file from BUILD (`built_requirements`).
+      ic/ledare/requirements.py).
     * `name_<pdk>_parameters`: for each PDK, the block's parameters, as
       its targets use them: the file of `parameters_files` with its values
       of `parameters` merged over it, and a parent's children's filled in,
       `name_<pdk>_parameters.textproto` (see ic/ledare/merged_parameters.py),
-      or else an alias of the file. A test or binary that reads the block's
-      parameters gets this file from BUILD (`built_parameters`).
+      or else an alias of the file.
+    * `name_parameters`: the block's parameters library, for the tests and
+      binaries that read its parameters and requirements. It is a module,
+      `name_parameters.py`, which a rule writes from the LedareBlockInfo of
+      `name` (`name_parameters_module`), with `name_<pdk>_parameters` and
+      `name_<pdk>_requirements` in its runfiles, and which imports the
+      block's generator and spec, by whose messages ty types its members
+      (see ic/ledare/parameters_library.py): `PROCESSES`;
+      `parameters(process)` and `requirements(process)`, each a message of
+      its own, parsed from the built file on each call (the spec's
+      requirements message, `NoRequirements` for a spec that declares
+      none; a block without a spec has no `requirements`); and
+      `parameters_file(process)` and `requirements_file(process)`, the
+      files in the runfiles, for a tool that reads a file. Its label also
+      gives `layout_golden_test`, `picture_explain` and
+      `layout_matching_test` the files. It is testonly, as no block's code
+      may read files (the purity test refuses its import too), and its
+      visibility is `name`'s, or for a block that isn't finished,
+      `name_library`'s.
     * `name_<pdk>_children`: for each PDK, a test that the block's
       schematic and the benches of its spec place other blocks' modules
       only at its children's parameters, so for a block that names no
@@ -1060,8 +1304,8 @@ def ledare_block(
             ", ".join(required),
         ))
 
-    # Each PDK's parameters, which every target of the block uses and tests
-    # and binaries read (see `built_parameters`).
+    # Each PDK's parameters, which every target of the block uses, and its
+    # tests and binaries read through `name_parameters`.
     code = ":" + name + "_code"
     parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children)
 
@@ -1135,6 +1379,7 @@ def ledare_block(
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
+        visibility = library_visibility,
     )
 
     # The block's own sources have no side effects.
@@ -1184,11 +1429,12 @@ def ledare_variant(
     Its targets are those of a block with a layout, with the same names,
     made from the variant's `name` as `ledare_block` makes a block's from
     its own (`name`, `name_<pdk>`, `name_<pdk>_parameters`,
-    `name_<pdk>_requirements`, `name_<pdk>_children`, the layout's and its
-    checks, `name_<pdk>_gds`, `name_layout_golden` and `name_sweep`; see
-    `ledare_block`), but none of a block's code: no `name_code`, binaries
-    or purity test. Its block must have a layout, or the variant fails to
-    build, naming the block (`check_layout` in block_info.bzl).
+    `name_<pdk>_requirements`, `name_parameters`, `name_<pdk>_children`,
+    the layout's and its checks, `name_<pdk>_gds`, `name_layout_golden` and
+    `name_sweep`; see `ledare_block`), but none of a block's code: no
+    `name_code`, binaries or purity test. Its block must have a layout, or
+    the variant fails to build, naming the block (`check_layout` in
+    block_info.bzl).
 
     * `name` is a rule that forwards the block's target, so that what
       depends on the variant imports the block's code, and returns
@@ -1258,8 +1504,8 @@ def ledare_variant(
     library, library_visibility = _library(name, package, visibility, known_postlayout_failures)
 
     # Its parameters and requirements on each process, over its block's,
-    # which its checks read and tests and binaries get from BUILD
-    # (`built_parameters`).
+    # which its checks read, and its tests and binaries through
+    # `name_parameters`.
     built = {"parameters": {}, "requirements": {}}
     for pdk in processes:
         source = "//%s:%s on %s" % (package, name, pdk)
@@ -1312,6 +1558,7 @@ def ledare_variant(
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
+        visibility = library_visibility,
     )
 
 def _requirements(name, package, spec, processes, requirements_files, requirements):
@@ -1431,70 +1678,6 @@ def _quoted(text):
     would.
     """
     return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
-
-def _built(block, processes, named, kind):
-    """The `args`, `data` and `files` of `block`'s built files of a kind.
-
-    `kind` is "parameters" or "requirements"; see `built_parameters`.
-    """
-    package, colon, name = block.partition(":")
-    if not colon:
-        name = package.rpartition("/")[2]
-    files = {
-        pdk: package + ":" + name + "_" + pdk + "_" + kind
-        for pdk in processes
-    }
-    return struct(
-        args = [
-            "--" + kind + "-file=" + (name + ":" if named else "") + pdk + "=$(rlocationpath " + target + ")"
-            for pdk, target in files.items()
-        ],
-        data = list(files.values()),
-        files = files,
-    )
-
-def built_parameters(block, processes, named = False):
-    """How BUILD passes a test or binary a block's built parameters.
-
-    `ledare_block` makes `name_<pdk>_parameters`, the block's parameters on
-    each PDK as its targets use them. A test or binary that reads them gets
-    each as an argument, `--parameters-file=<pdk>=$(rlocationpath ...)`,
-    with the target in its `data`, which ic/ledare/built.py reads; it never
-    builds a path to the block's files.
-
-    Args:
-      block: the block, e.g. ":ota", "//ic/blocks/ota" or
-        "//ic/blocks/ota:ota_fast": the name before `_<pdk>_parameters`.
-      processes: the PDK names, a list or a dict keyed by them, such as the
-        block's `parameters_files`.
-      named: whether to key each file `<name>:<pdk>`, for a test that reads
-        several blocks' parameters, rather than by the PDK.
-
-    Returns:
-      A struct of `args` and `data`, for a test's or a binary's attributes
-      (add several blocks' together), and `files`, a dict from PDK name to
-      the target, for the `parameters_files` of `layout_golden_test`,
-      `picture_explain` and `picture_explain_test`.
-    """
-    return _built(block, processes, named, "parameters")
-
-def built_requirements(block, processes, named = False):
-    """How BUILD passes a test or binary a block's built requirements.
-
-    As `built_parameters`, for `name_<pdk>_requirements`, which
-    `ledare_block` makes on every PDK: each as
-    `--requirements-file=<pdk>=$(rlocationpath ...)`, which
-    ic/ledare/built.py reads (`requirement_files`).
-
-    Args:
-      block: the block, as for `built_parameters`.
-      processes: the PDK names, as for `built_parameters`.
-      named: whether to key each file `<name>:<pdk>`.
-
-    Returns:
-      A struct of `args`, `data` and `files`, as `built_parameters`'s.
-    """
-    return _built(block, processes, named, "requirements")
 
 def known_mismatches_args(known_mismatches):
     """The matching or symmetry test's `args` for `known_mismatches`.
@@ -1777,22 +1960,33 @@ _symmetry_arguments = rule(
 def _matching_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
-    check_process(info, pdk)
-    check_layout(info)
-    parameters_file = info.parameters_files[pdk]
+    if ctx.attr.parameters:
+        parameters = ctx.attr.parameters[_ParametersInfo]
+        if pdk not in parameters.files:
+            fail("%s has no parameters on %s, only on %s" % (parameters.source, pdk, ", ".join(parameters.processes)))
+        parameters_file = parameters.files[pdk]
+    else:
+        check_process(info, pdk)
+        parameters_file = info.parameters_files[pdk]
+    if not ctx.attr.layout:
+        check_layout(info)
+    known = json.decode(ctx.attr.known) if ctx.attr.known else info.known_mismatches.get(pdk, {})
     tested = [
         (layout, file)
         for layout, process, file in ctx.attr.block[_DependedOnInfo].blocks.to_list()
         if process == pdk
     ]
     out = _arguments_file(ctx, [
-        "--layout=" + info.layout,
+        "--layout=" + (ctx.attr.layout or info.layout),
         "--parameters-file=" + _rlocationpath(ctx, parameters_file),
         "--pdk=" + pdk,
     ] + [
         "--tested=%s|%s" % (layout, _rlocationpath(ctx, file))
         for layout, file in tested
-    ] + _other_arguments(ctx.attr.block) + _known_arguments(info, pdk, "matching"))
+    ] + _other_arguments(ctx.attr.block) + [
+        "--known=" + entry
+        for entry in _known_entries(_read_by("matching", known))
+    ])
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, parameters_file] + [file for _, file in tested]),
@@ -1808,14 +2002,75 @@ def _matching_arguments_impl(ctx):
 # that it depends on is, as the children test gets them, so that a cell
 # that another block's code made and that no test of its own draws fails
 # it; as the `_depended_on` aspect gathers them. With the parameter files
-# in its runfiles.
+# in its runfiles. Or of another layout that the block keeps
+# (`layout_matching_test`), with its own shortfalls, at the block's
+# parameters or at a parameters library's.
 _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
+        # The shortfalls on the process, as json.encode gives a dict from
+        # group to rule to why, in place of the block's; "" for the
+        # block's.
+        "known": attr.string(),
+        # Another layout generator than the block's, "module:function" with
+        # the module's dotted path.
+        "layout": attr.string(),
+        # A parameters library, whose parameters on the process are drawn
+        # in place of the block's.
+        "parameters": attr.label(providers = [_ParametersInfo]),
         "pdk": attr.string(mandatory = True),
     },
 )
+
+def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parameters = None):
+    """The matching test of another layout that a block keeps, on `pdk`.
+
+    The test that the block's `name_<pdk>_matching` is (ic/ledare/layout/
+    matching.py), of `layout` in place of the block's layout generator, with
+    the shortfalls that it states, at the block's parameters or at those of
+    a parameters library: the StrongARM's four tracks' picture, and the
+    double tail's authored construction at its own sizes. A rule writes its
+    arguments (`name_arguments`) from the block's LedareBlockInfo and the
+    library's files.
+
+    Args:
+      name: the test.
+      block: the block's `name`, e.g. ":strongarm", whose package holds the
+        layout's file.
+      pdk: the process.
+      layout: the layout generator, as "module:function" in the block's
+        package.
+      known_mismatches: the rules of matching that the layout falls short
+        of on `pdk`, as one PDK's of `ledare_block`'s `known_mismatches`.
+      parameters: a parameters library, such as
+        ":double_tail_authored_parameters", or None for the block's
+        parameters.
+    """
+    block_package = native.package_relative_label(block).package
+    _matching_arguments(
+        name = name + "_arguments",
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        layout = _layout_reference(block_package, layout),
+        known = json.encode(known_mismatches),
+        parameters = parameters,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+    py_test(
+        name = name,
+        size = "small",
+        main_module = "ic.ledare.layout.matching",
+        args = ["@$(rlocationpath :" + name + "_arguments)"],
+        data = [":" + name + "_arguments"],
+        deps = [
+            block,
+            "//ic/ledare/layout:matching",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ] + ([parameters] if parameters else []),
+    )
 
 def _layout_checks(name, block, pdk, known_asymmetry):
     """The symmetry and matching tests of a block's layout on `pdk`.
@@ -1922,15 +2177,15 @@ def _layout_checks(name, block, pdk, known_asymmetry):
 
 def _golden_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo] if LedareBlockInfo in ctx.attr.block else None
-    if bool(ctx.attr.processes) == bool(ctx.attr.parameters_files):
-        fail("%s: a golden test takes `processes`, to draw the block's own parameters, or `parameters_files`, not %s" % (
+    if bool(ctx.attr.processes) == bool(ctx.attr.parameters):
+        fail("%s: a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not %s" % (
             ctx.label,
             "both" if ctx.attr.processes else "neither",
         ))
-    if ctx.attr.parameters_files:
-        files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()}
+    if ctx.attr.parameters:
+        files = ctx.attr.parameters[_ParametersInfo].files
     elif not info:
-        fail("%s: %s is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters_files`" % (
+        fail("%s: %s is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters`" % (
             ctx.label,
             ctx.attr.block.label,
         ))
@@ -1988,10 +2243,11 @@ _golden_arguments = rule(
         # The layout generator, "module:function" with the module's dotted
         # path, or "" for the block's.
         "layout": attr.string(),
-        # Dict from process to the parameter file, or none for the block's.
-        "parameters_files": attr.string_keyed_label_dict(allow_files = True),
+        # A parameters library, whose files on each process are drawn in
+        # place of the block's parameters.
+        "parameters": attr.label(providers = [_ParametersInfo]),
         # The processes to draw the block's parameters on, all of them, in
-        # the order of the arguments, without `parameters_files`.
+        # the order of the arguments, without `parameters`.
         "processes": attr.string_list(),
         # The golden file's path in the workspace, which --update writes.
         "source": attr.string(mandatory = True),
@@ -2000,18 +2256,12 @@ _golden_arguments = rule(
     },
 )
 
-def _in_package(package, path):
-    """`path`, a file's path in `package`, as a label; a label as it is."""
-    if path.startswith(("//", "@", ":")):
-        return path
-    return "//" + package + ":" + path
-
 def layout_golden_test(
         name,
         block,
         processes = None,
         layout = None,
-        parameters_files = None,
+        parameters = None,
         golden = None,
         changes = [],
         size = "small",
@@ -2037,21 +2287,20 @@ def layout_golden_test(
       name: the test.
       block: the block's `name`, e.g. "//ic/blocks/ota" or ":ota", whose
         LedareBlockInfo gives the layout generator and the parameters on
-        each process; or, with `layout` and `parameters_files`, a library
-        that holds the layout generator. Its package holds the layout's
-        file.
+        each process; or, with `layout` and `parameters`, a library that
+        holds the layout generator. Its package holds the layout's file.
       processes: the block's processes, all of them, on which the test
         draws the block's parameters, in this order; the test depends on
-        their PDKs' descriptors. Not with `parameters_files`: given both,
-        or neither, the rule that writes the test's arguments fails.
+        their PDKs' descriptors. Not with `parameters`: given both, or
+        neither, the rule that writes the test's arguments fails.
       layout: another layout generator than the block's, as
         "module:function", where module is a file in the block's package
         without ".py".
-      parameters_files: dict from PDK name to the parameter file, in place
-        of the block's parameters: its path in the block's package, or a
-        label, such as another target's built parameters
-        (`//ic/blocks/double_tail:double_tail_authored_<pdk>_parameters`).
-        Not with `processes`.
+      parameters: a parameters library, whose parameters on each of its
+        processes the test draws in place of the block's, such as
+        `//ic/blocks/double_tail:double_tail_authored_parameters`
+        (`parameters_library`); the test then depends on every PDK's
+        descriptor. Not with `processes`.
       golden: the golden file's path in this package (default
         name.textproto); may include a subdirectory. It may not exist yet:
         the test then says how to write it.
@@ -2064,7 +2313,6 @@ def layout_golden_test(
     """
     package = native.package_name()
     block_package = native.package_relative_label(block).package
-    labels = {pdk: _in_package(block_package, path) for pdk, path in (parameters_files or {}).items()}
     layout_module, _, layout_function = (layout or "").partition(":")
     golden_file = golden or name + ".textproto"
     found = native.glob([golden_file], allow_empty = True)
@@ -2075,7 +2323,7 @@ def layout_golden_test(
         block = block,
         processes = processes or [],
         layout = _module(block_package, layout_module) + ":" + layout_function if layout else "",
-        parameters_files = labels,
+        parameters = parameters,
         golden = found[0] if found else None,
         source = package + "/" + golden_file,
         target = "//" + package + ":" + name,
@@ -2093,7 +2341,10 @@ def layout_golden_test(
         deps = [
             block,
             "//ic/ledare/layout:block_golden",
-        ] + ["//ic/ledare/pdk:" + pdk + "_descriptor" for pdk in (processes or labels)],
+        ] + ([parameters] if parameters else []) + [
+            "//ic/ledare/pdk:" + pdk + "_descriptor"
+            for pdk in (processes or PDKS)
+        ],
         tags = ["layout_golden"],
     )
 
@@ -2248,10 +2499,12 @@ def _block_checks(
         shard_count,
         known_postlayout_failures,
         known_asymmetries,
+        visibility,
         spec = True):
-    """Every check of a block, and its sweep, made from its target `block`.
+    """Every check of a block, its sweep and its parameters library.
 
-    Rules build each check's actions from the block's LedareBlockInfo, and
+    Each is made from the block's target, `block`. Rules build each check's
+    actions, and the library's module, from the block's LedareBlockInfo, and
     the layout's checks from the layout's LedareLayoutInfo, at analysis
     time, so the block's target is all that they need of it, in any
     package. What is chosen when BUILD files load is given here: the
@@ -2277,9 +2530,20 @@ def _block_checks(
         known to fail its spec post-layout there.
       known_asymmetries: Dict from PDK name to why the block's layout is
         known to fail the symmetry test there.
+      visibility: The parameters library's: the block's, or for a block
+        that isn't finished, `name_library`'s.
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep (a block that is work in progress).
     """
+
+    # Its parameters and requirements on each process, for the tests and
+    # binaries that read them.
+    _parameters_library(
+        name = name + "_parameters",
+        block = block,
+        source = "//%s:%s" % (native.package_name(), name),
+        visibility = visibility,
+    )
     for pdk in processes:
         # The block places other blocks' modules only at its children's
         # parameters, which it names in its LedareBlockInfo; see
@@ -2374,57 +2638,85 @@ rules_for_tests = struct(
     sweep_arguments = _sweep_arguments,
 )
 
-def _explain_args(package, layouts, parameters_files):
-    """The explain binary's arguments, and the modules of `layouts`.
+def _explain_arguments_impl(ctx):
+    info = ctx.attr.parameters[_ParametersInfo]
+    out = _arguments_file(ctx, ["--layout=" + ctx.attr.layout] + [
+        "--also=" + other
+        for other in ctx.attr.also
+    ] + [
+        "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
+        for pdk, file in info.files.items()
+    ])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + info.files.values()),
+    )]
 
-    The arguments name the first of `layouts`, each "module:function" in
-    `package`, and the parameter file of each PDK in `parameters_files`, a
-    label.
-    """
-    modules = [_module(package, m) + ":" + f for m, f in [entry.split(":") for entry in layouts]]
-    args = ["--layout=" + modules[0]] + [
-        "--parameters-file=" + pdk + "=$(rlocationpath " + parameters_file + ")"
-        for pdk, parameters_file in parameters_files.items()
-    ]
-    return args, modules
+# The explain binary's or test's arguments, a file of them, one a line,
+# which it reads (`@` and its path in the runfiles): the layout generator,
+# the test's other ones, and the parameter file on each process of a
+# parameters library, which its runfiles have.
+_explain_arguments = rule(
+    implementation = _explain_arguments_impl,
+    attrs = {
+        # The other picture layouts, for the test, as `layout`.
+        "also": attr.string_list(),
+        # The picture's layout generator, "module:function" with the
+        # module's dotted path.
+        "layout": attr.string(mandatory = True),
+        "parameters": attr.label(mandatory = True, providers = [_ParametersInfo]),
+    },
+)
 
-def picture_explain(name, layout, parameters_files, deps):
+def _layout_reference(package, layout):
+    """`layout`, "module:function" in `package`, with the module's dotted path."""
+    module, _, function = layout.partition(":")
+    return _module(package, module) + ":" + function
+
+def picture_explain(name, layout, parameters, deps = []):
     """A binary that explains a block's routing picture.
 
     It prints what each element of the picture expands to, and the rows'
-    contacts, on one PDK, then what the picture means differently on each
-    PDK of `parameters_files`; see ic/ledare/docs/pictures.md. Its test is a
-    test of Ledare, which `picture_explain_test` declares in
-    ic/framework_tests.
+    contacts, on the first process of `parameters`, then what the picture
+    means differently on each of them; see ic/ledare/docs/pictures.md. Its
+    test is a test of Ledare, which `picture_explain_test` declares in
+    ic/framework_tests. A rule writes its arguments (`name_arguments`) from
+    the library. It is testonly, as the library is; `bazel run` runs it.
 
     Args:
       name: the binary, `<block>_picture_explain` by convention.
       layout: the picture's layout generator, as "module:function" in this
         package. `bazel run :<name> -- --layout=<module.path:function>`
-        explains another.
-      parameters_files: the parameter file for each PDK, a path or a
-        label, such as the block's built parameters
-        (`:<block>_<pdk>_parameters`). The first PDK is explained in full
-        unless `-- --pdk=<pdk>` says otherwise; every PDK's picture is
-        expanded to compare them.
-      deps: the library that holds the layout generator.
+        explains another, and `-- --pdk=<pdk>` explains another process
+        in full.
+      parameters: the block's parameters library, e.g. ":ota_parameters",
+        whose parameters it explains the picture at, which holds the
+        block's code too.
+      deps: further libraries that hold the layout generator.
     """
-    args, _ = _explain_args(native.package_name(), [layout], parameters_files)
+    _explain_arguments(
+        name = name + "_arguments",
+        testonly = True,
+        layout = _layout_reference(native.package_name(), layout),
+        parameters = parameters,
+        visibility = ["//visibility:private"],
+    )
     py_binary(
         name = name,
+        testonly = True,
         main_module = "ic.ledare.layout.routing.pictures.explain",
-        args = args,
-        data = list(parameters_files.values()),
-        deps = deps + ["//ic/ledare/layout/routing/pictures:explain"] + [
+        args = ["@$(rlocationpath :" + name + "_arguments)"],
+        data = [":" + name + "_arguments"],
+        deps = [parameters] + deps + ["//ic/ledare/layout/routing/pictures:explain"] + [
             "//ic/ledare/pdk:" + pdk + "_descriptor"
-            for pdk in parameters_files
+            for pdk in PDKS
         ],
     )
 
-def picture_explain_test(name, block, layout, parameters_files, also = [], deps = []):
+def picture_explain_test(name, layout, parameters, also = [], deps = []):
     """A test, for ic/framework_tests, that a block's pictures explain.
 
-    The explain binary's main, run for each PDK of `parameters_files`, and
+    The explain binary's main, run for each process of `parameters`, and
     for `layout` and each of `also`, prints every part of its explanation,
     with no claim that the contacts contradict and no statement of a
     technique that doesn't hold
@@ -2432,27 +2724,31 @@ def picture_explain_test(name, block, layout, parameters_files, also = [], deps 
 
     Args:
       name: the test, `<block>_picture_explain_test` by convention.
-      block: the block's library, e.g. "//ic/blocks/ota", whose package
-        holds the layouts.
       layout: the picture's layout generator, as "module:function" in the
-        block's package, as for picture_explain.
-      parameters_files: the parameter file for each PDK: a path in the
-        block's package, or a label, such as the block's built parameters
-        (`//ic/blocks/ota:ota_<pdk>_parameters`).
+        package of `parameters`, as for picture_explain.
+      parameters: the block's parameters library, e.g.
+        "//ic/blocks/ota:ota_parameters", whose package holds the layouts,
+        and at whose parameters the test explains them.
       also: the block's other picture layouts, as `layout`.
       deps: further libraries that hold the layouts.
     """
-    package = native.package_relative_label(block).package
-    labels = {pdk: _in_package(package, path) for pdk, path in parameters_files.items()}
-    args, modules = _explain_args(package, [layout] + also, labels)
+    package = native.package_relative_label(parameters).package
+    _explain_arguments(
+        name = name + "_arguments",
+        testonly = True,
+        layout = _layout_reference(package, layout),
+        also = [_layout_reference(package, other) for other in also],
+        parameters = parameters,
+        visibility = ["//visibility:private"],
+    )
     py_test(
         name = name,
         size = "small",
         main_module = "ic.ledare.layout.routing.pictures.explain_check",
-        args = args + ["--also=" + other for other in modules[1:]],
-        data = list(labels.values()),
-        deps = [block] + deps + ["//ic/ledare/layout/routing/pictures:explain_check"] + [
+        args = ["@$(rlocationpath :" + name + "_arguments)"],
+        data = [":" + name + "_arguments"],
+        deps = [parameters] + deps + ["//ic/ledare/layout/routing/pictures:explain_check"] + [
             "//ic/ledare/pdk:" + pdk + "_descriptor"
-            for pdk in labels
+            for pdk in PDKS
         ],
     )

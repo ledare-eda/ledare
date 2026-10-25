@@ -22,6 +22,7 @@ from unittest import mock
 
 from ic.blocks.strongarm import strongarm_four_tracks_layout as four_tracks_module
 from ic.blocks.strongarm import strongarm_layout as default_module
+from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     FOUR_TRACKS,
@@ -40,7 +41,6 @@ from ic.blocks.strongarm.strongarm_layout import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
@@ -73,12 +73,9 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
 
-# The StrongARM's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params(name: str) -> StrongArmParameters:
-    return _PARAMETER_FILES.read(name, StrongArmParameters)
+    return strongarm_parameters.parameters(name)
 
 
 def gaps(native: NativeRows) -> list[int]:
@@ -337,7 +334,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # outp's gate access below it, and draw()'s turn of the latch's and
         # the PMOS row's outp gate accesses to stand side by side instead
         # contradicts their contacts.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 native = place_strongarm(Layout(strongarm(params(pdk_name), pdk), pdk))
@@ -372,7 +369,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # Placed again from its rows' envelopes, the block's placement is
         # the same, so that unspaced() differs from it only where it means
         # to.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 block = strongarm(params(pdk_name), pdk)
@@ -386,7 +383,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # The pair's matching shortfall, "no unrelated metal" (the block's
         # BUILD.bazel): the clock's columns C and D rise over it, which
         # expand names, on either PDK, as the picture is one text.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk.name)
@@ -441,7 +438,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # The lowering draws the graph the same whatever its objects are
         # called (ic/ledare/layout/routing/renaming.py): renaming the column
         # G as Q once moved the outputs' steps.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
@@ -466,7 +463,7 @@ class StrongArmPictureTest(unittest.TestCase):
         # lines. Relabelling them, G as Q, or each so that their names sort
         # the other way round, draws the same layout: neither the graph's
         # order nor the lowering follows names.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
@@ -635,7 +632,7 @@ class FourTracksPictureTest(unittest.TestCase):
         # The lowering draws the graph the same whatever its objects are
         # called (ic/ledare/layout/routing/renaming.py), the ends that the
         # pulls hold included.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
@@ -660,7 +657,7 @@ class FourTracksPictureTest(unittest.TestCase):
         # sort the other way round, its half turn's centre and lines with
         # them, draw the same layout (ic/ledare/layout/routing/renaming.py).
         names = relabelling(FOUR_TRACKS, TAIL)
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
@@ -692,7 +689,7 @@ class AcceptedEditsTest(unittest.TestCase):
     check reads from the default's file (``imported``)."""
 
     def test_accepted_edits_keep_the_routing(self) -> None:
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 self.edits_keep_the_routing(pdk_name)
 

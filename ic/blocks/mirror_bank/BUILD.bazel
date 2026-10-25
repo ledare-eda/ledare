@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "picture_explain")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -9,10 +9,6 @@ _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.textproto",
     "sky130A": "parameters/sky130A.textproto",
 }
-
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":mirror_bank", _PARAMETERS_FILES)
 
 proto_library(
     name = "mirror_bank_proto",
@@ -92,13 +88,10 @@ py_test(
     name = "mirror_bank_bench_test",
     size = "medium",
     srcs = ["mirror_bank_bench_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":mirror_bank",
-        ":mirror_bank_py_pb2",
+        ":mirror_bank_parameters",
         "//ic/ledare:analysis",
-        "//ic/ledare:built",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -112,12 +105,10 @@ py_test(
     name = "mirror_bank_layout_test",
     size = "small",
     srcs = ["mirror_bank_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":mirror_bank",
+        ":mirror_bank_parameters",
         ":mirror_bank_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout/routing/pictures",
@@ -131,6 +122,5 @@ py_test(
 picture_explain(
     name = "mirror_bank_picture_explain",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    parameters_files = _PARAMETERS.files,
-    deps = [":mirror_bank"],
+    parameters = ":mirror_bank_parameters",
 )

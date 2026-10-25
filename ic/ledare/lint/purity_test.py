@@ -48,6 +48,40 @@ class PurityTest(unittest.TestCase):
             )
         )
 
+    def test_parameters_libraries(self) -> None:
+        # A block's parameters library reads files, and would let a parent
+        # take a block's parameters around its `children`.
+        why = (
+            "(a block's parameters library, which reads files; a parent names "
+            "its children's targets (`children`), which fill in their fields)"
+        )
+        problems = check_source(
+            "from ic.blocks.inverter import inverter_parameters\n"
+            "import ic.blocks.buffer.inverter_x3_parameters\n"
+            "from ic.blocks.ota.ota_parameters import parameters\n",
+            "b.py",
+        )
+        self.assertEqual(
+            problems,
+            [
+                f"b.py:1: block code may not import ic.blocks.inverter."
+                f"inverter_parameters {why}",
+                f"b.py:2: block code may not import ic.blocks.buffer."
+                f"inverter_x3_parameters {why}",
+                f"b.py:3: block code may not import ic.blocks.ota.ota_parameters."
+                f"parameters {why}",
+            ],
+        )
+        # The block's messages, and Ledare's, are fine.
+        self.assertEqual(
+            check_source(
+                "from ic.blocks.inverter.inverter_pb2 import InverterParameters\n"
+                "from ic.ledare.parameters_pb2 import MosfetSize\n",
+                "b.py",
+            ),
+            [],
+        )
+
     def test_forbidden_imports(self) -> None:
         problems = check_source("import os\nfrom subprocess import run\n", "b.py")
         self.assertEqual(

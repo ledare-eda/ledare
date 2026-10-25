@@ -2,15 +2,11 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.textproto"}
-
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":resistor_preamp", _PARAMETERS_FILES)
 
 proto_library(
     name = "resistor_preamp_proto",
@@ -59,12 +55,10 @@ py_test(
     name = "resistor_preamp_test",
     size = "small",
     srcs = ["resistor_preamp_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":resistor_preamp",
+        ":resistor_preamp_parameters",
         ":resistor_preamp_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/rows:plan_py_pb2",

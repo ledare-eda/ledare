@@ -46,7 +46,7 @@ def _block_info_test_impl(ctx):
 
     # Nothing of the provider's reaches the runfiles: the parameter files
     # of a block reach a test only from the rules that write its
-    # arguments, or from BUILD.
+    # arguments, or from its parameters library (`name_parameters`).
     for file in info.parameters_files.values() + info.requirements_files.values():
         asserts.false(env, file.short_path in runfiles, "%s's runfiles have %s" % (target.label, file.short_path))
     return analysistest.end(env)

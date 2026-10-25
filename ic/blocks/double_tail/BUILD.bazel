@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "layout_matching_test", "ledare_block", "parameters_library", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -12,13 +12,6 @@ _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.textproto",
     "sky130A": "parameters/sky130A.textproto",
 }
-
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":double_tail", _PARAMETERS_FILES)
-
-# Its requirements on each PDK, for the tests that build its spec.
-_REQUIREMENTS = built_requirements(":double_tail", _PARAMETERS_FILES)
 
 proto_library(
     name = "double_tail_proto",
@@ -152,8 +145,7 @@ ledare_block(
 picture_explain(
     name = "double_tail_picture_explain",
     layout = "double_tail_layout:double_tail_layout",
-    parameters_files = _PARAMETERS.files,
-    deps = [":double_tail"],
+    parameters = ":double_tail_parameters",
 )
 
 # The pictures' kept form, and a pin of each port, drawn on both PDKs. The
@@ -165,12 +157,10 @@ py_test(
     name = "double_tail_layout_test",
     size = "medium",
     srcs = ["double_tail_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":double_tail",
+        ":double_tail_parameters",
         ":double_tail_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk:gf180mcuD",
@@ -188,12 +178,10 @@ py_test(
     name = "double_tail_authored_layout_test",
     size = "medium",
     srcs = ["double_tail_authored_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":double_tail",
+        ":double_tail_parameters",
         ":double_tail_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:inspection",
         "//ic/ledare/pdk:gf180mcuD",
@@ -213,52 +201,17 @@ py_test(
 # DRC and LVS.
 _AUTHORED_SIZES = {"sky130A": {"switches": {"fingers": 1}}}
 
-# Merges them over the block's parameters, as ledare_block merges its
-# `parameters` (ic/ledare/merged_parameters.py), given as json.encode of the
-# dict, an argument of the action.
-py_binary(
-    name = "double_tail_authored_merged_parameters",
-    main_module = "ic.ledare.merged_parameters",
-    visibility = ["//visibility:private"],
-    deps = [
-        ":double_tail",
-        "//ic/ledare:merged_parameters",
-    ],
-)
-
-[
-    genrule(
-        name = "double_tail_authored_" + pdk + "_parameters",
-        srcs = [":double_tail_" + pdk + "_parameters"],
-        outs = ["double_tail_authored_" + pdk + "_parameters.textproto"],
-        cmd = " ".join([
-            "$(execpath :double_tail_authored_merged_parameters)",
-            "--generator=ic.blocks.double_tail.double_tail:double_tail",
-            "--file=$(execpath :double_tail_" + pdk + "_parameters)",
-            "--values='" + json.encode(values) + "'",
-            "--source='the authored construction on " + pdk + "'",
-            "--out=$@",
-        ]),
-        tools = [":double_tail_authored_merged_parameters"],
-    )
-    for pdk, values in _AUTHORED_SIZES.items()
-]
-
-# On the other PDKs, its own sizes are the block's.
-[
-    alias(
-        name = "double_tail_authored_" + pdk + "_parameters",
-        actual = ":double_tail_" + pdk + "_parameters",
-    )
-    for pdk in _PARAMETERS_FILES
-    if pdk not in _AUTHORED_SIZES
-]
-
-# Its own sizes on each PDK, as a block's parameters are passed, for its
-# tests here and Ledare's of its size variants
+# Merged over the block's parameters on each PDK, they are the
+# construction's, `:double_tail_authored_<pdk>_parameters`, which its tests
+# here and Ledare's read from their library,
+# `:double_tail_authored_parameters`
 # (//ic/framework_tests:double_tail_authored_size_variants_golden and
 # :double_tail_authored_variants_check_test_<pdk>).
-_AUTHORED_PARAMETERS = built_parameters(":double_tail_authored", _PARAMETERS_FILES)
+parameters_library(
+    name = "double_tail_authored",
+    block = ":double_tail",
+    parameters = {pdk: _AUTHORED_SIZES.get(pdk, {}) for pdk in _PARAMETERS_FILES},
+)
 
 # What it falls short of at its own sizes.
 _AUTHORED_SHORTFALLS = {
@@ -286,29 +239,8 @@ _AUTHORED_SHORTFALLS = {
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ] + built_parameters(
-            ":double_tail_authored",
-            [pdk],
-            named = True,
-        ).args + built_parameters(
-            ":double_tail",
-            [pdk],
-            named = True,
-        ).args + built_requirements(
-            ":double_tail",
-            [pdk],
-            named = True,
-        ).args + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
-        data = built_parameters(
-            ":double_tail_authored",
-            [pdk],
-        ).data + built_parameters(
-            ":double_tail",
-            [pdk],
-        ).data + built_requirements(
-            ":double_tail",
-            [pdk],
-        ).data + [
+        ] + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
+        data = [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -316,8 +248,8 @@ _AUTHORED_SHORTFALLS = {
         main = "double_tail_authored_check_test.py",
         deps = [
             ":double_tail",
-            ":double_tail_py_pb2",
-            "//ic/ledare:built",
+            ":double_tail_authored_parameters",
+            ":double_tail_parameters",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
@@ -337,21 +269,13 @@ _AUTHORED_SHORTFALLS = {
 # sizes, as the block's own :double_tail_<pdk>_matching measures the
 # pictures'. Small: it took about 4 s.
 [
-    py_test(
+    layout_matching_test(
         name = "double_tail_authored_matching_test_" + pdk,
-        size = "small",
-        args = [
-            "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
-            "--parameters-file=$(rlocationpath " + _AUTHORED_PARAMETERS.files[pdk] + ")",
-            "--pdk=" + pdk,
-        ] + known_mismatches_args(_AUTHORED_SHORTFALLS[pdk]),
-        data = [_AUTHORED_PARAMETERS.files[pdk]],
-        main_module = "ic.ledare.layout.matching",
-        deps = [
-            ":double_tail",
-            "//ic/ledare/layout:matching",
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ],
+        block = ":double_tail",
+        known_mismatches = _AUTHORED_SHORTFALLS[pdk],
+        layout = "double_tail_authored_layout:double_tail_authored_layout",
+        parameters = ":double_tail_authored_parameters",
+        pdk = pdk,
     )
     for pdk in _PARAMETERS_FILES
 ]
@@ -365,7 +289,7 @@ layout_golden_test(
     block = ":double_tail",
     golden = "golden/double_tail_authored_layout_golden.textproto",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
-    parameters_files = _AUTHORED_PARAMETERS.files,
+    parameters = ":double_tail_authored_parameters",
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec.
@@ -373,20 +297,7 @@ py_test(
     name = "double_tail_sky130A_coupling_test",
     size = "small",
     srcs = ["double_tail_coupling_test.py"],
-    args = built_parameters(
-        ":double_tail",
-        ["sky130A"],
-    ).args + built_requirements(
-        ":double_tail",
-        ["sky130A"],
-    ).args,
-    data = built_parameters(
-        ":double_tail",
-        ["sky130A"],
-    ).data + built_requirements(
-        ":double_tail",
-        ["sky130A"],
-    ).data + [
+    data = [
         "double_tail_sky130A.gds",
         "double_tail_sky130A_extracted.spice",
         "double_tail_sky130A_lvs_report.binarypb",
@@ -394,8 +305,7 @@ py_test(
     main = "double_tail_coupling_test.py",
     deps = [
         ":double_tail",
-        ":double_tail_py_pb2",
-        "//ic/ledare:built",
+        ":double_tail_parameters",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
@@ -418,14 +328,11 @@ parallel_py_test(
     name = "double_tail_bench_test",
     size = "large",
     srcs = ["double_tail_bench_test.py"],
-    args = _PARAMETERS.args + _REQUIREMENTS.args,
-    data = _PARAMETERS.data + _REQUIREMENTS.data,
     shard_count = 3,
     workers = 4,
     deps = [
         ":double_tail",
-        ":double_tail_py_pb2",
-        "//ic/ledare:built",
+        ":double_tail_parameters",
         "//ic/ledare:parallel",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -453,16 +360,18 @@ py_proto_library(
 
 # Inspection of either layout's routes, mirror image against mirror image,
 # for reading them: `bazel run //ic/blocks/double_tail:double_tail_inspection
-# -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md).
+# -- sky130A --out=$PWD/scratch/inspection` (qualification/README.md), at
+# the block's parameters, or with `--parameters-file=<absolute path>` at
+# others.
 py_binary(
     name = "double_tail_inspection",
+    testonly = True,
     srcs = ["double_tail_inspection.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":double_tail",
+        ":double_tail_parameters",
         ":double_tail_py_pb2",
-        "//ic/ledare:built",
+        "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout/routing:inspection",

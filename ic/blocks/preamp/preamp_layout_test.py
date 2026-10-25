@@ -7,20 +7,17 @@ of Ledare that use these pictures are in ic/framework_tests.
 import textwrap
 import unittest
 
+from ic.blocks.preamp import preamp_parameters
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_layout import COLUMNS, ROUTING, draw_preamp, preamp_layout
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
-# The preamplifier's parameters on gf180mcuD, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params() -> PreampParameters:
-    return _PARAMETER_FILES.read("gf180mcuD", PreampParameters)
+    return preamp_parameters.parameters("gf180mcuD")
 
 
 class PreampLayoutTest(unittest.TestCase):

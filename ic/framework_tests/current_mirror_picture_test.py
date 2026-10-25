@@ -9,13 +9,20 @@ import unittest
 from collections import Counter
 from collections.abc import Iterator, Sequence
 
-from ic.blocks.current_mirror import current_mirror_layout
+from ic.blocks.current_mirror import (
+    current_mirror_layout,
+    current_mirror_length0p9_parameters,
+    current_mirror_length1p1_parameters,
+    current_mirror_parameters,
+    current_mirror_ratio1_parameters,
+    current_mirror_width3p6_parameters,
+    current_mirror_width4p4_parameters,
+)
 from ic.blocks.current_mirror.current_mirror import current_mirror
 from ic.blocks.current_mirror.current_mirror_layout import ROUTING, place_mirror
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.framework_tests import current_mirror_case
 from ic.framework_tests.current_mirror_case import ROUTING_M3
-from ic.ledare import built
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
@@ -37,18 +44,23 @@ from ic.ledare.pdk import pdk as pdks
 
 # The block's parameters and its qualified variants' on each PDK, which
 # change the row height, the gate pitch and the collector's span
-# (ic/blocks/current_mirror/BUILD.bazel), as BUILD passes them, by
-# `<name>:<pdk>`.
-_PARAMETER_FILES = built.parameter_files()
+# (ic/blocks/current_mirror/BUILD.bazel), from their parameters libraries,
+# by the variant's name ("base" for the block).
+_VARIANTS = {
+    "base": current_mirror_parameters,
+    "width3p6": current_mirror_width3p6_parameters,
+    "width4p4": current_mirror_width4p4_parameters,
+    "length0p9": current_mirror_length0p9_parameters,
+    "length1p1": current_mirror_length1p1_parameters,
+    "ratio1": current_mirror_ratio1_parameters,
+}
 
 
 def cases() -> Iterator[tuple[str, str, CurrentMirrorParameters]]:
-    """Each passed: the variant ("base" for the block), the PDK and the
-    parameters."""
-    for key in _PARAMETER_FILES.keys():
-        name, _, pdk = key.partition(":")
-        variant = name.removeprefix("current_mirror").removeprefix("_") or "base"
-        yield variant, pdk, current_mirror_case.params(_PARAMETER_FILES, key)
+    """Each case: the variant, the PDK and the parameters."""
+    for variant, library in _VARIANTS.items():
+        for pdk in library.PROCESSES:
+            yield variant, pdk, library.parameters(pdk)
 
 
 def geometry(

@@ -9,22 +9,19 @@ Ledare that use the OTA's picture are in ic/framework_tests.
 import textwrap
 import unittest
 
+from ic.blocks.ota import ota_parameters
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_layout import GAPS_NM, ROUTING, ota_layout, place_ota
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
-PDKS = ("gf180mcuD", "sky130A")
-
-# The OTA's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
+PDKS = ota_parameters.PROCESSES
 
 
 def params(name: str) -> OtaParameters:
-    return _PARAMETER_FILES.read(name, OtaParameters)
+    return ota_parameters.parameters(name)
 
 
 class OtaLayoutTest(unittest.TestCase):

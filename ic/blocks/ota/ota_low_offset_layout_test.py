@@ -10,20 +10,17 @@ import unittest
 
 from google.protobuf import text_format
 
+from ic.blocks.ota import ota_low_offset_parameters
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
-PDKS = ("gf180mcuD", "sky130A")
-
-# The low-offset OTA's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
+PDKS = ota_low_offset_parameters.PROCESSES
 
 
 def _params(pdk: str, extra: str = "") -> OtaParameters:
-    params = _PARAMETER_FILES.read(pdk, OtaParameters)
+    params = ota_low_offset_parameters.parameters(pdk)
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, params)
     return params

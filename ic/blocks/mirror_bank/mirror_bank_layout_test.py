@@ -9,6 +9,7 @@ Ledare that use the bank's picture are in ic/framework_tests.
 import textwrap
 import unittest
 
+from ic.blocks.mirror_bank import mirror_bank_parameters
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_layout import (
     ROUTING,
@@ -16,18 +17,14 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
     place_bank,
 )
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ic.ledare import built
 from ic.ledare.layout import fingers
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
-# The bank's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params(name: str) -> MirrorBankParameters:
-    return _PARAMETER_FILES.read(name, MirrorBankParameters)
+    return mirror_bank_parameters.parameters(name)
 
 
 class BankLayoutTest(unittest.TestCase):
@@ -38,7 +35,7 @@ class BankLayoutTest(unittest.TestCase):
     def test_draws_every_finger_and_a_pin_of_each_port(self) -> None:
         # outa's and outb's pins are their crossing tracks, the others'
         # lengths of their columns right of the array.
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 drawn = mirror_bank_layout.draw(params(name), pdks.load(name))
                 self.assertEqual(drawn.drawn, dict(M0=4, M1=4, M2=4, M3=8, M4=16))
@@ -58,7 +55,7 @@ class BankLayoutTest(unittest.TestCase):
                 )
 
     def test_refuses_other_than_four_reference_fingers(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
+        for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)

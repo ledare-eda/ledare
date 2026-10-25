@@ -2,7 +2,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "layout_action_test")
-load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # Variants of //ic/ledare/variant_test:sized in another package than the
@@ -20,27 +20,13 @@ ledare_variant(
     requirements_files = {"gf180mcuD": "wide_requirements.textproto"},
 )
 
-_PARAMETERS = built_parameters(
-    ":sized_wide",
-    ["gf180mcuD"],
-)
-
-_REQUIREMENTS = built_requirements(
-    ":sized_wide",
-    ["gf180mcuD"],
-)
-
 py_test(
     name = "sized_wide_test",
     size = "small",
     srcs = ["sized_wide_test.py"],
-    args = _PARAMETERS.args + _REQUIREMENTS.args,
-    data = _PARAMETERS.data + _REQUIREMENTS.data,
     deps = [
-        ":sized_wide",
-        "//ic/ledare:built",
+        ":sized_wide_parameters",
         "//ic/ledare:units",
-        "//ic/ledare/variant_test:sized_py_pb2",
     ],
 )
 
@@ -197,3 +183,31 @@ layout_action_test(
     outputs = {"--out": "ic/ledare/variant_test/elsewhere/of_alias_parameters.textproto"},
     target_under_test = ":of_alias_parameters",
 )
+
+# A block that isn't finished keeps its parameters library to its package
+# and scratch code, as its `name_library`, whatever its own visibility: one
+# that is known to fail post-layout, and one that is work in progress,
+# whose `visibility` includes this package.
+_UNFINISHED = {
+    "unfinished": "//ic/ledare/known_failure_test:unfinished_parameters",
+    "unspecified": "//ic/ledare/variant_test:unspecified_parameters",
+}
+
+[
+    py_library(
+        name = name + "_parameters_user",
+        testonly = True,
+        tags = ["manual"],
+        deps = [library],
+    )
+    for name, library in _UNFINISHED.items()
+]
+
+[
+    fails_to_build_test(
+        name = name + "_parameters_test",
+        message = "target '%s' is not visible from" % library,
+        target_under_test = ":" + name + "_parameters_user",
+    )
+    for name, library in _UNFINISHED.items()
+]

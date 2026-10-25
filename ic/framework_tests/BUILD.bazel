@@ -1,66 +1,18 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "layout_golden_test", "picture_explain_test")
+load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
 package(default_visibility = ["//visibility:private"])
 
-# The PDKs that these tests draw the blocks on. A block's BUILD file can't
-# tell another package which PDKs it has, so they are stated here.
+# The PDKs that the golden tests draw the blocks on. A block's BUILD file
+# can't tell another package which PDKs it has, so they are stated here.
 _PDKS = [
     "gf180mcuD",
     "sky130A",
-]
-
-# The blocks' built parameters, which the tests read (built_parameters in
-# ic/ledare/ledare.bzl).
-_CURRENT_MIRROR = built_parameters("//ic/blocks/current_mirror", _PDKS)
-
-_DOUBLE_TAIL = built_parameters("//ic/blocks/double_tail", _PDKS)
-
-# The double tail's authored construction at its own sizes.
-_DOUBLE_TAIL_AUTHORED = built_parameters("//ic/blocks/double_tail:double_tail_authored", _PDKS)
-
-_INVERTER = built_parameters("//ic/blocks/inverter", _PDKS)
-
-_MILLER_OTA = built_parameters(
-    "//ic/blocks/miller_ota",
-    ["gf180mcuD"],
-)
-
-_MIRROR_BANK = built_parameters("//ic/blocks/mirror_bank", _PDKS)
-
-_OTA = built_parameters("//ic/blocks/ota", _PDKS)
-
-_PREAMP = built_parameters(
-    "//ic/blocks/preamp",
-    ["gf180mcuD"],
-)
-
-_STRONGARM = built_parameters("//ic/blocks/strongarm", _PDKS)
-
-# The current mirror's and its qualified variants' parameters
-# (ic/blocks/current_mirror/BUILD.bazel), each keyed `<name>:<pdk>`, for
-# its picture test.
-_CURRENT_MIRROR_CASES = [
-    built_parameters(
-        block,
-        _PDKS,
-        named = True,
-    )
-    for block in ["//ic/blocks/current_mirror"] + [
-        "//ic/blocks/current_mirror:current_mirror_" + variant
-        for variant in [
-            "width3p6",
-            "width4p4",
-            "length0p9",
-            "length1p1",
-            "ratio1",
-        ]
-    ]
 ]
 
 # The current mirror's layout, and its picture with the output on m3.
@@ -70,8 +22,8 @@ py_library(
     srcs = ["current_mirror_case.py"],
     deps = [
         "//ic/blocks/current_mirror",
+        "//ic/blocks/current_mirror:current_mirror_parameters",
         "//ic/blocks/current_mirror:current_mirror_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
@@ -84,11 +36,8 @@ py_test(
     name = "current_mirror_case_test",
     size = "small",
     srcs = ["current_mirror_case_test.py"],
-    args = _CURRENT_MIRROR.args,
-    data = _CURRENT_MIRROR.data,
     deps = [
         ":current_mirror_case",
-        "//ic/ledare:built",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
     ],
@@ -98,13 +47,16 @@ py_test(
     name = "current_mirror_picture_test",
     size = "small",
     srcs = ["current_mirror_picture_test.py"],
-    args = [arg for case in _CURRENT_MIRROR_CASES for arg in case.args],
-    data = [file for case in _CURRENT_MIRROR_CASES for file in case.data],
     deps = [
         ":current_mirror_case",
         "//ic/blocks/current_mirror",
+        "//ic/blocks/current_mirror:current_mirror_length0p9_parameters",
+        "//ic/blocks/current_mirror:current_mirror_length1p1_parameters",
+        "//ic/blocks/current_mirror:current_mirror_parameters",
         "//ic/blocks/current_mirror:current_mirror_py_pb2",
-        "//ic/ledare:built",
+        "//ic/blocks/current_mirror:current_mirror_ratio1_parameters",
+        "//ic/blocks/current_mirror:current_mirror_width3p6_parameters",
+        "//ic/blocks/current_mirror:current_mirror_width4p4_parameters",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing:renaming",
@@ -125,8 +77,8 @@ py_test(
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ] + _CURRENT_MIRROR.args,
-        data = _CURRENT_MIRROR.data + [
+        ],
+        data = [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -134,7 +86,6 @@ py_test(
         main = "current_mirror_check_test.py",
         deps = [
             ":current_mirror_case",
-            "//ic/ledare:built",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
@@ -157,12 +108,11 @@ py_test(
         "--golden=$(rlocationpath current_mirror_golden.textproto)",
         "--source=ic/framework_tests/current_mirror_golden.textproto",
         "--target=//ic/framework_tests:current_mirror_golden_test",
-    ] + _CURRENT_MIRROR.args,
-    data = _CURRENT_MIRROR.data + ["current_mirror_golden.textproto"],
+    ],
+    data = ["current_mirror_golden.textproto"],
     tags = ["layout_golden"],
     deps = [
         ":current_mirror_case",
-        "//ic/ledare:built",
         "//ic/ledare/layout:golden",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -173,12 +123,10 @@ py_test(
     name = "ota_picture_test",
     size = "small",
     srcs = ["ota_picture_test.py"],
-    args = _OTA.args,
-    data = _OTA.data,
     deps = [
         "//ic/blocks/ota",
+        "//ic/blocks/ota:ota_parameters",
         "//ic/blocks/ota:ota_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -196,12 +144,10 @@ py_test(
     name = "mirror_bank_picture_test",
     size = "medium",
     srcs = ["mirror_bank_picture_test.py"],
-    args = _MIRROR_BANK.args,
-    data = _MIRROR_BANK.data,
     deps = [
         "//ic/blocks/mirror_bank",
+        "//ic/blocks/mirror_bank:mirror_bank_parameters",
         "//ic/blocks/mirror_bank:mirror_bank_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
@@ -218,12 +164,10 @@ py_test(
     name = "preamp_plan_test",
     size = "small",
     srcs = ["preamp_plan_test.py"],
-    args = _PREAMP.args,
-    data = _PREAMP.data,
     deps = [
         "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_parameters",
         "//ic/blocks/preamp:preamp_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
@@ -237,12 +181,10 @@ py_test(
     name = "preamp_picture_test",
     size = "medium",
     srcs = ["preamp_picture_test.py"],
-    args = _PREAMP.args,
-    data = _PREAMP.data,
     deps = [
         "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_parameters",
         "//ic/blocks/preamp:preamp_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -263,8 +205,8 @@ py_test(
         "$(rlocationpath //tools/magic)",
         "$(rlocationpath @eda//:netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
-    ] + _MILLER_OTA.args,
-    data = _MILLER_OTA.data + [
+    ],
+    data = [
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
@@ -272,8 +214,8 @@ py_test(
     tags = ["cpu:4"],
     deps = [
         "//ic/blocks/miller_ota",
+        "//ic/blocks/miller_ota:miller_ota_parameters",
         "//ic/blocks/miller_ota:miller_ota_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:block_golden",
         "//ic/ledare/layout:rows_check_cases",
@@ -294,13 +236,11 @@ py_test(
     name = "strongarm_picture_test",
     size = "large",
     srcs = ["strongarm_picture_test.py"],
-    args = _STRONGARM.args,
-    data = _STRONGARM.data,
     shard_count = 3,
     deps = [
         "//ic/blocks/strongarm",
+        "//ic/blocks/strongarm:strongarm_parameters",
         "//ic/blocks/strongarm:strongarm_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -322,12 +262,10 @@ py_test(
     name = "double_tail_picture_test",
     size = "medium",
     srcs = ["double_tail_picture_test.py"],
-    args = _DOUBLE_TAIL.args,
-    data = _DOUBLE_TAIL.data,
     deps = [
         "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/double_tail:double_tail_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
@@ -345,12 +283,10 @@ py_test(
     name = "double_tail_authored_test",
     size = "medium",
     srcs = ["double_tail_authored_test.py"],
-    args = _DOUBLE_TAIL.args,
-    data = _DOUBLE_TAIL.data,
     deps = [
         "//ic/blocks/double_tail",
+        "//ic/blocks/double_tail:double_tail_parameters",
         "//ic/blocks/double_tail:double_tail_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/pdk:gf180mcuD",
@@ -375,14 +311,8 @@ py_test(
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ] + built_parameters(
-            "//ic/blocks/double_tail:double_tail_authored",
-            [pdk],
-        ).args,
-        data = built_parameters(
-            "//ic/blocks/double_tail:double_tail_authored",
-            [pdk],
-        ).data + [
+        ],
+        data = [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -390,8 +320,7 @@ py_test(
         main = "double_tail_authored_variants_check_test.py",
         deps = [
             "//ic/blocks/double_tail",
-            "//ic/blocks/double_tail:double_tail_py_pb2",
-            "//ic/ledare:built",
+            "//ic/blocks/double_tail:double_tail_authored_parameters",
             "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
@@ -503,15 +432,15 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_authored_size_variants_golden.textproto",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
-    parameters_files = _DOUBLE_TAIL_AUTHORED.files,
+    parameters = "//ic/blocks/double_tail:double_tail_authored_parameters",
     shard_count = 2,
 )
 
 # The arguments that a golden test's rule writes, of a layout that its
 # block's package keeps beside the block's: from the block's
 # LedareBlockInfo but for the layout generator, as the four tracks', or
-# from the layout generator and parameter files that it is given, as the
-# authored construction's at its own sizes.
+# from the layout generator and the parameters library that it is given,
+# as the authored construction's at its own sizes.
 check_arguments_test(
     name = "strongarm_four_tracks_size_variants_golden_arguments_test",
     arguments = [
@@ -536,7 +465,7 @@ check_arguments_test(
         "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
         "--source=ic/framework_tests/golden/double_tail_authored_size_variants_golden.textproto",
         "--target=//ic/framework_tests:double_tail_authored_size_variants_golden",
-        "--parameters-file=gf180mcuD=_main/ic/blocks/double_tail/parameters/gf180mcuD.textproto",
+        "--parameters-file=gf180mcuD=_main/ic/blocks/double_tail/double_tail_authored_gf180mcuD_parameters.textproto",
         "--parameters-file=sky130A=_main/ic/blocks/double_tail/double_tail_authored_sky130A_parameters.textproto",
     ] + ["--changes=" + change for change in _SIZE_CHANGES] + [
         "--golden=_main/ic/framework_tests/golden/double_tail_authored_size_variants_golden.textproto",
@@ -552,66 +481,49 @@ check_arguments_test(
 # `<block>_picture_explain` binary prints it.
 picture_explain_test(
     name = "current_mirror_picture_explain_test",
-    block = "//ic/blocks/current_mirror",
     layout = "current_mirror_layout:current_mirror_layout",
-    parameters_files = _CURRENT_MIRROR.files,
+    parameters = "//ic/blocks/current_mirror:current_mirror_parameters",
 )
 
 picture_explain_test(
     name = "ota_picture_explain_test",
-    block = "//ic/blocks/ota",
     layout = "ota_layout:ota_layout",
-    parameters_files = _OTA.files,
+    parameters = "//ic/blocks/ota:ota_parameters",
 )
 
 picture_explain_test(
     name = "double_tail_picture_explain_test",
-    block = "//ic/blocks/double_tail",
     layout = "double_tail_layout:double_tail_layout",
-    parameters_files = _DOUBLE_TAIL.files,
+    parameters = "//ic/blocks/double_tail:double_tail_parameters",
 )
 
 picture_explain_test(
     name = "inverter_picture_explain_test",
-    block = "//ic/blocks/inverter",
     layout = "inverter_layout:inverter_layout",
-    parameters_files = _INVERTER.files,
+    parameters = "//ic/blocks/inverter:inverter_parameters",
 )
 
 picture_explain_test(
     name = "mirror_bank_picture_explain_test",
-    block = "//ic/blocks/mirror_bank",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    parameters_files = _MIRROR_BANK.files,
+    parameters = "//ic/blocks/mirror_bank:mirror_bank_parameters",
 )
 
 picture_explain_test(
     name = "preamp_picture_explain_test",
-    block = "//ic/blocks/preamp",
     layout = "preamp_layout:preamp_layout",
-    parameters_files = _PREAMP.files,
+    parameters = "//ic/blocks/preamp:preamp_parameters",
 )
 
 picture_explain_test(
     name = "strongarm_picture_explain_test",
     also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
-    block = "//ic/blocks/strongarm",
     layout = "strongarm_layout:strongarm_layout",
-    parameters_files = _STRONGARM.files,
+    parameters = "//ic/blocks/strongarm:strongarm_parameters",
 )
 
 # The sweep (ic/ledare/sweep) of a real block, the inverter, through layout
 # and post-layout simulation.
-_INVERTER_GF180MCUD = built_parameters(
-    "//ic/blocks/inverter",
-    ["gf180mcuD"],
-)
-
-_INVERTER_GF180MCUD_REQUIREMENTS = built_requirements(
-    "//ic/blocks/inverter",
-    ["gf180mcuD"],
-)
-
 py_test(
     name = "sweep_inverter_test",
     size = "small",
@@ -620,8 +532,8 @@ py_test(
         "$(rlocationpath //tools/magic)",
         "$(rlocationpath @eda//:netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
-    ] + _INVERTER_GF180MCUD.args + _INVERTER_GF180MCUD_REQUIREMENTS.args,
-    data = _INVERTER_GF180MCUD.data + _INVERTER_GF180MCUD_REQUIREMENTS.data + [
+    ],
+    data = [
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
@@ -630,8 +542,8 @@ py_test(
     tags = ["cpu:2"],
     deps = [
         "//ic/blocks/inverter",
+        "//ic/blocks/inverter:inverter_parameters",
         "//ic/blocks/inverter:inverter_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/spec",

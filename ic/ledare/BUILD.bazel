@@ -133,28 +133,32 @@ py_test(
     deps = [":arguments"],
 )
 
-# The built parameter files that BUILD passes a test or binary of a block,
-# for it to read (`:<name>_<pdk>_parameters`; `built_parameters` in
-# ledare.bzl).
+# What a block's parameters library (`:<name>_parameters`) runs: it reads
+# the block's built parameter and requirement files, typed by its messages.
 py_library(
-    name = "built",
-    srcs = ["built.py"],
+    name = "parameters_library",
+    srcs = ["parameters_library.py"],
     deps = [
         ":parameters",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
 )
 
 py_test(
-    name = "built_test",
+    name = "parameters_library_test",
     size = "small",
-    srcs = ["built_test.py"],
+    srcs = ["parameters_library_test.py"],
     deps = [
-        ":built",
         ":parameters",
+        ":parameters_library",
         ":parameters_py_pb2",
         ":units",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
     ],
 )
 

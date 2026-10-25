@@ -16,6 +16,7 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
+from ic.blocks.miller_ota import miller_ota_parameters
 from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
 from ic.blocks.miller_ota.miller_ota_spec import (
     _MIN_PHASE_MARGIN_DEG,
@@ -97,6 +98,16 @@ def main(argv: Sequence[str]) -> int:
     if provenance.exists() and provenance.read_text() != descriptor:
         raise ValueError(f"{output} already records another PDK; choose another --out")
     provenance.write_text(descriptor)
+    # The block's parameters and requirements on sky130A, as the sweep
+    # takes them, from the block's parameters library, before the
+    # arguments given, which may name others.
+    parameters = miller_ota_parameters.parameters_file("sky130A")
+    requirements = miller_ota_parameters.requirements_file("sky130A")
+    remaining = [
+        f"--parameters-file=sky130A={parameters}",
+        f"--requirements-file=sky130A={requirements}",
+        *remaining,
+    ]
     remaining += [str(args.sweep), f"--out={output}", f"--workers={args.workers}"]
     if args.jobs is not None:
         remaining.append(f"--jobs={args.jobs}")

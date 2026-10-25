@@ -21,19 +21,15 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.blocks.double_tail import double_tail_authored_parameters
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
-from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import built
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.block_golden import CHANGES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
-
-# The construction's own sizes on the test's PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 
@@ -79,7 +75,7 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
         for (field, change), branch in VARIANTS[PDK].items():
             with self.subTest(variant=f"{field} {change}", branch=branch):
-                p = _PARAMETER_FILES.read(PDK, DoubleTailParameters)
+                p = double_tail_authored_parameters.parameters(PDK)
                 CHANGES[change](getattr(p, field), pdk.grid_nm)
                 cell = double_tail_authored_layout(p, pdk)
                 block = double_tail(p, pdk)

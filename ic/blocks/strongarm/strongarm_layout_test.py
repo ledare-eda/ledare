@@ -22,6 +22,7 @@ import textwrap
 import unittest
 from collections.abc import Sequence
 
+from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     FOUR_TRACKS,
@@ -38,7 +39,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     undrawn,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import built, units
+from ic.ledare import units
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -49,12 +50,9 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
 
-# The StrongARM's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params(name: str) -> StrongArmParameters:
-    return _PARAMETER_FILES.read(name, StrongArmParameters)
+    return strongarm_parameters.parameters(name)
 
 
 def with_choice(p: StrongArmParameters, field: str, value: str) -> StrongArmParameters:
@@ -93,7 +91,7 @@ class StrongArmLayoutTest(unittest.TestCase):
             self.assertEqual(parse(text).formatted(), source)
 
     def test_draws_the_pins_where_stated_and_the_rails_to_the_edges(self) -> None:
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
@@ -136,7 +134,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         # by name, set to anything, the picture's own drawing among them, so
         # that a sweep over one fails rather than drawing the same picture
         # for each variant.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             files = params(pdk_name)
             self.assertEqual(undrawn(files), [])
@@ -155,7 +153,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         # In the finished cell, on each layer from m2 up where both are
         # drawn, m2 and m3, twice the layer's least spacing, as TECHNIQUES
         # states (README.md, "The clock kept from the outputs").
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
@@ -182,7 +180,7 @@ class StrongArmLayoutTest(unittest.TestCase):
         # The pair's matching shortfall, "no unrelated metal" (BUILD.bazel):
         # the clock's columns C and D rise over it, so the picture refuses
         # clear("pair"). What expand says is ic/framework_tests's.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 native = place_strongarm(Layout(strongarm(params(pdk.name), pdk), pdk))

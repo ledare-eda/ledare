@@ -151,31 +151,32 @@ specimen that no block draws; the package inside `ic/blocks` (it would
 read as a block, and `//ic/blocks/...` would run its tests as the
 blocks').
 
-**A test or binary reads a block's parameters and requirements from the
-built `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that
-BUILD passes it.** `ledare_block` makes both on every PDK, as the block's
-own targets use them: its parameter file with its `parameters` merged
-over it, or else the file itself, and its requirement file with its
-`requirements`, checked against the spec's message. BUILD passes each as
-`--parameters-file=<pdk>=$(rlocationpath ...)` or `--requirements-file=`,
-as the framework's tools take theirs (`built_parameters` and
-`built_requirements` in ledare.bzl write the arguments and the data);
-`ic/ledare/built.py` takes them out of `sys.argv` as the test's module is
-imported, and a library that a test uses gets them from the test. A
-framework test reads a block's alike. So a test checks the values that the
-block's targets check, also where inline values merge over the files, and
-once variants merge over a block's (proposals/block_instances.md).
-*Rejected:* runfiles paths that the code builds to
-`parameters/<pdk>.textproto` or
-`requirements/<pdk>.textproto` (the checked-in file, not what the block's
-targets use); a path to the built file that the code builds from
-its name (the code would depend on BUILD's naming); parsing the arguments
-in each test's `__main__`, as the check tests do with their tools' paths
-(each test would repeat it, setting globals that the module's own code
-reads as empty until `main` runs); a generated module or a `py_library`
-that carries the mapping (a target per block and set of PDKs, whose files
-reach everything that depends on it, and a binary's files no longer on its
-command line, where `bazel run` can give others).
+**A test or binary reads a block's parameters and requirements from its
+parameters library, `:<name>_parameters`.** `ledare_block` and
+`ledare_variant` make it: a testonly library of one module, with the
+block's built `:<name>_<pdk>_parameters` and `_requirements`, which every
+target of the block uses, in its runfiles, and functions typed by the
+block's generator and spec, so that ty checks their callers. A test or
+binary depends on it, and BUILD passes it nothing. So a BUILD file states
+a test without stringing files and arguments to it, and the test reads
+what the block's targets check, also where values merge over the files.
+The files reach only the tests and binaries that depend on the library,
+not what depends on the block, and a binary run by hand at other
+parameters keeps an optional flag for them. Block code may read no files,
+and a parent takes a child's parameters through `children`, so the
+library is testonly and the purity test refuses its import. *Rejected:*
+each file as an argument, `--parameters-file=<pdk>=$(rlocationpath ...)`
+with the target in `data`, taken out of `sys.argv` (boilerplate in every
+BUILD file, and a library that a test used had to get the files from the
+test); parsing the arguments in each test's `__main__`, as the check
+tests do with their tools' paths (each test would repeat it, setting
+globals that the module's own code reads as empty until `main` runs);
+runfiles paths that the code builds, to `parameters/<pdk>.textproto` (the
+checked-in file, not what the block's targets use) or to the built file
+(the code would depend on BUILD's naming); a module that imports the
+messages by name, written by a binary that imports the block's code (a
+binary per block, for the types that ty infers from the generator and the
+spec).
 
 **A .bzl file of blocks' values holds data and simple composition, never
 sizing logic.** A value that several blocks' BUILD files share is a

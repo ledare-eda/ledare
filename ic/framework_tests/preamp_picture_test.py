@@ -14,7 +14,7 @@ import unittest
 from collections.abc import Sequence
 from unittest import mock
 
-from ic.blocks.preamp import preamp_layout
+from ic.blocks.preamp import preamp_layout, preamp_parameters
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_layout import (
     COLUMNS,
@@ -25,7 +25,6 @@ from ic.blocks.preamp.preamp_layout import (
     routing,
 )
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.pictures import (
@@ -52,12 +51,9 @@ from ic.ledare.pdk import pdk as pdks
 
 PDK = "gf180mcuD"
 
-# The preamplifier's parameters on gf180mcuD, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params() -> PreampParameters:
-    return _PARAMETER_FILES.read(PDK, PreampParameters)
+    return preamp_parameters.parameters(PDK)
 
 
 # How many edits the tools accept on each picture, and what they do.

@@ -19,13 +19,14 @@ from unittest.mock import patch
 
 from google.protobuf import text_format
 
+from ic.blocks.miller_ota import miller_ota_parameters
 from ic.blocks.miller_ota.miller_ota import miller_ota
 from ic.blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
 from ic.blocks.miller_ota.sky130_passive_sweep import Sky130PassiveSpec, passive_corner
-from ic.ledare import built
+from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted
 from ic.ledare.pdk import pdk as pdk_lib
@@ -127,22 +128,33 @@ def verified_source(
 
 
 def main(argv: Sequence[str]) -> int:
-    arguments = list(argv)
-    # The Miller OTA's requirements on sky130A, which BUILD passes.
-    requirement_files = built.take(arguments, built.REQUIREMENTS)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="physical SweepReport textproto")
     parser.add_argument("--variant", required=True)
     parser.add_argument("--out", type=Path, required=True, help="new output directory")
     parser.add_argument("--workers", type=int, default=4)
-    args = parser.parse_args(arguments)
+    parser.add_argument(
+        "--requirements-file",
+        type=Path,
+        help="other requirements than the block's on sky130A, an absolute path",
+    )
+    args = parser.parse_args(argv)
     if args.workers < 1:
         parser.error("--workers must be positive")
     working = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
     source = (working / args.source).resolve()
     output = (working / args.out).resolve()
     pdk = pdk_lib.load("sky130A")
-    requirements = requirement_files.read(pdk.name, MillerOtaRequirements)
+    if args.requirements_file is None:
+        requirements = miller_ota_parameters.requirements(pdk.name)
+    elif not args.requirements_file.is_absolute():
+        parser.error("--requirements-file must be absolute")
+    else:
+        requirements = parameters.parse(
+            args.requirements_file.read_text(),
+            MillerOtaRequirements,
+            str(args.requirements_file),
+        )
     params, original, variant = verified_source(source, args.variant, pdk)
     spice, removed, capacitance = without_overlap(original.module.external_spice.spice)
     # Give the derivative its own name and remove the extraction-origin marker;

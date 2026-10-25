@@ -4,27 +4,30 @@ declare: the parameter files' chain of three units, and
 
 import unittest
 
+from ic.blocks.voltage_divider import (
+    voltage_divider_parameters,
+    voltage_divider_units2_2_parameters,
+)
 from ic.blocks.voltage_divider.voltage_divider_layout import (
     draw_divider,
     voltage_divider_layout,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.pdk import pdk as pdks
 
-_PDKS = ("gf180mcuD", "sky130A")
+_PDKS = voltage_divider_parameters.PROCESSES
 
-# The targets whose parameters the test reads.
-_TARGETS = ("voltage_divider", "voltage_divider_units2_2")
-
-# Each target's parameters on each PDK, which BUILD passes, by
-# `<target>:<pdk>`.
-_PARAMETER_FILES = built.parameter_files()
+# The targets whose parameters the test reads, from their parameters
+# libraries.
+_TARGETS = {
+    "voltage_divider": voltage_divider_parameters.parameters,
+    "voltage_divider_units2_2": voltage_divider_units2_2_parameters.parameters,
+}
 
 
 def params(target: str, pdk: str) -> VoltageDividerParameters:
-    return _PARAMETER_FILES.read(f"{target}:{pdk}", VoltageDividerParameters)
+    return _TARGETS[target](pdk)
 
 
 class DividerLayoutTest(unittest.TestCase):

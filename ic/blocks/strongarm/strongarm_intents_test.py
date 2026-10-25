@@ -6,23 +6,20 @@ import unittest
 
 from google.protobuf import text_format
 
+from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import built
 from ic.ledare.layout import mirror
 from ic.ledare.pdk import pdk as pdk_lib
 
-# The StrongARM's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def _params(pdk: str) -> StrongArmParameters:
-    return _PARAMETER_FILES.read(pdk, StrongArmParameters)
+    return strongarm_parameters.parameters(pdk)
 
 
 class ElectricalContractTest(unittest.TestCase):
     def test_contract_does_not_depend_on_crossing_style(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
+        for name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
                 params = _params(name)
@@ -33,7 +30,7 @@ class ElectricalContractTest(unittest.TestCase):
                 self.assertEqual(four.package, two.package)
 
     def test_only_named_output_loads_are_exempt(self) -> None:
-        for name in ("gf180mcuD", "sky130A"):
+        for name in strongarm_parameters.PROCESSES:
             block = strongarm(_params(name), pdk_lib.load(name))
             ports = " ".join(port.name for port in block.module.ports)
             for net in ("vdd", "vss", "clk", "inp", "0", "new_node"):

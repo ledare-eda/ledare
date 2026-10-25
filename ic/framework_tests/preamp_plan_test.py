@@ -8,19 +8,16 @@ from __future__ import annotations
 
 import unittest
 
+from ic.blocks.preamp import preamp_parameters
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError, Transistors, row, tap
 from ic.ledare.layout.rows.plan import stack
 from ic.ledare.pdk import pdk as pdk_lib
 
-# The preamplifier's parameters on gf180mcuD, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def _params() -> PreampParameters:
-    return _PARAMETER_FILES.read("gf180mcuD", PreampParameters)
+    return preamp_parameters.parameters("gf180mcuD")
 
 
 class StatedTurningTest(unittest.TestCase):
