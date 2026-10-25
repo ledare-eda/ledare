@@ -865,6 +865,26 @@ that `draw` added on the nearer rows, some of which wider rows don't need,
 so the picture may draw with less: the StrongARM's on sky130A draws with
 its tail's channel 5 nm narrower than the room asks.
 
+A picture's rows are normally placed with `auto` gaps, which `draw` widens
+to the room that the picture needs (`place_rows`'s `auto`, `at_least`; see
+[routing.md](routing.md#native-transistor-rows)). It places the rows again
+once its turns have failed, as a turn costs no height, and draws again
+there from scratch, without the orders that it added on the nearer rows:
+so that derived gaps draw what they draw stated. It places them at the
+least gaps at which the picture's own orders hold with those that it added
+that the failing constraints name, by line where it turned them; not at the
+room that the error gives, which counts the orders that it added on the
+nearer rows, some of which the wider ones don't need, but where the
+narrowing of the conflict stopped short of the solve's budget, which counts
+them all, or where that room doesn't widen the rows. The gaps so grow in
+steps, and where the picture first draws they are the least at which it
+draws on the StrongARM and the preamplifier, though a step that an earlier
+try needed may in general be more than a later one does. The
+preamplifier's gaps are all `auto`: on the rows as near as the rules let
+them, its routing needs 160, 1005, 1205, 790 and 1055 nm, where the order
+between its load and its quad fits neither way, which by line needs 1055
+nm between them, where it draws, in six lowerings rather than two.
+
 ## How elements are named
 
 The expansion names each routing object that it makes, and errors, explain

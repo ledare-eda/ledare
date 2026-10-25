@@ -168,11 +168,12 @@ class Constraints:
             getattr(freed, method)(*arguments)
         return freed
 
-    def lowest(self, names: Sequence[str]) -> dict[str, int]:
+    def lowest(self, names: Sequence[str], *, narrow: bool = False) -> dict[str, int]:
         """Values of ``names`` that meet every relation: the last of them as
         low as it can be, then the others in turn, each as low as it can be
-        with those before it where they are. Raises ConstraintError, without
-        narrowing it to a conflict, where nothing meets the relations."""
+        with those before it where they are. Raises ConstraintError where
+        nothing meets the relations, with a conflict among them where the
+        differences contradict, or where ``narrow`` asks for one."""
         self.check_differences()
         if not self.sums:
             # The least values of a system of differences are each the least
@@ -183,7 +184,9 @@ class Constraints:
                 raise UnspecifiedGeometry(f"no lower anchor for {missing}")
             return {n: values[n] for n in names}
         metric = self._metric()
-        solved = metric.solve({names[-1]: 1}, ties=names[:-1], rest=False, narrow=False)
+        solved = metric.solve(
+            {names[-1]: 1}, ties=names[:-1], rest=False, narrow=narrow
+        )
         return {n: solved[n] * self.grid for n in names}
 
     def _metric(self) -> IntegerMetric:

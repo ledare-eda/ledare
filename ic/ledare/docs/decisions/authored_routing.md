@@ -31,8 +31,12 @@ explicitly. Lowering sizes and places that construction on already placed
 geometry (`Layout.place_rows` for transistors) by the PDK's rules, and
 checks its modelled clearances: it never chooses a detour, a layer or a
 topology. Placement reserves no routing space beyond its explicit gaps, and
-lowering can't move rows, so a construction that doesn't fit fails, for its
-author to change the routing or the gaps. Reflecting a construction is a
+lowering moves rows only apart, where the layout states a gap as `auto`
+(normally) or `at_least(n)`, to the room that its constraints need, every
+row's order and x kept ("A gap between native rows is pinned, or at least a
+value, ..."); a construction fails where no gaps fit it, or only gaps that
+the layout pins, saying what room it needs, for its author to change the
+routing or the gaps. Reflecting a construction is a
 geometric constraint, not a claim that its parasitics match. Intents may
 help select what to route (`MatchedNets`), optionally, without making
 physical choices. Higher-level helpers, including ones that take hints from
@@ -84,20 +88,55 @@ stacks or completed plans while ignoring their routing directives; duplicating
 MOS/tap geometry in the routing package; registering devices from block code via
 private Layout fields.
 
-**Minimum native-envelope gaps are placement choices, not inferred capacity.**
-A gap list specifies nonnegative integer nm between adjacent rows, top to bottom;
-omission means zero additional space, with PDK clearances still enforced. Tap
-rails span native diffusion, and routing cannot move the rows. Insufficient
-space requires a placement or routing edit, whose gaps the lowering's error
-gives ("A lowering that can't hold on native rows says what room between them
-it needs"). This is an initial flat-stack
-contract, not a claim that every useful placement is expressible yet.
-*Rejected:* using automatic routing track counts to silently reserve space;
-choosing orientations by topology search; adding a joint placement/routing solver
-before a concrete need. The current mirror and its framework specimen's M3
-collector validate the public boundary on both PDKs, and the mirror bank's rows
-with a dummy at each end; adopting it as a block default remains separate from
-this placement integration.
+**A gap between native rows is pinned, or at least a value, which the
+lowering widens to the room that the routing needs; normally `auto`.** A gap
+list specifies, between adjacent rows top to bottom, `auto` (`at_least(0)`)
+or `at_least(n)`, which the lowering widens where its constraints need room,
+or a number of nm, pinned (the rows that far apart, or as far as the PDK's
+clearances ask, which the routing can't change). Omitted, every gap is
+`auto`, the normal form: a block pins only a gap that something other than
+its routing sets. The lowering solves where the rows are placed
+first, so that rows that fit stay, at no cost; where its constraints can't
+hold, it widens the free gaps to the least at which they hold, the pinned
+held (its error's room, "A lowering that can't hold on native rows says what
+room between them it needs"), the rows' span the least before any other
+objective, the layout placing the rows again there, every row's order and x
+kept, and it solves again on them. `draw` widens only once its turns fail,
+and draws again from scratch, so that a layout with derived gaps draws what
+they draw stated; it widens by the room of the picture's own orders and
+those that it added that the failing constraints name, rather than the
+error's, which counts the orders that it added on the nearer rows, some of
+which wider rows don't need (the StrongARM's pair's channel then 100 nm
+wider than it draws in on GF180MCU, 25 nm on SKY130). Where the conflict's
+narrowing stopped short of its budget, every order that it added counts, so
+that no machine's speed decides the gaps; where that room doesn't widen the
+rows, the error's does. The gaps so grow in steps, each the least that a
+try's constraints need; where the routing first fits they needn't be the
+least at which it would, though on the StrongARM and the preamplifier they
+are. A construction fails where no gaps fit, or only gaps that the layout
+pins, saying what can't hold whatever the gaps or which pinned gap needs
+room. A number stays pinned, as it was, so that a sweep's variant of gaps
+that don't fit fails, saying what room it needs, rather than drawing as
+another under its name. Nothing drawn before the routing is left behind:
+the layout refuses to place the rows again then, and the lowering refuses
+the rows as they stood before it placed them again (`DrawnGraph.native`,
+`layout.native_rows` give them as drawn). Tap rails span native diffusion.
+This is a flat-stack contract, not a claim that every useful placement is
+expressible yet. The current mirror and its framework specimen's M3
+collector validate the public boundary on both PDKs, and the mirror bank's
+rows with a dummy at each end. *Rejected:* numbers as lower bounds, which
+proposals/routing_pictures.md's gap 19 first proposed; numbers as the
+normal form (an author would find by trial what the lowering derives);
+using automatic routing track counts to silently reserve space; the rows'
+offsets as variables of every solve and of the proof, which would hold at
+every gap above the bound rather than at the one drawn; a weighted sum of
+height and wire length (a unit to choose, and a gap that fits could grow);
+widening before turning (taller where a turn costs nothing); keeping
+`draw`'s orders across a new placement (the layout would depend on the gaps
+tried); the error's room for widening (above); trying gaps by trial (a
+lowering a try, and no least); choosing orientations by topology search;
+adding a joint placement/routing solver before a concrete need (rows'
+order, x and fingers stay placement's).
 
 **Adopt authored routing one complete block at a time.** The interleaved current
 mirror owns its native-row/M1/M2 construction and uses it by default. Its
@@ -122,10 +161,11 @@ block's layout (`layer=`, `dummies=`).
 can expose multiple native gate bars. The mirror's picture joins every bar and
 reference drain with M1 through its diode connection (`sd+g`), which the
 expansion does for any row, merging coincident x positions and connecting the
-resulting points in physical order. It explicitly reserves a 2 um collector channel rather than
-searching placements during lowering. This favors an inspectable first adoption
-over minimum area; its area and parasitic measurements are recorded in the
-block's qualification. *Rejected:* relying on the nominal row's single
+resulting points in physical order. It explicitly reserves a 2 um collector
+channel, pinned, rather than `auto`, which would derive 670 nm on GF180MCU and
+470 nm on SKY130, the rows' order and x kept. This favors an inspectable
+first adoption over minimum area; its area and parasitic measurements are
+recorded in the block's qualification. *Rejected:* relying on the nominal row's single
 gate/drain contact; adding new routing or topology-inference machinery for this
 block.
 
@@ -324,16 +364,18 @@ room, and the turns fail too, its error gives the room that the last orders
 that it turned need by line, with the turns before them, which held. The
 room is a solve, run only when the error's message or room is asked for; a
 fault in finding it is said after the conflict, which it doesn't hide.
+Where no gaps would do, the error gives some of the constraints that can't
+hold whatever the gaps, the same freed; on rows whose gaps may widen, it
+leads with those, as the conflict where the rows stand, at the rules'
+least, is moot.
 *Rejected:* the conflict's own sum (other constraints may need more: the
 preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the
 first turned orders' room by line (it counts orders that a later pass
-turned, which hold so: 100 to 370 nm too much on the StrongARM); lowering
-again at wider gaps until one fits (a lowering a try, and no least); the
-rows' offsets as variables of every solve (rows that don't move would add
-variables and change no layout); room for a lacking proof (an order comes
-first, and its conflict then says the room); moving the rows in the
-lowering, which proposals/routing_pictures.md's gap 19 takes as a step of
-its own.
+turned, which hold so: 100 to 370 nm too much on the StrongARM); trying gaps
+by trial (a lowering a try, and no least); the rows' offsets as variables of
+every solve (rows that don't move would add variables and change no
+layout); room for a lacking proof (an order comes first, and its conflict
+then says the room).
 
 **A clearance proof is checked at the chosen coordinates.** A proof through the
 metric solver rests on its optimum, and only the solver's point is checked
@@ -910,15 +952,17 @@ contradicted an access bound. Where orders that `draw` added by line take
 part in a conflict of the constraints, and the picture draws their two
 objects in different columns as well, `draw` turns them, and the orders
 between their images under the picture's symmetry, to their orders left to
-right, and lowers again. This is the only retry after an infeasible lowering,
-and it changes only orders that `draw`'s completion added itself and the
-conflict names, a choice between two relations that the picture draws
-between diagonal neighbours, which the proof may need either way. The
-orders that the expansion states, and authored ones, never turn, so a
-construction that doesn't fit still fails, for its author to change the
-routing or the gaps ("Routing is authored on placed terminals"). The
-double tail's picture on SKY130 needs it: once a run's pads could
-overlap, the proof needed its N column apart from the clkb riser
+right, and lowers again. This is the only retry after an infeasible lowering
+on the same rows, and it changes only orders that `draw`'s completion added
+itself and the conflict names, a choice between two relations that the
+picture draws between diagonal neighbours, which the proof may need either
+way. The orders that the expansion states, and authored ones, never turn, so
+a construction that doesn't fit still fails, for its author to change the
+routing or the gaps ("Routing is authored on placed terminals"); where the
+gaps may widen, `draw` widens them only once the turns fail ("A gap between
+native rows is pinned, or at least a value, ..."). The double tail's
+picture on SKY130 needs it: once a run's pads could overlap, the proof
+needed its N column apart from the clkb riser
 K, and N below K needs 0.125 µm more height than the rows' gaps leave, where
 N right of K fits. Nothing turns for a conflict that the solve's budget left
 unnarrowed, whose rows depend on the machine's speed, nor to an order that

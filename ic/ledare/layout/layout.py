@@ -107,7 +107,15 @@ from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows import native as native_rows
 from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
 from ic.ledare.layout.rows.mirroring import shield_map
-from ic.ledare.layout.rows.native import NativeContact, NativeRow, NativeRows
+from ic.ledare.layout.rows.native import (
+    AtLeast,
+    Gap,
+    NativeContact,
+    NativeRow,
+    NativeRows,
+    at_least,
+    auto,
+)
 from ic.ledare.layout.rows.plan import (
     Access,
     Beside,
@@ -184,6 +192,10 @@ from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
 
 __all__ = [
+    "AtLeast",
+    "Gap",
+    "at_least",
+    "auto",
     "NativeContact",
     "NativeRow",
     "NativeRows",
@@ -356,6 +368,12 @@ class Layout:
         # The rows, once drawn, whose pins `finish` checks against their plan.
         self._rows: DrawnRows | DrawnComposition | None = None
         self._native_rows: NativeRows | None = None
+        # Where place_rows drew the native rows among the cell's shapes, and
+        # their description among the descriptions, for placing them again
+        # wider (_widened); and how much was drawn once they were.
+        self._native_at: tuple[int, int, int] = (0, 0, 0)
+        self._before_rows: tuple[int, ...] = ()
+        self._after_rows: tuple[int, ...] = ()
         # The dummy transistors that the rows drew (`Transistors.dummies`),
         # which `finish` names and reports in the cell.
         self._dummies: list[circuit_pb2.Mosfet] = []
@@ -471,7 +489,9 @@ class Layout:
         """This layout's native placement, or None before place_rows is called.
 
         This is the same immutable result returned by place_rows, not a
-        reconstruction from routed shapes or automatic rows.
+        reconstruction from routed shapes or automatic rows, until a
+        lowering widens gaps that place_rows was given as at least a value
+        (``at_least``, ``auto``): then the rows placed again, wider.
         """
         return self._native_rows
 
@@ -630,15 +650,21 @@ class Layout:
         return drawn
 
     def place_rows(
-        self, *rows: Transistors | Taps, gaps: Sequence[int] = ()
+        self, *rows: Transistors | Taps, gaps: Sequence[Gap] = ()
     ) -> NativeRows:
         """Draw native devices, taps and wells for explicitly authored routing.
 
         Rows are named row(...) and tap(...) objects, from top to bottom.
-        Every transistor row states sd. Gaps, if supplied, are nonnegative
-        integer nm between adjacent native envelopes in that same order;
-        PDK clearances can enlarge them. No routing is generated, no pins
-        exported, and later routing cannot change the placement.
+        Every transistor row states sd. Gaps are between adjacent native
+        envelopes in that same order: ``auto``, as near as the rules let the
+        rows be, which the lowering widens to the room that its constraints
+        need, every row's order and x kept, placing the rows again
+        (``native_rows``); ``at_least(n)``, nonnegative integer nm, which
+        it widens likewise; or a number of nm, pinned, which the routing
+        can't move, PDK clearances enlarging it. Omitted, every gap is
+        ``auto``. No routing is generated and no pins exported. Nothing may
+        be drawn before the routing that widens a gap, which would stay
+        where it is as the rows move.
         """
         if self._descriptions:
             raise LayoutError(
@@ -649,14 +675,69 @@ class Layout:
             self._check_pairs(rows, planned=True)
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
+        # Anything drawn before the rows would stay where it is if a
+        # lowering widened them (_widened).
+        self._before_rows = self._drawn_counts()
+        start = len(self.cell.shapes)
         for shape in drawn.shapes:
             self.cell.add(shape.layer, shape.rect, shape.net)
         for device, fingers in drawn.fingers.items():
             self._drawn[device] = self._drawn.get(device, 0) + fingers
         self._dummies += drawn.dummies
+        self._native_at = (start, len(self.cell.shapes), len(self._descriptions))
         self._descriptions.append(drawn.description)
         self._native_rows = drawn
+        self._after_rows = self._drawn_counts()
         return drawn
+
+    def _drawn_counts(self) -> tuple[int, ...]:
+        cell = self.cell
+        return (
+            len(cell.shapes),
+            len(cell.pins),
+            len(cell.instances),
+            len(self._devices),
+            len(self._columns),
+        )
+
+    def _widened(self, gaps: Sequence[int]) -> NativeRows:
+        """The native rows placed again, at ``gaps`` (nm, between their
+        envelopes, top to bottom), where a lowering widens the gaps that
+        place_rows was given as at least a value: their shapes, implants
+        and wells in place of those that place_rows drew, the same in all
+        but where across the rows they stand. Refused once anything else
+        is drawn, before place_rows or after it, which would no longer stand
+        where the rows are."""
+        native = self._native_rows
+        name = self.schematic.name
+        if native is None:
+            raise LayoutError(f"{name}: no native rows to place again")
+        if self.cell.frozen:
+            raise LayoutError(f"{name} is finished and can't change")
+        if self._drawn_counts() != self._after_rows or any(self._before_rows):
+            raise LayoutError(
+                f"{name}: the routing needs the rows further apart, but shapes, "
+                "pins, blocks or passives drawn before the routing would no "
+                "longer stand where the rows are: draw them after it, or pin "
+                "the gaps (place_rows's gaps as numbers)"
+            )
+        try:
+            moved = native_rows.place(
+                self.tech,
+                [r.declaration for r in native.rows],
+                self._mosfets(),
+                gaps=gaps,
+                stated=native.stated,
+            )
+        except RowsError as error:
+            raise LayoutError(f"{name}: {error}") from error
+        start, end, description = self._native_at
+        if len(moved.shapes) != end - start:
+            raise LayoutError(f"{name}: the rows placed again draw other shapes")
+        self.cell.shapes[start:end] = list(moved.shapes)
+        self._descriptions[description] = moved.description
+        self._native_rows = moved
+        return moved
 
     def state(self, *statements: Stated) -> None:
         """States techniques of the routing on the native rows

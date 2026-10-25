@@ -657,9 +657,13 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
   right, and `|` makes two halves that are mirror images
   (`row("M1 | M2")`). `sd` names the side of the row away from its gate
   contacts: `sd="up"` puts them below the row. `tap` rows tie the bulks.
-  `gaps` are the least distances between the rows, top to bottom, in nm,
-  where the routing or a parent needs room; say why, as the comment above
-  `_GAPS` does (see [routing.md](routing.md#native-transistor-rows)).
+  `gaps` say how far apart the rows stand, top to bottom: normally
+  `auto`, as near as the rules let them and as far apart as the routing
+  needs, which the lowering derives, and which omitting `gaps` means; a
+  number of nm pins a gap that something else sets, such as a parent's
+  pins, as the inverter's 180 nm on gf180mcuD keep the buffer's stages'
+  pins overlapping; say why, as the comment above `_GAPS` does (see
+  [routing.md](routing.md#native-transistor-rows)).
 * The picture draws the routing on those rows, and its comment says what
   it draws: a band `name [ ... ]` per row, labels for a row's contacts
   (`y.sd`, the sources and drains on `y`; `a.g`, the gates on `a`), each

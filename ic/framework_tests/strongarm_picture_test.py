@@ -41,7 +41,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout.layout import Layout, NativeRows
+from ic.ledare.layout.layout import Gap, Layout, NativeRows, auto
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
@@ -381,6 +381,45 @@ class StrongArmPictureTest(unittest.TestCase):
                     native = drawn_at(gaps_drawn).native_rows
                     assert native is not None
                     self.assertEqual(tuple(gaps(native)), gaps_drawn)
+
+    def test_auto_gaps_derive_the_least_that_draw(self) -> None:
+        # The rows placed as near as the rules let them, auto: draw widens
+        # them by the room that the picture's own orders and those that it
+        # added that the conflict names need, and draws from scratch; the
+        # room of every order that it added on the nearer rows would widen
+        # the pair's channel 100 nm more on gf180mcuD and 25 nm on sky130A
+        # than the picture draws in. The derived gaps are the least that
+        # draw: with the gates' channel a grid step narrower, pinned, the
+        # picture doesn't (the others are as near as the constraints let
+        # them be, the first room's from the rules' gaps).
+        derived = {
+            "gf180mcuD": (160, 1550, 790, 715, 160),
+            "sky130A": (65, 1020, 640, 370, 65),
+        }
+        for pdk_name, gaps_derived in derived.items():
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name)
+                grid = pdk.descriptor.grid_nm
+
+                def drawn_at(gaps: Sequence[Gap]) -> Layout:
+                    layout = Layout(strongarm(p, pdk), pdk)
+
+                    def placed(at: Layout) -> NativeRows:
+                        rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
+                        return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
+
+                    with mock.patch.object(default_module, "place_strongarm", placed):
+                        draw_strongarm(p, layout)
+                    return layout
+
+                native = drawn_at([auto] * len(gaps_derived)).native_rows
+                assert native is not None
+                self.assertEqual(tuple(gaps(native)), gaps_derived)
+                narrower = list(gaps_derived)
+                narrower[1] -= grid
+                with self.assertRaises(ConstraintError):
+                    drawn_at(narrower)
 
     def test_keeps_the_clock_from_the_outputs_as_stated(self) -> None:
         # The picture states the clock's metal twice each layer's least

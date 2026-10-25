@@ -535,8 +535,8 @@ def _routing(layout: Layout, native: NativeRows) -> Routing:
 
 @dataclass(frozen=True)
 class AuthoredDoubleTail:
-    """The authored construction's native geometry, routing and lowering,
-    for inspection."""
+    """The authored construction's native geometry, as it drew on it,
+    routing and lowering, for inspection."""
 
     native: NativeRows
     routing: Routing
@@ -551,7 +551,10 @@ def draw_authored(p: DoubleTailParameters, layout: Layout) -> AuthoredDoubleTail
     drawn = lower(
         layout, routing.graph(), native.pins, native.objects, native.object_layers
     )
-    return AuthoredDoubleTail(native, routing, drawn)
+    # The rows that it drew on, which the lowering places again where it
+    # widens gaps that the rows state as at least a value.
+    assert drawn.native is not None
+    return AuthoredDoubleTail(drawn.native, routing, drawn)
 
 
 @layout(schematic=double_tail)

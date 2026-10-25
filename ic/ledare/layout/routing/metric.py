@@ -71,10 +71,15 @@ class Conflict:
             for r, f in zip(self.rows, self.factors, strict=True)
         )
 
-    def describe(self, locate: Callable[[str], str] | None = None) -> str:
-        """The conflict as an error says it: each row's reason, its routing
-        objects named by ``locate`` (where a picture draws them), and the
-        relation between coordinates that it states, in um."""
+    def describe(
+        self,
+        locate: Callable[[str], str] | None = None,
+        lead: str = "contradictory geometry constraints",
+    ) -> str:
+        """The conflict as an error says it, after ``lead``: each row's
+        reason, its routing objects named by ``locate`` (where a picture
+        draws them), and the relation between coordinates that it states,
+        in um."""
         n = len(self.rows)
         one = n == 1
         these = "this one" if one else f"these {n}"
@@ -96,7 +101,7 @@ class Conflict:
             head = f"{these} {hold}, as {adds} 0 >= {_um(self.excess * self.grid)} um"
             if any(abs(f) != 1 for f in self.factors):
                 head += ", each taken as many times as its number"
-        lines = [f"contradictory geometry constraints: {head}:"]
+        lines = [f"{lead}: {head}:"]
         # Without factors, each row shows both of its bounds.
         factors = self.factors or (0,) * n
         scaled = any(abs(f) > 1 for f in factors)
@@ -123,6 +128,8 @@ class RowGap:
     lower: str
     placed: int
     least: int
+    # Whether the layout lets a lowering widen it (place_rows's at_least).
+    free: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,19 +143,40 @@ class Room:
     # What the room is for, where it isn't the constraints that the error
     # lists, as a phrase that begins its description.
     of: str = ""
+    # Where no gaps make the constraints hold: some of them that can't
+    # whatever the gaps.
+    conflict: Conflict | None = None
 
-    def describe(self) -> str:
+    @property
+    def widens(self) -> bool:
+        """Whether the room widens only gaps that the layout lets a
+        lowering widen, and some."""
+        wider = [g for g in self.gaps or () if g.least > g.placed]
+        return bool(wider) and all(g.free for g in wider)
+
+    def describe(self, locate: Callable[[str], str] | None = None) -> str:
         """The room as an error says it: each gap that it widens, as it
         needs it and as placed (which may be wider than stated, where the
-        rules ask for more), and every gap as Layout.place_rows takes it."""
+        rules ask for more), and every gap as Layout.place_rows takes it;
+        or, where no gaps would do, its conflict, its routing objects named
+        by ``locate``."""
         head = self.of or "More room between the rows"
+        # Where the layout lets some gaps widen, those that it pins say so.
+        pinned = any(g.free for g in self.gaps or ())
         wider = [
-            f"{g.upper} to {g.lower} {g.least} nm (placed {g.placed})"
+            f"{g.upper} to {g.lower} {g.least} nm (placed {g.placed}"
+            + (", pinned)" if pinned and not g.free else ")")
             for g in self.gaps or ()
             if g.least > g.placed
         ]
         if self.gaps is None or not wider:
-            return f"{head} wouldn't let them all hold."
+            if self.conflict is None:
+                return f"{head} wouldn't let them all hold."
+            return self.conflict.describe(
+                locate,
+                f"{head} wouldn't let them all hold: whatever the gaps, every "
+                "row's order and x kept",
+            )
         more = ", ".join(wider[:-1]) + (" and " if len(wider) > 1 else "") + wider[-1]
         stated = ", ".join(str(g.least) for g in self.gaps)
         return (
@@ -184,6 +212,8 @@ class ConstraintError(LayoutError):
         self._room = room
         # Why the room couldn't be found, where finding it failed.
         self._unfound = ""
+        # What names the routing objects in the room's conflict too.
+        self._locate: Callable[[str], str] | None = None
 
     @property
     def room(self) -> Room | None:
@@ -212,6 +242,7 @@ class ConstraintError(LayoutError):
         """This error's conflict and room, found or not, with ``message``."""
         copy = ConstraintError(message, self.conflict, self._room)
         copy._unfound = self._unfound
+        copy._locate = self._locate
         return copy.with_traceback(self.__traceback__)
 
     def __str__(self) -> str:
@@ -222,7 +253,24 @@ class ConstraintError(LayoutError):
                 f"{message}\nThe room between the rows that they need couldn't be "
                 f"found: {self._unfound}"
             )
-        return message if room is None else f"{message}\n{room.describe()}"
+        if room is None:
+            return message
+        return f"{message}\n{room.describe(self._locate)}"
+
+    def whatever_the_gaps(self) -> ConstraintError:
+        """This error, or, where its room says that no gaps between the rows
+        would let its constraints hold, one that leads with those of them
+        that can't hold whatever the gaps: where the rows' gaps may widen,
+        the conflict as placed, at their least, is moot."""
+        room = self.room
+        if room is None or room.gaps is not None or room.conflict is None:
+            return self
+        lead = (
+            "contradictory geometry constraints, whatever the gaps between the "
+            "rows, every row's order and x kept"
+        )
+        led = ConstraintError(room.conflict.describe(self._locate, lead), room.conflict)
+        return led.with_traceback(self.__traceback__)
 
     def noted(self, note: str) -> ConstraintError:
         """The same error, its conflict and room, with ``note`` after the
@@ -240,7 +288,9 @@ class ConstraintError(LayoutError):
         ``locate``, as a picture locates its elements."""
         if self.conflict is None:
             return self
-        return self._copy(self.conflict.describe(locate))
+        located = self._copy(self.conflict.describe(locate))
+        located._locate = locate
+        return located
 
 
 class UnspecifiedGeometry(LayoutError):

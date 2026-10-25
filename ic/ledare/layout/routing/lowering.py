@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import combinations
 
 from ic.ledare.layout import abutment, primitives
@@ -195,6 +196,9 @@ class DrawnGraph:
     constraints: int
     runs: tuple[tuple[str, tuple[str, ...]], ...] = ()
     access_bounds: tuple[AccessBound, ...] = ()
+    # The native rows that the lowering drew on: those of the layout, which
+    # it may have placed again, wider (Layout.native_rows).
+    native: NativeRows | None = None
 
 
 def straight_runs(
@@ -261,6 +265,8 @@ def lower(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None = None,
     object_layers: Mapping[str, Sequence[str]] | None = None,
+    *,
+    widen: bool = True,
 ) -> DrawnGraph:
     """Compile a selected segment graph against already placed native geometry.
 
@@ -278,23 +284,97 @@ def lower(
     among them; on native rows (``Layout.place_rows``), where they relate
     coordinates across the rows, with the room between the rows that they
     need too (``ConstraintError.room``): the least gaps at which they hold.
+    Where those widen only gaps that place_rows was given as at least a
+    value (``at_least``, ``auto``), the layout places the rows again at
+    them (``Layout.native_rows``), and the lowering lowers again there,
+    with what of ``pins`` and ``objects`` moves with a row moved with it;
+    unless ``widen`` is False, as for ``draw``, which widens them itself.
     """
-    # The constraints, once made, for the room that they need.
+    _current(layout, pins, objects or {})
+    for _ in range(_WIDENINGS):
+        # The constraints, once made, for the room that they need.
+        made: list[_Made] = []
+        native = layout.native_rows
+        try:
+            return _lower(layout, graph, pins, objects, object_layers, made)
+        except ConstraintError as error:
+            conflict = error.conflict
+            if not made or not made[0][0].pinned or conflict is None or native is None:
+                raise
+            found = made[0]
+            fit = (
+                _room(*found, native, conflict, hold=True)
+                if widen and any(native.free)
+                else None
+            )
+            if fit is None or not fit.widens or fit.gaps is None:
+                failed = ConstraintError.of(
+                    conflict, partial(_reported, found, native, conflict)
+                ).with_traceback(error.__traceback__)
+                if widen and any(native.free):
+                    failed = failed.whatever_the_gaps()
+                raise failed from None
+            moved = layout._widened(tuple(g.least for g in fit.gaps))
+            pins, objects = _moved(native, moved, pins, objects or {})
+    raise LayoutError(
+        f"{layout.schematic.name}: the rows were placed again {_WIDENINGS} times, "
+        "each further apart, and the constraints still need more room"
+    )
+
+
+# How many times a lowering places the rows again, wider, before it gives up.
+_WIDENINGS = 8
+
+
+def _current(
+    layout: Layout, pins: Mapping[str, Shape], objects: Mapping[str, Rect]
+) -> None:
+    """Refuse pins and objects of the layout's native rows as they stood
+    before a lowering placed them again, wider: what was drawn on them would
+    stand where the rows aren't."""
+    native = layout.native_rows
+    if native is None:
+        return
+    stale = [n for n, shape in pins.items() if native.pins.get(n, shape) != shape]
+    stale += [n for n, rect in objects.items() if native.objects.get(n, rect) != rect]
+    if stale:
+        raise LayoutError(
+            f"{layout.schematic.name}: {stale[0]} is where a native row stood before "
+            "a lowering placed the rows again, wider: take the pins and objects "
+            "from layout.native_rows, as the rows stand now"
+        )
+
+
+class _Built(Exception):
+    """A lowering's constraints are made (``_lower``'s ``build_only``)."""
+
+
+def room(
+    layout: Layout,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None = None,
+    object_layers: Mapping[str, Sequence[str]] | None = None,
+) -> Room | None:
+    """The least gaps between the layout's native rows at which the
+    constraints that lowering ``graph`` there would state hold, every row's
+    order and x kept, each gap at least as placed and those that the layout
+    pins held (see ``ConstraintError.room``), without solving them as
+    placed; None where the rows aren't native, or they couldn't be found.
+    ``draw`` widens the rows by it, for a graph of the orders that it needs."""
+    native = layout.native_rows
+    if native is None:
+        return None
     made: list[_Made] = []
     try:
-        return _lower(layout, graph, pins, objects, object_layers, made)
-    except ConstraintError as error:
-        conflict = error.conflict
-        if not made or not made[0][0].pinned or conflict is None:
-            raise
-        found, native = made[0], layout.native_rows
-
-        def room() -> Room | None:
-            return _room(*found, native, conflict)
-
-        raise ConstraintError.of(conflict, room).with_traceback(
-            error.__traceback__
-        ) from None
+        _lower(layout, graph, pins, objects, object_layers, made, build_only=True)
+    except _Built:
+        pass
+    except LayoutError:
+        return None
+    if not made:
+        return None
+    return _lowest_room(*made[0], native, hold=True)
 
 
 # A difference that the lowering states, b >= a + distance (Constraints.add).
@@ -316,9 +396,12 @@ def _lower(
     objects: Mapping[str, Rect] | None,
     object_layers: Mapping[str, Sequence[str]] | None,
     made: list[_Made],
+    *,
+    build_only: bool = False,
 ) -> DrawnGraph:
     """``lower``, which puts its constraints in ``made`` once it has made
-    them, but for the accesses' bounds."""
+    them, but for the accesses' bounds; and with ``build_only`` raises
+    _Built then, rather than solve them."""
     tech = layout.tech
     objects = objects or {}
     object_layers = object_layers or {}
@@ -1054,6 +1137,8 @@ def _lower(
         return access_edges, access_bounds
 
     made.append((constraints, len(constraints.added), bounds))
+    if build_only:
+        raise _Built()
     access_edges, access_bounds = bounds(constraints)
     for edge in access_edges:
         constraints.add(*edge)
@@ -1292,6 +1377,7 @@ def _lower(
         len(constraints.edges) + len(constraints.sums),
         tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
         tuple(access_bounds),
+        layout.native_rows,
     )
 
 
@@ -1304,36 +1390,77 @@ def _anchored(
     """What moves with each of the ``placed`` native rows: the variable of
     each row's offset ($row.<name>) with the offset, which the solve pins
     it at; and the variable of the row of each of the graph's pins, by its
-    node, and of each object, by name: ``placed``'s own pins and objects,
-    as placed there, and windows and bounds of the routing's own that lie
-    within one row's envelope across the rows. Others stay where they are."""
+    node, and of each object, by name (``_row_of``). Others stay where they
+    are."""
     if placed is None:
         return {}, {}, {}
     rows_at = {"$row." + r.declaration.name: r.offset for r in placed.rows}
-
-    def row_of(name: str, rect: Rect, own: Mapping[str, Rect]) -> str | None:
-        if own.get(name) == rect and name in placed.anchors:
-            return "$row." + placed.anchors[name]
-        within = [
-            r.declaration.name
-            for r in placed.rows
-            if r.envelope.y0 <= rect.y0 and rect.y1 <= r.envelope.y1
-        ]
-        return "$row." + within[0] if len(within) == 1 else None
-
     windows = {name: shape.rect for name, shape in placed.pins.items()}
     pin_rows: dict[str, str] = {}
     for n in graph.nodes:
         if isinstance(n, Pin) and n.source in pins:
-            row = row_of(n.source, pins[n.source].rect, windows)
+            row = _row_of(placed, n.source, pins[n.source].rect, windows)
             if row is not None:
-                pin_rows[n.name] = row
+                pin_rows[n.name] = "$row." + row
     object_rows: dict[str, str] = {}
     for name, rect in objects.items():
-        row = row_of(name, rect, placed.objects)
+        row = _row_of(placed, name, rect, placed.objects)
         if row is not None:
-            object_rows[name] = row
+            object_rows[name] = "$row." + row
     return rows_at, pin_rows, object_rows
+
+
+def _row_of(
+    placed: NativeRows, name: str, rect: Rect, own: Mapping[str, Rect]
+) -> str | None:
+    """The row that a pin's window or an object's bound moves with:
+    ``placed``'s own, as placed there (``own``, by name); or a window or a
+    bound of the routing's own that lies within one row's envelope across
+    the rows."""
+    if own.get(name) == rect and name in placed.anchors:
+        return placed.anchors[name]
+    within = [
+        r.declaration.name
+        for r in placed.rows
+        if r.envelope.y0 <= rect.y0 and rect.y1 <= r.envelope.y1
+    ]
+    return within[0] if len(within) == 1 else None
+
+
+def _moved(
+    placed: NativeRows,
+    moved: NativeRows,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect],
+) -> tuple[dict[str, Shape], dict[str, Rect]]:
+    """``pins`` and ``objects`` where the rows ``placed`` stand ``moved``:
+    each that moves with a row (``_row_of``) by as much as the row."""
+    by = {
+        r.declaration.name: m.offset - r.offset
+        for r, m in zip(placed.rows, moved.rows, strict=True)
+    }
+    windows = {name: shape.rect for name, shape in placed.pins.items()}
+    new_pins: dict[str, Shape] = {}
+    for name, shape in pins.items():
+        row = _row_of(placed, name, shape.rect, windows)
+        dy = by[row] if row is not None else 0
+        new_pins[name] = replace(shape, rect=shape.rect.moved(0, dy))
+    new_objects: dict[str, Rect] = {}
+    for name, rect in objects.items():
+        row = _row_of(placed, name, rect, placed.objects)
+        new_objects[name] = rect.moved(0, by[row] if row is not None else 0)
+    return new_pins, new_objects
+
+
+def _reported(found: _Made, placed: NativeRows, conflict: Conflict) -> Room | None:
+    """The room that an error reports: with the gaps that the layout pins
+    held, where it lets some widen and that fits; else with every gap
+    free, which says what pinned gap to free."""
+    if any(placed.free):
+        held = _room(*found, placed, conflict, hold=True)
+        if held is not None and held.widens:
+            return held
+    return _room(*found, placed, conflict)
 
 
 def _moving(
@@ -1366,6 +1493,8 @@ def _room(
     bounds: _Bounds,
     placed: NativeRows | None,
     conflict: Conflict | None,
+    *,
+    hold: bool = False,
 ) -> Room | None:
     """What room between the ``placed`` rows ``constraints`` need, which
     can't hold as the rows are placed, for its ``conflict``: none to report
@@ -1386,7 +1515,9 @@ def _room(
     only where the rows are placed may not hold further apart.
 
     ``given`` of the relations that ``constraints`` were given come before
-    the accesses' ``bounds``, which are made again with the rows free."""
+    the accesses' ``bounds``, which are made again with the rows free. With
+    ``hold``, the gaps that the layout pins (``NativeRows.free``) stay as
+    they are."""
     if placed is None or conflict is None or len(placed.rows) < 2:
         return None
     if not any(
@@ -1395,20 +1526,36 @@ def _room(
         for name, _ in row.terms
     ):
         return None
+    return _lowest_room(constraints, given, bounds, placed, hold=hold)
+
+
+def _lowest_room(
+    constraints: Constraints,
+    given: int,
+    bounds: _Bounds,
+    placed: NativeRows,
+    *,
+    hold: bool = False,
+) -> Room | None:
+    """The least gaps at which ``constraints`` hold, as ``_room`` finds
+    them, whether or not they hold as the rows are placed."""
+    if len(placed.rows) < 2:
+        return None
     rows = placed.rows
     names = ["$row." + r.declaration.name for r in rows]
     try:
         freed = constraints.freed(names[:-1], given)
     except LayoutError:
         return None  # the relations don't hold freed as they did pinned
-    for upper, lower, u, v in zip(rows, rows[1:], names, names[1:], strict=False):
-        freed.add(
-            v,
-            u,
-            upper.offset - lower.offset,
-            f"{upper.declaration.name} at least as far above {lower.declaration.name} "
-            "as placed",
-        )
+    free = placed.free or (False,) * (len(rows) - 1)
+    for upper, lower, u, v, loose in zip(
+        rows, rows[1:], names, names[1:], free, strict=False
+    ):
+        apart = upper.offset - lower.offset
+        between = f"{upper.declaration.name} above {lower.declaration.name}"
+        freed.add(v, u, apart, f"{between} at least as far as placed")
+        if hold and not loose:
+            freed.add(u, v, -apart, f"{between} as placed, pinned")
     for reach in placed.reaches:
         freed.add(
             "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
@@ -1416,8 +1563,10 @@ def _room(
     try:
         for edge in bounds(freed)[0]:
             freed.add(*edge)
-        lowest = freed.lowest(names[-2::-1])
-    except (ConstraintError, UnspecifiedGeometry):
+        lowest = freed.lowest(names[-2::-1], narrow=True)
+    except ConstraintError as error:
+        return Room(None, conflict=error.conflict)
+    except UnspecifiedGeometry:
         return Room(None)
     except LayoutError:
         return None  # the solver didn't settle it, within its budget
@@ -1432,9 +1581,10 @@ def _room(
                 - lower.envelope.y1
                 + (lowest[u] - upper.offset)
                 - (lowest[v] - lower.offset),
+                loose,
             )
-            for upper, lower, u, v in zip(
-                rows, rows[1:], names, names[1:], strict=False
+            for upper, lower, u, v, loose in zip(
+                rows, rows[1:], names, names[1:], free, strict=False
             )
         )
     )

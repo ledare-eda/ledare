@@ -293,8 +293,12 @@ rebuilt on top of it.** Layout code states a construction on placed
 geometry (`Layout.place_rows` for transistors), mostly as a routing
 picture that expands into it: its wires, vias, topology, layers and local
 orders. The lowering sizes and places it by the PDK's rules; it never
-chooses a topology, a layer or a detour, and can't move rows, so a
-construction that doesn't fit fails, for its author to change the routing
+chooses a topology, a layer or a detour. It moves rows only apart, where
+the layout states a gap as `auto` (normally, and where it states none) or
+`at_least(n)`, to the room that its constraints need, every row's order and
+x kept; a gap stated as a number is pinned. A construction fails where no
+gaps fit it, or only gaps that the layout pins, saying what room it needs
+or what can't hold whatever the gaps, for its author to change the routing
 or the gaps. A block's default layout is a picture wherever pictures can
 draw it, and each block that adopts authored routing is qualified against
 its unchanged spec.

@@ -225,16 +225,51 @@ selects bundle bindings in physical left-to-right order. Tap rails are also name
 contacts. These bindings in `native.pins` are **not exported module pins**.
 The author must connect and export every required net.
 
-`gaps` lists minimum distances in integer nanometres between adjacent native
-row envelopes, in the same top-to-bottom order. Omit it for zero additional
-space. The placer increases these minima for PDK device, implant and well
-clearances and snaps upward to the grid; it also checks tap reach and maximum
+`gaps` says how far apart neighbouring native row envelopes stand, top to
+bottom. Normally every gap is `auto` (from `ic.ledare.layout.layout`), which
+omitting `gaps` means too: as near as the rules let the rows be, and as far
+apart as the routing needs, which the lowering derives. `at_least(n)` is
+likewise, from n nm; a number of nm is pinned, for a gap that something
+other than the routing sets, such as a parent's pins:
+
+```python
+native = layout.place_rows(
+    tap("vdd", name="vdd"),
+    row("M3 | M4", name="load", sd="up"),
+    row("M1 M2 | M1 M2", name="quad1", sd="up"),
+    gaps=[auto, at_least(1000)],
+)
+```
+
+The placer increases each gap for PDK device, implant and well clearances
+and snaps upward to the grid; it also checks tap reach and maximum
 body-contact distance. Tap rails span the native diffusion width. Native rows
 keep their usual horizontal origin and the bottom row its primitive vertical
-origin. No routing capacity is inferred: if a construction cannot fit, edit its
-routing or the declared gap, which the lowering's error gives where more room
-would do (see [When constraints contradict](#when-constraints-contradict)).
-Lowering cannot move the native rows.
+origin. The lowering solves where the rows are placed: rows that fit stay.
+Where the constraints can't hold, it finds the least gaps at which they do,
+the pinned gaps held, as its error would give them; where those widen only
+free gaps, the layout places the rows again there, every row's order and x
+kept, and the lowering solves again on them, the routing's pins and objects
+of a row moved with it. So a layout with derived gaps draws what the same
+gaps, stated, draw. The rows' span is the least first, before any other
+objective, then each row is as low as it can be, from the bottom up. Each
+transistor row stays within the latch-up distance of the tap row that
+reaches it nearest. The gaps grow in steps, each the least that the
+constraints of a try need; where a picture's `draw` widens them, by those of
+the orders that it added that the failing constraints name (see
+[pictures.md](pictures.md#what-the-expansion-adds)). The gaps where the
+routing first fits are the least at which it draws on the blocks tried (the
+StrongARM, the preamplifier), but nothing guarantees it: a step that an
+earlier try needed may be more than a later one does. The rows are placed
+again, with their implants and wells, so read them from `layout.native_rows`
+or `DrawnGraph.native` after the routing, and draw nothing before it, which
+the layout refuses to leave behind; the lowering refuses pins and objects of
+the rows as they stood before. `lower(..., widen=False)` doesn't widen, as
+`draw` asks. Where no gaps fit, or only gaps that the layout pins, the
+error says what can't hold whatever the gaps, or which pinned gap needs
+more room; on pinned gaps, edit the routing or the gap, which the error
+gives where more room would do (see
+[When constraints contradict](#when-constraints-contradict)).
 
 `native.objects` contains `row.<name>` active-region bounds,
 `native.<contact-name>` supporting rectangles (including rails), and
@@ -397,8 +432,9 @@ narrowed them to, of which some may not be needed.
 On native rows (`Layout.place_rows`), a conflict that relates coordinates
 across the rows (y) ends with the room between the rows that the
 constraints need (`ConstraintError.room`): the least gaps at which they all
-hold, every row's order and x kept. The preamplifier's picture with its
-quad's rows 1100 nm apart rather than 1210:
+hold, every row's order and x kept. The preamplifier's picture on the gaps
+that were found for it by trial, pinned (0, 1060, 1210, 790 and 1060 nm),
+but for its quad's rows 1100 nm apart:
 
 ```text
 More room between the rows would let them all hold, at the least quad1 to quad2 1205 nm (placed 1100): Layout.place_rows's gaps=[160, 1060, 1205, 790, 1060] nm, top to bottom.
@@ -422,8 +458,14 @@ them, some of which wider rows don't need, so the layout may draw with
 less; and not yet what the separation proof needs: at those gaps a picture
 may lack orders, which `draw` adds and which may need more room, which its
 error then gives. Where no gaps would let the constraints hold, such as a via
-ordered beyond its own row's bound, the error says that more room wouldn't;
-a conflict along the rows alone (x) says nothing of them. Finding the room
+ordered beyond its own row's bound, the error says that more room wouldn't,
+and which of them can't hold whatever the gaps, every row's order and x
+kept, each that moves with a row from its row's offset (`$row.tail >= pin.y
++ 0.315 um`); a conflict along the rows alone (x) says nothing of them.
+Where the layout pins some gaps and lets others widen (see
+[Native transistor rows](#native-transistor-rows)), the room keeps the
+pinned ones, and only where they must widen too, it says so of each: "tail
+to vss 445 nm (placed 160, pinned)". Finding the room
 is a solve of its own, which runs only once the error's message or its
 `room` is asked for, so that `draw`, which recovers from some conflicts by
 turning orders, doesn't pay for it; where finding it fails, the message

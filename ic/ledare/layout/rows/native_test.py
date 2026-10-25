@@ -112,6 +112,41 @@ class NativeTest(unittest.TestCase):
                     ),
                 )
 
+    def test_gaps_at_least_a_value_place_as_that_value(self) -> None:
+        # at_least(n) and auto place the rows as n and 0 do, and say which
+        # gaps a lowering may widen; the description gives the gaps as
+        # placed and as stated, where some may widen.
+        tech = testing.tech("gf180mcuD")
+        declarations = (
+            tap("vdd", name="power"),
+            row("MP", name="pmos", sd="down"),
+            row("MN", name="nmos", sd="up"),
+            tap("vss", name="ground"),
+        )
+        devices = testing.inverter(tech.pdk)
+        pinned = native.place(tech, declarations, devices, gaps=(0, 500, 0))
+        free = native.place(
+            tech, declarations, devices, gaps=(native.auto, native.at_least(500), 0)
+        )
+        self.assertEqual(free.shapes, pinned.shapes)
+        self.assertEqual(pinned.stated, (0, 500, 0))
+        self.assertEqual(pinned.free, (False, False, False))
+        self.assertEqual(free.free, (True, True, False))
+        self.assertIn("minimum gaps (nm): (0, 500, 0)", pinned.description)
+        gaps = tuple(
+            upper.envelope.y0 - lower.envelope.y1
+            for upper, lower in zip(free.rows, free.rows[1:], strict=False)
+        )
+        self.assertIn(
+            f"gaps (nm): {gaps}, stated as (auto, at_least(500), 0)", free.description
+        )
+        for wrong in (-1, True):
+            with (
+                self.subTest(wrong=wrong),
+                self.assertRaisesRegex(RowsError, "nonnegative integer nanometres"),
+            ):
+                native.at_least(wrong)
+
     def test_mirrored_rows_split_fingers_and_expose_dummy_gates(self) -> None:
         for pdk in testing.PDKS:
             tech = testing.tech(pdk)

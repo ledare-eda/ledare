@@ -266,8 +266,12 @@ the outputs' capacitance, five times the inputs'. The bandwidth after
 layout differs by 0.9 MHz (409.1 against 408.2 MHz), 0.2 %, against a
 margin of 40 %.
 
-The cell is 22.50 × 24.205 µm and passes DRC and LVS. The gaps between
-the rows are within 10 nm of the least that the picture draws in.
+The cell is 22.50 × 24.19 µm and passes DRC and LVS. The gaps between
+the rows are `auto`: the lowering derives each, the least that the picture
+draws in, 160, 1055, 1205, 790 and 1055 nm from the top (the first what
+the rules ask between the supply's tap and the loads), where the gaps that
+were found by trial were up to 5 nm wider and the cell 15 nm taller
+([routing.md](../../ledare/docs/routing.md#native-transistor-rows)).
 
 The picture is drawn for the parameter file's number of the pair's
 fingers: it accesses the drain of each place of the quad on its own,
@@ -295,11 +299,11 @@ Before and after layout, the worst case over each test's conditions:
 | Supply current | 164.5 to 168.8 µA | 164.5 to 168.9 µA | 168 µA ± 10 % |
 | Supply current, highest | 168.8 µA | 168.9 µA | 184.8 µA |
 | Width | 22.50 µm | | 57.58 µm |
-| Area | 545 µm² | | 798 µm² |
+| Area | 544 µm² | | 798 µm² |
 | Outputs half a period after a large input | 16.0 mV | 13.0 mV | at least 5 mV |
 | Offset without mismatch | 0 | 0.16 µV | ±1 mV |
-| 3-sigma offset (50 samples) | 11.7 mV | 11.1 mV | 15 mV |
-| Mean offset | 0.35 mV | 1.24 mV | 3 mV |
+| 3-sigma offset (50 samples) | 11.7 mV | 14.1 mV | 15 mV |
+| Mean offset | 0.35 mV | 0.68 mV | 3 mV |
 | Offset per threshold gradient | 0.396 µm | 0.397 µm | 150 µm |
 | Offset per current-factor gradient | 1.18 µV per %/mm | 1.18 µV per %/mm | 1.5 mV per %/mm |
 
@@ -312,11 +316,13 @@ The offsets from mismatch differ after layout by sampling, not by what
 layout does to the spread. Monte Carlo sample k has seed k, and ngspice
 draws each device's random values in the netlist's order; the extracted
 netlist has a device per finger, in Magic's order, so any change of the
-geometry deals the same random numbers to other fingers. The 15
-conditions' means are then one draw: the 3-sigma offset of 11.1 mV puts
-the standard error of a mean of 50 samples at 3.70/√50 = 0.52 mV, so the
-1.24 mV after layout is about 2.4 of them. Without mismatch, the offset
-after layout is under 1 µV.
+geometry deals the same random numbers to other fingers: with the rows
+up to 5 nm further apart, as the gaps found by trial had them, the 3-sigma
+offset after layout was 11.1 mV and the mean 1.24 mV. The 15 conditions'
+means are then one draw: the 3-sigma offset of 14.1 mV puts the standard
+error of a mean of 50 samples at 4.69/√50 = 0.66 mV, so the 0.68 mV after
+layout is about 1.0 of them. Without mismatch, the offset after layout is
+under 1 µV.
 
 ## Matching
 

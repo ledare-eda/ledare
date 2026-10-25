@@ -51,7 +51,16 @@ from __future__ import annotations
 
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
+from ic.ledare.layout.layout import (
+    Gap,
+    Layout,
+    LayoutError,
+    NativeRows,
+    auto,
+    layout,
+    row,
+    tap,
+)
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Picture,
@@ -157,19 +166,22 @@ SYMMETRY = (
     half_turn(inn="inp", G="P", E="U", center="X", within=("i3", "i0")),
 )
 
-# The gaps between the rows' envelopes, top to bottom, in nm, within 10 nm
-# of the least that the picture draws in: none between the supply's tap
-# and the loads, whose sources strap up to its rail; between the loads and
-# the quad, the outputs' two tracks and the upper row's tail; between the
-# quad's rows, the upper row's gates and the lower row's drains and tail;
-# between the quad and the tail, the lower row's gates and the tail's;
-# between the tail and the ground's tap, the tail's track and the bias
-# diode's.
-_GAPS = {"gf180mcuD": (0, 1060, 1210, 790, 1060)}
+# The gaps between the rows' envelopes, top to bottom, each the least that
+# the picture draws in, which the lowering derives (auto): between the
+# supply's tap and the loads, whose sources strap up to its rail, what the
+# rules ask (160 nm on gf180mcuD); between the loads and the quad, the
+# outputs' two tracks and the upper row's tail (1055); between the quad's
+# rows, the upper row's gates and the lower row's drains and tail (1205);
+# between the quad and the tail, the lower row's gates and the tail's
+# (790); between the tail and the ground's tap, the tail's track and the
+# bias diode's (1055).
+_GAPS: dict[str, tuple[Gap, ...]] = {"gf180mcuD": (auto,) * 5}
 
 
 def place_preamp(layout: Layout) -> NativeRows:
-    """The rows that ROUTING routes, with their gaps."""
+    """The rows that ROUTING routes, with their gaps, as near as the rules
+    let them until the lowering places them again where the routing needs
+    room (`Layout.native_rows`)."""
     gaps = _GAPS.get(layout.pdk.name)
     if gaps is None:
         raise LayoutError(f"the preamplifier has no gaps for {layout.pdk.name}")

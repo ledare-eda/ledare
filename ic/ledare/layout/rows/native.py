@@ -74,6 +74,40 @@ class NativeRow:
 
 
 @dataclass(frozen=True)
+class AtLeast:
+    """A gap between two rows' envelopes of at least ``nm``, which a
+    lowering whose constraints need more room widens to the least that they
+    need, the rows' order and x kept (``at_least``, ``auto``); a gap given
+    as a number of nm is pinned."""
+
+    nm: int
+
+    def __post_init__(self) -> None:
+        nm = self.nm
+        if not isinstance(nm, int) or isinstance(nm, bool) or nm < 0:
+            raise RowsError(
+                f"at_least({nm!r}): a gap is nonnegative integer nanometres"
+            )
+
+    def __repr__(self) -> str:
+        return "auto" if self.nm == 0 else f"at_least({self.nm})"
+
+
+def at_least(nm: int) -> AtLeast:
+    """A gap of at least ``nm``, nonnegative integer nanometres, which the
+    lowering widens as far as the routing needs (see ``AtLeast``)."""
+    return AtLeast(nm)
+
+
+# A gap as narrow as the rules between the rows let it be, which the
+# lowering widens as far as the routing needs.
+auto = AtLeast(0)
+
+# A gap as Layout.place_rows takes it: pinned, in nm, or at least that.
+Gap = int | AtLeast
+
+
+@dataclass(frozen=True)
 class Reach:
     """The one rule between rows that keeps them together: row ``upper``'s
     offset is at most ``most`` nm above row ``lower``'s, so that a
@@ -104,7 +138,9 @@ class NativeRows:
     object, and ``owners`` that of each of the rows' shapes (not the
     implants and wells, which span rows); ``reaches`` are the latch-up
     distances, which keep rows within reach of their taps, as every other
-    rule between rows keeps them apart.
+    rule between rows keeps them apart. ``stated`` are the gaps as the
+    layout stated them, top to bottom, and ``free`` says which of them a
+    lowering may widen (``AtLeast``).
     """
 
     rows: tuple[NativeRow, ...]
@@ -118,6 +154,12 @@ class NativeRows:
     anchors: Mapping[str, str] = MappingProxyType({})
     owners: Mapping[Shape, str] = MappingProxyType({})
     reaches: tuple[Reach, ...] = ()
+    stated: tuple[Gap, ...] = ()
+
+    @property
+    def free(self) -> tuple[bool, ...]:
+        """Which gaps, top to bottom, a lowering may widen."""
+        return tuple(isinstance(g, AtLeast) for g in self.stated)
 
     def row(self, declaration: Transistors | Taps) -> NativeRow:
         """Resolve the actual declaration object; an equal copy is not owned here."""
@@ -153,16 +195,20 @@ def place(
     rows: Sequence[Transistors | Taps],
     devices: Mapping[str, circuit_pb2.Mosfet],
     *,
-    gaps: Sequence[int] = (),
+    gaps: Sequence[Gap] = (),
+    stated: Sequence[Gap] | None = None,
 ) -> NativeRows:
     """Place a flat named picture top down, with minimum adjacent gaps in nm.
 
-    Orientations must be stated. Omitted gaps mean zero extra space; PDK
-    clearances still apply. Tap rails span the native diffusion width, and the
-    lowest row keeps its primitive origin. A route cannot move these rows.
+    Orientations must be stated. Omitted, every gap is ``auto``: as near as
+    the PDK's clearances let the rows be. Tap rails span the native diffusion width, and the
+    lowest row keeps its primitive origin. A gap given as a number is pinned:
+    a route cannot move the rows apart there; one that is ``AtLeast`` a
+    number, the lowering may widen. ``stated`` are the gaps as the layout
+    stated them where the lowering places the rows again, wider, at ``gaps``.
     """
     try:
-        return _place(tech, rows, devices, gaps=gaps)
+        return _place(tech, rows, devices, gaps=gaps, stated=stated)
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
 
@@ -172,7 +218,8 @@ def _place(
     rows: Sequence[Transistors | Taps],
     devices: Mapping[str, circuit_pb2.Mosfet],
     *,
-    gaps: Sequence[int],
+    gaps: Sequence[Gap],
+    stated: Sequence[Gap] | None,
 ) -> NativeRows:
     """Validate and construct native geometry before Layout emits any shapes."""
     names: set[str] = set()
@@ -199,9 +246,20 @@ def _place(
         raise RowsError(
             "place_rows needs one gap per adjacent row pair, from top to bottom"
         )
-    if any(not isinstance(g, int) or isinstance(g, bool) or g < 0 for g in gaps):
-        raise RowsError("place_rows gaps must be nonnegative integer nanometres")
-    actual_gaps = tuple(gaps) if gaps else (0,) * (len(rows) - 1)
+    if any(
+        not isinstance(g, AtLeast)
+        and (not isinstance(g, int) or isinstance(g, bool) or g < 0)
+        for g in gaps
+    ):
+        raise RowsError(
+            "place_rows gaps must be nonnegative integer nanometres, or at_least "
+            "them (auto, at_least(n))"
+        )
+    # Omitted, every gap is auto: as near as the rules let the rows be, and
+    # as far apart as the routing needs.
+    given = tuple(gaps) if gaps else (auto,) * (len(rows) - 1)
+    actual_gaps = tuple(g.nm if isinstance(g, AtLeast) else g for g in given)
+    stated = tuple(stated) if stated is not None else given
     device_image, net_image = mirroring.mirror_map(rows, devices)
     planned = planning.plan(rows, devices, net_image, device_image)
     built = building.facing(planned, building.upright(tech, planned))
@@ -295,13 +353,22 @@ def _place(
     fingers: Counter[str] = Counter()
     for drawn in placed:
         fingers.update(drawn.fingers)
+    gaps_line = f"\nminimum gaps (nm): {actual_gaps}"
+    if any(isinstance(g, AtLeast) for g in stated):
+        placed_gaps = tuple(
+            upper.envelope.y0 - lower.envelope.y1
+            for upper, lower in zip(native, native[1:], strict=False)
+        )
+        gaps_line = (
+            f"\ngaps (nm): {placed_gaps}, stated as ({', '.join(map(repr, stated))})"
+        )
     description = (
         "Native rows (top to bottom):\n"
         + "\n".join(
             f"{r.declaration!r}: active y = {r.active.y0 / 1000:g} to {r.active.y1 / 1000:g} um"
             for r in native
         )
-        + f"\nminimum gaps (nm): {actual_gaps}"
+        + gaps_line
     )
     return NativeRows(
         tuple(native),
@@ -315,6 +382,7 @@ def _place(
         MappingProxyType(anchors),
         MappingProxyType(owners),
         _reaches(tech, planned, placed, offsets, [r.name for r in reversed(rows)]),
+        stated,
     )
 
 

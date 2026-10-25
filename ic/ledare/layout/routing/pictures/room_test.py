@@ -1,8 +1,10 @@
 """A lowering on native rows that can't hold says what room between the
 rows its constraints need (routing.md, "When constraints contradict"): the
 least gaps at which they hold, every row's order and x kept, or that no
-gaps would. Drawn on landing_cases.py's TRACK, whose channels the picture
-needs room in: a track below each row, and the tail's columns between."""
+gaps would; and where the layout lets the gaps widen (place_rows's
+at_least, auto), it places the rows again there. Drawn on
+landing_cases.py's TRACK, whose channels the picture needs room in: a
+track below each row, and the tail's columns between."""
 
 from __future__ import annotations
 
@@ -13,12 +15,26 @@ from collections.abc import Sequence
 from functools import partial
 from unittest import mock
 
-from ic.ledare.layout.layout import Layout, NativeRows, row, tap
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import (
+    Layout,
+    LayoutError,
+    NativeRows,
+    at_least,
+    auto,
+    row,
+    tap,
+)
 from ic.ledare.layout.routing import Design, lower, lowering
-from ic.ledare.layout.routing.metric import ConstraintError, Room, RowGap
+from ic.ledare.layout.routing import graph as core
+from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.metric import Conflict, ConstraintError, Room, Row, RowGap
+from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import draw, expand
+from ic.ledare.layout.routing.pictures import expansion as expansions
 from ic.ledare.layout.routing.pictures.expansion import _by_line
 from ic.ledare.layout.routing.pictures.landing_cases import CASES
+from ic.ledare.layout.rows.native import Gap
 from ic.ledare.pdk import pdk as pdks
 
 _CASE = CASES["track"]
@@ -28,7 +44,7 @@ _CASE = CASES["track"]
 _LEAST = {"gf180mcuD": (395, 445), "sky130A": (495, 500)}
 
 
-def _placed(pdk: pdks.Pdk, gaps: Sequence[int]) -> tuple[Layout, NativeRows]:
+def _placed(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> tuple[Layout, NativeRows]:
     layout = Layout(_CASE.block(pdk), pdk)
     native = layout.place_rows(
         row("M1 | M1", name="upper", sd="down"),
@@ -39,7 +55,7 @@ def _placed(pdk: pdks.Pdk, gaps: Sequence[int]) -> tuple[Layout, NativeRows]:
     return layout, native
 
 
-def _draw(pdk: pdks.Pdk, gaps: Sequence[int]) -> Layout:
+def _draw(pdk: pdks.Pdk, gaps: Sequence[Gap]) -> Layout:
     layout, native = _placed(pdk, gaps)
     expansion = expand(_CASE.routing(), native, name="track", symmetry=_CASE.symmetry)
     draw(layout, expansion, native)
@@ -48,7 +64,7 @@ def _draw(pdk: pdks.Pdk, gaps: Sequence[int]) -> Layout:
 
 
 def _refused(
-    test: unittest.TestCase, pdk: pdks.Pdk, gaps: Sequence[int]
+    test: unittest.TestCase, pdk: pdks.Pdk, gaps: Sequence[Gap]
 ) -> ConstraintError:
     with test.assertRaises(ConstraintError) as caught:
         _draw(pdk, gaps)
@@ -157,7 +173,9 @@ class RoomTest(unittest.TestCase):
 
     def test_where_no_gaps_would_do_the_error_says_so(self) -> None:
         # A via on the tail's drain ordered above the tail's own bound:
-        # moving rows apart moves the via with its row.
+        # moving rows apart moves the via with its row. The error says what
+        # can't hold whatever the gaps: the via's window and the order,
+        # each from the tail's offset.
         pdk = pdks.load("gf180mcuD")
         layout, native = _placed(pdk, (0, 0))
         tail = native.rows[1]
@@ -171,13 +189,16 @@ class RoomTest(unittest.TestCase):
         with self.assertRaises(ConstraintError) as caught:
             lower(layout, d.finish().graph(), native.pins, native.objects)
         room = caught.exception.room
-        assert room is not None
+        assert room is not None and room.conflict is not None
         self.assertIsNone(room.gaps)
-        self.assertTrue(
-            str(caught.exception).endswith(
-                "\nMore room between the rows wouldn't let them all hold."
-            )
+        message = str(caught.exception)
+        lead = (
+            "\nMore room between the rows wouldn't let them all hold: whatever "
+            "the gaps, every row's order and x kept: these 3 can't all hold"
         )
+        self.assertIn(lead, message)
+        self.assertIn("order above: row.tail below via", message.split(lead)[1])
+        self.assertIn("$row.tail >= pin.y", message.split(lead)[1])
 
     def test_a_room_by_line_that_cant_be_found_is_said(self) -> None:
         # Where draw's turns fail too, its error's room is that of the
@@ -193,6 +214,33 @@ class RoomTest(unittest.TestCase):
             "x conflict\nThe room between the rows that they need couldn't be "
             "found: KeyError: '$row.tail'",
         )
+
+    def test_on_free_gaps_the_error_leads_with_what_no_gaps_fix(self) -> None:
+        # The via ordered beyond its own row's bound on rows whose gaps may
+        # widen: the conflict where the rows stand, at the rules' least, is
+        # moot, so the error leads with what can't hold whatever the gaps.
+        # On pinned gaps, it leads with the conflict as placed.
+        pdk = pdks.load("gf180mcuD")
+        lead = (
+            "contradictory geometry constraints, whatever the gaps between the "
+            "rows, every row's order and x kept: these 3 can't all hold"
+        )
+        for gaps, leads in (((auto, auto), True), ((0, 0), False)):
+            with self.subTest(gaps=gaps):
+                layout, native = _placed(pdk, gaps)
+                tail = native.rows[1]
+                (source, *_) = tail.sources("tail", kind="sd")
+                d = Design("within")
+                pin = d.pin("pin", source=source)
+                via = d.via("via", bottom="m1", top="m2", at=pin)
+                end = d.junction("end", layer="m2")
+                d.wire("stub", via, end, layer="m2", direction="right")
+                d.order("above", "bottom_to_top", [d.obstacle(tail.obstacle), via])
+                with self.assertRaises(ConstraintError) as caught:
+                    lower(layout, d.finish().graph(), native.pins, native.objects)
+                message = str(caught.exception)
+                self.assertEqual(message.startswith(lead), leads, message)
+                self.assertIn("$row.tail >= pin.y", message)
 
     def test_the_cells_edges_move_with_the_rows_at_the_top_and_bottom(self) -> None:
         # A wire from the upper row's gate up to the cell's top edge, and one
@@ -264,6 +312,234 @@ class RoomTest(unittest.TestCase):
                     )
                 else:
                     self.assertIsNone(error.room.gaps)
+
+
+def _gaps(native: NativeRows) -> tuple[int, ...]:
+    """The gaps between the rows' envelopes, top to bottom, as placed."""
+    return tuple(
+        upper.envelope.y0 - lower.envelope.y1
+        for upper, lower in zip(native.rows, native.rows[1:], strict=False)
+    )
+
+
+class WidenedTest(unittest.TestCase):
+    def test_auto_gaps_draw_what_the_least_draw_stated(self) -> None:
+        # Placed as near as the rules let them, the rows are placed again
+        # at the least gaps that the picture needs, and the layout is the
+        # one that those gaps, stated, draw.
+        for name, least in _LEAST.items():
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                layout = _draw(pdk, (auto, auto))
+                native = layout.native_rows
+                assert native is not None
+                self.assertEqual(_gaps(native), least)
+                self.assertEqual(native.stated, (auto, auto))
+                self.assertIn(
+                    f"gaps (nm): {least}, stated as (auto, auto)", layout.describe()
+                )
+                stated = _draw(pdk, least)
+                self.assertEqual(layout.cell.fingerprint(), stated.cell.fingerprint())
+
+    def test_without_the_needed_orders_room_draw_widens_by_the_errors(self) -> None:
+        # Where the room of the orders that draw needs doesn't widen the
+        # rows, it widens them by the error's own room, so that the error
+        # never names free gaps that draw could have widened.
+        for name, least in _LEAST.items():
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                with mock.patch.object(expansions, "_needs", lambda *_: None):
+                    layout = _draw(pdk, (auto, auto))
+                native = layout.native_rows
+                assert native is not None
+                self.assertTrue(
+                    all(g >= least_gap for g, least_gap in zip(_gaps(native), least))
+                )
+
+    def test_gaps_that_fit_stay_as_stated(self) -> None:
+        # At least 600 nm, which the picture fits in: what 600 draws.
+        for name in _LEAST:
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                wide = _draw(pdk, (at_least(600), at_least(600)))
+                self.assertEqual(
+                    wide.cell.fingerprint(), _draw(pdk, (600, 600)).cell.fingerprint()
+                )
+
+    def test_a_pinned_gap_stays_and_the_error_says_so(self) -> None:
+        # The tail as near its tap as the rules let it, pinned: the room
+        # that the routing needs there isn't the lowering's to give, so it
+        # fails, and the error names the gap that the layout pins.
+        pdk = pdks.load("gf180mcuD")
+        error = _refused(self, pdk, (auto, 0))
+        self.assertIn("tail to vss 445 nm (placed 160, pinned)", str(error))
+        room = error.room
+        assert room is not None
+        self.assertFalse(room.widens)
+
+    def test_lower_places_the_rows_again_for_authored_routing(self) -> None:
+        # The picture's expansion, lowered as authored routing is, without
+        # draw: the lowering places the rows again itself, and its pins and
+        # objects of the rows with them, unless asked not to, and says on
+        # which rows it drew; the rows as they stood before are refused.
+        pdk = pdks.load("gf180mcuD")
+        layout, native = _placed(pdk, (auto, auto))
+        expansion = expand(
+            _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+        )
+        args = (expansion.graph, native.pins, native.objects, native.object_layers)
+        with self.assertRaises(ConstraintError):
+            lower(layout, *args, widen=False)
+        self.assertIs(layout.native_rows, native)
+        drawn = lower(layout, *args)
+        moved = layout.native_rows
+        assert moved is not None
+        self.assertIs(drawn.native, moved)
+        self.assertEqual(_gaps(moved), _LEAST["gf180mcuD"])
+        with self.assertRaisesRegex(LayoutError, "before a lowering placed the rows"):
+            lower(layout, *args)
+        with self.assertRaisesRegex(LayoutError, "draw's rows aren't the layout's"):
+            draw(layout, expansion, native)
+        layout.finish()
+
+    def test_nothing_drawn_after_the_rows_is_left_behind(self) -> None:
+        # A shape drawn between place_rows and the routing would no longer
+        # stand where the rows are, so the rows aren't placed again.
+        pdk = pdks.load("gf180mcuD")
+        layout, native = _placed(pdk, (auto, auto))
+        layout.add("m4", Rect(30000, 0, 30500, 500), "x")
+        expansion = expand(
+            _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+        )
+        with self.assertRaisesRegex(LayoutError, "drawn before the routing"):
+            draw(layout, expansion, native)
+
+    def test_nothing_drawn_before_the_rows_is_left_behind(self) -> None:
+        # Nor a shape drawn before place_rows, which stays where it is.
+        pdk = pdks.load("gf180mcuD")
+        layout = Layout(_CASE.block(pdk), pdk)
+        layout.add("m4", Rect(30000, 0, 30500, 500), "x")
+        native = layout.place_rows(
+            row("M1 | M1", name="upper", sd="down"),
+            row("M5 M0 | M0 M5", name="tail", sd="down"),
+            tap("vss", name="vss"),
+        )
+        self.assertEqual(native.stated, (auto, auto))
+        expansion = expand(
+            _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+        )
+        with self.assertRaisesRegex(LayoutError, "drawn before the routing"):
+            draw(layout, expansion, native)
+
+
+class NeedsTest(unittest.TestCase):
+    def test_a_conflict_narrowed_short_counts_every_added_order(self) -> None:
+        # draw widens by the room of the orders that it added that the
+        # conflict names; where the narrowing stopped short, as on a machine
+        # too slow for the solve's budget, its rows are partial, so every
+        # added order counts, whatever the machine.
+        pdk = pdks.load("gf180mcuD")
+        layout, native = _placed(pdk, (auto, auto))
+        expansion = expand(
+            _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+        )
+        named = SpatialOrder("bottom_to_top", ("p", "q"), "order.p.q")
+        other = SpatialOrder("bottom_to_top", ("r", "s"), "order.r.s")
+        row = Row((("p.y", 1),), 0, None, "order.p.q: p below q")
+        counted: list[tuple[SpatialOrder, ...]] = []
+
+        def room(layout: Layout, graph: core.Graph, *_: object) -> None:
+            counted.append(graph.orders[len(expansion.graph.orders) :])
+
+        for stopped, orders in (("", (named,)), ("the budget ran out", (named, other))):
+            with self.subTest(stopped=stopped):
+                conflict = Conflict((row,), 5, None, 10, stopped)
+                error = ConstraintError.of(conflict)
+                with mock.patch.object(expansions, "room", room):
+                    expansions._needs(layout, expansion, native, [named, other], error)
+                self.assertEqual(counted[-1], orders)
+
+
+def _lowest(
+    native: NativeRows, *relations: tuple[str, str, int], hold: bool = True
+) -> Room | None:
+    """The room that ``relations`` (b >= a + distance, of the rows' offset
+    variables) need on ``native``'s rows, as the lowering finds it."""
+    constraints = Constraints(
+        5, {"$row." + r.declaration.name: r.offset for r in native.rows}
+    )
+    for a, b, distance in relations:
+        constraints.add(a, b, distance, f"{b} at least {distance} nm above {a}")
+    return lowering._lowest_room(
+        constraints, len(constraints.added), lambda _: ([], []), native, hold=hold
+    )
+
+
+class LowestRoomTest(unittest.TestCase):
+    """The room's solve on TRACK's rows, on relations of the rows' offsets
+    alone: upper's offset 1000 nm above vss's, more than placed."""
+
+    def native(self, gaps: Sequence[Gap]) -> NativeRows:
+        return _placed(pdks.load("gf180mcuD"), gaps)[1]
+
+    def test_a_free_gap_takes_the_room_that_a_pinned_one_would(self) -> None:
+        # Upper 1000 nm further above vss: held, the pinned gap between
+        # upper and tail stays, and the free one below takes the room;
+        # free, the room goes where each row is as low as it can be from
+        # the bottom up, to the upper gap, which the layout pins.
+        native = self.native((0, auto))
+        upper, _, vss = native.rows
+        need = upper.offset - vss.offset + 1000
+        held = _lowest(native, ("$row.vss", "$row.upper", need))
+        assert held is not None and held.gaps is not None
+        self.assertEqual([g.least - g.placed for g in held.gaps], [0, 1000])
+        self.assertTrue(held.widens)
+        free = _lowest(native, ("$row.vss", "$row.upper", need), hold=False)
+        assert free is not None and free.gaps is not None
+        self.assertEqual([g.least - g.placed for g in free.gaps], [1000, 0])
+        self.assertFalse(free.widens)
+
+    def test_the_span_is_the_least_before_each_row(self) -> None:
+        # upper + tail 2000 nm more than placed, as a sum (a reflection's
+        # kind of relation, which the metric solve decides): the least span
+        # lifts both rows 1000 nm, the lower gap taking it; tail as low as
+        # it can be first would lift upper 2000 nm.
+        native = self.native((auto, auto))
+        upper, tail, _ = native.rows
+        constraints = Constraints(
+            5, {"$row." + r.declaration.name: r.offset for r in native.rows}
+        )
+        for point, offset in (("a", "$row.upper"), ("b", "$row.tail")):
+            constraints.equal(offset, point, f"{point} with {offset}")
+        constraints.reflected(
+            "a", "b", upper.offset + tail.offset + 2000, "upper and tail", ()
+        )
+        room = lowering._lowest_room(
+            constraints, len(constraints.added), lambda _: ([], []), native
+        )
+        assert room is not None and room.gaps is not None
+        self.assertEqual([g.least - g.placed for g in room.gaps], [0, 1000])
+
+    def test_a_room_that_no_gaps_give_names_its_conflict(self) -> None:
+        # Relations that no gaps meet, with a reflection's, which the metric
+        # solve decides: the room names some that can't hold, narrowed.
+        native = self.native((auto, auto))
+        constraints = Constraints(
+            5, {"$row." + r.declaration.name: r.offset for r in native.rows}
+        )
+        constraints.add("$zero", "a", 100, "a after the origin")
+        constraints.add("$zero", "b", 0, "b after the origin")
+        constraints.reflected("a", "b", 50, "a + b", ())
+        room = lowering._lowest_room(
+            constraints, len(constraints.added), lambda _: ([], []), native
+        )
+        assert room is not None
+        self.assertIsNone(room.gaps)
+        assert room.conflict is not None
+        self.assertEqual(
+            sorted(row.reason for row in room.conflict.rows),
+            ["a + b", "a after the origin", "b after the origin"],
+        )
 
 
 if __name__ == "__main__":
