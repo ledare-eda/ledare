@@ -26,6 +26,11 @@ rules to the matching test.
 Each writes its report (a DrcReport, LvsReport or SymmetryReport textproto) to
 Bazel's undeclared outputs, with Magic's DRC files or netgen's LVS report,
 and fails if the layout doesn't pass.
+
+An argument `@<rlocation>` is a file of arguments, one a line, named by its
+path in the runfiles: the DRC and LVS tests get all of theirs so, the
+command's name first, from the file that a rule of ic/ledare/ledare.bzl
+writes from the layout's LedareLayoutInfo or its LVS's LedareLvsInfo.
 """
 
 from __future__ import annotations
@@ -610,7 +615,7 @@ def plan_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(fromfile_prefix_chars="@")
     commands = parser.add_subparsers(dest="command", required=True)
     drc = commands.add_parser("drc")
     lvs = commands.add_parser("lvs")
@@ -649,7 +654,12 @@ def main(argv: Sequence[str]) -> int:
     symmetry.add_argument(
         "--known", action="append", default=[], help="<group>|<rule>|<why>"
     )
-    args = parser.parse_args(argv)
+    # A file of arguments, one a line, is named by its path in the runfiles.
+    if "@" in argv:
+        parser.error("@ names no file of arguments: give its path, @<rlocation>")
+    args = parser.parse_args(
+        [f"@{_runfile(arg[1:])}" if arg.startswith("@") else arg for arg in argv]
+    )
     outputs = _outputs()
     check = {
         "drc": check_drc,

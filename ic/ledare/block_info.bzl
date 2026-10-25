@@ -3,8 +3,8 @@
 A block's `name` target, which `ledare_block` makes, returns it beside the
 block's code (decisions/blocks.md, "A block's name is a rule that forwards
 its code and returns LedareBlockInfo"). It is in a file of its own so that
-the rules of Ledare's other packages, such as ic/ledare/spec/simulation.bzl,
-which ledare.bzl loads, can read it too.
+the rules of Ledare's other packages, such as ic/ledare/spec/simulation.bzl
+and ic/ledare/layout/layout.bzl, which ledare.bzl loads, can read it too.
 """
 
 # Ledare's rules read it; blocks use the macros that make it.
@@ -28,7 +28,8 @@ code, its built parameters and requirements on each process, what its
 checks are told of it, and the binaries that run its code in build actions.
 
 A rule that reads it builds a check's actions at analysis time, as
-`_matching_tested` in ledare.bzl does for the blocks that a layout places,
+`spec_simulations` and `block_layout` do from the block's `name`, and
+`_matching_tested` in ledare.bzl for the blocks that a layout places,
 through the `_depended_on` aspect. None of its files reach the runfiles of
 what depends on the block.
 """,
@@ -51,7 +52,8 @@ key.""",
         "layout_generator": """The FilesToRunProvider of the binary that
 draws the layout from a parameter file on a process
 (`name_layout_generator`; ic/ledare/layout/generate.py), in the exec
-configuration, or None for a block without a layout.""",
+configuration, which `block_layout` runs (ic/ledare/layout/layout.bzl), or
+None for a block without a layout.""",
         "parameters_files": """Dict from process to the File of the
 block's parameters there, as every target of the block uses them
 (`name_<pdk>_parameters`): its parameter file, or the file built from it

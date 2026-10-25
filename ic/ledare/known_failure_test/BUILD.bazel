@@ -1,8 +1,10 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
+load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test", "spec_simulations_test")
+load("//ic/ledare/layout:layout.bzl", "block_layout")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations")
 load(":known_failure_test.bzl", "fails_to_build_test")
 
@@ -214,4 +216,146 @@ fails_to_build_test(
     name = "wrong_process_test",
     message = "//ic/ledare/known_failure_test:mismatched has no parameters on sky130A, only on gf180mcuD",
     target_under_test = ":wrong_process_simulations",
+)
+
+# A block's layout and what checks it, which rules build from the block's
+# LedareBlockInfo and the layout's LedareLayoutInfo: of a block that lists
+# shortfalls, and of the unfinished block, whose provider comes from its
+# library but whose layout names `name`.
+layout_action_test(
+    name = "mismatched_layout_test",
+    arguments = [
+        "--layout=ic.ledare.known_failure_test.mismatched:mismatched_layout",
+        "--pdk=gf180mcuD",
+    ],
+    block = "//ic/ledare/known_failure_test:mismatched",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ic/ledare/known_failure_test/mismatched_layout_generator",
+    inputs = {"--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
+    mnemonic = "LedareLayout",
+    outputs = {
+        "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--gds": "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
+        "--spice": "ic/ledare/known_failure_test/mismatched_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":mismatched_gf180mcuD_layout",
+)
+
+layout_action_test(
+    name = "unfinished_layout_test",
+    arguments = [
+        "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
+        "--pdk=gf180mcuD",
+    ],
+    block = "//ic/ledare/known_failure_test:unfinished",
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ic/ledare/known_failure_test/unfinished_layout_generator",
+    inputs = {"--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
+    mnemonic = "LedareLayout",
+    outputs = {
+        "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
+        "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
+        "--spice": "ic/ledare/known_failure_test/unfinished_gf180mcuD.spice",
+    },
+    pdk = "gf180mcuD",
+    target_under_test = ":unfinished_gf180mcuD_layout",
+)
+
+layout_action_test(
+    name = "unfinished_lvs_report_test",
+    arguments = ["--pdk=gf180mcuD"],
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ic/ledare/layout/lvs",
+    inputs = {
+        "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
+        "--spice": "ic/ledare/known_failure_test/unfinished_gf180mcuD.spice",
+    },
+    mnemonic = "LedareLvs",
+    outputs = {
+        "--netgen_report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs.report",
+        "--report": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
+    },
+    target_under_test = ":unfinished_gf180mcuD_lvs_report",
+    tools = {
+        "--magic": "+http_archive+magic/magic",
+        "--netgen": "+conda+eda/netgen",
+    },
+)
+
+layout_action_test(
+    name = "unfinished_extraction_test",
+    arguments = ["--pdk=gf180mcuD"],
+    environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
+    executable = "ic/ledare/layout/extract",
+    inputs = {
+        "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
+        "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
+    },
+    mnemonic = "LedareExtract",
+    outputs = {"--out": "ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice"},
+    target_under_test = ":unfinished_gf180mcuD_extraction",
+    tools = {"--magic": "+http_archive+magic/magic"},
+)
+
+# The DRC and LVS tests' arguments, from the layout's and LVS's providers.
+check_arguments_test(
+    name = "unfinished_drc_arguments_test",
+    arguments = [
+        "drc",
+        "--gds=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
+        "--pdk=gf180mcuD",
+        "--magic=+http_archive+magic/magic",
+        "--klayout=_main/tools/klayout/strmrun",
+    ],
+    files = [
+        "--gds",
+        "--klayout",
+        "--magic",
+    ],
+    target_under_test = ":unfinished_gf180mcuD_drc_arguments",
+)
+
+check_arguments_test(
+    name = "unfinished_lvs_arguments_test",
+    arguments = [
+        "lvs",
+        "--report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
+        "--netgen_report=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs.report",
+    ],
+    files = [
+        "--netgen_report",
+        "--report",
+    ],
+    target_under_test = ":unfinished_gf180mcuD_lvs_arguments",
+)
+
+# The GDS of a block that passes post-layout, for other packages; the
+# unfinished block's fails to build (gds_test, above).
+gds_test(
+    name = "mismatched_gds_test",
+    gds = "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
+    target_under_test = ":mismatched_gf180mcuD_gds",
+)
+
+# A layout on a process that the block has no parameters on fails to build,
+# naming the processes that it has.
+block_layout(
+    name = "wrong_process_layout",
+    block = ":mismatched",
+    cells = "wrong_process_cells.binpb",
+    circuit = "wrong_process_circuit.binpb",
+    gds = "wrong_process.gds",
+    pdk = "sky130A",
+    spice = "wrong_process.spice",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_process_layout_test",
+    message = "//ic/ledare/known_failure_test:mismatched has no parameters on sky130A, only on gf180mcuD",
+    target_under_test = ":wrong_process_layout",
 )

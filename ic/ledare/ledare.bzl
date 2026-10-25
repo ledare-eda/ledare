@@ -5,6 +5,7 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/ledare/layout:layout.bzl", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "layout_extraction", "layout_gds", "layout_lvs")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "block_arguments", "simulation_pool", "spec_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo")
@@ -202,16 +203,20 @@ def _arguments_file(ctx, args):
     """Writes `args` to `<label>.args`, one a line; returns the File.
 
     A runner reads such a file as `@<its path in the runfiles>`. A line
-    can't carry an argument that is empty or has a line break, so one
-    fails the build.
+    can't carry an argument that is empty or has a line break, and the
+    runner would read one that starts with `@` as the path of another file
+    of arguments, from its working directory, so each fails the build.
     """
     for arg in args:
-        if not arg or "\n" in arg:
-            fail("%s: the argument %r is %s, which a file of arguments, one a line, can't carry" % (
-                ctx.label,
-                arg,
-                "more than a line" if arg else "empty",
-            ))
+        problem = None
+        if not arg:
+            problem = "is empty"
+        elif "\n" in arg:
+            problem = "is more than a line"
+        elif arg.startswith("@"):
+            problem = "the runner would read as the path of another file of arguments"
+        if problem:
+            fail("%s: a file of arguments, one a line, can't carry the argument %r, which %s" % (ctx.label, arg, problem))
     out = ctx.actions.declare_file(ctx.label.name + ".args")
     ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
     return out
@@ -394,13 +399,18 @@ def ledare_block(
       the dummy transistors they draw); the netlist that LVS compares it
       with, `name_<pdk>.spice`, the schematic's with the cells' dummies
       (see ic/ledare/layout/dummies.py); and its circuit,
-      `name_<pdk>_circuit.binpb` (a binary Package).
+      `name_<pdk>_circuit.binpb` (a binary Package). A rule draws it with
+      the layout generator from the parameters on the PDK, which it reads
+      from `name`'s LedareBlockInfo, and returns them as LedareLayoutInfo
+      (ic/ledare/layout/layout.bzl), from which the rules below read them.
     * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
       action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
       report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
       and LVS. They write a DrcReport or LvsReport textproto to the test's
-      undeclared outputs.
+      undeclared outputs. Rules write their arguments
+      (`name_<pdk>_drc_arguments`, `name_<pdk>_lvs_arguments`) from the
+      layout's LedareLayoutInfo and LVS's LedareLvsInfo.
     * `name_<pdk>_extraction`: the netlist extracted from the layout, with
       parasitic capacitances and wire resistance, and with the schematic's
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
@@ -457,13 +467,14 @@ def ledare_block(
         is in this package, in `srcs` or in another block's library in
         `deps`.
       known_postlayout_failures: Dict from PDK name to why the block is known
-        to fail its spec post-layout on that PDK. Its `name_<pdk>_postlayout`
+        to fail its spec post-layout on that PDK, which mustn't be blank. Its `name_<pdk>_postlayout`
         test is tagged "manual", so that `bazel test //...` skips it until the
         design is fixed; it can still be run by name. Its `name_<pdk>_gds`
         fails to build, so that nothing can use the layout, and so does
         `name`, so that no other block can use the block.
       known_asymmetries: Dict from PDK name to why the block's layout is known
-        to give the mirror images of nets different parasitics on that PDK.
+        to give the mirror images of nets different parasitics on that PDK,
+        which mustn't be blank.
         Its `name_<pdk>_symmetry` test is tagged "manual", so that
         `bazel test //...` skips it until the layout is fixed; it can still be
         run by name.
@@ -561,12 +572,17 @@ def ledare_block(
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    for pdk in known_postlayout_failures:
-        if not layout or pdk not in processes:
-            fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
-    for pdk in known_asymmetries:
-        if not layout or pdk not in processes:
-            fail("known_asymmetries: %s has no layout on %s" % (name, pdk))
+    # A reason is what a known failure claims, and what `name_<pdk>_gds`
+    # and `name` fail to build with.
+    for attribute, known in (
+        ("known_postlayout_failures", known_postlayout_failures),
+        ("known_asymmetries", known_asymmetries),
+    ):
+        for pdk, why in known.items():
+            if not layout or pdk not in processes:
+                fail("%s: %s has no layout on %s" % (attribute, name, pdk))
+            if not why.strip():
+                fail("%s: %s on %s: why is empty" % (attribute, name, pdk))
     for pdk, groups in known_mismatches.items():
         if not layout or pdk not in processes:
             fail("known_mismatches: %s has no layout on %s" % (name, pdk))
@@ -928,6 +944,180 @@ def _read_by(test, known_mismatches):
         for group, rules in known_mismatches.items()
     }
 
+def _drc_arguments_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    magic = ctx.attr._magic[DefaultInfo]
+    klayout = ctx.attr._klayout[DefaultInfo]
+    tools = [magic.files_to_run.executable, klayout.files_to_run.executable]
+    out = _arguments_file(ctx, [
+        "drc",
+        "--gds=" + _rlocationpath(ctx, layout.gds),
+        "--pdk=" + layout.pdk,
+        "--magic=" + _rlocationpath(ctx, tools[0]),
+        "--klayout=" + _rlocationpath(ctx, tools[1]),
+    ])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, layout.gds] + tools).merge_all([
+            magic.default_runfiles,
+            klayout.default_runfiles,
+        ]),
+    )]
+
+# The DRC test's arguments, a file of them, one a line, which the test reads
+# (`@` and its path in the runfiles; see ic/ledare/layout/check.py): the
+# layout's GDS and process, from its LedareLayoutInfo, and the tools that run
+# the decks that the PDK's descriptor names. With them in its runfiles.
+_drc_arguments = rule(
+    implementation = _drc_arguments_impl,
+    attrs = {
+        # The layout's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "target"),
+        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "target"),
+    },
+)
+
+def _lvs_arguments_impl(ctx):
+    lvs = ctx.attr.lvs[LedareLvsInfo]
+    out = _arguments_file(ctx, [
+        "lvs",
+        "--report=" + _rlocationpath(ctx, lvs.report),
+        "--netgen_report=" + _rlocationpath(ctx, lvs.netgen_report),
+    ])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, lvs.report, lvs.netgen_report]),
+    )]
+
+# The LVS test's arguments, a file of them, as `_drc_arguments`: LVS's
+# reports, from its LedareLvsInfo, with them in its runfiles.
+_lvs_arguments = rule(
+    implementation = _lvs_arguments_impl,
+    attrs = {
+        # The layout's `name_<pdk>_lvs_report`.
+        "lvs": attr.label(mandatory = True, providers = [LedareLvsInfo]),
+    },
+)
+
+def _layout_targets(name, block, pdk, known_failure = None):
+    """A block's layout on `pdk`, what checks it, and its GDS for others.
+
+    The layout's rule reads the layout generator, its binary and the
+    parameters on `pdk` from the block's LedareBlockInfo, and the rules that
+    check the layout read its files from its LedareLayoutInfo
+    (ic/ledare/layout/layout.bzl). What is chosen when BUILD files load is
+    stated here: the targets' names and their outputs', which other targets
+    name as files, the tests' sizes and dependencies (the DRC test's PDK,
+    whose decks it runs), and whether the block is known to fail
+    post-layout. Whether the block has a layout is known then too: call
+    this only for one that has. See `ledare_block` for each target.
+
+    Args:
+      name: The targets' prefix, `<block>_<pdk>`.
+      block: The block's `name` (`name_library` for a known post-layout
+        failure), which returns its LedareBlockInfo.
+      pdk: The process, one of the block's.
+      known_failure: Why the block is known to fail its spec post-layout on
+        `pdk`, which `name_gds` then fails to build with, or None.
+    """
+
+    if known_failure != None and not known_failure.strip():
+        fail("%s: the reason why the block is known to fail post-layout on %s is empty" % (name, pdk))
+
+    # The layout's targets are private to the package: elsewhere, a layout is
+    # only used through name_<pdk>_gds, which fails to build, giving the
+    # reason, if the block is known to fail its spec post-layout there.
+    private = ["//visibility:private"]
+    layout = ":" + name + "_layout"
+    gds = name + ".gds"
+    block_layout(
+        name = name + "_layout",
+        block = block,
+        pdk = pdk,
+        gds = gds,
+        cells = name + "_cells.binpb",
+        spice = name + ".spice",
+        circuit = name + "_circuit.binpb",
+        visibility = private,
+    )
+
+    # LVS runs at the same time as extraction, and the LVS test and the spec
+    # test after layout read its report.
+    layout_lvs(
+        name = name + "_lvs_report",
+        layout = layout,
+        report = name + "_lvs_report.binarypb",
+        netgen_report = name + "_lvs.report",
+        visibility = private,
+    )
+    layout_extraction(
+        name = name + "_extraction",
+        layout = layout,
+        extracted = name + "_extracted.spice",
+        visibility = private,
+    )
+
+    # An image of the layout, for people and agents to look at. Built
+    # only on request, also if the block fails its checks.
+    native.genrule(
+        name = name + "_render",
+        srcs = [gds],
+        outs = [name + ".png"],
+        cmd = " ".join([
+            "$(execpath //ic/ledare/layout:render)",
+            "--gds=$<",
+            "--pdk=" + pdk,
+            "--out=$@",
+        ]),
+        tools = ["//ic/ledare/layout:render"],
+        tags = ["manual"],
+        visibility = private,
+    )
+    layout_gds(
+        name = name + "_gds",
+        layout = layout,
+        known_failure = known_failure or "",
+        # Not built by `bazel build //...`, only by what needs it.
+        tags = ["manual"] if known_failure != None else [],
+    )
+
+    # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
+    # with the PDK's decks.
+    _drc_arguments(
+        name = name + "_drc_arguments",
+        testonly = True,
+        layout = layout,
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
+        name = name + "_drc",
+        size = "small",
+        main_module = "ic.ledare.layout.check",
+        args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
+        data = [":" + name + "_drc_arguments"],
+        deps = [
+            "//ic/ledare/layout:check",
+            "//ic/ledare/pdk:" + pdk,
+        ],
+    )
+    _lvs_arguments(
+        name = name + "_lvs_arguments",
+        testonly = True,
+        lvs = ":" + name + "_lvs_report",
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
+        name = name + "_lvs",
+        size = "small",
+        main_module = "ic.ledare.layout.check",
+        args = ["@$(rlocationpath :" + name + "_lvs_arguments)"],
+        data = [":" + name + "_lvs_arguments"],
+        deps = ["//ic/ledare/layout:check"],
+    )
+
 def _layout(
         name,
         library,
@@ -943,9 +1133,7 @@ def _layout(
         spec,
         symmetry_batch_timeout,
         layout_golden):
-    # The layout's targets are private to the package: elsewhere, a layout is
-    # only used through name_<pdk>_gds, which exists only if the block passes
-    # its spec post-layout.
+    # Private to the package, as the layout's targets are (`_layout_targets`).
     private = ["//visibility:private"]
     layout_module, _, layout_function = layout.partition(":")
 
@@ -961,7 +1149,7 @@ def _layout(
     )
 
     # It imports the block's code from `code`, as LedareBlockInfo names it
-    # (see `name_code`).
+    # (see `name_code`), whence the layout's rule runs it.
     generate = name + "_layout_generator"
     py_binary(
         name = generate,
@@ -973,144 +1161,17 @@ def _layout(
         visibility = private,
     )
     for pdk, parameters_file in parameters_files.items():
-        gds = name + "_" + pdk + ".gds"
-        cells = name + "_" + pdk + "_cells.binpb"
-        spice = name + "_" + pdk + ".spice"
-        circuit = name + "_" + pdk + "_circuit.binpb"
-        native.genrule(
-            name = name + "_" + pdk + "_layout",
-            srcs = [parameters_file],
-            outs = [gds, cells, spice, circuit],
-            cmd = " ".join([
-                "$(execpath :" + generate + ")",
-                "--layout=" + _module(package, layout_module) + ":" + layout_function,
-                "--parameters-file=$(execpath " + parameters_file + ")",
-                "--pdk=" + pdk,
-                "--gds=$(execpath " + gds + ")",
-                "--cells=$(execpath " + cells + ")",
-                "--spice=$(execpath " + spice + ")",
-                "--circuit=$(execpath " + circuit + ")",
-            ]),
-            tools = [":" + generate],
-            visibility = private,
-        )
-
-        # LVS is a build action rather than a test, so that the post-layout
-        # spec test can depend on its report: it runs at the same time as
-        # extraction, and the LVS test and the spec test read its report.
-        lvs_report = name + "_" + pdk + "_lvs_report.binarypb"
-        netgen_report = name + "_" + pdk + "_lvs.report"
-        native.genrule(
-            name = name + "_" + pdk + "_lvs_report",
-            srcs = [gds, spice],
-            outs = [lvs_report, netgen_report],
-            cmd = " ".join([
-                "$(execpath //ic/ledare/layout:lvs)",
-                "--gds=$(execpath " + gds + ")",
-                "--spice=$(execpath " + spice + ")",
-                "--pdk=" + pdk,
-                "--magic=$(execpath //tools/magic)",
-                "--netgen=$(execpath @eda//:netgen)",
-                "--report=$(execpath " + lvs_report + ")",
-                "--netgen_report=$(execpath " + netgen_report + ")",
-            ]),
-            tools = [
-                "//ic/ledare/layout:lvs",
-                "//tools/magic",
-                "@eda//:netgen",
-            ],
-            visibility = private,
-        )
-        native.genrule(
-            name = name + "_" + pdk + "_extraction",
-            srcs = [gds, cells, circuit],
-            outs = [name + "_" + pdk + "_extracted.spice"],
-            cmd = " ".join([
-                "$(execpath //ic/ledare/layout:extract)",
-                "--gds=$(execpath " + gds + ")",
-                "--cells=$(execpath " + cells + ")",
-                "--circuit=$(execpath " + circuit + ")",
-                "--pdk=" + pdk,
-                "--magic=$(execpath //tools/magic)",
-                "--out=$@",
-            ]),
-            tools = [
-                "//ic/ledare/layout:extract",
-                "//tools/magic",
-            ],
-            visibility = private,
-        )
-
-        # An image of the layout, for people and agents to look at. Built
-        # only on request, also if the block fails its checks.
-        native.genrule(
-            name = name + "_" + pdk + "_render",
-            srcs = [gds],
-            outs = [name + "_" + pdk + ".png"],
-            cmd = " ".join([
-                "$(execpath //ic/ledare/layout:render)",
-                "--gds=$<",
-                "--pdk=" + pdk,
-                "--out=$@",
-            ]),
-            tools = ["//ic/ledare/layout:render"],
-            tags = ["manual"],
-            visibility = private,
-        )
-        if pdk in known_postlayout_failures:
-            _unusable(
-                name = name + "_" + pdk + "_gds",
-                reason = "//%s:%s is known to fail its spec post-layout on %s (%s), so its layout can't be used" % (
-                    package,
-                    name,
-                    pdk,
-                    known_postlayout_failures[pdk],
-                ),
-                # Not built by `bazel build //...`, only by what needs it.
-                tags = ["manual"],
-            )
-        else:
-            native.filegroup(name = name + "_" + pdk + "_gds", srcs = [gds])
-        tools = {
-            "klayout": "//tools/klayout:strmrun",
-            "magic": "//tools/magic",
-        }
-
-        # DRC runs whichever of Magic and KLayout the PDK's descriptor names.
-        py_test(
-            name = name + "_" + pdk + "_drc",
-            size = "small",
-            main_module = "ic.ledare.layout.check",
-            args = [
-                "drc",
-                "--gds=$(rlocationpath " + gds + ")",
-                "--pdk=" + pdk,
-            ] + [
-                "--" + tool + "=$(rlocationpath " + tools[tool] + ")"
-                for tool in ("magic", "klayout")
-            ],
-            data = [gds, tools["magic"], tools["klayout"]],
-            deps = [
-                "//ic/ledare/layout:check",
-                "//ic/ledare/pdk:" + pdk,
-            ],
-        )
-        py_test(
-            name = name + "_" + pdk + "_lvs",
-            size = "small",
-            main_module = "ic.ledare.layout.check",
-            args = [
-                "lvs",
-                "--report=$(rlocationpath " + lvs_report + ")",
-                "--netgen_report=$(rlocationpath " + netgen_report + ")",
-            ],
-            data = [lvs_report, netgen_report],
-            deps = ["//ic/ledare/layout:check"],
+        _layout_targets(
+            name = name + "_" + pdk,
+            block = ":" + library,
+            pdk = pdk,
+            known_failure = known_postlayout_failures.get(pdk),
         )
 
         # The mirror images of nets must have the same parasitics, and the
         # members of matched groups what their levels ask for; see
         # ic/ledare/layout/mirror.py.
+        circuit = name + "_" + pdk + "_circuit.binpb"
         extracted = name + "_" + pdk + "_extracted.spice"
         generator_module, _, generator_function = generator.partition(":")
         spec_module, _, spec_class = spec.partition(":")

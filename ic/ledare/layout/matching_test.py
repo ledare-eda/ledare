@@ -6,6 +6,8 @@ their own tests draw and as others; the report's text; and
 
 from __future__ import annotations
 
+import contextlib
+import io
 import unittest
 from collections.abc import Sequence
 from typing import Literal
@@ -1063,6 +1065,15 @@ class ReportTest(unittest.TestCase):
             "MB has 1 finger in the schematic but 0 in the cell", report.error
         )
         self.assertEqual(matching.problems(report), [report.error])
+
+
+class ArgumentsTest(unittest.TestCase):
+    def test_a_bare_at_names_no_file(self) -> None:
+        """`@` without a path is an error that says what is missing."""
+        printed = io.StringIO()
+        with contextlib.redirect_stderr(printed), self.assertRaises(SystemExit):
+            matching.main(["@"])
+        self.assertIn("@ names no file of arguments", printed.getvalue())
 
 
 if __name__ == "__main__":

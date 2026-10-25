@@ -170,15 +170,18 @@ imports the block's code as before. It returns `LedareBlockInfo`, whose
 fields ic/ledare/block_info.bzl lists: what the block states, its built
 files on each process, and the binaries that run its code in build
 actions. A check can then be a rule that builds its actions at analysis
-time from what the block states, as `_matching_tested` does through an
-aspect, rather than a macro that formats arguments from its own, and a
-variant's `name` can return the same provider with its own files, so that
-its checks depend on the block's targets, not its sources
-(proposals/block_instances.md). The library is in the rule's `deps`, a
-list of one, as the aspects that follow a library's dependencies (ty's,
-`_depended_on`) follow `deps`; a variant lists the block in its `deps`
-and forwards it alike, and a rule that reads the provider reads the code's
-providers from the same target, so the provider doesn't repeat them.
+time from what the block states, as a spec check's pool and the layout's
+rule do (`spec_simulations`, `block_layout`; verification.md, "A block's
+layout, LVS and extraction are rules that read its LedareBlockInfo, ...")
+and `_matching_tested` through an aspect, rather than a macro that
+formats arguments from its own, and a variant's `name` can return the
+same provider with its own files, so that its checks depend on the
+block's targets, not its sources (proposals/block_instances.md). The
+library is in the rule's `deps`, a list of one, as the aspects that follow
+a library's dependencies (ty's, `_depended_on`) follow `deps`; a variant
+lists the block in its `deps` and forwards it alike, and a rule that reads
+the provider reads the code's providers from the same target, so the
+provider doesn't repeat them.
 None of the provider's files reach the runfiles of what depends on the
 block. The binaries that it names (the layout generator and the tools
 that build the parameters and requirements) import `name_code`, as
