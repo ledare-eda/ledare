@@ -93,9 +93,10 @@ GDS is one whose own spec, layout, DRC, LVS, symmetry, matching and golden
 tests pass at those parameters, before and after layout.
 
 The second stage is `inverter_x3`: the inverter with three times its
-widths, 2.52 and 6.3 µm on SKY130 and 3.0 and 7.5 µm on GF180MCU, and its
-length, which a variant in another package may set as the inverter
-exposes them (`(ledare.variant)` in `inverter.proto`). The inverter's own
+widths, 2.52 and 6.3 µm on SKY130 and 3.0 and 7.5 µm on GF180MCU, which
+a variant in another package may set as the inverter exposes them
+(`(ledare.variant)` in `inverter.proto`), and its length, which it
+doesn't expose. The inverter's own
 requirements are for 10 fF, and at three times its widths it fails their
 energy budget (its README, "What it costs"), as its own capacitance is
 as much as that load or more; but it drives the buffer's 100 fF, so its

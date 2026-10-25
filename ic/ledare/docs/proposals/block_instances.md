@@ -33,7 +33,7 @@ load(":requirements/buffer_use.bzl", "BUFFER_USE")  # load, delay limit
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
-    parameters = {  # widths; the inverter exposes wn, wp and l (proposed)
+    parameters = {  # widths, which the inverter exposes: wn and wp, not l
         "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
         "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
     },
@@ -459,12 +459,15 @@ current mirror's five); the rest stay sweep points.
    ic/ledare/parameters.proto, which the merger checks, naming the field
    and the exposed ones; a oneof's members are exposed alike. The fields
    that blocks expose are their public API, for the user to decide on: this
-   step proposes the inverter's `wn`, `wp` and `l`, for step 8's buffer. `_block_checks` makes a variant's
-   checks, a block's with a layout; a variant of a block without one
-   failed to build at its parameters (`check_layout`), until a variant
-   could state `has_layout = False` (!178; "Variants", above), and one on a
-   process that the block lacks and one of a block that is work in
-   progress still do. A variant states its own size, shards and known
+   step proposed the inverter's `wn`, `wp` and `l`, for step 8's buffer,
+   and the inverter exposes `wn` and `wp`, which the buffer's second stage
+   sets, but not `l`, which no variant in another package sets (decided
+   after step 10). `_block_checks` makes a variant's checks, a block's
+   with a layout; a variant of a block without one failed to build at its
+   parameters (`check_layout`), until a variant could state
+   `has_layout = False` (!178; "Variants", above), and one on a process
+   that the block lacks and one of a block without a spec (!182) still do.
+   A variant states its own size, shards and known
    failures, and takes its block's schedules unless it states its own. The
    current mirror's five variants and the voltage divider's `units2_2` are
    `ledare_variant`s, with the same targets but for their code, binaries

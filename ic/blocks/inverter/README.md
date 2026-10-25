@@ -17,14 +17,15 @@ that Ledare works on every PDK.
   the 10 fF load and the limits on the delay, the energy and the area
   (`InverterRequirements`), with where each comes from (see [What it
   costs](#what-it-costs)).
-* `inverter.proto`: the parameters, of which the sizes, `wn`, `wp` and `l`,
+* `inverter.proto`: the parameters, of which the widths, `wn` and `wp`,
   are exposed to variants in other packages (`(ledare.variant)`): a parent
-  that drives another load declares the inverter at its own sizes, with
+  that drives another load declares the inverter at its own widths, with
   the requirements of that load (see "Variants" in
   [writing_a_block.md](../../ledare/docs/writing_a_block.md#variants)).
-  They are the inverter's public API, as proposed
-  (proposals/block_instances.md, step 7); the buffer's second stage,
-  `inverter_x3`, sets the widths ([buffer](../buffer#its-stages)).
+  They are the inverter's public API, which the buffer's second stage,
+  `inverter_x3`, sets ([buffer](../buffer#its-stages)). The length, `l`,
+  isn't exposed, as no variant in another package sets it: only this
+  package may decide that the inverter supports another channel length.
 
 ## Layout
 

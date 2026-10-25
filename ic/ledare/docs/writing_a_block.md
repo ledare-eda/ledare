@@ -1045,10 +1045,12 @@ sources.
   }
   ```
 
-  Expose the sizes that a parent would choose, as the inverter's widths
-  and length are proposed to be; the exposed fields are the block's
-  public API, which other packages' variants depend on, and which the
-  user decides on. The members of a oneof are exposed alike. A variant
+  Expose the sizes that a parent would choose, once a variant in another
+  package needs one: the inverter exposes its widths, which the buffer's
+  second stage sets, and not its length, which no variant elsewhere sets.
+  The exposed fields are the block's public API, which other packages'
+  variants depend on, and which the user decides on. The members of a
+  oneof are exposed alike. A variant
   may change any requirement, tighter or looser, without an option: a
   parent that drives another load states it, and the limits that hold
   there.
