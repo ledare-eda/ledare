@@ -31,6 +31,7 @@ from ic.ledare.layout.routing.pictures.picture import (
     Span,
     columns_changed,
     element_spans,
+    node_kind,
     parse,
 )
 
@@ -835,7 +836,7 @@ class _Rearranging:
             return f"{self.words[cell].text} at column {self.words[cell].start + 1}"
         if name == "node":
             node = p.nodes[cell]
-            return f"the {'via' if node.via else 'bend'} at column {cell[1] + 1}"
+            return f"the {node_kind(node)} at column {cell[1] + 1}"
         return f"column {cell[1] + 1}"
 
     # The edit -------------------------------------------------------------
@@ -924,7 +925,7 @@ class _Rearranging:
                 crossed = None
             node = p.nodes.get(cell)
             if node is not None:
-                name = "via" if node.via else "bend"
+                name = node_kind(node)
                 landing = kind[0] == "rail" and self._on_rail(cell)
                 if kind[0] != "blank" and not landing:
                     split = ", splitting it" if kind[0] == "run" else ""
@@ -953,7 +954,7 @@ class _Rearranging:
                     end = crossed.end if target > col else crossed.start
                     passing = "its end"
                     if end is not None:
-                        joint = "via" if p.nodes[end].via else "bend"
+                        joint = node_kind(p.nodes[end])
                         passing = f"the {joint} at column {end[1] + 1} on it"
                     raise PictureError(
                         f"{_where(cell)}: the column crosses "
@@ -979,7 +980,7 @@ class _Rearranging:
             self._apart(cell, target, node is not None)
             writes[(line, target)] = char
             self.placed[(line, target)] = (
-                ("node", f"the {'via' if node.via else 'bend'} of column {col + 1}")
+                ("node", f"the {node_kind(node)} of column {col + 1}")
                 if node is not None
                 else ("column", f"column {col + 1}")
             )
@@ -1077,7 +1078,7 @@ class _Rearranging:
             low, high = ends
             moved = run.start if run.start in self.content else run.end
             assert moved is not None
-            joint = "via" if p.nodes[moved].via else "bend"
+            joint = node_kind(p.nodes[moved])
             name = f"the {run.layer} run to the {joint}"
             if low > high:
                 other = run.end if moved == run.start else run.start
@@ -1351,7 +1352,13 @@ def _meaning(
 
     runs = frozenset((r.horizontal, r.layer, *both(r)) for r in picture.runs)
     nodes = frozenset(
-        (at(cell), node.via, tuple(sorted(node.arms.items())), node.stacked)
+        (
+            at(cell),
+            node.via,
+            node.landing,
+            tuple(sorted(node.arms.items())),
+            node.stacked,
+        )
         for cell, node in picture.nodes.items()
     )
     touching = frozenset(

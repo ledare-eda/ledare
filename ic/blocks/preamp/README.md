@@ -219,15 +219,14 @@ each side, landing on its rail: `vss`'s at ±5.18 µm, between the tail
 row's straps at ±3.04 and ±6.08 µm, and `vdd`'s at ±4.61 µm, beyond the
 loads' outermost straps at ±1.60 µm. The tail's columns, ±5.74 µm from
 the axis, join the quad's sources, collected above each of its rows, and
-the tail's drains, on a track below its row, between its first and
-second drains and its fifth and sixth. A picture can't yet land a column
-on a collector's track between its contacts, so each drain has a label
-and a stub of its own (gap 7 of
-[the proposal](../../ledare/docs/proposals/routing_pictures.md)). The
-bias diode's drains collect on a track below the tail's, which rises to
-`ibias`'s pin; strapped to their gate, as its diode connection would
-read (`ibias.sd+g`), they can't be drawn beside the access to that gate
-(gap 18 there).
+land on the track below its row that collects the tail's drains, where
+they stand: between its first and second drains and its fifth and sixth
+(`◆`, "Landings on a track" in
+[pictures.md](../../ledare/docs/pictures.md)). The bias diode's drains
+collect on a track below the tail's, which rises to `ibias`'s pin;
+strapped to their gate, as its diode connection would read
+(`ibias.sd+g`), they can't be drawn beside the access to that gate (gap 18
+of [the proposal](../../ledare/docs/proposals/routing_pictures.md)).
 
 The crossings are the only shapes that aren't mirror images: the middle
 two of each pair's tracks, and the steps between them. The symmetry test
@@ -255,20 +254,21 @@ margin of 40 %.
 The cell is 22.50 × 24.205 µm and passes DRC and LVS. The gaps between
 the rows are within 10 nm of the least that the picture draws in.
 
-The picture is drawn for the parameter file's finger counts: it accesses
-the drain of each place of the quad on its own, which two fingers a place
-give, and labels the tail's six drains one by one, which M0's twelve
-fingers give, and the layout refuses other counts by name (`drawable` in
-`preamp_layout.py`). Of the alternatives that the parameter file's
-comments give, a `tail_ratio` of 4, 5 or 7 is refused so (gap 7 would
-lift that limit, collecting any number of drains on one track), and
-0.35 µm loads and a 0.28 µm pair move contacts against the picture's
-orders and fail to draw; widths of 24 µm for the pair and 3 or 5 µm for
-the loads, and a 0.5 µm pair, draw. Of the framework's size changes, one
-more finger, twice the fingers and twice the length of each transistor
-(`:preamp_size_variants_golden` in
-[ic/framework_tests](../../framework_tests)), it draws 2 of 9, the pair
-and the tail twice as long.
+The picture is drawn for the parameter file's number of the pair's
+fingers: it accesses the drain of each place of the quad on its own,
+which two fingers a place give, and the layout refuses other counts by
+name (`drawable` in `preamp_layout.py`). The tail's track collects any
+number of drains. Of the alternatives that the parameter file's comments
+give, a `tail_ratio` of 5 or 7 draws, as the 0.5 µm pair and widths of
+24 µm for the pair and 3 or 5 µm for the loads do; a `tail_ratio` of 4
+stops the tail's track at its outermost drains, ±4.56 µm, short of the
+tail's columns, which then can't land on it, and 0.35 µm loads and a
+0.28 µm pair move contacts against the picture's orders: those fail to
+draw, the lowering naming the orders. Of the framework's size changes,
+one more finger, twice the fingers and twice the length of each
+transistor (`:preamp_size_variants_golden` in
+[ic/framework_tests](../../framework_tests)), it draws 3 of 9: the pair
+and the tail twice as long, and twice the bias's fingers.
 
 Before and after layout, the worst case over each test's conditions:
 

@@ -133,6 +133,39 @@ class NamedTest(unittest.TestCase):
             ):
                 Design("link").spacing("wrong", a, b, times=times)
 
+    def test_a_landing_stands_on_its_collectors_track_and_survives_replay(
+        self,
+    ) -> None:
+        # Between the track's first and last contacts, from its layer up;
+        # transformed only with its collector, as its track is that one's.
+        d = Design("landing")
+        drains = d.bundle("drains", sources=("a", "b", "c"), layer="m1")
+        track = d.collect("track", drains, layer="m2", side="down")
+        with self.assertRaisesRegex(
+            LayoutError, "low: a landing rises from track's track, on m2, to a "
+        ):
+            d.land("low", track, top="m2")
+        landing = d.land("landing", track, top="m3")
+        self.assertEqual((landing.bottom, landing.on), ("m2", track))
+        source = d.finish()
+        (node,) = [n for n in source.graph().nodes if n.name == "landing"]
+        self.assertEqual(
+            node, GraphVia("landing", "m2", "m3", None, ("track.via0", "track.via2"))
+        )
+        namespace: dict[str, object] = {}
+        exec(source.python(), namespace)
+        replay = cast(Callable[[], Routing], namespace["build"])()
+        self.assertEqual(source.graph(), replay.graph())
+        alone = d.group("alone", [landing])
+        with self.assertRaisesRegex(LayoutError, "transform a landing with its"):
+            d.transform(
+                "mirrored",
+                alone,
+                kind="mirror_x",
+                attach={},
+                about=(drains.contacts[0], drains.contacts[2]),
+            )
+
     def test_the_lowering_keeps_a_spacing_or_says_what_it_lacks(self) -> None:
         # The transition's lifts reach m3, where vss's column stands left of
         # R0: far enough for 6 times m3's least spacing, which the order

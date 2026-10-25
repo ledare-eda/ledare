@@ -55,10 +55,12 @@ Each layer has one line style in both directions:
 | m4 | `┅` | `┇` | as m2 |
 | m5 | `┄` | `┆` | as m1 |
 
-- **`•` is a via, the only place where layers connect.** A via joins the runs
-  that touch it, on whatever layers they are, so two vias never touch: vias a
-  line or column apart are separated by a run if they connect and by a space
-  if they don't, even where an overlay's run passes between them, or one of
+- **`•` is a via, the only place where layers connect,** with `◆`, a via
+  that lands a column on a collector's track (see **Landings on a track**
+  under [Labels](#labels)). A via joins the runs that touch it, on
+  whatever layers they are, so two vias never touch: vias a line or column
+  apart are separated by a run if they connect and by a space if they
+  don't, even where an overlay's run passes between them, or one of
   them is an overlay's. Stacked vias are one `•`. A via that a run of another layer passes over without
   joining it is drawn in an overlay (see [Composing
   pictures](#composing-pictures)).
@@ -132,7 +134,9 @@ feed leaving for one, or a stub. Which contact it is depends on the labels:
 | On both sides | the middle contact (for an odd count; a spine rising on a higher layer may use the gap between the middle two) |
 | Touching a label (`• net.sd↑`) | the collector's end contact on that label's side: its first for a left label, its last for a right one |
 
-A run continuing past that via is a separate wire, a feed.
+A run continuing past that via is a separate wire, a feed. A `◆` on the
+track is none of these and isn't counted among them (see **Landings on a
+track** below).
 
 **One track for two rows.** On a channel line, a `↓` label names the row
 above and a `↑` label the row below, so a run between two labels of one
@@ -185,6 +189,46 @@ vss     [────────── vss ──────────]
   other row's label touches is refused, as it doesn't say where the track
   ends. So is a label of another bundle of the net at the run's end
   (`t.sd↓ ━━━ t.g↑`), which would otherwise draw nothing.
+
+**Landings on a track.** A column of another layer lands on a collector's
+track with `◆` (ASCII `%`) where it meets the track: a via from the
+track's layer to the column's, which takes no contact. Its pad on the
+track's layer is the track's metal, as a landing's pad on a rail is the
+rail's (see [Landings on a rail](#landings-on-a-rail)). The track runs
+through it, and the lowering keeps it on the track's line, at or between
+the x of the track's first and last contacts, where its column's other
+orders put it, ordered against none of the contacts, their escapes or
+their vias. So a track takes as many landings as it needs, anywhere along
+it, and the rules above for `•` (first, last, middle) don't count them.
+The preamplifier's tail collects its six drains on one track, which its
+columns A and Z land on (`ic/blocks/preamp/preamp_layout.py`):
+
+```text
+                  A         B      C
+tail    [         ║         ║      ║  vss.sd↓            ...  ]  # M5 M0 | M0 M5
+         tail.sd↓━◆━━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━ ...
+          ibias.sd↓ ━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━ ...
+```
+
+- A landing stands between the track's labels, or between its one label
+  and its end contact (`t.sd↓ ━◆━━•`), the track drawn on both sides of
+  it. `expand` refuses one off a collector's track (on a wire that no
+  label collects, on a feed, or on a rail), at the track's end, with
+  nothing above the track's layer, or under a column below it (a stub
+  lands on its contact's via), and a label touching one, each at its cell.
+- A rail keeps `•` for its landings: a rail draws no contact, so a via
+  on it can only be a landing, where a `•` on a collector's track is a
+  contact's via or a spine.
+- Its cut may stand on a contact's via, wholly or in part: gf180mcuD and
+  sky130A stack vias, and neither has a rule between via1 and via2. Where
+  a process's rules keep the two apart, the lowering refuses the landing,
+  naming it and the rule: it would stand in one gap between contacts,
+  which nothing says, and the lowering doesn't choose.
+- Explain notes each landing (`L33C19  ◆ landing.A.tail+1: lands on
+  tail.tail.sd.collect's track, m2 to m3, where its column stands, from
+  the track's first contact to its last`). `landing_cases.py`'s TRACK
+  lands two columns between a track's contacts, which
+  `:landings_check_test_<pdk>` checks with DRC and LVS.
 
 **Ports.** `@net` exports the wire it touches as the block's pin of `net`: a
 run it sits on (`━━@out━━`) or ends at (`@inp ━━•`), a column it stands right
@@ -819,11 +863,20 @@ lines it is drawn in:
 | Element | Named by | Example |
 |---|---|---|
 | A via or a bend | its cell: its column, then its line | `via.N.high`, `bend.G+3.upper` |
+| A landing on a collector's track | its cell | `landing.A.tail+1` |
 | A horizontal wire | its line, and its ends' columns left to right | `wire.high.O-T` |
 | A vertical wire | its column, and its ends' lines top to bottom | `wire.N.pmos-latch` |
 | A run's free end | its cell | `end.O+3.pair` |
 | An arrow to the cell's edge | its column (`↑` `↓`) or line (`←` `→`), and the edge | `edge.N.top`, `edge.high.left` |
 | A rail's wire to the cell's edge, or to a landing beyond the row's bracket | its row, and the side, outward from the rail's end | `rail.vss.left`, `rail.vss.left.2` |
+
+A landing on a track is named by its cell, as the picture's other vias
+are, and not after its track, as a rail's landing is after its row
+(`vss.landing`): it is its column's, which places it. A name under the
+track's (`tail.tail.sd.collect.landing.2`) would number a track's
+landings left to right, and messages and the orders that `draw`
+completes read a name under a collector's as one of its own vias, drawn
+along the whole track.
 
 A wire's end is the via or bend there, else its last cell. A column is
 named by its letter in the header, and a line by its name in the margin,
@@ -1006,6 +1059,7 @@ explains.
 |---|---|
 | `-` and `\|`, a digit inside a run for its layer (`--4--`), else the default | the layer's line |
 | `*` | `•`, or the bend or tee where runs of one layer meet |
+| `%` | `◆`: a column's landing on a collector's track |
 | `+` | a crossing |
 | `=` | a rail's `─` |
 | `^`, `v`, `:` | `↑`, `↓`, `↕`, against the label's word |

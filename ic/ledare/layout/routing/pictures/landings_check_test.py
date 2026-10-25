@@ -1,5 +1,6 @@
 """The landings on a rail between its straps, over one and beyond the
-row (landing_cases.py) pass DRC and LVS on a PDK.
+row, and on a collector's track between its contacts (landing_cases.py)
+pass DRC and LVS on a PDK.
 
 Usage: landings_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>

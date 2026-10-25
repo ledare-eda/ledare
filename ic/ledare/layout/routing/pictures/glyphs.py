@@ -89,6 +89,11 @@ CROSSING_GLYPH: dict[tuple[Family, Family], str] = {
 CROSSINGS = frozenset(CROSSING_GLYPH.values())
 
 VIA = "•"
+# A via that lands a column on a collector's track, anywhere along it,
+# where its column stands: no contact's via, as a `•` on a collector is.
+# ASCII writes it `%`.
+LANDING = "◆"
+ASCII_LANDING = "%"
 RAIL = "─"  # A tap's rail is native m1.
 UP, DOWN, BOTH = "↑", "↓", "↕"
 DIODE = "+"  # net.sd+g: the sd contacts strapped to the gate

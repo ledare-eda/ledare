@@ -1,6 +1,7 @@
 """Columns that land on a tap row's rail where the row's contacts are
-strapped to it, drawn from routing pictures (pictures.md, "Landings on a
-rail"):
+strapped to it, or on a collector's track between its contacts, drawn from
+routing pictures (pictures.md, "Landings on a rail" and "Landings on a
+track"):
 
 - BETWEEN: the preamplifier's tail and bias row, `M5 M0 | M0 M5` at its
   sizes, its sources strapped down to vss's rail, and vss's pins landing
@@ -15,6 +16,10 @@ rail"):
 - BEYOND: the BETWEEN row with vss's pins beyond its ends: the rail drawn
   beyond the tap row's brackets takes the rail's m1 on to their landings
   there, and on to the cell's edges.
+- TRACK: the BETWEEN row's six drains on one track, and two columns
+  landing on it (◆) from the sources of a row above, where those stand:
+  between the track's third and fourth contacts on sky130A, and over the
+  vias of those contacts in part on gf180mcuD.
 
 The blocks are the rows' own, not the preamplifier, as routing and its
 tests don't depend on blocks.
@@ -72,9 +77,37 @@ def near(pdk: pdk_lib.Pdk) -> Block:
     return netlist.build("landing_near", [inout("x"), inout("y"), ground("vss")])
 
 
+def track(pdk: pdk_lib.Pdk) -> Block:
+    """The tail of ``tail``, its drains on ``tail`` as there, and above it a
+    diode-connected transistor of four fingers whose sources are on
+    ``tail``: three, the outer two of which the TRACK picture lands on the
+    tail's track."""
+    core = pdk.device_class("core")
+    m0 = core.nmos(w=units.um(24), l=units.um(1), fingers=12)
+    m5 = core.nmos(w=units.um(4), l=units.um(1), fingers=2)
+    m1 = core.nmos(w=units.um(4), l=core.min_length_nm, fingers=4)
+    netlist = Netlist()
+    netlist.add("M0", m0, d="tail", g="ibias", s="vss", b="vss")
+    netlist.add("M5", m5, d="ibias", g="ibias", s="vss", b="vss")
+    netlist.add("M1", m1, d="x", g="x", s="tail", b="vss")
+    return netlist.build("landing_track", [inout("x"), inout("ibias"), ground("vss")])
+
+
 def _tail_rows(layout: Layout) -> NativeRows:
     return layout.place_rows(
         row("M5 M0 | M0 M5", name="tail", sd="down"), tap("vss", name="vss")
+    )
+
+
+def _track_rows(layout: Layout) -> NativeRows:
+    # Room for a track between the rows and below the tail: 0.6 um, a
+    # little more than the least that the picture draws in on sky130A,
+    # 0.5 um below each row.
+    return layout.place_rows(
+        row("M1 | M1", name="upper", sd="down"),
+        row("M5 M0 | M0 M5", name="tail", sd="down"),
+        tap("vss", name="vss"),
+        gaps=[600, 600],
     )
 
 
@@ -152,6 +185,19 @@ tail       ║    [                       ║                       ]    ║  # 
 vss     ←──•────[──────────────────── @vss ─────────────────────]────•──→
 """
 
+# The upper row's sources on a track below it, whose end contacts feed
+# the tail's columns, L and R, which cross the tail row and land on the
+# tail's track (◆) where they stand, between its contacts: one collector
+# of the six drains, which the columns land on without taking a contact.
+TRACK = """
+                L                                    R
+upper   [ x.sd+g @x                                           ]  # M1 | M1
+                •━• tail.sd↓ ━━━━━━━━━━━━ tail.sd↓ •━•
+tail    [       ║ ibias.sd+g @ibias  vss.sd↓         ║        ]  # M5 M0 | M0 M5
+       tail.sd↓━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━tail.sd↓
+vss     [──────────────── @vss ───────────────────────────────]
+"""
+
 # The rows are their own mirror images about the gate on the axis.
 _AXIS = ("tail.ibias.g", "tail.ibias.g")
 
@@ -174,4 +220,5 @@ CASES: dict[str, Case] = {
     "over": Case(two_diodes, _over_rows, OVER, ()),
     "near": Case(near, _near_rows, NEAR, ()),
     "beyond": Case(tail, _tail_rows, BEYOND, (mirror_x(V="W", about=_AXIS),)),
+    "track": Case(track, _track_rows, TRACK, (mirror_x(L="R", about=_AXIS),)),
 }

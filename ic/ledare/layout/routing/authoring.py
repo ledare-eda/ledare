@@ -57,6 +57,9 @@ class Via(Point):
     bottom: Layer
     top: Layer
     at: Point | None = None
+    # A landing on a collector's track (Design.land): anywhere along it,
+    # its pad on the track's layer the track's metal.
+    on: Collector | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -293,7 +296,13 @@ class Routing:
                 nodes.append(core.Boundary(n.name, n.layer, n.side))
             elif isinstance(n, Via):
                 nodes.append(
-                    core.Via(n.name, n.bottom, n.top, n.at.name if n.at else None)
+                    core.Via(
+                        n.name,
+                        n.bottom,
+                        n.top,
+                        n.at.name if n.at else None,
+                        (n.on.taps[0].name, n.on.taps[-1].name) if n.on else None,
+                    )
                 )
             elif isinstance(n, Wire):
                 wires.append(
@@ -396,6 +405,8 @@ class Routing:
                     call = call[:-1] + ", reaching=True)"
             elif isinstance(n, Boundary):
                 call = f"boundary({args}, layer={n.layer!r}, side={n.side!r})"
+            elif isinstance(n, Via) and n.on is not None:
+                call = f"land({args}, {refs[n.on]}, top={n.top!r})"
             elif isinstance(n, Via):
                 call = f"via({args}, bottom={n.bottom!r}, top={n.top!r}, at={refs[n.at] if n.at else 'None'})"
             elif isinstance(n, Obstacle):
@@ -631,6 +642,21 @@ class Design:
             self._require(at)
         return self._add(Via(name, bottom, top, at))
 
+    def land(self, name: str, collector: Collector, *, top: Layer) -> Via:
+        """A via that lands a column on ``collector``'s track, from the
+        track's layer up to ``top``: anywhere along the track, at or between
+        its first and last contacts, where the column's other relations put
+        it. Its pad on the track's layer is the track's metal, so it is
+        ordered against none of the track's contacts, vias or escapes; unlike
+        a spine, it takes no contact."""
+        self._require(collector)
+        if top <= collector.layer:
+            raise LayoutError(
+                f"{name}: a landing rises from {collector.name}'s track, on "
+                f"{collector.layer}, to a layer above it, not {top}"
+            )
+        return self._add(Via(name, collector.layer, top, on=collector))
+
     def wire(
         self,
         name: str,
@@ -745,7 +771,18 @@ class Design:
             elif isinstance(n, Boundary):
                 target = Boundary(label, n.layer, transformed_side(n.side, kind))
             elif isinstance(n, Via):
-                target = Via(label, n.bottom, n.top, copy(n.at) if n.at else None)
+                if n.on is not None and n.on not in members:
+                    raise LayoutError(
+                        f"{name}: {n.name} lands on {n.on.name}, which the source "
+                        "doesn't hold: transform a landing with its collector"
+                    )
+                target = Via(
+                    label,
+                    n.bottom,
+                    n.top,
+                    copy(n.at) if n.at else None,
+                    copy(n.on) if n.on else None,
+                )
             elif isinstance(n, Wire):
                 target = Wire(
                     label,

@@ -460,7 +460,13 @@ def _clear(traced: Traced, statement: Cleared) -> Verdict:
     for cell, node in sorted(p.nodes.items()):
         net = traced.node_nets.get(cell, "")
         if net not in own and within(cell):
-            kind = "via" if node.via else f"{node.layers[0]} bend"
+            kind = (
+                "landing"
+                if node.landing
+                else "via"
+                if node.via
+                else f"{node.layers[0]} bend"
+            )
             problems.append(f"{what(net, kind)} at {at(cell)} is within {where}")
     return Verdict(statement, asks, tuple(problems))
 

@@ -46,7 +46,12 @@ def reversing(
 
     def node(n: Pin | Junction | Via | Boundary) -> Pin | Junction | Via | Boundary:
         if isinstance(n, Via):
-            return replace(n, name=new[n.name], at=new[n.at] if n.at else None)
+            return replace(
+                n,
+                name=new[n.name],
+                at=new[n.at] if n.at else None,
+                on=(new[n.on[0]], new[n.on[1]]) if n.on else None,
+            )
         return replace(n, name=new[n.name])
 
     renamed = Graph(

@@ -45,6 +45,10 @@ class Via:
     bottom: str
     top: str
     at: str | None = None
+    # A landing on a horizontal track, between two of its nodes, in either
+    # order: the via stands on the track's line, at or between their x,
+    # and its pad on ``bottom``, the track's layer, is the track's metal.
+    on: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)

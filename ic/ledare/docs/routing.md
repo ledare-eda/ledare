@@ -126,6 +126,13 @@ Its `side` is one escape side for every contact, or one per contact in the
 bundle's order (`side=("down", "up", "down")`): a track between two rows takes
 contacts of both, from a bundle of both rows' contacts left to right, those of
 the row above escaping down to it and those of the row below up.
+`land(name, collector, top=...)` lands a column on a collector's track: a
+via from the track's layer up to `top`, which the lowering keeps on the
+track's line, at or between the x of its first and last contacts,
+wherever the column's other relations put it. Its pad on the track's
+layer is the track's metal, so no order ties it to the track's contacts,
+and unlike a spine it takes no contact. A picture draws it `◆`
+([pictures.md](pictures.md#labels), "Landings on a track").
 Their native-clearance bounds remove some repetitive order statements; their
 layers and access sides remain explicit. Bundle sources are supplied left to
 right. Native access expects a fixed-x landing window covered by real same-net

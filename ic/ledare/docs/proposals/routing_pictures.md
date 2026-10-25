@@ -1335,7 +1335,14 @@ What a picture can't draw, from the ports and from the plan's statements
    `ic/framework_tests/preamp_picture_test.py` checks where A and Z land).
    *Proposal:* a via where a column of another layer meets a
    collector's track lands on the track, between the contacts the text puts
-   it between.
+   it between. **Done, differently:** the text can't place it so, and a
+   landing, `◆` (ASCII `%`), stands on the track where its column stands,
+   its pad the track's metal, as gap 2's landings stand on a rail (see
+   [Gap 7](#gap-7-a-column-landing-on-a-collectors-track) below, and
+   pictures.md, "Landings on a track"). The preamplifier's tail is one
+   collector of its drains, which A and Z land on, and draws the same
+   layout; `landing_cases.py`'s TRACK lands two columns between a track's
+   contacts, through DRC and LVS on both PDKs.
 8. **A via that two rows' straps share.** Where two rows' contacts don't
    face each other (the latch's resets and PMOS row on sky130A, 0.055 µm
    apart), the rows engine puts one via at their middle, rounded towards
@@ -1532,6 +1539,51 @@ with one pin per net or both columns as pins, columns and tracks in any
 order (`with_columns`, `with_tracks`), with ends at nothing, the
 stubs and steps of the four-track crossing, and, stated and checked,
 shields, rows kept clear and nets kept a distance apart.
+
+### Gap 7: a column landing on a collector's track
+
+The audit proposed a via that lands "between the contacts the text puts
+it between". The text can't do that: a collector's label stands for all
+of its contacts without drawing them, and their number and places change
+with the process and the sizes. Gap 2 met the same problem on a rail and
+solved it by not placing the landing against the straps at all: the
+landing's pad is the rail's metal, and its x follows its column. A
+collector's track takes the same rule, with a glyph of its own, `◆`
+(ASCII `%`), so that `•` keeps its meaning on a collector (a contact's via
+or a spine, which the labels choose) and existing pictures say what they
+said. A rail keeps `•`: it draws no contact, so a via on it can only be a
+landing. The notation, what is refused and the names are in
+[pictures.md](../pictures.md) ("Landings on a track"), and the decision,
+with the rejected alternatives, in
+[decisions/authored_routing.md](../decisions/authored_routing.md) ("A
+column lands on a collector's track where it stands").
+
+- **The glyph.** `◆` (U+25C6) has East Asian width A, as `•`, the
+  box-drawing lines and the arrows have, so it is one column wherever the
+  rest of a picture is; the monospace fonts here that have `m2`'s `━` have
+  it; it has no emoji form, as `♦` and `▪` do, which some terminals draw
+  two columns wide; and it is filled, as `•` is, with corners that tell
+  the two apart. `%` is one column and no word character.
+- **Its via.** A landing's cut may stand on its track's vias' cuts where
+  the process stacks vias, which both gf180mcuD and sky130A do: neither
+  descriptor has a rule between via1 and via2, and every m1-to-m3 via that
+  Ledare draws stacks them. Where a rule keeps the two apart, the landing
+  would stand in one gap between contacts, which nothing says; the
+  lowering refuses it rather than choose, as it doesn't choose the straps
+  that a rail's landing stands between.
+- **The preamplifier.** Its tail is one collector of its six drains, which
+  A and Z land on, in place of six labels and stubs, each drain on a via
+  of its own on the track. It draws the same layout at the parameter
+  file's sizes, A and Z between the first two drains and the last two,
+  and a `tail_ratio` of 5 or 7 draws too.
+- **The fixture.** `landing_cases.py`'s TRACK lands two columns on the
+  tail's track from a row above, where that row's sources stand: between
+  the track's third and fourth contacts on sky130A, and over their vias in
+  part on gf180mcuD, through DRC and LVS on both. No one picture could
+  draw it before: with each drain on a stub and the columns between the
+  third and fourth drains, it draws on sky130A, and on gf180mcuD `draw`
+  refuses it, as the contacts put the fourth drain (1.52 µm) left of the
+  upper row's source (1.60 µm).
 
 ## Composition (paper)
 
