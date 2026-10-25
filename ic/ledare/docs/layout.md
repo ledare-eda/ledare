@@ -4,41 +4,34 @@ A block's layout generator draws its layout with a `Layout`, which holds the
 block's schematic: sizes come from the schematic, every shape carries the
 net it belongs to, and `finish` checks the connections before DRC and LVS
 run. The result is a `Cell`: data (`ic/ledare/layout/cell.proto`), which
-the framework writes to GDS. An inverter drawn by the rows engine (the
-inverter block's own layout is a [routing picture](pictures.md),
-`ic/blocks/inverter/inverter_layout.py`):
+the framework writes to GDS.
 
-```python
-@layout(schematic=inverter)
-def inverter_layout(p: InverterParameters, layout: Layout) -> None:
-    layout.rows(
-        tap("vdd"),
-        "MP",
-        "MN",
-        tap("vss"),
-    )
-```
-
-There are four ways to draw, from the most to the least automatic. A
-block can mix them.
+A block's transistors are placed in named rows (`layout.place_rows`) and
+routed from [routing pictures](pictures.md): drawings of the wires on the
+placed rows, which expand into [authored routing](routing.md). That is a
+block's default layout wherever a picture can state its routing; the
+inverter's (`ic/blocks/inverter/inverter_layout.py`) is the example that
+[writing_a_block.md](writing_a_block.md#layout-generator) walks through.
+The automatic rows engine (`layout.rows`), whose routing authored routing
+is to replace, still draws the layouts not yet ported: the current DAC's,
+the folded cascode's, the Miller OTA's, the low-offset OTA's and the
+resistor-load preamplifier's. A block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
-| `layout.rows(...)` | Transistors: amplifiers, comparators, mirrors, logic-like cells | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make |
+| `layout.place_rows`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells | Rows placed from named declarations, with explicit orientations and gaps ([routing.md](routing.md#native-transistor-rows)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
+| `layout.rows(...)` | The layouts not yet ported | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make ([Rows](#rows)) |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors | Drawn at their sizes; placed and wired by the generator |
 | `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques
 that designers use (common centroid, dummies, guard rings, ...) against
-what these four ways can express, and how each can be checked.
-
-Explicit [routing constructions](routing.md) provide another choice once native
-terminals are placed: named straight wires, vias, paths, groups, transforms and
-local order lists lowered to geometry. `layout.place_rows` draws native devices,
-taps and wells from named, oriented rows for that interface, with explicit minimum
-row gaps and public terminal bindings. See [native transistor rows](routing.md#native-transistor-rows).
-`layout.rows` continues to supply automatic placement and routing.
+what these ways can express, and how each can be checked. This page
+describes the rows engine and its plans (with the pins and the edges
+where a parent joins them, which hold for every layout), then blocks of
+blocks, passives, shapes, checks and golden files.
 
 ## Rows
 
@@ -958,36 +951,37 @@ A block that offers one of the plan's choices in its parameters declares
 the field with the plan's enum, so that a sweep names the choice as a
 stored plan does, and turns it into the plan's choice with
 `style_from_proto`, `pins_from_proto` or `reach_from_proto`. The
-StrongARM's (`ic/blocks/strongarm`):
+resistor-load preamplifier's (`ic/blocks/resistor_preamp`):
 
 ```proto
 import "ic/ledare/layout/rows/plan.proto";
 
-message StrongArmParameters {
+message ResistorPreampParameters {
   ...
-  // How far the outputs' pins reach; unset: as the rows engine plans them.
-  ledare.Stack.Port.Reach outputs_reach = 6;
+  // FULL or TOP within the transistor rows; loads and output pins reach above them.
+  ledare.Stack.Port.Reach outputs_reach = 8;
   ...
-  // Which of the outputs' columns are pins; unset: one, as the engine plans.
-  ledare.Stack.Crossing.Pins outputs_pins = 8;
 }
 ```
 
 ```python
 core = layout.stack(
-    tap("vdd"),
-    "M9 M7 M5 | M6 M8 M10",
-    "M3       | M4",
-    "M1       | M2",
-    "M0       | M0",
     tap("vss"),
+    group(
+        name="input",
+        columns="clear",
+        rows=(
+            row("M1 M2 | M1 M2", dummies=1),
+            tap("vss"),
+            row("M2 M1 | M2 M1", dummies=1),
+        ),
+    ),
+    ...
 )
 if p.HasField("outputs_reach"):
     reach = reach_from_proto(p.outputs_reach)
     core = core.port("outp", reach=reach).port("outn", reach=reach)
-if p.HasField("outputs_pins"):
-    core = core.crossing("outn", pins=pins_from_proto(p.outputs_pins))
-layout.rows(core)
+rows = layout.rows(core)
 ```
 
 ### Pins and the edges a parent joins
@@ -1084,10 +1078,10 @@ place them refuses them rather than ignoring them. A block's parameter
 files state the places that the parent it is drawn for needs, as the
 StrongARM's do for the SAR ADC's DAC under it
 ([ic/blocks/strongarm](../../blocks/strongarm/README.md#standing-on-the-dac));
-an arrangement for another consumer is another block, sized for that
-target, with its own spec (decisions.md, "A block sized for another
-target is another block"), which may state what differs from its base's
-parameters in `parameters` (see
+an arrangement for another consumer is a variant of the block
+(decisions.md, "A block at other sizes, or for another use, is a variant
+of it"), which may state what differs from its block's parameters in
+`parameters` (see
 [writing_a_block.md](writing_a_block.md#build)), where `"pins": []`
 leaves its pins to the lowering though its base's files state them.
 

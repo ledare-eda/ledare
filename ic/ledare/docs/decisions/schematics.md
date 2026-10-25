@@ -393,6 +393,17 @@ the schematic's, and could leave one out).
 
 ## Circuits and drawings
 
+**Our own circuit schema, modeled on VLSIR.** VLSIR's structure is right: a
+package of modules referenced by name, ports in order, connections by port
+name. But its devices are untyped key-value parameters with string
+expressions. We keep the structure and type the devices.
+
+**ASCII drawings for hand-designed cells, code for generated structure.** Both
+produce the same circuit representation. Drawings are readable for humans in
+a way connection lists are not; generated structure (arrays, binary weighting)
+is clearer as code.
+*Rejected:* code only (hard for humans to follow even for small cells).
+
 **Rust for the ASCII schematic parser.** It is a self-contained, compiler-like
 component that will grow, which is where strong typing pays off most. Python
 calls it as a subprocess with protos in and out; the parse result depends only
@@ -429,9 +440,24 @@ is the net's, so a drawing can't become a connection list.
 cell as a connection list; connecting pins named like a supply implicitly, as
 global nets do, which hides connections that are easy to get wrong.
 
+**A block's parameters contain the parameters of the blocks inside it,
+which the build fills in from their targets.** A parameter message has
+fields of the inner blocks' parameter types (a buffer's `first` and
+`second` are `InverterParameters`), so required fields are checked at every
+depth and a sweep or an optimizer sees every size. A parent names each such
+field's block, a target, in `children`; its `<name>_<pdk>_parameters` fills
+the field in from that target's built parameters, which the parent's own
+files may not set, and every block's `<name>_<pdk>_children` test fails if
+its schematic or a bench places another block's module at parameters that
+no child has, so that every cell placed is one that its own tests check. A
+module of the block's own code is its own.
+*Rejected:* a generator that computes another block's parameters (no target
+checks the cell that it places); block code that reads the inner block's
+files (file I/O). The next entry says how.
+
 **A parent names its children's targets; the build fills in their
 fields, and a test checks the instances.** A block's parameters contain
-those of the blocks inside it (decisions.md), and `ledare_block`'s
+those of the blocks inside it (above), and `ledare_block`'s
 `children` maps each such field, a message of a block's parameters type,
 to the target of the block placed with it, its `name`, as
 `{"mismatched": ":mismatched"}` in ic/ledare/known_failure_test. The

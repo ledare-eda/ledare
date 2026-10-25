@@ -4,10 +4,10 @@
 
 Read [ic/ledare/docs/concepts.md](ic/ledare/docs/concepts.md) and
 [ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the decisions that
-every change must respect. Before changing an area (the rows engine, authored
-routing, extraction, a block or adding one, ...), also read its file in
-[ic/ledare/docs/decisions/](ic/ledare/docs/decisions/); decisions.md lists
-them.
+every change must respect. Before changing an area (routing pictures or
+authored routing, the rows engine, extraction, a block or adding one, ...),
+also read its file in [ic/ledare/docs/decisions/](ic/ledare/docs/decisions/);
+decisions.md lists them.
 
 ## Recording decisions
 
@@ -48,13 +48,17 @@ conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
 
 ## Writing a layout
 
-Read [ic/ledare/docs/layout.md](ic/ledare/docs/layout.md) first: transistors
-are drawn from a picture of rows (`Layout.rows`), blocks of blocks with
-`Layout.instance` and `Layout.connect`, resistors and capacitors with
-`Layout.resistors` and `Layout.capacitor`. The `LayoutError` that `finish`
-raises names the nets of a short or an open, where they are in um, and
-shows the rows' description; fix the picture or the code that drew the shape
-before running DRC and LVS (see "When a layout fails" in layout.md).
+Read [ic/ledare/docs/layout.md](ic/ledare/docs/layout.md) first. Transistors
+are placed in rows (`Layout.place_rows`) and routed from routing pictures
+([pictures.md](ic/ledare/docs/pictures.md)), with authored routing
+([routing.md](ic/ledare/docs/routing.md)) for what a picture can't state;
+the layouts not yet ported (current_dac, folded_cascode, miller_ota,
+ota_low_offset, resistor_preamp) still use the rows engine (`Layout.rows`).
+Blocks of blocks use `Layout.instance` and `Layout.connect`, resistors and
+capacitors `Layout.resistors` and `Layout.capacitor`. The `LayoutError` that
+`finish` raises names the nets of a short or an open and where they are; fix
+the picture or the code that drew the shape before running DRC and LVS
+(layout.md, "When a layout fails").
 
 ## Editing a routing picture
 
@@ -70,11 +74,9 @@ pictures mean. See [ic/ledare/docs/pictures.md](ic/ledare/docs/pictures.md).
 ## Looking at a layout
 
 Look at a block's layout when working on it: `bazel build
-//ic/blocks/<block>:<block>_<pdk>_render` writes
-`bazel-bin/ic/blocks/<block>/<block>_<pdk>.png` (read it as an image). The
-targets are tagged `manual`, so build them by name. To zoom in, run
-`bazel run //ic/ledare/layout:render -- --gds=... --pdk=... --out=scratch/x.png
---window=x1,y1,x2,y2`. See "Looking at a layout" in
+//ic/blocks/<block>:<block>_<pdk>_render` (tagged `manual`, so build it by
+name) writes `bazel-bin/ic/blocks/<block>/<block>_<pdk>.png`; read it as an
+image. To zoom in, see "Looking at a layout" in
 [ic/ledare/docs/writing_a_block.md](ic/ledare/docs/writing_a_block.md).
 
 ## Where a test goes
@@ -110,10 +112,8 @@ post-layout (`known_postlayout_failures` in its `BUILD.bazel`) can't be used
 by other targets, but scratch code can use its library,
 `//ic/blocks/<block>:<block>_library`.
 
-`no-typecheck` skips the target's own sources (its dependencies are still
-checked); `manual` keeps it out of `//...`, so a broken experiment doesn't
-fail the build. Run it with `bazel run //scratch:probe -- ...`. Before
-committing, move anything worth keeping out of `scratch/` and drop the tags.
+Run the probe with `bazel run //scratch:probe -- ...`. Before committing,
+move anything worth keeping out of `scratch/` and drop the tags.
 
 ## Linting and formatting
 
@@ -127,6 +127,7 @@ committing, move anything worth keeping out of `scratch/` and drop the tags.
 - File formats are protobuf: textproto where humans read or write them, binary
   otherwise. Don't add JSON or YAML formats. A .proto file lives in the package
   of the code that owns the format, not in a shared proto directory.
-- Block code (schematic generators, benches, specs) has no side effects: no
-  file or network I/O, no subprocesses, no environment variables, no unseeded
-  randomness. Simulation goes through the simulator the framework provides.
+- Block code (schematic and layout generators, benches, specs) has no side
+  effects: no file or network I/O, no subprocesses, no environment variables,
+  no unseeded randomness. Simulation goes through the simulator the framework
+  provides.

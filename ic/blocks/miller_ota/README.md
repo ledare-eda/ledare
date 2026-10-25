@@ -421,7 +421,8 @@ not results for the selected SKY130 parameters.
   after layout), and at most about 92° and 80°. That margin doesn't
   cover much of the resistor's and the capacitor's spread (below), which
   the spec doesn't vary, as the PDKs' corners vary transistors only
-  (`STATUS.md`, "Passive corners").
+  (`ic/ledare/docs/decisions/pdks_and_tools.md`, "Corners vary MOSFETs
+  only").
 * **The second stage's current sets the rising slew rate.** As the output
   rises, M7 charges the load and CC, and the stage's feedback network, so
   `source_ratio` sets how fast; as it falls, M6, whose gate the first

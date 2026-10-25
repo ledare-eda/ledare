@@ -905,8 +905,9 @@ against 74.40° at tt on gf180mcuD) and the same symmetry. An error that
 named the four-place order where a mirrored pair is each its own image,
 and a line in layout.md, would serve every block. Since this finding,
 proposals/matching.md (!43) names ABBA BAAB among the arrangements of its
-precise level, and concepts.md (!45) cites the finding as a reason to
-name techniques rather than orders of places; both say where layout is
+precise level, and layout_coverage.md ("Techniques by name", from
+concepts.md in !45) cites the finding as a reason to name techniques
+rather than orders of places; both say where layout is
 to go, and the error and layout.md still say nothing of it.
 
 ### 3. Wells span the cell, so the input pair's well is mostly not under the pair
