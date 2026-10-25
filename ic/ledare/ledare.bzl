@@ -436,7 +436,10 @@ def _depended_on_impl(target, ctx):
     # that that test draws falls short of by itself (see
     # ic/ledare/layout/matching.py). And whose code a block is, its declared
     # generator and the modules of its sources: for the children tests of
-    # the blocks that depend on it (ic/ledare/children.py).
+    # the blocks that depend on it, which fail for another block's module at
+    # parameters that no child has (ic/ledare/children.py), and their
+    # matching tests, which fail for a cell of another block's code that no
+    # block's own test draws.
     direct = []
     codes = []
     if LedareBlockInfo in target:
@@ -463,6 +466,22 @@ _depended_on = aspect(
     implementation = _depended_on_impl,
     attr_aspects = ["deps", "data"],
 )
+
+def _other_arguments(target):
+    """The children and matching tests' `--other` arguments for `target`.
+
+    Whose code each other block that the block `target` depends on is: its
+    label, declared generator and the modules of its sources, as the
+    `_depended_on` aspect gathers them (see ic/ledare/child.py). The block's
+    own code isn't another's, nor is that of any target whose code is the
+    same block's, its owner's, as a variant's block's is the variant's.
+    """
+    owner = target[LedareBlockInfo].owner
+    return [
+        "--other=%s|%s|%s" % (block, generator, ",".join(modules))
+        for block, block_owner, generator, modules in target[_DependedOnInfo].codes.to_list()
+        if block_owner != owner
+    ]
 
 def _rlocationpath(ctx, file):
     """`file`'s path in the runfiles, as `$(rlocationpath)` gives it."""
@@ -866,7 +885,10 @@ def ledare_block(
       test's undeclared outputs. A placed block's shortfall that the cell
       its own matching test draws has by itself is that test's; the test
       knows those cells from the layout and parameters of every block that
-      the block depends on. A rule writes its arguments
+      the block depends on. It fails for a cell placed that another block's
+      code made and that no test of its own draws, which only a module of
+      the block's own code may be, knowing whose code each is from those
+      blocks, as the children test does. A rule writes its arguments
       (`name_<pdk>_matching_arguments`) from the LedareBlockInfo of `name`
       and of those blocks.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
@@ -1770,7 +1792,7 @@ def _matching_arguments_impl(ctx):
     ] + [
         "--tested=%s|%s" % (layout, _rlocationpath(ctx, file))
         for layout, file in tested
-    ] + _known_arguments(info, pdk, "matching"))
+    ] + _other_arguments(ctx.attr.block) + _known_arguments(info, pdk, "matching"))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, parameters_file] + [file for _, file in tested]),
@@ -1780,10 +1802,13 @@ def _matching_arguments_impl(ctx):
 # reads (`@` and its path in the runfiles; see ic/ledare/layout/matching.py):
 # the block's layout generator and parameters on the process, and the
 # rules of its `known_mismatches` there that the test reads, from its
-# LedareBlockInfo; and, as `--tested`, the layout and parameter file on the
+# LedareBlockInfo; as `--tested`, the layout and parameter file on the
 # process of every block that the block depends on, its own after theirs,
-# which their own tests draw, as the `_depended_on` aspect gathers them.
-# With the parameter files in its runfiles.
+# which their own tests draw; and as `--other`, whose code each other block
+# that it depends on is, as the children test gets them, so that a cell
+# that another block's code made and that no test of its own draws fails
+# it; as the `_depended_on` aspect gathers them. With the parameter files
+# in its runfiles.
 _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {
@@ -2153,17 +2178,7 @@ def _children_arguments_impl(ctx):
             "--requirements-file=" + _rlocationpath(ctx, files[1]),
         ]
     passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file))
-
-    # Whose code the other blocks that the block depends on are, and its
-    # own, which they place: the block's isn't another's, nor is that of
-    # any target whose code is the same block's, its owner's, as a
-    # variant's block's is the variant's.
-    others = [
-        "--other=%s|%s|%s" % (block, generator, ",".join(modules))
-        for block, owner, generator, modules in target[_DependedOnInfo].codes.to_list()
-        if owner != info.owner
-    ]
-    out = _arguments_file(ctx, args + passed.args + others)
+    out = _arguments_file(ctx, args + passed.args + _other_arguments(target))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out] + files + passed.files),

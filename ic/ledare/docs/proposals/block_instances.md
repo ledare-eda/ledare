@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 8 are built. The rule is decided; this
+Status: proposed; steps 0 to 9 are built. The rule is decided; this
 proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
@@ -491,8 +491,25 @@ current mirror's five); the rest stay sweep points.
    GDS and netlists are as before; `buffer_layout_test` still draws the
    stages' join range at sizes that no target declares, which aren't uses.
 9. The matching test: a placed cell that no test of its own draws can
-   now only be the parent's own module. Sweeps, which call
-   `matching.report` without the tested cells, keep reporting.
+   now only be the parent's own module, built (!175). The matching test
+   fails, naming the instance and whose code made its module, for a cell
+   placed, in the cell or in a cell of the parent's own code, that another
+   block's code made and that isn't one that a block's own test draws
+   (`untested` in the MatchingReport), whatever `known_mismatches` lists;
+   inside a cell that a block's own test draws, that test looks. It tells
+   another block's code as the children test does, from the same
+   `--other` arguments, which `_other_arguments` in ledare.bzl writes for
+   both tests, by `whose` in ic/ledare/child.py, which both use. Cells of
+   the parent's own code are measured as before, their shortfalls the
+   parent's, and the cells that blocks' own tests draw are found at any
+   depth. Sweeps, which call `matching.report` without the tested cells
+   and without whose code the modules are, keep reporting, every shortfall
+   the parent's. Every block's matching report is as before, and every
+   cell of another block's code that a block places is drawn by its own
+   tests (decisions/verification.md, "A cell placed that another block's
+   code made is one that a test of its own draws, ...", and
+   decisions/layout_library.md, "A block's layout is made in the process
+   that needs it, ...", whose reason narrows to sweeps and tests).
 10. Sweeps report the undeclared instances ("Children"): a variant that
     changes a child's field places a cell that no target declares, which
     the sweep's report names, as the children test would, so that a winner

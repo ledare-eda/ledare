@@ -13,8 +13,8 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare import children, units
-from ic.ledare.child import Child
-from ic.ledare.children import Other, benches, misplaced
+from ic.ledare.child import Child, Other
+from ic.ledare.children import benches, misplaced
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
@@ -188,6 +188,19 @@ class MisplacedTest(unittest.TestCase):
                 f"X1/Y1: made by {_STAGES}:stage at parameters that are no "
                 "child's: they differ from first (//ic/blocks/stage)'s in nm: 170, "
                 "not 150"
+            ],
+        )
+
+    def test_every_path_to_a_misplaced_module_counts(self) -> None:
+        # The parent's own cell, placed twice, places a stage at no child's
+        # length in each: two instances of the stage, by their paths.
+        cell = _CELL(units.nm(170), _PDK)
+        self.assertEqual(
+            _misplaced(_parent(cell, cell)),
+            [
+                f"X1/Y1: made by {_STAGES}:stage at parameters that are no "
+                "child's: they differ from first (//ic/blocks/stage)'s in nm: 170, "
+                "not 150 (and 1 more instance)"
             ],
         )
 
