@@ -39,21 +39,27 @@ load (see [Its stages](#its-stages)).
   temperatures and supply; delays driving 100 fF over corners, and the
   energy that a cycle of the input takes from the supply; and the cell's
   area.
-* `requirements/` and `requirements/buffer_use.bzl`: what a use requires on
-  each PDK, which the spec reads: the 100 fF load and the limits on the
-  delays, the energy and the area (`BufferRequirements`), with where each
-  comes from; and in `requirements/inverter_x3/`, what the buffer requires
-  of its second stage (`InverterRequirements`). The load and the delay
-  limit, which both share, are `BUFFER_USE` in
-  `requirements/buffer_use.bzl`, which `BUILD.bazel` puts into both's
-  requirements, so that each is written once.
+* `requirements/`: what a use requires on each PDK, which the spec
+  reads: the limits on the delays, the energy and the area
+  (`BufferRequirements`), with where each comes from; and in
+  `requirements/inverter_x3/`, what the buffer requires of its second
+  stage (`InverterRequirements`). The 100 fF load, which both drive, is
+  `_LOAD` in `BUILD.bazel`, which puts it into both's requirements, so
+  that it is written once.
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Rising delay | 190 ps | 272 ps (limit 400) | 253 ps | 279 ps (limit 500) |
-| Falling delay | 182 ps | 233 ps (limit 400) | 266 ps | 288 ps (limit 500) |
+| Rising delay | 190 ps | 272 ps (limit 340) | 253 ps | 279 ps (limit 360) |
+| Falling delay | 182 ps | 233 ps (limit 340) | 266 ps | 288 ps (limit 360) |
 | Energy per cycle of the input | 401 fJ | 425 fJ (limit 648) | 1509 fJ | 1576 fJ (limit 2178) |
 | Area (the same after layout) | 58 µm² (limit 135) | | 96 µm² (limit 168) | |
+
+No use gives the buffer a delay, so its limit is what its cell took after
+layout at the worst corner, ss, when the limit was set, with a quarter
+more, as its area's is: its slower edge's 272 ps on sky130A and 288 ps on
+gf180mcuD, so 340 and 360 ps (`requirements/`), which leave 20 % of the
+limit to the slower edge after layout and 32 % and 23 % to the other.
+Its stages have limits of their own ([Its stages](#its-stages)).
 
 ## What it costs
 
@@ -101,10 +107,9 @@ requirements are for 10 fF, and at three times its widths it fails their
 energy budget (its README, "What it costs"), as its own capacitance is
 as much as that load or more; but it drives the buffer's 100 fF, so its
 requirements are the buffer's use of it (`requirements/inverter_x3/`
-and `requirements/buffer_use.bzl`, with why each value is what it is): the
-buffer's load; the buffer's delay limit, as the buffer's delay is the first
-stage's and then this one's, though only loosely, as this stage's spec
-bounds the average of its two edges from a sharp input edge; the
+and `BUILD.bazel`, with why each value is what it is): the buffer's load;
+a delay a quarter over what it took alone at that load, as for the buffer
+(below); the
 inverter's energy budget, twice the load's C V², at the
 buffer's load, as the buffer's own is; and, as no use gives the buffer
 room, its cell's area when the limit was set, with a quarter more, as for
@@ -112,13 +117,26 @@ the inverter. Worst over corners, driving 100 fF:
 
 | `inverter_x3` | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Delay, the average of the rising and the falling one | 112 ps | 148 ps (limit 400) | 149 ps | 154 ps (limit 500) |
+| Delay, the average of the rising and the falling one | 112 ps | 148 ps (limit 184.9) | 149 ps | 154 ps (limit 193) |
 | Energy per cycle of the input | 354 fJ | 364 fJ (limit 648) | 1275 fJ | 1297 fJ (limit 2178) |
 | Area (the same after layout) | 28.4 µm² (limit 35.5) | | 46.3 µm² (limit 57.9) | |
 
 So a cycle takes 1.12 times the load's C V² after layout on SKY130 and
-1.19 times on GF180MCU, and the margins after layout are 63 and 69 % of
-the delay's limits, 44 and 40 % of the energy's and 20 % of the area's.
+1.19 times on GF180MCU, and the margins after layout are 20 % of the
+delay's limits, 44 and 40 % of the energy's and 20 % of the area's.
+
+This stage's delay limit is a quarter over what it takes alone, from a
+20 ps input edge, at the buffer's load (`requirements/inverter_x3/`); the
+first's is the inverter's own at 10 fF, which the buffer judges by
+scaling it to the stage's load (below). The buffer's delay is the first
+stage's and then this one's, so a quarter more in each stage is about a
+quarter more in the buffer, which the buffer's own test checks. A share
+of the buffer's limit in proportion to what the stages take alone
+wouldn't hold the buffer: alone they take 148 and 60.8 ps on SKY130,
+209 ps together, where the buffer's slower edge takes 272 ps, as in the
+buffer this stage's input is the first's slower edge and the wire
+between them loads the first. Such a share, 1.63 times what this stage
+takes, would pass a stage with which the buffer fails.
 
 The first stage is the inverter's own target, whose requirements the
 buffer judges cover its use, as `BUILD.bazel` records: it drives the
@@ -126,17 +144,23 @@ second stage's input, 10.9 fF on SKY130 and 15.8 fF on GF180MCU (by the
 charge that the input's source drives in over an edge, before layout, at
 tt and 27 °C, without the wire between the stages; see "What it costs"),
 not the inverter's 10 fF, but at those loads the inverter's spec finds
-60.8 and 89.7 ps after layout, within the inverter's 100 and 400 ps, and
-1.40 and 1.42 times the load's C V², within its 2; and the buffer's own
-spec measures the stage at its load. A variant for those loads would run
-another whole suite for the cell that the inverter's own targets check.
-To measure them again, declare the inverter at those loads in
-`scratch/BUILD.bazel`, run its spec after layout, and delete it, as a
-variant's tests aren't tagged manual:
+1.40 and 1.42 times the load's C V² after layout, within its 2, and 60.8
+and 89.7 ps. The inverter's delay limit at 10 fF is a quarter over what
+it takes there, and the buffer applies the same rule at the stage's load:
+1.25 times what the stage takes there, 76.0 and 112.1 ps (the inverter's
+limit scaled by 60.8 / 57.7 and 89.7 / 68.3). It can't fail when it is
+set; the recipe below holds a later measurement to it. The inverter's own
+limit, which is for 10 fF, is 19 % over the stage's delay on SKY130 and
+under it on GF180MCU. The buffer's own spec measures the stage at its
+load. A variant for those loads would run another whole suite for the
+cell that the inverter's own targets check. To measure them again,
+declare the inverter at those loads and with
+those limits in `scratch/BUILD.bazel`, run its spec after layout, and
+delete it, as a variant's tests aren't tagged manual:
 
 ```starlark
 load("//ic/ledare:ledare.bzl", "ledare_variant")
-ledare_variant(name = "first_stage", block = "//ic/blocks/inverter", requirements = {"gf180mcuD": {"load": {"farads": 15.8e-15}}, "sky130A": {"load": {"farads": 10.9e-15}}})
+ledare_variant(name = "first_stage", block = "//ic/blocks/inverter", requirements = {"gf180mcuD": {"load": {"farads": 15.8e-15}, "max_delay": {"seconds": 112.1e-12}}, "sky130A": {"load": {"farads": 10.9e-15}, "max_delay": {"seconds": 76.0e-12}}})
 ```
 
 and `bazel test //scratch:first_stage_sky130A_postlayout

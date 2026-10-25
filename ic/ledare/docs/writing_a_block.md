@@ -78,7 +78,10 @@ message InverterRequirements {
 
 # The load of the delay test, 10 fF.
 load { farads: 10e-15 }
-max_delay { seconds: 100e-12 }
+
+# The longest delay, ... No use gives the inverter one: 1.25 times the
+# 57.7 ps that its cell took after layout, at the worst corner (ss), ...
+max_delay { seconds: 72.125e-12 }
 
 # A cycle's energy, in units of the load's C V^2: the load's, and as much
 # again for the inverter's own, ...
@@ -1148,7 +1151,8 @@ inverter, is `inverter_x3`, which drives the buffer's 100 fF. Whether a
 target's requirements cover a use is the parent's judgement, which a
 comment beside its `children` gives: the buffer's first stage drives
 15.8 fF on gf180mcuD, not the inverter's 10 fF, and meets the inverter's
-limits there too. An undeclared instance has no `known_*` exemption, as
+energy budget there and its delay limit scaled to that load. An
+undeclared instance has no `known_*` exemption, as
 a known post-layout failure has: declaring a variant is the fix. A sweep
 may vary a child's fields, and reports each instance that the children
 test would fail for, without failing (see "Children" in

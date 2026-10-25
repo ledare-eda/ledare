@@ -2,7 +2,6 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
-load(":requirements/buffer_use.bzl", "BUFFER_USE")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -10,6 +9,13 @@ _PDKS = [
     "gf180mcuD",
     "sky130A",
 ]
+
+# The load of the delay test on every process, which the buffer and its
+# second stage both drive, so that it is written once: 100 fF, larger than
+# the inverter's 10 fF, as the buffer is for driving larger loads than an
+# inverter (README.md). Its README describes no use, so it is the
+# buffer's own.
+_LOAD = {"farads": 100e-15}
 
 proto_library(
     name = "buffer_proto",
@@ -25,12 +31,11 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
-# The second stage: the inverter three times as wide, for the buffer's
-# 100 fF load, with the buffer's limits for it: its load and delay limit,
-# BUFFER_USE (requirements/buffer_use.bzl), and the energy and the area of its
-# files (requirements/inverter_x3/, whose comments say why each is what it is).
-# It sets the widths, which the inverter exposes to a variant in another
-# package; the length stays the inverter's.
+# The second stage: the inverter three times as wide, with the buffer's
+# load, _LOAD, and the limits of its files (requirements/inverter_x3/,
+# whose comments say why each is what it is): the delay and the energy at
+# that load, and the area. It sets the widths, which the inverter exposes
+# to a variant in another package; the length stays the inverter's.
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
@@ -44,7 +49,7 @@ ledare_variant(
             "wp": {"um": 6.3},
         },
     },
-    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},
+    requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},
     requirements_files = {
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
         "sky130A": "requirements/inverter_x3/sky130A.textproto",
@@ -65,10 +70,14 @@ ledare_block(
     # buffer judges cover its use, though the stage drives the second's
     # input, 10.9 fF on sky130A and 15.8 fF on gf180mcuD (README.md, "What
     # it costs"), not the inverter's 10 fF: at those loads the inverter's
-    # spec finds 60.8 and 89.7 ps after layout, within its 100 and 400 ps,
-    # and 1.40 and 1.42 times the load's C V^2, within its 2 (in scratch
-    # code), and the buffer's own spec measures the stage at its load. The
-    # second is three times as wide, for the buffer's load.
+    # spec finds after layout (in scratch code) 1.40 and 1.42 times the
+    # load's C V^2, within its 2, and 60.8 and 89.7 ps. Its delay limit is
+    # a quarter over what it takes at 10 fF, and the buffer holds the stage
+    # to the same rule at its load: 1.25 times those delays, 76.0 and
+    # 112.1 ps, which README.md's recipe checks a later measurement
+    # against. The buffer's own spec measures the stage at its load. The
+    # second is three times as wide, for the buffer's load, with its own
+    # limits there.
     children = {
         "first": "//ic/blocks/inverter",
         "second": ":inverter_x3",
@@ -77,9 +86,9 @@ ledare_block(
     layout = "buffer_layout:buffer_layout",
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
-    # Its load and delay limit (requirements/buffer_use.bzl), which its second
-    # stage shares, over its files' energy and area.
-    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},
+    # Its load, which its second stage shares, over its files' delay,
+    # energy and area.
+    requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",

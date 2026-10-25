@@ -3,21 +3,28 @@
 #
 # What the buffer requires on gf180mcuD of its second stage, inverter_x3
 # (BUILD.bazel), the inverter three times as wide, which drives the
-# buffer's load: the buffer's conditions and limits, where the inverter's
-# own are for 10 fF (ic/blocks/inverter/requirements/).
+# buffer's load: the buffer's conditions, and the stage's limits there,
+# where the inverter's own are for 10 fF (ic/blocks/inverter/requirements/).
 #
-# Its load and its delay limit are the buffer's, BUFFER_USE
-# (requirements/buffer_use.bzl), which BUILD.bazel merges over this file: it
-# drives the buffer's load, and the buffer's delay is the first stage's and
-# then this one's, so this stage may take no more than the buffer may in
-# all, and the buffer's own test bounds the two together. That holds only
-# loosely: this stage's spec bounds the average of its rising and falling
-# delays, from a 20 ps input edge, where the buffer's bounds each edge, and
-# in the buffer this stage's input is the first stage's slower edge.
-# Not the buffer's limit less the first stage's: the inverter's limits
-# are its own, not shares of the buffer's, and its 400 ps would leave this
-# stage 100 ps, where it takes 154 ps after layout and the buffer 288 ps
-# of its 500.
+# Its load is the buffer's, _LOAD in BUILD.bazel, which merges it over
+# this file. Its limits are its own.
+
+# The longest delay, the average of the rising and the falling one from a
+# 20 ps input edge. No use gives the stage one, as none gives the buffer:
+# 1.25 times the 154.4 ps that its cell took alone after layout, at the
+# worst corner (ss), driving the buffer's 100 fF, when the limit was set,
+# a quarter more, as for the inverter's own and the buffer's: the worst
+# delay in the spec report of inverter_x3_gf180mcuD_postlayout. Before
+# layout it takes 149.3 ps. The buffer's delay is the first stage's and
+# then this one's, so a quarter more in each stage is about a quarter more
+# in the buffer, over its 288 ps, its 360 ps limit
+# (requirements/gf180mcuD.textproto), which the buffer's own test checks.
+# Not a share of the buffer's limit in proportion to what the stages take
+# alone, which add to 244 ps where in the buffer they take 288 ps, as
+# this stage's input there is the first stage's slower edge: such a share
+# would pass this stage where the buffer fails (decisions/specs.md, "A
+# delay limit that no use gives ...").
+max_delay { seconds: 193e-12 }
 
 # A cycle's energy, in units of the load's C V^2: the inverter's budget,
 # the load's and as much again for the stage's own, its drains'

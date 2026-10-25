@@ -10,7 +10,7 @@ file before changing that area:
 |---|---|
 | [schematics.md](decisions/schematics.md) | The circuit format, schematics, and intents: symmetry, matching and coupling declarations |
 | [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator, and how bench measurements, Monte Carlo and gradient cases run in Bazel |
-| [specs.md](decisions/specs.md) | A use's requirements, what a spec bounds (area, power, offsets under gradients), its operating point, sweeps |
+| [specs.md](decisions/specs.md) | A use's requirements, what a spec bounds (area, power, delay, offsets under gradients), its operating point, sweeps |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | Where PDKs come from, how the EDA tools are built and run, type checking of scratch code |
 | [layout_library.md](decisions/layout_library.md) | The layout library: cells, layers, passives, hierarchy, pins, composition and supplies, GDS, golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry and matching tests |
