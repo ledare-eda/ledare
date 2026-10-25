@@ -129,7 +129,10 @@ class SweepInverterTest(unittest.TestCase):
                 self.assertTrue(summary.passed, summary.label)
             # The variant changes the parameters only: its delay's limit is
             # the inverter's requirement on gf180mcuD.
-            self.assertEqual(spec_report.expectations[1].worst.limit.at_most, 400e-12)
+            self.assertEqual(
+                spec_report.expectations[1].worst.limit.at_most,
+                inverter_parameters.requirements("gf180mcuD").max_delay.seconds,
+            )
         (schematic_area, schematic_delay, _, schematic_energy) = (
             wide.schematic.expectations
         )

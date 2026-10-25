@@ -28,7 +28,7 @@ own package, and names its children:
 
 ```starlark
 # ic/blocks/buffer/BUILD.bazel
-load(":requirements/buffer_use.bzl", "BUFFER_USE")  # load, delay limit
+_LOAD = {"farads": 100e-15}  # the load
 
 ledare_variant(
     name = "inverter_x3",
@@ -37,8 +37,8 @@ ledare_variant(
         "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
         "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
     },
-    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},  # the buffer's
-    requirements_files = {  # the energy and the area, for this use
+    requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},  # the buffer's
+    requirements_files = {  # the delay, the energy and the area, for this use
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
         "sky130A": "requirements/inverter_x3/sky130A.textproto",
     },
@@ -49,7 +49,7 @@ ledare_block(
     ...
     children = {"first": "//ic/blocks/inverter", "second": ":inverter_x3"},
     parameters = {pdk: {} for pdk in _PDKS},  # its stages' are all of them
-    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},
+    requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},
     ...
 )
 ```
@@ -57,8 +57,9 @@ ledare_block(
 The buffer has no parameter files: the build fills in `first` and
 `second` from those targets. The buffer's generator and layout don't
 change, and every cell that it places has a whole suite. `inverter_x3`'s
-requirements are the buffer's use of it, its load and delay limit, written
-once for both in `ic/blocks/buffer/requirements/buffer_use.bzl`, the
+requirements are the buffer's use of it: its load, written once for both
+as `_LOAD` in the buffer's BUILD file, and in its own files a delay a
+quarter over what it took alone at that load, the
 inverter's energy budget at that load, and its cell's area with a quarter
 more, as no use gives the buffer room; driving 100 fF, a cycle takes 1.12
 times the load's C V² after layout on sky130A (364 fJ, against 648) and
@@ -481,19 +482,23 @@ current mirror's five); the rest stay sweep points.
    declares `inverter_x3`, a `ledare_variant` of the inverter in its
    package at the second stage's widths, which the inverter exposes to a
    variant outside its package, as the merger checks. Its requirements
-   are the buffer's use of it: the buffer's 100 fF load and delay limit,
-   which the buffer and the variant both put into their `requirements`
-   from `BUFFER_USE` in `ic/blocks/buffer/requirements/buffer_use.bzl`,
-   so that each is written once; and in
-   `requirements/inverter_x3/<pdk>.textproto`, the inverter's energy
-   budget, twice the load's C V², at that load, and its cell's area with
-   a quarter more. It passes its whole suite (its margins are in the
-   buffer's README, "Its stages"). The buffer names its stages,
+   are the buffer's use of it: the buffer's 100 fF load, which the buffer
+   and the variant both put into their `requirements` from `_LOAD` in the
+   buffer's BUILD file, so that it is written once; and in
+   `requirements/inverter_x3/<pdk>.textproto`, a delay a quarter over what
+   it takes alone at that load, the inverter's energy budget, twice the
+   load's C V², at that load, and its cell's area with a quarter more.
+   (Until the delay limits were set from what the cells took, after step
+   10, it took the buffer's delay limit, and both took the load and the
+   limit from a `.bzl` file.) It passes its whole suite (its margins are
+   in the buffer's README, "Its stages"). The buffer names its stages,
    `{"first": "//ic/blocks/inverter", "second": ":inverter_x3"}`, with
    its judgement beside them that the inverter's requirements cover the
    first stage's use, at 15.8 fF on gf180mcuD, where it meets the
-   inverter's limits too (decisions/blocks.md, "Every use of a block
-   depends on a declared target, ..."); it has no parameter files, and its
+   inverter's energy budget, and its delay limit scaled to that load
+   (decisions/blocks.md, "Every use of a block depends on a declared
+   target, ...", and decisions/specs.md, "A delay limit that no use gives
+   is what the block took ..."). The buffer has no parameter files, and its
    children tests run in `//...`. `known_undeclared_instances`, which only
    the buffer used, went: an undeclared instance has no `known_*`
    exemption, as declaring a variant is the fix. A `.bzl` file of blocks'

@@ -10,11 +10,14 @@
 load { farads: 10e-15 }
 
 # The longest delay, the average of the rising and the falling one from a
-# 20 ps input edge. Its origin isn't recorded: it has been this since the
-# block was added, as a constant of its spec. The cell takes 64.5 ps
-# before layout and 68.3 ps after, at the worst corner, so the limit is
-# 5.9 times what it takes.
-max_delay { seconds: 400e-12 }
+# 20 ps input edge. No use gives the inverter one: 1.25 times the 68.3 ps
+# that its cell took after layout, at the worst corner (ss), when the
+# limit was set, a quarter more, as for its area, so that a search pays
+# for a slower variant, and a change of the layout code that makes the
+# cell a little slower passes. The 68.3 ps is the worst delay in the
+# spec report of inverter_gf180mcuD_postlayout; before layout the cell
+# takes 64.5 ps.
+max_delay { seconds: 85.375e-12 }
 
 # A cycle's energy, in units of the load's C V^2: the load's, and as much
 # again for the inverter's own, its drains' capacitance, the current

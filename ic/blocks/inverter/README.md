@@ -79,13 +79,19 @@ test's conditions, before and after layout:
 
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Delay driving 10 fF (at most 100 and 400 ps) | 47.1 ps | 57.7 ps | 64.5 ps | 68.3 ps |
+| Delay driving 10 fF (at most 72.1 and 85.4 ps) | 47.1 ps | 57.7 ps | 64.5 ps | 68.3 ps |
 | Energy a cycle (at most 64.8 and 218 fJ) | 42.2 fJ | 46.6 fJ | 170 fJ | 181 fJ |
 | Area (at most 30.5 and 38.3 µm²) | 2.52 × 5.405 µm, 13.6 µm² | | 3.42 × 6.50 µm, 22.2 µm² | |
 
 The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than
 in the schematic, which has the transistors' junction capacitance but no
-wiring.
+wiring. No use gives the inverter a delay, so its limit is what the cell
+took after layout at the worst corner, ss, when the limit was set, with a
+quarter more, as its area's is: 72.125 ps on sky130A and 85.375 ps on
+gf180mcuD (`requirements/`), which leaves 20 % of each limit after
+layout. As the buffer's first stage it drives more than 10 fF, and the
+buffer judges its delay there by this limit scaled to that load
+([buffer](../buffer#its-stages)).
 
 ## What it costs
 
@@ -124,10 +130,10 @@ So after layout the limit is reached at about 2.6 times the parameters'
 widths on SKY130 and 1.6 times on GF180MCU, at a fanout of about 1.05 and
 1.2; an inverter of fanout 1 takes about 2.0 and 2.2 times its load's
 C V². The buffer's second stage, three times as wide, drives 100 fF: it
-is `inverter_x3`, a variant with the buffer's load and limits, at which a
-cycle takes 1.12 and 1.19 times the load's C V² after layout
-([buffer](../buffer#its-stages)). The cell stays within the area's limit
-over the table (28.4 µm² of 30.5 at three times the widths on SKY130,
+is `inverter_x3`, a variant with the buffer's load and limits of its own
+there, at which a cycle takes 1.12 and 1.19 times the load's C V² after
+layout ([buffer](../buffer#its-stages)). The cell stays within the area's
+limit over the table (28.4 µm² of 30.5 at three times the widths on SKY130,
 34.2 µm² of 38.3 at twice on GF180MCU). Doubling only the NMOS on
 GF180MCU passes (187 / 198 fJ, 25.7 µm²): within the area's limit, a
 variant pays nothing for its area.

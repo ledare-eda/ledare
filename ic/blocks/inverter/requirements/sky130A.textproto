@@ -10,11 +10,14 @@
 load { farads: 10e-15 }
 
 # The longest delay, the average of the rising and the falling one from a
-# 20 ps input edge. Its origin isn't recorded: it has been this since the
-# block was added, as a constant of its spec. The cell takes 47.1 ps
-# before layout and 57.7 ps after, at the worst corner, so the limit is
-# 1.7 times what it takes.
-max_delay { seconds: 100e-12 }
+# 20 ps input edge. No use gives the inverter one: 1.25 times the 57.7 ps
+# that its cell took after layout, at the worst corner (ss), when the
+# limit was set, a quarter more, as for its area, so that a search pays
+# for a slower variant, and a change of the layout code that makes the
+# cell a little slower passes. The 57.7 ps is the worst delay in the
+# spec report of inverter_sky130A_postlayout; before layout the cell
+# takes 47.1 ps.
+max_delay { seconds: 72.125e-12 }
 
 # A cycle's energy, in units of the load's C V^2: the load's, and as much
 # again for the inverter's own, its drains' capacitance, the current

@@ -110,9 +110,11 @@ requirements cover its use, and says why in a comment beside its
 `children`, with what settles it: the use and its conditions are the
 parent's, and the comment stands where a reviewer reads the choice of
 target. The buffer's first stage drives 15.8 fF on gf180mcuD, against the
-inverter's 10 fF, and is the inverter's own target, as it meets the
-inverter's limits at that load too; its second stage is `inverter_x3`,
-with the buffer's load. *Rejected:* a qualified grid of a block's
+inverter's 10 fF, and is the inverter's own target, as at that load it
+meets the inverter's energy budget too, and the inverter's delay rule
+applied there, a quarter over what the stage takes, as the inverter's
+limit is at 10 fF; its second stage is `inverter_x3`, with the buffer's
+load and limits of its own there. *Rejected:* a qualified grid of a block's
 parameters, as for a pcell (most points sizes that nobody uses, at a whole
 suite each, and nothing between the points checked); composition with
 unqualified child parameters, as it was (no test of the child draws the
@@ -198,12 +200,13 @@ sizing logic.** A value that several blocks' BUILD files share is a
 constant of a `.bzl` file, which they load: the budget that the SAR ADC
 gives the blocks around its capacitor array, `SAR_ADC` in
 `ic/blocks/cdac/requirements/sar_adc.bzl`, which their `requirements` take
-(specs.md, "What a use requires of a block is data"). Such a file
-declares requirements, so it lives in the `requirements/` directory of the
-block whose use it states, beside that block's requirement files: the
-buffer's load and delay limit, which its second stage shares, in
-`ic/blocks/buffer/requirements/buffer_use.bzl`, and the SAR ADC's budget,
-as the converter is no block yet, with the capacitor array that it is for.
+(specs.md, "What a use requires of a block is data"). A value that only
+one BUILD file uses is a constant there: the buffer's load, `_LOAD` in
+`ic/blocks/buffer/BUILD.bazel`, which the buffer and its second stage,
+declared beside it, both take. Such a file declares requirements, so it
+lives in the `requirements/` directory of the block whose use it states,
+beside that block's requirement files: the SAR ADC's budget, as the
+converter is no block yet, with the capacitor array that it is for.
 Values compose by plain dicts and small functions, such as one for a
 shared default, with nothing like GCL's inheritance or late binding, so
 that a value is what its dict says; a wrong one fails when the block's
@@ -217,8 +220,8 @@ sizing logic in Starlark (nothing checks it as block code is checked,
 and it would compute what an optimizer is to search); a Python module
 that the specs import, as `sar_adc.py` was (specs.md); the users listed
 in each file (a copy of the package group, which could drift from it);
-the file beside the package's BUILD file, as both first were (it declares
-requirements, which a block keeps in `requirements/`).
+the file beside the package's BUILD file, as the SAR ADC's first was (it
+declares requirements, which a block keeps in `requirements/`).
 
 **A block's name is a rule that forwards its code and returns
 LedareBlockInfo.** `ledare_block`'s `name` (`name_library` where a known

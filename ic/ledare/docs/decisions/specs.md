@@ -1,8 +1,9 @@
 # Ledare design decisions: specs
 
 Whether a block has a spec, where a spec's conditions and limits live (a
-use's requirements), what a spec bounds (area, power, offsets under
-gradients across the die), the operating point it names, and sweeps. How measurements run is in
+use's requirements), what a spec bounds (area, power, delay, offsets
+under gradients across the die), the operating point it names, and
+sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 The gradient entries name `per_gradient`, `per_gradients` and `evaluate`,
@@ -158,7 +159,7 @@ with its own conditions or figures of merit, which would drift from the
 spec; a Bazel target per variant, which builds one at a time and can't be
 generated from a grid.
 
-## Area and power
+## Area, power and delay
 
 **A spec bounds the area of the layout that the block's layout generator
 draws.** A sweep or a search ranks the variants that a block's intent
@@ -387,6 +388,24 @@ GF180MCU: a number per PDK from one inverter's layout and models, which
 would move with them and still read as a rule; twice the load's C V² is
 one round budget, and the inverter's README gives the fanout that it
 asks on each PDK).
+
+**A delay limit that no use gives is what the block took at its use, with
+a quarter more, a stage's too.** It is set as an area limit is (above),
+after layout, with the report named in its comment; the worst corner is
+inside it and runs are reproducible, so the quarter needs no more room.
+A stage that is a variant for a chain's use takes the rule at its load
+there, as `inverter_x3` does at the buffer's: a quarter more in each stage
+is about a quarter more in the chain, which the chain's own test checks.
+A stage that is a block's own target keeps that target's limit, whose
+rule the parent applies at the stage's load to judge its use (blocks.md,
+"Every use of a block depends on a declared target, ...").
+*Rejected:* the chain's whole limit for a stage (it bounds nothing that the
+chain's doesn't); a share of the chain's limit in proportion to the
+stages' delays measured alone (they don't add up to the chain's, as a
+stage's input in the chain is the previous stage's slow edge: on sky130A
+the buffer's stages take 209 ps alone and 272 ps in the buffer, whose
+limit leaves 68 ps over the 211 ps that `inverter_x3` takes in it, about
+a third, where such a share let it take 63 % more).
 
 ## Operating point
 
