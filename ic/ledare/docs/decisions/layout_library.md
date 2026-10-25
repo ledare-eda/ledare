@@ -289,7 +289,10 @@ layout with those parameters, after checking that `inverter_layout` lays out
 the generator that made X1, so the sizes of the blocks inside a block are
 written once, in the schematic, as the sizes of devices are. The layout
 generator is passed explicitly, so a block can have more than one, and the
-dependency is in the code. *Rejected:* passing the parameters to
+dependency is in the code. So a parent with a layout names only children
+with layouts, whose cells their own tests draw; its parameters fail to
+build, naming a child without one and both fixes (blocks.md, "A block is
+its schematic, bench and spec, ..."). *Rejected:* passing the parameters to
 `Layout.instance` again (written twice, and computed parameters computed
 twice); a registry from schematic to layout generators (filled by importing,
 and one layout per block).

@@ -785,8 +785,9 @@ check_arguments_test(
 )
 
 # A parent's parameters fail to build for a child that is known to fail
-# post-layout, with its reason, and for a child without parameters on the
-# process, naming the processes that it has.
+# post-layout, with its reason, for a child without parameters on the
+# process, naming the processes that it has, and, for a parent with a
+# layout, for a child without one.
 rules_for_tests.block_parameters(
     name = "unfinished_child_parameters",
     children = {"mismatched": ":unfinished"},
@@ -817,4 +818,43 @@ fails_to_build_test(
     name = "wrong_process_parameters_test",
     message = "//ic/ledare/known_failure_test:mismatched has no parameters on sky130A, only on gf180mcuD",
     target_under_test = ":wrong_process_parameters",
+)
+
+rules_for_tests.block_parameters(
+    name = "unlaid_child_parameters",
+    children = {"mismatched": "//ic/ledare/variant_test:unlaid"},
+    generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+    merger = ":mismatched_parent_merged_parameters",
+    pdk = "gf180mcuD",
+    source = "a test of a child without a layout",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unlaid_child_test",
+    message = "a test of a child without a layout: the parent has a layout, but its child in `mismatched`, //ic/ledare/variant_test:unlaid, has none, so the parent's layout would place a cell that no test of the child's draws: give //ic/ledare/variant_test:unlaid a layout, or leave out the parent's",
+    target_under_test = ":unlaid_child_parameters",
+)
+
+# A parent without a layout may name one.
+rules_for_tests.block_parameters(
+    name = "layoutless_unlaid_child_parameters",
+    children = {"mismatched": "//ic/ledare/variant_test:unlaid"},
+    generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+    layoutless = True,
+    merger = ":mismatched_parent_merged_parameters",
+    pdk = "gf180mcuD",
+    source = "a test of a child without a layout",
+    tags = ["manual"],
+)
+
+layout_action_test(
+    name = "layoutless_unlaid_child_parameters_test",
+    arguments = ["--source=a test of a child without a layout"],
+    environment = {},
+    executable = "ic/ledare/known_failure_test/mismatched_parent_merged_parameters",
+    inputs = {},
+    mnemonic = "LedareParameters",
+    outputs = {"--out": "ic/ledare/known_failure_test/layoutless_unlaid_child_parameters.textproto"},
+    target_under_test = ":layoutless_unlaid_child_parameters",
 )

@@ -524,8 +524,8 @@ circuit at other sizes, or for a use with other conditions and limits,
 needs a target of its own, which runs the whole suite there. Where the
 spec measures it as it measures the block, and the layout draws it alike,
 that target is a `ledare_variant` of the block: a declared parameter set,
-with requirements of its own and every check of a block with a layout, at
-its parameters and requirements, under its own name
+with requirements of its own and every check of its block, at its
+parameters and requirements, under its own name
 (`current_mirror_ratio1_sky130A_postlayout`). It has no code: its `name`
 forwards the block's target, so a parent imports the block's code through
 it, and its checks read the block's generator, spec and layout generator

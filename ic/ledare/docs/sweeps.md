@@ -333,7 +333,8 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
   make it faster.
 * A sweep optimizes what the spec measures, and only that. Without a limit
   on power or area, the best variants tend to be the biggest, so every
-  block's spec has both (see "What the block costs" in
+  block's spec bounds its power, and its area once it has a layout (see
+  "What the block costs" in
   [writing_a_block.md](writing_a_block.md#what-the-block-costs)). Most are
   what the block took when they were set, with a quarter more, rather
   than a budget that its use gives

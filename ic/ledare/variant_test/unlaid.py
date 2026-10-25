@@ -1,5 +1,6 @@
-"""A block without a layout, of which no variant can be declared: a
-variant's checks are those of a block with a layout."""
+"""A block without a layout, of which a variant that doesn't say so
+(`has_layout = False`) fails to build, and which a parent with a layout
+can't name as a child."""
 
 from __future__ import annotations
 

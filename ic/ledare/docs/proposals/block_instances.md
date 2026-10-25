@@ -192,20 +192,29 @@ targets, never on its sources.
 * **Targets.** A variant gets a block's fixed set, all known at loading
   time from its dictionaries' keys: per process, the layout, DRC, LVS,
   extraction, the spec before and after layout, symmetry, matching, the
-  children test and `_gds`; once, the golden and the sweep.
-* **A variant's block has a layout** (a decision for review, made in
-  !171). Whether a block has one decides whether the targets of the
-  layout and the spec after it exist, which must be known when BUILD
-  files load, and only the block's own BUILD file states it, which a
-  variant in another package can't read. So `ledare_variant` makes the
-  layout's targets always, and a variant of a block without a layout
-  fails to build, at analysis, naming the block and saying that it has no
-  layout (`check_layout` in ic/ledare/block_info.bzl, which every rule that
-  reads a layout generator calls). Only three test fixtures of Ledare's
-  have none (`scheduled`, `staged`, `required`). *Rejected:* a
-  `layout` attribute that the variant restates (written twice, and wrong
-  without an error until analysis); a variant without the layout's
-  targets, and with no checks of its layout, where its block has them.
+  children test and `_gds`; once, the golden and the sweep. A variant of
+  a block without a layout has only the spec before layout, the children
+  test and the sweep, as its block has.
+* **A variant states whether its block has a layout** (the user's
+  decision, built in !178, replacing !171's, which refused a variant of a
+  block without one). Ledare accepts a block with only a schematic, a
+  bench and a spec, which is useful work, though not silicon-ready.
+  Whether a block has a layout decides whether the targets of the layout
+  and the spec after it exist, which must be known when BUILD files load,
+  and only the block's own BUILD file states it, which a variant in
+  another package can't read. So a variant of a block without one states
+  `has_layout = False` (True by default); its parameters and
+  requirements, which every target of the variant reads, fail to build,
+  naming the block and the fix, where that disagrees with the block's
+  LedareBlockInfo, either way. It is written twice, but never wrong
+  without an error; so a layout added to a block, or removed, breaks each
+  variant that doesn't say so, in every package, until it does. A parent
+  with a layout needs children with layouts. *Rejected:* refusing such a
+  variant, as !171 did (a block without a layout is accepted, and its
+  variants are as useful); a variant without the layout's targets, and
+  with no checks of its layout, where its block has them; the layout's
+  targets for a block without one, passing trivially (a DRC of nothing
+  that passes misleads).
 * **Sizes and known failures** are loading-time attributes, so a variant
   states its own `size`, `shard_count` and `known_*`. Ledare's defaults
   rarely need changing, as solver work runs in actions whose timeouts
@@ -431,7 +440,8 @@ current mirror's five); the rest stay sweep points.
    `mismatched_parent`, the matching test's fixture, which names its child
    too (decisions/schematics.md, "A parent names its children's targets;
    the build fills in their fields, and a test checks the instances", and
-   decisions/specs.md, "Every block's spec bounds its area and power ...").
+   decisions/specs.md, "Every block's spec bounds its power, and its area
+   once it has a layout ...").
 7. `ledare_variant` and `(ledare.variant)`, built (!173). A variant's
    `name` is `_block`, the rule of a block's `name`, with the block's
    target in its `deps`, which it forwards; it returns LedareBlockInfo
@@ -450,9 +460,11 @@ current mirror's five); the rest stay sweep points.
    and the exposed ones; a oneof's members are exposed alike. The fields
    that blocks expose are their public API, for the user to decide on: this
    step proposes the inverter's `wn`, `wp` and `l`, for step 8's buffer. `_block_checks` makes a variant's
-   checks, a block's with a layout; a variant of a block without one fails
-   to build at its parameters (`check_layout`), as do one on a process
-   that the block lacks and one of a block that is work in progress. A variant states its own size, shards and known
+   checks, a block's with a layout; a variant of a block without one
+   failed to build at its parameters (`check_layout`), until a variant
+   could state `has_layout = False` (!178; "Variants", above), and one on a
+   process that the block lacks and one of a block that is work in
+   progress still do. A variant states its own size, shards and known
    failures, and takes its block's schedules unless it states its own. The
    current mirror's five variants and the voltage divider's `units2_2` are
    `ledare_variant`s, with the same targets but for their code, binaries
@@ -566,7 +578,8 @@ builds the double tail's authored sizes.
 * **schematics.md, "… states its parameters as what differs from its
   base's"**: the four attributes replace `overrides`; outside the
   block's package, only exposed parameters.
-* **specs.md, "Every block's spec bounds its area and power …"**: the
+* **specs.md, "Every block's spec bounds its power, and its area once it
+  has a layout …"**: the
   limits move to requirement files; concepts.md's table of a block's
   parts gains them. Step 6 lets a block marked work in progress lack a
   spec.
