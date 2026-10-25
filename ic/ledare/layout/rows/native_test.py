@@ -52,6 +52,66 @@ class NativeTest(unittest.TestCase):
                 with self.assertRaisesRegex(RowsError, "does not belong"):
                     result.row(dataclasses.replace(declarations[0]))
 
+    def test_what_moves_with_each_row(self) -> None:
+        # Each pin, object and shape of a row is named by it, with the
+        # offset that the row was moved up by, the bottom row's 0; the
+        # implants and wells, which span rows, by none. Each transistor row
+        # may move as far from the tap that reaches it nearest as keeps the
+        # tap within the latch-up distance of its diffusion's far edge.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                declarations = (
+                    tap("vdd", name="power"),
+                    row("MP", name="pmos", sd="down"),
+                    row("MN", name="nmos", sd="up"),
+                    tap("vss", name="ground"),
+                )
+                result = native.place(
+                    tech, declarations, testing.inverter(tech.pdk), gaps=(0, 500, 0)
+                )
+                power, pmos, nmos, ground = result.rows
+                self.assertEqual(ground.offset, 0)
+                self.assertLess(nmos.offset, pmos.offset)
+                for r in result.rows:
+                    name = r.declaration.name
+                    for c in (*r.contacts, *((r.rail,) if r.rail else ())):
+                        self.assertEqual(result.anchors[c.name], name)
+                        self.assertEqual(result.anchors[c.obstacle], name)
+                    self.assertEqual(result.anchors[r.obstacle], name)
+                self.assertEqual(set(result.objects) - set(result.anchors), set())
+                implants = [
+                    s for s in result.shapes if s.layer in ("nwell", "nplus", "pplus")
+                ]
+                self.assertTrue(implants)
+                self.assertEqual(set(result.shapes) - set(result.owners), set(implants))
+                limit = tech.rules.max_tap_distance_nm
+                self.assertEqual(
+                    result.reaches,
+                    (
+                        native.Reach(
+                            "ground",
+                            "nmos",
+                            nmos.offset
+                            - ground.offset
+                            + limit
+                            - (nmos.active.y1 - ground.active.cy),
+                            f"row nmos within {tech.name}'s latch-up distance, "
+                            f"{limit / 1000:g} um, of tap row ground",
+                        ),
+                        native.Reach(
+                            "pmos",
+                            "power",
+                            power.offset
+                            - pmos.offset
+                            + limit
+                            - (power.active.cy - pmos.active.y0),
+                            f"row pmos within {tech.name}'s latch-up distance, "
+                            f"{limit / 1000:g} um, of tap row power",
+                        ),
+                    ),
+                )
+
     def test_mirrored_rows_split_fingers_and_expose_dummy_gates(self) -> None:
         for pdk in testing.PDKS:
             tech = testing.tech(pdk)

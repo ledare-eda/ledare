@@ -232,7 +232,9 @@ clearances and snaps upward to the grid; it also checks tap reach and maximum
 body-contact distance. Tap rails span the native diffusion width. Native rows
 keep their usual horizontal origin and the bottom row its primitive vertical
 origin. No routing capacity is inferred: if a construction cannot fit, edit its
-routing or the declared gap. Lowering cannot move the native rows.
+routing or the declared gap, which the lowering's error gives where more room
+would do (see [When constraints contradict](#when-constraints-contradict)).
+Lowering cannot move the native rows.
 
 `native.objects` contains `row.<name>` active-region bounds,
 `native.<contact-name>` supporting rectangles (including rails), and
@@ -391,6 +393,41 @@ cycle of them; where a correspondence takes part, the metric solve narrows its
 rows within its own budget (see [Lowering boundary and limits](#lowering-boundary-and-limits)).
 Where the budget runs out first, the heading says so and lists the rows it has
 narrowed them to, of which some may not be needed.
+
+On native rows (`Layout.place_rows`), a conflict that relates coordinates
+across the rows (y) ends with the room between the rows that the
+constraints need (`ConstraintError.room`): the least gaps at which they all
+hold, every row's order and x kept. The preamplifier's picture with its
+quad's rows 1100 nm apart rather than 1210:
+
+```text
+More room between the rows would let them all hold, at the least quad1 to quad2 1205 nm (placed 1100): Layout.place_rows's gaps=[160, 1060, 1205, 790, 1060] nm, top to bottom.
+```
+
+The conflict above it is short by 0.055 um, but other constraints need
+more. The gaps are each from a row's envelope to the next one's, as placed,
+the rules' where they ask for more than the gap stated (160 nm between the
+supply's tap and the loads, for a 0), so that `place_rows` given them
+places the rows there; each that widens is given with what it is placed
+at. They are the constraints solved again with the
+rows' offsets free: each gap at least as wide as placed, which keeps the
+rows as far apart as the rules between them want, and each transistor row
+within the latch-up distance of the tap row that reaches it nearest, the
+one rule that keeps rows together; an access's bound by native metal in
+its lane holds unless the relations prove its landing clear wherever the
+rows move. Of the gaps that hold, the rows' span is the least, then each
+row as low as it can be, from the bottom up. That is the least for this
+lowering's constraints, the orders that `draw` added at these gaps among
+them, some of which wider rows don't need, so the layout may draw with
+less; and not yet what the separation proof needs: at those gaps a picture
+may lack orders, which `draw` adds and which may need more room, which its
+error then gives. Where no gaps would let the constraints hold, such as a via
+ordered beyond its own row's bound, the error says that more room wouldn't;
+a conflict along the rows alone (x) says nothing of them. Finding the room
+is a solve of its own, which runs only once the error's message or its
+`room` is asked for, so that `draw`, which recovers from some conflicts by
+turning orders, doesn't pay for it; where finding it fails, the message
+says so after the conflict.
 
 ## Optional schematic assistance
 

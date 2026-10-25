@@ -1528,6 +1528,19 @@ What a picture can't draw, from the ports and from the plan's statements
     rather than search placements during lowering
     (decisions/authored_routing.md). Reordering rows or fingers stays a
     placement solver's job.
+    **Built, the first step:** a conflict that relates coordinates across
+    native rows ends with the least gaps at which the constraints hold,
+    each row's order and x kept, as `place_rows` takes them (routing.md,
+    "When constraints contradict"; decisions/authored_routing.md, "A
+    lowering that can't hold on native rows says what room between them it
+    needs"). They are the least for the lowering's constraints, the orders
+    that `draw` added at those gaps among them: the layout may draw with
+    less, and the proof may then want orders that need more, which the next
+    error gives. Where orders that `draw` turned left to right fail so, the
+    error gives the room that the last of them need by line. No lowering
+    that holds changed. The measurements, on the preamplifier, the
+    StrongARM, the mirror bank, the OTA, the inverter and `landing_cases`'
+    TRACK, are in !186's description and pinned by their tests.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

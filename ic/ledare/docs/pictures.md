@@ -850,6 +850,21 @@ the rows leave no room to stand above. Only orders that `draw` added turn,
 never the expansion's, and none for a conflict that the solve's budget
 left unnarrowed, or to an order that the contacts contradict.
 
+Where the rows are too near for what the picture draws between them, the
+error ends with the least gaps at which its constraints hold (see
+[routing.md](routing.md#when-constraints-contradict)). Where the orders
+that `draw` turned last fail left to right too, it gives the room that
+they need by line, with the turns before them, which held: the
+preamplifier's picture at the least gaps that its constraints need, its
+load and quad 1005 nm apart, needs an order between them that the rows
+leave no room for by line and the contacts none left to right, and ends
+with "Kept by line rather than turned left to right, the orders that draw
+added and more room between the rows would let them all hold, at the least
+load to quad1 1055 nm (placed 1005): (...)". That room counts the orders
+that `draw` added on the nearer rows, some of which wider rows don't need,
+so the picture may draw with less: the StrongARM's on sky130A draws with
+its tail's channel 5 nm narrower than the room asks.
+
 ## How elements are named
 
 The expansion names each routing object that it makes, and errors, explain

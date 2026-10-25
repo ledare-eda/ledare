@@ -112,25 +112,135 @@ class Conflict:
         return "\n".join(lines)
 
 
+@dataclass(frozen=True)
+class RowGap:
+    """The gap between two neighbouring native rows, from the lower one's
+    top to the upper one's bottom (their envelopes'), in nm, as
+    ``Layout.place_rows``'s gaps give it: as placed, and the least at which
+    a lowering's constraints can hold."""
+
+    upper: str
+    lower: str
+    placed: int
+    least: int
+
+
+@dataclass(frozen=True)
+class Room:
+    """The room between native rows that a lowering's constraints need,
+    where they can't hold as the rows are placed: the least gaps at which
+    they can, each neighbouring pair's, top to bottom, with every row's
+    order and x kept; None where no gaps can make them hold."""
+
+    gaps: tuple[RowGap, ...] | None
+    # What the room is for, where it isn't the constraints that the error
+    # lists, as a phrase that begins its description.
+    of: str = ""
+
+    def describe(self) -> str:
+        """The room as an error says it: each gap that it widens, as it
+        needs it and as placed (which may be wider than stated, where the
+        rules ask for more), and every gap as Layout.place_rows takes it."""
+        head = self.of or "More room between the rows"
+        wider = [
+            f"{g.upper} to {g.lower} {g.least} nm (placed {g.placed})"
+            for g in self.gaps or ()
+            if g.least > g.placed
+        ]
+        if self.gaps is None or not wider:
+            return f"{head} wouldn't let them all hold."
+        more = ", ".join(wider[:-1]) + (" and " if len(wider) > 1 else "") + wider[-1]
+        stated = ", ".join(str(g.least) for g in self.gaps)
+        return (
+            f"{head} would let them all hold, at the least {more}: "
+            f"Layout.place_rows's gaps=[{stated}] nm, top to bottom."
+        )
+
+
+class RoomUnfound(Exception):
+    """Raised by a function that finds an error's room (ConstraintError) for
+    a room that couldn't be found, as said, which the error says."""
+
+
 class ConstraintError(LayoutError):
     """Selected metric constraints contradict each other: ``conflict``, where
-    the solve found one, is some of them that can't all hold."""
+    the solve found one, is some of them that can't all hold, and ``room``,
+    for a lowering on native rows, what room between the rows they need,
+    which the message ends with.
 
-    def __init__(self, message: str, conflict: Conflict | None = None) -> None:
+    The room may be given as a function that finds it, called once, when
+    it is first asked for (by ``room`` or the message): finding it is a
+    solve, which a caller that recovers from the error, as ``draw`` does by
+    turning orders, needn't pay for."""
+
+    def __init__(
+        self,
+        message: str,
+        conflict: Conflict | None = None,
+        room: Room | Callable[[], Room | None] | None = None,
+    ) -> None:
         super().__init__(message)
         self.conflict = conflict
+        self._room = room
+        # Why the room couldn't be found, where finding it failed.
+        self._unfound = ""
+
+    @property
+    def room(self) -> Room | None:
+        found = self._room
+        if found is None or isinstance(found, Room):
+            return found
+        try:
+            self._room = found()
+        except RoomUnfound as error:
+            self._room = None
+            self._unfound = str(error)
+        except Exception as error:  # noqa: BLE001 - the conflict comes first.
+            # The error says what can't hold whether or not the room is
+            # found; a fault in finding it mustn't hide that.
+            self._room = None
+            self._unfound = f"{type(error).__name__}: {error}"
+        return self._room
+
+    @property
+    def unfound(self) -> str:
+        """Why the room couldn't be found, once it was asked for and finding
+        it failed; else empty."""
+        return self._unfound
+
+    def _copy(self, message: str) -> ConstraintError:
+        """This error's conflict and room, found or not, with ``message``."""
+        copy = ConstraintError(message, self.conflict, self._room)
+        copy._unfound = self._unfound
+        return copy.with_traceback(self.__traceback__)
+
+    def __str__(self) -> str:
+        message = super().__str__()
+        room = self.room
+        if self._unfound:
+            return (
+                f"{message}\nThe room between the rows that they need couldn't be "
+                f"found: {self._unfound}"
+            )
+        return message if room is None else f"{message}\n{room.describe()}"
+
+    def noted(self, note: str) -> ConstraintError:
+        """The same error, its conflict and room, with ``note`` after the
+        conflict."""
+        return self._copy(f"{super().__str__()}\n{note}")
 
     @classmethod
-    def of(cls, conflict: Conflict) -> ConstraintError:
-        return cls(conflict.describe(), conflict)
+    def of(
+        cls, conflict: Conflict, room: Room | Callable[[], Room | None] | None = None
+    ) -> ConstraintError:
+        return cls(conflict.describe(), conflict, room)
 
     def located(self, locate: Callable[[str], str]) -> ConstraintError:
         """The same error, with its conflict's routing objects named by
         ``locate``, as a picture locates its elements."""
         if self.conflict is None:
             return self
-        located = ConstraintError(self.conflict.describe(locate), self.conflict)
-        return located.with_traceback(self.__traceback__)
+        return self._copy(self.conflict.describe(locate))
 
 
 class UnspecifiedGeometry(LayoutError):
@@ -539,15 +649,21 @@ class IntegerMetric:
         objective: Mapping[str, int],
         extent: Mapping[str, int] | None = None,
         ties: Sequence[str] = (),
+        *,
+        rest: bool = True,
+        narrow: bool = True,
     ) -> dict[str, int]:
         """The values that minimize ``objective``; among those, ``extent``
         (the cell's, by its edges' variables); then each variable in turn at
-        its least, those in ``ties`` first, in their order, and then the rest
-        by name. Where no values meet the rows, raises ConstraintError with
-        a conflict among them (see ``conflict``)."""
+        its least, those in ``ties`` first, in their order, and then, unless
+        ``rest`` is False, the rest by name. Where no values meet the rows,
+        raises ConstraintError with a conflict among them (see
+        ``conflict``), or, if ``narrow`` is False, without one."""
         try:
             values = self._optimize(objective)
         except ConstraintError:
+            if not narrow:
+                raise
             raise ConstraintError.of(self.conflict()) from None
         if values is None:
             raise UnspecifiedGeometry("metric compaction objective is unbounded")
@@ -569,8 +685,8 @@ class IntegerMetric:
         # of their pairs, broken before them, already fix.
         known = set(self.names)
         given = [n for n in dict.fromkeys(ties) if n in known]
-        rest = sorted(known - set(given))
-        for name in (*given, *rest):
+        others = sorted(known - set(given)) if rest else []
+        for name in (*given, *others):
             if name == "$zero":
                 continue
             selected = self._again(f"the tie-break for {name}", {name: 1}, fixed)

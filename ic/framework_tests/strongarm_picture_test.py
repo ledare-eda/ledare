@@ -326,6 +326,62 @@ class StrongArmPictureTest(unittest.TestCase):
                 digest, listed = completed_digest(drawn.completed)
                 self.assertEqual(digest, digests[pdk_name], listed)
 
+    def test_rows_too_near_report_room_by_line_that_draws(self) -> None:
+        # Rows too near for the picture: the proof wants orders, which draw
+        # adds by line; some contradict the rows' gaps, and draw turns them
+        # left to right, which holds for some and not for the last ones. The
+        # error gives the room that the last turned orders need by line,
+        # with the turns that held, in which the picture draws: on
+        # gf180mcuD the gates' channel 5 nm wider; on sky130A it and the
+        # tail's channel. The room of the first turned orders, which counts
+        # orders that a later pass turned and that hold so, asked 100 nm
+        # more of two other channels on gf180mcuD and 370 nm on sky130A. The
+        # room is the least for the orders that draw added on the nearer
+        # rows, which wider rows don't all need: on sky130A the picture
+        # draws with the tail's channel 5 nm narrower than it asks.
+        cases = {
+            "gf180mcuD": (
+                (160, 1545, 790, 715, 160),
+                (160, 1550, 790, 715, 160),
+                (),
+            ),
+            "sky130A": (
+                (65, 980, 640, 370, 65),
+                (65, 1020, 640, 395, 65),
+                ((65, 1020, 640, 390, 65),),
+            ),
+        }
+        for pdk_name, (near, room, less) in cases.items():
+            pdk = pdks.load(pdk_name)
+            p = params(pdk_name)
+
+            def drawn_at(gaps: Sequence[int]) -> Layout:
+                layout = Layout(strongarm(p, pdk), pdk)
+
+                def placed(at: Layout) -> NativeRows:
+                    rows = place_strongarm(Layout(at.schematic, at.pdk)).rows
+                    return at.place_rows(*(r.declaration for r in rows), gaps=gaps)
+
+                with mock.patch.object(default_module, "place_strongarm", placed):
+                    draw_strongarm(p, layout)
+                return layout
+
+            with self.subTest(pdk=pdk_name):
+                with self.assertRaises(ConstraintError) as caught:
+                    drawn_at(near)
+                found = caught.exception.room
+                assert found is not None and found.gaps is not None
+                self.assertEqual(tuple(g.least for g in found.gaps), room)
+                self.assertTrue(
+                    str(caught.exception)
+                    .split("\n")[-1]
+                    .startswith("Kept by line rather than turned left to right")
+                )
+                for gaps_drawn in (room, *less):
+                    native = drawn_at(gaps_drawn).native_rows
+                    assert native is not None
+                    self.assertEqual(tuple(gaps(native)), gaps_drawn)
+
     def test_keeps_the_clock_from_the_outputs_as_stated(self) -> None:
         # The picture states the clock's metal twice each layer's least
         # spacing from the outputs' (TECHNIQUES), on m2 and m3, which holds

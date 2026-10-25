@@ -63,6 +63,7 @@ py_library(
     for name in [
         "authoring",
         "conflict",
+        "constraints",
         "metric",
         "native_access",
         "orders",

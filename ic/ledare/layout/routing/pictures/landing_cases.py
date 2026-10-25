@@ -102,7 +102,7 @@ def _tail_rows(layout: Layout) -> NativeRows:
 def _track_rows(layout: Layout) -> NativeRows:
     # Room for a track between the rows and below the tail: 0.6 um, a
     # little more than the least that the picture draws in on sky130A,
-    # 0.5 um below each row.
+    # 495 and 500 nm, and on gf180mcuD, 395 and 445 nm (room_test.py).
     return layout.place_rows(
         row("M1 | M1", name="upper", sd="down"),
         row("M5 M0 | M0 M5", name="tail", sd="down"),
