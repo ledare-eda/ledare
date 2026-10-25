@@ -962,7 +962,14 @@ A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed
 block's own matching test draws, from its parameters: then that test
 reports it, and this block lists only what its own shapes add (see
-[Checks](layout.md#checks)).
+[Checks](layout.md#checks)). Every cell of another block's code that a
+layout places must be one that a block's own matching test draws, of the
+blocks that this one depends on, and the children test holds its module
+to a child's parameters; the matching test fails, naming the instance,
+for one that no test draws, which `known_mismatches` can't list. Only a
+module of this block's own code, such as an array's unit cell, may be
+placed as a cell that no test of its own draws, and its shortfalls are
+listed here.
 
 ## Variants
 

@@ -74,39 +74,41 @@ showing nothing of the API that these two don't).
 **Every use of a block depends on a declared target, whose whole suite
 runs at that use's parameters and requirements.** A use is an instance of
 a block in another block's schematic, layout or bench: a parent names the
-block's target, or a variant of it at the sizes that it needs and with
-the requirements of its use (`ledare_variant`), as a child, and its
+block's target, or a variant of it at the sizes that it needs and with the
+requirements of its use (`ledare_variant`), as a child, and its
 `name_<pdk>_children` test fails for another block's module at parameters
 that no child has (schematics.md, "A parent names its children's targets,
-..."). So every cell placed is one whose own spec, layout and checks pass
-at those parameters, before and after layout, and its spec holds it to the
-use's conditions and limits: the buffer's second stage, three times the
-inverter, is drawn by no test of the inverter's, and fails the inverter's
-energy budget, which is for 10 fF, where it drives 100 fF. A module made
-by the parent's own code (an array's unit cell) is the parent's, which
-its tests check; sweeps, searches, scratch code and tests that draw a
-block at other sizes to check its layout generator aren't uses, and a
-sweep's winner becomes a target. It is a guideline: a package could bypass
-`children` with a plain `py_library`, which isn't the intended use. The
-parent judges whether a target's requirements cover its use, and says why
-in a comment beside its `children`, with what settles it: the use and its
-conditions are the parent's, and the comment stands where a reviewer reads
-the choice of target. The buffer's first stage drives 15.8 fF on
-gf180mcuD, against the inverter's 10 fF, and is the inverter's own target,
-as it meets the inverter's limits at that load too; its second stage is
-`inverter_x3`, with the buffer's load. *Rejected:* a
-qualified grid of a block's parameters, as for a pcell (most points sizes
-that nobody uses, at a whole suite each, and nothing between the points
-checked); composition with unqualified child parameters, as it was (no
-test of the child draws the cell placed, and the parent's spec checks the
-parent's conditions, not the child's); running a child's spec at the
-sizes that a parent gives it, by the parent's opt-in per test (the
-child's limits assume its own load; a variant states the use's); a
-variant for every use whose conditions differ from its target's (a whole
-suite again for a cell that the target's own tests check, at conditions
-that differ in nearly every parent); the judgement in the child's
-requirement files (the child would name its parents' uses, and change
-with each of them).
+..."), as its matching test does for a cell of another block's code that
+no test of its own draws (verification.md, "A cell placed that another
+block's code made ..."). So every cell placed is one whose own spec,
+layout and checks pass at those parameters, before and after layout, and
+its spec holds it to the use's conditions and limits: the buffer's second
+stage, three times the inverter, is drawn by no test of the inverter's,
+and fails the inverter's energy budget, which is for 10 fF, where it
+drives 100 fF. A module made by the parent's own code (an array's unit
+cell) is the parent's, which its tests check; sweeps, searches, scratch
+code and tests that draw a block at other sizes to check its layout
+generator aren't uses, and a sweep's winner becomes a target. It is a
+guideline: a package could bypass `children` with a plain `py_library`,
+which isn't the intended use. The parent judges whether a target's
+requirements cover its use, and says why in a comment beside its
+`children`, with what settles it: the use and its conditions are the
+parent's, and the comment stands where a reviewer reads the choice of
+target. The buffer's first stage drives 15.8 fF on gf180mcuD, against the
+inverter's 10 fF, and is the inverter's own target, as it meets the
+inverter's limits at that load too; its second stage is `inverter_x3`,
+with the buffer's load. *Rejected:* a qualified grid of a block's
+parameters, as for a pcell (most points sizes that nobody uses, at a whole
+suite each, and nothing between the points checked); composition with
+unqualified child parameters, as it was (no test of the child draws the
+cell placed, and the parent's spec checks the parent's conditions, not the
+child's); running a child's spec at the sizes that a parent gives it, by
+the parent's opt-in per test (the child's limits assume its own load; a
+variant states the use's); a variant for every use whose conditions differ
+from its target's (a whole suite again for a cell that the target's own
+tests check, at conditions that differ in nearly every parent); the
+judgement in the child's requirement files (the child would name its
+parents' uses, and change with each of them).
 
 **Tests of Ledare that need real blocks are in ic/framework_tests.** A
 block's package holds what a production block would have: the tests that

@@ -468,7 +468,9 @@ check_arguments_test(
 
 # The parent's matching test knows the placed block as drawn by its own
 # test, from the parameters that the block's LedareBlockInfo names, as it
-# knows itself.
+# knows itself; and whose code the placed block is, as its children test
+# knows it, so that a cell of the block's that no test of its own draws
+# fails it.
 check_arguments_test(
     name = "mismatched_parent_matching_arguments_test",
     arguments = [
@@ -477,6 +479,7 @@ check_arguments_test(
         "--pdk=gf180mcuD",
         "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--tested=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout|_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
+        "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
         "--known=X1:M2/M1|no unrelated metal|a test of what a parent adds: the wire of b across M1's gate",
     ],
     files = [

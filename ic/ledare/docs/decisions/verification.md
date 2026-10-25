@@ -148,9 +148,12 @@ in the runfiles>`, as the DRC and LVS tests do. The matching test's
 arguments include, as `--tested`, the layout and parameter file on the
 process of every block that the block depends on, its own after theirs,
 which the `_depended_on` aspect gathers from their LedareBlockInfo (see "A
-placed block's groups are measured in the parent"), and each test's
-include the entries of `known_mismatches` that it reads, from the block's
-provider (see "Shortfalls are listed by PDK, group and rule"). What is
+placed block's groups are measured in the parent"), and, as `--other`,
+the declared generator and sources' modules of each of those but the
+block's own, as the children test's do (see "A cell placed that another
+block's code made ..."), and each test's include the entries of
+`known_mismatches` that it reads, from the block's provider (see
+"Shortfalls are listed by PDK, group and rule"). What is
 chosen when BUILD files load stays there: the targets' names, the tests'
 sizes and dependencies (the PDK that each imports), and
 `known_asymmetries`, which tags the symmetry test manual and reaches no
@@ -951,47 +954,54 @@ one report says); the worst layer for no unrelated metal (other nets'
 routing metals alone (`li` over a gate is as near it as `m1`, and a MIM
 plate covers more of it than a wire does).
 
-**A placed block's groups are measured in the parent, and a shortfall
-is the block's only where the block's own test draws the cell placed.**
-A parent's wires run over the blocks it places, and its diffusion,
-transistors and wells can come beside them; and a parent can place a
-block at sizes of its own, which no matching test of the block's, drawing
-only its targets' parameters, sees (a sweep's variant of the buffer that
-widens its second stage). So the matching test also measures the
-groups of every block placed in the cell, by every rule of their levels,
-named by the instance's path as `Cell.flat` gives it (`X1:M1/M2`,
-`X1/X3:M1/M2`), with their nets as the parent names them. A rule that
-such a group falls short of is the placed block's (`inner`), and not
-counted, only if the cell of the parent's instance that holds the group,
-one level down (X1's for `X1/X3:M1/M2`), is one that its block's own
-matching test draws, and the group falls short of the rule there, by
-itself, by as much: no quantity that the verdict depends on is larger in
-the parent beyond rounding (the value; each layer's spread for the same
-metal, each member's share for no unrelated metal, the other devices'
-fingers in the array for compactness). That test reports it then, and
-the parent's `known_mismatches` can't list it. A shortfall that the
-parent's shapes add to, or of a block placed as a cell that no test of
+**A placed block's groups are measured in the parent, and a shortfall is
+the block's only where the block's own test draws the cell placed.** A
+parent's wires run over the blocks it places, and its diffusion,
+transistors and wells can come beside them; and a cell can be placed that
+no matching test of a block's, drawing only its targets' parameters, sees:
+of the parent's own code (an array's unit cell), or in a sweep's variant,
+at sizes that no target declares (the buffer with its second stage wider).
+So the matching test also measures the groups of every block placed in the
+cell, by every rule of their levels, named by the instance's path as
+`Cell.flat` gives it (`X1:M1/M2`, `X1/X3:M1/M2`), with their nets as the
+parent names them. A rule that such a group falls short of is the placed
+block's (`inner`), and not counted, only if the cell of the parent's
+instance that holds the group, one level down (X1's for `X1/X3:M1/M2`), is
+one that its block's own matching test draws, and the group falls short of
+the rule there, by itself, by as much: no quantity that the verdict
+depends on is larger in the parent beyond rounding (the value; each
+layer's spread for the same metal, each member's share for no unrelated
+metal, the other devices' fingers in the array for compactness). That test
+reports it then, and the parent's `known_mismatches` can't list it. A
+shortfall that the parent's shapes add to, or of a cell that no test of
 its own draws, counts against the parent, which lists it if it is on
 purpose. So a level of a hierarchy reports what its own shapes and sizes
 add, and what no other test sees. To know which cells blocks' own tests
 draw, each block's `name` returns its layout (module:function) and
-parameter files in its LedareBlockInfo, which adds nothing to the
-runfiles of what uses it (blocks.md, "A block's name is a rule that
-forwards its code and returns LedareBlockInfo"), and each matching test
-gets, among its arguments (`name_<pdk>_matching_arguments`), those of
-every block that the block depends on, which an aspect gathers
-(`_depended_on`); the test draws those whose module is
-placed in the cell and compares cells by their fingerprints. A test
+parameter files in its LedareBlockInfo, which adds nothing to the runfiles
+of what uses it (blocks.md, "A block's name is a rule that forwards its
+code and returns LedareBlockInfo"), and each matching test gets, among its
+arguments (`name_<pdk>_matching_arguments`), those of every block that the
+block depends on, which an aspect gathers (`_depended_on`); the test draws
+those whose module is placed in the cell and compares cells by their
+fingerprints. It decides whose a shortfall is one level down only: it
+finds the cells that blocks' own tests draw at any depth only for the next
+entry's check, that a cell of another block's code is one of them. So a
+child's tested cell placed inside a cell of the parent's own code, as
+inside a unit cell that places a block, has its shortfalls charged to the
+parent, as the cell one level down is no test's; comparing with the
+nearest cell further down that is a test's stays rejected, below. A test
 places a block of two transistors drawn side by side twice, as the cell
 its own test draws, with an `m4` wire over one member of the first: that
 group falls short of the same metal and of no unrelated metal in the
 parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already
 crosses makes both metal rules the parent's; and placed as another cell,
-every shortfall is the parent's. `ic/ledare/known_failure_test`'s
-`mismatched_parent` places the `mismatched` block under a wire of `b`
-across its gates, and lists only what the wire adds (the purity lint lets
-the framework's test blocks import each other, as it lets `ic.blocks`).
+of the parent's own code, every shortfall is the parent's.
+`ic/ledare/known_failure_test`'s `mismatched_parent` places the
+`mismatched` block under a wire of `b` across its gates, and lists only
+what the wire adds (the purity lint lets the framework's test blocks
+import each other, as it lets `ic.blocks`).
 *Rejected:* only the rules that a parent's shapes can change, the rest
 being the block's own test's, as proposals/matching.md proposed (a block
 at sizes that no test of its own draws can fall short of any rule:
@@ -1010,6 +1020,60 @@ that is (the report would have to say which; so this cell's test reports
 such shortfalls again, and its block lists them); the parameter files in
 the runfiles of the blocks' libraries (every spec test that uses a block
 would rerun when one changed).
+
+**A cell placed that another block's code made is one that a block's own
+test draws, or the matching test fails.** Every use of another block is a
+child's target, whose own tests draw its cell at its parameters
+(blocks.md, "Every use of a block depends on a declared target, ..."), so
+a cell placed that no test of its own draws can only be of the parent's
+own code: a module that its generator made, or a helper's that no block
+declares or defines (an array's unit cell), whose shortfalls are the
+parent's, as above. The matching test fails, naming the instance by its
+path and whose code made its module, for a cell placed, in the cell or in
+a cell of the parent's own code, that another block's code made and that
+the own test of none of the blocks that the parent depends on draws
+(`untested` in the MatchingReport), whatever `known_mismatches` lists;
+inside a cell that a block's own test draws, that test looks. It accepts
+the cell that any of those blocks' tests draws, and the children test
+holds the module to a child's parameters (schematics.md, "A parent names
+its children's targets, ..."). It tells another block's code as the
+children test does, by the generator that made each module
+(`Block.origin`) and the declared generators and sources' modules of the
+blocks that the block depends on, which the `_depended_on` aspect gathers
+and both tests get as `--other`; `whose` in ic/ledare/child.py classifies
+for both, cells are matched to modules by name, and both count a module's
+instances by every path to it. The children test checks the schematic and
+the benches, and this the layout, which can place a child's module at the
+child's parameters as a cell that no target draws, with another of its
+block's layout generators (the StrongARM's four tracks'). A sweep calls
+`matching.report` without the cells that blocks' own tests draw and
+without whose code the modules are, so that a variant that changes a
+child's fields, which places a cell that no test draws, is reported with
+every shortfall the parent's (the `match` column), not refused; naming
+such cells is step 10 of proposals/block_instances.md. A test of another
+layout that a block's package keeps, written by hand, as the StrongARM's
+four tracks' and the double tail's authored construction's are, gets
+neither `--tested` nor `--other`, and so doesn't apply this rule: it takes
+every module placed as the block's own, and every shortfall as the
+block's. Neither layout places a cell; a parent that keeps another layout
+needs such a test's arguments written from its target, as
+`_matching_arguments` writes a block's, with that layout and its entries.
+*Rejected:* charging such a cell's shortfalls to the parent, as before (a
+block at sizes that no target declares would pass the parent's test, its
+shortfalls listed in the parent's BUILD file, where every use is to be
+checked by the block's own suite); the children test alone (it passes a
+child's module that the layout draws otherwise); checking the layout in
+the children test or in a test of its own (the matching test already draws
+the cells that blocks' own tests draw, to compare them, and every block
+with a layout has one; the children test draws no layout); refusing every
+cell that no test draws (an array's unit cell would need a target of its
+own); refusing only cells whose groups the test measures (a use is a use
+whether or not its block declares groups, and a cell placed inside it may
+have some); telling another block's cells among the blocks' tested cells
+by their modules' names (a block at other sizes is another module, named
+by its content); sweeps given the blocks' code to refuse such variants (a
+sweep reports its variants, and a winner that needs another size of a
+child becomes a variant of it).
 
 **Shortfalls are listed by PDK, group and rule, and the matching test is
 strict both ways.** `known_mismatches = {"sky130A": {"M1/M2":

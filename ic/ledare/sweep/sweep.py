@@ -210,7 +210,9 @@ def _check_variant(
     box = cell.bbox
     report.width_um, report.height_um = box.width / 1000, box.height / 1000
     # Without the cells that blocks' own tests draw, which a sweep doesn't
-    # read: the shortfalls of the blocks that a variant places all count.
+    # read, nor whose code the modules are: the shortfalls of the blocks
+    # that a variant places all count, and a variant that places a child at
+    # other sizes, which no test of its own draws, is reported, not refused.
     report.matching.CopyFrom(matching.report(cell, schematic.package, pdk.name))
     report.drc.CopyFrom(
         check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)

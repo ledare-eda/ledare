@@ -80,8 +80,9 @@ comparator and a capacitor array) composes all of their parts:
   inside is a child: the parent names its target, and the build fills its
   field in from that target's own parameters, so that every cell placed is
   one that its own tests check. A test checks that the schematic and the
-  benches place other blocks only so; what the parent's own code makes, such
-  as an array's unit cell, is the parent's.
+  benches place other blocks only so, and the matching test that the
+  layout does; what the parent's own code makes, such as an array's unit
+  cell, is the parent's.
 * **Schematic**: the generator places other generators' blocks like devices.
   Each distinct block is one module of the circuit, named by its content, so
   identical instances share it.

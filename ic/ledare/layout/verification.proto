@@ -164,6 +164,16 @@ message MatchingReport {
   // a rule that isn't measured for its group, or an empty reason. Each says
   // which, e.g. "M3/M4: no such group".
   repeated string unknown = 5;
+  // The cells placed in the cell that another block's code made and that
+  // no test of its own draws, which fail the test: only a module of the
+  // block's own code, such as an array's unit cell, may be placed so. Each
+  // names the first instance by its path, whose code made its module, and
+  // how many more instances it has, by every path to it, e.g. "X2, made by
+  // ic.blocks.inverter.inverter:inverter, the code of
+  // //ic/blocks/inverter:inverter".
+  // None for a report that isn't told whose code the modules are, as a
+  // sweep's.
+  repeated string untested = 6;
 }
 
 // A matched group, and its rules as measured.

@@ -73,23 +73,40 @@ instance that holds the group (X1's, for `X1/X3:M1/M2`) is one that its
 block's own matching test draws, from the block's parameters (`tested`),
 and the group falls short of the rule there by itself by as much: that
 test reports it then. Otherwise the shortfall counts against the parent,
-whose shapes add to it, or whose sizes draw the block as no test of the
-block's own does.
+whose shapes add to it, or whose own code made the cell (an array's unit
+cell), which no other test draws.
+
+A cell placed that another block's code made (`foreign`) must be one that
+a block's own test draws, of the blocks that the block depends on; the
+children test holds its module to a child's parameters
+(ic/ledare/children.py). One that no test draws fails the test
+(`untested`): only a module of the block's own code may be a cell that no
+test of its own draws. A sweep, which doesn't read which cells blocks'
+tests draw, nor whose code the modules are, gives `report` neither, so
+that its variants, which may place a child at other sizes, are reported,
+all their shortfalls the parent's.
 
 A block lists the rules that its groups fall short of on purpose
 (`known_mismatches` in its BUILD file), and its test,
 `:<block>_<pdk>_matching` (`main`), passes if the rules that fall short
-are exactly those. Groups of resistors, capacitors and instances are
+are exactly those, and it places no cell of another block's code that no
+test of its own draws. Groups of resistors, capacitors and instances are
 listed as not checked, until they have rules of their own.
 
     matching --layout=module:generator --parameters-file=<rlocation>
              --pdk=<pdk> [--known=<group>|<rule>|<why> ...]
-             [--tested=<module:generator>|<rlocation> ...] [@<rlocation>]
+             [--tested=<module:generator>|<rlocation> ...]
+             [--other=<target>|<module:function>|<module>,... ...]
+             [@<rlocation>]
 
 A `--tested` entry is a block's layout generator and the parameters that
-its own matching test draws it from on the PDK. `ledare_block` gives the
-test those of every block that its library depends on, in a file of
-arguments (`@`, its path in the runfiles).
+its own matching test draws it from on the PDK; an `--other` entry, a
+block whose code another block's is, as the children test reads it
+(ic/ledare/child.py). `ledare_block` gives the test those of every block
+that its library depends on, in a file of arguments (`@`, its path in the
+runfiles). A test given neither, as a hand-written test of another layout
+that a block's package keeps is, takes every module placed as the block's
+own and every shortfall as the block's.
 """
 
 from __future__ import annotations
@@ -114,6 +131,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters
+from ic.ledare import child as child_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import fingers as fingers_lib
@@ -124,6 +142,7 @@ from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.schematic import Block
 
 Level = Literal["minimal", "moderate", "precise"]
 LEVELS: tuple[Level, ...] = ("minimal", "moderate", "precise")
@@ -265,6 +284,87 @@ def groups(cell: Cell, package: circuit_pb2.Package) -> list[Group]:
             found.append(Group(path, module, members, level, rules))
     found.sort(key=lambda g: (g.path != "", g.path, g.name))
     return found
+
+
+def foreign_modules(
+    schematic: Block, others: Sequence[child_lib.Other]
+) -> dict[str, str]:
+    """The modules that another block's code made, of those that
+    `schematic` places and that its own modules place, by name, each with
+    whose code it is ("made by <module:function>, the code of <target>"):
+    of `others`, the blocks that the block depends on, the one that
+    declares the generator that made it, or else that defines it in its
+    sources, as the children test classifies modules (ic/ledare/child.py's
+    `whose`). Inside such a module, its own block's tests look."""
+    parent = schematic.origin.generator if schematic.origin else None
+    found: dict[str, str] = {}
+    visited: set[int] = set()
+
+    def visit(block: Block) -> None:
+        if id(block) in visited:
+            return
+        visited.add(id(block))
+        for placed in block.blocks.values():
+            made = placed.origin
+            owner = (
+                None
+                if made is None
+                else child_lib.whose(made.generator, parent, others)
+            )
+            if owner is None:
+                # The block's own, or a module without a generator, its
+                # maker's: what it places is the block's too.
+                visit(placed)
+            else:
+                reference, other = owner
+                found[placed.name] = f"made by {reference}, the code of {other.target}"
+
+    visit(schematic)
+    return found
+
+
+def _untested(
+    cell: Cell,
+    modules: Mapping[str, circuit_pb2.Module],
+    drawn: Collection[str],
+    foreign: Mapping[str, str],
+) -> list[str]:
+    """The cells placed in `cell` whose modules another block's code made
+    (`foreign`, by name, with whose code each is) and that no test of
+    its own draws (`drawn`, their fingerprints), each named by its first
+    instance's path, with whose code it is and how many more instances it
+    has, by every path to it: inside a cell of the block's own code placed
+    twice, it has two. Inside a cell that a block's own test draws, that
+    test looks; inside one of the block's own modules, this one; cells
+    drawn elsewhere, which have no netlist, are left out."""
+    found: dict[str, tuple[str, int]] = {}
+    fingerprints: dict[str, str] = {}
+
+    def visit(parent: Cell, prefix: str) -> None:
+        for instance in sorted(parent.instances, key=lambda i: _natural(i.name)):
+            placed = instance.cell
+            module = modules.get(placed.name)
+            if module is None or placed.external is not None:
+                continue
+            if not module.HasField("netlist"):
+                continue
+            where = prefix + instance.name
+            if placed.name not in foreign:
+                visit(placed, where + "/")
+                continue
+            # One cell of a name in a hierarchy (Cell.cells).
+            if placed.name not in fingerprints:
+                fingerprints[placed.name] = placed.fingerprint()
+            if fingerprints[placed.name] not in drawn:
+                first, more = found.get(placed.name, (where, -1))
+                found[placed.name] = (first, more + 1)
+
+    visit(cell, "")
+    return [
+        f"{where}, {foreign[name]}"
+        + (f" (and {more} more instance{'s' if more > 1 else ''})" if more else "")
+        for name, (where, more) in found.items()
+    ]
 
 
 def _unchecked(group: Group) -> str:
@@ -978,6 +1078,7 @@ def report(
     pdk: str,
     known: Mapping[str, Mapping[str, str]] | None = None,
     tested: Collection[Cell] = (),
+    foreign: Mapping[str, str] | None = None,
 ) -> verification_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
@@ -986,12 +1087,18 @@ def report(
     with why (`known_mismatches`). `tested` are cells that their blocks'
     own matching tests draw: a placed block's group falls short of a rule
     in its own right (`inner`) only where the parent places it as one of
-    them."""
+    them. `foreign` are the modules that other blocks' code made, by name,
+    with whose code each is (`foreign_modules`): a cell of one that isn't
+    one of `tested` is listed as `untested`, which fails the test. A sweep
+    gives neither `tested` nor `foreign`."""
     out = verification_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
     checked = [g for g in every if not _unchecked(g)]
     children = {instance.name: instance.cell for instance in cell.instances}
     drawn = {c.fingerprint() for c in tested}
+    if foreign:
+        modules = {module.name: module for module in package.modules}
+        out.untested.extend(_untested(cell, modules, drawn, foreign))
     # The instances of this cell whose cells a block's own test draws, which
     # hold groups.
     own = {
@@ -1102,15 +1209,30 @@ def _holder(group: verification_pb2.MatchingGroup) -> str:
 
 
 def summary(report: verification_pb2.MatchingReport) -> str:
-    """What `report` says, for people: each group's shortfalls, and the
-    groups that weren't checked."""
+    """What `report` says, for people: each group's shortfalls, the
+    groups that weren't checked, and the cells placed that no test of their
+    own draws that another block's code made."""
+    untested = "".join(
+        "\n"
+        + textwrap.fill(
+            f"placed as a cell that no test of its own draws: {entry}",
+            width=79,
+            initial_indent="  ",
+            subsequent_indent="    ",
+            break_on_hyphens=False,
+        )
+        for entry in report.untested
+    )
     if report.error:
         return (
             f"Matching of {report.cell} on {report.pdk}: its fingers couldn't be "
-            f"recognised:\n{report.error}"
+            f"recognised:\n{report.error}{untested}"
         )
     if not report.groups:
-        return f"{report.cell} has no geometric matching intents, so nothing to measure"
+        return (
+            f"{report.cell} has no geometric matching intents, so nothing to "
+            f"measure{untested}"
+        )
     checked = [g for g in report.groups if not g.unchecked]
     short = [g for g in checked if shortfalls(g)]
     if checked:
@@ -1151,7 +1273,7 @@ def summary(report: verification_pb2.MatchingReport) -> str:
             break_on_hyphens=False,
         )
         lines.append(wrapped.replace("\xa0", " "))
-    return "\n".join(lines)
+    return "\n".join(lines) + untested
 
 
 def _limit(rule: verification_pb2.MatchingRule) -> str:
@@ -1159,12 +1281,19 @@ def _limit(rule: verification_pb2.MatchingRule) -> str:
 
 
 def problems(report: verification_pb2.MatchingReport) -> list[str]:
-    """Why the matching test fails: a rule that falls short that
+    """Why the matching test fails: a cell placed that another block's code
+    made and that no test of its own draws, a rule that falls short that
     `known_mismatches` doesn't list, a listed one that doesn't fall short,
     an entry that names nothing measured; none if it passes."""
+    found = [
+        f"{entry}, is placed as a cell that no test of its own draws, which only "
+        "a module of this block's own code may be: place it as a child's target "
+        "draws it, at the child's parameters, with its layout (see the children "
+        "test)"
+        for entry in report.untested
+    ]
     if report.error:
-        return [report.error]
-    found: list[str] = []
+        return [report.error, *found]
     for g in report.groups:
         for r in g.rules:
             if not r.passed and not r.inner and not r.known:
@@ -1228,11 +1357,11 @@ def _params(generator: LayoutGenerator[Any], rlocation: str) -> Message:
 
 
 def tested_cells(entries: Sequence[str], cell: Cell, pdk: Pdk) -> list[Cell]:
-    """The cells placed in `cell` that their blocks' own matching tests
-    draw, of those that `--tested` entries name: each a block's layout
-    generator and the parameter file it is drawn from on `pdk`,
-    "<module:generator>|<rlocation>"."""
-    placed = {instance.cell.name for instance in cell.instances}
+    """The cells placed in `cell`, at any depth, that their blocks' own
+    matching tests draw, of those that `--tested` entries name: each a
+    block's layout generator and the parameter file it is drawn from on
+    `pdk`, "<module:generator>|<rlocation>"."""
+    placed = set(cell.cells()) - {cell.name}
     found: list[Cell] = []
     for entry in entries:
         spec, _, rlocation = entry.partition("|")
@@ -1258,6 +1387,12 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--tested", action="append", default=[], help="<module:generator>|<rlocation>"
     )
+    parser.add_argument(
+        "--other",
+        action="append",
+        default=[],
+        help="<target>|<module:function>|<module>,...",
+    )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     generator = _generator(args.layout)
@@ -1270,6 +1405,9 @@ def main(argv: Sequence[str]) -> int:
         pdk.name,
         known_mismatches(args.known),
         tested_cells(args.tested, layout.cell, pdk),
+        foreign_modules(
+            layout.schematic, [child_lib.other(entry) for entry in args.other]
+        ),
     )
     path = _outputs() / "matching_report.textproto"
     path.write_text(text_format.MessageToString(result))
@@ -1277,7 +1415,10 @@ def main(argv: Sequence[str]) -> int:
     print(f"Report: {path}")
     found = problems(result)
     if found:
-        print("\nThe layout's shortfalls aren't those of known_mismatches:")
+        if result.untested:
+            print("\nThe layout fails the matching test:")
+        else:
+            print("\nThe layout's shortfalls aren't those of known_mismatches:")
         for problem in found:
             print(f"  {problem}")
     return 1 if found else 0

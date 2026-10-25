@@ -295,15 +295,19 @@ twice); a registry from schematic to layout generators (filled by importing,
 and one layout per block).
 
 **A block's layout is made in the process that needs it, not read from its
-GDS.** A parent that names its children places each at the parameters of
-the child's target, whose `name_<pdk>_gds` its own tests check
-(schematics.md, "A parent names its children's targets, ..."), but a sweep
-of the parent varies a child's fields, and a test draws a block at other
-sizes (`buffer_layout_test`); and block code doesn't read files.
-Layout generators are cached like schematic generators, so a cell is made
-once per process. *Rejected:* depending on the child's `name_<pdk>_gds`
-target (none at the sizes of a sweep or a test, and file I/O in block
-code).
+GDS.** In a parent's own checks, every cell of another block's code is one
+that a block's own tests draw, of a module at a child's parameters, whose
+`name_<pdk>_gds` those tests check: the children test holds the
+schematic's modules to the children's parameters (schematics.md, "A parent
+names its children's targets, ..."), and the matching test fails for a
+cell placed that no block's own test draws (verification.md, "A cell
+placed that another block's code made ..."). So only sweeps and tests need
+cells that no target draws: a sweep of the parent varies a child's fields,
+and a test draws a block at other sizes (`buffer_layout_test`); and block
+code doesn't read files. Layout generators are cached like schematic
+generators, so a cell is made once per process. *Rejected:* depending on
+the child's `name_<pdk>_gds` target (none at the sizes of a sweep or a
+test, and file I/O in block code).
 
 **A module has one layout within a hierarchy.** A GDS has one cell per
 name, so two different cells of one module can't both be in it. A block

@@ -1608,20 +1608,26 @@ Members are compared per unit, finger for finger, so a ratioed mirror is
 compared as a pair of one size is. The groups of the blocks placed in the
 cell are measured too, by every rule of their levels, where the parent
 places them: named by their instance's path (`X1:M1/M2`), under the
-parent's metal and beside its transistors, diffusion and wells, and at
-the sizes that the parent gives the block. A rule that such a group falls
+parent's metal and beside its transistors, diffusion and wells, and at the
+sizes that the parent gives the block. A rule that such a group falls
 short of is the placed block's, not the parent's, only if the cell of the
 parent's instance that holds the group, one level down (X1's, for
 `X1/X3:M1/M2`), is the cell that its block's own matching test draws, and
 the group falls short there, by itself, by as much: that test reports it
 then. Otherwise it counts against the parent: its shapes added to it, or
-it placed the block at sizes that no test of the block's own draws (a
-sweep's variant of the buffer that widens its second stage). `ledare_block`
-tells the test which cells blocks' own tests draw, from the parameters of
-every block that the block's library depends on. Groups of resistors,
-capacitors and instances are listed as not checked; their rules are to
-come. The test prints each rule that a group falls short of, with what
-it measured and the limit, for example
+the cell is of the parent's own code, such as an array's unit cell, which
+no test of its own draws. A cell that another block's code made must be
+one that a block's own test draws, of the blocks that the block depends
+on, and the children test holds its module to a child's parameters: the
+matching test fails for one that no test draws, naming the instance and
+whose code it is. `ledare_block` tells the test which cells blocks' own
+tests draw, and whose code each module is, from every block that the
+block's library depends on. A sweep tells it neither, so a variant that
+places a child at other sizes (the buffer with its second stage wider) is
+measured with every shortfall the parent's, not refused. Groups of
+resistors, capacitors and instances are listed as not checked; their rules
+are to come. The test prints each rule that a group falls short of, with
+what it measured and the limit, for example
 `//ic/ledare/known_failure_test:mismatched_gf180mcuD_matching`, a pair
 drawn side by side that is to match precisely:
 

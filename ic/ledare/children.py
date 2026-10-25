@@ -47,7 +47,6 @@ import argparse
 import importlib
 import sys
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -58,25 +57,13 @@ from python.runfiles import runfiles
 from ic.ledare import arguments, parameters
 from ic.ledare import child as child_lib
 from ic.ledare import requirements as requirements_lib
-from ic.ledare.child import Child
+from ic.ledare.child import Child, Other
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator, Origin
 from ic.ledare.spec import preparation
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.bench import Simulation, Step
 from ic.ledare.spec.conditions import nominal
-
-
-@dataclass(frozen=True)
-class Other:
-    """A block that the parent depends on: its target, its declared
-    generator ("module:function", `reference`, and the generator itself),
-    and the modules of its sources, whose generators are its code too."""
-
-    target: str
-    reference: str
-    generator: Generator[Any]
-    modules: frozenset[str]
 
 
 def misplaced(
@@ -93,16 +80,16 @@ def misplaced(
     the blocks that it depends on, whose code is another block's.
 
     Each module is named by its first instance, with how many more there
-    are: the arrays of a pair are one module, and the parent's schematic
-    is placed again in each of its benches, which the test looks inside
-    once."""
+    are, by every path to it in a root: the arrays of a pair are one
+    module, and a misplaced module inside a block of the parent's own
+    placed twice has two instances. A block that an earlier root looked
+    inside isn't looked inside again: the parent's schematic is placed
+    again in each of its benches, which the test looks inside once."""
     found: dict[int, tuple[str, str, int]] = {}
-    visited: set[int] = set()
+    # The blocks that earlier roots looked inside.
+    looked: set[int] = set()
 
-    def visit(block: Block, prefix: str) -> None:
-        if id(block) in visited:
-            return
-        visited.add(id(block))
+    def visit(block: Block, prefix: str, inside: set[int]) -> None:
         for name, placed in sorted(block.blocks.items()):
             where = prefix + name
             origin = placed.origin
@@ -114,13 +101,19 @@ def misplaced(
             if problem == "":
                 continue
             if problem is None:
-                visit(placed, where + "/")
+                if id(placed) not in looked:
+                    inside.add(id(placed))
+                    visit(placed, where + "/", inside)
                 continue
             first, why, more = found.get(id(placed), (where, problem, -1))
             found[id(placed)] = (first, why, more + 1)
 
     for name, root in roots:
-        visit(root, f"{name}: " if name else "")
+        if id(root) in looked:
+            continue
+        inside = {id(root)}
+        visit(root, f"{name}: " if name else "", inside)
+        looked |= inside
     return [
         f"{where}: {why}"
         + (f" (and {more} more instance{'s' if more > 1 else ''})" if more else "")
@@ -150,14 +143,10 @@ def _problem(
             f"differ from {nearest.describe()}'s in "
             + "; ".join(differences(origin.parameters, nearest.parameters))
         )
-    if made is generator:
+    found = child_lib.whose(made, generator, others)
+    if found is None:
         return None
-    owner = next((other for other in others if other.generator is made), None)
-    reference = owner.reference if owner else f"{made.module}:{made.name}"
-    if owner is None:
-        owner = next((other for other in others if made.module in other.modules), None)
-    if owner is None:
-        return None
+    reference, owner = found
     return (
         f"made by {reference}, the code of {owner.target}, which is "
         + (
@@ -246,16 +235,6 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
-def _other(argument: str) -> Other:
-    target, reference, modules = argument.split("|")
-    return Other(
-        target,
-        reference,
-        child_lib.generator(reference),
-        frozenset(module for module in modules.split(",") if module),
-    )
-
-
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--block", required=True)
@@ -277,7 +256,7 @@ def main(argv: Sequence[str]) -> int:
         args.parameters_file,
     )
     children = [child_lib.parse(argument, _runfile) for argument in args.child]
-    others = [_other(argument) for argument in args.other]
+    others = [child_lib.other(argument) for argument in args.other]
     schematic = generator(params, pdk)
     roots = [("", schematic)]
     if args.spec:
