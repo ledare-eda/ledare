@@ -784,9 +784,20 @@ check_arguments_test(
     target_under_test = ":mismatched_parent_kept_gf180mcuD_children_arguments",
 )
 
+# A block without a spec, of the mismatched block's code, which no other
+# block can use, as nothing can judge it.
+ledare_block(
+    name = "unjudged",
+    srcs = [],
+    generator = "mismatched:mismatched",
+    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    deps = [":mismatched"],
+)
+
 # A parent's parameters fail to build for a child that is known to fail
-# post-layout, with its reason, for a child without parameters on the
-# process, naming the processes that it has, and, for a parent with a
+# post-layout, with its reason, for a child without a spec, also as its
+# library, which its package can use, for a child without parameters on
+# the process, naming the processes that it has, and, for a parent with a
 # layout, for a child without one.
 rules_for_tests.block_parameters(
     name = "unfinished_child_parameters",
@@ -802,6 +813,41 @@ fails_to_build_test(
     name = "unfinished_child_test",
     message = "//ic/ledare/known_failure_test:unfinished is known to fail its spec post-layout (gf180mcuD: a test of known failures), so no other block can use it",
     target_under_test = ":unfinished_child_parameters",
+)
+
+rules_for_tests.block_parameters(
+    name = "unjudged_child_parameters",
+    children = {"mismatched": ":unjudged"},
+    generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+    merger = ":mismatched_parent_merged_parameters",
+    pdk = "gf180mcuD",
+    source = "a test of a child without a spec",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unjudged_child_test",
+    message = "//ic/ledare/known_failure_test:unjudged has no spec, so nothing can judge it, and no other block can use it until it has one",
+    target_under_test = ":unjudged_child_parameters",
+)
+
+rules_for_tests.block_parameters(
+    name = "unjudged_library_child_parameters",
+    children = {"mismatched": ":unjudged_library"},
+    generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+    # As for a parent without a layout, so that only the child's spec
+    # fails it, not its layout.
+    layoutless = True,
+    merger = ":mismatched_parent_merged_parameters",
+    pdk = "gf180mcuD",
+    source = "a test of a child without a spec",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "unjudged_library_child_test",
+    message = "a test of a child without a spec: its child in `mismatched`, //ic/ledare/known_failure_test:unjudged, has no spec, so nothing can judge it, and no other block can use it until it has one",
+    target_under_test = ":unjudged_library_child_parameters",
 )
 
 rules_for_tests.block_parameters(

@@ -117,7 +117,7 @@ class RequirementsTest(unittest.TestCase):
         self.assertIs(type(unlaid_parameters.requirements("gf180mcuD")), NoRequirements)
 
     def test_a_block_without_a_spec(self) -> None:
-        # Work in progress: it has parameters, and no requirements.
+        # It has parameters, and no requirements.
         self.assertIs(
             type(unspecified_parameters.parameters("gf180mcuD")), NoParameters
         )

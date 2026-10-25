@@ -73,8 +73,7 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(units.length_nm(again.w), 3000)
 
     def test_parameters_without_requirements(self) -> None:
-        # A block without a spec, which is work in progress, or parameters
-        # that aren't a block's own.
+        # A block without a spec, or parameters that aren't a block's own.
         library = parameters_library.Parameters(_GENERATOR, "//a:b", self.parameters)
         self.assertFalse(hasattr(library, "requirements"))
 

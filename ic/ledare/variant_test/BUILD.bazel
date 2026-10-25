@@ -287,10 +287,9 @@ layout_action_test(
     target_under_test = ":unlaid_layoutless_variant_parameters",
 )
 
-# A block that is work in progress, without a spec, of which no variant can
-# be declared: through its `name`, which fails to build with its reason, and
-# through its library, which its package can use, as a variant's checks are
-# a complete block's.
+# A block without a spec, of which no variant can be declared, as nothing
+# could judge it: through its `name`, which fails to build saying so, and
+# through its library, which its package can use.
 ledare_block(
     name = "unspecified",
     srcs = [],
@@ -300,7 +299,6 @@ ledare_block(
     # the library of a block that isn't finished is still visible only to
     # its package and scratch code.
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
-    work_in_progress = "a test of a variant of a block without a spec",
     deps = [":unlaid"],
 )
 
@@ -308,13 +306,13 @@ rules_for_tests.block_parameters(
     name = "unspecified_variant_parameters",
     block = ":unspecified",
     pdk = "gf180mcuD",
-    source = "a test of a variant of a block that is work in progress",
+    source = "a test of a variant of a block without a spec",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "unspecified_variant_test",
-    message = "//ic/ledare/variant_test:unspecified is work in progress (a test of a variant of a block without a spec), so no other block can use it until it is complete",
+    message = "//ic/ledare/variant_test:unspecified has no spec, so nothing can judge it, and no other block can use it until it has one",
     target_under_test = ":unspecified_variant_parameters",
 )
 
@@ -322,13 +320,13 @@ rules_for_tests.block_parameters(
     name = "unspecified_library_variant_parameters",
     block = ":unspecified_library",
     pdk = "gf180mcuD",
-    source = "a test of a variant of a block that is work in progress",
+    source = "a test of a variant of a block without a spec",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "unspecified_library_variant_test",
-    message = "//ic/ledare/variant_test:unspecified has no spec, as it is work in progress, so it has no variants",
+    message = "//ic/ledare/variant_test:unspecified has no spec, which nothing could judge a variant of it by, so it has no variants",
     target_under_test = ":unspecified_library_variant_parameters",
 )
 
@@ -337,13 +335,13 @@ rules_for_tests.variant_requirements(
     name = "unspecified_library_variant_requirements",
     block = ":unspecified_library",
     pdk = "gf180mcuD",
-    source = "a test of a variant of a block that is work in progress",
+    source = "a test of a variant of a block without a spec",
     tags = ["manual"],
 )
 
 fails_to_build_test(
     name = "unspecified_library_variant_requirements_test",
-    message = "//ic/ledare/variant_test:unspecified has no spec, as it is work in progress, so it has no variants",
+    message = "//ic/ledare/variant_test:unspecified has no spec, which nothing could judge a variant of it by, so it has no variants",
     target_under_test = ":unspecified_library_variant_requirements",
 )
 

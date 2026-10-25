@@ -790,14 +790,14 @@ block, so `picture_explain_test` declares it in `ic/framework_tests`
 (`:inverter_picture_explain_test`), with the other tests of Ledare that
 use real blocks (see its [README](../../framework_tests/README.md)).
 
-Every block has a complete spec, whether anything uses it or not. Only a
-block that is work in progress, which says why in `work_in_progress`, may
-leave out `spec` (`ic/blocks/dac_comparator`, which has no spec yet of
-what the DAC and the comparator do together). It then has no spec tests,
-before or after layout, no requirements and no sweep, but every other
-check; and like a block known to fail post-layout, its `:<name>` fails to
-build, so that no other block can use it until it is complete, and its
-own package's targets use `:<name>_library`.
+A block's spec is optional, as work before its spec: leave out `spec`
+(`ic/blocks/dac_comparator`, which has no spec yet of what the DAC and
+the comparator do together, as a comment in its BUILD file says). It then
+has no spec tests, before or after layout, no requirements and no sweep,
+but every other check; and like a block known to fail post-layout, its
+`:<name>` and its GDS fail to build, so that nothing uses a block that
+nothing can judge until it has a spec, and its own package's targets use
+`:<name>_library`, which no variant or parent may name either.
 
 The symmetry test checks the electrical requirements in `intents`.
 For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from
@@ -1083,9 +1083,8 @@ sources.
   `symmetry_batch_timeout`; `simulations` then replaces the whole
   schedule, so `simulation_schedule(timeout = 600)` takes Ledare's default
   stages and planning batches, not the block's.
-* **Its block is complete.** A variant's checks are those of a block with
-  a spec, so a variant of one that is work in progress fails to build,
-  saying so.
+* **Its block has a spec.** A variant's checks are those of a block with
+  a spec, so a variant of one without fails to build, saying so.
 * **Its block's layout.** A block may have only a schematic, a bench and
   a spec, which is useful work, though not silicon-ready. A variant of
   one states `has_layout = False`, as its BUILD file can't read the

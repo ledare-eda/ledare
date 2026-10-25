@@ -149,7 +149,8 @@ block_layout = rule(
     implementation = _block_layout_impl,
     attrs = {
         # The block's `name` (`name_library` for a known post-layout
-        # failure), whose LedareBlockInfo says what to draw.
+        # failure, or for a block without a spec), whose LedareBlockInfo
+        # says what to draw.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "cells": attr.output(mandatory = True),
         "circuit": attr.output(mandatory = True),
@@ -257,6 +258,8 @@ def _layout_gds_impl(ctx):
             layout.pdk,
             ctx.attr.known_failure,
         ))
+    if ctx.attr.without_spec:
+        fail("%s has no spec, so nothing can judge it, and its layout can't be used until it has one" % layout.block)
 
     # As a filegroup of the GDS has them: the file, and in the runfiles of
     # what has it in its `data`, as the rules above have theirs.
@@ -267,7 +270,8 @@ def _layout_gds_impl(ctx):
 
 # The layout's GDS for use outside the block's package, `name_<pdk>_gds`,
 # whose other layout targets are private. With `known_failure`, the reason
-# why the block is known to fail its spec post-layout on the process, it
+# why the block is known to fail its spec post-layout on the process, or
+# `without_spec`, for a block without a spec, which nothing can judge, it
 # fails to build, saying why, when anything that is built depends on it; tag
 # it "manual" then, so that `//...` skips it.
 layout_gds = rule(
@@ -276,5 +280,6 @@ layout_gds = rule(
         "known_failure": attr.string(),
         # The layout's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "without_spec": attr.bool(),
     },
 )

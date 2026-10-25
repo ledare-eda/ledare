@@ -286,10 +286,9 @@ checks from its LedareLayoutInfo), so `_block_checks` in ledare.bzl makes
 them all, and the sweep, from the block's `name` (`name_library` for a
 known post-layout failure) and what is chosen when BUILD files load: the
 targets' names, the block's processes and whether it has a layout, which
-decide which targets exist, whether it has a spec, which a block that is
-work in progress may lack and without which it has no spec checks and no
-sweep (specs.md, "Every block's spec bounds its power, and its area
-once it has a layout ..."), the
+decide which targets exist, whether it has a spec, which a block may
+lack and without which it has no spec checks and no sweep, and can't be
+used (specs.md, "A block may lack a spec; ..."), the
 spec checks' size and shards, and the known post-layout failures and
 asymmetries, which tag tests manual (a known
 failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
@@ -309,7 +308,7 @@ parent, `_block_parameters`, a rule that reads its children's targets),
 whose files `name` returns, so that they can't read `name` (a variant
 builds its own from its block's provider, with `_block_parameters` given
 the block, below); `name`, and for a known post-layout failure or a block
-that is work in progress the target that fails to build in its place; and the purity test of the block's own
+without a spec the target that fails to build in its place; and the purity test of the block's own
 sources, which a variant, without sources, has none of. *Rejected:* the
 built files as rules that read the block's own provider (a cycle, as
 `name` returns them); the purity test as a rule (it checks the files that
@@ -357,9 +356,9 @@ fact is written twice but never wrong without an error. That is what it
 costs: adding a layout to a block breaks every variant of it, in every
 package, until each drops `has_layout = False`, and removing one breaks
 the others until each states it. They fail so too on a process that the
-block lacks, and for a block that is work in progress, which may lack a
-spec and can't be used, also as `name_library`; both rules check the
-block alike (`_variant_block`).
+block lacks, and for a block without a spec, which nothing can judge and
+which can't be used, also as `name_library`, as a parent's parameters do
+for such a child; both rules check the block alike (`_variant_block`).
 Whether it is in the package of the block whose parameters message it is,
 which decides what it may set (schematics.md, "A variant states its
 parameters as what differs from its block's, ..."), the rule that builds

@@ -28,11 +28,10 @@ drives its clock from above (`ic/blocks/cdac/requirements/sar_adc.bzl`).
   layout draws from the parameters on each PDK, without variants of the
   comparator's sizes, which its own golden test draws.
 
-It is a `ledare_block` that is work in progress (`work_in_progress` in
-BUILD): there is no spec yet, of what the DAC and the comparator do
-together (the comparator's decisions on the codes that the bottom plates
-switch), so it has no spec checks and no sweep, and no other block can use
-it until it is complete. It has a block's other checks: on each PDK, DRC
+It is a `ledare_block` without a spec yet, of what the DAC and the
+comparator do together (the comparator's decisions on the codes that the
+bottom plates switch), so it has no spec checks and no sweep, and no
+other block can use it until it has one. It has a block's other checks: on each PDK, DRC
 (`:dac_comparator_<pdk>_drc`), LVS (`_lvs`), the extraction, the symmetry
 test (`_symmetry`), which checks the composed cell's `ParasiticSymmetry`,
 the matching test (`_matching`), which leaves the placed blocks' own

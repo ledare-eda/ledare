@@ -1,8 +1,8 @@
 # Ledare design decisions: specs
 
-Where a spec's conditions and limits live (a use's requirements), what a
-spec bounds (area, power, offsets under gradients across the die), the
-operating point it names, and sweeps. How measurements run is in
+Whether a block has a spec, where a spec's conditions and limits live (a
+use's requirements), what a spec bounds (area, power, offsets under
+gradients across the die), the operating point it names, and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 The gradient entries name `per_gradient`, `per_gradients` and `evaluate`,
@@ -17,6 +17,30 @@ other by title; a title that isn't in this file is in another file of
 this directory or in ../decisions.md. A new entry records a choice that
 later changes must respect, with the reason and the rejected
 alternatives; see "Recording decisions" in AGENTS.md.
+
+## A block without a spec
+
+**A block may lack a spec; then nothing may use it, as nothing can judge
+it.** A block's spec is optional (`ledare_block`'s `spec`), so that a
+block can be written, drawn and checked before it has one. A block
+without one has the checks that need no spec: its children, layout, DRC,
+LVS, extraction, symmetry, matching and golden tests, and its purity
+test; it has no spec checks, before or after layout, no requirements and
+no sweep. Nothing may use it: its `name` fails to build, saying that it
+has no spec, as for a known post-layout failure, and so does its
+`name_<pdk>_gds`; its `name_library` is visible only to its package and
+scratch code, and a variant or a parent that names that fails to build
+too. `dac_comparator` is one, without a spec yet of what the DAC and the
+comparator do together, which a comment in its BUILD file says. A block
+with a spec is complete unless a known failure says otherwise. The cost
+is that a demo block without a spec passes `bazel test //...`.
+*Rejected:* an empty spec class for such a block (a spec that claims
+nothing, and that a runner would have to accept for every block);
+`work_in_progress = "<why>"`, as it was (a status where the fact decides,
+and its case with a spec, which no block used, is what known failures
+cover); `has_spec = False` (the same fact twice in one call); a required
+`spec` argument, written `spec = None` where there is none (the
+restriction already surfaces an accidental omission, at the first use).
 
 ## Requirements
 
@@ -265,20 +289,12 @@ which Ledare accepts as work that isn't silicon-ready (blocks.md, "A
 block is its schematic, bench and spec, ..."), bounds its power; its area
 limit comes with its layout, from its use, its design or what it took, as
 any other. Until then a sweep of it ranks variants without an area cost,
-which is acceptable for such work. Every block has a complete spec, whether anything uses it or
-not, as a demo, but a block that its BUILD file marks work in progress,
-saying why (`ledare_block`'s `work_in_progress`): it may lack a spec, and
-then has no spec checks, no requirements and no sweep, but every other
-check, and its `name` fails to build, so that no other block can use it
-until it is complete, as for a known post-layout failure. `dac_comparator`
-is one, without a spec yet of what the DAC and the comparator do together.
-*Rejected:* an empty spec class for such a block (a spec that claims
-nothing, and that a runner would have to accept for every block); a
-comment (the status would be visible nowhere that the build checks); an
-area measure before there is a layout (a second measure, with another
-meaning than the cell that a parent places); an area test that a block
-without a layout passes (vacuous). A limit comes from the first of these
-that the block has:
+which is acceptable for such work. A block without a spec has none of
+these ("A block may lack a spec; ...", above). *Rejected:* an area
+measure before there is a layout (a second measure, with another meaning
+than the cell that a parent places); an area test that a block without a
+layout passes (vacuous). A limit comes from the first of these that the
+block has:
 
 * A budget that its use gives. The capacitor array's column bounds the
   widths of the comparators and the preamplifier, which stand in it; the

@@ -22,10 +22,9 @@ GF180MCU's arrays keep the foundry's fill out with NDMY, whose shapes must
 be 20 um apart or merged (DE.4): NDMY over the gap between the arrays
 merges them.
 
-There is no spec yet, of what the DAC and the comparator do together, so
-the block is work in progress (BUILD.bazel); the layout is checked with the
-block's DRC, LVS, symmetry and matching tests, and its placement with
-dac_comparator_layout_test.py.
+There is no spec yet, of what the DAC and the comparator do together
+(BUILD.bazel); the layout is checked with the block's DRC, LVS, symmetry
+and matching tests, and its placement with dac_comparator_layout_test.py.
 """
 
 from __future__ import annotations
