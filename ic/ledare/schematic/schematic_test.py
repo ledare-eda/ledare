@@ -137,6 +137,8 @@ class SchematicTest(unittest.TestCase):
         assert block.origin is not None
         self.assertIs(block.origin.generator, inverter)
         self.assertEqual(block.origin.parameters, params)
+        # The generator knows the module that defines it.
+        self.assertEqual(inverter.module, __name__)
         # A copy, so that changing the parameters later changes nothing.
         self.assertIsNot(block.origin.parameters, params)
         # How a block was made is not part of its circuit.

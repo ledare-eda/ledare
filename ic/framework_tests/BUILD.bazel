@@ -2,6 +2,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "layout_golden_test", "picture_explain_test")
+load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
@@ -640,4 +641,12 @@ py_test(
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# A block that is work in progress, without a spec, can't be used by other
+# blocks until it is complete: its `name` fails to build, giving why.
+fails_to_build_test(
+    name = "work_in_progress_test",
+    message = "//ic/blocks/dac_comparator:dac_comparator is work in progress (no spec yet of what the DAC and the comparator do together, the comparator's decisions on the codes that the bottom plates switch), so no other block can use it until it is complete",
+    target_under_test = "//ic/blocks/dac_comparator",
 )

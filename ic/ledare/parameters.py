@@ -25,10 +25,14 @@ def parse(
     source: str = "parameters",
     values: Mapping[str, object] | None = None,
     values_source: str = "values",
+    *,
+    required: bool = True,
 ) -> M:
     """Parses parameters, or requirements, with `values` merged over them
     (see `with_values`), checking that every required field of the result
-    is set.
+    is set, unless `required` is False: for parameters that are completed
+    before they are checked, as a parent's children's are filled in
+    (ic/ledare/merged_parameters.py).
 
     Required fields are those marked `features.field_presence =
     LEGACY_REQUIRED`, also in nested messages. Errors in `text` and the
@@ -41,11 +45,12 @@ def parse(
         raise ParameterError(f"{source}: {error}") from error
     if values is not None:
         params = with_values(params, values, values_source)
-    _check_required(params, source)
+    if required:
+        check_required(params, source)
     return params
 
 
-def _check_required(message: Message, source: str) -> None:
+def check_required(message: Message, source: str) -> None:
     """Raises ParameterError, naming `source` and the fields, if a required
     field of `message` is not set."""
     # Every message has FindInitializationErrors at runtime, but the
@@ -199,7 +204,7 @@ def overridden(base: M, changes: str, source: str = "changes") -> M:
     see `with_values`), and on a repeated field of messages `pins {}` adds
     an empty element, which then lacks its required fields."""
     merged = replaced(base, changes, source)
-    _check_required(merged, source)
+    check_required(merged, source)
     return merged
 
 

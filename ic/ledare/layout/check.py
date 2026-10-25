@@ -579,7 +579,7 @@ def plan_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         raise ValueError(problem)
     instance = (
         _spec(args, pdk, package, Path)
-        if mirror.needs_operating_point(package)
+        if args.spec and mirror.needs_operating_point(package)
         else None
     )
     if getattr(args, "simulation_plan_out", None):

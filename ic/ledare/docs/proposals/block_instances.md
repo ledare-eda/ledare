@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 5 are built. The rule is decided; this
+Status: proposed; steps 0 to 6 are built. The rule is decided; this
 proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
@@ -57,7 +57,7 @@ layout don't change, and every cell that it places has a whole suite.
 runs at that use's parameters and requirements.**
 
 A use is an instance of a block in another block's schematic, layout or
-bench, or in a library that composes blocks (`dac_comparator`). This is
+bench (`dac_comparator`'s, a block that is work in progress). This is
 a guideline: the framework offers `ledare_block` and `children`; a
 package could bypass them with a plain `py_library`, but that isn't the
 intended use.
@@ -235,11 +235,14 @@ target. The build fills those fields in, and a test checks the result.
   naming the instance, if a module made by another block's code doesn't
   have the generator and parameters of one of the children. Nothing
   depends on a test, so there is no cycle. Each child checks its own.
+* **Fields.** A child fills in one message field. A repeated field or a
+  map can't be named by one label; a list of targets that the macro
+  flattens would name a repeated field's elements, when a parent needs one.
 * **Layouts.** A parent still draws each child in process, now only at
   a declared target's parameters, so what `name_<pdk>_gds` guarantees,
   a spec that passes after layout, holds for every placed cell.
 * **Sweeps** of a parent may vary a child's fields, and report the
-  undeclared instances.
+  undeclared instances (step 10).
 
 ## Cost
 
@@ -387,15 +390,45 @@ current mirror's five); the rest stay sweep points.
      sources
      (decisions/blocks.md, "`ledare_block` states a block's loading-time
      facts, and makes its checks from its target").
-6. `children`, the filling in and the children test. `dac_comparator`
-   names the array's and the StrongARM's targets, and
-   `composed_parameters.py` goes.
+6. `children`, the filling in and the children test, built (!172).
+   `ledare_block`'s `children` maps each child field of the parent's
+   parameters to the child's target, and its LedareBlockInfo names the
+   children, with their labels, generators and built parameter files.
+   `name_<pdk>_parameters` is then `_block_parameters`, a rule that reads
+   each child's built parameters on the process from its LedareBlockInfo,
+   or a block's children from the block's (for a variant), and has the
+   merger fill them in over the parent's file and values, which fails if
+   those set a child's field; the children are among `name_code`'s
+   dependencies. Every block's `name_<pdk>_children` (ic/ledare/children.py)
+   builds the schematic, the spec's benches and its operating point, and
+   fails, naming the instance, for another block's module at parameters
+   that no child has: a child's generator first, then the block's own,
+   then the declared generators and sources of the blocks that it depends
+   on, which an aspect gathers. The buffer lists its tests in
+   `known_undeclared_instances` until step 8. A child fills in one message;
+   no parent has a repeated child field. `dac_comparator` became a
+   `ledare_block` that names the array's and the StrongARM's targets, and
+   `composed_parameters.py` went. It has no spec yet, so it is marked work
+   in progress (`work_in_progress`), which lets a block omit `spec`: it has
+   no spec checks, requirements or sweep, but every other check, and no
+   other block can use it until it is complete. Its hand-written check
+   test gave way to the block's DRC, LVS and symmetry tests, but for the
+   tests of its placement's own rules, and its parameters, layout, LVS,
+   symmetry report and golden are as before, as are those of
+   `mismatched_parent`, the matching test's fixture, which names its child
+   too (decisions/schematics.md, "A parent names its children's targets;
+   the build fills in their fields, and a test checks the instances", and
+   decisions/specs.md, "Every block's spec bounds its area and power ...").
 7. `ledare_variant` and `(ledare.variant)`. The current mirror's five
    variants become `ledare_variant`s.
 8. The buffer: `inverter_x3` and `children`.
 9. The matching test: a placed cell that no test of its own draws can
    now only be the parent's own module. Sweeps, which call
    `matching.report` without the tested cells, keep reporting.
+10. Sweeps report the undeclared instances ("Children"): a variant that
+    changes a child's field places a cell that no target declares, which
+    the sweep's report names, as the children test would, so that a winner
+    that needs one becomes a variant of the child.
 
 ## Decisions this changes
 
@@ -412,7 +445,8 @@ current mirror's five); the rest stay sweep points.
   block's package, only exposed parameters.
 * **specs.md, "Every block's spec bounds its area and power …"**: the
   limits move to requirement files; concepts.md's table of a block's
-  parts gains them.
+  parts gains them. Step 6 lets a block marked work in progress lack a
+  spec.
 * **layout_library.md, "A block's layout is made in the process that
   needs it, not read from its GDS"**: its reason narrows to sweeps and
   tests.

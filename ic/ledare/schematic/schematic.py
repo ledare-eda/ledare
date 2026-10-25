@@ -464,11 +464,20 @@ class Generator(Generic[P]):
     """
 
     def __init__(
-        self, name: str, parameters_type: type[P], build: Callable[[P, Pdk], Block]
+        self,
+        name: str,
+        parameters_type: type[P],
+        build: Callable[[P, Pdk], Block],
+        module: str | None = None,
     ) -> None:
         self.name = name
         # The message type of the generator's parameters.
         self.parameters_type = parameters_type
+        # The module that defines the generator's function, as the
+        # decorators give it ("ic.blocks.inverter.inverter"), by which a
+        # parent's children test tells the parent's own code from another
+        # block's (ic/ledare/children.py); None for one made otherwise.
+        self.module = module
         self._build = build
         self._cache: dict[tuple[str, bytes, str], Block] = {}
 
@@ -543,7 +552,7 @@ def schematic(
                 netlist.add_intents(*intents(params))
             return netlist.build(name, ports)
 
-        return Generator(name, parameters, build)
+        return Generator(name, parameters, build, function.__module__)
 
     return decorator
 
@@ -572,7 +581,7 @@ def generator(
                 return netlist.build(name, ports)
             return netlist.build(name, ports(params))
 
-        return Generator(name, parameters, build)
+        return Generator(name, parameters, build, function.__module__)
 
     return decorator
 

@@ -784,6 +784,15 @@ block, so `picture_explain_test` declares it in `ic/framework_tests`
 (`:inverter_picture_explain_test`), with the other tests of Ledare that
 use real blocks (see its [README](../../framework_tests/README.md)).
 
+Every block has a complete spec, whether anything uses it or not. Only a
+block that is work in progress, which says why in `work_in_progress`, may
+leave out `spec` (`ic/blocks/dac_comparator`, which has no spec yet of
+what the DAC and the comparator do together). It then has no spec tests,
+before or after layout, no requirements and no sweep, but every other
+check; and like a block known to fail post-layout, its `:<name>` fails to
+build, so that no other block can use it until it is complete, and its
+own package's targets use `:<name>_library`.
+
 The symmetry test checks the electrical requirements in `intents`.
 For `ParasiticSymmetry`, it checks mirror-related parasitics: it lists each capacitance or resistance that differs from
 its mirror image's, and the nets that the mirrored pairs give no mirror
@@ -986,15 +995,43 @@ message BufferParameters {
 }
 ```
 
-so that one parameter file sizes both:
+Each such field is a child: a block placed at the parameters of a target
+of it. BUILD names the target in `children`, and the build fills the field
+in from that target's built parameters on each PDK, so that the cell placed
+is the one that the target's own tests check, and the parent's files don't
+state it; the build fails if they do. A buffer whose stages were both
+targets would name them so, and state no parameters of its own:
+
+```python
+ledare_block(
+    name = "buffer",
+    ...
+    children = {"first": "//ic/blocks/inverter", "second": ":inverter_x3"},
+    parameters = {"gf180mcuD": {}, "sky130A": {}},
+)
+```
+
+Every block has a test on each PDK, `<name>_<pdk>_children`, which builds
+the schematic and the spec's benches and fails, naming the instance, if
+another block's module is at parameters that no child has, so a generator
+doesn't compute another block's parameters; a module of the block's own
+code, such as an array's unit cell, is its own. The benches are built as
+the first stage of each measurement builds them, so a later stage must not
+place a block that the first doesn't. A child's field is one message, not
+a repeated field. A size that a parent needs and no target of the block
+has is to be a variant of it (proposals/block_instances.md): the buffer's
+second stage, three times the inverter, has none yet, so its files still
+state both:
 
 ```text
 first { wn { um: 0.84 } wp { um: 2.1 } l { um: 0.15 } }
 second { wn { um: 2.52 } wp { um: 6.3 } l { um: 0.15 } }
 ```
 
-A generator may also compute the parameters of the blocks it uses, e.g. from
-a ratio. The schematic places the blocks its generator returns, connected by
+and its BUILD file lists its children tests in `known_undeclared_instances`,
+with why, which tags them manual until it names its children.
+
+The schematic places the blocks its generator returns, connected by
 pin lists, whose bracketed pins are on the nets of their names:
 
 ```python
@@ -1060,8 +1097,9 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   DRC checks the whole hierarchy, and post-layout simulation extracts it flat.
 * A module has one layout: a layout may depend only on its block's circuit,
   not on parameters that don't change it.
-* `BUILD` depends on the other block's library (`//ic/blocks/inverter`). A
-  block that is known to fail post-layout can't be used this way.
+* `BUILD` depends on the other block's target (`//ic/blocks/inverter`),
+  which `children` adds to the parent's dependencies. A block that is
+  known to fail post-layout can't be used this way.
 
 ## Running
 

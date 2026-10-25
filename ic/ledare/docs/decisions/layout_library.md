@@ -295,11 +295,16 @@ twice); a registry from schematic to layout generators (filled by importing,
 and one layout per block).
 
 **A block's layout is made in the process that needs it, not read from its
-GDS.** The parent may use a block with other sizes than the block's own
-parameter files, and block code doesn't read files. Layout generators are
-cached like schematic generators, so a cell is made once per process.
-*Rejected:* depending on the child's `name_<pdk>_gds` target (only for its own
-parameters, and file I/O in block code).
+GDS.** A parent that names its children places each at the parameters of
+the child's target, whose `name_<pdk>_gds` its own tests check
+(schematics.md, "A parent names its children's targets, ..."), but a sweep
+of the parent varies a child's fields, a test draws a block at other
+sizes (`buffer_layout_test`), and a parent that names none, the buffer,
+places its stages at sizes of its own; and block code doesn't read files.
+Layout generators are cached like schematic generators, so a cell is made
+once per process. *Rejected:* depending on the child's `name_<pdk>_gds`
+target (none at the sizes of a sweep or a test, and file I/O in block
+code).
 
 **A module has one layout within a hierarchy.** A GDS has one cell per
 name, so two different cells of one module can't both be in it. A block
@@ -693,9 +698,8 @@ target declares needn't draw, and what a layout draws at such sizes says
 nothing about the block. It is Ledare's to know (the next decision). A
 layout that a block's package keeps beside its own, the StrongARM's four
 tracks or the double tail's authored construction, has a golden of its
-own at the sizes that the package states for it, and so has the DAC and
-the comparator composed, a library, not yet a `ledare_block`
-(`layout_golden_test` in `ledare.bzl` makes them all). The test still
+own at the sizes that the package states for it (`layout_golden_test`
+in `ledare.bzl` makes them all). The test still
 recognises each layout's fingers (verification.md, "Every block's golden
 test recognises its layouts' fingers").
 *Rejected:* qualifying a block over a grid of its parameters, as a pcell
@@ -718,8 +722,8 @@ the runfiles>`, as the checks of a layout do, and `bazel run` adds
 read their blocks' alike, from the blocks' targets; a layout that a
 block's package keeps beside the block's names its layout generator (the
 StrongARM's four tracks), and one at sizes that no block's target returns
-names its parameter files too (the double tail's authored construction,
-and the DAC and the comparator composed, a library). What is chosen when
+names its parameter files too (the double tail's authored construction).
+What is chosen when
 BUILD files load stays there: the test's name, size, shards and tag, the
 golden file, which a glob finds, and the processes, whose PDKs'
 descriptors the test depends on, and which must be the block's.

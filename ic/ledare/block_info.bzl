@@ -39,6 +39,12 @@ what depends on the block.
 reports and arguments (`--block`), e.g. "//ic/blocks/inverter:inverter":
 the block's `name`, also where that target is the one that fails to build
 for a known post-layout failure and this comes from `name_library`.""",
+        "children": """Dict from a field of the block's parameters to
+the child that fills it in, for a parent (`ledare_block`'s `children`): a
+struct of the child's `block`, its label, `generator`, `processes` and
+`parameters_files`, as the child's own LedareBlockInfo has them, from which
+the children test and a variant's parameters are built. Empty for a block
+that names no children.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.
 "ic.blocks.inverter.inverter:inverter".""",
@@ -58,27 +64,31 @@ None for a block without a layout.""",
         "parameters_files": """Dict from process to the File of the
 block's parameters there, as every target of the block uses them
 (`name_<pdk>_parameters`): its parameter file, or the file built from it
-and its `parameters`. Keyed in the order of `processes`.""",
+and its `parameters`, with a parent's children's filled in. Keyed in the
+order of `processes`.""",
         "parameters_merger": """The FilesToRunProvider of the binary that
-builds a parameter file from a file and a dict of values
-(`name_merged_parameters`; ic/ledare/merged_parameters.py), in the exec
-configuration. Every block has it, also one that states no `parameters`.""",
+builds a parameter file from a file and a dict of values, and a parent's
+from its children's files too (`name_merged_parameters`;
+ic/ledare/merged_parameters.py), in the exec configuration. Every block has
+it, also one that states no `parameters`.""",
         "processes": """The block's processes, the PDK names that its
 parameters and requirements are keyed by, in the order of
 `parameters_files`, then `parameters`.""",
         "requirements_checker": """The FilesToRunProvider of the binary
 that builds and checks a requirement file against the spec's requirements
 message (`name_requirements_check`; ic/ledare/requirements.py), in the exec
-configuration.""",
+configuration, or None for a block without a spec.""",
         "requirements_files": """Dict from process to the File of the
 block's requirements there, checked against the spec's requirements
-message (`name_<pdk>_requirements`). Keyed in the order of `processes`.""",
+message (`name_<pdk>_requirements`). Keyed in the order of `processes`;
+empty for a block without a spec, which has no requirements.""",
         "simulations": """The spec checks' schedule, a
 `simulation_schedule(...)` struct of `stages`, `planning_batches` and
 `timeout`, the seconds of each planning and solver action, by which each
 spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec class, "module:Class" as `generator`, e.g.
-"ic.blocks.inverter.inverter_spec:InverterSpec".""",
+"ic.blocks.inverter.inverter_spec:InverterSpec", or None for a block that
+is work in progress and has no spec yet, which has no spec checks.""",
         "symmetry_simulations": """The symmetry test's schedule, a
 `simulation_schedule(...)` struct as `simulations`, whose `timeout` is
 `ledare_block`'s `symmetry_batch_timeout`.""",

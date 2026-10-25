@@ -12,6 +12,9 @@ def _block_info_test_impl(ctx):
     target = analysistest.target_under_test(env)
     info = target[LedareBlockInfo]
     asserts.equals(env, ctx.attr.block, info.block)
+    asserts.equals(env, ctx.attr.children, {field: child.block for field, child in info.children.items()})
+    for field, child in info.children.items():
+        asserts.equals(env, info.processes, [pdk for pdk in info.processes if pdk in child.parameters_files], "%s's child %s has parameters on each of its processes" % (info.block, field))
     asserts.equals(env, ctx.attr.generator, info.generator)
     asserts.equals(env, ctx.attr.spec, info.spec)
     asserts.equals(env, ctx.attr.layout or None, info.layout)
@@ -50,6 +53,8 @@ block_info_test = analysistest.make(
     _block_info_test_impl,
     attrs = {
         "block": attr.string(mandatory = True),
+        # Dict from a field to its child's label, for a parent.
+        "children": attr.string_dict(),
         "generator": attr.string(mandatory = True),
         # A dict from process to group to rule to why, as json.encode
         # gives it.
