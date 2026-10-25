@@ -2,10 +2,19 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "built_parameters", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
+
+# The block's parameters on each PDK, built from its files, which its tests
+# and binaries read (built_parameters in ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":double_tail", _PARAMETERS_FILES)
 
 proto_library(
     name = "double_tail_proto",
@@ -110,10 +119,7 @@ ledare_block(
     },
     layout = "double_tail_layout:double_tail_layout",
     layout_golden = "golden/double_tail_layout_golden.textproto",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS_FILES,
     simulations = simulation_schedule(
         planning_batches = 16,
         stages = 4,
@@ -134,10 +140,7 @@ ledare_block(
 picture_explain(
     name = "double_tail_picture_explain",
     layout = "double_tail_layout:double_tail_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS.files,
     deps = [":double_tail"],
 )
 
@@ -150,19 +153,16 @@ py_test(
     name = "double_tail_layout_test",
     size = "medium",
     srcs = ["double_tail_layout_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":double_tail",
         ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -176,19 +176,16 @@ py_test(
     name = "double_tail_authored_layout_test",
     size = "medium",
     srcs = ["double_tail_authored_layout_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":double_tail",
         ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:inspection",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -200,8 +197,8 @@ py_test(
 # check's tolerance (22.7 aF, 0.89, with one finger; the pictures' 19.0 aF,
 # 0.76, and 14.9 aF, 0.58): the second finger adds about 4 aF to both
 # layouts' difference, for a reason not established (README.md, "The
-# authored construction"). Its check test draws those sizes as a size
-# variant, for DRC and LVS.
+# authored construction"). Its check test draws the block's sizes too, for
+# DRC and LVS.
 _AUTHORED_OVERRIDES = {"sky130A": "switches { fingers: 1 }"}
 
 py_binary(
@@ -217,12 +214,12 @@ py_binary(
 [
     genrule(
         name = "double_tail_authored_" + pdk + "_parameters",
-        srcs = ["parameters/" + pdk + ".textproto"],
+        srcs = [":double_tail_" + pdk + "_parameters"],
         outs = ["double_tail_authored_" + pdk + "_parameters.textproto"],
         cmd = " ".join([
             "$(execpath :double_tail_authored_overrides)",
             "--generator=ic.blocks.double_tail.double_tail:double_tail",
-            "--base=$(execpath parameters/" + pdk + ".textproto)",
+            "--base=$(execpath :double_tail_" + pdk + "_parameters)",
             "--overrides='" + overrides + "'",
             "--source='the authored construction on " + pdk + "'",
             "--out=$@",
@@ -232,24 +229,21 @@ py_binary(
     for pdk, overrides in _AUTHORED_OVERRIDES.items()
 ]
 
-_AUTHORED_PARAMETERS_FILES = {
-    pdk: "double_tail_authored_" + pdk + "_parameters.textproto" if pdk in _AUTHORED_OVERRIDES else "parameters/" + pdk + ".textproto"
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-}
-
-# Its own sizes on each PDK, for Ledare's tests of its size variants
-# (//ic/framework_tests:double_tail_authored_size_variants_golden and
-# :double_tail_authored_variants_check_test_<pdk>).
+# On the other PDKs, its own sizes are the block's.
 [
     alias(
-        name = "double_tail_authored_" + pdk + "_sizes",
-        actual = parameters_file,
+        name = "double_tail_authored_" + pdk + "_parameters",
+        actual = ":double_tail_" + pdk + "_parameters",
     )
-    for pdk, parameters_file in _AUTHORED_PARAMETERS_FILES.items()
+    for pdk in _PARAMETERS_FILES
+    if pdk not in _AUTHORED_OVERRIDES
 ]
+
+# Its own sizes on each PDK, as a block's parameters are passed, for its
+# tests here and Ledare's of its size variants
+# (//ic/framework_tests:double_tail_authored_size_variants_golden and
+# :double_tail_authored_variants_check_test_<pdk>).
+_AUTHORED_PARAMETERS = built_parameters(":double_tail_authored", _PARAMETERS_FILES)
 
 # What it falls short of at its own sizes.
 _AUTHORED_SHORTFALLS = {
@@ -261,9 +255,8 @@ _AUTHORED_SHORTFALLS = {
 # routing API's example of routes that depend on the parameters. It isn't
 # the block's layout, so the block's own targets don't check it: DRC, LVS
 # and the parasitic-symmetry check at its own sizes, the symmetry check on
-# an extraction that runs after LVS; and DRC and LVS on sky130A of the
-# parameter file's sizes (VARIANTS in the test), at which the block draws
-# it. DRC and LVS of the size variants that take its routes' other sides
+# an extraction that runs after LVS; and DRC and LVS at the block's
+# parameters where they differ (on sky130A), at which the block draws it. DRC and LVS of the size variants that take its routes' other sides
 # are Ledare's tests:
 # //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
 # Small: the own sizes' part took 10 to 11 s in a whole `bazel test
@@ -275,13 +268,25 @@ _AUTHORED_SHORTFALLS = {
         srcs = ["double_tail_authored_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath " + _AUTHORED_PARAMETERS_FILES[pdk] + ")",
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ] + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
-        data = [
-            _AUTHORED_PARAMETERS_FILES[pdk],
+        ] + built_parameters(
+            ":double_tail_authored",
+            [pdk],
+            named = True,
+        ).args + built_parameters(
+            ":double_tail",
+            [pdk],
+            named = True,
+        ).args + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
+        data = built_parameters(
+            ":double_tail_authored",
+            [pdk],
+        ).data + built_parameters(
+            ":double_tail",
+            [pdk],
+        ).data + [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -290,8 +295,7 @@ _AUTHORED_SHORTFALLS = {
         deps = [
             ":double_tail",
             ":double_tail_py_pb2",
-            "//ic/ledare:parameters",
-            "//ic/ledare/layout:block_golden",
+            "//ic/ledare:built",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
@@ -304,10 +308,7 @@ _AUTHORED_SHORTFALLS = {
             "@rules_python//python/runfiles",
         ],
     )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
+    for pdk in _PARAMETERS_FILES
 ]
 
 # How well the authored construction's matched groups match at its own
@@ -319,10 +320,10 @@ _AUTHORED_SHORTFALLS = {
         size = "small",
         args = [
             "--layout=ic.blocks.double_tail.double_tail_authored_layout:double_tail_authored_layout",
-            "--parameters-file=$(rlocationpath " + _AUTHORED_PARAMETERS_FILES[pdk] + ")",
+            "--parameters-file=$(rlocationpath " + _AUTHORED_PARAMETERS.files[pdk] + ")",
             "--pdk=" + pdk,
         ] + known_mismatches_args(_AUTHORED_SHORTFALLS[pdk]),
-        data = [_AUTHORED_PARAMETERS_FILES[pdk]],
+        data = [_AUTHORED_PARAMETERS.files[pdk]],
         main_module = "ic.ledare.layout.matching",
         deps = [
             ":double_tail",
@@ -330,10 +331,7 @@ _AUTHORED_SHORTFALLS = {
             "//ic/ledare/pdk:" + pdk + "_descriptor",
         ],
     )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
+    for pdk in _PARAMETERS_FILES
 ]
 
 # What the authored construction draws at its own sizes, as
@@ -345,7 +343,7 @@ layout_golden_test(
     block = ":double_tail",
     golden = "golden/double_tail_authored_layout_golden.textproto",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
-    parameters_files = _AUTHORED_PARAMETERS_FILES,
+    parameters_files = _AUTHORED_PARAMETERS.files,
 )
 
 # Keep the focused extracted-coupling regression alongside the full spec.
@@ -353,17 +351,23 @@ py_test(
     name = "double_tail_sky130A_coupling_test",
     size = "small",
     srcs = ["double_tail_coupling_test.py"],
-    data = [
+    args = built_parameters(
+        ":double_tail",
+        ["sky130A"],
+    ).args,
+    data = built_parameters(
+        ":double_tail",
+        ["sky130A"],
+    ).data + [
         "double_tail_sky130A.gds",
         "double_tail_sky130A_extracted.spice",
         "double_tail_sky130A_lvs_report.binarypb",
-        "parameters/sky130A.textproto",
     ],
     main = "double_tail_coupling_test.py",
     deps = [
         ":double_tail",
         ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
@@ -386,17 +390,15 @@ parallel_py_test(
     name = "double_tail_bench_test",
     size = "large",
     srcs = ["double_tail_bench_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     shard_count = 3,
     workers = 4,
     deps = [
         ":double_tail",
         ":double_tail_py_pb2",
+        "//ic/ledare:built",
         "//ic/ledare:parallel",
-        "//ic/ledare:parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
@@ -408,7 +410,6 @@ parallel_py_test(
         "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:runner",
         "//tools/python:sharded_unittest",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -428,20 +429,17 @@ py_proto_library(
 py_binary(
     name = "double_tail_inspection",
     srcs = ["double_tail_inspection.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":double_tail",
         ":double_tail_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout/routing:inspection",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )

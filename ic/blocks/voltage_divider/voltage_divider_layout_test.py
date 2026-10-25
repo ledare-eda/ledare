@@ -3,36 +3,28 @@ declare: the parameter files' chain of three units, and
 `voltage_divider_units2_2`'s even chain, which turns the first unit over."""
 
 import unittest
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.voltage_divider.voltage_divider_layout import (
     draw_divider,
     voltage_divider_layout,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.pdk import pdk as pdks
 
 _PDKS = ("gf180mcuD", "sky130A")
 
-# Each target's parameters, in the package, on a PDK.
-_TARGETS = {
-    "voltage_divider": "parameters/{pdk}.textproto",
-    "voltage_divider_units2_2": "voltage_divider_units2_2_{pdk}_parameters.textproto",
-}
+# The targets whose parameters the test reads.
+_TARGETS = ("voltage_divider", "voltage_divider_units2_2")
+
+# Each target's parameters on each PDK, which BUILD passes, by
+# `<target>:<pdk>`.
+_PARAMETER_FILES = built.parameter_files()
 
 
 def params(target: str, pdk: str) -> VoltageDividerParameters:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(
-        "_main/ic/blocks/voltage_divider/" + _TARGETS[target].format(pdk=pdk)
-    )
-    assert path is not None
-    return parameters.parse(Path(path).read_text(), VoltageDividerParameters)
+    return _PARAMETER_FILES.read(f"{target}:{pdk}", VoltageDividerParameters)
 
 
 class DividerLayoutTest(unittest.TestCase):

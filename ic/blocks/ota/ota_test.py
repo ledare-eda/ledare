@@ -3,28 +3,22 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.pdk import pdk as pdk_lib
 
-_PARAMS = "_main/ic/blocks/ota/parameters/gf180mcuD.textproto"
+# The OTA's parameters on gf180mcuD, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 _Level = circuit_pb2.MatchGroup.Level
 
 
 def _params() -> OtaParameters:
-    files = runfiles.Create()
-    located = files.Rlocation(_PARAMS) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{_PARAMS} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), OtaParameters, _PARAMS)
+    return _PARAMETER_FILES.read("gf180mcuD", OtaParameters)
 
 
 def _levels(p: OtaParameters) -> dict[tuple[str, ...], _Level]:

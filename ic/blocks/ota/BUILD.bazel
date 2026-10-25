@@ -1,10 +1,19 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
+
+# The block's parameters on each PDK, built from its files, which its tests
+# and binaries read (built_parameters in ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":ota", _PARAMETERS_FILES)
 
 proto_library(
     name = "ota_proto",
@@ -86,10 +95,7 @@ ledare_block(
     },
     layout = "ota_layout:ota_layout",
     layout_golden = "golden/ota_layout_golden.textproto",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS_FILES,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",
@@ -125,6 +131,13 @@ ledare_block(
     ],
 )
 
+_LOW_OFFSET_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/ota_low_offset/gf180mcuD.textproto",
+    "sky130A": "parameters/ota_low_offset/sky130A.textproto",
+}
+
+_LOW_OFFSET_PARAMETERS = built_parameters(":ota_low_offset", _LOW_OFFSET_PARAMETERS_FILES)
+
 # The same OTA, sized for a low offset from mismatch: its own spec,
 # parameters and layout (the input pair and the load as cross-coupled
 # quads), with the base's schematic and bench.
@@ -156,10 +169,7 @@ ledare_block(
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
     layout_golden = "golden/ota_low_offset_layout_golden.textproto",
-    parameters_files = {
-        "gf180mcuD": "parameters/ota_low_offset/gf180mcuD.textproto",
-        "sky130A": "parameters/ota_low_offset/sky130A.textproto",
-    },
+    parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
     # Some extracted DC sweeps take over 900 s; checks only read their results.
     simulations = simulation_schedule(timeout = 3600),
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
@@ -178,16 +188,14 @@ parallel_py_test(
     # seconds to load.
     size = "medium",
     srcs = ["ota_gradient_test.py"],
-    data = [
-        "parameters/ota_low_offset/gf180mcuD.textproto",
-        "parameters/ota_low_offset/sky130A.textproto",
-    ],
+    args = _LOW_OFFSET_PARAMETERS.args,
+    data = _LOW_OFFSET_PARAMETERS.data,
     workers = 8,
     deps = [
         ":ota",
         ":ota_low_offset",
         ":ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout:places",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
@@ -196,7 +204,6 @@ parallel_py_test(
         "//ic/ledare/sim:gradient",
         "//ic/ledare/spec:runner",
         "//ic/ledare/spec:spec_report_py_pb2",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -206,20 +213,17 @@ py_test(
     name = "ota_low_offset_layout_test",
     size = "small",
     srcs = ["ota_low_offset_layout_test.py"],
-    data = [
-        "parameters/ota_low_offset/gf180mcuD.textproto",
-        "parameters/ota_low_offset/sky130A.textproto",
-    ],
+    args = _LOW_OFFSET_PARAMETERS.args,
+    data = _LOW_OFFSET_PARAMETERS.data,
     deps = [
         ":ota_low_offset",
         ":ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -227,15 +231,21 @@ py_test(
     name = "ota_test",
     size = "small",
     srcs = ["ota_test.py"],
-    data = ["parameters/gf180mcuD.textproto"],
+    args = built_parameters(
+        ":ota",
+        ["gf180mcuD"],
+    ).args,
+    data = built_parameters(
+        ":ota",
+        ["gf180mcuD"],
+    ).data,
     deps = [
         ":ota",
         ":ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -243,19 +253,16 @@ py_test(
     name = "ota_layout_test",
     size = "small",
     srcs = ["ota_layout_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":ota",
         ":ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -264,9 +271,6 @@ py_test(
 picture_explain(
     name = "ota_picture_explain",
     layout = "ota_layout:ota_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS.files,
     deps = [":ota"],
 )

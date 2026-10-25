@@ -12,9 +12,13 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ic.framework_tests import current_mirror_case as cases
+from ic.ledare import built
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
+
+# The block's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 
@@ -31,7 +35,7 @@ class MirrorCheckTest(unittest.TestCase):
     def test_the_m3_variant(self) -> None:
         pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-        case = cases.build(pdk, layer="m3")
+        case = cases.build(pdk, cases.params(_PARAMETER_FILES, PDK), layer="m3")
         directory = root / "m3"
         directory.mkdir(parents=True, exist_ok=True)
         drawing = directory / "layout.gds"

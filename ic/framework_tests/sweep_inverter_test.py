@@ -1,8 +1,8 @@
 """Sweeps the inverter on GF180MCU, through layout and post-layout simulation.
 
-Usage: sweep_inverter_test.py <parameters rlocation>
-       <requirements rlocation> <magic rlocation> <netgen rlocation>
-       <klayout strmrun rlocation>
+Usage: sweep_inverter_test.py <magic rlocation> <netgen rlocation>
+       <klayout strmrun rlocation> --parameters-file=gf180mcuD=<rlocation>
+       --requirements-file=gf180mcuD=<rlocation>
 """
 
 from __future__ import annotations
@@ -20,14 +20,18 @@ from python.runfiles import runfiles
 from ic.blocks.inverter.inverter_layout import inverter_layout
 from ic.blocks.inverter.inverter_pb2 import InverterParameters
 from ic.blocks.inverter.inverter_spec import InverterSpec
+from ic.ledare import built
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import expect, spec
 from ic.ledare.sweep import sweep, sweep_pb2
 
-PARAMS = ""
-REQUIREMENTS = ""
+# The inverter's parameters and requirements on gf180mcuD, which BUILD
+# passes.
+_PARAMETER_FILES = built.parameter_files()
+_REQUIREMENT_FILES = built.requirement_files()
+
 MAGIC = ""
 NETGEN = ""
 KLAYOUT = ""
@@ -75,8 +79,8 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
-            parameters_files={"gf180mcuD": _runfile(PARAMS)},
-            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
+            parameters_files={"gf180mcuD": _PARAMETER_FILES.path("gf180mcuD")},
+            requirements_files={"gf180mcuD": _REQUIREMENT_FILES.path("gf180mcuD")},
             magic=_runfile(MAGIC),
             netgen=_runfile(NETGEN),
             klayout=_runfile(KLAYOUT),
@@ -159,8 +163,8 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec=f"{__name__}:InverterAreaSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
-            parameters_files={"gf180mcuD": _runfile(PARAMS)},
-            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
+            parameters_files={"gf180mcuD": _PARAMETER_FILES.path("gf180mcuD")},
+            requirements_files={"gf180mcuD": _REQUIREMENT_FILES.path("gf180mcuD")},
             magic=None,
             netgen=None,
             klayout=None,
@@ -190,8 +194,8 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout=None,
-            parameters_files={"gf180mcuD": _runfile(PARAMS)},
-            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
+            parameters_files={"gf180mcuD": _PARAMETER_FILES.path("gf180mcuD")},
+            requirements_files={"gf180mcuD": _REQUIREMENT_FILES.path("gf180mcuD")},
             magic=None,
             netgen=None,
             klayout=None,
@@ -214,8 +218,8 @@ class SweepInverterTest(unittest.TestCase):
             generator="ic.blocks.inverter.inverter:inverter",
             spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout=None,
-            parameters_files={"gf180mcuD": _runfile(PARAMS)},
-            requirements_files={"gf180mcuD": _runfile(REQUIREMENTS)},
+            parameters_files={"gf180mcuD": _PARAMETER_FILES.path("gf180mcuD")},
+            requirements_files={"gf180mcuD": _REQUIREMENT_FILES.path("gf180mcuD")},
             magic=None,
             netgen=None,
             klayout=None,
@@ -228,6 +232,6 @@ class SweepInverterTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PARAMS, REQUIREMENTS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:6]
-    del sys.argv[1:6]
+    MAGIC, NETGEN, KLAYOUT = sys.argv[1:4]
+    del sys.argv[1:4]
     unittest.main()

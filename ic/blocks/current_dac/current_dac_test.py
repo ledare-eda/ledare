@@ -4,27 +4,22 @@ from __future__ import annotations
 
 import unittest
 from collections import Counter
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.current_dac.current_dac import SOURCES, current_dac
 from ic.blocks.current_dac.current_dac_layout import current_dac_layout
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.fingers import Finger, fingers
 from ic.ledare.pdk import pdk as pdk_lib
 
 _PDKS = ("gf180mcuD", "sky130A")
 
+# The DAC's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def _params(name: str) -> CurrentDacParameters:
-    path = f"_main/ic/blocks/current_dac/parameters/{name}.textproto"
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), CurrentDacParameters, path)
+    return _PARAMETER_FILES.read(name, CurrentDacParameters)
 
 
 def _centroid(found: list[Finger]) -> tuple[float, float]:

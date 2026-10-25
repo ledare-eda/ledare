@@ -1,14 +1,66 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test")
+load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "layout_golden_test", "picture_explain_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
 # depends on them: not Ledare, which never depends on blocks, nor the blocks.
 package(default_visibility = ["//visibility:private"])
 
-_MIRROR_PARAMETERS_FILES = [
-    "//ic/blocks/current_mirror:parameters/gf180mcuD.textproto",
-    "//ic/blocks/current_mirror:parameters/sky130A.textproto",
+# The PDKs that these tests draw the blocks on. A block's BUILD file can't
+# tell another package which PDKs it has, so they are stated here.
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+# The blocks' built parameters, which the tests read (built_parameters in
+# ic/ledare/ledare.bzl).
+_CURRENT_MIRROR = built_parameters("//ic/blocks/current_mirror", _PDKS)
+
+_DOUBLE_TAIL = built_parameters("//ic/blocks/double_tail", _PDKS)
+
+# The double tail's authored construction at its own sizes.
+_DOUBLE_TAIL_AUTHORED = built_parameters("//ic/blocks/double_tail:double_tail_authored", _PDKS)
+
+_INVERTER = built_parameters("//ic/blocks/inverter", _PDKS)
+
+_MILLER_OTA = built_parameters(
+    "//ic/blocks/miller_ota",
+    ["gf180mcuD"],
+)
+
+_MIRROR_BANK = built_parameters("//ic/blocks/mirror_bank", _PDKS)
+
+_OTA = built_parameters("//ic/blocks/ota", _PDKS)
+
+_OTA_FAST = built_parameters("//ic/blocks/ota:ota_fast", _PDKS)
+
+_PREAMP = built_parameters(
+    "//ic/blocks/preamp",
+    ["gf180mcuD"],
+)
+
+_STRONGARM = built_parameters("//ic/blocks/strongarm", _PDKS)
+
+# The current mirror's and its qualified variants' parameters
+# (ic/blocks/current_mirror/BUILD.bazel), each keyed `<name>:<pdk>`, for
+# its picture test.
+_CURRENT_MIRROR_CASES = [
+    built_parameters(
+        block,
+        _PDKS,
+        named = True,
+    )
+    for block in ["//ic/blocks/current_mirror"] + [
+        "//ic/blocks/current_mirror:current_mirror_" + variant
+        for variant in [
+            "width3p6",
+            "width4p4",
+            "length0p9",
+            "length1p1",
+            "ratio1",
+        ]
+    ]
 ]
 
 # The current mirror's layout, and its picture with the output on m3.
@@ -16,17 +68,15 @@ py_library(
     name = "current_mirror_case",
     testonly = True,
     srcs = ["current_mirror_case.py"],
-    data = _MIRROR_PARAMETERS_FILES,
     deps = [
         "//ic/blocks/current_mirror",
         "//ic/blocks/current_mirror:current_mirror_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -34,8 +84,11 @@ py_test(
     name = "current_mirror_case_test",
     size = "small",
     srcs = ["current_mirror_case_test.py"],
+    args = _CURRENT_MIRROR.args,
+    data = _CURRENT_MIRROR.data,
     deps = [
         ":current_mirror_case",
+        "//ic/ledare:built",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
     ],
@@ -45,10 +98,13 @@ py_test(
     name = "current_mirror_picture_test",
     size = "small",
     srcs = ["current_mirror_picture_test.py"],
+    args = [arg for case in _CURRENT_MIRROR_CASES for arg in case.args],
+    data = [file for case in _CURRENT_MIRROR_CASES for file in case.data],
     deps = [
         ":current_mirror_case",
         "//ic/blocks/current_mirror",
         "//ic/blocks/current_mirror:current_mirror_py_pb2",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing:renaming",
@@ -69,8 +125,8 @@ py_test(
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
+        ] + _CURRENT_MIRROR.args,
+        data = _CURRENT_MIRROR.data + [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -78,6 +134,7 @@ py_test(
         main = "current_mirror_check_test.py",
         deps = [
             ":current_mirror_case",
+            "//ic/ledare:built",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
@@ -100,11 +157,12 @@ py_test(
         "--golden=$(rlocationpath current_mirror_golden.textproto)",
         "--source=ic/framework_tests/current_mirror_golden.textproto",
         "--target=//ic/framework_tests:current_mirror_golden_test",
-    ],
-    data = ["current_mirror_golden.textproto"],
+    ] + _CURRENT_MIRROR.args,
+    data = _CURRENT_MIRROR.data + ["current_mirror_golden.textproto"],
     tags = ["layout_golden"],
     deps = [
         ":current_mirror_case",
+        "//ic/ledare:built",
         "//ic/ledare/layout:golden",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -115,14 +173,12 @@ py_test(
     name = "ota_picture_test",
     size = "small",
     srcs = ["ota_picture_test.py"],
-    data = [
-        "//ic/blocks/ota:parameters/gf180mcuD.textproto",
-        "//ic/blocks/ota:parameters/sky130A.textproto",
-    ],
+    args = _OTA.args,
+    data = _OTA.data,
     deps = [
         "//ic/blocks/ota",
         "//ic/blocks/ota:ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -130,7 +186,6 @@ py_test(
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -141,21 +196,18 @@ py_test(
     name = "mirror_bank_picture_test",
     size = "medium",
     srcs = ["mirror_bank_picture_test.py"],
-    data = [
-        "//ic/blocks/mirror_bank:parameters/gf180mcuD.textproto",
-        "//ic/blocks/mirror_bank:parameters/sky130A.textproto",
-    ],
+    args = _MIRROR_BANK.args,
+    data = _MIRROR_BANK.data,
     deps = [
         "//ic/blocks/mirror_bank",
         "//ic/blocks/mirror_bank:mirror_bank_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -166,15 +218,15 @@ py_test(
     name = "preamp_plan_test",
     size = "small",
     srcs = ["preamp_plan_test.py"],
-    data = ["//ic/blocks/preamp:parameters/gf180mcuD.textproto"],
+    args = _PREAMP.args,
+    data = _PREAMP.data,
     deps = [
         "//ic/blocks/preamp",
         "//ic/blocks/preamp:preamp_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -185,11 +237,12 @@ py_test(
     name = "preamp_picture_test",
     size = "medium",
     srcs = ["preamp_picture_test.py"],
-    data = ["//ic/blocks/preamp:parameters/gf180mcuD.textproto"],
+    args = _PREAMP.args,
+    data = _PREAMP.data,
     deps = [
         "//ic/blocks/preamp",
         "//ic/blocks/preamp:preamp_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -197,7 +250,6 @@ py_test(
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -211,9 +263,8 @@ py_test(
         "$(rlocationpath //tools/magic)",
         "$(rlocationpath @eda//:netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        "//ic/blocks/miller_ota:parameters/gf180mcuD.textproto",
+    ] + _MILLER_OTA.args,
+    data = _MILLER_OTA.data + [
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
@@ -222,7 +273,7 @@ py_test(
     deps = [
         "//ic/blocks/miller_ota",
         "//ic/blocks/miller_ota:miller_ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:block_golden",
         "//ic/ledare/layout:rows_check_cases",
@@ -243,15 +294,13 @@ py_test(
     name = "strongarm_picture_test",
     size = "large",
     srcs = ["strongarm_picture_test.py"],
-    data = [
-        "//ic/blocks/strongarm:parameters/gf180mcuD.textproto",
-        "//ic/blocks/strongarm:parameters/sky130A.textproto",
-    ],
+    args = _STRONGARM.args,
+    data = _STRONGARM.data,
     shard_count = 3,
     deps = [
         "//ic/blocks/strongarm",
         "//ic/blocks/strongarm:strongarm_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/layout/routing:renaming",
@@ -262,7 +311,6 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -274,21 +322,18 @@ py_test(
     name = "double_tail_picture_test",
     size = "medium",
     srcs = ["double_tail_picture_test.py"],
-    data = [
-        "//ic/blocks/double_tail:parameters/gf180mcuD.textproto",
-        "//ic/blocks/double_tail:parameters/sky130A.textproto",
-    ],
+    args = _DOUBLE_TAIL.args,
+    data = _DOUBLE_TAIL.data,
     deps = [
         "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -300,19 +345,16 @@ py_test(
     name = "double_tail_authored_test",
     size = "medium",
     srcs = ["double_tail_authored_test.py"],
-    data = [
-        "//ic/blocks/double_tail:parameters/gf180mcuD.textproto",
-        "//ic/blocks/double_tail:parameters/sky130A.textproto",
-    ],
+    args = _DOUBLE_TAIL.args,
+    data = _DOUBLE_TAIL.data,
     deps = [
         "//ic/blocks/double_tail",
         "//ic/blocks/double_tail:double_tail_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -330,13 +372,17 @@ py_test(
         srcs = ["double_tail_authored_variants_check_test.py"],
         args = [
             pdk,
-            "$(rlocationpath //ic/blocks/double_tail:double_tail_authored_" + pdk + "_sizes)",
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//ic/blocks/double_tail:double_tail_authored_" + pdk + "_sizes",
+        ] + built_parameters(
+            "//ic/blocks/double_tail:double_tail_authored",
+            [pdk],
+        ).args,
+        data = built_parameters(
+            "//ic/blocks/double_tail:double_tail_authored",
+            [pdk],
+        ).data + [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -345,7 +391,7 @@ py_test(
         deps = [
             "//ic/blocks/double_tail",
             "//ic/blocks/double_tail:double_tail_py_pb2",
-            "//ic/ledare:parameters",
+            "//ic/ledare:built",
             "//ic/ledare/layout:block_golden",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
@@ -381,18 +427,13 @@ _SIZE_CHANGES = [
     "length*2",
 ]
 
-_PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
-}
-
 layout_golden_test(
     name = "ota_size_variants_golden",
     block = "//ic/blocks/ota",
     changes = _SIZE_CHANGES,
     golden = "golden/ota_size_variants_golden.textproto",
     layout = "ota_layout:ota_layout",
-    parameters_files = _PARAMETERS_FILES,
+    parameters_files = _OTA.files,
 )
 
 layout_golden_test(
@@ -401,10 +442,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/ota_fast_size_variants_golden.textproto",
     layout = "ota_layout:ota_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/ota_fast/gf180mcuD.textproto",
-        "sky130A": "parameters/ota_fast/sky130A.textproto",
-    },
+    parameters_files = _OTA_FAST.files,
 )
 
 layout_golden_test(
@@ -413,7 +451,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/mirror_bank_size_variants_golden.textproto",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    parameters_files = _PARAMETERS_FILES,
+    parameters_files = _MIRROR_BANK.files,
 )
 
 layout_golden_test(
@@ -422,7 +460,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/preamp_size_variants_golden.textproto",
     layout = "preamp_layout:preamp_layout",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    parameters_files = _PREAMP.files,
 )
 
 layout_golden_test(
@@ -432,7 +470,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_size_variants_golden.textproto",
     layout = "strongarm_layout:strongarm_layout",
-    parameters_files = _PARAMETERS_FILES,
+    parameters_files = _STRONGARM.files,
     shard_count = 2,
 )
 
@@ -443,7 +481,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/strongarm_four_tracks_size_variants_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    parameters_files = _PARAMETERS_FILES,
+    parameters_files = _STRONGARM.files,
     shard_count = 2,
 )
 
@@ -454,7 +492,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.textproto",
     layout = "double_tail_layout:double_tail_layout",
-    parameters_files = _PARAMETERS_FILES,
+    parameters_files = _DOUBLE_TAIL.files,
     shard_count = 2,
 )
 
@@ -467,10 +505,7 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_authored_size_variants_golden.textproto",
     layout = "double_tail_authored_layout:double_tail_authored_layout",
-    parameters_files = {
-        pdk: "//ic/blocks/double_tail:double_tail_authored_" + pdk + "_sizes"
-        for pdk in _PARAMETERS_FILES
-    },
+    parameters_files = _DOUBLE_TAIL_AUTHORED.files,
     shard_count = 2,
 )
 
@@ -480,57 +515,42 @@ picture_explain_test(
     name = "current_mirror_picture_explain_test",
     block = "//ic/blocks/current_mirror",
     layout = "current_mirror_layout:current_mirror_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _CURRENT_MIRROR.files,
 )
 
 picture_explain_test(
     name = "ota_picture_explain_test",
     block = "//ic/blocks/ota",
     layout = "ota_layout:ota_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _OTA.files,
 )
 
 picture_explain_test(
     name = "double_tail_picture_explain_test",
     block = "//ic/blocks/double_tail",
     layout = "double_tail_layout:double_tail_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _DOUBLE_TAIL.files,
 )
 
 picture_explain_test(
     name = "inverter_picture_explain_test",
     block = "//ic/blocks/inverter",
     layout = "inverter_layout:inverter_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _INVERTER.files,
 )
 
 picture_explain_test(
     name = "mirror_bank_picture_explain_test",
     block = "//ic/blocks/mirror_bank",
     layout = "mirror_bank_layout:mirror_bank_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _MIRROR_BANK.files,
 )
 
 picture_explain_test(
     name = "preamp_picture_explain_test",
     block = "//ic/blocks/preamp",
     layout = "preamp_layout:preamp_layout",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    parameters_files = _PREAMP.files,
 )
 
 picture_explain_test(
@@ -538,28 +558,31 @@ picture_explain_test(
     also = ["strongarm_four_tracks_layout:strongarm_four_tracks_layout"],
     block = "//ic/blocks/strongarm",
     layout = "strongarm_layout:strongarm_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _STRONGARM.files,
 )
 
 # The sweep (ic/ledare/sweep) of a real block, the inverter, through layout
 # and post-layout simulation.
+_INVERTER_GF180MCUD = built_parameters(
+    "//ic/blocks/inverter",
+    ["gf180mcuD"],
+)
+
+_INVERTER_GF180MCUD_REQUIREMENTS = built_requirements(
+    "//ic/blocks/inverter",
+    ["gf180mcuD"],
+)
+
 py_test(
     name = "sweep_inverter_test",
     size = "small",
     srcs = ["sweep_inverter_test.py"],
     args = [
-        "$(rlocationpath //ic/blocks/inverter:parameters/gf180mcuD.textproto)",
-        "$(rlocationpath //ic/blocks/inverter:requirements/gf180mcuD.textproto)",
         "$(rlocationpath //tools/magic)",
         "$(rlocationpath @eda//:netgen)",
         "$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        "//ic/blocks/inverter:parameters/gf180mcuD.textproto",
-        "//ic/blocks/inverter:requirements/gf180mcuD.textproto",
+    ] + _INVERTER_GF180MCUD.args + _INVERTER_GF180MCUD_REQUIREMENTS.args,
+    data = _INVERTER_GF180MCUD.data + _INVERTER_GF180MCUD_REQUIREMENTS.data + [
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",
@@ -569,6 +592,7 @@ py_test(
     deps = [
         "//ic/blocks/inverter",
         "//ic/blocks/inverter:inverter_py_pb2",
+        "//ic/ledare:built",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/spec",

@@ -2,42 +2,35 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "built_parameters", "known_mismatches_args", "layout_golden_test", "ledare_block", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
 
-# The parameter files, for the DAC and the comparator composed
-# (ic/blocks/dac_comparator), whose test draws the comparator as this
-# block's own tests do, and for the framework tests that draw the StrongARM
-# (ic/framework_tests). exports_files makes files public unless it names a
-# visibility, so it names the package's.
-exports_files(
-    [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
-    visibility = ["//ic/blocks:users"],
-)
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
+
+# The block's parameters on each PDK, built from its files, which its tests
+# and binaries read (built_parameters in ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":strongarm", _PARAMETERS_FILES)
 
 py_test(
     name = "strongarm_intents_test",
     size = "small",
     srcs = ["strongarm_intents_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":strongarm",
         ":strongarm_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout:mirror",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -147,10 +140,7 @@ ledare_block(
     known_mismatches = _PICTURE_SHORTFALLS,
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS_FILES,
     simulations = simulation_schedule(
         planning_batches = 16,
         stages = 4,
@@ -172,10 +162,7 @@ ledare_block(
 picture_explain(
     name = "strongarm_picture_explain",
     layout = "strongarm_layout:strongarm_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS.files,
     deps = [":strongarm"],
 )
 
@@ -191,17 +178,15 @@ parallel_py_test(
     name = "strongarm_bench_test",
     size = "large",
     srcs = ["strongarm_bench_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     shard_count = 3,
     workers = 4,
     deps = [
         ":strongarm",
         ":strongarm_py_pb2",
+        "//ic/ledare:built",
         "//ic/ledare:parallel",
-        "//ic/ledare:parameters",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
@@ -213,7 +198,6 @@ parallel_py_test(
         "//ic/ledare/spec:preparation",
         "//ic/ledare/spec:runner",
         "//tools/python:sharded_unittest",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -306,10 +290,14 @@ _ALTERNATIVES = {
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
             "--layout=" + generator,
-        ] + known_mismatches_args(_UNCHECKED_DROPS),
-        data = [
-            "parameters/gf180mcuD.textproto",
-            "parameters/sky130A.textproto",
+        ] + built_parameters(
+            ":strongarm",
+            [pdk],
+        ).args + known_mismatches_args(_UNCHECKED_DROPS),
+        data = built_parameters(
+            ":strongarm",
+            [pdk],
+        ).data + [
             "//tools/klayout:strmrun",
             "//tools/magic",
             "@eda//:netgen",
@@ -318,7 +306,7 @@ _ALTERNATIVES = {
         deps = [
             ":strongarm",
             ":strongarm_py_pb2",
-            "//ic/ledare:parameters",
+            "//ic/ledare:built",
             "//ic/ledare/layout:check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:extracted",
@@ -330,10 +318,7 @@ _ALTERNATIVES = {
         ],
     )
     for alternative, generator in _ALTERNATIVES.items()
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
+    for pdk in _PARAMETERS_FILES
 ]
 
 # How well the four tracks' picture's matched groups match, as the block's
@@ -346,13 +331,13 @@ _ALTERNATIVES = {
         size = "small",
         args = [
             "--layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-            "--parameters-file=$(rlocationpath parameters/" + pdk + ".textproto)",
+            "--parameters-file=$(rlocationpath " + _PARAMETERS.files[pdk] + ")",
             "--pdk=" + pdk,
         ] + known_mismatches_args({
             group: rules | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
             for group, rules in _SHORTFALLS[pdk].items()
         }),
-        data = ["parameters/" + pdk + ".textproto"],
+        data = [_PARAMETERS.files[pdk]],
         main_module = "ic.ledare.layout.matching",
         deps = [
             ":strongarm",
@@ -360,10 +345,7 @@ _ALTERNATIVES = {
             "//ic/ledare/pdk:" + pdk + "_descriptor",
         ],
     )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
+    for pdk in _PARAMETERS_FILES
 ]
 
 # What the four tracks' picture draws from the parameters, as
@@ -375,10 +357,7 @@ layout_golden_test(
     block = ":strongarm",
     golden = "golden/strongarm_four_tracks_layout_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS.files,
 )
 
 # Each picture's kept form; where the default draws its pins and rails,
@@ -395,15 +374,13 @@ py_test(
     name = "strongarm_layout_test",
     size = "medium",
     srcs = ["strongarm_layout_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     shard_count = 2,
     deps = [
         ":strongarm",
         ":strongarm_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
@@ -411,6 +388,5 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:sharded_unittest",
-        "@rules_python//python/runfiles",
     ],
 )

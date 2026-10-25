@@ -2,9 +2,18 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
+
+# The block's parameters on each PDK, built from its files, which its tests
+# and binaries read (built_parameters in ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":current_dac", _PARAMETERS_FILES)
 
 proto_library(
     name = "current_dac_proto",
@@ -19,20 +28,17 @@ py_test(
     name = "current_dac_test",
     size = "small",
     srcs = ["current_dac_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":current_dac",
         ":current_dac_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -40,14 +46,12 @@ py_test(
     name = "current_dac_bench_test",
     size = "large",
     srcs = ["current_dac_bench_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":current_dac",
         ":current_dac_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -55,7 +59,6 @@ py_test(
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
         "@pypi//numpy",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -128,10 +131,7 @@ ledare_block(
         "sky130A": {"M0/M1/M2/M3/M4": _SOURCE_MISMATCHES},
     },
     layout = "current_dac_layout:current_dac_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS_FILES,
     spec = "current_dac_spec:CurrentDacSpec",
     deps = [
         ":current_dac_py_pb2",

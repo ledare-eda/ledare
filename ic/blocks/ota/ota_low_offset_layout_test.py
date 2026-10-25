@@ -7,27 +7,23 @@ crosses a clear group's span, its rows and their diffusion's extent."""
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from google.protobuf import text_format
-from python.runfiles import runfiles
 
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
 PDKS = ("gf180mcuD", "sky130A")
 
+# The low-offset OTA's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def _params(pdk: str, extra: str = "") -> OtaParameters:
-    path = f"_main/ic/blocks/ota/parameters/ota_low_offset/{pdk}.textproto"
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), OtaParameters, path)
+    params = _PARAMETER_FILES.read(pdk, OtaParameters)
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, params)
     return params

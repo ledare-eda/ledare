@@ -1,9 +1,15 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
+
+_PARAMETERS_FILES = {"sky130A": "parameters/sky130A.textproto"}
+
+# The block's parameters on each PDK, built from its files, which its tests
+# and binaries read (built_parameters in ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":resistor_preamp", _PARAMETERS_FILES)
 
 proto_library(
     name = "resistor_preamp_proto",
@@ -33,7 +39,7 @@ ledare_block(
         "no unrelated metal": "10.625% of each member's gates lie under the other member's input/output columns; the clear-column input group keeps the bias columns outside the quad, but the quad's own crossed nets still traverse it (see README.md, Matching)",
     }}},
     layout = "resistor_preamp_layout:resistor_preamp_layout",
-    parameters_files = {"sky130A": "parameters/sky130A.textproto"},
+    parameters_files = _PARAMETERS_FILES,
     spec = "resistor_preamp_spec:ResistorPreampSpec",
     deps = [
         ":resistor_preamp_py_pb2",
@@ -47,17 +53,17 @@ py_test(
     name = "resistor_preamp_test",
     size = "small",
     srcs = ["resistor_preamp_test.py"],
-    data = ["parameters/sky130A.textproto"],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":resistor_preamp",
         ":resistor_preamp_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/rows:plan_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
-        "@rules_python//python/runfiles",
     ],
 )

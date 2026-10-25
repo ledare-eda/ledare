@@ -14,10 +14,7 @@ ic/blocks/mirror_bank/mirror_bank_layout_test.py.
 import re
 import unittest
 from collections.abc import Sequence
-from pathlib import Path
 from unittest.mock import patch
-
-from python.runfiles import runfiles
 
 from ic.blocks.mirror_bank import mirror_bank_layout as bank_layout
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
@@ -30,7 +27,7 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
     place_bank,
 )
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.routing.pictures import (
@@ -55,13 +52,12 @@ from ic.ledare.layout.routing.renaming import (
 )
 from ic.ledare.pdk import pdk as pdks
 
+# The bank's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def params(name: str) -> MirrorBankParameters:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/mirror_bank/parameters/{name}.textproto")
-    assert path is not None
-    return parameters.parse(Path(path).read_text(), MirrorBankParameters)
+    return _PARAMETER_FILES.read(name, MirrorBankParameters)
 
 
 def placed(name: str) -> NativeRows:

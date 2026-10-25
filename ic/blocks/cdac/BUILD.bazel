@@ -39,18 +39,6 @@ ledare_block(
     ],
 )
 
-# The parameters, for the arrays of the DAC that the comparator stands on
-# (ic/blocks/dac_comparator), whose test draws them as this block's own
-# tests do. exports_files makes files public unless it names a visibility,
-# so it names the package's.
-exports_files(
-    [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
-    visibility = ["//ic/blocks:users"],
-)
-
 # What the converter states about the blocks around the array, which their
 # specs share: a library of its own, so that they don't depend on the array.
 py_library(

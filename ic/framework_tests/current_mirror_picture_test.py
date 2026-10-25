@@ -15,6 +15,7 @@ from ic.blocks.current_mirror.current_mirror_layout import ROUTING, place_mirror
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.framework_tests import current_mirror_case
 from ic.framework_tests.current_mirror_case import ROUTING_M3
+from ic.ledare import built
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, NativeRows
@@ -34,21 +35,20 @@ from ic.ledare.layout.routing.pictures.testing import (
 from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.pdk import pdk as pdks
 
+# The block's parameters and its qualified variants' on each PDK, which
+# change the row height, the gate pitch and the collector's span
+# (ic/blocks/current_mirror/BUILD.bazel), as BUILD passes them, by
+# `<name>:<pdk>`.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def cases() -> Iterator[tuple[str, str, CurrentMirrorParameters]]:
-    # Exercise changes to row height, gate pitch and the collector's span:
-    # the block's parameters and its qualified variants' overrides
-    # (ic/blocks/current_mirror/BUILD.bazel).
-    for pdk in ("gf180mcuD", "sky130A"):
-        for name, overrides in (
-            ("base", ""),
-            ("width3p6", "w { um: 3.6 }"),
-            ("width4p4", "w { um: 4.4 }"),
-            ("length0p9", "l { um: 0.9 }"),
-            ("length1p1", "l { um: 1.1 }"),
-            ("ratio1", "ratio: 1"),
-        ):
-            yield name, pdk, current_mirror_case.params(pdk, overrides)
+    """Each passed: the variant ("base" for the block), the PDK and the
+    parameters."""
+    for key in _PARAMETER_FILES.keys():
+        name, _, pdk = key.partition(":")
+        variant = name.removeprefix("current_mirror").removeprefix("_") or "base"
+        yield variant, pdk, current_mirror_case.params(_PARAMETER_FILES, key)
 
 
 def geometry(

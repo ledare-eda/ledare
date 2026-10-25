@@ -10,10 +10,13 @@ from python.runfiles import runfiles
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import extracted, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import runner, spec_report_pb2
+
+# The double tail's parameters on sky130A, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 
 def _file(name: str) -> Path:
@@ -28,8 +31,7 @@ def _file(name: str) -> Path:
 class CouplingTest(unittest.TestCase):
     def test_sky130_extracted_input_coupling(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        path = _file("parameters/sky130A.textproto")
-        params = parameters.parse(path.read_text(), DoubleTailParameters, str(path))
+        params = _PARAMETER_FILES.read("sky130A", DoubleTailParameters)
         lvs = verification_pb2.LvsReport.FromString(
             _file("double_tail_sky130A_lvs_report.binarypb").read_bytes()
         )

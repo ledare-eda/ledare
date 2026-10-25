@@ -12,9 +12,9 @@ drives its clock from above (`ic/blocks/cdac/sar_adc.py`).
 * `dac_comparator.proto`: the parameters, the arrays' and the
   comparator's.
 * `composed_parameters.py`: writes them on each PDK
-  (`:dac_comparator_<pdk>_parameters`) from the blocks' own parameter files,
-  so that the cells placed are the ones that the blocks' own tests
-  check.
+  (`:dac_comparator_<pdk>_parameters`) from the blocks' built parameters
+  (`//ic/blocks/cdac:cdac_<pdk>_parameters` and the StrongARM's), so that
+  the cells placed are the ones that the blocks' own tests check.
 * `dac_comparator.py`: the schematic, which declares the arrays a
   symmetric pair, the comparator on their axis, and `ParasiticSymmetry`
   but for the outputs' capacitances to the supplies, which the

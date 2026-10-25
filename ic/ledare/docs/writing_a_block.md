@@ -788,6 +788,52 @@ block's package and scratch code can use.
 Every block also gets `:inverter_sweep`, for exploring its parameters (see
 [sweeps.md](sweeps.md)).
 
+Each PDK's parameters, as the block's targets use them, are
+`:inverter_sky130A_parameters`: the parameter file, with what
+`ledare_block` merges over it (`overrides`, below). A test or binary of
+the block's own that reads its parameters, such as a layout test or a
+bench's test, reads that target, which BUILD passes it, never a runfiles
+path that it builds to `parameters/<pdk>.textproto`, which would read the
+file rather than the parameters that the block's targets check
+(`buffer_layout_test` in `ic/blocks/buffer/BUILD.bazel`).
+`built_parameters`, from `ic/ledare/ledare.bzl`, gives the arguments,
+`--parameters-file=<pdk>=$(rlocationpath :buffer_<pdk>_parameters)`, and
+the data:
+
+```python
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
+
+_PARAMETERS = built_parameters(":buffer", _PARAMETERS_FILES)
+
+py_test(
+    name = "buffer_layout_test",
+    srcs = ["buffer_layout_test.py"],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
+    deps = ["//ic/ledare:built", ...],
+)
+```
+
+The test takes the files out of its arguments as its module is imported,
+before `unittest.main` reads them, and reads each afresh
+(`ic/ledare/built.py`); a library that the test uses gets them from the
+test:
+
+```python
+_PARAMETER_FILES = built.parameter_files()
+
+p = _PARAMETER_FILES.read("sky130A", BufferParameters)
+```
+
+A binary takes them before it parses its arguments, and a test in
+`ic/framework_tests` reads a block's parameters alike, from
+`built_parameters("//ic/blocks/<block>", ...)`. A test that reads the
+block's requirements reads `:inverter_sky130A_requirements` alike:
+`built_requirements` passes it, and `built.requirement_files()` takes it.
+
 A block sized for another target (another consumer, another limit) is a
 `ledare_block` of its own in the first block's package, with its own
 spec, parameter files and tests, as the OTA's `ota_fast` is (decisions.md,

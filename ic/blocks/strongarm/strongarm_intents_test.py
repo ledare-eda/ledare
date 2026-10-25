@@ -3,25 +3,21 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from google.protobuf import text_format
-from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import mirror
 from ic.ledare.pdk import pdk as pdk_lib
 
+# The StrongARM's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def _params(pdk: str) -> StrongArmParameters:
-    path = f"_main/ic/blocks/strongarm/parameters/{pdk}.textproto"
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(path)
-    return parameters.parse(Path(located).read_text(), StrongArmParameters, path)
+    return _PARAMETER_FILES.read(pdk, StrongArmParameters)
 
 
 class ElectricalContractTest(unittest.TestCase):

@@ -11,10 +11,7 @@ from __future__ import annotations
 import unittest
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
 from unittest import mock
-
-from python.runfiles import runfiles
 
 from ic.blocks.strongarm import strongarm_spec
 from ic.blocks.strongarm.strongarm import strongarm
@@ -27,7 +24,7 @@ from ic.blocks.strongarm.strongarm_bench import (
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
@@ -45,7 +42,8 @@ from ic.ledare.spec.spec import (
 )
 from tools.python import sharded_unittest
 
-_PARAMS = "_main/ic/blocks/strongarm/parameters/{}.textproto"
+# The StrongARM's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The inputs, from the offset found, of the cycles that show where the
@@ -77,12 +75,7 @@ _GATE_SOURCE = 5e-3
 def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
     """The spec of the parameter files' schematic, with its fingers'
     places, and the nominal condition."""
-    path = _PARAMS.format(pdk_name)
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), StrongArmParameters, path)
+    params = _PARAMETER_FILES.read(pdk_name, StrongArmParameters)
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)

@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_layout import resistor_preamp_layout
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
-from ic.ledare import parameters, units
+from ic.ledare import built, units
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.rows.plan_pb2 import Stack
 from ic.ledare.pdk import pdk as pdk_lib
@@ -24,17 +21,12 @@ from ic.ledare.schematic.schematic import (
     supply,
 )
 
+# The resistor-load preamplifier's parameters on sky130A, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def _params() -> ResistorPreampParameters:
-    files = runfiles.Create()
-    path = (
-        files.Rlocation("_main/ic/blocks/resistor_preamp/parameters/sky130A.textproto")
-        if files
-        else None
-    )
-    if path is None:
-        raise FileNotFoundError("resistor preamp parameters are not in runfiles")
-    return parameters.parse(Path(path).read_text(), ResistorPreampParameters, path)
+    return _PARAMETER_FILES.read("sky130A", ResistorPreampParameters)
 
 
 @generator(
