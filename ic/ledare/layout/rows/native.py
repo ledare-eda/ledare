@@ -140,7 +140,8 @@ class NativeRows:
     distances, which keep rows within reach of their taps, as every other
     rule between rows keeps them apart. ``stated`` are the gaps as the
     layout stated them, top to bottom, and ``free`` says which of them a
-    lowering may widen (``AtLeast``).
+    lowering may widen (``AtLeast``); ``rail_widths``, how tall the layout
+    stated tap rows' rails, by name, which the rows placed again keep.
     """
 
     rows: tuple[NativeRow, ...]
@@ -155,6 +156,7 @@ class NativeRows:
     owners: Mapping[Shape, str] = MappingProxyType({})
     reaches: tuple[Reach, ...] = ()
     stated: tuple[Gap, ...] = ()
+    rail_widths: Mapping[str, int] = MappingProxyType({})
 
     @property
     def free(self) -> tuple[bool, ...]:
@@ -197,18 +199,28 @@ def place(
     *,
     gaps: Sequence[Gap] = (),
     stated: Sequence[Gap] | None = None,
+    rail_widths: Mapping[str, int] | None = None,
 ) -> NativeRows:
     """Place a flat named picture top down, with minimum adjacent gaps in nm.
 
     Orientations must be stated. Omitted, every gap is ``auto``: as near as
     the PDK's clearances let the rows be. Tap rails span the native diffusion width, and the
-    lowest row keeps its primitive origin. A gap given as a number is pinned:
+    lowest row keeps its primitive origin; each is the least that holds a
+    via's pad, or as tall as ``rail_widths`` states by the tap row's name. A
+    gap given as a number is pinned:
     a route cannot move the rows apart there; one that is ``AtLeast`` a
     number, the lowering may widen. ``stated`` are the gaps as the layout
     stated them where the lowering places the rows again, wider, at ``gaps``.
     """
     try:
-        return _place(tech, rows, devices, gaps=gaps, stated=stated)
+        return _place(
+            tech,
+            rows,
+            devices,
+            gaps=gaps,
+            stated=stated,
+            rail_widths=rail_widths or {},
+        )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
 
@@ -220,6 +232,7 @@ def _place(
     *,
     gaps: Sequence[Gap],
     stated: Sequence[Gap] | None,
+    rail_widths: Mapping[str, int],
 ) -> NativeRows:
     """Validate and construct native geometry before Layout emits any shapes."""
     names: set[str] = set()
@@ -255,6 +268,18 @@ def _place(
             "place_rows gaps must be nonnegative integer nanometres, or at_least "
             "them (auto, at_least(n))"
         )
+    taps = {row.name for row in rows if isinstance(row, Taps)}
+    for name, width in sorted(rail_widths.items()):
+        if name not in taps:
+            raise RowsError(
+                f"place_rows rail_widths names {name!r}, which is no tap row's name "
+                f"({', '.join(sorted(taps)) or 'there are none'})"
+            )
+        if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
+            raise RowsError(
+                f"place_rows rail_widths gives {name!r} {width!r}: a rail's width is "
+                "a whole number of nanometres"
+            )
     # Omitted, every gap is auto: as near as the rules let the rows be, and
     # as far apart as the routing needs.
     given = tuple(gaps) if gaps else (auto,) * (len(rows) - 1)
@@ -269,11 +294,20 @@ def _place(
     rows_only = [r for r in built if r.rail is None] or built
     left = min(r.active.x0 for r in rows_only)
     right = max(r.active.x1 for r in rows_only)
+    # built is bottom up, the rows top down; a tap's rail as tall as
+    # rail_widths states.
     built = [
-        mos.tap_row(tech, r.kind, r.net, tech.snap_down(left), tech.snap_up(right))
+        mos.tap_row(
+            tech,
+            r.kind,
+            r.net,
+            tech.snap_down(left),
+            tech.snap_up(right),
+            rail_widths.get(declaration.name, 0),
+        )
         if r.rail is not None
         else r
-        for r in built
+        for r, declaration in zip(built, reversed(rows), strict=True)
     ]
     offsets = stacking.native_offsets(tech, built, tuple(reversed(actual_gaps)))
     placed = [building.shifted(r, 0, dy) for r, dy in zip(built, offsets, strict=True)]
@@ -369,6 +403,11 @@ def _place(
             for r in native
         )
         + gaps_line
+        + (
+            f"\nrail widths (nm): {dict(sorted(rail_widths.items()))}"
+            if rail_widths
+            else ""
+        )
     )
     return NativeRows(
         tuple(native),
@@ -383,6 +422,7 @@ def _place(
         MappingProxyType(owners),
         _reaches(tech, planned, placed, offsets, [r.name for r in reversed(rows)]),
         stated,
+        MappingProxyType(dict(rail_widths)),
     )
 
 

@@ -34,11 +34,12 @@ def reversing(
 ) -> tuple[Graph, dict[str, Rect], dict[str, Sequence[str]]]:
     """``graph``, ``objects`` and the layers of those that stand for some
     (``object_layers``), with every name of a node, a segment, an object, a
-    correspondence, an access and a spacing renamed so that the names sort in reverse;
+    correspondence, an access, a spacing and a width renamed so that the names sort in reverse;
     pins keep their native sources."""
     names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
     names |= set(objects) | {c.name for c in graph.correspondences}
     names |= {a.name for a in graph.accesses} | {s.name for s in graph.spacings}
+    names |= {w.name for w in graph.widths}
     for order in graph.orders:
         names |= set(order.items)
     ordered = sorted(names)
@@ -84,6 +85,7 @@ def reversing(
             for a in graph.accesses
         ),
         spacings=tuple(replace(s, name=new[s.name]) for s in graph.spacings),
+        widths=tuple(replace(w, name=new[w.name]) for w in graph.widths),
     )
     layers = {new[k]: v for k, v in (object_layers or {}).items()}
     return renamed, {new[k]: v for k, v in objects.items()}, layers

@@ -760,6 +760,45 @@ one net, and the correspondences carry the geometry across). *Deferred:* one
 set against every other net, as a clock's non-default rule is, and factors
 that aren't whole numbers.
 
+**A width is a statement on nets, `width(nets, nm)`, which the lowering
+draws exactly, with arrays of cuts where wide wires meet.** A designer sizes
+a path that carries current, not a layer, so a picture states a width of
+nets beside its other techniques (`Design.width` in the IR): their routed
+wires from `m2` up are that wide, `m1`'s, in the contacts' lanes, their
+least. The width is an exact nm, from the block's parameters, and the
+lowering never chooses one; a via that no stated width meets is drawn as
+before, so what draws without widths draws the same. A net's images under
+the picture's declarations are stated as wide, and `finish` checks the
+drawn cell. How the lowering draws it is routing.md's ("Wire widths").
+*Rejected:* a width per layer, in `parse` or `draw`, which the audit
+proposed (gap 10: it widens every net's wires on the layer, costing every
+channel room and coupling for nets that carry nothing); a mark per run in
+the text (a cell has no room for a number, columns aren't to scale, and an
+image would need it twice; a width over some of a net's lines, `within=`,
+is deferred until a net needs it); a multiple of the least width (`m3`'s
+least is twice `m2`'s on sky130A, and a current needs an absolute width);
+a width derived from a current and the PDK's electromigration limits (the
+lowering would choose, and the pinned PDKs carry none); "at least" a width
+(the lowering would choose); a width per layer of a net (no block needs
+one yet); arrays wherever a via's pads have room, without a stated width
+(every layout would change, and the routing wouldn't say it).
+
+**A tap row's rail is as tall as `place_rows` states, a choice of native
+placement.** A supply's rail that rows' sources strap to carries their
+current, and a picture doesn't draw it, so `width` can't size it:
+`Layout.place_rows(..., rail_widths={name: nm})` states how tall it draws a
+tap row's `m1` rail, by the row's name, at least the least that holds a
+via's pad, an even number of grid steps (a wire that continues it is
+centred on its middle); placement keeps the rows the space that its `m1`
+needs, wide metal's beyond the layer's wide width; the rows placed again
+wider, where a lowering widens their gaps, keep it (`NativeRows.rail_widths`);
+and the lowering takes the rail as drawn: a landing's pads within it, an
+array across its height, and a wire that continues it as tall. *Rejected:* the lowering widening the
+rail (it can't move the rows that the rail stands between); `width`
+covering rails (they are the rows', placed before the routing); a field of
+`tap(...)` (it is the rows engine's plan statement too, whose proto
+round trip every field keeps, and whose rails are at their least).
+
 **Allow block authors to import the public routing package.** The purity
 boundary (decisions.md, "Strict scope, enforced by the build") admits
 exactly `ic.ledare.layout.routing` and `ic.ledare.layout.routing.pictures`,

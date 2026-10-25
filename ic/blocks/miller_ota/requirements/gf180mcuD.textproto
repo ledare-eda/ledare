@@ -12,7 +12,8 @@
 # What the amplifier may draw from the supply: what the folded-cascode OTA
 # draws for the same stage (557 uA at most), so that this amplifier can't
 # buy its speed with current that its alternative doesn't need (README.md,
-# "Spec").
+# "Spec"): less than the stage's budget, SAR_ADC's stage_supply_current
+# (616 uA), which BUILD doesn't merge over this file on gf180mcuD.
 max_supply_current { amperes: 560e-6 }
 
 # No floorplan gives the stage its room: the room that the folded-cascode

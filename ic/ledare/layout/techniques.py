@@ -4,8 +4,9 @@ crosses (`misplaced`), the dummy fingers at the rows' ends (`undummied`),
 the columns kept off a clear group's rows (`uncleared`), and the metal and
 tap-rail connections of column shields (`unshielded`). Authored routing on
 native rows (`Layout.place_rows`), such as a routing picture's, states its
-techniques with `Layout.state` instead (`Shielded`, `Cleared`, `Spaced`),
-which `unshielded_columns`, `uncleared_rows` and `unspaced_nets` check.
+techniques with `Layout.state` instead (`Shielded`, `Cleared`, `Spaced`,
+`Widened`), which `unshielded_columns`, `uncleared_rows`, `unspaced_nets`
+and `narrow_wires` check.
 
 A technique is chosen in the rows' plan, by the rows' generator, a block's
 author, an agent or a solver, and the library draws it by its rules. These
@@ -99,6 +100,37 @@ class Spaced:
         )
 
 
+@dataclass(frozen=True)
+class Widened:
+    """Nets whose routed wires, on each metal from "m2" up, are `nm` wide,
+    as a routing picture's `width(nets, nm)` states it (`narrow_wires`).
+    `widened` writes the nets sorted, so that a statement reads one way
+    whatever order it names them in."""
+
+    nets: tuple[str, ...]
+    nm: int
+
+    def __str__(self) -> str:
+        return f"width({_side_text(self.nets)}, {self.nm!r})"
+
+
+def widened(nets: str | Sequence[str], nm: int) -> Widened:
+    """`Widened` with the nets written as a net or a sequence of nets,
+    sorted; `stated_problem` says what is wrong with it."""
+    return Widened(_side(nets), nm)
+
+
+def width_problem(nets: Sequence[str], nm: object) -> str:
+    """What is wrong with drawing nets `nets`' routed wires `nm` wide, as a
+    routing statement (`Widened`, the routing IR's `Width`) writes it; ""
+    if nothing is."""
+    if not nets or any(not isinstance(n, str) or not n or n.isspace() for n in nets):
+        return "name a net, or nets"
+    if type(nm) is not int or nm <= 0:
+        return f"{nm!r}: a width is a whole number of nm, more than 0"
+    return ""
+
+
 def spaced(a: str | Sequence[str], b: str | Sequence[str], times: int) -> Spaced:
     """`Spaced` with each set written as a net or a sequence of nets, sorted,
     and the two sets in order; `stated_problem` says what is wrong with it."""
@@ -131,7 +163,7 @@ def least_spacing(tech: Tech, layer: str, times: int) -> int:
 
 
 # What authored routing on native rows states with `Layout.state`.
-Stated = Shielded | Cleared | Spaced
+Stated = Shielded | Cleared | Spaced | Widened
 
 
 def spacing_problem(a: Sequence[str], b: Sequence[str], times: object) -> str:
@@ -159,6 +191,9 @@ def stated_problem(statement: Stated) -> str:
     on; "" if nothing is."""
     if isinstance(statement, Spaced):
         wrong = spacing_problem(statement.a, statement.b, statement.times)
+        return f"{statement}: {wrong}" if wrong else ""
+    if isinstance(statement, Widened):
+        wrong = width_problem(statement.nets, statement.nm)
         return f"{statement}: {wrong}" if wrong else ""
     if isinstance(statement, Shielded):
         for what, net in (
@@ -751,6 +786,117 @@ def unspaced_nets(
                 )
             )
     return problems
+
+
+def narrow_wires(
+    tech: Tech, shapes: Collection[Shape], statements: Sequence[Widened]
+) -> list[str]:
+    """How the cell's `shapes` break `statements`: on each metal from "m2"
+    up, each wire of a stated net is `nm` wide or wider. A wire is a
+    rectangle of the net's metal longer than a via's pads on its layer are
+    alone (`_pad_length`), unless metal of its net at least `nm` wide covers
+    it, as a wide track covers the pads of its contacts' vias; a pad is
+    none, a lone via's or an array's, no bigger than the cuts that it holds
+    and their enclosure, nor are the rows' own metal, "m1" and below. A net
+    without metal from "m2" up is a problem too, as the statement would size
+    nothing. Each layer's narrowest wire is named, with how many others are
+    narrow there."""
+    problems: list[str] = []
+    upper = tech.metals[1:]
+    for statement in statements:
+        for net in statement.nets:
+            on = {
+                layer: [s.rect for s in shapes if s.layer == layer and s.net == net]
+                for layer in upper
+            }
+            cuts = {
+                layer: [
+                    s
+                    for s in shapes
+                    if s.net == net
+                    and tech.is_cut(s.layer)
+                    and layer in tech.connects(s.layer)
+                ]
+                for layer in upper
+            }
+            if not any(on.values()):
+                problems.append(
+                    f"{statement}: {net} has no metal on {', '.join(upper)} to size"
+                )
+                continue
+            for layer, rects in on.items():
+                wide = [r for r in rects if min(r.width, r.height) >= statement.nm]
+                longest = _pad_length(tech, layer)
+                narrow = sorted(
+                    (
+                        r
+                        for r in rects
+                        if min(r.width, r.height) < statement.nm
+                        and max(r.width, r.height) > longest
+                        and not _covered(r, wide)
+                        and not _array_pad(tech, layer, r, cuts[layer])
+                    ),
+                    key=lambda r: (min(r.width, r.height), r.x0, r.y0),
+                )
+                if not narrow:
+                    continue
+                first, more = narrow[0], len(narrow) - 1
+                problems.append(
+                    f"{statement}: {net}'s {layer} at {_box(first)} um is "
+                    f"{_um(min(first.width, first.height))} um wide, less than "
+                    f"{_um(statement.nm)} um"
+                    + (
+                        f" ({more} more {'wire' if more == 1 else 'wires'} on {layer})"
+                        if more
+                        else ""
+                    )
+                )
+    return problems
+
+
+def _array_pad(tech: Tech, layer: str, rect: Rect, cuts: Collection[Shape]) -> bool:
+    """Whether `rect`, on `layer`, is the pad of one array of cuts: no
+    bigger than one group of the cuts that it holds, each at most its
+    layer's spacing in an array from another of the group
+    (`max(space_nm, array_space_nm)`), with their enclosure by `layer`. A
+    wire with a via at each end holds two groups, which no pad spans."""
+    held = [c for c in cuts if rect.contains(c.rect)]
+    if not held:
+        return False
+    groups: list[list[Shape]] = []
+    for cut in held:
+        rule = tech.cut(cut.layer)
+        reach = max(rule.space_nm, rule.array_space_nm)
+        near = [g for g in groups if any(_apart(cut.rect, c.rect) <= reach for c in g)]
+        merged = [cut, *(c for g in near for c in g)]
+        groups = [g for g in groups if all(g is not n for n in near)] + [merged]
+    ends = max(tech.enclosure(layer, c.layer).ends for c in held)
+    return any(
+        Rect.bounding(c.rect for c in group).grown(ends).contains(rect)
+        for group in groups
+    )
+
+
+def _pad_length(tech: Tech, layer: str) -> int:
+    """The longest that a via's pads on `layer` are alone, either way,
+    sized to the layer's minimum area: metal no longer than that is a pad,
+    not a wire."""
+    longest = tech.width(layer)
+    k = tech.metals.index(layer)
+    for low, high in ((k - 1, k), (k, k + 1), (k - 1, k + 1)):
+        if 0 <= low and high < len(tech.metals):
+            pads = primitives.via(tech, tech.metals[low], tech.metals[high], 0, 0, "")
+            longest = max(
+                [
+                    longest,
+                    *(
+                        max(p.rect.width, p.rect.height)
+                        for p in pads
+                        if p.layer == layer
+                    ),
+                ]
+            )
+    return longest
 
 
 def _apart(r: Rect, s: Rect) -> int:

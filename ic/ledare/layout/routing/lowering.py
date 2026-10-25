@@ -5,7 +5,7 @@ No topology, layer or obstacle-side search is performed here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from itertools import combinations
@@ -27,6 +27,7 @@ from ic.ledare.layout.routing.graph import (
     Side,
     Spacing,
     Via,
+    Width,
 )
 from ic.ledare.layout.routing.metric import (
     Conflict,
@@ -39,7 +40,14 @@ from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech
-from ic.ledare.layout.techniques import Spaced, least_spacing, spaced, spacing_problem
+from ic.ledare.layout.techniques import (
+    Spaced,
+    least_spacing,
+    spaced,
+    spacing_problem,
+    widened,
+    width_problem,
+)
 
 
 @dataclass(frozen=True)
@@ -528,10 +536,24 @@ def _lower(
                 f"{sorted(component)}: graph component needs terminals on exactly one named net, got {sorted(found)}"
             )
         nets.update(dict.fromkeys(component, next(iter(found))))
+    base_shapes = tuple(layout._drawn_shapes())
+    graph, stated, widened_by = _widths(layout, graph, nets, pins, base_shapes)
     runs = straight_runs(graph.segments, alias)
     tracks = _tracks(landings, runs, alias)
+    rails = {
+        name
+        for name, n in nodes.items()
+        if isinstance(n, Pin)
+        and layout.native_rows is not None
+        and n.source in {r.rail.name for r in layout.native_rows.rows if r.rail}
+    }
+    if graph.widths and layout.native_rows is not None:
+        # How tall each rail is, which a conflict between wide wires and a
+        # rail says, as the rail's height is native placement's.
+        for r in layout.native_rows.rows:
+            if r.rail is not None:
+                widened_by[r.rail.obstacle] = f"{_um(r.rail.shape.rect.height)} um tall"
     native_area: set[tuple[str, str]] = set()
-    base_shapes = tuple(layout._drawn_shapes())
     kept = _check_spacings(layout, graph, nets, pins, base_shapes)
     spaced = _spaced(tech, graph.spacings)
     for n in graph.nodes:
@@ -589,9 +611,34 @@ def _lower(
             sized = sized_landings.get(n.name)
             if sized is not None:
                 landed.discard(sized)
-            pads = primitives.via(
-                tech, n.bottom, n.top, 0, 0, nets[n.name], landed=landed
+            regions = _arrays(
+                tech,
+                n,
+                graph,
+                alias,
+                stated,
+                frozenset(continued),
+                terminals,
+                rails,
+                tracks,
             )
+            pads = primitives.via(
+                tech,
+                n.bottom,
+                n.top,
+                0,
+                0,
+                nets[n.name],
+                landed=landed,
+                regions=regions,
+            )
+            if regions:
+                # Its arrays' pads, which a width makes, as a conflict says.
+                across = max(max(r.width, r.height) for r in regions.values())
+                widened_by[n.name] = (
+                    f"its cuts arrays, its pads up to {_um(across)} um across by "
+                    f"{_named(graph.widths, nets[n.name])}"
+                )
             if sized is not None and any(
                 s.layer == sized and s.rect.area >= tech.area(sized) for s in pads
             ):
@@ -630,6 +677,21 @@ def _lower(
                         f"{n.name}: on its track, {word}",
                         (n.name, first if low == first else last),
                     )
+    # A point at the end of a wire of a stated width holds that wire's end,
+    # which an order keeps apart with it, as a conflict says.
+    for n in graph.nodes if stated else ():
+        if isinstance(n, Pin) or n.name in widened_by:
+            continue
+        ending = [
+            s.width
+            for s in graph.segments
+            if s.name in stated and alias[n.name] in (alias[s.start], alias[s.end])
+        ]
+        if ending:
+            widened_by[n.name] = (
+                f"at the end of a wire {_um(max(ending))} um wide by "
+                f"{_named(graph.widths, nets[n.name])}"
+            )
     for s in graph.segments:
         wide = _wide(tech, s)
         half = wide // 2
@@ -773,6 +835,16 @@ def _lower(
     # Every pin is a landing window, shrunk by its selected native footprints.
     # An exported pin needs no routing of its own: its point is in its window.
     exported = {e.segment for e in graph.exports}
+    # A rail's height where a via of a stated width's arrays lands on it,
+    # as a conflict says, as the rail holds the via's pads.
+    held = {
+        n.at: f", in a rail {_um(terminals[n.at].rect.height)} um tall"
+        for n in graph.nodes
+        if isinstance(n, Via)
+        and n.at in rails
+        and n.at in terminals
+        and n.name in widened_by
+    }
     for name, terminal in terminals.items():
         native = [s.rect for s in caps[name] if s.layer == terminal.layer]
         if not native and name not in exported:
@@ -801,14 +873,14 @@ def _lower(
                 base,
                 name + "." + axis,
                 low - at,
-                f"{name}: native {terminal.layer} pin window lower {axis}",
+                f"{name}: native {terminal.layer} pin window lower {axis}{held.get(name, '')}",
                 (name,),
             )
             constraints.add(
                 name + "." + axis,
                 base,
                 at - high,
-                f"{name}: native {terminal.layer} pin window upper {axis}",
+                f"{name}: native {terminal.layer} pin window upper {axis}{held.get(name, '')}",
                 (name,),
             )
     for node, axis, value, reason in _anchors(
@@ -887,8 +959,12 @@ def _lower(
         }[order.direction]
         on = f" on {', '.join(order.layers)}" if order.layers else ""
         for a, b in order.edges():
-            # Each adjacent pair's own reason: a conflict names the pair.
-            reason = f"{label}: {a} {word} {b}{on}"
+            # Each adjacent pair's own reason: a conflict names the pair,
+            # and a wire's width where a statement makes it wider.
+            sizes = "".join(
+                f", {item} {widened_by[item]}" for item in (a, b) if item in widened_by
+            )
+            reason = f"{label}: {a} {word} {b}{on}{sizes}"
             for first in extents[a]:
                 for second in extents[b]:
                     gap = _order_gap(
@@ -900,6 +976,19 @@ def _lower(
                     )
                     if gap is None:
                         continue
+                    if first.layer and first.layer == second.layer:
+                        # Wide metal keeps more from the layer's other
+                        # shapes (a wire's length is free: by its width).
+                        gap = max(
+                            [
+                                gap,
+                                *(
+                                    tech.wide_space(f.layer, _static_width(f))
+                                    for f in (first, second)
+                                    if tech.is_conductor(f.layer)
+                                ),
+                            ]
+                        )
                     why = reason
                     least = _least(spaced, first, second)
                     if least is not None and least.distance > gap:
@@ -1369,8 +1458,10 @@ def _lower(
                 layout._to_edges.append((s.name, side, shape))
                 if s.name in meeting:
                     layout._meeting.append((side, shape))
-    # And the spacings, which finish checks in the drawn cell.
-    layout._keep_routed_spacings(kept)
+    # And the spacings and widths, which finish checks in the drawn cell.
+    layout._keep_routed_spacings(
+        [*kept, *(widened(w.nets, w.nm) for w in graph.widths)]
+    )
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
         drawn,
@@ -2390,6 +2481,170 @@ def _check_spacings(
             raise LayoutError(f"spacing {spacing.name}: {wrong}")
         statements.append(statement)
     return statements
+
+
+def _widths(
+    layout: Layout,
+    graph: Graph,
+    nets: Mapping[str, str],
+    pins: Mapping[str, Shape],
+    drawn: Sequence[Shape],
+) -> tuple[Graph, frozenset[str], dict[str, str]]:
+    """``graph`` with each segment of a net that a width (``Graph.widths``)
+    sizes, on a metal from m2 up, that wide: the segments that widths size,
+    and for each, its width as a reason says it (``1.5 um wide by width
+    supplies``). Refused where a width can't mean anything: without a unique
+    name, as written wrongly (``width_problem``), naming a net that neither
+    the graph nor its pins nor what is drawn before it has, sizing a net
+    that another width sizes too, an odd number of grid steps (a wire is
+    centred on its points), narrower than a layer's least width where it
+    sizes a segment there, against a segment's own ``width``, sizing no
+    segment, or a net of another width already stated to the layout."""
+    if not graph.widths:
+        return graph, frozenset(), {}
+    tech = layout.tech
+    known = {*nets.values(), *(s.net for s in pins.values()), *(s.net for s in drawn)}
+    names = [w.name for w in graph.widths]
+    by_net: dict[str, Width] = {}
+    for w in graph.widths:
+        what = w.name if w.name.startswith("width(") else f"width {w.name}"
+        if not w.name or w.name.startswith("$") or names.count(w.name) > 1:
+            raise LayoutError(
+                f"width {w.name!r}: widths need unique, nonempty names without a $ "
+                "prefix"
+            )
+        wrong = width_problem(w.nets, w.nm)
+        if wrong:
+            raise LayoutError(f"{what}: {wrong}")
+        unknown = sorted(set(w.nets) - known)
+        if unknown:
+            raise LayoutError(
+                f"{what}: {' and '.join(unknown)} "
+                f"{'is' if len(unknown) == 1 else 'are'} no net of the graph, its "
+                "pins or what is drawn before it"
+            )
+        if w.nm % (2 * tech.grid):
+            raise LayoutError(
+                f"{what}: {_um(w.nm)} um is an odd number of {tech.name}'s "
+                f"{tech.grid} nm grid steps, which a wire centred on its points "
+                "can't be"
+            )
+        for net in w.nets:
+            other = by_net.setdefault(net, w)
+            if other is not w:
+                raise LayoutError(
+                    f"{what}: {net} is sized by {other.name} too: a net's wires are "
+                    "one width"
+                )
+        wrong = layout._routed_width_problem(widened(w.nets, w.nm))
+        if wrong:
+            raise LayoutError(f"{what}: {wrong}")
+    upper = set(tech.metals[1:])
+    segments: list[Segment] = []
+    stated: set[str] = set()
+    sized: dict[str, str] = {}
+    used: set[str] = set()
+    for s in graph.segments:
+        w = by_net.get(nets[s.start])
+        if w is None or s.layer not in upper:
+            segments.append(s)
+            continue
+        what = w.name if w.name.startswith("width(") else f"width {w.name}"
+        if w.nm < tech.width(s.layer):
+            raise LayoutError(
+                f"{what}: {s.name} on {s.layer} would be {_um(w.nm)} um wide, under "
+                f"{s.layer}'s least width, {_um(tech.width(s.layer))} um"
+            )
+        if s.width and s.width != w.nm:
+            raise LayoutError(
+                f"{what}: {s.name} is {_um(s.width)} um wide by its own width, not "
+                f"{_um(w.nm)} um: a net's wires are one width"
+            )
+        segments.append(replace(s, width=w.nm))
+        stated.add(s.name)
+        sized[s.name] = f"{_um(w.nm)} um wide by {what}"
+        used.add(w.name)
+    for w in graph.widths:
+        if w.name not in used:
+            raise LayoutError(
+                f"{w.name if w.name.startswith('width(') else f'width {w.name}'}: "
+                f"{', '.join(w.nets)} {'has' if len(w.nets) == 1 else 'have'} no "
+                f"segment on {', '.join(tech.metals[1:])}, so it sizes nothing"
+            )
+    return replace(graph, segments=tuple(segments)), frozenset(stated), sized
+
+
+def _named(widths: Sequence[Width], net: str) -> str:
+    """The width that sizes ``net``, as a message names it."""
+    w = next(w for w in widths if net in w.nets)
+    return w.name if w.name.startswith("width(") else f"width {w.name}"
+
+
+def _arrays(
+    tech: Tech,
+    via: Via,
+    graph: Graph,
+    alias: Mapping[str, str],
+    stated: frozenset[str],
+    continuing: frozenset[str],
+    terminals: Mapping[str, Shape],
+    rails: Collection[str],
+    tracks: Mapping[str, _Track],
+) -> dict[str, Rect]:
+    """The regions about ``via``'s point that its cuts fill with arrays
+    (``primitives.via``), by cut: where segments of a stated width meet it.
+    A cut between two layers is an array where every segment that meets
+    the via on those layers has a stated width, the square of the narrowest
+    of them, or with none there, of the narrowest of the via's others; a
+    tap row's rail that it lands on, or the track that a landing stands on,
+    bounds it across too, but a contact's window, whose metal is the rows',
+    keeps it one cut, as does a segment of its layer's least width there.
+    A wire that continues a rail is as wide as the rail is tall, which it
+    states as a segment's width does. A via that no segment of a stated
+    width meets is one cut at every layer, as before widths."""
+    if not stated:
+        return {}
+    meeting = [
+        s for s in graph.segments if alias[via.name] in (alias[s.start], alias[s.end])
+    ]
+    widths = [s.width for s in meeting if s.name in stated]
+    if not widths:
+        return {}
+    track = tracks.get(via.name)
+    regions: dict[str, Rect] = {}
+    bottom = via.bottom
+    for cut in tech.stack(via.bottom, via.top):
+        low, high = bottom, cut.above
+        bottom = cut.above
+        here = [s for s in meeting if s.layer in (low, high)]
+        if any(s.name not in stated | continuing for s in here):
+            continue
+        side = min([s.width for s in here] or widths)
+        across = side
+        at = terminals.get(via.at) if via.at is not None else None
+        if at is not None and at.layer in (low, high):
+            if via.at not in rails:
+                continue
+            # Along the rail, as wide as the wires; across it, as tall as
+            # the rail, which holds the pads.
+            across = min(across, at.rect.height)
+        if via.on is not None and low == via.bottom and track is not None:
+            if track.run is None or track.run[0].name not in stated:
+                continue
+            across = min(across, track.run[0].width)
+        regions[cut.name] = Rect(-side // 2, -across // 2, side // 2, across // 2)
+    return regions
+
+
+def _static_width(f: Footprint) -> int:
+    """A footprint's narrowest extent that the solve doesn't move: a wire's
+    width (its length is free), a pad's size. 0 if it has none."""
+    sizes = [
+        high.offset - low.offset
+        for low, high in ((f.x0, f.x1), (f.y0, f.y1))
+        if low.variable == high.variable
+    ]
+    return min(sizes, default=0)
 
 
 def _um(nm: int) -> str:

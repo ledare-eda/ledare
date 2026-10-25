@@ -40,8 +40,8 @@ ledare_block(
     # What the SAR ADC states about the preamplifier in front of its
     # comparator (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor
     # array's column, the comparator's clock, smallest input and offset,
-    # the load, the gain, the outputs' common mode, the large input, and
-    # the offsets.
+    # the load, the gain, the outputs' common mode, the large input, the
+    # offsets, and the supply current that the preamplifier may draw.
     requirements = {
         process: {
             "clock_period": SAR_ADC[process]["comparator_clock_period"],
@@ -51,6 +51,7 @@ ledare_block(
             "max_mean_offset": SAR_ADC[process]["preamplifier_mean_offset"],
             "max_offset_3sigma_per_comparator_offset": SAR_ADC[process]["preamplifier_offset_per_comparator_offset"],
             "max_output_common_mode_per_supply": SAR_ADC[process]["preamplifier_max_output_common_mode_per_supply"],
+            "max_supply_current": SAR_ADC[process]["preamplifier_supply_current"],
             "max_systematic_offset": SAR_ADC[process]["preamplifier_systematic_offset"],
             "max_width": SAR_ADC[process]["column_width"],
             "min_gain_db": SAR_ADC[process]["preamplifier_min_gain_db"],

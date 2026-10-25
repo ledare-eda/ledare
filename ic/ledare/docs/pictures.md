@@ -12,7 +12,7 @@ placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
 examples:
-`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp}/*_layout.py`.
+`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp,power_switch}/*_layout.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -676,12 +676,13 @@ picture draws, written beside its symmetry declarations, and checks the
 picture against them; `draw` states them to the layout (`Layout.state`),
 whose `finish` checks the drawn cell against them, whoever drew it. They are
 the rows engine's `Stack.shield`, `group(columns="clear")` and
-`Stack.spacing`:
+`Stack.spacing`, and a width that wires of nets are drawn:
 
 ```python
 shield("ibias", by="vss")                  # ibias's columns flanked by vss's, landed on its rails
 clear("pair")                              # no other net's metal within the pair's brackets
 spacing("clk", ("outp", "outn"), times=2)  # clk's metal twice the least spacing from the outputs'
+width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1.5 um wide
 ```
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
@@ -761,6 +762,41 @@ spacing("clk", ("outp", "outn"), times=2)  # clk's metal twice the least spacing
   block placed before the picture is drawn, which a spacing in the routing
   IR (`Design.spacing`) can keep apart instead. The StrongARM's picture
   states `spacing("clk", ("outp", "outn"), times=2)`.
+- **`width(nets, nm)`.** A net or a tuple of nets, and a width in nm,
+  which a block takes from its parameters, as it is a size of each PDK:
+  every routed wire of those nets on each metal from `m2` up, tracks and
+  columns alike, is drawn exactly `nm` wide rather than at its layer's
+  least width, for a path that carries current, whose drop or
+  electromigration its least width would make a design error. `m1` runs
+  are a contact's stubs and straps, in its lane, whose width the rows'
+  contacts set, and keep their least. The lowering draws it: the
+  expansion puts it into the routing IR (`Design.width`, see
+  [routing.md](routing.md#wire-widths)), which sizes the nets' segments,
+  and where two of them meet at a via, the via's cuts between their
+  layers are an array that fills the narrowest of them (a 4 x 4 array or
+  more keeps GF180MCU's larger space between its cuts, V*.2b); a
+  contact's via stays one cut, in its lane. Orders and the separation
+  proof keep the wide metal's spacing from a wire at least the layer's
+  wide width (3.005 um on sky130A, 10.005 um on gf180mcuD). The picture
+  has no widths, so `expand` checks only that each net is drawn from
+  `m2` up, and that a net's image under a symmetry declaration, drawn
+  there too, is stated as wide, so that the images stay alike; it names
+  the statement that would hold (`width(("q", "qb"), 600)`). Where the
+  wider wires need more room between the rows, the lowering places them
+  again as far apart as they need, at gaps that are `auto` or
+  `at_least`; where a gap is pinned, or no gaps would do, its constraints
+  contradict, and their conflict says what the widths make of each item,
+  a wire's width, a via's arrays' pads, and a rail's height
+  (`native.mid.rail 0.38 um tall`, see
+  [routing.md](routing.md#wire-widths)); free the gap, or change the rail
+  or the width. The lowering refuses a width under a
+  layer's least where it sizes a segment there, an odd number of grid
+  steps, as a wire is centred on its points, a net sized by two
+  statements, and a statement that sizes no segment. A rail's width is
+  native placement's (`place_rows(..., rail_widths=...)`, see
+  [routing.md](routing.md#native-transistor-rows)), as a picture doesn't
+  draw the rail. The power switch's picture states `width(("vdd",
+  "vvdd"), ...)` (ic/blocks/power_switch).
 
 `expand` refuses a picture that breaks a statement, naming the cells, with
 what the statement asks of the picture:
@@ -798,14 +834,19 @@ the cell names them:
 - for `spacing`, that on each metal from `m2` up every shape of a net of
   one set is the distance from every shape of a net of the other, edge to
   edge along x or along y, as the lowering's proof measures it, and that
-  both sets have metal there.
+  both sets have metal there;
+- for `width`, that on each metal from `m2` up every wire of each net is
+  at least `nm` wide: a rectangle of its metal longer than a lone via's
+  pads on the layer, which neither a wider one of its net covers (the
+  pads under a wide track) nor is an array's pad, no bigger than its cuts
+  and their enclosure; and that each net has metal there.
 
 So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps. A layout
-without a picture states them with `Layout.state`, `shield`, `clear` and
-`spacing` from `ic.ledare.layout.layout`, which raise a `LayoutError`
-rather than a `PictureError`; authored routing keeps a spacing with
-`Design.spacing` too.
+without a picture states them with `Layout.state`, `shield`, `clear`,
+`spacing` and `width` from `ic.ledare.layout.layout`, which raise a
+`LayoutError` rather than a `PictureError`; authored routing keeps a
+spacing with `Design.spacing` too, and draws a width with `Design.width`.
 
 Explain lists each statement and whether it holds, and for a spacing, the
 layers where both sets are drawn, the generated orders that keep it on

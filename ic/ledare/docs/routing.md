@@ -80,7 +80,9 @@ take a rail on to the edge, as nothing else meets a neighbour's.
 
 A wire is its layer's least width unless `width=` makes it wider (the
 lowering refuses a narrower one):
-`d.wire("w", start, end, layer="m1", direction="left", width=380)`. A wire
+`d.wire("w", start, end, layer="m1", direction="left", width=380)`; a
+net's wires from `m2` up are made wider together by a width of the net
+(`Design.width`, see [Wire widths](#wire-widths)). A wire
 marked `continues=True` continues a tap row's rail, whose pin its start
 is, beyond the rail's end and along it, left or right, as a picture takes
 a rail on to the cell's edge:
@@ -224,6 +226,19 @@ real M1 landing windows, supporting rectangles and escape directions; `.sources`
 selects bundle bindings in physical left-to-right order. Tap rails are also named
 contacts. These bindings in `native.pins` are **not exported module pins**.
 The author must connect and export every required net.
+
+A tap row's `m1` rail is the least that holds a via's pad either way,
+unless `place_rows(..., rail_widths={"mid": nm})` states how tall to draw
+it, by the tap row's name, for a rail that carries current, such as a
+supply's that the rows' sources strap to: at least that least, and an even
+number of grid steps, as a wire that continues the rail is centred on its
+middle. Placement keeps the rows the space that the rail's `m1` needs from
+theirs, wide metal's beyond the layer's wide width, and the lowering takes
+the rail as it is drawn: a landing's pads within it, an array of cuts
+across its height, and a wire that continues it as tall
+(`continues=True`). Where the lowering widens the gaps, the rows placed
+again keep their rails' widths. The rows engine (`Layout.rows`) draws its
+rails at their least.
 
 `gaps` says how far apart neighbouring native row envelopes stand, top to
 bottom. Normally every gap is `auto` (from `ic.ledare.layout.layout`), which
@@ -571,6 +586,57 @@ timeout 180s bazelisk run //ic/ledare/layout:render -- \
 
 Use `--explicit` to reproduce the hand-selected counterpart, and `--pdk=sky130A`
 for the other PDK. This is a framework specimen, not a newly qualified block.
+
+## Wire widths
+
+A width draws the segments of nets on each metal from `m2` up wider than
+their layers' least, for a path that carries current:
+
+```python
+d.width("supplies", ("vdd", "vvdd"), 1500)
+```
+
+It is a stated choice, which the lowering draws and never makes: every
+segment of a named net on `m2` or above is `nm` wide, exactly, and `finish`
+checks the drawn cell (`techniques.narrow_wires`) as it checks a spacing.
+Segments on `m1`, a contact's escapes and straps in its lane, keep their
+least. Where segments of a stated width meet at a via, each cut of the via
+between two layers whose segments there all have stated widths, or whose
+only metal is the via's own pad, is the largest array of cuts whose pads
+fit in the square of the narrowest of them (`primitives.via` with
+`regions`), less the enclosures; a tap row's rail that the via lands on,
+or the track that a landing stands on, bounds it across. An array as long
+both ways as a cut's `array_cuts` keeps its cuts the cut's
+`array_space_nm` apart (GF180MCU's V*.2b, 0.36 um in a 4 x 4 array or
+more). A via that a segment of its layer's least width meets there, such
+as a contact's escape, stays one cut at that layer: the rows' metal sets
+it. A via that no segment of a stated width meets is one cut throughout,
+as before widths, so a graph without widths draws as it did.
+
+The metric solve is unchanged: a width is a fixed size of its segments'
+footprints, which the orders and the separation proof keep apart as any
+other. An order keeps the layer's wide-metal space from a segment at least
+the layer's wide width (`LayoutRules`' `wide_width_nm`, 3.005 um on
+sky130A, 10.005 um on gf180mcuD), as its length is free, and the proof
+measures the shapes as drawn. Where the wider wires need more room between
+native rows, the lowering places the rows again as far apart as they need,
+at gaps that are `auto` or `at_least`, as it does for any construction;
+where a gap is pinned, or no gaps would do, the constraints contradict, and
+the conflict's lines say what the widths make of their items: a segment's width (`wire.mid.A-B 1.5 um wide by width
+supplies`), a via at the end of one (`at the end of a wire 1.5 um wide by
+...`) or its arrays' pads (`its cuts arrays, its pads up to 1.5 um across
+by ...`), and, where widths are stated, how tall a rail is (`native.mid.rail
+0.33 um tall`, and a landing's pin window `in a rail 0.33 um tall`), as a
+rail's height is native placement's.
+
+The lowering refuses a width without a unique name, of no net, of a net
+that nothing in the graph, its pins or what is drawn before it has, of a
+net that another width sizes too, an odd number of grid steps (a segment
+is centred on its points), under a layer's least width where it sizes a
+segment there, against a segment's own `width=`, one that sizes no
+segment, and one of a net that the layout states another width
+(`Layout.state(width(...))`). A routing picture states one as
+`width(nets, nm)` (see [pictures.md](pictures.md#techniques)).
 
 ## Lowering boundary and limits
 

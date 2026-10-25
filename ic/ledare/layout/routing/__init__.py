@@ -57,6 +57,9 @@ from ic.ledare.layout.routing.authoring import (
     Via as Via,
 )
 from ic.ledare.layout.routing.authoring import (
+    Width as Width,
+)
+from ic.ledare.layout.routing.authoring import (
     Wire as Wire,
 )
 from ic.ledare.layout.routing.lowering import DrawnGraph as DrawnGraph

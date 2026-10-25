@@ -71,8 +71,9 @@ ledare_block(
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the
-    # capacitors, the output's range, the offset as fractions of it, and
-    # the phase margin.
+    # capacitors, the output's range, the offset as fractions of it, the
+    # phase margin, and the supply current that the stage's amplifier may
+    # draw.
     requirements = {
         process: {
             "converter_bits": SAR_ADC[process]["converter_bits"],
@@ -82,6 +83,7 @@ ledare_block(
             "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
             "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
             "max_settling_time": SAR_ADC[process]["stage_settling_time"],
+            "max_supply_current": SAR_ADC[process]["stage_supply_current"],
             "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
             "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
             "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],

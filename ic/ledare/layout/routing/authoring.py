@@ -19,7 +19,7 @@ from ic.ledare.layout.routing.transforms import (
     transformed,
     transformed_side,
 )
-from ic.ledare.layout.techniques import spacing_problem
+from ic.ledare.layout.techniques import spacing_problem, width_problem
 
 Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
 # The side that a native contact's escape leaves it on.
@@ -217,6 +217,15 @@ class Spacing(Named):
 
 
 @dataclass(frozen=True, eq=False)
+class Width(Named):
+    """Nets' segments on each metal from m2 up drawn ``nm`` wide
+    (graph.Width)."""
+
+    nets: tuple[str, ...]
+    nm: int
+
+
+@dataclass(frozen=True, eq=False)
 class Export(Named):
     """A module port's pin: a wire's drawn shape, or a native terminal's
     window; with ``run``, the shape of the whole straight run that the wire
@@ -277,6 +286,7 @@ class Routing:
         exports: list[core.Export] = []
         accesses: list[core.NativeAccess] = []
         spacings: list[core.Spacing] = []
+        widths: list[core.Width] = []
         for n in objects:
             if isinstance(n, Access):
                 accesses.append(
@@ -340,6 +350,8 @@ class Routing:
                 exports.append(core.Export(n.net, n.at.name, n.run))
             elif isinstance(n, Spacing):
                 spacings.append(core.Spacing(n.name, n.a, n.b, n.times))
+            elif isinstance(n, Width):
+                widths.append(core.Width(n.name, n.nets, n.nm))
         return core.Graph(
             tuple(nodes),
             tuple(wires),
@@ -348,6 +360,7 @@ class Routing:
             tuple(relations),
             tuple(accesses),
             tuple(spacings),
+            tuple(widths),
         )
 
     def python(self) -> str:
@@ -441,6 +454,8 @@ class Routing:
                     call = call[:-1] + ", run=True)"
             elif isinstance(n, Spacing):
                 call = f"spacing({args}, {n.a!r}, {n.b!r}, times={n.times!r})"
+            elif isinstance(n, Width):
+                call = f"width({args}, {n.nets!r}, {n.nm!r})"
             else:
                 raise LayoutError(f"unsupported definition {n}")
             refs[n] = variable
@@ -924,6 +939,19 @@ class Design:
         if wrong:
             raise LayoutError(f"{self.name}: spacing {name}: {wrong}")
         return self._add(Spacing(name, sides[0], sides[1], times))
+
+    def width(self, name: str, nets: str | Sequence[str], nm: int) -> Width:
+        """Draw the segments of nets ``nets`` (a net, or nets) on each metal
+        from m2 up ``nm`` wide, rather than at their layers' least width:
+        the lowering draws them so, refusing a segment on a layer whose
+        least width is more, or that its own ``width=`` sizes otherwise, and
+        where two such segments meet at a via, the via's cuts between their
+        layers are arrays that fill them (see routing.md, "Wire widths")."""
+        stated = (nets,) if isinstance(nets, str) else tuple(nets)
+        wrong = width_problem(stated, nm)
+        if wrong:
+            raise LayoutError(f"{self.name}: width {name}: {wrong}")
+        return self._add(Width(name, stated, nm))
 
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))

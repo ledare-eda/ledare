@@ -637,9 +637,14 @@ def _head(
     return shapes, pad
 
 
-def tap_row(tech: Tech, kind: str, net: str, x0: int, x1: int) -> Row:
+def tap_row(
+    tech: Tech, kind: str, net: str, x0: int, x1: int, rail_width: int = 0
+) -> Row:
     """A tap from x0 to x1, from y = 0, with contacts along it and a rail
-    on the conductors up to "m1"."""
+    on the conductors up to "m1": `rail_width` tall, about the tap's
+    middle, where it states one (at least the least that it draws, an even
+    number of grid steps, as a wire that continues it is centred on the
+    rail's middle), else the least that holds a via's pad either way."""
     contact = tech.cut("contact").size_nm
     enclosure = tech.enclosure("tap", "contact")
     height = tech.snap_up(max(tech.width("tap"), contact + 2 * enclosure.sides))
@@ -677,6 +682,17 @@ def tap_row(tech: Tech, kind: str, net: str, x0: int, x1: int) -> Row:
     if rail.height < pad:
         grow = tech.snap_up((pad - rail.height + 1) // 2)
         rail = rail.grown(0, grow)
+        shapes = [s for s in shapes if s.layer != "m1"] + [Shape("m1", rail, net)]
+    if rail_width:
+        if rail_width < rail.height or rail_width % (2 * tech.grid):
+            raise MosError(
+                f"tap {net}: a rail_width of {rail_width} nm; a rail is at least "
+                f"{rail.height} nm tall, the least that holds a via's pad either "
+                f"way, and an even number of {tech.name}'s {tech.grid} nm grid "
+                "steps, as a wire that continues it is centred on its middle"
+            )
+        below = tech.snap_down((rail_width - rail.height) // 2)
+        rail = Rect(rail.x0, rail.y0 - below, rail.x1, rail.y0 - below + rail_width)
         shapes = [s for s in shapes if s.layer != "m1"] + [Shape("m1", rail, net)]
     bottom = min(s.rect.y0 for s in shapes)
     top = max(s.rect.y1 for s in shapes)

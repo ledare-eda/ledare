@@ -93,8 +93,10 @@ requirements: `SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`,
 what the SAR ADC states about the blocks around its capacitor array. It
 holds the budgets that one block gives another: the column width, the
 comparators' and the preamplifiers' `max_width` and the array's
-`min_width`, and the stage load, the array's `stage_load` and the stage's
-amplifiers' `load`. And it holds what the converter states about each
+`min_width`; the stage load, the array's `stage_load` and the stage's
+amplifiers' `load`; and the supply current that the analog domain's
+blocks may draw, the stage's amplifier's and the preamplifier's
+(`max_supply_current`), whose sum is the power switch's `load_current`. And it holds what the converter states about each
 role that two or more blocks fill, on every process, also where one block
 alone fills it there: the comparator (the StrongARM, the double tail),
 the preamplifier (one block per PDK) and the stage's amplifier (the
