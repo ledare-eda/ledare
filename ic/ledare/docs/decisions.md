@@ -291,13 +291,19 @@ whose n-well wasn't connected to the supply looked 10 % faster than it was.
 drift from the spec); a Bazel target per variant. Details:
 [specs.md](decisions/specs.md); usage: [sweeps.md](sweeps.md).
 
+**A block may lack a spec; then nothing may use it.** A block without
+one, as work before its spec (`dac_comparator`), has the checks that need
+no spec, but no spec checks, requirements or sweep, and as nothing can
+judge it, its `name` and its GDS fail to build, and no variant or parent
+may name it. The cost: a demo block without a spec passes
+`bazel test //...`. *Rejected:* a status that says so
+(`work_in_progress`), where the missing spec decides. Details:
+[specs.md](decisions/specs.md).
+
 **Every block's spec bounds its power, and its area once it has a
 layout.** A sweep or a search ranks
 variants by the spec alone, and without limits on what a variant costs, the
-biggest variants tend to win. Every block has a complete spec, used or not,
-demos included, but a block marked work in progress (`work_in_progress`,
-as `dac_comparator`), which may lack one and which no other block can use
-until it is complete. Area is the size of the layout that the
+biggest variants tend to win. Area is the size of the layout that the
 block's layout generator draws (`self.layout_size()`), measured alike
 before and after layout, and its limit comes with the layout; until then
 a sweep of a block without one ranks variants without an area cost, which

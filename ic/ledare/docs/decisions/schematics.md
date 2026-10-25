@@ -479,8 +479,8 @@ variant of the child at the sizes that the parent needs is the fix.
 A child fills in one message: a repeated field or a map, which no parent
 has, can't be named by one target, and the merger refuses one; a list of
 targets that the macro flattens could name a repeated field's elements.
-A block without a spec, which is work in progress, as `dac_comparator`
-is, has no benches, so the test builds its schematic alone. A sweep
+A block without a spec, as `dac_comparator` is, has no benches, so the
+test builds its schematic alone. A sweep
 reports rather than fails, as it may vary a child's fields: its arguments
 carry the children on each process and the other blocks, as the test's
 do; it classifies each variant's schematic and benches alike

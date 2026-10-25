@@ -573,10 +573,17 @@ py_test(
     ],
 )
 
-# A block that is work in progress, without a spec, can't be used by other
-# blocks until it is complete: its `name` fails to build, giving why.
+# A block without a spec can't be used by other blocks until it has one,
+# as nothing can judge it: its `name` fails to build, saying so, and so
+# does its GDS, while its own DRC and LVS check its layout.
 fails_to_build_test(
-    name = "work_in_progress_test",
-    message = "//ic/blocks/dac_comparator:dac_comparator is work in progress (no spec yet of what the DAC and the comparator do together, the comparator's decisions on the codes that the bottom plates switch), so no other block can use it until it is complete",
+    name = "without_spec_test",
+    message = "//ic/blocks/dac_comparator:dac_comparator has no spec, so nothing can judge it, and no other block can use it until it has one",
     target_under_test = "//ic/blocks/dac_comparator",
+)
+
+fails_to_build_test(
+    name = "without_spec_gds_test",
+    message = "//ic/blocks/dac_comparator:dac_comparator has no spec, so nothing can judge it, and its layout can't be used until it has one",
+    target_under_test = "//ic/blocks/dac_comparator:dac_comparator_gf180mcuD_gds",
 )

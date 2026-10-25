@@ -24,11 +24,13 @@ py_proto_library(
     deps = [":dac_comparator_proto"],
 )
 
-# The DAC and the comparator composed, work in progress without a spec yet
-# (README.md), so that its checks are its layout's and its children's. Its
-# parameters on each PDK are its children's: the build fills in the
-# array's and the StrongARM's from their targets' built parameters, so
-# that the cells placed are the ones that the blocks' own tests check, and
+# The DAC and the comparator composed, without a spec yet of what they do
+# together, the comparator's decisions on the codes that the bottom plates
+# switch (README.md). So its checks are its layout's and its children's,
+# and no other block can use it until it has one. Its parameters on each
+# PDK are its children's: the build fills in the array's and the
+# StrongARM's from their targets' built parameters, so that the cells
+# placed are the ones that the blocks' own tests check, and
 # `:dac_comparator_<pdk>_children` tests that the schematic places them so.
 ledare_block(
     name = "dac_comparator",
@@ -44,7 +46,6 @@ ledare_block(
     layout = "dac_comparator_layout:dac_comparator_layout",
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
-    work_in_progress = "no spec yet of what the DAC and the comparator do together, the comparator's decisions on the codes that the bottom plates switch",
     deps = [
         ":dac_comparator_py_pb2",
         "//ic/blocks/cdac:cdac_py_pb2",

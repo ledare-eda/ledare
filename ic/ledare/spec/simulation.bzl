@@ -90,7 +90,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
       args: The planner's first arguments, which say what it plans.
       parameters_file: The File of the parameters that it plans with.
       requirements_file: The File of the requirements, or None for a block
-        without a spec, which is work in progress.
+        without a spec.
       files: A list of (flag, File) pairs, further inputs of the planner,
         each passed as `<flag>=<path>`, in order.
       schedule: A `simulation_schedule(...)` struct.
@@ -203,7 +203,8 @@ spec_simulations = rule(
     implementation = _spec_simulations_impl,
     attrs = dict(_ATTRS, **{
         # The block's `name` (`name_library` for a known post-layout
-        # failure), whose LedareBlockInfo says what to plan.
+        # failure, or for a block without a spec), whose LedareBlockInfo
+        # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The extracted netlist and the LVS report of its layout, for a
         # check after layout.
@@ -226,8 +227,8 @@ def _symmetry_simulations_impl(ctx):
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        # A block without a spec, which is work in progress, names no
-        # operating point and has no requirements.
+        # A block without a spec names no operating point and has no
+        # requirements.
         args = [
             "symmetry-plan",
             "--pdk=" + pdk,
@@ -254,7 +255,8 @@ symmetry_simulations = rule(
     implementation = _symmetry_simulations_impl,
     attrs = dict(_ATTRS, **{
         # The block's `name` (`name_library` for a known post-layout
-        # failure), whose LedareBlockInfo says what to plan.
+        # failure, or for a block without a spec), whose LedareBlockInfo
+        # says what to plan.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The layout's `name_<pdk>_extraction`, whose LedareExtractionInfo
         # gives the netlist extracted from it.

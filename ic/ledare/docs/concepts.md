@@ -98,9 +98,10 @@ comparator and a capacitor array) composes all of their parts:
   edges), or draws a short route of its own where they don't.
 * **Specs** check the block as a whole, before and after layout.
 
-A block that is known to fail its spec post-layout, or that is marked work
-in progress, which may lack a spec, can't be used by other blocks, so that
-building on an unfinished block can't hide what it lacks.
+A block's spec is optional, but a block without one, which nothing can
+judge, can't be used by other blocks, nor can one that is known to fail
+its spec post-layout, so that building on an unfinished block can't hide
+what it lacks.
 Every block that a parent places is meant to be a declared target, tested
 at its own parameters: a parent that needs a block at other sizes than the
 block's own declares a variant of it, with the requirements of its use

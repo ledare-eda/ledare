@@ -70,7 +70,7 @@ times the load's C V² after layout on sky130A (364 fJ, against 648) and
 runs at that use's parameters and requirements.**
 
 A use is an instance of a block in another block's schematic, layout or
-bench (`dac_comparator`'s, a block that is work in progress). This is
+bench (`dac_comparator`'s, a block without a spec yet). This is
 a guideline: the framework offers `ledare_block` and `children`; a
 package could bypass them with a plain `py_library`, but that isn't the
 intended use.
@@ -430,18 +430,18 @@ current mirror's five); the rest stay sweep points.
    `known_undeclared_instances` until step 8. A child fills in one message;
    no parent has a repeated child field. `dac_comparator` became a
    `ledare_block` that names the array's and the StrongARM's targets, and
-   `composed_parameters.py` went. It has no spec yet, so it is marked work
-   in progress (`work_in_progress`), which lets a block omit `spec`: it has
-   no spec checks, requirements or sweep, but every other check, and no
-   other block can use it until it is complete. Its hand-written check
+   `composed_parameters.py` went. It has no spec yet, so it was marked work
+   in progress (`work_in_progress`), which let a block omit `spec`, until
+   a block's spec became optional without it (!182): it has no spec
+   checks, requirements or sweep, but every other check, and no other
+   block can use it until it has a spec. Its hand-written check
    test gave way to the block's DRC, LVS and symmetry tests, but for the
    tests of its placement's own rules, and its parameters, layout, LVS,
    symmetry report and golden are as before, as are those of
    `mismatched_parent`, the matching test's fixture, which names its child
    too (decisions/schematics.md, "A parent names its children's targets;
    the build fills in their fields, and a test checks the instances", and
-   decisions/specs.md, "Every block's spec bounds its power, and its area
-   once it has a layout ...").
+   decisions/specs.md, "A block may lack a spec; ...").
 7. `ledare_variant` and `(ledare.variant)`, built (!173). A variant's
    `name` is `_block`, the rule of a block's `name`, with the block's
    target in its `deps`, which it forwards; it returns LedareBlockInfo
@@ -581,8 +581,8 @@ builds the double tail's authored sizes.
 * **specs.md, "Every block's spec bounds its power, and its area once it
   has a layout …"**: the
   limits move to requirement files; concepts.md's table of a block's
-  parts gains them. Step 6 lets a block marked work in progress lack a
-  spec.
+  parts gains them. Step 6 let a block marked work in progress lack a
+  spec; since !182 any block may ("A block may lack a spec; ...").
 * **layout_library.md, "A block's layout is made in the process that
   needs it, not read from its GDS"**: its reason narrows to sweeps and
   tests.

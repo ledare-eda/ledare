@@ -186,8 +186,8 @@ layout_action_test(
 
 # A block that isn't finished keeps its parameters library to its package
 # and scratch code, as its `name_library`, whatever its own visibility: one
-# that is known to fail post-layout, and one that is work in progress,
-# whose `visibility` includes this package.
+# that is known to fail post-layout, and one without a spec, whose
+# `visibility` includes this package.
 _UNFINISHED = {
     "unfinished": "//ic/ledare/known_failure_test:unfinished_parameters",
     "unspecified": "//ic/ledare/variant_test:unspecified_parameters",
@@ -211,3 +211,16 @@ _UNFINISHED = {
     )
     for name, library in _UNFINISHED.items()
 ]
+
+# And so does its `name_library`, which its `name` refuses in its place.
+py_library(
+    name = "unspecified_library_user",
+    tags = ["manual"],
+    deps = ["//ic/ledare/variant_test:unspecified_library"],
+)
+
+fails_to_build_test(
+    name = "unspecified_library_test",
+    message = "target '//ic/ledare/variant_test:unspecified_library' is not visible from",
+    target_under_test = ":unspecified_library_user",
+)

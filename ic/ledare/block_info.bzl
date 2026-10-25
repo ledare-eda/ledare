@@ -41,7 +41,8 @@ what depends on the block.
         "block": """The block's label, as its checks name it in their
 reports and arguments (`--block`), e.g. "//ic/blocks/inverter:inverter":
 the block's `name`, also where that target is the one that fails to build
-for a known post-layout failure and this comes from `name_library`. A
+for a known post-layout failure, or for a block without a spec, and this
+comes from `name_library`. A
 variant's is its own, e.g. "//ic/blocks/buffer:inverter_x3".""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
@@ -97,8 +98,8 @@ empty for a block without a spec, which has no requirements.""",
 `timeout`, the seconds of each planning and solver action, by which each
 spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec class, "module:Class" as `generator`, e.g.
-"ic.blocks.inverter.inverter_spec:InverterSpec", or None for a block that
-is work in progress and has no spec yet, which has no spec checks.""",
+"ic.blocks.inverter.inverter_spec:InverterSpec", or None for a block
+without a spec, which has no spec checks.""",
         "symmetry_simulations": """The symmetry test's schedule, a
 `simulation_schedule(...)` struct as `simulations`, whose `timeout` is
 `ledare_block`'s `symmetry_batch_timeout`.""",

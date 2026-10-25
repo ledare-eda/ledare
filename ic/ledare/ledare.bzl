@@ -116,9 +116,9 @@ def _variant_block(ctx, pdk):
 
     A variant's targets are a complete block's, with a spec, on the block's
     processes, so its block must have one and `pdk` must be one of its
-    processes. A block that is work in progress, which may lack a spec, is
-    refused also where a variant reaches it as `name_library` rather than
-    `name`, which fails to build. And they are a block's with a layout, or
+    processes. A block without a spec, which nothing can judge, is refused
+    also where a variant reaches it as `name_library` rather than `name`,
+    which fails to build. And they are a block's with a layout, or
     without one, as the variant states (`has_layout`, the rules'
     `layoutless`), which must be whether its block has one. Each rule that
     builds a variant's files from its block calls this first, and every
@@ -136,7 +136,7 @@ def _variant_block(ctx, pdk):
     """
     info = ctx.attr.block[LedareBlockInfo]
     if not info.spec:
-        fail("%s has no spec, as it is work in progress, so it has no variants: a variant's checks are a complete block's" % info.block)
+        fail("%s has no spec, which nothing could judge a variant of it by, so it has no variants" % info.block)
     if pdk not in info.processes:
         fail("%s: a variant's processes are its block's, and %s has no parameters on %s, only on %s" % (ctx.label, info.block, pdk, ", ".join(info.processes)))
 
@@ -185,6 +185,14 @@ def _block_parameters_impl(ctx):
         if (owner.repo_name, owner.package) != (ctx.label.repo_name, ctx.label.package):
             variant.append("--exposed-by=" + info.owner)
     else:
+        # A child without a spec can't be judged, so nothing may use it,
+        # also where its package names its `name_library`, which its `name`
+        # refuses in its place.
+        for field, target in ctx.attr.children.items():
+            child = target[LedareBlockInfo]
+            if not child.spec:
+                fail("%s: its child in `%s`, %s, has no spec, so nothing can judge it, and no other block can use it until it has one" % (ctx.attr.source, field, child.block))
+
         # A parent with a layout places each child's cell, as the child's
         # own tests draw it, so each child must have a layout.
         if not ctx.attr.layoutless:
@@ -232,9 +240,10 @@ def _block_parameters_impl(ctx):
 # again, all of which the block's LedareBlockInfo names; outside the block's
 # package of the block whose parameters message it is, `--exposed-by`.
 # Depending on the children's `name`s, it fails to build, with the reason,
-# for a child known to fail post-layout, for a child without parameters on
-# the process, and for a child without a layout, where the parent has one; a
-# variant's, for a block that is work in progress, without parameters on the
+# for a child known to fail post-layout or without a spec, also as its
+# `name_library`, for a child without parameters on the process, and for a
+# child without a layout, where the parent has one; a
+# variant's, for a block without a spec, without parameters on the
 # process, or whose layout the variant misstates (`_variant_block`). The merger fails if the
 # parent's file or values set a child's field, or a variant's a field that
 # it may not set (ic/ledare/merged_parameters.py). In the runfiles of what
@@ -365,7 +374,8 @@ def _block_impl(ctx):
     ))
     return providers
 
-# A block's `name` (or `name_library`, for a known post-layout failure): its
+# A block's `name` (or `name_library`, for a known post-layout failure or a
+# block without a spec): its
 # code, which it forwards, and LedareBlockInfo, which `ledare_block` fills
 # in; or a variant's, which forwards its block's target and takes what it
 # shares with the block from the block's LedareBlockInfo
@@ -395,8 +405,8 @@ _block = rule(
         "parameters_merger": attr.label(cfg = "exec", executable = True),
         "planning_batches": attr.int(),
         "processes": attr.string_list(mandatory = True),
-        # Without a spec, none: a block that is work in progress may lack
-        # one, and then has no requirements.
+        # Without a spec, none: a block may lack one, and then has no
+        # requirements.
         "requirements_checker": attr.label(cfg = "exec", executable = True),
         "requirements_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
         "spec": attr.string(),
@@ -839,7 +849,8 @@ def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs
     Args:
       name: The test, `<name>_<pdk>` or `<name>_<pdk>_postlayout`.
       block: The block's `name` (`name_library` for a known post-layout
-        failure), which returns its LedareBlockInfo.
+        failure, or for a block without a spec), which returns its
+        LedareBlockInfo.
       pdk: The process, one of the block's.
       size: The test's size.
       shard_count: The test's shards.
@@ -985,14 +996,15 @@ def _check_known(name, processes, layout, known_postlayout_failures, known_asymm
                 if not why.strip():
                     fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
 
-def _library(name, package, visibility, known_postlayout_failures, work_in_progress = None):
+def _library(name, package, visibility, known_postlayout_failures, spec = True):
     """The target that returns the LedareBlockInfo of a block or a variant.
 
-    It is `name`, unless the block is known to fail post-layout, or is work
-    in progress: it isn't finished, so no other block may build on it, which
-    would hide what only its BUILD file records. `name` is then a target
-    that fails to build, giving the reason, and this is `name_library`,
-    which only its package and scratch code can use.
+    It is `name`, unless the block is known to fail post-layout, or has no
+    spec (`spec`), so that nothing can judge it: it isn't finished, so no
+    other block may build on it, which would hide what only its BUILD file
+    records. `name` is then a target that fails to build, giving the
+    reason, and this is `name_library`, which only its package and scratch
+    code can use.
 
     Returns:
       The target's name and its visibility.
@@ -1002,8 +1014,8 @@ def _library(name, package, visibility, known_postlayout_failures, work_in_progr
         unfinished.append("is known to fail its spec post-layout (%s), so no other block can use it until that is fixed; see known_postlayout_failures in its BUILD.bazel" % (
             "; ".join(["%s: %s" % (pdk, why) for pdk, why in sorted(known_postlayout_failures.items())])
         ))
-    if work_in_progress != None:
-        unfinished.append("is work in progress (%s), so no other block can use it until it is complete; see work_in_progress in its BUILD.bazel" % work_in_progress)
+    if not spec:
+        unfinished.append("has no spec, so nothing can judge it, and no other block can use it until it has one; see spec in its BUILD.bazel")
     if not unfinished:
         return name, visibility
     library = name + "_library"
@@ -1035,7 +1047,6 @@ def ledare_block(
         known_asymmetries = {},
         known_mismatches = {},
         children = {},
-        work_in_progress = None,
         deps = [],
         size = "small",
         shard_count = 1,
@@ -1051,9 +1062,9 @@ def ledare_block(
       block's code (`name_code`), so that what depends on it imports the
       code as from a py_library, and returns LedareBlockInfo (see
       block_info.bzl), what the block's checks are built from. If the block
-      is known to fail its spec post-layout on any PDK, or is work in
-      progress, it is instead a target that fails to build, giving the
-      reason, so that no other block can use it; the block is then
+      is known to fail its spec post-layout on any PDK, or has no spec, it
+      is instead a target that fails to build, giving the reason, so that
+      no other block can use it; the block is then
       `name_library`, which only the block's own package and scratch code
       (`//scratch/...`) can use.
     * `name_code`: the py_library of the block's code, private to the
@@ -1181,7 +1192,7 @@ def ledare_block(
     * `name_<pdk>_gds`: the layout, for use outside the package. The targets
       above are private to the package, so this is the only way to use the
       layout elsewhere. If the block is known to fail post-layout on the PDK,
-      building it fails with the reason.
+      building it fails with the reason, and if it has no spec, saying so.
 
     and once, for all PDKs:
 
@@ -1202,8 +1213,12 @@ def ledare_block(
         provides them. Each file is in one block's `srcs`.
       generator: The schematic generator, as "module:function", where module
         is a file in this package without ".py", e.g. "inverter:inverter".
-      spec: The spec class, as "module:Class", e.g. "inverter_spec:InverterSpec";
-        None only for a block that is `work_in_progress`.
+      spec: The spec class, as "module:Class", e.g.
+        "inverter_spec:InverterSpec", or None for a block without one, as
+        work before a spec: it then has the checks that need no spec, not
+        the spec checks, before or after layout, requirements or a sweep;
+        and `name` fails to build, saying so, so that nothing uses a block
+        that nothing can judge, as for `known_postlayout_failures`.
       layout: The layout generator, as "module:function", or None. Its file
         is in this package, in `srcs` or in another block's library in
         `deps`.
@@ -1289,12 +1304,6 @@ def ledare_block(
         so each child must have a layout too, or the block's parameters
         fail to build, naming it. A field is one message: a repeated field
         or a map can't be named by one target.
-      work_in_progress: Why the block is work in progress, which mustn't
-        be blank, or None for a complete block. Such a block may lack a
-        `spec`, and then has no spec checks, before or after layout, no
-        requirements and no sweep, but every other check; and `name` fails
-        to build, giving the reason, so that no other block can use it until
-        it is complete, as for `known_postlayout_failures`.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
       size: Size of the prepared-data spec checks (default small).
@@ -1321,11 +1330,7 @@ def ledare_block(
     _check_children(name, children)
     package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
-    if work_in_progress != None and not work_in_progress.strip():
-        fail("work_in_progress: %s: why is empty" % name)
     if not spec:
-        if work_in_progress == None:
-            fail("spec: %s has no spec; only a block that is work in progress (work_in_progress) may lack one" % name)
         if requirements_files or requirements:
             fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
     spec_module, _, spec_class = (spec or "").partition(":")
@@ -1349,7 +1354,7 @@ def ledare_block(
     code = ":" + name + "_code"
     parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children, bool(layout))
 
-    library, library_visibility = _library(name, package, visibility, known_postlayout_failures, work_in_progress)
+    library, library_visibility = _library(name, package, visibility, known_postlayout_failures, spec = bool(spec))
 
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on
@@ -1489,8 +1494,8 @@ def ledare_variant(
       variant is known to fail its spec post-layout on any PDK, `name`
       instead fails to build, giving the reason, and the variant is
       `name_library`, which only its own package and scratch code can use.
-      A variant of a block that is known to fail post-layout, or is work
-      in progress, fails to build, as the block's `name` does.
+      A variant of a block that is known to fail post-layout, or has no
+      spec, fails to build, as the block's `name` does.
     * `name_<pdk>_parameters` and `name_<pdk>_requirements`, for each of
       its processes, are its parameters and requirements there, built by
       the block's own binaries, `name_merged_parameters` and
@@ -1850,7 +1855,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, known_failure = None):
+def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout generator, its binary and the
@@ -1860,16 +1865,20 @@ def _layout_targets(name, block, pdk, known_failure = None):
     stated here: the targets' names and their outputs', which other targets
     name as files, the tests' sizes and dependencies (the DRC test's PDK,
     whose decks it runs), and whether the block is known to fail
-    post-layout. Whether the block has a layout is known then too: call
-    this only for one that has. See `ledare_block` for each target.
+    post-layout or has a spec. Whether the block has a layout is known then
+    too: call this only for one that has. See `ledare_block` for each
+    target.
 
     Args:
       name: The targets' prefix, `<block>_<pdk>`.
       block: The block's `name` (`name_library` for a known post-layout
-        failure), which returns its LedareBlockInfo.
+        failure, or for a block without a spec), which returns its
+        LedareBlockInfo.
       pdk: The process, one of the block's.
       known_failure: Why the block is known to fail its spec post-layout on
         `pdk`, which `name_gds` then fails to build with, or None.
+      spec: Whether the block has a spec: without one, nothing can judge
+        it, so `name_gds` fails to build, saying so.
     """
 
     if known_failure != None and not known_failure.strip():
@@ -1928,8 +1937,9 @@ def _layout_targets(name, block, pdk, known_failure = None):
         name = name + "_gds",
         layout = layout,
         known_failure = known_failure or "",
+        without_spec = not spec,
         # Not built by `bazel build //...`, only by what needs it.
-        tags = ["manual"] if known_failure != None else [],
+        tags = ["manual"] if known_failure != None or not spec else [],
     )
 
     # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
@@ -1979,8 +1989,8 @@ def _symmetry_arguments_impl(ctx):
         info.parameters_files[pdk],
     ] + ([info.requirements_files[pdk]] if info.spec else [])
 
-    # A block without a spec, which is work in progress, names no operating
-    # point and has no requirements.
+    # A block without a spec names no operating point and has no
+    # requirements.
     out = _arguments_file(ctx, [
         "symmetry",
         "--extracted=" + _rlocationpath(ctx, files[0]),
@@ -2150,7 +2160,8 @@ def _layout_checks(name, block, pdk, known_asymmetry):
       name: The targets' prefix, `<block>_<pdk>`, as `_layout_targets`'s,
         which makes the layout and its extraction.
       block: The block's `name` (`name_library` for a known post-layout
-        failure), which returns its LedareBlockInfo.
+        failure, or for a block without a spec), which returns its
+        LedareBlockInfo.
       pdk: The process, one of the block's.
       known_asymmetry: Whether the layout is known to fail the symmetry
         test on `pdk` (`known_asymmetries`), which tags it "manual".
@@ -2299,7 +2310,8 @@ _golden_arguments = rule(
     implementation = _golden_arguments_impl,
     attrs = {
         # A block's `name` (`name_library` for a known post-layout
-        # failure), or another library that holds the layout generator.
+        # failure, or for a block without a spec), or another library that
+        # holds the layout generator.
         "block": attr.label(mandatory = True),
         "changes": attr.string_list(),
         # The golden file, if it exists yet.
@@ -2497,7 +2509,7 @@ def _children_arguments_impl(ctx):
         "--parameters-file=" + _rlocationpath(ctx, files[0]),
     ]
 
-    # A block without a spec, which is work in progress, has no benches.
+    # A block without a spec has no benches.
     if info.spec:
         files.append(info.requirements_files[pdk])
         args += [
@@ -2522,7 +2534,7 @@ _children_arguments = rule(
     implementation = _children_arguments_impl,
     attrs = {
         # The block's `name` (`name_library` for a known post-layout
-        # failure, or for a block that is work in progress).
+        # failure, or for a block without a spec).
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
         "pdk": attr.string(mandatory = True),
     },
@@ -2540,7 +2552,7 @@ def _children_test(name, block, pdk):
     Args:
       name: The test, `<block>_<pdk>_children`.
       block: The block's `name` (`name_library` for a known post-layout
-        failure, or for a block that is work in progress).
+        failure, or for a block without a spec).
       pdk: The process, one of the block's and every child's.
     """
     arguments = name + "_arguments"
@@ -2591,7 +2603,8 @@ def _block_checks(
     Args:
       name: The targets' prefix, the block's name.
       block: The block's `name` (`name_library` for a known post-layout
-        failure), which returns its LedareBlockInfo.
+        failure, or for a block without a spec), which returns its
+        LedareBlockInfo.
       processes: The block's processes.
       layout: Whether the block has a layout generator, which decides
         whether the layout's targets, and those of the spec after it,
@@ -2609,7 +2622,7 @@ def _block_checks(
       visibility: The parameters library's: the block's, or for a block
         that isn't finished, `name_library`'s.
       spec: Whether the block has a spec, without which it has no spec
-        checks and no sweep (a block that is work in progress).
+        checks and no sweep.
     """
 
     # Its parameters and requirements on each process, for the tests and
@@ -2645,6 +2658,7 @@ def _block_checks(
             block = block,
             pdk = pdk,
             known_failure = known_postlayout_failures.get(pdk),
+            spec = spec,
         )
         _layout_checks(
             name = name + "_" + pdk,
@@ -2676,7 +2690,7 @@ def _block_checks(
         )
 
     # Checks variants of the parameters against the spec, which a block
-    # that is work in progress may lack; see ic/ledare/docs/sweeps.md. It
+    # may lack; see ic/ledare/docs/sweeps.md. It
     # depends on the library, also if the block is known to fail
     # post-layout: a sweep is how to explore fixes.
     if not spec:
