@@ -88,7 +88,9 @@ private Layout fields.
 A gap list specifies nonnegative integer nm between adjacent rows, top to bottom;
 omission means zero additional space, with PDK clearances still enforced. Tap
 rails span native diffusion, and routing cannot move the rows. Insufficient
-space requires a placement or routing edit. This is an initial flat-stack
+space requires a placement or routing edit, whose gaps the lowering's error
+gives ("A lowering that can't hold on native rows says what room between them
+it needs"). This is an initial flat-stack
 contract, not a claim that every useful placement is expressible yet.
 *Rejected:* using automatic routing track counts to silently reserve space;
 choosing orientations by topology search; adding a joint placement/routing solver
@@ -297,6 +299,41 @@ solve (a solve per row, of thousands); the duals' floating multipliers as the
 sum (rounding could print a sum that doesn't hold); one line per order list
 (`crossing_tracks bottom_to_top([...])`) rather than per adjacent pair (which
 pair contradicts is the point).
+
+**A lowering that can't hold on native rows says what room between them it
+needs.** Where its conflict relates coordinates across the rows, the error
+ends with the least gaps at which the constraints hold, each row's order and x
+kept (`ConstraintError.room`), as `place_rows` takes them, so that stating them
+places the rows there: what the author tried by hand (proposals/
+routing_pictures.md, gap 19). The lowering states what moves with a row from
+the row's offset, `$row.<name>`, which the solve pins where the row is placed,
+so that it solves what it did; the room is the same relations with the
+offsets free, the bottom row's kept. The rules between rows enter as the gaps
+as placed, at least, as native placement made them the least that the rules
+allow and wider keeps every rule that keeps rows apart; and as the latch-up
+distance from each transistor row to the tap row that reaches it nearest as
+placed, the one rule that keeps rows together. Of the gaps that hold, the
+rows' span is the least, then each row from the bottom up. An access's bound by
+native metal in its lane holds unless the relations prove the landing clear
+with the rows free, as a proof that holds where the rows are placed may not
+hold further apart. The room is the least for this lowering's constraints,
+the orders that `draw` added at these gaps among them, some of which wider
+rows don't need: the layout may draw with less, and a proof may then want
+orders that need more. Where `draw` turned orders by line that needed the
+room, and the turns fail too, its error gives the room that the last orders
+that it turned need by line, with the turns before them, which held. The
+room is a solve, run only when the error's message or room is asked for; a
+fault in finding it is said after the conflict, which it doesn't hide.
+*Rejected:* the conflict's own sum (other constraints may need more: the
+preamplifier's quad, 0.055 um short by its conflict, needed 0.105 um); the
+first turned orders' room by line (it counts orders that a later pass
+turned, which hold so: 100 to 370 nm too much on the StrongARM); lowering
+again at wider gaps until one fits (a lowering a try, and no least); the
+rows' offsets as variables of every solve (rows that don't move would add
+variables and change no layout); room for a lacking proof (an order comes
+first, and its conflict then says the room); moving the rows in the
+lowering, which proposals/routing_pictures.md's gap 19 takes as a step of
+its own.
 
 **A clearance proof is checked at the chosen coordinates.** A proof through the
 metric solver rests on its optimum, and only the solver's point is checked

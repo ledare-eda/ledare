@@ -16,7 +16,9 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
 from ic.ledare.layout.rows import building, checking, mirroring, planning, stacking
 from ic.ledare.layout.rows.plan import PlanError, RowsError, Stack, Taps, Transistors
-from ic.ledare.layout.rows.taps import check_distances
+from ic.ledare.layout.rows.planning import MosRow
+from ic.ledare.layout.rows.planning import Row as PlannedRow
+from ic.ledare.layout.rows.taps import check_distances, nearest
 from ic.ledare.layout.tech import Tech, TechError
 
 
@@ -47,6 +49,8 @@ class NativeRow:
 
     ``nets`` are the row's own: its devices' terminals and bulks, or its
     tap's net, whose metal may cross a row kept clear (`Cleared`).
+    ``offset`` is how far up the row was moved from its own coordinates,
+    which every shape, contact and bound of the row moves with.
     """
 
     declaration: Transistors | Taps
@@ -55,6 +59,7 @@ class NativeRow:
     contacts: tuple[NativeContact, ...]
     rail: NativeContact | None
     nets: frozenset[str] = frozenset()
+    offset: int = 0
 
     @property
     def obstacle(self) -> str:
@@ -69,6 +74,19 @@ class NativeRow:
 
 
 @dataclass(frozen=True)
+class Reach:
+    """The one rule between rows that keeps them together: row ``upper``'s
+    offset is at most ``most`` nm above row ``lower``'s, so that a
+    transistor row stays within the PDK's latch-up distance of the tap row
+    that reaches it nearest as placed (`taps.nearest`), one of the two."""
+
+    lower: str
+    upper: str
+    most: int
+    reason: str
+
+
+@dataclass(frozen=True)
 class NativeRows:
     """Native geometry and named bindings, with no inter-row routing or port pins.
 
@@ -79,6 +97,14 @@ class NativeRows:
     gives a row's active region the row's own layers (its diffusion, poly,
     contacts and metal), which an order keeps other shapes from by their
     layers' rules; the other objects stand for every layer.
+
+    What moves with each row, for a lowering that asks how far apart the
+    rows would have to be (see ic/ledare/docs/routing.md, "When
+    constraints contradict"): ``anchors`` names the row of each pin and
+    object, and ``owners`` that of each of the rows' shapes (not the
+    implants and wells, which span rows); ``reaches`` are the latch-up
+    distances, which keep rows within reach of their taps, as every other
+    rule between rows keeps them apart.
     """
 
     rows: tuple[NativeRow, ...]
@@ -89,6 +115,9 @@ class NativeRows:
     objects: Mapping[str, Rect]
     description: str
     object_layers: Mapping[str, tuple[str, ...]]
+    anchors: Mapping[str, str] = MappingProxyType({})
+    owners: Mapping[Shape, str] = MappingProxyType({})
+    reaches: tuple[Reach, ...] = ()
 
     def row(self, declaration: Transistors | Taps) -> NativeRow:
         """Resolve the actual declaration object; an equal copy is not owned here."""
@@ -194,9 +223,14 @@ def _place(
     pins: dict[str, Shape] = {}
     objects: dict[str, Rect] = {}
     object_layers: dict[str, tuple[str, ...]] = {}
+    anchors: dict[str, str] = {}
+    owners: dict[Shape, str] = {}
     native: list[NativeRow] = []
-    for declaration, drawn in zip(rows, reversed(placed), strict=True):
+    for declaration, drawn, offset in zip(
+        rows, reversed(placed), reversed(offsets), strict=True
+    ):
         name = declaration.name
+        owners.update(dict.fromkeys(drawn.shapes, name))
         contacts: list[NativeContact] = []
         for i, terminal in enumerate(
             sorted(drawn.terminals, key=lambda t: (t.side, t.net, t.strap.cx))
@@ -215,6 +249,7 @@ def _place(
             contacts.append(contact)
             pins[key] = window
             objects["native." + key] = support
+            anchors[key] = anchors["native." + key] = name
         rail = None
         if drawn.rail is not None:
             key = name + ".rail"
@@ -223,7 +258,9 @@ def _place(
             )
             pins[key] = rail.shape
             objects[rail.obstacle] = drawn.rail
+            anchors[key] = anchors[rail.obstacle] = name
         objects["row." + name] = drawn.active
+        anchors["row." + name] = name
         # The row's own layers, which its shapes conduct on or join: not its
         # wells and implants, which no routing layer keeps a space from.
         object_layers["row." + name] = tuple(
@@ -239,6 +276,7 @@ def _place(
             objects[f"metal.{name}.{net}"] = Rect.bounding(
                 s.rect for s in drawn.shapes if s.layer == "m1" and s.net == net
             )
+            anchors[f"metal.{name}.{net}"] = name
         extent = Rect.bounding(s.rect for s in drawn.shapes)
         native.append(
             NativeRow(
@@ -248,6 +286,7 @@ def _place(
                 tuple(sorted(contacts, key=lambda c: (c.shape.rect.cx, c.name))),
                 rail,
                 frozenset(own_nets((declaration,), devices)),
+                offset,
             )
         )
     shapes = tuple(s for r in placed for s in r.shapes) + tuple(
@@ -273,4 +312,43 @@ def _place(
         MappingProxyType(objects),
         description,
         MappingProxyType(object_layers),
+        MappingProxyType(anchors),
+        MappingProxyType(owners),
+        _reaches(tech, planned, placed, offsets, [r.name for r in reversed(rows)]),
     )
+
+
+def _reaches(
+    tech: Tech,
+    planned: Sequence[PlannedRow],
+    placed: Sequence[mos.Row],
+    offsets: Sequence[int],
+    names: Sequence[str],
+) -> tuple[Reach, ...]:
+    """The latch-up distances between the rows, bottom up as ``planned``,
+    ``placed`` and ``offsets`` are, by their ``names``: each transistor row
+    and the tap row that reaches it nearest, which may move this much
+    further apart before the tap is out of reach. None where the PDK has no
+    latch-up distance."""
+    limit = tech.rules.max_tap_distance_nm
+    if not limit:
+        return ()
+    found: list[Reach] = []
+    for i, row in enumerate(planned):
+        if not isinstance(row, MosRow):
+            continue
+        tap = nearest(planned, placed, i, row.bulk)
+        if tap is None:
+            continue
+        j, distance = tap
+        lower, upper = sorted((i, j))
+        found.append(
+            Reach(
+                names[lower],
+                names[upper],
+                offsets[upper] - offsets[lower] + limit - distance,
+                f"row {names[i]} within {tech.name}'s latch-up distance, "
+                f"{limit / 1000:g} um, of tap row {names[j]}",
+            )
+        )
+    return tuple(found)

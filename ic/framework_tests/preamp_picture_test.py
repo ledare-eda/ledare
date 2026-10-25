@@ -27,6 +27,7 @@ from ic.blocks.preamp.preamp_layout import (
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -174,6 +175,48 @@ class PreampPictureTest(unittest.TestCase):
             self.assertIn(order, orders)
         digest, listed = completed_digest(result.completed)
         self.assertEqual(digest, "b1ffdbb84ab237a5", listed)
+
+    def test_rows_too_near_report_the_room_that_the_picture_needs(self) -> None:
+        # The rows as near as the rules let them: the lowering's constraints
+        # need the least gaps that its error gives, as the rows are placed
+        # (the supply's tap and the loads 160 nm apart, which the rules
+        # ask, for a stated 0). Drawn with those, the proof needs an order
+        # between the load's outp gate and the upper quad's outn drain,
+        # which draw adds by line and, as it contradicts the rows' gap,
+        # turns left to right, which the contacts' x contradict: the error
+        # gives the room that the order by line needs, 50 nm more between
+        # the load and the quad, with which the picture draws, 15 nm lower
+        # than with the block's gaps, found by trial, three of which are
+        # 5 nm wider.
+        least = (160, 1005, 1205, 790, 1055)
+        pdk = pdks.load(PDK)
+
+        def drawn(gaps: Sequence[int]) -> Layout:
+            layout = Layout(preamp(params(), pdk), pdk)
+            with mock.patch.dict(preamp_layout._GAPS, {PDK: tuple(gaps)}):
+                draw_preamp(params(), layout)
+            return layout
+
+        with self.assertRaises(ConstraintError) as caught:
+            drawn((0, 0, 0, 0, 0))
+        room = caught.exception.room
+        assert room is not None and room.gaps is not None
+        self.assertEqual(tuple(g.least for g in room.gaps), least)
+        with self.assertRaises(ConstraintError) as caught:
+            drawn(least)
+        self.assertTrue(
+            str(caught.exception).endswith(
+                "\nKept by line rather than turned left to right, the orders that "
+                "draw added and more room between the rows would let them all "
+                "hold, at the least load to quad1 1055 nm (placed 1005): "
+                "Layout.place_rows's gaps=[160, 1055, 1205, 790, 1055] nm, top to "
+                "bottom."
+            ),
+            str(caught.exception),
+        )
+        fitting = drawn((0, 1055, 1205, 790, 1055)).cell.bbox
+        stated = drawn(preamp_layout._GAPS[PDK]).cell.bbox
+        self.assertEqual(stated.height - fitting.height, 15)
 
     def test_the_tails_columns_land_between_its_drains(self) -> None:
         # One collector takes the tail's six drains, and A and Z land on its

@@ -1,6 +1,6 @@
 """Metric relations and separation proofs for a chosen routing topology."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.layout import LayoutError
@@ -23,11 +23,25 @@ class Edge:
     names: tuple[str, ...] = ()
 
 
-class Constraints:
-    """b >= a + distance. Grid rounding occurs before adding each edge."""
+# What a Constraints was given, as given: a method's name and its
+# arguments, which `freed` gives a Constraints again.
+_Added = tuple[str, tuple[object, ...]]
 
-    def __init__(self, grid: int) -> None:
+
+class Constraints:
+    """b >= a + distance. Grid rounding occurs before adding each edge.
+
+    ``pinned`` variables stand where they are, each at its value from the
+    origin, on the grid: a native row's offset (``$row.<name>``), from which
+    what moves with the row is measured. A relation of one is solved as the
+    same relation of the origin, by its value, so that the rows add no
+    variable to the solve; ``added`` keeps each relation as it was given, so
+    that ``freed`` can solve them again with some of the pinned free."""
+
+    def __init__(self, grid: int, pinned: Mapping[str, int] | None = None) -> None:
         self.grid = grid
+        self.pinned = dict(pinned or {})
+        self.added: list[_Added] = []
         self.edges: list[Edge] = []
         # Edges between the same two variables differ only in distance, and
         # only the largest constrains: an order between two wires states one
@@ -49,6 +63,13 @@ class Constraints:
     def add(
         self, a: str, b: str, distance: int, reason: str, names: Sequence[str] = ()
     ) -> None:
+        self.added.append(("add", (a, b, distance, reason, tuple(names))))
+        if a in self.pinned:
+            a, distance = "$zero", distance + self.pinned[a]
+        if b in self.pinned:
+            b, distance = "$zero", distance - self.pinned[b]
+        if a == b and distance <= 0:
+            return  # what it states holds
         self.variables.update((a, b))
         edge = Edge(a, b, -(-distance // self.grid) * self.grid, reason, tuple(names))
         i = self._edge.get((a, b))
@@ -67,18 +88,38 @@ class Constraints:
         self.add(b, a, 0, reason, names)
 
     def reflected(
-        self, a: str, b: str, total: int, reason: str, names: Sequence[str] = ()
+        self,
+        a: str,
+        b: str,
+        total: int,
+        reason: str,
+        names: Sequence[str] = (),
+        rows: Sequence[str] = (),
     ) -> None:
+        """a + b = total, plus each of ``rows`` (once for each time that it
+        is named): two points reflected about a centre that moves with the
+        rows of the two pins that it is between."""
+        self.added.append(
+            ("reflected", (a, b, total, reason, tuple(names), tuple(rows)))
+        )
+        free: dict[str, int] = {}
+        for row in rows:
+            if row in self.pinned:
+                total += self.pinned[row]
+            else:
+                free[row] = free.get(row, 0) - 1
         if total % self.grid:
             raise ConstraintError(f"{reason}: reflection is incompatible with the grid")
-        self.variables.update((a, b))
+        terms = ((a, 1), (b, 1), *free.items())
+        self.variables.update(n for n, _ in terms)
         units = total // self.grid
-        self.sums.append(Row(((a, 1), (b, 1)), units, units, reason, tuple(names)))
+        self.sums.append(Row(terms, units, units, reason, tuple(names)))
 
     def reflected_about(
         self, a: str, b: str, centre: str, reason: str, names: Sequence[str] = ()
     ) -> None:
         """a and b reflected about a centre that is a variable itself."""
+        self.added.append(("reflected_about", (a, b, centre, reason, tuple(names))))
         self.variables.update((a, b, centre))
         self.sums.append(
             Row(((a, 1), (b, 1), (centre, -2)), 0, 0, reason, tuple(names))
@@ -88,6 +129,7 @@ class Constraints:
         self, gap: str, a: str, b: str, reason: str, names: Sequence[str] = ()
     ) -> None:
         """gap >= |a - b|, for an objective that draws a and b together."""
+        self.added.append(("at_least_apart", (gap, a, b, reason, tuple(names))))
         self.variables.update((gap, a, b))
         for sign in (-1, 1):
             self.sums.append(
@@ -114,6 +156,51 @@ class Constraints:
             ) from error
         return None if value is None else value * self.grid
 
+    def freed(self, free: Sequence[str], given: int | None = None) -> "Constraints":
+        """These relations again, or the first ``given`` of them, with the
+        pinned variables ``free`` free: variables of the solve, as they were
+        given. The objective, the extent and the ties are left out, for the
+        caller to state."""
+        freed = Constraints(
+            self.grid, {n: v for n, v in self.pinned.items() if n not in free}
+        )
+        for method, arguments in self.added[:given]:
+            getattr(freed, method)(*arguments)
+        return freed
+
+    def lowest(self, names: Sequence[str]) -> dict[str, int]:
+        """Values of ``names`` that meet every relation: the last of them as
+        low as it can be, then the others in turn, each as low as it can be
+        with those before it where they are. Raises ConstraintError, without
+        narrowing it to a conflict, where nothing meets the relations."""
+        self.check_differences()
+        if not self.sums:
+            # The least values of a system of differences are each the least
+            # that it allows, all at once.
+            values = self.from_variable("$zero")
+            missing = [n for n in names if n not in values]
+            if missing:
+                raise UnspecifiedGeometry(f"no lower anchor for {missing}")
+            return {n: values[n] for n in names}
+        metric = self._metric()
+        solved = metric.solve({names[-1]: 1}, ties=names[:-1], rest=False, narrow=False)
+        return {n: solved[n] * self.grid for n in names}
+
+    def _metric(self) -> IntegerMetric:
+        rows = [
+            Row(
+                ((e.after, 1), (e.before, -1)),
+                e.distance // self.grid,
+                None,
+                e.reason,
+                e.names,
+            )
+            for e in self.edges
+        ]
+        rows.extend(self.sums)
+        rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
+        return IntegerMetric(sorted(self.variables), rows, grid=self.grid)
+
     def solve(self) -> dict[str, int]:
         """Coordinates that meet every relation: the metric solve's, which
         shortens the wires, where a reflection relates two of them or the
@@ -121,19 +208,7 @@ class Constraints:
         that the relations allow."""
         self.check_differences()
         if self.sums or self.extent:
-            rows = [
-                Row(
-                    ((e.after, 1), (e.before, -1)),
-                    e.distance // self.grid,
-                    None,
-                    e.reason,
-                    e.names,
-                )
-                for e in self.edges
-            ]
-            rows.extend(self.sums)
-            rows.append(Row((("$zero", 1),), 0, 0, "coordinate origin"))
-            self.metric = IntegerMetric(sorted(self.variables), rows, grid=self.grid)
+            self.metric = self._metric()
             solved = self.metric.solve(self.objective, self.extent, self.ties)
             return {n: v * self.grid for n, v in solved.items()}
         values = self.from_variable("$zero")

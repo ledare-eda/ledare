@@ -42,9 +42,27 @@ def reaching(
     contacts are, to the furthest edge of row `i`'s diffusion. Taps in the
     same well, or outside wells as the row is, with no row of the other
     kind between them."""
+    return [distance for _, distance in _reaching(rows, placed, i, bulk)]
+
+
+def nearest(
+    rows: Sequence[Row], placed: Sequence[mos.Row], i: int, bulk: str
+) -> tuple[int, int] | None:
+    """The index of the tap row of `bulk` that reaches transistor row `i`
+    nearest, in the rows as `placed`, and how far it is (as `reaching`
+    measures), or None where none reaches it; of two as near, the lower."""
+    found = _reaching(rows, placed, i, bulk)
+    return min(found, key=lambda f: f[1]) if found else None
+
+
+def _reaching(
+    rows: Sequence[Row], placed: Sequence[mos.Row], i: int, bulk: str
+) -> list[tuple[int, int]]:
+    """Each tap row that reaches row `i` (see `reaching`), bottom up: its
+    index and how far it is."""
     r = placed[i]
     well = in_well(r.kind)
-    found: list[int] = []
+    found: list[tuple[int, int]] = []
     for j, other in enumerate(rows):
         if not isinstance(other, TapRow) or other.net != bulk:
             continue
@@ -52,7 +70,7 @@ def reaching(
         if any(in_well(p.kind) != well for p in between):
             continue
         middle = placed[j].active.cy
-        found.append(max(abs(r.active.y1 - middle), abs(r.active.y0 - middle)))
+        found.append((j, max(abs(r.active.y1 - middle), abs(r.active.y0 - middle))))
     return found
 
 

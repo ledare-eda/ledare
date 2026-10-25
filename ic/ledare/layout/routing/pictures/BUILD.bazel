@@ -285,6 +285,24 @@ py_test(
     ],
 )
 
+# The room between native rows that a lowering's constraints need, where
+# they can't hold as the rows are placed. Small: it draws the TRACK case
+# about a dozen times, in a few seconds.
+py_test(
+    name = "room_test",
+    size = "small",
+    srcs = ["room_test.py"],
+    deps = [
+        ":landing_cases",
+        ":pictures",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # Landings on a collector's track: what they draw, what the expansion and
 # the lowering refuse, a mirrored or turned collector with its landing, and
 # the edit tools on them. Small: it draws the TRACK case twice on each PDK,

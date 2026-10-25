@@ -30,6 +30,7 @@ from ic.blocks.mirror_bank.mirror_bank_layout import (
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -213,6 +214,39 @@ class BankPictureTest(unittest.TestCase):
             ),
         ):
             drawn.finish()
+
+    def test_rows_too_near_report_the_room_of_every_channel(self) -> None:
+        # The rows as near as the rules let them leave all nine channels
+        # short: each gate's channel between a row and its tap row, and each
+        # drain's channel between a pair's rows. The room, which reflects
+        # the bank's half turns about its pairs' rows, widens them all, the
+        # array's outer channels as its inner ones, mirror images.
+        rooms = {
+            "gf180mcuD": (355, 610, 355, 280, 510, 280, 355, 610, 355),
+            "sky130A": (510, 710, 510, 270, 500, 270, 510, 710, 510),
+        }
+        for pdk_name, room in rooms.items():
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name)
+                rows = place_bank(p, Layout(mirror_bank(p, pdk), pdk)).rows
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                native = layout.place_rows(
+                    *(r.declaration for r in rows), gaps=[0] * (len(rows) - 1)
+                )
+                expansion = expand(
+                    parse(ROUTING),
+                    native,
+                    name="bank",
+                    symmetry=SYMMETRY,
+                    techniques=TECHNIQUES,
+                )
+                with self.assertRaises(ConstraintError) as caught:
+                    draw(layout, expansion, native)
+                found = caught.exception.room
+                assert found is not None and found.gaps is not None
+                self.assertEqual(tuple(g.least for g in found.gaps), room)
+                self.assertTrue(all(g.least > g.placed for g in found.gaps))
 
     def test_only_the_output_crossover_is_asymmetric(self) -> None:
         # Its two feeds (lines 18 and 20, r3+6 and r3+8), their vias and

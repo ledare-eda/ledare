@@ -5,7 +5,7 @@ No topology, layer or obstacle-side search is performed here.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 
@@ -27,8 +27,15 @@ from ic.ledare.layout.routing.graph import (
     Spacing,
     Via,
 )
-from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
+from ic.ledare.layout.routing.metric import (
+    Conflict,
+    ConstraintError,
+    Room,
+    RowGap,
+    UnspecifiedGeometry,
+)
 from ic.ledare.layout.routing.transforms import transformed_side
+from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import Spaced, least_spacing, spaced, spacing_problem
@@ -266,7 +273,52 @@ def lower(
     layers, by the rules' space between the two layers, else by a grid. An
     object without layers stands for every layer, and an order keeps every
     shape the largest space of the graph's layers from it.
+
+    Constraints that can't all hold raise ConstraintError with a conflict
+    among them; on native rows (``Layout.place_rows``), where they relate
+    coordinates across the rows, with the room between the rows that they
+    need too (``ConstraintError.room``): the least gaps at which they hold.
     """
+    # The constraints, once made, for the room that they need.
+    made: list[_Made] = []
+    try:
+        return _lower(layout, graph, pins, objects, object_layers, made)
+    except ConstraintError as error:
+        conflict = error.conflict
+        if not made or not made[0][0].pinned or conflict is None:
+            raise
+        found, native = made[0], layout.native_rows
+
+        def room() -> Room | None:
+            return _room(*found, native, conflict)
+
+        raise ConstraintError.of(conflict, room).with_traceback(
+            error.__traceback__
+        ) from None
+
+
+# A difference that the lowering states, b >= a + distance (Constraints.add).
+_Edge = tuple[str, str, int, str, tuple[str, ...]]
+
+# The bounds of native accesses' landings, by the constraints that prove
+# what they keep clear of (see _lower's bounds).
+_Bounds = Callable[[Constraints], tuple[list[_Edge], list[AccessBound]]]
+
+# A lowering's constraints, as many of what they were given (added) as came
+# before the accesses' bounds, and those bounds.
+_Made = tuple[Constraints, int, _Bounds]
+
+
+def _lower(
+    layout: Layout,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect] | None,
+    object_layers: Mapping[str, Sequence[str]] | None,
+    made: list[_Made],
+) -> DrawnGraph:
+    """``lower``, which puts its constraints in ``made`` once it has made
+    them, but for the accesses' bounds."""
     tech = layout.tech
     objects = objects or {}
     object_layers = object_layers or {}
@@ -415,7 +467,13 @@ def lower(
                 )
             if qualified:
                 native_area.add((n.name, terminal.layer))
-    constraints = Constraints(tech.grid)
+    # What moves with each native row, from the variable of its offset
+    # ($row.<name>), pinned where the row is placed: so that a lowering that
+    # can't hold can ask how far apart the rows would have to be (_room).
+    placed = layout.native_rows
+    rows_at, pin_rows, object_rows = _anchored(placed, graph, pins, objects)
+    shape_rows = {s: "$row." + r for s, r in placed.owners.items()} if placed else {}
+    constraints = Constraints(tech.grid, rows_at)
     # Ties in the metric solve's objective go by the graph's order, which a
     # picture gives in reading order and authored code as it adds things:
     # the same whatever the objects are called.
@@ -639,29 +697,34 @@ def lower(
                 f"{name}: terminal has no incident segment or via on its layer"
             )
         pad = Rect.bounding(native) if native else None
-        for axis, low, high in (
+        # Across the rows, from the row's offset, which the pin moves with.
+        row = pin_rows.get(name, "$zero")
+        for axis, low, high, base in (
             (
                 "x",
                 terminal.rect.x0 - (pad.x0 if pad else 0),
                 terminal.rect.x1 - (pad.x1 if pad else 0),
+                "$zero",
             ),
             (
                 "y",
                 terminal.rect.y0 - (pad.y0 if pad else 0),
                 terminal.rect.y1 - (pad.y1 if pad else 0),
+                row,
             ),
         ):
+            at = rows_at.get(base, 0)
             constraints.add(
-                "$zero",
+                base,
                 name + "." + axis,
-                low,
+                low - at,
                 f"{name}: native {terminal.layer} pin window lower {axis}",
                 (name,),
             )
             constraints.add(
                 name + "." + axis,
-                "$zero",
-                -high,
+                base,
+                at - high,
                 f"{name}: native {terminal.layer} pin window upper {axis}",
                 (name,),
             )
@@ -669,9 +732,13 @@ def lower(
         layout, graph, nodes, terminals, runs, continued
     ):
         variable = node + "." + axis
-        constraints.add("$zero", variable, value, reason, (node,))
-        constraints.add(variable, "$zero", -value, reason, (node,))
-    _edges(layout, constraints, caps, boundaries.values())
+        # A wire that continues a rail starts at the rail's middle, which
+        # moves with the rail's row.
+        base = pin_rows.get(node, "$zero") if axis == "y" else "$zero"
+        value -= rows_at.get(base, 0)
+        constraints.add(base, variable, value, reason, (node,))
+        constraints.add(variable, base, -value, reason, (node,))
+    _edges(layout, constraints, caps, boundaries.values(), placed, rows_at)
     extents: dict[str, list[Footprint]] = {n: [] for n in names}
     for f in (
         *[f for f in footprints if f.owner not in local_segments],
@@ -685,7 +752,20 @@ def lower(
     for s in graph.segments:
         extents[s.name].extend(extents[s.start] + extents[s.end])
     for name, rect in objects.items():
-        extents[name] = [_fixed(name, Shape("", rect))]
+        # Across the rows, from the offset of the row that the object is of.
+        row = object_rows.get(name)
+        at = rows_at.get(row, 0) if row else 0
+        extents[name] = [
+            Footprint(
+                name,
+                "",
+                "",
+                Expr("$zero", rect.x0),
+                Expr(row or "$zero", rect.y0 - at),
+                Expr("$zero", rect.x1),
+                Expr(row or "$zero", rect.y1 - at),
+            )
+        ]
 
     def layers_of(f: Footprint) -> tuple[str, ...] | None:
         # A shape's layer; an object's own, else None: every layer.
@@ -766,6 +846,8 @@ def lower(
         if len(c.about) != 2 or any(n not in terminals for n in c.about):
             raise LayoutError(f"{c.name}: about must name two native pins")
         first, second = (terminals[n].rect for n in c.about)
+        # The rows that the centre moves with across them: those of its pins.
+        about_rows = tuple(pin_rows[n] for n in c.about if n in pin_rows)
         for a, b in c.pairs:
             if a not in nodes or b not in nodes:
                 raise LayoutError(f"{c.name}: unknown counterpart {a}, {b}")
@@ -803,12 +885,14 @@ def lower(
                         raise ConstraintError(
                             f"{reason}: reflection is incompatible with the grid"
                         )
+                    rows = about_rows if axis == "y" else ()
                     constraints.reflected(
                         a + "." + axis,
                         b + "." + axis,
-                        twice_total // 2,
+                        twice_total // 2 - sum(rows_at[r] for r in rows),
                         reason,
                         (a, b, p, q),
+                        rows,
                     )
                 else:
                     constraints.equal(
@@ -828,130 +912,149 @@ def lower(
         *pulls,
         *constraints.ties,
     ]
-    access_bounds: list[AccessBound] = []
-    access_edges: list[tuple[str, str, int, str, tuple[str, ...]]] = []
     if len({a.name for a in graph.accesses}) != len(graph.accesses) or any(
         not a.name or a.name.startswith("$") for a in graph.accesses
     ):
         raise LayoutError("native accesses need unique names")
-    for access in graph.accesses:
-        if (
-            access.side not in ("up", "down")
-            or access.pin not in terminals
-            or not isinstance(nodes.get(access.landing), Via)
-        ):
-            raise LayoutError(
-                f"{access.name}: access needs a native pin, via and vertical side"
-            )
-        terminal = terminals[access.pin]
-        if not any(
-            s.layer == terminal.layer
-            and s.net == terminal.net
-            and s.rect.contains(terminal.rect)
-            for s in base_shapes
-        ):
-            raise LayoutError(
-                f"{access.name}: native access window is not covered by existing same-net metal"
-            )
-        if not any(
-            s.start == access.pin
-            and s.end == access.landing
-            and s.layer == terminal.layer
-            and s.direction == access.side
-            for s in graph.segments
-        ):
-            raise LayoutError(f"{access.name}: missing selected straight native escape")
-        native = [s.rect for s in caps[access.pin] if s.layer == terminal.layer]
-        pad = Rect.bounding(native)
-        low_x, high_x = terminal.rect.x0 - pad.x0, terminal.rect.x1 - pad.x1
-        if low_x != high_x:
-            raise LayoutError(
-                f"{access.name}: native access currently requires a fixed x lane"
-            )
-        # Reserve the whole landing envelope, just as an explicit order against
-        # a placed object does. This is intentionally conservative across layers.
-        if any(not isinstance(nodes.get(n), Via) for n in access.envelope):
-            raise LayoutError(f"{access.name}: access envelope needs via references")
-        for n in access.envelope:
+
+    def bounds(proofs: Constraints) -> tuple[list[_Edge], list[AccessBound]]:
+        """The bounds of the accesses' landings by native metal in their
+        lanes, but for metal that ``proofs`` already prove them clear of:
+        ``constraints``, as the rows are placed, or the same relations with
+        the rows free (``_room``), where a proof holds wherever they move."""
+        access_bounds: list[AccessBound] = []
+        access_edges: list[_Edge] = []
+        for access in graph.accesses:
             if (
-                constraints.from_variable(access.landing + ".y").get(n + ".y") != 0
-                or constraints.from_variable(n + ".y").get(access.landing + ".y") != 0
+                access.side not in ("up", "down")
+                or access.pin not in terminals
+                or not isinstance(nodes.get(access.landing), Via)
             ):
                 raise LayoutError(
-                    f"{access.name}: access envelope vias must share the collector track"
+                    f"{access.name}: access needs a native pin, via and vertical side"
                 )
-        landing = Rect.bounding(
-            s.rect for n in (access.landing, *access.envelope) for s in caps[n]
-        )
-        below: list[Shape] = []
-        above: list[Shape] = []
-        for shape in base_shapes:
-            if shape.net == terminal.net or shape.layer != terminal.layer:
-                continue
-            r = shape.rect
-            own_pads = [s for s in caps[access.landing] if s.layer == terminal.layer]
-            if own_pads and all(
-                _separated(
-                    constraints,
-                    _at(access.landing, access.landing, own, frozenset()),
-                    _fixed("native", shape),
-                    max(
-                        tech.space(shape.layer),
-                        tech.wide_space(shape.layer, min(r.width, r.height)),
-                        tech.wide_space(
-                            own.layer, min(own.rect.width, own.rect.height)
+            terminal = terminals[access.pin]
+            if not any(
+                s.layer == terminal.layer
+                and s.net == terminal.net
+                and s.rect.contains(terminal.rect)
+                for s in base_shapes
+            ):
+                raise LayoutError(
+                    f"{access.name}: native access window is not covered by existing same-net metal"
+                )
+            if not any(
+                s.start == access.pin
+                and s.end == access.landing
+                and s.layer == terminal.layer
+                and s.direction == access.side
+                for s in graph.segments
+            ):
+                raise LayoutError(
+                    f"{access.name}: missing selected straight native escape"
+                )
+            native = [s.rect for s in caps[access.pin] if s.layer == terminal.layer]
+            pad = Rect.bounding(native)
+            low_x, high_x = terminal.rect.x0 - pad.x0, terminal.rect.x1 - pad.x1
+            if low_x != high_x:
+                raise LayoutError(
+                    f"{access.name}: native access currently requires a fixed x lane"
+                )
+            # Reserve the whole landing envelope, just as an explicit order against
+            # a placed object does. This is intentionally conservative across layers.
+            if any(not isinstance(nodes.get(n), Via) for n in access.envelope):
+                raise LayoutError(
+                    f"{access.name}: access envelope needs via references"
+                )
+            for n in access.envelope:
+                if (
+                    proofs.from_variable(access.landing + ".y").get(n + ".y") != 0
+                    or proofs.from_variable(n + ".y").get(access.landing + ".y") != 0
+                ):
+                    raise LayoutError(
+                        f"{access.name}: access envelope vias must share the collector track"
+                    )
+            landing = Rect.bounding(
+                s.rect for n in (access.landing, *access.envelope) for s in caps[n]
+            )
+            below: list[Shape] = []
+            above: list[Shape] = []
+            for shape in base_shapes:
+                if shape.net == terminal.net or shape.layer != terminal.layer:
+                    continue
+                r = shape.rect
+                own_pads = [
+                    s for s in caps[access.landing] if s.layer == terminal.layer
+                ]
+                if own_pads and all(
+                    _separated(
+                        proofs,
+                        _at(access.landing, access.landing, own, frozenset()),
+                        _moving(proofs, "native", shape, shape_rows, rows_at),
+                        max(
+                            tech.space(shape.layer),
+                            tech.wide_space(shape.layer, min(r.width, r.height)),
+                            tech.wide_space(
+                                own.layer, min(own.rect.width, own.rect.height)
+                            ),
                         ),
-                    ),
+                    )
+                    for own in own_pads
+                ):
+                    # An authored relation already selects a safe side. Do not add a
+                    # stronger cross-layer envelope margin to that proven clearance.
+                    continue
+                if (
+                    r.x1 + default_space <= low_x + landing.x0
+                    or low_x + landing.x1 + default_space <= r.x0
+                ):
+                    continue
+                if r.y1 <= terminal.rect.y0:
+                    below.append(shape)
+                elif r.y0 >= terminal.rect.y1:
+                    above.append(shape)
+                else:
+                    raise UnspecifiedGeometry(
+                        f"{access.name}: native {shape.layer} ({shape.net}) {r} obstructs "
+                        "the selected access lane alongside its window; select another native window"
+                    )
+            if below:
+                obstacle = max(
+                    below, key=lambda s: (s.rect.y1, s.net, s.rect.x0, s.rect.x1)
                 )
-                for own in own_pads
-            ):
-                # An authored relation already selects a safe side. Do not add a
-                # stronger cross-layer envelope margin to that proven clearance.
-                continue
-            if (
-                r.x1 + default_space <= low_x + landing.x0
-                or low_x + landing.x1 + default_space <= r.x0
-            ):
-                continue
-            if r.y1 <= terminal.rect.y0:
-                below.append(shape)
-            elif r.y0 >= terminal.rect.y1:
-                above.append(shape)
-            else:
-                raise UnspecifiedGeometry(
-                    f"{access.name}: native {shape.layer} ({shape.net}) {r} obstructs "
-                    "the selected access lane alongside its window; select another native window"
+                limit = obstacle.rect.y1 + default_space - landing.y0
+                # From the offset of the row that the obstacle is of.
+                row = shape_rows.get(obstacle, "$zero")
+                access_edges.append(
+                    (
+                        row,
+                        access.landing + ".y",
+                        limit - rows_at.get(row, 0),
+                        f"{access.name}: access above native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
+                        (access.name,),
+                    )
                 )
-        if below:
-            obstacle = max(
-                below, key=lambda s: (s.rect.y1, s.net, s.rect.x0, s.rect.x1)
-            )
-            limit = obstacle.rect.y1 + default_space - landing.y0
-            access_edges.append(
-                (
-                    "$zero",
-                    access.landing + ".y",
-                    limit,
-                    f"{access.name}: access above native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
-                    (access.name,),
+                access_bounds.append(AccessBound(access.name, obstacle, "above", limit))
+            if above:
+                obstacle = min(
+                    above, key=lambda s: (s.rect.y0, s.net, s.rect.x0, s.rect.x1)
                 )
-            )
-            access_bounds.append(AccessBound(access.name, obstacle, "above", limit))
-        if above:
-            obstacle = min(
-                above, key=lambda s: (s.rect.y0, s.net, s.rect.x0, s.rect.x1)
-            )
-            limit = obstacle.rect.y0 - default_space - landing.y1
-            access_edges.append(
-                (
-                    access.landing + ".y",
-                    "$zero",
-                    -limit,
-                    f"{access.name}: access below native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
-                    (access.name,),
+                limit = obstacle.rect.y0 - default_space - landing.y1
+                row = shape_rows.get(obstacle, "$zero")
+                access_edges.append(
+                    (
+                        access.landing + ".y",
+                        row,
+                        rows_at.get(row, 0) - limit,
+                        f"{access.name}: access below native {obstacle.layer} ({obstacle.net}) {obstacle.rect}",
+                        (access.name,),
+                    )
                 )
-            )
-            access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
+                access_bounds.append(AccessBound(access.name, obstacle, "below", limit))
+        return access_edges, access_bounds
+
+    made.append((constraints, len(constraints.added), bounds))
+    access_edges, access_bounds = bounds(constraints)
     for edge in access_edges:
         constraints.add(*edge)
     coordinates = constraints.solve()
@@ -1189,6 +1292,151 @@ def lower(
         len(constraints.edges) + len(constraints.sums),
         tuple((run[0].name, tuple(s.name for s in run)) for run in runs),
         tuple(access_bounds),
+    )
+
+
+def _anchored(
+    placed: NativeRows | None,
+    graph: Graph,
+    pins: Mapping[str, Shape],
+    objects: Mapping[str, Rect],
+) -> tuple[dict[str, int], dict[str, str], dict[str, str]]:
+    """What moves with each of the ``placed`` native rows: the variable of
+    each row's offset ($row.<name>) with the offset, which the solve pins
+    it at; and the variable of the row of each of the graph's pins, by its
+    node, and of each object, by name: ``placed``'s own pins and objects,
+    as placed there, and windows and bounds of the routing's own that lie
+    within one row's envelope across the rows. Others stay where they are."""
+    if placed is None:
+        return {}, {}, {}
+    rows_at = {"$row." + r.declaration.name: r.offset for r in placed.rows}
+
+    def row_of(name: str, rect: Rect, own: Mapping[str, Rect]) -> str | None:
+        if own.get(name) == rect and name in placed.anchors:
+            return "$row." + placed.anchors[name]
+        within = [
+            r.declaration.name
+            for r in placed.rows
+            if r.envelope.y0 <= rect.y0 and rect.y1 <= r.envelope.y1
+        ]
+        return "$row." + within[0] if len(within) == 1 else None
+
+    windows = {name: shape.rect for name, shape in placed.pins.items()}
+    pin_rows: dict[str, str] = {}
+    for n in graph.nodes:
+        if isinstance(n, Pin) and n.source in pins:
+            row = row_of(n.source, pins[n.source].rect, windows)
+            if row is not None:
+                pin_rows[n.name] = row
+    object_rows: dict[str, str] = {}
+    for name, rect in objects.items():
+        row = row_of(name, rect, placed.objects)
+        if row is not None:
+            object_rows[name] = row
+    return rows_at, pin_rows, object_rows
+
+
+def _moving(
+    proofs: Constraints,
+    owner: str,
+    shape: Shape,
+    shape_rows: Mapping[Shape, str],
+    rows_at: Mapping[str, int],
+) -> Footprint:
+    """``shape`` where it is, but moving with its native row across the rows
+    where ``proofs`` don't pin the row."""
+    row = shape_rows.get(shape)
+    if row is None or row in proofs.pinned:
+        return _fixed(owner, shape)
+    r, at = shape.rect, rows_at[row]
+    return Footprint(
+        owner,
+        shape.layer,
+        shape.net,
+        Expr("$zero", r.x0),
+        Expr(row, r.y0 - at),
+        Expr("$zero", r.x1),
+        Expr(row, r.y1 - at),
+    )
+
+
+def _room(
+    constraints: Constraints,
+    given: int,
+    bounds: _Bounds,
+    placed: NativeRows | None,
+    conflict: Conflict | None,
+) -> Room | None:
+    """What room between the ``placed`` rows ``constraints`` need, which
+    can't hold as the rows are placed, for its ``conflict``: none to report
+    where the conflict relates nothing across the rows (no y, such as a row
+    of x alone, which no gap changes); else the least gaps at which they can
+    hold, every row's order and x kept, and the room None where none can.
+
+    The rows' offsets are freed, the bottom row's but kept where it is, and
+    each row moves up by as much as the gaps below it widen: every gap at
+    least as wide as placed, which kept the rows as far apart as the rules
+    between them want, so that, wider, it does too; and each transistor row
+    within the latch-up distance of the tap row that reaches it nearest as
+    placed (``NativeRows.reaches``), the one rule that keeps rows together.
+    The least gaps: the top row as low as it can be, the rows' span the
+    least, then each row in turn from the bottom up. The accesses' landings
+    are bounded by the native metal in their lanes but for what the
+    relations prove them clear of with the rows free: a proof that holds
+    only where the rows are placed may not hold further apart.
+
+    ``given`` of the relations that ``constraints`` were given come before
+    the accesses' ``bounds``, which are made again with the rows free."""
+    if placed is None or conflict is None or len(placed.rows) < 2:
+        return None
+    if not any(
+        name.endswith(".y") or name in ("$top", "$bottom")
+        for row in conflict.rows
+        for name, _ in row.terms
+    ):
+        return None
+    rows = placed.rows
+    names = ["$row." + r.declaration.name for r in rows]
+    try:
+        freed = constraints.freed(names[:-1], given)
+    except LayoutError:
+        return None  # the relations don't hold freed as they did pinned
+    for upper, lower, u, v in zip(rows, rows[1:], names, names[1:], strict=False):
+        freed.add(
+            v,
+            u,
+            upper.offset - lower.offset,
+            f"{upper.declaration.name} at least as far above {lower.declaration.name} "
+            "as placed",
+        )
+    for reach in placed.reaches:
+        freed.add(
+            "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
+        )
+    try:
+        for edge in bounds(freed)[0]:
+            freed.add(*edge)
+        lowest = freed.lowest(names[-2::-1])
+    except (ConstraintError, UnspecifiedGeometry):
+        return Room(None)
+    except LayoutError:
+        return None  # the solver didn't settle it, within its budget
+    lowest[names[-1]] = rows[-1].offset
+    return Room(
+        tuple(
+            RowGap(
+                upper.declaration.name,
+                lower.declaration.name,
+                upper.envelope.y0 - lower.envelope.y1,
+                upper.envelope.y0
+                - lower.envelope.y1
+                + (lowest[u] - upper.offset)
+                - (lowest[v] - lower.offset),
+            )
+            for upper, lower, u, v in zip(
+                rows, rows[1:], names, names[1:], strict=False
+            )
+        )
     )
 
 
@@ -1524,6 +1772,8 @@ def _edges(
     constraints: Constraints,
     caps: Mapping[str, Sequence[Shape]],
     boundaries: Iterable[Boundary],
+    rows: NativeRows | None = None,
+    rows_at: Mapping[str, int] | None = None,
 ) -> None:
     """The cell's edges that ``boundaries`` reach, a variable for each side
     ($top, $bottom, $left, $right): at or beyond every node's pads and every
@@ -1586,10 +1836,18 @@ def _edges(
                     for shape, margin in zip(shapes, margins)
                 )
                 reason += ", by their margins, as the cell abuts there"
+            # The top and the bottom move with the native rows there, the top
+            # row and the bottom one, whose shapes, implants and wells reach
+            # furthest; the sides stay where they are.
+            base = "$zero"
+            if rows is not None and rows_at and side in ("top", "bottom"):
+                row = rows.rows[0 if side == "top" else -1]
+                base = "$row." + row.declaration.name
+                native -= rows_at[base]
             if outward:
-                constraints.add("$zero", edge, native, reason)
+                constraints.add(base, edge, native, reason)
             else:
-                constraints.add(edge, "$zero", -native, reason)
+                constraints.add(edge, base, -native, reason)
 
 
 def _order_gap(

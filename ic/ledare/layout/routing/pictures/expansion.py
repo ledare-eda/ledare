@@ -14,6 +14,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from functools import partial
 from keyword import iskeyword
 from typing import Literal
 
@@ -45,7 +46,7 @@ from ic.ledare.layout.routing.lowering import (
     lower,
     straight_runs,
 )
-from ic.ledare.layout.routing.metric import ConstraintError
+from ic.ledare.layout.routing.metric import ConstraintError, Room, RoomUnfound
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -445,6 +446,11 @@ def draw(
     # The pairs whose order by line made the constraints contradict, which
     # are ordered left to right instead (see _turns).
     turned: set[frozenset[str]] = set()
+    # The last error whose orders by line draw turned, which says what room
+    # between the rows they need, with the turns before it, which held: if
+    # its turns fail too, the error does. An earlier one's room would count
+    # orders by line that a later pass turned and that hold so.
+    turning: ConstraintError | None = None
     passes = turnings = 0
     while passes < attempts:
         try:
@@ -462,15 +468,20 @@ def draw(
                 with_trial = replace(graph, orders=(*expansion.graph.orders, *orders))
                 if not checked.contradictions(layout.pdk.name, with_trial):
                     turns = trial
+            if turns:
+                turning = error
+            elif turning is not None and error.room is None:
+                error = ConstraintError(
+                    str(error), error.conflict, partial(_by_line, turning)
+                )
             located = error.located(checked.located)
             if not turns:
                 raise located from None
             if turnings == attempts:
-                raise ConstraintError(
-                    f"{located}\n(after {attempts} passes of orders that draw "
-                    "turned left to right, as the orders that it added by line "
-                    "contradicted the constraints)",
-                    error.conflict,
+                raise located.noted(
+                    f"(after {attempts} passes of orders that draw turned left to "
+                    "right, as the orders that it added by line contradicted the "
+                    "constraints)"
                 ) from None
             turnings += 1
             completed = [turns.get(i, order) for i, order in enumerate(completed)]
@@ -490,6 +501,23 @@ def draw(
                 graph = replace(graph, orders=(*before, *added[: i + 1]))
                 _check(checked, graph, layout.pdk.name, order)
     raise PictureError(f"no proof after {attempts} passes of added orders")
+
+
+def _by_line(turning: ConstraintError) -> Room | None:
+    """The room between the rows that ``turning``'s constraints need, where
+    draw turned the orders by line that took part in them, and the turns
+    failed too."""
+    room = turning.room
+    if turning.unfound:
+        # Said by the error that this room is for, as finding it failed.
+        raise RoomUnfound(turning.unfound)
+    if room is None or room.gaps is None:
+        return None
+    return replace(
+        room,
+        of="Kept by line rather than turned left to right, the orders that draw "
+        "added and more room between the rows",
+    )
 
 
 def _turns(
