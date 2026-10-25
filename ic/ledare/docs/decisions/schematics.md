@@ -618,8 +618,11 @@ setting an exposed member would clear an unexposed one. A block exposes the
 sizes that a parent would choose, not the choices that its layout and spec
 rest on: the exposed fields are its public API, which other packages'
 variants depend on, and which it changes as it would an API, so the user
-decides on them (proposals/block_instances.md proposes the inverter's
-widths and length, for step 8's buffer). Only the fields of the parameters
+decides on them. It exposes a field once a variant in another package
+needs it, not before: the inverter exposes its widths, which the buffer's
+second stage sets, and not its length, which no variant elsewhere sets,
+so that no other package changes its channel length before the inverter's
+package decides that it supports another. Only the fields of the parameters
 message are read, not those of the messages in it, so a top-level field is
 exposed whole or not at all. Deferred: an option that lists a top-level
 field's sub-paths that variants may set (`(ledare.variant_paths) = "w"`),
@@ -646,7 +649,11 @@ build); choosing in the layout code by the block's name (a choice that
 no parameter file states, which sweeps and goldens wouldn't see); every
 field settable from any package (a block's every parameter would be its
 API, and its owner couldn't change a layout choice without breaking
-another package's variant); the exposed fields listed in BUILD (beside
+another package's variant); every size that a parent might choose
+exposed before a variant needs it, as the inverter's length was proposed
+(an API without a user, which another package could start to depend on
+without the block's owner deciding that the block supports it); the
+exposed fields listed in BUILD (beside
 neither the message nor its descriptor, which the step checks against,
 and in every block's BUILD file); the option read at every depth (a
 message type that blocks share, `ledare.MosfetSize`, would expose its
