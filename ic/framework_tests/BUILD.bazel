@@ -176,7 +176,7 @@ py_test(
 
 # The preamplifier's picture (ic/blocks/preamp). Medium: it expands the
 # picture again for each edit, move and swap of columns that the edit tools
-# accept, in 60 to 95 s, past a small test's minute.
+# accept, in 60 to 140 s, past a small test's minute.
 py_test(
     name = "preamp_picture_test",
     size = "medium",

@@ -1,10 +1,10 @@
 """Ledare's pictures, routing and lowering on the preamplifier's picture,
 its layout (ic/blocks/preamp/preamp_layout.py): its symmetry check's
 report, what explain shows of the inputs' columns over the rows, the
-orders that draw() completes, where the tail's columns land on the tail's
-track, which a collector can't draw yet (proposals/routing_pictures.md,
-gap 7), that names move nothing, and that it keeps its routing through
-every edit that the edit tools accept.
+orders that draw() completes, where the tail's columns land on the track
+that collects its drains (pictures.md, "Landings on a track"), that names
+move nothing, and that it keeps its routing through every edit that the
+edit tools accept.
 
 The block's own layout tests are in
 ic/blocks/preamp/preamp_layout_test.py.
@@ -61,28 +61,25 @@ def params() -> PreampParameters:
 # against COLUMNS, which overlay() then refuses, as does every edit of
 # COLUMNS alone but one. In ROUTING alone, a line inserted at 4 or 5,
 # between the inputs' top two tracks, takes the step's end at nothing
-# there off its image under the half turn about them, and a move of the
-# second drain's stub on the tail's track (column 23), or of its image
-# (165), one place takes its via off its image under mirror_x. Made alike
-# in both, the symmetry check finds otherwise after those, after columns
-# inserted or deleted between two named columns on one side of the axis,
-# which move the named pairs outside them and not those inside, so that
-# their centres disagree, or beside the first drain's stub, and after lines
-# inserted between a crossing's tracks. Swapped alike with B (29) or with
-# the second drain's stub (23), vdd's column C (36), the nearest to the
-# quad's lower row on its left, no longer is, and the column that then is
-# is ordered against that row instead.
+# there off its image under the half turn about them. Made alike in both,
+# the symmetry check finds otherwise after those, after columns inserted or
+# deleted between two named columns on one side of the axis, which move
+# the named pairs outside them and not those inside, so that their centres
+# disagree, and after lines inserted between a crossing's tracks. Moved
+# alike to just right of A (22 to 24), or swapped alike with B (29), vdd's
+# column C (36), the nearest to the quad's lower row on its left, no longer
+# is, and the column that then is is ordered against that row instead.
 EDITS = """
 ROUTING under COLUMNS
-  ROUTING: 15 same, 2 symmetry, 150 misaligned
-    moves and swaps: 4 symmetry, 27 misaligned
-    symmetry: insert_lines 4 5, move_column 23>(22 25) 165>(164 167)
+  ROUTING: 13 same, 2 symmetry, 164 misaligned
+    moves and swaps: 37 misaligned
+    symmetry: insert_lines 4 5
   COLUMNS: 1 same, 361 misaligned
     moves and swaps: 2145 misaligned
-  all alike: 24 same, 126 symmetry
-    moves and swaps: 29 symmetry, 2 changed
-    symmetry: insert_columns 14-45 49-60 70-82 93 94 114-128 138-169, delete_columns 20 28 35 50 59 61 81 93 107 127 129 138 160 168, insert_lines 8 9 11 12 15 16, move_column 23>(22 25 48-51) 29>(28 31) 49>(51) 60>(59) 72>(74) 82>(81) 94>(96) 106>(105 108) 116>(115) 128>(130) 139>(138) 159>(161) 165>(138-141 164 167), swap_columns 23>29 104>106 152>159 159>165
-    changed: swap_columns 23>36 29>36 (orders lost 1, gained 1)
+  all alike: 30 same, 134 symmetry
+    moves and swaps: 33 symmetry, 4 changed
+    symmetry: insert_columns 20-45 49-60 70-82 93 94 114-128 138-169, delete_columns 20-28 35 50 59 61 81 93 107 127 129 138 160-168, insert_lines 8 9 11 12 15 16, move_column 29>(22-28 31) 49>(51) 60>(59) 72>(74 75) 82>(80 81) 94>(96) 106>(105 108 109) 116>(114 115) 128>(130) 139>(138) 152>(166 167) 159>(161-167), swap_columns 104>106 152>159
+    changed: move_column 36>(22-24) (orders lost 1, gained 1), swap_columns 29>36 (orders lost 1, gained 1)
     tolerated: insert_lines 10: wire.F.top-o3 left of wire.G.i0-quad1+1
 """
 
@@ -179,27 +176,25 @@ class PreampPictureTest(unittest.TestCase):
         self.assertEqual(digest, "b1ffdbb84ab237a5", listed)
 
     def test_the_tails_columns_land_between_its_drains(self) -> None:
-        # Each of the tail's six drains is on a stub down to a via of its own
-        # on the tail's track, and A and Z join the track between the first
-        # and second drains and the fifth and sixth: what a collector would
-        # draw with its columns landing between its contacts (gap 7).
+        # One collector takes the tail's six drains, and A and Z land on its
+        # track (◆) where their columns stand, between the first and second
+        # drains and the fifth and sixth, at the x where the six drains on
+        # stubs, each on a via of its own, put them before landings were
+        # drawn: -5.735 and 5.735 um, the same layout.
         pdk = pdks.load(PDK)
         layout = Layout(preamp(params(), pdk), pdk)
         result = draw_preamp(params(), layout)
         at = {name: (x, y) for name, x, y in result.lowered.points}
-        drains = sorted(
-            at[f"tail.tail.sd.access{n}.via"]
-            for n in ("", ".2", ".3", ".4", ".5", ".6")
-        )
+        drains = sorted(at[f"tail.tail.sd.collect.via{k}"] for k in range(6))
         track = {y for _, y in drains}
         self.assertEqual(len(track), 1, drains)
-        a, z = at["via.A.tail+3"], at["via.Z.tail+3"]
+        a, z = at["landing.A.tail+1"], at["landing.Z.tail+1"]
         self.assertEqual({a[1], z[1]}, track)
         self.assertLess(drains[0][0], a[0])
         self.assertLess(a[0], drains[1][0])
         self.assertLess(drains[4][0], z[0])
         self.assertLess(z[0], drains[5][0])
-        self.assertEqual(a[0], -z[0])
+        self.assertEqual((a[0], z[0]), (-5735, 5735))
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the picture's graph the same whatever its

@@ -217,7 +217,8 @@ py_library(
 ]
 
 # Columns landing on a rail between its straps, over one and beyond the
-# row, drawn from pictures.
+# row, and on a collector's track between its contacts, drawn from
+# pictures.
 py_library(
     name = "landing_cases",
     testonly = True,
@@ -232,7 +233,7 @@ py_library(
 )
 
 # DRC and LVS of landing_cases, on each PDK. Small: drawing and checking
-# the three cases, and lowering each again under reversed names, took 10 s.
+# the five cases, and lowering each again under reversed names, took 14 s.
 [
     py_test(
         name = "landings_check_test_" + pdk,
@@ -280,6 +281,28 @@ py_test(
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+# Landings on a collector's track: what they draw, what the expansion and
+# the lowering refuse, a mirrored or turned collector with its landing, and
+# the edit tools on them. Small: it draws the TRACK case twice on each PDK,
+# lowers four transformed collectors and expands every edit of two
+# pictures: 23 tests in 2 s.
+py_test(
+    name = "track_landings_test",
+    size = "small",
+    srcs = ["track_landings_test.py"],
+    deps = [
+        ":landing_cases",
+        ":pictures",
+        ":testing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
     ],
 )

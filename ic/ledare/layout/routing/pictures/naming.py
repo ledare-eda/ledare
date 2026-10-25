@@ -1,11 +1,11 @@
 """How an expansion names what a picture draws, by the picture's own names.
 
 What a label draws is named after its bundle (``pmos.clk.gate.access``). The
-rest (vias, bends, wires, runs' free ends and arrows to the cell's edge) is
-named after the columns and lines that it is drawn in, so that a name
-survives an edit that moves its element: a column by its letter in the
-header, a line by its name in the margin, which a row's first line takes
-from its row. A column or a line without a name is named after the nearest
+rest (vias, landings on a track, bends, wires, runs' free ends and arrows to
+the cell's edge) is named after the columns and lines that it is drawn in,
+so that a name survives an edit that moves its element: a column by its
+letter in the header, a line by its name in the margin, which a row's first
+line takes from its row. A column or a line without a name is named after the nearest
 named one before it, left or above, and how far it is from that one
 (``N+3``, ``pmos+1``); with none before it, by its number, as the parser's
 messages count (``C29``, ``L3``). See ic/ledare/docs/pictures.md, "How
@@ -47,6 +47,10 @@ class Names:
 
     def bend(self, cell: Cell) -> str:
         return f"bend.{self.cell(cell)}"
+
+    def landing(self, cell: Cell) -> str:
+        """A column's landing on a collector's track (◆), by its cell."""
+        return f"landing.{self.cell(cell)}"
 
     def end(self, cell: Cell) -> str:
         """A run's end at nothing, by its cell."""

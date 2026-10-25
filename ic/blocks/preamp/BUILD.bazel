@@ -69,8 +69,9 @@ picture_explain(
     parameters = ":preamp_parameters",
 )
 
-# The picture's kept form, and each port's pin a strap over the cell's
-# height. The tests of Ledare on the picture are
+# The picture's kept form, each port's pin a strap over the cell's height,
+# and the finger counts that the picture draws. Small: it draws the layout
+# three times, in 20 to 25 s. The tests of Ledare on the picture are
 # //ic/framework_tests:preamp_picture_test.
 py_test(
     name = "preamp_layout_test",

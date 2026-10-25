@@ -871,6 +871,10 @@ class _Expander:
     shared: dict[str, dict[str, tuple[str, int, int]]] = field(default_factory=dict)
     # Their members: Expansion.shared.
     track_members: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # The landings on collectors' tracks (◆), by name: the collector's name
+    # and the track's layer, on which two of one track's landings are one
+    # conductor.
+    track_landings: dict[str, tuple[str, str]] = field(default_factory=dict)
     naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
@@ -972,7 +976,9 @@ class _Expander:
             )
             if row.rail is not None:
                 self.rail_obstacles[band.name] = self.design.obstacle(row.rail.obstacle)
+        self._labels_at_landings(attached)
         self._collectors(attached)
+        self._landings_off_tracks()
         self._accesses(attached)
         self._annotations(attached)
         self._landings()
@@ -1224,7 +1230,7 @@ class _Expander:
         for collected in collectors(self.picture, attached):
             a = collected.labels[0]
             direction: glyphs.Arm = a.side
-            runs, nodes = list(collected.runs), list(collected.nodes)
+            runs, nodes = list(collected.runs), list(collected.vias)
             labels = list(collected.labels)
             both = collected.both
             self._one_bundle(collected, attached)
@@ -1274,7 +1280,8 @@ class _Expander:
             else:
                 taps = nodes[:1]
                 end_tap = nodes[0] if nodes else None
-                runs = runs[:1]
+                runs = list(collected.reach)
+            landings = self._track_landings(collected, layer)
             spine, spine_layer = self._spine(bundle, taps, a, layer, both)
             collector = self.design.collect(
                 self.unique(f"{bundle.name}.collect"),
@@ -1287,6 +1294,9 @@ class _Expander:
             for run in runs:
                 self.consumed.add(run.index)
                 self.buses[run.index] = collector
+            landed = [
+                self._land(collector, cell, top, a.label) for cell, top in landings
+            ]
             first, last = collector.taps[0], collector.taps[-1]
             if both:
                 for cell in taps:
@@ -1381,8 +1391,9 @@ class _Expander:
             cols = collected.columns
             line = runs[0].cells[0][0]
             self.collectors[id(a)] = collector
-            # Its track joins its contacts, its runs and its vias.
-            members = {*collector.taps, collector.spine}
+            # Its track joins its contacts, its runs, its vias and its
+            # landings.
+            members = {*collector.taps, collector.spine, *landed}
             for contact in bundle.contacts:
                 self.joins += [(run.index, contact.source) for run in runs]
                 self.joins += [
@@ -1401,9 +1412,117 @@ class _Expander:
                     left_ref=first,
                     right_ref=last,
                     ends=frozenset(t.name for t in collector.taps)
-                    | {collector.spine.name},
+                    | {collector.spine.name}
+                    | {via.name for via in landed},
                     cell=runs[0].cells[0],
                 )
+            )
+
+    def _track_landings(
+        self, collected: _Collected, layer: str
+    ) -> list[tuple[Cell, str]]:
+        """The landings (◆) on a collector's track, each with the layer it
+        rises to: those between its labels, or between its one label and its
+        first via. Each stands within the track, a run of the track's layer
+        on either side of it, and joins the track to a column above it."""
+        found: list[tuple[Cell, str]] = []
+        reach = collected.reach
+        for k, cell in enumerate(collected.nodes):
+            if cell not in collected.landings:
+                if not collected.both:
+                    break  # its end contact: a run past it is a feed
+                continue
+            node = self.picture.nodes[cell]
+            if k + 1 >= len(reach) or any(
+                node.arms.get(arm) != layer for arm in ("l", "r")
+            ):
+                raise _error(
+                    cell,
+                    f"{glyphs.LANDING} stands within its track, which is drawn on "
+                    f"both sides of it, on {layer}: a column at the track's end "
+                    f"rises from its end contact's via, {glyphs.VIA}",
+                )
+            lower = [
+                lay
+                for lay in node.layers
+                if glyphs.layer_index(lay) < glyphs.layer_index(layer)
+            ]
+            if lower:
+                raise _error(
+                    cell,
+                    f"{glyphs.LANDING} joins its track, on {layer}, to a column "
+                    f"above it, not to {lower[0]}: a contact's stub lands on the "
+                    f"contact's own via, {glyphs.VIA}",
+                )
+            higher = [
+                lay
+                for lay in node.layers
+                if glyphs.layer_index(lay) > glyphs.layer_index(layer)
+            ]
+            if not higher:
+                raise _error(
+                    cell,
+                    f"{glyphs.LANDING} joins its track, on {layer}, to a column "
+                    f"above it, but nothing above {layer} meets it: draw the "
+                    "column that lands there",
+                )
+            found.append((cell, max(higher, key=glyphs.layer_index)))
+        return found
+
+    def _land(self, collector: Collector, cell: Cell, top: str, label: Label) -> Via:
+        """The via that lands a column on ``collector``'s track at ``cell``,
+        from the track's layer to ``top``: anywhere along the track, where
+        its column stands, its pad there the track's metal."""
+        via = self.design.land(
+            self.unique(self.naming.landing(cell)), collector, top=_layer(top)
+        )
+        self.points[cell] = via
+        self.track_landings[via.name] = (collector.name, collector.layer)
+        self.joins.append((cell, collector.bundle.contacts[0].source))
+        self.element(via, cell, f"the landing on {label.text}'s track")
+        self.note(
+            cell,
+            f"{glyphs.LANDING} {via.name}: lands on {collector.name}'s track, "
+            f"{collector.layer} to {top}, where its column stands, from the "
+            "track's first contact to its last",
+        )
+        self.items.append(self._point_item(via, cell))
+        return via
+
+    def _labels_at_landings(self, attached: Sequence[_Attached]) -> None:
+        """A label touching a landing would take a contact there, which a
+        landing doesn't: a contact's access lands on its own via."""
+        for a in attached:
+            if a.node is not None and self.picture.nodes[a.node].landing:
+                raise _error(
+                    (a.label.line, a.label.start),
+                    f"{_drawn(a.label)} touches {glyphs.LANDING} at "
+                    f"{self.at(a.node)}, a landing, which takes no contact: a "
+                    f"contact's access lands on its own via, {glyphs.VIA}",
+                )
+
+    def _landings_off_tracks(self) -> None:
+        """Every landing stands on a collector's track, which _collectors
+        has drawn it on; a rail keeps • for its landings."""
+        rails = self.picture.rails
+        for cell, node in sorted(self.picture.nodes.items()):
+            if not node.landing or cell in self.points:
+                continue
+            if (cell[0], cell[1] - 1) in rails or (cell[0], cell[1] + 1) in rails:
+                raise _error(
+                    cell,
+                    f"{glyphs.LANDING} lands a column on a collector's track, not "
+                    "on a rail: a column lands on a rail with a via, "
+                    f"{glyphs.VIA}, which can only be a landing there, as a rail "
+                    'draws no contact (pictures.md, "Landings on a rail")',
+                )
+            raise _error(
+                cell,
+                f"{glyphs.LANDING} lands a column on a collector's track, "
+                "between the contacts that its labels collect, but this one "
+                "stands on no collector's track: on a wire that no label "
+                "collects, or a feed past a collector's via, a column lands "
+                f"on a via, {glyphs.VIA}",
             )
 
     def _one_bundle(self, collected: _Collected, attached: Sequence[_Attached]) -> None:
@@ -1415,7 +1534,7 @@ class _Expander:
         would take nothing from."""
         a = collected.labels[0]
         runs = {run.index for run in collected.runs}
-        vias = set(collected.nodes if collected.both else collected.nodes[:1])
+        vias = set(collected.vias if collected.both else collected.vias[:1])
         # And the vias at its labels' ends.
         vias |= {
             x.node
@@ -2580,6 +2699,8 @@ class _Expander:
                 for a, b in zip(row, row[1:]):
                     if a.cols[1] >= b.cols[0] or not faces(a, b):
                         continue
+                    if self._one_track(a.ref, b.ref, layer):
+                        continue
                     if a.band is not None or b.band is not None:
                         o, other = (a, b) if a.band is not None else (b, a)
                         assert o.band is not None
@@ -2648,6 +2769,12 @@ class _Expander:
                 layers=[_layer(layer) for layer in sorted(layers)] if layers else (),
             )
 
+    def _one_track(self, a: Orderable, b: Orderable, layer: str) -> bool:
+        """Whether ``a`` and ``b`` are landings on one collector's track and
+        ``layer`` is the track's, where their pads are its metal."""
+        one, two = self.track_landings.get(a.name), self.track_landings.get(b.name)
+        return one is not None and one == two and one[1] == layer
+
     def _joined(self) -> dict[frozenset[str], frozenset[str]]:
         """The pairs of vias that a run joins, from one to the other, a
         column or a track, and the layers of the runs that join them: two
@@ -2680,6 +2807,11 @@ class _Expander:
         # A collector is one track, even where its labels split the line.
         for collector in self.collectors.values():
             own = {t.name for t in collector.taps} | {collector.spine.name}
+            own |= {
+                name
+                for name, (owner, _) in self.track_landings.items()
+                if owner == collector.name
+            }
             cells = [c for c, point in self.points.items() if point.name in own]
             cells += [
                 c
@@ -2804,8 +2936,9 @@ class _Expander:
             if cell in p.nodes and image in p.nodes:
                 node, mirror = p.nodes[cell], p.nodes[image]
                 arms = {flipped[a]: layer for a, layer in node.arms.items()}
-                if (node.via, arms, set(node.layers)) != (
+                if (node.via, node.landing, arms, set(node.layers)) != (
                     mirror.via,
+                    mirror.landing,
                     dict(mirror.arms),
                     set(mirror.layers),
                 ):

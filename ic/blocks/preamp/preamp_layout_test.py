@@ -1,7 +1,8 @@
 """The preamplifier's pictures, its layout (preamp_layout.py), are kept
-formatted, each port's pin is a strap over the cell's height, and the
-layout refuses finger counts that the picture isn't drawn for. The tests
-of Ledare that use these pictures are in ic/framework_tests.
+formatted, each port's pin is a strap over the cell's height, the layout
+refuses finger counts of the pair that the picture isn't drawn for, and
+draws other tail ratios. The tests of Ledare that use these pictures are
+in ic/framework_tests.
 """
 
 import textwrap
@@ -43,23 +44,29 @@ class PreampLayoutTest(unittest.TestCase):
         left = {pin.net: pin.rect.x1 < 0 for pin in cell.pins if pin.net[-1] in "np"}
         self.assertEqual(left, {"inn": True, "outn": True, "inp": False, "outp": False})
 
-    def test_refuses_other_finger_counts(self) -> None:
-        # The picture accesses each place's drain of the quad on its own and
-        # labels the tail's six drains one by one, so another tail_ratio, or
-        # another number of the pair's fingers, is refused before anything
+    def test_refuses_other_finger_counts_of_the_pair(self) -> None:
+        # The picture accesses each place's drain of the quad on its own, so
+        # another number of the pair's fingers is refused before anything
         # is placed.
         pdk = pdks.load("gf180mcuD")
-        for name, change in (
-            ("tail_ratio 4", lambda p: setattr(p, "tail_ratio", 4)),
-            ("input fingers 16", lambda p: setattr(p.input, "fingers", 16)),
-        ):
-            with self.subTest(name):
+        p = params()
+        p.input.fingers = 16
+        layout = Layout(preamp(p, pdk), pdk)
+        with self.assertRaisesRegex(LayoutError, "is drawn for 8 fingers"):
+            draw_preamp(p, layout)
+        self.assertFalse(layout.cell.shapes)
+
+    def test_draws_other_tail_ratios(self) -> None:
+        # The tail's drains collect on one track, which the tail's columns
+        # land on wherever they stand: a tail of ten or fourteen fingers
+        # draws as its twelve do, the cell as wide as the tail's row.
+        pdk = pdks.load("gf180mcuD")
+        for ratio, width in ((5, 19.46), (7, 25.54)):
+            with self.subTest(tail_ratio=ratio):
                 p = params()
-                change(p)
-                layout = Layout(preamp(p, pdk), pdk)
-                with self.assertRaisesRegex(LayoutError, "is drawn for 8 fingers"):
-                    draw_preamp(p, layout)
-                self.assertFalse(layout.cell.shapes)
+                p.tail_ratio = ratio
+                cell = preamp_layout.draw(p, pdk).cell
+                self.assertAlmostEqual(cell.bbox.width / 1000, width)
 
 
 if __name__ == "__main__":

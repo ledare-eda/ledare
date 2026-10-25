@@ -41,7 +41,8 @@ and inp, mirror images; ibias's on the axis, X; and the supplies' a column
 each side, B and Y for vss, C and W for vdd, landing on their rails,
 vss's between the tail row's straps and vdd's beyond the loads'. The
 tail's columns, A and Z, join the quad's sources, collected above each of
-its rows, and the tail's drains below its row. The bias diode's drains
+its rows, and land (◆) on the track below the tail row that collects the
+tail's drains, wherever they stand along it. The bias diode's drains
 collect on a track below that one, which rises to ibias's pin on the
 axis.
 """
@@ -62,11 +63,10 @@ from ic.ledare.layout.routing.pictures import (
     parse,
 )
 
-# The tail's six drains are each on a stub down to a via of its own on the
-# tail's track, which A and Z join between the first and second and the
-# fifth and sixth: a column can't yet land on a collector's track between
-# its contacts (proposals/routing_pictures.md, gap 7), which would collect
-# the six as `tail.sd↓ ━━ tail.sd↓`. The bias diode's two drains collect
+# The tail's drains collect on one track below its row, which A and Z land
+# on (◆) where they stand, between its first and second drains and its
+# fifth and sixth at the parameter file's sizes, taking no contact
+# (pictures.md, "Landings on a track"). The bias diode's two drains collect
 # on a track of their own below, which rises to X: strapped to their gate
 # as the circuit's diode reads, `ibias.sd+g`, they can't be drawn beside the
 # access of that gate on X, whose via's m1 the lowering's proof needs apart
@@ -106,9 +106,7 @@ quad2             ║         ║      ║               [                   ║
                   ║         ║      ║                                   ║                     ║                     ║                                   ║      ║         ║
                   ║         ║      ║                inn.g↓ •━━━━━━━━━━━║━━━━━━━━━•  ibias.g↑ •           •━━━━━━━━━║━━━━━━━━━━━• inp.g↓                ║      ║         ║
 tail    [         ║         ║      ║  vss.sd↓                          ║         ║           ║           ║         ║                                   ║      ║         ║         ]  # M5 M0 | M0 M5
-        [ tail.sd ║ tail.sd ║      ║                                   ║ tail.sd ║           ║           ║ tail.sd ║                                   ║      ║ tail.sd ║ tail.sd ]
-            │     ║   │     ║      ║                                   ║   │     ║           ║           ║     │   ║                                   ║      ║     │   ║     │
-            •━━━━━•━━━•━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━•━━━━━║━━━━━━━━━━━║━━━━━━━━━━━║━━━━━•━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━•━━━•━━━━━•
+         tail.sd↓━◆━━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━║━━━━━━━━━━━║━━━━━━━━━━━║━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━━━━━◆━tail.sd↓
           ibias.sd↓ ━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━║━━━━━━━━━━━•━━━━━━━━━━━║━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━━━━ ibias.sd↓  # not ibias.sd+g: gap 18
 vss     [───────────────────•──────║───────────────────────────────────║─────────║─── vss ───║───────────║─────────║───────────────────────────────────║──────•───────────────────]
                             ║      ║                                   ║         ║           ║@ibias↕    ║         ║                                   ║      ║
@@ -192,18 +190,15 @@ def routing() -> Picture:
 
 
 def drawable(p: PreampParameters) -> None:
-    """Refuse finger counts other than the parameter file's, before
-    placement: the picture accesses each place's drain of the quad on its
-    own, which two fingers a place give, and labels the tail's six drains
-    one by one, which twelve fingers of M0 give (proposals/routing_pictures.md,
-    gap 7, would collect any number)."""
+    """Refuse other finger counts of the pair than the parameter file's,
+    before placement: the picture accesses each place's drain of the quad
+    on its own, which two fingers a place give. The tail's track collects
+    any number of drains."""
     pair = p.input.fingers * p.input.multiplier
-    tail = p.bias.fingers * p.bias.multiplier * p.tail_ratio
-    if (pair, tail) != (8, 12):
+    if pair != 8:
         raise LayoutError(
             "the preamplifier's picture is drawn for 8 fingers of each input "
-            "transistor, two a place of the quad, and 12 of the tail, M0, six "
-            f"drains; the parameters give {pair} and {tail}"
+            f"transistor, two a place of the quad; the parameters give {pair}"
         )
 
 

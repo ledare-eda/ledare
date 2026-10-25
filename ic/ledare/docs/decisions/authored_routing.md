@@ -458,6 +458,44 @@ end (as for the rail to the cell's edge, above); a glyph for the rail
 taken on (the rail's line says it already, and the bracket where the row
 ends).
 
+**A column lands on a collector's track where it stands, drawn `◆`, its
+pad the track's metal.** `◆` (ASCII `%`) on a collector's track, between
+its labels or between its one label and its end contact, is a via from the
+track's layer to its column's: `Design.land`, in the graph a `Via` `on`
+two of the track's vias, which the lowering orders along the track's run
+(a mirrored collector's first via is its rightmost). The lowering keeps it
+on the track's line, at or between the x of the track's first and last
+contacts; its pad on the track's layer joins the track's run, so the proof
+asks it no space from the track's contacts, vias and escapes, and the
+picture orders it against none of them: its x is its column's. A `•`
+keeps its meaning on a collector, a contact's via or a spine, which the
+labels choose, and on a rail, which draws no contact, a landing. A
+collector's labels don't draw their contacts, whose number and places
+change with the process and the sizes, so the text can't say between
+which two a column lands, and the column's own orders do (proposals/
+routing_pictures.md, gap 7). Its cut may stand on the cuts of the track's
+vias, as both gf180mcuD and sky130A stack vias, in every m1-to-m3 via that
+Ledare draws too; where a process's rules keep a landing's cut a space
+from a cut of another layer on its track, the lowering refuses the
+landing, naming it and the rule, as it would stand in one gap between
+contacts, which nothing says (as for a landing on a rail between straps,
+above). *Rejected:* placing the landing by the text, between the contacts
+that its labels stand for (the audit's proposal: one picture would mean
+another gap on each process and size); `•` with a rule, such as a second
+`•` between labels (it would change what pictures already say, and a
+reader couldn't tell a contact's via from a landing); `◆` for a rail's
+landings too (a `•` on a rail can only be a landing already); a landing
+counted from an end (`◆2`: the count changes with the sizes, which places
+it by the text again); orders against the contacts' vias either side (no
+rule asks for them on these processes, and each would keep the landing a
+spacing from metal that the track joins it to); where a process doesn't
+stack vias, the lowering keeping the landing in the gap where a first
+solve placed it (a disjunction that the lowering chooses, which no
+process needs: one that doesn't stack vias would fail every m1-to-m3 via
+anyway); the glyphs `♦` and `▪` (emoji forms, two
+columns wide in some terminals) and `⬥` (neutral width, but in few
+monospace fonts).
+
 **The routing IR states no coordinate; typed objects place what is
 given.** A coordinate that a block's parameters or its native geometry
 give comes from a typed object, not from a number in the graph: a

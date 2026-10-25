@@ -61,6 +61,9 @@ class Node:
     arms: Mapping[Arm, str]
     stacked: frozenset[str] = frozenset()  # layers an overlay adds here
     overlaid: bool = False  # drawn in an overlay, on nothing of the base
+    # A via that lands a column on a collector's track (◆), anywhere along
+    # it, rather than at a contact as a • on a collector is.
+    landing: bool = False
 
     @property
     def layers(self) -> tuple[str, ...]:
@@ -431,6 +434,8 @@ def _is_header(row: str, margin: int) -> bool:
 
 
 _MARKS = {"up": glyphs.UP, "down": glyphs.DOWN, "both": glyphs.BOTH}
+# The glyphs of a joint that conducts every way: a via, or a landing.
+_JOINTS = (glyphs.VIA, glyphs.ASCII_JOINT, glyphs.LANDING, glyphs.ASCII_LANDING)
 # How a label written with its arrow apart is attached: whether the arrow
 # keeps its column (else the word does), and the runs that grow a cell.
 _Attaching = tuple[bool, tuple[Run, ...]]
@@ -561,7 +566,7 @@ class _Reader:
             return False
         if ch in glyphs.JOIN_ARMS:
             return glyphs.OPPOSITE[toward] in glyphs.JOIN_ARMS[ch][1]
-        return ch in glyphs.DIGITS or ch in (glyphs.VIA, glyphs.ASCII_JOINT)
+        return ch in glyphs.DIGITS or ch in _JOINTS
 
     def _ends_column(self, cell: Cell, mark: str) -> bool:
         """Whether ``mark``, an up or down arrow apart from a label's word,
@@ -685,6 +690,8 @@ class _Reader:
                 self.rail_cells.add(cell)
             elif ch in (glyphs.VIA, glyphs.ASCII_JOINT):
                 self.joints[cell] = ("via", None, None)
+            elif ch in (glyphs.LANDING, glyphs.ASCII_LANDING):
+                self.joints[cell] = ("landing", None, None)
             elif ch in glyphs.JOIN_ARMS:
                 family, arms = glyphs.JOIN_ARMS[ch]
                 self.joints[cell] = ("bend", arms, family)
@@ -821,7 +828,10 @@ class _Reader:
         line, col = cell
         left, right = self.grid.char((line, col - 1)), self.grid.char((line, col + 1))
         runs = (
-            "-+*" + "".join(glyphs.HORIZONTAL) + "".join(glyphs.CROSSINGS) + glyphs.VIA
+            "-+*"
+            + "".join(glyphs.HORIZONTAL)
+            + "".join(glyphs.CROSSINGS)
+            + "".join(_JOINTS)
         )
         if left in runs or right in runs or left.isdigit() or right.isdigit():
             self.h[cell] = layer
@@ -849,7 +859,7 @@ class _Reader:
         if joint is None:
             return False
         kind, arms, _ = joint
-        return kind == "via" or (arms is not None and arm in arms)
+        return kind in ("via", "landing") or (arms is not None and arm in arms)
 
     def _resolve_crossings(self) -> None:
         """A run passing under others may be hidden by their glyphs: a
@@ -961,6 +971,11 @@ class _Reader:
                         "two vias touch; separate them with a run if they connect, "
                         "or a space if they don't",
                     )
+            if kind == "landing":
+                # Always a via, whatever meets it: it lands a column on a
+                # track, which the expansion checks it stands on.
+                self.nodes[cell] = Node(cell, True, attached, landing=True)
+                continue
             if kind == "bend":
                 assert arms is not None and family is not None
                 if set(attached) != set(arms):
@@ -1248,7 +1263,9 @@ class _Reader:
                         "it before the crossing, or draw a via if they connect",
                     )
         for cell, node in self.nodes.items():
-            if node.via:
+            if node.landing:
+                self.glyphs[cell] = glyphs.LANDING
+            elif node.via:
                 self.glyphs[cell] = glyphs.VIA
             else:
                 layer = next(iter(node.arms.values()))
@@ -1426,6 +1443,9 @@ class Collected:
     labels: tuple[Attached, ...]
     runs: tuple[Run, ...]
     nodes: tuple[Cell, ...]
+    # Those of its nodes that are landings (◆), which the track runs
+    # through.
+    landings: frozenset[Cell] = frozenset()
 
     @property
     def both(self) -> bool:
@@ -1433,10 +1453,22 @@ class Collected:
         return len(self.labels) > 1 and self.labels[1].run is not None
 
     @property
+    def vias(self) -> tuple[Cell, ...]:
+        """Its nodes but the landings: the vias that its labels' rules (first,
+        last, middle) make contacts' vias or a spine."""
+        return tuple(cell for cell in self.nodes if cell not in self.landings)
+
+    @property
     def reach(self) -> tuple[Run, ...]:
         """The runs it draws: all of them between labels at both ends, else
-        the first; a run past its via is a feed."""
-        return self.runs if self.both else self.runs[:1]
+        those up to its first via, through the landings on the way; a run
+        past that via is a feed."""
+        if self.both:
+            return self.runs
+        for k, cell in enumerate(self.nodes):
+            if cell not in self.landings:
+                return self.runs[: k + 1]
+        return self.runs
 
     @property
     def columns(self) -> tuple[int, int]:
@@ -1479,7 +1511,8 @@ def collectors(
                 for other in attached
                 if other.node == far and other.label.text == a.label.text
             ]
-        collected = Collected(tuple(labels), tuple(runs), tuple(nodes))
+        landings = frozenset(c for c in nodes if picture.nodes[c].landing)
+        collected = Collected(tuple(labels), tuple(runs), tuple(nodes), landings)
         done.update(run.index for run in collected.reach)
         found.append(collected)
     return found
@@ -1659,7 +1692,7 @@ def _choose(
         names.append(f"the collector of {written(group.labels[0].label)}")
     for (line, col), node in picture.nodes.items():
         items.append((Span("", line, col, col), frozenset()))
-        names.append(f"the {'via' if node.via else 'bend'} at {at((line, col))}")
+        names.append(f"the {node_kind(node)} at {at((line, col))}")
     for run in picture.runs:
         if not run.horizontal:
             for line, col in run.cells:
@@ -2124,13 +2157,19 @@ def overlay(base: Picture, top: Picture) -> Picture:
                 (cell, key) for key, _ in below.get(cell, []) if key[0] in _RAIL
             )
         if cell in nodes:
+            if node.landing:
+                raise _error(
+                    node.cell,
+                    "the overlay's ◆ stands on a via below: a landing stands on a "
+                    "collector's track, between its contacts",
+                )
             # A via stacked on one below: its runs leave on their own layers.
             under = nodes[cell]
-            nodes[cell] = Node(
-                cell,
-                True,
-                under.arms,
-                under.stacked | frozenset(node.arms.values()) | node.stacked,
+            nodes[cell] = replace(
+                under,
+                via=True,
+                stacked=under.stacked | frozenset(node.arms.values()) | node.stacked,
+                overlaid=False,
             )
             joined.add((cell, ("node", cell)))
             continue
@@ -2169,7 +2208,9 @@ def overlay(base: Picture, top: Picture) -> Picture:
             joined.add((cell, ("run", origin[run.index])))
             split = True
         if split:
-            nodes[cell] = Node(cell, True, arms, frozenset(stacked))
+            nodes[cell] = Node(
+                cell, True, arms, frozenset(stacked), landing=node.landing
+            )
         else:
             nodes[cell] = replace(node, cell=cell, overlaid=True)
     for run in top.runs:
@@ -2381,7 +2422,16 @@ def _once(things: Sequence[_Thing]) -> tuple[str, ...]:
     return tuple(words)
 
 
+def node_kind(node: Node) -> str:
+    """``via``, ``landing`` (◆) or ``bend``, as messages name a node."""
+    if node.landing:
+        return "landing"
+    return "via" if node.via else "bend"
+
+
 def _node_words(node: Node) -> str:
+    if node.landing:
+        return "a landing"
     if node.via:
         return "a via"
     return f"an {next(iter(node.arms.values()))} bend"

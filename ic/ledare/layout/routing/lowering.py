@@ -310,6 +310,18 @@ def lower(
                 links[n.name].add(n.at)
                 links[n.at].add(n.name)
                 alias[n.name] = n.at
+            if n.on is not None:
+                if n.at is not None or any(
+                    not isinstance(nodes.get(end), Via) for end in n.on
+                ):
+                    raise LayoutError(
+                        f"{n.name}: a landing stands on a track between two of its "
+                        "vias, at no pin or junction"
+                    )
+                links[n.name].add(n.on[0])
+                links[n.on[0]].add(n.name)
+    # The landings on tracks (Via.on), by name.
+    landings = {n.name: n for n in graph.nodes if isinstance(n, Via) and n.on}
     for n in graph.nodes:
         if (
             isinstance(n, Via)
@@ -317,6 +329,13 @@ def lower(
             and not layers[n.at] <= layers[n.name]
         ):
             raise LayoutError(f"{n.name}: via does not reach the layer of {n.at}")
+        if isinstance(n, Via) and n.on is not None:
+            for end in n.on:
+                if n.bottom not in layers[end]:
+                    raise LayoutError(
+                        f"{n.name}: lands on a track of {n.bottom}, which {end} "
+                        "doesn't reach"
+                    )
         if not layers[n.name] <= set(tech.metals):
             raise LayoutError(f"{n.name}: routing endpoints must be on metal")
     graph, continued = _continuing(layout, graph, nodes, terminals)
@@ -375,6 +394,7 @@ def lower(
             )
         nets.update(dict.fromkeys(component, next(iter(found))))
     runs = straight_runs(graph.segments, alias)
+    tracks = _tracks(landings, runs, alias)
     native_area: set[tuple[str, str]] = set()
     base_shapes = tuple(layout._drawn_shapes())
     kept = _check_spacings(layout, graph, nets, pins, base_shapes)
@@ -418,6 +438,8 @@ def lower(
             # Incident runs meet area directly or through checked native metal.
             # Pads need enclosure, not another independent area rectangle.
             landed = set(layers[n.at]) if n.at in terminals else set()
+            if n.on is not None:
+                landed.add(n.bottom)  # the track's metal, which meets area
             landed.update(
                 s.layer
                 for s in graph.segments
@@ -446,6 +468,27 @@ def lower(
                         (n.name, n.at),
                     )
                 caps[n.at].extend(s for s in pads if s.layer in layers[n.at])
+            if n.on is not None:
+                # On the track's line, at or between its ends' x, the left
+                # one first along the track's run.
+                first, last = tracks[n.name].ends
+                constraints.equal(
+                    n.name + ".y",
+                    first + ".y",
+                    f"{n.name}: on the track of {first} and {last}",
+                    (n.name, first),
+                )
+                for low, high, word in (
+                    (first, n.name, f"no further left than {first}"),
+                    (n.name, last, f"no further right than {last}"),
+                ):
+                    constraints.add(
+                        low + ".x",
+                        high + ".x",
+                        0,
+                        f"{n.name}: on its track, {word}",
+                        (n.name, first if low == first else last),
+                    )
     for s in graph.segments:
         wide = _wide(tech, s)
         half = wide // 2
@@ -547,6 +590,17 @@ def lower(
             )
         )
     footprints = physical
+    # A landing's pad on its track's layer is the track's metal: joined to
+    # the track's run, to its ends, and, through the run, to the other pads
+    # on it, wherever along the track the landing stands.
+    for name, track in tracks.items():
+        if track.run is None:
+            continue
+        for i, footprint in enumerate(footprints):
+            if footprint.owner == track.run[0].name:
+                footprints[i] = replace(
+                    footprint, joins=footprint.joins | {alias[name]}
+                )
     # End pads joined by one selected straight conductor are parts of that
     # conductor, even if their minimum-area metal overlaps. This permission is
     # layer-specific: separate cuts and pads on other layers still need spacing.
@@ -557,6 +611,12 @@ def lower(
             if footprint.layer == run[0].layer
             and any(footprint.owner in (s.start, s.end) for s in run)
         }
+        landing = landings.get(footprint.owner)
+        if landing is not None and landing.on and footprint.layer == landing.bottom:
+            track = tracks[landing.name]
+            joins |= {alias[end] for end in landing.on}
+            if track.run is not None:
+                joins.add("$run:" + track.run[0].name)
         if joins:
             footprints[i] = Footprint(
                 footprint.owner,
@@ -568,6 +628,7 @@ def lower(
                 footprint.y1,
                 footprint.joins | joins,
             )
+    _unstacked(tech, landings, tracks, footprints, alias)
     # Every pin is a landing window, shrunk by its selected native footprints.
     # An exported pin needs no routing of its own: its point is in its window.
     exported = {e.segment for e in graph.exports}
@@ -955,6 +1016,7 @@ def lower(
     for run in runs:
         first = run[0]
         joints = {alias[n] for s in run for n in (s.start, s.end)}
+        joints |= {alias[n] for n, track in tracks.items() if track.run == run}
         pads_on_run = [
             (f, f.shape(coordinates).rect)
             for f in footprints
@@ -1228,6 +1290,100 @@ def _held(
             ):
                 found.setdefault(end, (continued[s.name], s.layer))
     return found
+
+
+@dataclass(frozen=True)
+class _Track:
+    """The track that a landing (``Via.on``) stands on: its straight run, or
+    None for a track of one via, which no run joins; and its two ends, the
+    left one first."""
+
+    run: tuple[Segment, ...] | None
+    ends: tuple[str, str]
+
+
+def _tracks(
+    landings: Mapping[str, Via],
+    runs: Sequence[tuple[Segment, ...]],
+    alias: Mapping[str, str],
+) -> dict[str, _Track]:
+    """The track that each landing stands on: the horizontal run on its
+    bottom layer through both of its ends, which are ordered along the run,
+    as the graph may name them either way round (a transformed collector's
+    first via is its rightmost under mirror_x)."""
+    found: dict[str, _Track] = {}
+    for name, landing in landings.items():
+        assert landing.on is not None
+        first, last = landing.on
+        if first == last:
+            found[name] = _Track(None, (first, last))
+            continue
+        run = next(
+            (
+                r
+                for r in runs
+                if r[0].horizontal
+                and r[0].layer == landing.bottom
+                and {alias[first], alias[last]}
+                <= {alias[n] for s in r for n in (s.start, s.end)}
+            ),
+            None,
+        )
+        if run is None:
+            raise LayoutError(
+                f"{name}: lands on a track of {landing.bottom} from {first} to "
+                f"{last}, but no straight run of {landing.bottom} joins them"
+            )
+        # A run's segments run right, end to end (straight_runs).
+        along = [alias[run[0].start], *(alias[s.end] for s in run)]
+        if along.index(alias[first]) > along.index(alias[last]):
+            first, last = last, first
+        found[name] = _Track(run, (first, last))
+    return found
+
+
+def _unstacked(
+    tech: Tech,
+    landings: Mapping[str, Via],
+    tracks: Mapping[str, _Track],
+    footprints: Sequence[Footprint],
+    alias: Mapping[str, str],
+) -> None:
+    """Refuse a landing whose cuts the rules keep a space from the cuts of
+    the vias on its track, of another layer: where a process doesn't stack
+    vias, the landing stands in one gap between contacts, which nothing
+    says, and the lowering doesn't choose (neither gf180mcuD's rules nor
+    sky130A's keep two cuts of different layers apart)."""
+    cuts: dict[str, set[str]] = {}
+    for f in footprints:
+        if tech.is_cut(f.layer):
+            cuts.setdefault(f.owner, set()).add(f.layer)
+    for name, landing in landings.items():
+        track = tracks[name]
+        on = (
+            {alias[n] for s in track.run for n in (s.start, s.end)}
+            if track.run is not None
+            else {alias[end] for end in track.ends}
+        )
+        others = sorted(
+            (layer, owner)
+            for owner, layers in cuts.items()
+            if alias.get(owner, owner) in on
+            for layer in layers
+        )
+        for cut in sorted(cuts.get(name, ())):
+            for layer, owner in others:
+                space = layer_space(tech, cut, layer) if layer != cut else 0
+                if space:
+                    raise LayoutError(
+                        f"{name}: {tech.name}'s rules keep {cut} {_um(space)} um "
+                        f"from {layer}, so this landing's {cut} can't stand on "
+                        f"{owner}'s {layer}, as it may anywhere along its track: "
+                        "a landing stands where its column does, in whichever "
+                        "gap between contacts, which the routing doesn't say "
+                        "and the lowering doesn't choose. Land the column on a "
+                        "contact's via instead"
+                    )
 
 
 def _continuing(

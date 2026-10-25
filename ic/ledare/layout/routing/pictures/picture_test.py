@@ -544,7 +544,7 @@ class ErrorTest(unittest.TestCase):
         self.assert_error("x [ a.sd ^ ----   ]", "ends at nothing")
 
     def test_unknown_characters_are_located(self) -> None:
-        self.assert_error("x [ a.sd ^ --%--* ]", r"line 1, column 14: unknown")
+        self.assert_error("x [ a.sd ^ --&--* ]", r"line 1, column 14: unknown")
 
     def test_layer_digits_name_known_layers(self) -> None:
         self.assert_error("x [ a.sd ^ -7-* ]", "layer digits are 1, 2, 3, 4, 5")
