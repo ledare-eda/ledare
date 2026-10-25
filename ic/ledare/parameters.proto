@@ -26,11 +26,11 @@ extend google.protobuf.FieldOptions {
 // The parameters of a generator that has none.
 message NoParameters {}
 
-// The requirements of a spec that reads none: one of a block whose limits
-// are still constants of its spec, or that has no use's requirements to
-// state. A block's requirements say what a use requires of it, the
-// conditions (a load) and the limits (a delay, an area), beside its
-// parameters message (see "Spec" in ic/ledare/docs/writing_a_block.md).
+// The requirements of a spec that reads none, such as the specs of Ledare's
+// fixtures. A block with a spec declares a message of its own, possibly
+// empty, for what a use requires of it, the conditions (a load) and the
+// limits (a delay, an area), beside its parameters message (see "Spec" in
+// ic/ledare/docs/writing_a_block.md).
 message NoRequirements {}
 
 // The size of a MOSFET.

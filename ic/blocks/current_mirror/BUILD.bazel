@@ -47,6 +47,10 @@ ledare_block(
     layout = "current_mirror_layout:current_mirror_layout",
     layout_golden = "golden/current_mirror_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "current_mirror_spec:CurrentMirrorSpec",
     deps = [
         ":current_mirror_py_pb2",

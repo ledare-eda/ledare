@@ -29,6 +29,10 @@ ledare_block(
         "gf180mcuD": "parameters/gf180mcuD.textproto",
         "sky130A": "parameters/sky130A.textproto",
     },
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "rc_lowpass_spec:RcLowpassSpec",
     deps = [":rc_lowpass_py_pb2"],
 )

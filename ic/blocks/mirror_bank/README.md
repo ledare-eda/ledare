@@ -17,7 +17,8 @@ all its terminals on `vss`, which the schematic doesn't have (see
   output held at one voltage through a 0 V source of its own that measures
   its current: the operating point, and a DC sweep of the outputs from 0
   to the supply. `output_step` ramps any output either way with the
-  others held at half the supply, retaining the waveforms and measuring
+  others held at one voltage, half the supply by default (the spec gives
+  their nominal voltage), retaining the waveforms and measuring
   the bias kick, current errors and recovery (see [Output steps](#output-steps)).
 * `mirror_bank_layout.py`: the layout: the units in a common-centroid
   array of six rows between four tap rows, placed as native rows and
@@ -37,6 +38,11 @@ all its terminals on `vss`, which the schematic doesn't have (see
   the cell's area. At the nominal condition, a rising and a falling step
   on `outd` check regressions in the bias kick and the other outputs'
   errors and recovery.
+* `requirements/`: what the use below requires on each PDK, which the
+  spec reads: the range of the outputs' voltages, whose middle is their
+  nominal voltage, and the limits on the ratios, their spread, the
+  input's headroom, the current, the area, the output step and the
+  coupling (`MirrorBankRequirements`), with where each comes from.
 
 The output ports are named by letters, not by their weights (`out1a`):
 a parent's drawing connects a block's pins by pin lists, whose labels are
@@ -171,8 +177,9 @@ saturation voltages, about 0.45 V, still more.
 ## Output steps
 
 `MirrorBankBench.output_step(output, before_v, after_v, rise_s, observe_s)`
-holds the reference current constant and every other output at half the
-supply, ramps the chosen output from `before_v` to `after_v`, and observes
+holds the reference current constant and every other output at `held_v`,
+half the supply unless given (the spec gives the outputs' nominal
+voltage), ramps the chosen output from `before_v` to `after_v`, and observes
 the response for `observe_s` after the ramp. Either direction and every
 output can be chosen. The sources are ideal; a DAC's reference driver,
 switches and loads will give its own conditions.

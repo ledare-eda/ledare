@@ -15,6 +15,15 @@ max_offset_3sigma { volts: 10e-3 }
 # Without mismatch: the follower's offset from the OTA's finite gain.
 max_systematic_offset { volts: 5e-3 }
 
+# The output range that a use swings the output over, where the open-loop
+# gain is at least half its peak: from at most 0.4 of the supply up to at
+# least 0.7 of it. Its origin isn't recorded: it has been this since the
+# block was added, as a constant of its spec. At the worst condition for
+# both ends, fs and 125 C, the range is 0.553 to 1.390 V before layout and
+# 0.551 to 1.387 V after, 0.31 to 0.77 of the 1.8 V supply.
+max_output_low_per_supply: 0.4
+min_output_high_per_supply: 0.7
+
 # The supply current that the OTA may draw: its 30 uA (10 uA of bias, and
 # twice that in the tail), within the 10 % by which its tail and bias
 # currents vary, as ota_fast and ota_low_offset are held to. The spec's

@@ -1,9 +1,10 @@
 """Static linearity and code transitions of the current-steering DAC.
 
 Static linearity holds both outputs at specified voltages. Transitions use
-a receiver of 100 ohms to each half-supply voltage source, giving its input
-a defined finite impedance and damping the ideal-clamp current's numerical
-trapezoidal ringing. Currents are positive into the DAC. These measurements
+a receiver of 100 ohms to a voltage source at each output, by default, and
+at half the supply by default (the spec gives the middle of its receiver's
+range), giving its input a defined finite impedance and damping the
+ideal-clamp current's numerical trapezoidal ringing. Currents are positive into the DAC. These measurements
 include the DAC's switching and bias recovery, but do not establish a TIA's
 bandwidth or closed-loop response. Complementary digital controls are driven
 externally; their drive energy is outside the static current budget.
@@ -30,6 +31,11 @@ _CODES = 8
 # permanently high dummy gate. It damps the ideal-source/capacitor
 # singularity without changing the DC control levels.
 _DRIVER_OHMS = 100.0
+# The longest internal step of a transition's transient: a thousandth of
+# the observation window, but no more than the 600 ps whose refinement to
+# 50 ps decisions/blocks.md records ("The current-steering DAC opens ..."),
+# so that a longer window doesn't coarsen it.
+MAX_STEP_S = 600e-12
 
 
 def _check_code(code: int) -> None:
@@ -474,7 +480,7 @@ class CurrentDacBench(Bench):
                     n=GROUND,
                 )
         bench = netlist.build("testbench", [ground(GROUND)])
-        maximum = observe_s / 1000
+        maximum = min(observe_s / 1000, MAX_STEP_S)
         if max_step_s is not None:
             maximum = min(maximum, max_step_s)
         return (
@@ -525,7 +531,8 @@ class CurrentDacBench(Bench):
         them. Times in the result begin at the end of the later edges.
         This characterizes overlap and dead time without a digital decoder.
         `max_step_s` can refine the default internal step, a thousandth
-        of the observation window. Gear integration, the default `method`,
+        of the observation window and at most `MAX_STEP_S`, 600 ps. Gear
+        integration, the default `method`,
         damps numerical RC ringing; fast peaks and initial band entry need
         a refined step. Refined edge checks also use `method="trapezoidal"`.
         """

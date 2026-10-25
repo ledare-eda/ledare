@@ -18,6 +18,11 @@ transistor `ratio` times as large.
   input currents, with the output at half the supply; the 3-sigma spread of
   the ratio from device mismatch, over 40 Monte Carlo samples; and what
   the mirror costs (see below).
+* `requirements/`: what a use requires on each PDK, which the spec reads:
+  the limits on the ratio's error and spread, the output's current and
+  the area (`CurrentMirrorRequirements`), with where each comes from.
+  The input currents at which the tests measure the mirror, 5 to 20 µA,
+  are their conditions, which stay in the spec.
 
 ## What it costs
 
@@ -67,7 +72,8 @@ use its schematic, layout and spec, with `parameters` merged over its own:
 
 Each gets the standard DRC, LVS, matching, parasitic, children, schematic and
 post-layout spec and golden tests on both PDKs, with the same electrical limits
-and two matching shortfalls, which each variant states with its own reasons. The odd-finger and larger-size boundary probes remain in the
+and two matching shortfalls, which each variant states with its own reasons.
+They keep the block's requirements. The odd-finger and larger-size boundary probes remain in the
 qualification sweeps.
 
 The tests of Ledare that use the mirror as a specimen, its picture's

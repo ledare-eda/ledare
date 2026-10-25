@@ -32,6 +32,10 @@ ledare_block(
     generator = "voltage_divider:voltage_divider",
     layout = "voltage_divider_layout:voltage_divider_layout",
     parameters_files = _PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/gf180mcuD.textproto",
+        "sky130A": "requirements/sky130A.textproto",
+    },
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [
         ":voltage_divider_py_pb2",

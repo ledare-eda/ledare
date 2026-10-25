@@ -103,8 +103,11 @@ ledare_block(
     ],
 )
 
-# The same OTA, sized for bandwidth into a smaller load: its own spec and
-# parameters, with the base's schematic, bench and layout.
+# The same OTA, sized for bandwidth into a smaller load: its own spec,
+# parameters and requirements, with the base's schematic, bench and layout.
+# A block, not a variant of the base, as its spec measures otherwise: the
+# unity-gain frequency and the phase margin on the follower's own loop, and
+# the output range over four times the base's span (README.md, "ota_fast").
 ledare_block(
     name = "ota_fast",
     srcs = ["ota_fast_spec.py"],
@@ -120,6 +123,10 @@ ledare_block(
         "gf180mcuD": "parameters/ota_fast/gf180mcuD.textproto",
         "sky130A": "parameters/ota_fast/sky130A.textproto",
     },
+    requirements_files = {
+        "gf180mcuD": "requirements/ota_fast/gf180mcuD.textproto",
+        "sky130A": "requirements/ota_fast/sky130A.textproto",
+    },
     spec = "ota_fast_spec:OtaFastSpec",
     deps = [
         ":ota",
@@ -133,8 +140,8 @@ _LOW_OFFSET_PARAMETERS_FILES = {
 }
 
 # The same OTA, sized for a low offset from mismatch: its own spec,
-# parameters and layout (the input pair and the load as cross-coupled
-# quads), with the base's schematic and bench.
+# parameters, requirements and layout (the input pair and the load as
+# cross-coupled quads), with the base's schematic and bench.
 ledare_block(
     name = "ota_low_offset",
     srcs = [
@@ -164,6 +171,10 @@ ledare_block(
     layout = "ota_low_offset_layout:ota_low_offset_layout",
     layout_golden = "golden/ota_low_offset_layout_golden.textproto",
     parameters_files = _LOW_OFFSET_PARAMETERS_FILES,
+    requirements_files = {
+        "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.textproto",
+        "sky130A": "requirements/ota_low_offset/sky130A.textproto",
+    },
     # Some extracted DC sweeps take over 900 s; checks only read their results.
     simulations = simulation_schedule(timeout = 3600),
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",

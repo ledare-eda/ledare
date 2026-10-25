@@ -1269,8 +1269,8 @@ def ledare_block(
         that the message doesn't have, a required one that the file and
         `requirements` leave out, or a unit without its value, fails the
         build, naming the block and the PDK. Both are empty (the default)
-        for a block whose spec declares `NoRequirements`, whose limits are
-        still constants of its spec.
+        for a block whose spec declares `NoRequirements`, which requires
+        nothing, as Ledare's fixtures' specs do.
       parameters: Dict from PDK name to a dict of parameters that the block
         states inline on that PDK, such as `{"gf180mcuD": {"w": {"um":
         3.6}}, "sky130A": {...}}`, a dict per PDK. Each is merged over the

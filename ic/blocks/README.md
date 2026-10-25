@@ -14,7 +14,7 @@ passes on both PDKs, drawn from its pictures, with its qualified SKY130 latch.
 | [rc_lowpass](rc_lowpass) | PDK resistors and capacitors, and their layout; AC analysis |
 | [voltage_divider](voltage_divider) | A generator written as code instead of a drawing; matched resistors in a row |
 | [ota](ota) | A five-transistor OTA: AC gain, unity-gain frequency and phase margin; offset over Monte Carlo; a mirror-symmetric layout of a circuit that isn't symmetric, with mirrored pairs |
-| [ota_fast](ota#ota_fast) | The OTA sized for bandwidth into 100 fF from the same current: a variant declared in the base block's package, with its own spec and parameters, and the base's schematic, bench and layout |
+| [ota_fast](ota#ota_fast) | The OTA sized for bandwidth into 100 fF from the same current: a block of its own in the base block's package, as its spec measures the follower's loop, with its own spec, parameters and requirements, and the base's schematic, bench and layout |
 | [ota_low_offset](ota#ota_low_offset) | The OTA sized for a low offset from mismatch, as a reference buffer: 100 Monte Carlo samples, a limit on the systematic offset's drift over the supply, corners and temperatures, and on the offset per unit of a gradient across the die; the input pair and the load as cross-coupled quads |
 | [strongarm](strongarm) | A clocked comparator: transient sequences, offset over Monte Carlo, and per unit of a gradient across the die from where the latch's regeneration starts; a symmetric layout with symmetric pairs; sizes found by sweeps through layout, and what the layout's wiring costs; a plain input pair chosen over a quad by a sweep that weighs both; drawn to abut its neighbours, its rails to its edges and its inputs' pins where its parameters state, so that a SAR ADC's DAC stands under it |
 | [buffer](buffer) | A block built from other blocks: two inverters, with the inverter block's parameters, schematic and layout; its children, the stages, each at a target's parameters, the inverter's own and `inverter_x3`, a variant of the inverter declared in the buffer's package with the buffer's load and limits of its own there |
@@ -88,14 +88,17 @@ Each limit comes from the first of these that the block has:
   limit is what the block took, so that a change that needs more raises
   it, with its reason.
 
-The inverter's, the buffer's and the OTA's limits are their requirements
-(`requirements/<pdk>.textproto`), with these comments, and so are
-`inverter_x3`'s, in the buffer's package (`requirements/inverter_x3/`).
-So are the budgets that the SAR ADC gives the blocks around its
-capacitor array, the column width and the stage load (`SAR_ADC` in
+The limits are the blocks' requirements (`requirements/<pdk>.textproto`,
+and `requirements/ota_fast/` and `requirements/ota_low_offset/` in the
+OTA's package), with these comments, and so are `inverter_x3`'s, in the
+buffer's package (`requirements/inverter_x3/`). So are the budgets that
+the SAR ADC gives the blocks around its capacitor array, the column width
+and the stage load (`SAR_ADC` in
 [cdac/requirements/sar_adc.bzl](cdac/requirements/sar_adc.bzl), which their
-BUILD files put into their requirements). The other limits are still
-constants of the blocks' specs (see "Requirements" in
+BUILD files put into their requirements); those blocks' other limits, the
+StrongARM's, the double tail's, the two preamplifiers', the array's, the
+folded cascode's and the Miller OTA's, are still constants of their specs
+(see "Requirements" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#requirements)).
 
 The areas are the cells' bounding boxes, as `Spec.layout_size` measures

@@ -27,3 +27,7 @@ capacitor.
   alone at the PDK's 2 fF/µm², 800 fF, without their edges or the
   wiring: a floor that checks the measurement (the sign of the source's
   current, the frequency) rather than a requirement.
+* `requirements/`: what a use requires on each PDK, which the spec reads:
+  the limits on the cutoff's error, the capacitance and the area
+  (`RcLowpassRequirements`), with where each comes from. The passband's
+  0 dB stays in the spec, as a check of the circuit.

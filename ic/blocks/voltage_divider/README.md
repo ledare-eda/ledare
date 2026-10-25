@@ -36,6 +36,11 @@ written as code: the chains follow from the parameters.
   4.92 × 7.84 µm. As the divider of a reference, such as the one that
   `ota_low_offset` buffers, it would draw several times the buffer's
   30 µA: such a divider needs longer units.
+* `requirements/`: what a use requires on each PDK, which the spec reads:
+  the limits on the ratio's error, the current and the area
+  (`VoltageDividerRequirements`), with where each comes from. The total
+  resistance's 10 % stays in the spec, as a check of the circuit against
+  the PDK's sheet resistance.
 
 `bazel test //...` runs the whole suite at the parameter files' sizes and at
 `voltage_divider_units2_2`, a variant (`ledare_variant` in `BUILD.bazel`) with

@@ -12,3 +12,16 @@ message VoltageDividerParameters {
   int32 top_units = 2 [features.field_presence = LEGACY_REQUIRED];
   int32 bottom_units = 3 [features.field_presence = LEGACY_REQUIRED];
 }
+
+// What a use requires of the divider: the limits of its spec. No use gives
+// it any (README.md).
+message VoltageDividerRequirements {
+  // The most that the ratio may differ from bottom / (top + bottom), as a
+  // fraction of it, over corners and temperatures.
+  double max_ratio_error = 1 [features.field_presence = LEGACY_REQUIRED];
+  // The most current that it draws from what drives `vin`, the supply in
+  // the bench: what the divider costs.
+  ledare.Current max_current = 2 [features.field_presence = LEGACY_REQUIRED];
+  // The most area of the cell that the layout generator draws.
+  ledare.Area max_area = 3 [features.field_presence = LEGACY_REQUIRED];
+}

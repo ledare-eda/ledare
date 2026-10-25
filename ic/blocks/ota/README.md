@@ -40,13 +40,14 @@ diode-connected M6, `tail_ratio` times. `out` rises when `inp` rises above
   "Area and power" in [the blocks' README](../README.md#area-and-power)).
 * `requirements/`: what a use requires of the base OTA on each PDK, which
   its spec reads: the 1 pF load and the limits above
-  (`OtaRequirements`), with where each comes from. `ota_fast` and
-  `ota_low_offset` keep theirs in their specs for now.
-* `ota_fast_spec.py`, `parameters/ota_fast/`: the [`ota_fast`](#ota_fast)
-  block's spec and parameters.
+  (`OtaRequirements`), with where each comes from.
+* `ota_fast_spec.py`, `parameters/ota_fast/`, `requirements/ota_fast/`:
+  the [`ota_fast`](#ota_fast) block's spec, parameters and requirements
+  (`OtaFastRequirements`).
 * `ota_low_offset_spec.py`, `ota_low_offset_layout.py`,
-  `parameters/ota_low_offset/`: the [`ota_low_offset`](#ota_low_offset)
-  block's spec, layout generator and parameters.
+  `parameters/ota_low_offset/`, `requirements/ota_low_offset/`: the
+  [`ota_low_offset`](#ota_low_offset) block's spec, layout generator,
+  parameters and requirements (`OtaLowOffsetRequirements`).
 
 Both PDKs use the same sizes; the parameter files say why. The offset
 without mismatch is the follower's error from the OTA's finite gain and
@@ -149,13 +150,23 @@ starts the network of a net without a driver from the net itself (see
 `BUILD.bazel` declares two more blocks: the same schematic and bench
 (from `:ota`'s library), sized and checked for other targets. Each has
 its own spec, its own parameter files (`parameters/ota_fast/`,
-`parameters/ota_low_offset/`), its own golden file of what its layout draws
+`parameters/ota_low_offset/`) and requirements, a message of its own in
+`ota.proto` with files in `requirements/ota_fast/` and
+`requirements/ota_low_offset/`, its own golden file of what its layout draws
 (`golden/ota_fast_layout_golden.textproto`,
 `golden/ota_low_offset_layout_golden.textproto`) and, where its picture
 differs, its own layout generator; no file is in two blocks' `srcs` (see
 "A block at other sizes, or for another use, is a variant of it" in
 [decisions/schematics.md](../../ledare/docs/decisions/schematics.md)).
-The schematic's mirrored pairs come with it, so both variants' pictures
+They are blocks, not `ledare_variant`s of `ota`, as their specs measure
+otherwise: `ota_fast`'s the unity-gain frequency and the phase margin on
+the follower's own loop, which the base OTA's spec doesn't yet, and the
+output range over four times the base's span of input, and
+`ota_low_offset`'s the offset's drift over the supply and its offset per
+unit of a gradient, with its own layout (see
+"ota_fast and ota_low_offset are blocks of their own" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
+The schematic's mirrored pairs come with it, so both blocks' pictures
 mirror the input pair and the load, whatever their targets need; its
 matched groups come with it too, but the pair's and the load's levels
 are in each block's parameters (see [Matching](#matching)). Their
@@ -181,8 +192,8 @@ targets are named after the blocks, in this package:
 
 The OTA as a unity-gain follower driving an on-chip sampling capacitor,
 whose settling is what counts: the unity-gain frequency of its loop, with
-at least 60° of phase margin (9 % overshoot at most). `ota_fast_spec.py`
-says why each limit is what it is:
+at least 60° of phase margin (9 % overshoot at most). Its requirement
+files (`requirements/ota_fast/`) say why each limit is what it is:
 
 * The load is 100 fF, a sampling capacitor with 0.2 mV rms of kT/C noise,
   rather than the base OTA's 1 pF. At 1 pF the output's wiring, 3 to 7 fF,
@@ -302,8 +313,8 @@ current, as its drain is low: the supply current, which includes the
 
 The OTA as the unity-gain buffer of a ratiometric 8-bit ADC's reference:
 half the supply, divided from it, which sets the ADC's full scale, so that
-the buffer's offset is a gain error of the ADC. `ota_low_offset_spec.py`
-says why each limit is what it is:
+the buffer's offset is a gain error of the ADC. Its requirement files
+(`requirements/ota_low_offset/`) say why each limit is what it is:
 
 * The offset from mismatch, at 3 sigma over 100 Monte Carlo samples, is at
   most half an LSB at full scale, 1/512 of the reference: 1.76 mV on

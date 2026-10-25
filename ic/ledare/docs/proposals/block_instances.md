@@ -1,8 +1,10 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: built; steps 0 to 10 are built. Blocks move their limits into
-requirements as they are touched: `git grep 'NoRequirements]'` lists
-those still to move. The rule is decided; this is its design. It builds
+Status: built; steps 0 to 10 are built, and every block with a spec
+declares a requirements message of its own (!181). The seven blocks
+around the SAR ADC's capacitor array moved only its budget, and move
+their other limits as they are touched: `git grep 'still constants' --
+'*.proto'` lists them. The rule is decided; this is its design. It builds
 on !152 and on the golden change, which makes each target's golden pin
 only its own parameters; both have merged.
 
@@ -301,9 +303,10 @@ current mirror's five); the rest stay sweep points.
      `self.requirements`; the spec runner, the symmetry test and sweeps
      load the files, and a sweep varies parameters only. The inverter,
      the buffer and the base OTA moved their limits. A block not yet
-     moved declares `NoRequirements`, so `git grep 'NoRequirements]'`
-     lists the blocks still to move (decisions/specs.md, "What a use
-     requires of a block is data").
+     moved declared `NoRequirements`, so that `git grep
+     'NoRequirements]'` listed the blocks still to move, until !181 moved
+     the last (decisions/specs.md, "What a use requires of a block is
+     data").
    * 2b, built (!166): the `parameters` and `requirements` dicts mapped
      onto messages. `ledare_block` passes each process's dict as
      `json.encode` to the step that builds `<name>_<pdk>_parameters`
@@ -572,6 +575,20 @@ builds the double tail's authored sizes.
     buffer's with a wider second stage differs only by its `undeclared`
     entry (sweeps.md, "Children"; decisions/schematics.md, "A parent names
     its children's targets, ...").
+
+After step 10, built (!181): the last seven blocks that declared
+`NoRequirements` moved their limits into requirements, the current
+mirror, the RC filter, the voltage divider, the mirror bank, the current
+DAC, `ota_fast` and `ota_low_offset`, each with a message of its own and
+files whose comments say where each value comes from. Every spec report
+is as before but for three limits that moved by an ulp, where `1.25 * x`
+or `1.1 * x` isn't the double of the product written. `ota_fast` stays a block
+until the base OTA's spec measures the loop and one span of input for
+both, and so does
+`ota_low_offset`, with its own tests and layout (decisions/blocks.md,
+"ota_fast and ota_low_offset are blocks of their own, ..."). No block
+declares `NoRequirements`, which stays for Ledare's fixtures
+(decisions/specs.md, "What a use requires of a block is data").
 
 ## Decisions this changes
 
