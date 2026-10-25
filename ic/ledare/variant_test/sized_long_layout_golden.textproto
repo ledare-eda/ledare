@@ -1,0 +1,14 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/ledare/variant_test:sized_long_layout_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "gf180mcuD" drawn { sha256: "1335497c2ba20c3582c6a226c212548baa60611c23cd3c56a8acc6308f97d7a2" shapes: 50 pins: 3 cells: 1 bbox { x0: -1.17 y0: -0.16 x1: 1.23 y1: 3.5 } description_sha256: "93ae58981a642f6332cacfd7a8c20f4d971ad87fb25ca550f2d5eab2ecbb4f44" } }

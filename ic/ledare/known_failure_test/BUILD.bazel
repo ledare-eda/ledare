@@ -4,7 +4,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test", "spec_simulations_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
@@ -701,30 +701,55 @@ check_arguments_test(
     target_under_test = ":mismatched_parent_gf180mcuD_children_arguments",
 )
 
-# A parent's parameters built from its target alone, as a variant's are to
-# be: the children, the generator's merger and the children's files from its
-# LedareBlockInfo.
-rules_for_tests.block_parameters(
-    name = "from_block_parameters",
+# A variant of a parent, which keeps its parameters: its children are its
+# block's, from the block's LedareBlockInfo, which fill in their fields
+# again over the block's built parameters, and which its children test
+# reads; its block's code is its own, not another block's.
+ledare_variant(
+    name = "mismatched_parent_kept",
     block = ":mismatched_parent",
-    generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
-    pdk = "gf180mcuD",
-    source = "a test of a parent's target",
-    tags = ["manual"],
+    known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
+        "no unrelated metal": "a test of a variant of a parent: the parent's wire of b across M1's gate",
+    }}},
+    parameters = {"gf180mcuD": {}},
 )
 
 layout_action_test(
-    name = "from_block_parameters_test",
+    name = "mismatched_parent_kept_parameters_test",
+    absent = ["--exposed-by"],
     arguments = [
+        "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
         "--values={}",
+        "--source=//ic/ledare/known_failure_test:mismatched_parent_kept on gf180mcuD",
+        "--variant-of=//ic/ledare/known_failure_test:mismatched_parent",
         "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
     ],
     environment = {},
     executable = "ic/ledare/known_failure_test/mismatched_parent_merged_parameters",
-    inputs = {},
+    inputs = {"--base": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
     mnemonic = "LedareParameters",
-    outputs = {"--out": "ic/ledare/known_failure_test/from_block_parameters.textproto"},
-    target_under_test = ":from_block_parameters",
+    outputs = {"--out": "ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.textproto"},
+    target_under_test = ":mismatched_parent_kept_gf180mcuD_parameters",
+)
+
+check_arguments_test(
+    name = "mismatched_parent_kept_children_arguments_test",
+    arguments = [
+        "--block=//ic/ledare/known_failure_test:mismatched_parent_kept",
+        "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+        "--pdk=gf180mcuD",
+        "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.textproto",
+        "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.textproto",
+        "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
+    ],
+    files = [
+        "--child",
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":mismatched_parent_kept_gf180mcuD_children_arguments",
 )
 
 # A parent's parameters fail to build for a child that is known to fail

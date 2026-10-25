@@ -466,14 +466,16 @@ checks but not its parameters, so an array's unit cell needs no target;
 and misplaced if another block that the block depends on declares the
 generator, or else defines it in its sources, which the `_depended_on`
 aspect gathers from those blocks' LedareBlockInfo and PyInfo, and the
-block's own otherwise, as a helper's. A generator knows the module that
+block's own otherwise, as a helper's. A target of the same block's code,
+LedareBlockInfo's `owner`, is no other block, so a variant's block's
+helpers are the variant's own. A generator knows the module that
 defines it (`Generator.module`) for that last rule. Nothing is simulated,
 so a later stage of a measurement, and an operating point at another
 condition, must not place a block that the first stage and the nominal
 one don't. A block that names no children has the test too, so a parent
 that forgets them fails; the buffer, which still states both stages'
 sizes, its second three times the inverter's, a size that needs a variant
-(proposals/block_instances.md, steps 7 and 8), lists its test in
+(proposals/block_instances.md, step 8), lists its test in
 `known_undeclared_instances`, which tags it manual, until it names them.
 A child fills in one message: a repeated field or a map, which no parent
 has, can't be named by one target, and the merger refuses one; a list of
@@ -499,51 +501,76 @@ macro's attribute alone (a variant, in another package, has only the
 block's target); simulating later stages to find their benches (the test
 would need the pools' results).
 
-**A block sized for another target is another block, declared in the
-first one's package.** A spec has one set of limits per PDK and a block
-one set of parameters per PDK, so the same circuit sized for another target
-(the OTA for bandwidth, `ota_fast`, or for a low offset, `ota_low_offset`)
-is a `ledare_block` of its own: its own spec, parameters and, if its
-picture differs, layout generator in its `srcs`, and the first block's
-library in its `deps` for the schematic and the bench. Declarations in
-one package can use each other's targets. Each file is in one block's
-`srcs`, so that it has one owner and one purity test; Bazel would accept
-a file in two (the macro's `exports_files` of it twice), so that is a
-convention, not a check. `ledare_block` needs no change: the generator
-and the layout generator are named by module, which the library provides.
-Only its docstring changed, which said that `srcs` held the generator,
-the bench and the spec, and that the layout generator's file must be in
-it: they may be in another block's library in `deps`, as `ota_fast` uses
-the base OTA's schematic, bench and layout generator, whose purity test
-checks them. `ledare_block` names a block's golden test and file after
-the block (`ota_fast_layout_golden.textproto`), at the path that
-`layout_golden =` gives if set (the OTAs' are in `golden/`), so each
-variant pins what its layout generator draws from its own sizes, also a
-generator that another block's library provides.
-The schematic's mirrored pairs come with it, so every variant's picture
-must mirror them, whether its target needs matching or not.
-*Rejected:* a package per variant (it would work alike, through the
-library, but the variants' specs, parameters and READMEs would be apart
-from the circuit they size, and their results apart from the base's they
-are compared with); variants as parameter files under one block (one
-spec, one set of limits); a copy of the schematic per variant (two
+**A block at other sizes, or for another use, is a variant of it; another
+block only where its measurements or layout differ.** A spec has one set
+of limits per PDK and a block one set of parameters per PDK, so the same
+circuit at other sizes, or for a use with other conditions and limits,
+needs a target of its own, which runs the whole suite there. Where the
+spec measures it as it measures the block, and the layout draws it alike,
+that target is a `ledare_variant` of the block: a declared parameter set,
+with requirements of its own and every check of a block with a layout, at
+its parameters and requirements, under its own name
+(`current_mirror_ratio1_sky130A_postlayout`). It has no code: its `name`
+forwards the block's target, so a parent imports the block's code through
+it, and its checks read the block's generator, spec and layout generator
+from the block's LedareBlockInfo (blocks.md, "A variant is made from its
+block's target, ..."). A size that keeps the block's requirements lives
+with the block (the current mirror's five, the voltage divider's
+`units2_2`); a variant for one parent's use lives with that parent, which
+names it as its child (the buffer's second stage, `inverter_x3`). How it
+may differ from its block is the next entry's.
+Where how a target is measured or drawn differs, it is a `ledare_block`
+of its own, declared in the first one's package: `ota_fast` measures the
+unity-gain frequency on the follower's loop, which the OTA's spec doesn't,
+and `ota_low_offset` draws its own layout. Such a block has its own spec,
+parameters and, if its picture differs, layout generator in its `srcs`,
+and the first block's library in its `deps` for the schematic and the
+bench. Declarations in one package can use each other's targets. Each
+file is in one block's `srcs`, so that it has one owner and one purity
+test; Bazel would accept a file in two (the macro's `exports_files` of it
+twice), so that is a convention, not a check. The generator and the
+layout generator are named by module, which the library provides, so
+they may be in another block's library in `deps`, as `ota_fast` uses the
+base OTA's schematic, bench and layout generator, whose purity test checks
+them. `ledare_block` and `ledare_variant` name a target's golden test and
+file after it (`ota_fast_layout_golden.textproto`), at the path that
+`layout_golden =` gives if set (the OTAs' and the current mirror's are in
+`golden/`), so each pins what its layout generator draws from its own
+sizes. The schematic's mirrored pairs come with it, so every variant's
+picture must mirror them, whether its target needs matching or not.
+*Rejected:* a block per size, as the current mirror's five were (each
+restated the block's generator, spec and layout, and had code, binaries
+and a purity test of no sources of its own); variants as parameter files
+under one block (one spec, one set of limits, and no checks at the
+variants' sizes); spec subclasses for another
+use (subclasses of a class with state are fragile); per-block variant
+macros, or a struct of a block's arguments (boilerplate in every block,
+and a package naming another package's sources); a package per variant
+(the variants' parameters and results apart from the block they size,
+which they are compared with); a copy of the schematic per variant (two
 drawings to keep alike).
 
-**A block sized for another target states its parameters as what
-differs from its base's.** Such a block is another block, with its own
-spec (above); where its parameters differ from the base's in a field or
-two, its `ledare_block` names the base's files and states those fields
-inline rather than in copies of the files. `ledare_block` takes four
+**A variant states its parameters as what differs from its block's, and
+outside the block's package only the fields that the block exposes.**
+Where a target's parameters differ from a block's in a field or two, it
+states those fields rather than copies of the files: a variant's merge
+over its block's (above). `ledare_block` and `ledare_variant` take four
 attributes, each keyed by process (the PDK's name): `parameters_files`
 and `requirements_files`, textproto files, and `parameters` and
 `requirements`, Starlark dicts such as `{"sky130A": {"w": {"um": 3.6}},
-...}`. Per process the file comes first, then the dict, then a parent's
-children's fields, which neither may set (above). A block's
-processes are the keys that it names, each a PDK of
+...}`. Per process, a block's file comes first, then its dict, then a
+parent's children's fields, which neither may set (above); a variant's
+block's built file comes first, then the variant's file, merged over it
+as a sweep's variant merges (`parameters.replaced`), so that its `[]`
+leaves the block's values where the dict's empties them, then its dict,
+then the block's children's fields, filled in again. A
+block's processes are the keys that it names, each a PDK of
 `ic/ledare/pdk/pdks.bzl`, checked when the BUILD file loads, as a
 misspelled one would leave the PDK meant with its file's values; its
 parameters and requirements name the same ones, and there is no value
-for all processes. The step that builds `<name>_<pdk>_parameters` or
+for all processes. A variant's are the keys of its four dicts, each one
+of its block's, which its rules check, and `{}` keeps a process as the
+block has it. The step that builds `<name>_<pdk>_parameters` or
 `_requirements` maps each dict onto the message by its descriptor, with
 `json_format.ParseDict`: nested dicts become messages, lists repeated
 fields, enum names their values, and `{"um": 3.6}` a `Length`. A key
@@ -554,12 +581,37 @@ no value unsets a field, so a block that needs one unset has files of
 its own. The step imports the block's generator or spec from
 `<name>_code`, the block's code, which `name` forwards (`name` depends
 on the built parameters, which its LedareBlockInfo holds), so that a
-block whose generator is in its own `srcs` states values too. A check
+block whose generator is in its own `srcs` states values too; a variant's
+runs the block's binary, which its LedareBlockInfo names. A check
 before it holds each value to its field's kind and the keys to the
 fields' names, so that a misspelled or ill-typed field fails that build,
-naming the block, the process and the field's path. A dict reaches the
+naming the target, the process and the field's path. A dict reaches the
 step as `json.encode` on its command line, an action's argument, not a
 file format, so the rule against JSON files stands.
+In the package of the block whose parameters message it is, which
+LedareBlockInfo's `owner` names (the block's own label, which a variant
+copies, so that a variant of a variant, or of an alias, is judged by the
+block that owns the message, not by the target that it names), a variant
+may set any parameter: the block's author declares it. Elsewhere, it may
+set only the fields of the block's parameters message that the block
+exposes, `[(ledare.variant) = true]` (an option of
+`ic/ledare/parameters.proto`), each whole, and the step fails, naming the
+field and the fields that the block exposes, if its file or its dict sets
+another. The members of a oneof are exposed alike, or the step fails:
+setting an exposed member would clear an unexposed one. A block exposes the
+sizes that a parent would choose, not the choices that its layout and spec
+rest on: the exposed fields are its public API, which other packages'
+variants depend on, and which it changes as it would an API, so the user
+decides on them (proposals/block_instances.md proposes the inverter's
+widths and length, for step 8's buffer). Only the fields of the parameters
+message are read, not those of the messages in it, so a top-level field is
+exposed whole or not at all. Deferred: an option that lists a top-level
+field's sub-paths that variants may set (`(ledare.variant_paths) = "w"`),
+for a size message such as `ledare.MosfetSize`, of which a block would
+expose the width alone; no block needs it yet. A variant may change any requirement, tighter or looser,
+with no option: what a use requires is the use's to state, and the
+variant's checks hold it to that. No variant sets a field that one of its
+block's children fills in, which is the child's target's.
 *Rejected:* copied parameter files (the base's comments and sizes, kept
 alike by hand); inline textproto snippets, `overrides`, which this
 replaced (a dict can be computed, by comprehensions and from `.bzl`
@@ -575,7 +627,16 @@ get each port's twice, and the OTA's `routing_gaps_nm` would grow);
 merging when a test reads the file (each tool that reads parameter files
 would need the values, and a typo would fail every test rather than one
 build); choosing in the layout code by the block's name (a choice that
-no parameter file states, which sweeps and goldens wouldn't see).
+no parameter file states, which sweeps and goldens wouldn't see); every
+field settable from any package (a block's every parameter would be its
+API, and its owner couldn't change a layout choice without breaking
+another package's variant); the exposed fields listed in BUILD (beside
+neither the message nor its descriptor, which the step checks against,
+and in every block's BUILD file); the option read at every depth (a
+message type that blocks share, `ledare.MosfetSize`, would expose its
+fields in every block that has one, and a child's fields are the
+child's); a requirement option like the parameters' (a use states what it
+requires, which the block can't foresee).
 
 **Typed device terminals.** A MOSFET has `d`, `g`, `s`, `b` fields rather than
 a generic terminal list.

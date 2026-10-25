@@ -15,7 +15,14 @@ from pathlib import Path
 from google.protobuf.message import Message
 
 from ic.ledare import merged_parameters, parameters, units
-from ic.ledare.parameters_test_pb2 import Parameters, Pin, Size
+from ic.ledare.parameters_test_pb2 import (
+    ExposedOneof,
+    MixedOneof,
+    Parameters,
+    Pin,
+    Size,
+    UnexposedOneof,
+)
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator
 
@@ -221,6 +228,203 @@ class ChildrenTest(_ToolTest):
         )
         self.assertEqual(code, 1)
         self.assertIn("input.textproto: required fields are not set: w", error)
+
+
+# The block's built parameters on the process, which a variant's merge
+# over.
+_BASE = (
+    "input { w { um: 2 } fingers: 2 }\n"
+    "tail { w { um: 1 } }\n"
+    'pins { port: "a" } pins { port: "b" }\n'
+)
+
+
+class VariantTest(_ToolTest):
+    """A variant's parameters: its block's, then its file, then its
+    values, setting only what it may."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.base = self.directory / "base.textproto"
+        self.base.write_text(_BASE)
+
+    def run_variant(
+        self,
+        values: object,
+        text: str | None = None,
+        exposed_only: bool = False,
+        children: tuple[str, ...] = (),
+    ) -> tuple[int, str]:
+        """Runs the tool for a variant of //a:block, with a file of `text`
+        if it isn't None, and the block's `children`, `--child`
+        arguments; `exposed_only` outside the package of //a:owner, the
+        block whose parameters message it is, of which //a:block is a
+        variant too."""
+        if text is not None:
+            self.file.write_text(text)
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = merged_parameters.main(
+                [
+                    f"--generator={__name__}:_GENERATOR",
+                    f"--values={json.dumps(values)}",
+                    "--source=//b:v on sky130A",
+                    f"--out={self.out}",
+                    "--variant-of=//a:block",
+                    f"--base={self.base}",
+                ]
+                + ([f"--file={self.file}"] if text is not None else [])
+                + (["--exposed-by=//a:owner"] if exposed_only else [])
+                + [f"--child={child}" for child in children]
+            )
+        return code, stderr.getvalue()
+
+    def test_the_blocks_then_the_file_then_the_values(self) -> None:
+        code = self.run_variant(
+            {"tail": {"w": {"um": 3}}},
+            'tail { w { um: 2 } fingers: 4 } pins { port: "c" }',
+        )
+        self.assertEqual(code, (0, ""))
+        merged = parameters.parse(self.out.read_text(), Parameters)
+        # The values' width over the file's, the file's fingers over the
+        # block's one, the file's pins in place of the block's, as a
+        # sweep's variant replaces them, and the block's input.
+        self.assertEqual(units.length_nm(merged.tail.w), 3000)
+        self.assertEqual(merged.tail.fingers, 4)
+        self.assertEqual([pin.port for pin in merged.pins], ["c"])
+        self.assertEqual(units.length_nm(merged.input.w), 2000)
+        self.assertEqual(merged.input.fingers, 2)
+
+    def test_the_values_alone_and_their_lists(self) -> None:
+        # A dict's `[]` empties a repeated field, as over a block's file.
+        self.assertEqual(self.run_variant({"pins": [], "ratio": 2}), (0, ""))
+        merged = parameters.parse(self.out.read_text(), Parameters)
+        self.assertEqual(list(merged.pins), [])
+        self.assertEqual(merged.ratio, 2)
+        self.assertEqual(units.length_nm(merged.tail.w), 1000)
+
+    def test_where_it_came_from(self) -> None:
+        for values, text, origin in (
+            (
+                {"ratio": 2},
+                None,
+                ", a variant of //a:block:\n"
+                "# its block's parameters there, with these values merged over "
+                'them:\n#   {"ratio": 2}\n',
+            ),
+            (
+                {},
+                "ratio: 2",
+                ", a variant of //a:block:\n"
+                f"# its block's parameters there, with {self.file} merged over "
+                "them\n",
+            ),
+            (
+                {"ratio": 3},
+                "ratio: 2",
+                ", a variant of //a:block:\n"
+                f"# its block's parameters there, with {self.file} merged over "
+                'them,\n# and these values over that:\n#   {"ratio": 3}\n',
+            ),
+            ({}, None, ", a variant of //a:block:\n# its block's parameters there\n"),
+        ):
+            with self.subTest(values=values, text=text):
+                self.assertEqual(self.run_variant(values, text), (0, ""))
+                self.assertIn(
+                    f"#\n# The parameters of //b:v on sky130A{origin}\n",
+                    self.out.read_text(),
+                )
+
+    def test_outside_its_blocks_package_it_sets_only_what_the_block_exposes(
+        self,
+    ) -> None:
+        # The fields with (ledare.variant), whole.
+        self.assertEqual(merged_parameters.exposed(Parameters), ["tail", "input_pair"])
+        code = self.run_variant(
+            {"input_pair": "QUAD"}, "tail { w { um: 2 } fingers: 4 }", True
+        )
+        self.assertEqual(code, (0, ""))
+        merged = parameters.parse(self.out.read_text(), Parameters)
+        self.assertEqual(merged.input_pair, Parameters.QUAD)
+        self.assertEqual(merged.tail.fingers, 4)
+
+    def test_outside_its_blocks_package_another_field_fails(self) -> None:
+        # In its values, and in its file, which names its path.
+        for values, text, where in (
+            ({"input": {"fingers": 3}}, None, "//b:v on sky130A, parameters"),
+            ({}, "input { fingers: 3 }", f"//b:v on sky130A ({self.file})"),
+        ):
+            with self.subTest(where=where):
+                code, error = self.run_variant(values, text, exposed_only=True)
+                self.assertEqual(code, 1)
+                self.assertEqual(
+                    error,
+                    # The block whose message it is, which the variant's
+                    # block is a variant of too.
+                    f"{where}: input: //a:owner doesn't expose it to variants in "
+                    "other packages, which may set only the fields of "
+                    "ledare.parameters_test.Parameters with "
+                    "[(ledare.variant) = true] (tail, input_pair); a variant in "
+                    "its package may set any\n",
+                )
+                self.assertFalse(self.out.exists())
+
+    def test_a_oneofs_members_are_exposed_alike(self) -> None:
+        # Else setting the exposed member would clear the other.
+        self.assertEqual(merged_parameters.exposed(ExposedOneof), ["w", "area"])
+        self.assertEqual(merged_parameters.exposed(UnexposedOneof), [])
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            r"^ledare\.parameters_test\.MixedOneof: the members of its oneof size "
+            r"are exposed unalike \(w, not area\)",
+        ):
+            merged_parameters.exposed(MixedOneof)
+
+    def test_in_its_blocks_package_it_sets_any_field(self) -> None:
+        self.assertEqual(self.run_variant({"input": {"fingers": 3}}), (0, ""))
+        merged = parameters.parse(self.out.read_text(), Parameters)
+        self.assertEqual(merged.input.fingers, 3)
+
+    def test_no_variant_sets_a_field_of_its_blocks_children(self) -> None:
+        for exposed_only in (False, True):
+            with self.subTest(exposed_only=exposed_only):
+                code, error = self.run_variant(
+                    {"tail": {"fingers": 2}},
+                    exposed_only=exposed_only,
+                    children=(self.child("tail", "w { um: 1 }"),),
+                )
+                self.assertEqual(code, 1)
+                self.assertEqual(
+                    error,
+                    "//b:v on sky130A, parameters: tail: the field is //c:tail's "
+                    "parameters, which the build fills in from //a:block's "
+                    "children, so a variant can't set it\n",
+                )
+
+    def test_a_misspelled_field_fails_naming_its_path(self) -> None:
+        code, error = self.run_variant({"tail": {"ww": {"um": 3}}}, exposed_only=True)
+        self.assertEqual(code, 1)
+        self.assertIn("//b:v on sky130A, parameters: tail.ww: ", error)
+
+    def test_its_blocks_children_are_filled_in_again(self) -> None:
+        # The block's parameters have the child's, as its build filled them
+        # in, and the variant's have them anew, after its values.
+        code = self.run_variant(
+            {"ratio": 2}, children=(self.child("tail", "w { um: 1 } fingers: 3"),)
+        )
+        self.assertEqual(code, (0, ""))
+        text = self.out.read_text()
+        self.assertIn(
+            "# its block's parameters there, with these values merged over them:\n"
+            '#   {"ratio": 2}\n'
+            "# and its block's children's filled in from their targets:\n"
+            "#   tail: //c:tail\n\n",
+            text,
+        )
+        merged = parameters.parse(text, Parameters)
+        self.assertEqual(merged.tail.fingers, 3)
+        self.assertEqual(merged.ratio, 2)
+        self.assertEqual(merged.input.fingers, 2)
 
 
 if __name__ == "__main__":

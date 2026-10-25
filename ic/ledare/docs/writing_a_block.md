@@ -896,31 +896,6 @@ is no shorthand for all processes: each has its own dict. The files hold
 most values, with comments that say where each comes from; a dict states
 a field or two where a copy of a file would differ from it only there.
 
-A block sized for another target (another consumer, another limit) is a
-`ledare_block` of its own in the first block's package, with its own
-spec and tests, as the OTA's `ota_fast` is (decisions.md, "A block sized
-for another target is another block"). Where its parameters differ from
-the base's in a field or two, it names the base's files and states those
-fields in `parameters`, as the current mirror's variants do
-(`ic/blocks/current_mirror/BUILD.bazel`):
-
-```python
-ledare_block(
-    name = "current_mirror_width3p6",
-    srcs = [],
-    generator = "current_mirror:current_mirror",
-    layout = "current_mirror_layout:current_mirror_layout",
-    spec = "current_mirror_spec:CurrentMirrorSpec",
-    parameters_files = _PARAMETERS_FILES,  # the base's
-    parameters = {
-        "gf180mcuD": {"w": {"um": 3.6}},
-        "sky130A": {"w": {"um": 3.6}},
-    },
-    deps = [":current_mirror", ":current_mirror_py_pb2"],
-    ...
-)
-```
-
 The message's descriptor maps a dict: a key is a field's name, a dict
 sets a message (`{"um": 3.6}` is a `Length`), a list a repeated field's
 values, and a string an enum's value by its name (`"PLAIN"`); an integer,
@@ -939,6 +914,14 @@ misspelled or ill-typed field fails the build, naming the block, the
 process and the field's path; every target of the block uses them. A
 dict reaches that step as `json.encode` on its command line, an action's
 argument, not a file format, so the rule against JSON files stands.
+
+The same block at other sizes, or for a use with other requirements, is
+a variant of it, declared with `ledare_variant` (see
+[Variants](#variants)); a target that a spec measures otherwise or a
+layout draws otherwise is a `ledare_block` of its own in the first
+block's package, with its own spec and tests, as the OTA's `ota_fast` is
+(decisions.md, "A block at other sizes, or for another use, is a variant
+of it").
 
 A layout that falls short of its matched groups' levels on purpose (a
 StrongARM's input pair drawn side by side, because the quad is too slow)
@@ -981,6 +964,112 @@ reports it, and this block lists only what its own shapes add (see
 the buffer's second inverter is, is drawn by no test of its own, so its
 shortfalls are listed here.
 
+## Variants
+
+A variant is a declared parameter set of a block: the block at other
+sizes, or for a use with other conditions and limits, with every check of
+the block at its own parameters and requirements. It has no code of its
+own; it names its block's target, whose schematic, spec and layout it
+uses. The current mirror declares five sizes beside the block, which keep
+its requirements (`ic/blocks/current_mirror/BUILD.bazel`):
+
+```python
+ledare_variant(
+    name = "current_mirror_ratio1",
+    block = ":current_mirror",
+    parameters = {
+        "gf180mcuD": {"ratio": 1},
+        "sky130A": {"ratio": 1},
+    },
+    known_mismatches = {...},  # its own reasons (below)
+    layout_golden = "golden/current_mirror_ratio1_layout_golden.textproto",
+)
+```
+
+Name a variant by what it is (`current_mirror_ratio1`, `inverter_x3`).
+Its targets are a block's, named after it: `:current_mirror_ratio1`, which
+a parent depends on as on a block, its spec tests before and after layout
+on each PDK, its layout and DRC, LVS, symmetry, matching and children
+tests, its GDS, golden test and sweep, but no purity test, as it has no
+sources.
+
+* **Merge order.** It takes the same four attributes as `ledare_block`,
+  keyed by process. Per process, the block's built parameters come
+  first, then the variant's file of `parameters_files`, merged as a
+  sweep's variant merges (a scalar or a repeated field that it sets
+  replaces the block's, and a message merges field by field), then its
+  dict of `parameters`; its requirements alike. In the file, `pins: []`
+  sets nothing and leaves the block's values, as in a sweep; to empty a
+  repeated field, write `{"pins": []}` in the dict. The variant's
+  processes are the keys of its four dicts, each one of the block's, and
+  `{}` keeps a process as the block has it.
+* **What it may set.** In the package of the block whose parameters
+  message it is, a variant may set any parameter, also as a variant of a
+  variant. Elsewhere it may set only the fields of the block's parameters
+  message that the block exposes, each whole, which the build checks,
+  naming the field and those that the block exposes. No variant may set a
+  field that the block's children fill in: they are filled in again from
+  the children's targets. A block exposes a field with an option that
+  `ic/ledare/parameters.proto` defines:
+
+  ```proto
+  import "ic/ledare/parameters.proto";
+
+  message InverterParameters {
+    ledare.Length wn = 1 [
+      features.field_presence = LEGACY_REQUIRED,
+      (ledare.variant) = true
+    ];
+    ...
+  }
+  ```
+
+  Expose the sizes that a parent would choose, as the inverter's widths
+  and length are proposed to be; the exposed fields are the block's
+  public API, which other packages' variants depend on, and which the
+  user decides on. The members of a oneof are exposed alike. A variant
+  may change any requirement, tighter or looser, without an option: a
+  parent that drives another load states it, and the limits that hold
+  there.
+* **Where it lives.** A size that keeps the block's requirements lives with
+  the block, as the current mirror's five do. A variant for one parent's
+  use lives with that parent, which names it as a child, as the buffer is
+  to name its second stage (proposals/block_instances.md, step 8):
+
+  ```python
+  # In the buffer's package (step 8): its second stage, three times the
+  # inverter, driving the buffer's 100 fF.
+  ledare_variant(
+      name = "inverter_x3",
+      block = "//ic/blocks/inverter",
+      parameters = {
+          "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
+          "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
+      },
+      requirements_files = {
+          "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
+          "sky130A": "requirements/inverter_x3/sky130A.textproto",
+      },
+  )
+  ```
+
+* **Its own facts.** A variant states its own `size`, `shard_count`,
+  `known_postlayout_failures`, `known_asymmetries`, `known_mismatches`
+  and `known_undeclared_instances`, with Ledare's defaults: none are its
+  block's, as each reason is a claim about sizes that may not hold at the
+  variant's. A known post-layout failure makes its `name` fail to build,
+  as a block's. Its simulations' schedules are its block's, unless it
+  states `simulations` or `symmetry_batch_timeout`; `simulations` then
+  replaces the whole schedule, so `simulation_schedule(timeout = 600)`
+  takes Ledare's default stages and planning batches, not the block's.
+* **Its block is complete.** A variant's checks are those of a block with
+  a spec and a layout, so a variant of a block without a layout, or of
+  one that is work in progress, fails to build, saying so.
+
+Each variant runs the whole suite: a size declared twice is simulated
+twice, so declare a size when a parent needs it or its block's owner
+wants it checked, and leave the rest to sweeps.
+
 ## Blocks of blocks
 
 A block can be built from other blocks; [ic/blocks/buffer](../../blocks/buffer)
@@ -1019,9 +1108,9 @@ code, such as an array's unit cell, is its own. The benches are built as
 the first stage of each measurement builds them, so a later stage must not
 place a block that the first doesn't. A child's field is one message, not
 a repeated field. A size that a parent needs and no target of the block
-has is to be a variant of it (proposals/block_instances.md): the buffer's
-second stage, three times the inverter, has none yet, so its files still
-state both:
+has is a variant of it (see [Variants](#variants)): the buffer's second
+stage, three times the inverter, has none yet, so its files still state
+both:
 
 ```text
 first { wn { um: 0.84 } wp { um: 2.1 } l { um: 0.15 } }

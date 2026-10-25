@@ -58,16 +58,16 @@ DRC/LVS alone does not qualify those variants.
 
 ## Variants
 
-`BUILD.bazel` declares five further blocks using the same schematic, layout and
-spec, with inline `parameters` over the base parameter files:
+`BUILD.bazel` declares five variants of the block (`ledare_variant`), which
+use its schematic, layout and spec, with `parameters` merged over its own:
 
 * `current_mirror_width3p6` and `current_mirror_width4p4`: input width 3.6 and 4.4 µm.
 * `current_mirror_length0p9` and `current_mirror_length1p1`: length 0.9 and 1.1 µm.
 * `current_mirror_ratio1`: a unity-ratio mirror.
 
-Each gets the standard DRC, LVS, matching, parasitic, schematic/post-layout spec
-and golden tests on both PDKs, with the same electrical limits and two matching
-shortfalls. The odd-finger and larger-size boundary probes remain in the
+Each gets the standard DRC, LVS, matching, parasitic, children, schematic and
+post-layout spec and golden tests on both PDKs, with the same electrical limits
+and two matching shortfalls, which each variant states with its own reasons. The odd-finger and larger-size boundary probes remain in the
 qualification sweeps.
 
 The tests of Ledare that use the mirror as a specimen, its picture's

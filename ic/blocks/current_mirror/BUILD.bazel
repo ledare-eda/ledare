@@ -1,6 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "picture_explain")
+load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "ledare_variant", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -60,7 +60,7 @@ ledare_block(
 
 # Qualified variants run the same complete spec and physical checks as the base.
 # Sizes that exceed that spec remain boundary probes in qualification/*.textproto.
-# Each states what differs from the parameter files, alike on both PDKs.
+# Each states what differs from the block's parameters, alike on both PDKs.
 _VARIANTS = {
     "length0p9": {"l": {"um": 0.9}},
     "length1p1": {"l": {"um": 1.1}},
@@ -70,10 +70,9 @@ _VARIANTS = {
 }
 
 [
-    ledare_block(
+    ledare_variant(
         name = "current_mirror_" + variant,
-        srcs = [],
-        generator = "current_mirror:current_mirror",
+        block = ":current_mirror",
         known_mismatches = {
             pdk: {"M1/M2": {
                 "dummies": "keeps the base mirror's M2 M1 M2 construction without end dummies",
@@ -81,15 +80,8 @@ _VARIANTS = {
             }}
             for pdk in _PARAMETERS_FILES
         },
-        layout = "current_mirror_layout:current_mirror_layout",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.textproto",
         parameters = {pdk: values for pdk in _PARAMETERS_FILES},
-        parameters_files = _PARAMETERS_FILES,
-        spec = "current_mirror_spec:CurrentMirrorSpec",
-        deps = [
-            ":current_mirror",
-            ":current_mirror_py_pb2",
-        ],
     )
     for variant, values in _VARIANTS.items()
 ]

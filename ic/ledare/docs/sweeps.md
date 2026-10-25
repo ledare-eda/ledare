@@ -7,7 +7,11 @@ extracted netlist. Use it to explore sizing, to see what a change costs
 post-layout, and to find what limits a block, before committing a change to
 its parameter files.
 
-Every block gets a sweep binary from `ledare_block`: `:<block>_sweep`.
+Every block gets a sweep binary from `ledare_block`, `:<block>_sweep`, and
+every variant of one from `ledare_variant`, which sweeps from the variant's
+parameters. A sweep's variant is a point to compare; a size that a parent
+uses is a declared variant, `ledare_variant`, whose whole suite `bazel test`
+runs (see "Variants" in [writing_a_block.md](writing_a_block.md#variants)).
 
 ## Quick start
 

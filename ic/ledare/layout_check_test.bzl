@@ -32,6 +32,9 @@ def _layout_action_test_impl(ctx):
     )
     for argument in ctx.attr.arguments:
         asserts.true(env, argument in action.argv, "%s runs with %s" % (target.label, argument))
+    for flag in ctx.attr.absent:
+        passed = [argument for argument in action.argv if argument == flag or argument.startswith(flag + "=")]
+        asserts.equals(env, [], passed, "%s runs without %s" % (target.label, flag))
     inputs = [file.short_path for file in action.inputs.to_list()]
     outputs = [file.short_path for file in action.outputs.to_list()]
     for flag, path in ctx.attr.inputs.items():
@@ -67,8 +70,9 @@ def _layout_action_test_impl(ctx):
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a block's `name_<pdk>_layout`,
-# `_lvs_report` or `_extraction`, runs one action of `mnemonic`, of
-# `executable` (the end of its path) with `arguments`, reading `inputs` and
+# `_lvs_report` or `_extraction`, or the action that builds parameters or
+# requirements, runs one action of `mnemonic`, of `executable` (the end of
+# its path) with `arguments` and without `absent`, reading `inputs` and
 # writing `outputs`, each a dict from the flag that passes a file to its
 # short path, passing `tools`, a dict from the flag to the end of the tool's
 # path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
@@ -78,6 +82,8 @@ def _layout_action_test_impl(ctx):
 layout_action_test = analysistest.make(
     _layout_action_test_impl,
     attrs = {
+        # Flags that it runs without, with or without a value.
+        "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
         # The block's label and the process, as a layout's
         # LedareLayoutInfo has them.

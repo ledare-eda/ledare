@@ -3,6 +3,7 @@ block's proto, with the values that BUILD states inline merged over them."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import TypeVar
 
@@ -237,3 +238,24 @@ def _replace(message: Message, changes: Message) -> None:
             _replace(nested, value)
         else:
             setattr(message, field.name, value)
+
+
+def variant_origin(
+    kind: str, block: str, path: str | None, values: Mapping[str, object] | None
+) -> str:
+    """How a variant's built file names where it came from, after "The
+    parameters of <the variant> on <the process>": its block's `kind`
+    ("parameters" or "requirements") there, with the variant's file at
+    `path` and its `values` merged over them, if it has them, as lines of a
+    textproto's header."""
+    origin = f", a variant of {block}:\n# its block's {kind} there"
+    if path:
+        origin += f", with {path} merged over them"
+    if values:
+        origin += (
+            ",\n# and these values over that"
+            if path
+            else ", with these values merged over them"
+        )
+        origin += f":\n#   {json.dumps(values)}"
+    return origin + "\n"

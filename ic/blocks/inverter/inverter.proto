@@ -2,13 +2,26 @@ edition = "2023";
 
 package ic.blocks.inverter;
 
+import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
+// Proposed (proposals/block_instances.md, step 7): a variant in another
+// package may set the sizes, as a parent that drives another load chooses
+// them (ledare.variant), which makes them the inverter's public API.
 message InverterParameters {
   // Total widths of the NMOS and PMOS transistors.
-  ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
-  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length wn = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  ledare.Length wp = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
+  ledare.Length l = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.variant) = true
+  ];
 }
 
 // What a use requires of the inverter: the load that it drives, and the

@@ -13,12 +13,16 @@ a misspelled field, an ill-typed value, or a required field that both
 leave out, fails the build, naming the block and the process; for a block
 without either, it checks that its spec needs none. It writes the
 requirements that every target of the block reads,
-`<name>_<pdk>_requirements.textproto`. See ic/ledare/ledare.bzl.
+`<name>_<pdk>_requirements.textproto`. A ledare_variant's file and values
+merge over its block's built requirements on the process, the file as a
+sweep's variant merges (`parameters.replaced`) and the values over that,
+and may change any of them. See ic/ledare/ledare.bzl.
 
 Usage:
 
     requirements --spec=module:Class [--file=<requirements.textproto>]
                  [--values=<json>] --source=<name> --out=<out.textproto>
+                 [--variant-of=<block's target> --base=<textproto>]
 """
 
 from __future__ import annotations
@@ -52,18 +56,29 @@ def parse(
     source: str,
     values: Mapping[str, object] | None = None,
     values_source: str = "values",
+    base: Message | None = None,
 ) -> Message:
     """The requirements in `text`, a textproto of the message that
     `spec_class` declares, with `values` merged over them
     (`parameters.with_values`), checking that every required field is set,
     also in nested messages, and that every unit message that it sets has
     its value: `min_phase_margin {}` reads as 0 degrees, which a limit of 0
-    passes or fails without a word. Errors name `source`, or, in `values`,
+    passes or fails without a word. With `base`, a variant's block's
+    requirements, `text` merges over those first, as a sweep's variant
+    merges (`parameters.replaced`). Errors name `source`, or, in `values`,
     `values_source`."""
     try:
-        requirements = parameters.parse(
-            text, requirements_type(spec_class), source, values, values_source
-        )
+        if base is None:
+            requirements = parameters.parse(
+                text, requirements_type(spec_class), source, values, values_source
+            )
+        else:
+            requirements = parameters.replaced(base, text, source)
+            if values is not None:
+                requirements = parameters.with_values(
+                    requirements, values, values_source
+                )
+            parameters.check_required(requirements, source)
     except parameters.ParameterError as error:
         raise RequirementError(str(error)) from error
     unset = _unset_units(requirements, "")
@@ -97,12 +112,15 @@ def read(
     path: Path | None,
     source: str,
     values: Mapping[str, object] | None = None,
+    base: Path | None = None,
 ) -> Message:
     """The requirements in the file at `path`, with `values` merged over
     them, as `parse` reads them; with no file, as an empty one, which only
     a message without required fields, such as NoRequirements, accepts
-    without values."""
+    without values. With `base`, the built requirements of a variant's
+    block, the file and the values merge over those."""
     values_source = f"{source}, requirements"
+    built = None if base is None else parse(base.read_text(), spec_class, str(base))
     if path is None:
         return parse(
             "",
@@ -110,9 +128,15 @@ def read(
             f"{source}, which has no requirement file",
             values,
             values_source,
+            built,
         )
     return parse(
-        path.read_text(), spec_class, f"{source} ({path})", values, values_source
+        path.read_text(),
+        spec_class,
+        f"{source} ({path})",
+        values,
+        values_source,
+        built,
     )
 
 
@@ -121,12 +145,22 @@ def write(
     path: str | None,
     source: str,
     values: Mapping[str, object] | None = None,
+    variant_of: str | None = None,
 ) -> str:
     """The requirements that the targets of `source` read: `requirements`
     as textproto, headed by where they came from, the file at `path`, or
-    none, and `values`."""
+    none, and `values`; for a variant of the block `variant_of`, the
+    block's requirements first."""
     descriptor = requirements.DESCRIPTOR
     assert descriptor is not None
+    if variant_of is not None:
+        origin = parameters.variant_origin("requirements", variant_of, path, values)
+        return (
+            f"# proto-file: {descriptor.file.name}\n"
+            f"# proto-message: {descriptor.full_name}\n"
+            "#\n"
+            f"# The requirements of {source}{origin}\n"
+        ) + text_format.MessageToString(requirements)
     origin = (
         f"checked from\n# {path}, whose comments say what each value is"
         if path
@@ -159,7 +193,13 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--values")
     parser.add_argument("--source", required=True)
     parser.add_argument("--out", required=True)
+    # For a variant: its block's target and built requirements on the
+    # process, which the file and the values merge over.
+    parser.add_argument("--variant-of")
+    parser.add_argument("--base")
     args = parser.parse_args(argv)
+    if (args.variant_of is None) != (args.base is None):
+        parser.error("--variant-of and --base go together")
     module_name, _, attribute = args.spec.partition(":")
     spec_class = getattr(importlib.import_module(module_name), attribute)
     if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
@@ -167,12 +207,18 @@ def main(argv: Sequence[str]) -> int:
     values = None if args.values is None else json.loads(args.values)
     try:
         requirements = read(
-            spec_class, Path(args.file) if args.file else None, args.source, values
+            spec_class,
+            Path(args.file) if args.file else None,
+            args.source,
+            values,
+            Path(args.base) if args.base else None,
         )
     except RequirementError as error:
         print(error, file=sys.stderr)
         return 1
-    Path(args.out).write_text(write(requirements, args.file, args.source, values))
+    Path(args.out).write_text(
+        write(requirements, args.file, args.source, values, args.variant_of)
+    )
     return 0
 
 

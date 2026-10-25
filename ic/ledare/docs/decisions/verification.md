@@ -107,9 +107,9 @@ symmetry test names the layout and the extraction, below); the tests'
 sizes and dependencies; and a known
 post-layout failure, whose reason, which mustn't be blank, `name_<pdk>_gds`
 fails with and which tags it manual. So a block's layout targets can be made in any package
-from the block's target alone, as a variant's are to be
-(proposals/block_instances.md), at the cost of a target of arguments per
-test. *Rejected:* genrules whose commands the macro formats, as they were
+from the block's target alone, as a variant's are (blocks.md, "A variant
+is made from its block's target, ..."), at the cost of a target of
+arguments per test. *Rejected:* genrules whose commands the macro formats, as they were
 (a variant's would name its block's layout generator, a target private to
 the block's package, and its entry point, which only the block's sources
 say); the layout's files in LedareBlockInfo (the block's `name` would draw

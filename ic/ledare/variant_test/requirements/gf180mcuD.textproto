@@ -1,0 +1,5 @@
+# proto-file: ic/ledare/variant_test/sized.proto
+# proto-message: ledare.variant_test.SizedRequirements
+
+# Loose: what the spec tests is that a variant's requirements reach it.
+max_area { square_meters: 30e-12 }

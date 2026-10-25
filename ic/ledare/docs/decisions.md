@@ -140,24 +140,31 @@ files may not set, and every block's `<name>_<pdk>_children` test fails if
 its schematic or a bench places another block's module at parameters that
 no child has, so that every cell placed is one that its own tests check. A
 module of the block's own code is its own. The buffer, whose second stage
-has no target until the inverter's variant (proposals/block_instances.md,
-steps 7 and 8), lists its test in `known_undeclared_instances` until then.
+has no target until the inverter's variant `inverter_x3`
+(proposals/block_instances.md, step 8), lists its test in
+`known_undeclared_instances` until then.
 *Rejected:* a generator that computes another block's parameters (no target
 checks the cell that it places); block code that reads the inner block's
 files (file I/O). Details: [schematics.md](decisions/schematics.md), "A
 parent names its children's targets, ...".
 
-**A block sized for another target is another block.** The same circuit
-sized for another target (the OTA for bandwidth, `ota_fast`, or for a low
-offset, `ota_low_offset`) is a `ledare_block` of its own, with its own
-spec, parameters and, if it draws differently, layout generator,
-declared in the first block's package and using its library for the
-schematic and the bench. A spec has one set of limits per PDK, and a block
-one set of parameters per PDK, which may name the first block's files and
-state what differs inline. *Rejected:* variants as parameter files under
-one block (one spec, one set of limits); a copy of the schematic per
-variant (two drawings to keep alike). Details:
-[schematics.md](decisions/schematics.md).
+**Every use of a block depends on a declared target, whose whole suite
+runs at that use's parameters and requirements.** A parent names a block's
+target, or a variant of it, as each child; sweeps, scratch code and tests
+of a layout generator at other sizes aren't uses. *Rejected:* a qualified
+grid of parameters; children at unqualified parameters. Details:
+[blocks.md](decisions/blocks.md).
+
+**A block at other sizes, or for another use, is a variant of it; another
+block only where its measurements or layout differ.** A `ledare_variant`,
+in any package, merges its parameters and requirements over the block's
+and runs the block's whole suite; outside the block's package it may set
+only the parameters that the block exposes, `(ledare.variant)`, its public
+API. *Rejected:* a block per size (each restates the block's entry
+points); every field settable from any package. Details:
+[schematics.md](decisions/schematics.md) and
+[blocks.md](decisions/blocks.md), "A variant is made from its block's
+target, ...".
 
 **A schematic states what must hold as intents, which expand before
 hashing.** Structural correspondence (`Symmetric`, `Mirrored`), geometric
@@ -498,7 +505,8 @@ them, so that a bench probes an internal net alike before and after
 layout. Details: [verification.md](decisions/verification.md).
 
 **A known post-layout failure is a manual test, and its block can't be used
-by other blocks.** `known_postlayout_failures` in `ledare_block` keeps
+by other blocks.** `known_postlayout_failures` in `ledare_block` (or
+`ledare_variant`, whose reasons are its own) keeps
 `bazel test //...` green while a design needs work, with the reason in the
 BUILD file. The block (`name`) and its GDS then fail to build when anything
 depends on them, printing the reason, so that a parent can't build on an
@@ -526,11 +534,7 @@ Some area files list deferred work of their own.
 
 * **Optimizer and gm/Id characterization.**
 
-* **More for blocks of blocks.** Running an inner block's spec at the sizes a
-  parent gives it (its limits often assume its own load, so a parent would
-  opt in per test), which
-  [proposals/block_instances.md](proposals/block_instances.md) would
-  replace with a declared target for every size used; simulating a parent
+* **More for blocks of blocks.** Simulating a parent
   with some blocks' extracted netlists in place of their schematics
   (`Block.instance` and `ExternalSpice` modules allow it); extracting large
   hierarchies cell by cell; placement helpers for arrays;

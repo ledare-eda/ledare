@@ -485,12 +485,12 @@ layout's choices put them, reaching the edges that its schematic declares,
 before any parent exists; where the parent that it is drawn for needs
 them at given places, the block's parameters state them (`repeated
 ledare.EdgePin pins`, passed to `Layout.pins_at`), as the StrongARM's do
-for the DAC under it. An arrangement for another consumer is another
-block, sized for that target, with its own spec (decisions.md, "A block
-sized for another target is another block"), made only when a real
-consumer needs one; it may state what differs from its base's parameters
-in `parameters` (schematics.md, "A block sized for another target
-states its parameters as what differs from its base's"). The lowering of authored routing puts the
+for the DAC under it. An arrangement for another consumer is a variant
+of the block, which states the pins that the consumer needs in its
+`parameters` (decisions.md, "A block at other sizes, or for another use,
+is a variant of it"), made only when a real consumer needs one, and in
+another package only if the block exposes them (schematics.md, "A variant
+states its parameters as what differs from its block's, ..."). The lowering of authored routing puts the
 boundary of each stated port's exported wire there, as a constraint of the
 block's own solve, and `finish` checks from the drawn
 cell that a pin of each stated port is centred there along its edge
@@ -714,8 +714,8 @@ block's target.** `layout_golden_test` writes the test's arguments with a
 rule, `<test>_arguments`, which reads the block's layout generator and its
 built parameters on each process from the LedareBlockInfo of its `name`,
 so that a block's golden test, which `ledare_block` makes, and a variant's,
-which `ledare_variant` is to make in any package
-(proposals/block_instances.md), need nothing but the block's target. The
+which `ledare_variant` makes in any package (blocks.md, "A variant is
+made from its block's target, ..."), need nothing but the target. The
 test, a py_test of ic/ledare/layout/block_golden.py, gets `@<its path in
 the runfiles>`, as the checks of a layout do, and `bazel run` adds
 `--update` after it. The tests of size variants in `ic/framework_tests`
