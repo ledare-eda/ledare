@@ -10,8 +10,9 @@ have and Ledare's descriptors don't (bipolar transistors, diodes, MOM and
 MOS capacitors). What belongs to the chip rather than to a block (ESD,
 pads, seal rings, the chip's fill) is left out.
 
-[layout.md](layout.md) describes the four ways a block draws: rows of
-transistors, blocks of blocks, passives and shapes.
+[layout.md](layout.md) describes the ways a block draws: rows of
+transistors, routed from pictures or by the rows engine, blocks of
+blocks, passives and shapes.
 
 ## Reading the table
 
@@ -421,3 +422,101 @@ port's is on, whether it has a second one, and how far each reaches
 toward the edge that the schematic declares (!49). Where along an edge a
 pin goes, aggressors, dummies, rows side by side, widths and matching
 need plan options beyond it, intent or library work.
+
+## The four things
+
+[concepts.md](concepts.md#where-layout-is-going-techniques-stated-not-drawn)
+asks four things of each technique: a statement, a rule in the library
+that draws it, a check made from the drawn cell, and something that
+rewards it. A technique may come in with fewer, for blocks to choose by
+hand; a search should choose it only once it has all four. Of the
+techniques above:
+
+* **Pin placement: all four.** A plan's `Port` states how far a port's
+  pins reach, the library draws each column from what it joins to that
+  edge, `finish` checks from the drawn cell that the pins are what the
+  plan states, and the extraction gives the spec the capacitance that a
+  shorter pin saves; the schematic declares the edge where a parent joins
+  each port, which bounds the choice (see
+  [layout.md](layout.md#pins-and-the-edges-a-parent-joins)). A routing
+  picture states a pin by an arrow to its edge instead
+  ([pictures.md](pictures.md#pins-at-the-cells-edge)), and `finish`
+  checks it against the port's edge alike; the StrongARM's
+  `outputs_reach` and `inputs_reach`, which chose its rows-engine
+  layout's reach, are deprecated, as its picture refuses them.
+* **Where a pair crosses the axis: all four.** A plan's `Crossing` states
+  its channel, which a block's items place (`crossing("inp")` between two
+  rows), the library draws the crossing above that channel's other
+  tracks, `finish` checks from the drawn cell that each pair crosses
+  there, and the spec after layout sees the wiring that a crossing next to
+  its nets saves (see [layout.md](layout.md#where-a-pair-crosses)).
+* **A group whose columns are clear: all four.** A block puts a mirrored
+  pair's rows in a group, `group(name="pair", columns="clear",
+  rows=(...))`, and the library keeps the columns of nets that aren't the
+  group's own beside its rows' diffusion, pins included, or a picture
+  states `clear("pair")`, rows kept clear of every other net's metal
+  (pictures.md, "Techniques"); `finish` checks from the drawn cell that
+  no other net's metal (`m3`, for the rows' group) crosses that span,
+  and intent rewards it: the
+  matching test's "no unrelated metal", which a precise group asks for,
+  while the spec after layout sees what the moved columns cost (see
+  [layout.md](layout.md#groups-and-columns-kept-clear)).
+* **Common centroids and cross-coupled quads: all but a statement by
+  name.** They have a rule, a check (the matching test's common centroid)
+  and, where a spec measures gradients (`Gradients`), something that
+  rewards them: a quad's reward over a plain pair is its offset under
+  gradients. But they are stated only as orders of places, which a search
+  would vary place by place (see "Techniques by name" below).
+
+## What the direction still needs
+
+Each is to be proposed on its own, as the plan was
+([proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)) and
+matching was ([proposals/matching.md](proposals/matching.md)):
+
+* **A unit above the row.** Several techniques belong to a group of
+  devices rather than to a row or to the cell: a guard ring around a
+  mirrored pair, a common centroid in two dimensions with dummies around
+  the array, a well only as wide as its rows, a bias group beside the
+  core rather than at the ends of the core's rows. So they need a group of
+  rows, placed beside other groups in one cell ("One stack of rows, each
+  across the cell", above). The rows engine has it now
+  ([proposals/groups.md](proposals/groups.md), "Steps"): independent
+  stacks beside stacks, with their own axes, body regions and declared
+  connections (layout.md, "Independent stacks"), as the Miller OTA's
+  stages and compensation stand. What remains is shared wells, guard
+  rings, which wait for a substrate-coupling measure, and checked
+  two-dimensional patterns and dummy coverage, for which the DAC supplies
+  the requirements.
+* **Sensitive nets and aggressors.**
+  [proposals/coupling.md](proposals/coupling.md)'s first four steps are
+  built: `Sensitive` and `Aggressor` intents and `Spec.coupling`,
+  stack-local column shields, explicit column spacing, and a default
+  column order that puts sensitive units first and aggressors last.
+  Track spacing and shielding still need their own evidence.
+* **Techniques by name.** A block's rows state a common centroid as an
+  order of places, which a search would vary place by place, mostly among
+  orders that are no common centroid, and nothing says which order is
+  which technique: a mirrored pair in one mirrored row is a common
+  centroid only as ABBA BAAB (proposals/matching.md, finding !40/2). A
+  choice that names the technique and its parameters (a cross-coupled
+  quad of M1 and M2, a dummy at each end) is what a designer chooses
+  among, and what a search should; the rows stay the form that people
+  read.
+* **Checks from cheap to expensive, and a scorecard.** The spec after
+  layout takes minutes per variant (about three for the StrongARM), too
+  long for most of a search's variants, where a plan validates and
+  `finish` checks connections in milliseconds, and the matching test
+  takes about a second. So a search could drop most variants before DRC,
+  LVS, extraction and simulation, by a scorecard of each layout's
+  measures (size, each net's wiring capacitance, the symmetry test's
+  worst ratio) weighted by the spec's sensitivities to each net's
+  parasitics (proposals/rows_scaffolding.md, "Directions";
+  proposals/coupling.md, "Checks and measures, from cheap to expensive").
+* **Models of what techniques buy.** SA and SB for each finger in
+  SKY130's netlists (proposals/matching.md, "Not yet at all"), so that a
+  search sees what dummies gain, not only what they cost. Linear
+  gradients across a block are conditions of its spec
+  ([proposals/gradient.md](proposals/gradient.md)); second-order
+  profiles, temperature gradients and gradients of resistors and
+  capacitors are not yet.

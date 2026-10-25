@@ -16,6 +16,13 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 ## Netlists
 
+**MOSFET width is stored per finger.** The circuit's `finger_width_nm` is the
+width of one finger, which is what layout draws and keeps every finger on the
+grid. In SPICE netlists for both SKY130 and GF180MCU, `w` is the *total* width:
+netgen matches two extracted 2 µm fingers against `w=4 nf=2`, and reports
+property errors for `w=2 nf=2`. The netlister writes `w = finger width × nf`
+(but see the next entry for SKY130's fingers).
+
 **SKY130 fingers are simulated as parallel devices.** With `nf > 1`, ngspice
 picks a SKY130 model bin by total width but evaluates it per finger: `w=8 nf=2`
 gave 16 times the current of `w=4 nf=1`, and other sizes fail the model check.
@@ -239,6 +246,12 @@ load, which another package can't know of a block); a test rule of
 Ledare's that runs the runner with arguments built at analysis time
 (rules_python's launcher, runfiles, sharding and coverage would be
 Ledare's to keep alike).
+
+## Deferred
+
+* **Simulating a parent with some blocks' extracted netlists** in place
+  of their schematics, which `Block.instance` and `ExternalSpice` modules
+  allow.
 
 ## Superseded
 

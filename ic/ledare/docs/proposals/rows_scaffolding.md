@@ -1747,8 +1747,9 @@ a solver's stored plan to adopt into a block; or blocks whose plans drift
 from the generator's without anyone noticing, which `--diff` in a sweep
 column would show.
 
-**Rust.** Decided and deferred; see decisions.md, "The layout engine stays
-in Python until its model holds". The engine is designed in Python now. Its
+**Rust.** Decided and deferred; see decisions/layout_library.md, "The
+layout engine stays in Python until its model holds". The engine is
+designed in Python now. Its
 geometric core (`tech`, `geometry`, `primitives`, `mos`, the rows engine,
 `connectivity`, with `cell`'s `Shape` and `Pin`, which they return) moves
 to Rust behind PyO3 when the plan model has held through three or four new

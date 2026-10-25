@@ -79,6 +79,21 @@ and layouts that are objects, not data); BAG3 (YAML, per-PDK plugins,
 heavy); Layout21 and Substrate (Rust, without a Python API for block code);
 staying with glayout and working around it.
 
+**Generating a layout needs no PDK files.** The rules layouts are drawn
+with are in the PDK's descriptor; PDK files are only read by DRC and LVS. The
+layout action depends only on the descriptor, which keeps it small and
+cacheable. That the descriptor's rules agree with the pinned PDK is what DRC
+checks.
+
+**Every shape has a net, and layouts are checked by net as they are made.**
+`Layout.finish` checks that shapes connect as their nets say (shapes on one
+layer that touch, cuts joining the layers they overlap), and reports shorts
+by the two nets' names and where they touch, and opens by the net's pieces.
+It takes milliseconds and points at the code that drew the shape; DRC and
+LVS, which decide, report Magic's and netgen's view a minute later.
+*Rejected:* only LVS; KLayout's LayoutToNetlist (it reports clusters of
+shapes rather than which nets meet, and needs a KLayout layout).
+
 **Layers have Ledare's names, the same on every PDK.** `m1` is the first
 metal everywhere, `li` SKY130's local interconnect, `contact` the cut from
 diffusion and poly to the first conductor above it. The descriptor maps them
@@ -119,7 +134,8 @@ Shapes stay available for what the
 vocabulary can't say. What the direction still needs (a group of rows
 above the row, techniques chosen by name, checks from cheap to expensive
 with a scorecard, and models of what techniques buy) is listed in
-concepts.md, each to be proposed on its own.
+[layout_coverage.md](../layout_coverage.md#what-the-direction-still-needs),
+each to be proposed on its own.
 *Rejected:* inferring constraints from the netlist and leaving placement
 and routing to an algorithm (ALIGN's and MAGICAL's way, and the automatic
 placement that "Transistors are drawn in rows, from a picture" rejects:
@@ -345,7 +361,8 @@ It is for blocks drawn by hand or by another tool, as `ExternalSpice` is for
 netlists. `gds.py` writes such a cell as it is, with its subcells, and
 refuses names that clash with other cells; `finish` checks a parent's
 connections to its pins. Block code can't read files, so a block can't
-provide its GDS yet (see Deferred in ../decisions.md). *Rejected:* reading a GDS into
+provide its GDS yet (see "More for blocks of blocks" under Deferred,
+below). *Rejected:* reading a GDS into
 geometry (its shapes have no nets, which every shape of Ledare's cells
 has); leaving it out of the format until a block needs one (it is small and
 tested, and the format's readers already handle both kinds).
@@ -851,6 +868,12 @@ bound to accommodate a larger regression suite; a size setting on
 bank's and the StrongARM's, took 14 to 16 s beside 40 other tests).
 
 ## Deferred
+
+* **More for blocks of blocks.** Placement helpers for arrays; placing
+  cells drawn elsewhere (`ExternalGds`), whose GDS the framework would
+  read for the block. Simulating a parent with its blocks' extracted
+  netlists is deferred in netlists_and_simulation.md, and extracting large
+  hierarchies cell by cell in verification.md.
 
 * **Pinning the remaining layout test cases.** The rows golden test now
   pins the shared latch in a row, taps between devices and inverter below

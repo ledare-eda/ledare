@@ -30,6 +30,13 @@ parts the layout must mirror in an asymmetric circuit. Both preserve the
 physical relationship; neither implies electrical equality. A ratioed mirror
 can be a matched group without either structural declaration.
 
+Validation requires at least two members of one kind and one unit in each
+matched group (see "Symmetry and matching" in [concepts.md](concepts.md)).
+Intents on the same members combine additively, independently of
+declaration order, and identical intents are deduplicated. The resulting
+intents are module content and affect its hash; whether a helper or a
+handwritten declaration contributed them does not.
+
 ## Matching helpers and overrides
 
 The helpers return tuples, expanded with `*` into `intents`. Their default

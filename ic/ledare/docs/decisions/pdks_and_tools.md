@@ -1,7 +1,8 @@
 # Ledare design decisions: PDKs and tools
 
-Where PDKs come from and how they are checked, how the EDA tools are built
-and run, and type checking of scratch code.
+Which PDKs, where they come from and how they are checked, what their
+corners mean, how the EDA tools are built and run, and type checking of
+scratch code.
 
 The decisions that every change must respect are in
 [../decisions.md](../decisions.md); this file has the rest for its area,
@@ -13,9 +14,26 @@ alternatives; see "Recording decisions" in AGENTS.md.
 
 ## PDKs
 
+**SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
+GF180MCU uses the same tools but differs in voltages, metal stacks and model
+library structure, which exposes hidden assumptions.
+
+**Corners vary MOSFETs only.** The standard corners ("tt", "ff", "ss", "fs",
+"sf") mean the same on every PDK: MOSFET process corners, with resistors and
+capacitors typical. This is how SKY130's corner sections work; GF180MCU's
+descriptor follows it. Resistor and capacitor corners will be a separate
+dimension of conditions.
+*Rejected:* tying passive corners to MOSFET corners (GF180MCU's "ff" would then
+mean something different from SKY130's).
+
+**Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS
+on every PDK. SKY130 names its corner sections the other way around, so its
+descriptor maps "fs" to its "sf" section and vice versa.
+
 **Every PDK passes a conformance suite.** The PDK and simulator pitfalls
-recorded in ../decisions.md and netlists_and_simulation.md are fixed in descriptors and the netlister, where blocks can't
-hit them. `ic/ledare/pdk/conformance_test.py` guards against them coming back
+recorded in ../decisions.md, in this file and in
+netlists_and_simulation.md are fixed in descriptors and the netlister,
+where blocks can't hit them. `ic/ledare/pdk/conformance_test.py` guards against them coming back
 (or appearing in a new PDK) by checking physical invariants through the whole
 stack: fingers match parallel devices, mismatch scales with parallel devices,
 mismatch is present and reproducible, corners order NMOS and PMOS currents as
@@ -110,6 +128,8 @@ don't get it); Magic's `gds datestamp` (it replaces the GDS's dates rather
 than reading them the same everywhere, and covers only Magic); patching
 Magic to read dates as UTC (`timegm`; a patch for what an environment
 variable does).
+
+**Linux only (for now).** netgen has no native macOS arm64 builds.
 
 **Throwaway code can skip type checking.** Scratch code is for exploring and
 is thrown away; type errors in it only slow that down. Targets tagged

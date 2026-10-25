@@ -190,8 +190,9 @@ layout, with DRC and LVS; a sweep of a block without a layout stops before
 layout, as the block's checks do. Exploring the StrongARM by hand showed why each
 part matters: five hand-picked conditions missed the real worst one, so a
 change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
-the time); and without LVS, a layout whose n-well wasn't connected to the
-supply looked 10 % faster than it was. Variants are textproto merged over the block's parameter file, so a
+the time); and without LVS, an extraction can look right and be wrong
+(verification.md, "Post-layout results need a layout that passes LVS").
+Variants are textproto merged over the block's parameter file, so a
 sweep states only what changes, and the result is a parameter file to copy;
 every variant keeps the block's requirements (see "What a use requires of
 a block is data"). A variant may change a parent's children's fields; it
@@ -754,3 +755,10 @@ distance coefficient (neither process nor coverage transfers automatically);
 interpreting a package-induced percentage excursion as a percentage per mm
 (the spatial profile and derivative matter); treating current-factor scaling
 as a mobility-only stress model (the multiplier also scales charge).
+
+## Deferred
+
+* **Optimizer and gm/Id characterization.** Tools outside the blocks
+  (decisions.md, "Optimizers live outside generators"): an optimizer that
+  sizes a block by its spec's margins, and the devices' gm/Id
+  characterization.

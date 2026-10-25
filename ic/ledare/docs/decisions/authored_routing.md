@@ -1,9 +1,14 @@
 # Ledare design decisions: authored routing
 
-Authored routing on placed terminals, and native row placement
-(`Layout.place_rows`). See [routing.md](../routing.md) for its use and
-[proposals/routing.md](../proposals/routing.md) for which blocks use it and
-what remains.
+Authored routing on placed terminals; routing pictures, which state it as
+drawings and are a block's default layout wherever they can draw it (their
+syntax, expansion, edit tools and explain: most of the entries from "A
+picture's arrow ends a run at the cell's edge" on); and native row
+placement (`Layout.place_rows`). See
+[routing.md](../routing.md) and [pictures.md](../pictures.md) for their
+use, and [proposals/routing.md](../proposals/routing.md) and
+[proposals/routing_pictures.md](../proposals/routing_pictures.md) for which
+blocks use them and what remains.
 
 The decisions that every change must respect are in
 [../decisions.md](../decisions.md); this file has the rest for its area,
@@ -14,6 +19,32 @@ later changes must respect, with the reason and the rejected
 alternatives; see "Recording decisions" in AGENTS.md.
 
 ## Authored routing
+
+**Routing is authored on placed terminals, and automatic routing is to be
+rebuilt on top of it.** The rows engine routes automatically, tuned by
+editing its plan, but its routing was often inefficient, and neither fixes
+nor more ways to tune it made it good (!101). `ic.ledare.layout.routing`
+instead records a chosen construction: layout Python names terminals,
+wires, vias, paths and transformed groups by typed objects, not
+coordinates, and states their topology, layers and local spatial orders
+explicitly. Lowering sizes and places that construction on already placed
+geometry (`Layout.place_rows` for transistors) by the PDK's rules, and
+checks its modelled clearances: it never chooses a detour, a layer or a
+topology. Placement reserves no routing space beyond its explicit gaps, and
+lowering can't move rows, so a construction that doesn't fit fails, for its
+author to change the routing or the gaps. Reflecting a construction is a
+geometric constraint, not a claim that its parasitics match. Intents may
+help select what to route (`MatchedNets`), optionally, without making
+physical choices. Higher-level helpers, including ones that take hints from
+intents, and a quick automatic default are to be built on this API; routing
+pictures, which expand into it, are the first (blocks.md, "A block's
+default layout is a routing picture wherever pictures can draw it, ...").
+Blocks adopt it one at a time, each qualified against its unchanged spec,
+and keep their existing generators (`Layout.rows` for transistor rows)
+until then.
+*Rejected:* further tuning of the automatic router; topology search inside
+lowering; a joint placement and routing solver before a concrete need;
+adopting blocks without their own qualification.
 
 **Extract the routing-construction core on placed terminals first.**
 `layout/routing` owns typed authoring, retained groups and paths, graph values,
@@ -506,8 +537,8 @@ terminal's end (`continues=True`). The lowering derives both, in the
 block's own solve. *Rejected:* a general fixed coordinate in the IR
 (`Design.fix`, which this replaced: an escape hatch from typed objects to
 numbers that a picture or an agent could place anything with, against
-decisions.md's "Routing is authored on placed terminals": layout names
-typed objects, not coordinates).
+"Routing is authored on placed terminals": layout names typed objects,
+not coordinates).
 
 **A strap is one pin only where its port says so.** A port marked `↕`
 (ASCII `:`) against its word, beside a column of one layer from an arrow
@@ -649,6 +680,14 @@ added implicitly, as `Stack.spacing` adds them (a picture's `shield` names
 one net, and the correspondences carry the geometry across). *Deferred:* one
 set against every other net, as a clock's non-default rule is, and factors
 that aren't whole numbers.
+
+**Allow block authors to import the public routing package.** The purity
+boundary (decisions.md, "Strict scope, enforced by the build") admits
+exactly `ic.ledare.layout.routing` and `ic.ledare.layout.routing.pictures`,
+alongside `layout.layout`; the routing `Path` is a routing object, not a
+filesystem path. Internal layout imports and filesystem `Path` remain
+forbidden. *Rejected:* allowing all layout internals, or making block
+authors bypass the purity check to use the supported construction API.
 
 **Block code imports the pictures package as it imports the routing package.**
 `ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
@@ -840,9 +879,9 @@ conflict names, a choice between two relations that the picture draws
 between diagonal neighbours, which the proof may need either way. The
 orders that the expansion states, and authored ones, never turn, so a
 construction that doesn't fit still fails, for its author to change the
-routing or the gaps ("Routing is authored on placed terminals" in
-decisions.md). The double tail's picture on SKY130 needs it: once a run's
-pads could overlap, the proof needed its N column apart from the clkb riser
+routing or the gaps ("Routing is authored on placed terminals"). The
+double tail's picture on SKY130 needs it: once a run's pads could
+overlap, the proof needed its N column apart from the clkb riser
 K, and N below K needs 0.125 µm more height than the rows' gaps leave, where
 N right of K fits. Nothing turns for a conflict that the solve's budget left
 unnarrowed, whose rows depend on the machine's speed, nor to an order that

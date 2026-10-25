@@ -536,6 +536,28 @@ over its tail, so that only a refinement of rule 5, columns over a
 row's sources and drains between its gates, would keep the clock
 there).
 
+**Python for block code.** Generators, benches, specs and layout
+generators are Python. Layout generators were first written with glayout,
+the only primitive library covering both SKY130 and GF180MCU, which is
+Python; Ledare now draws layouts itself (layout_library.md, "Ledare draws
+layouts itself, and layouts are data"), still in Python. Writing some
+block parts in a second language would give every block two mental
+models. Python also brings numpy and scipy for benches. Tools that only
+work on Ledare's data (protos in and out) needn't be Python: the
+schematic parser is Rust.
+*Rejected:* Starlark with a Rust host (purity by construction, but we would have
+to build the numerics and the layout library ourselves); Rust for block code
+(strong typing, but no layout ecosystem and heavy for circuit authoring).
+
+**Block parameters and requirements use protobuf editions, not
+proto3.** Editions let a parameter or a requirement declare that it is
+required (`LEGACY_REQUIRED`, checked when its file is loaded) or has a
+default (`[default = 1]`). In proto3 an
+unset number reads as 0, which forced `p.fingers or 1` in generators and
+silently turned an explicit 0 into 1. Required fields make evolving a message
+harder, but parameter files are written for one version of a block. The
+framework's internal protos stay proto3.
+
 ## StrongARM and double tail
 
 **The comparators keep their plain input pairs.** The StrongARM and the

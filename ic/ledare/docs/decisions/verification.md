@@ -173,6 +173,14 @@ of their own beside the test's arguments, `_matching_tested`, as they were
 
 ## Post-layout specs
 
+**Post-layout specs run the same spec on the extracted netlist.**
+`name_<pdk>_postlayout` runs the block's spec with the netlist extracted from
+its layout as the block under test, so pre- and post-layout results are the
+same expectations and their reports differ only in `netlist`. Benches don't
+change: the extracted block has the schematic's ports, and its nets have the
+schematic's names, so a probe of an internal net finds it in both (see "Net
+names" below). Devices inside the block don't survive extraction by name.
+
 **Post-layout results need a layout that passes LVS.** The extracted netlist
 of a layout that doesn't match its schematic simulates without complaint,
 and is wrong: an n-well not connected to the supply made a StrongARM look
@@ -203,8 +211,9 @@ post-layout tests and scratch code would still skip LVS).
 **A known post-layout failure is a manual test, not a red one.** When a
 block meets its spec in the schematic but not post-layout, the design needs
 work that may take a while, but `bazel test //...` must stay green.
-`known_postlayout_failures` in `ledare_block` tags such a test manual, with
-the reason in the BUILD file; the test still runs by name, and its report
+`known_postlayout_failures` in `ledare_block` (or in `ledare_variant`,
+whose reasons are its own) tags such a test manual, with the reason in the
+BUILD file; the test still runs by name, and its report
 still shows what fails. So that a known failure can't go unnoticed, the
 layout can't be used either: a block's layout targets are private to its
 package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
@@ -288,7 +297,7 @@ names with the path of their instances (see below). A test checks that a
 hierarchical layout extracted flat has the capacitance that Magic extracts
 hierarchically without resistance.
 *Rejected:* extracting with resistance hierarchically, cell by cell (not
-needed at these sizes, and not tested; see Deferred in ../decisions.md).
+needed at these sizes, and not tested; see Deferred, below).
 
 **Extraction keeps every resistor.** When Magic prunes resistors under
 `minres` (default 1 ohm), it can merge a port's node into a neighbour, which
@@ -1115,3 +1124,9 @@ its other arguments do); the entries as JSON
 in one argument (it would still need quoting, and an entry is three
 strings that `|` joins, a trivial encoding, where `ledare_block`'s
 `parameters` are nested dicts, which need one such as JSON).
+
+## Deferred
+
+* **Extracting large hierarchies cell by cell**, for blocks of blocks
+  too large to extract flat (see "Post-layout netlists of hierarchical
+  layouts are extracted flat").
