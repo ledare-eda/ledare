@@ -1083,6 +1083,16 @@ ext2spice -o {netlist}
         self.assertFalse(result.netlists_match, result.result)
 
 
+class ArgumentsTest(unittest.TestCase):
+    def test_a_bare_at_names_no_file(self) -> None:
+        """`@` without a path is an error that says what is missing, not a
+        file of arguments that isn't in the runfiles."""
+        printed = io.StringIO()
+        with contextlib.redirect_stderr(printed), self.assertRaises(SystemExit):
+            check.main(["@"])
+        self.assertIn("@ names no file of arguments", printed.getvalue())
+
+
 if __name__ == "__main__":
     PDK, MAGIC, NETGEN, STRMRUN = sys.argv[1:5]
     del sys.argv[1:5]

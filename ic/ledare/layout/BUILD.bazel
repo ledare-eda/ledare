@@ -7,6 +7,8 @@ load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
 
+exports_files(["layout.bzl"])
+
 py_library(
     name = "layout",
     srcs = ["layout.py"],

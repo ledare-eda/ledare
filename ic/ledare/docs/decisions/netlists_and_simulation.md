@@ -202,7 +202,9 @@ requirement files on the process, and `simulations` schedule, all from the
 provider. `<check>_arguments` writes the test's arguments, one a line, from
 the provider and the pool, which says how many stages it has, and has the
 files that they name in its runfiles; an argument that is empty or has a
-line break, which a line can't carry, fails the build. The test, a py_test
+line break, which a line can't carry, or that starts with `@`, which
+argparse would read as another file's path from the working directory,
+fails the build. The test, a py_test
 of ic/ledare/spec/runner.py, gets `@<its path in the runfiles>`, and
 `--test` after it. The planner, `<check>_simulations_plan`, is the runner
 as a binary with the test's dependencies (the block's `name`, its PDK, the

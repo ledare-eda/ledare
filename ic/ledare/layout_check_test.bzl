@@ -1,0 +1,132 @@
+"""Analysis tests of a block's layout and what checks it: rules that read
+the block's LedareBlockInfo, and the layout's LedareLayoutInfo."""
+
+load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//ic/ledare/layout:layout.bzl", "LedareLayoutInfo")
+
+def _passes(argv, flag, path):
+    """The arguments of `argv` that pass the file at `path` as `flag`.
+
+    `path` is a short path; an argument passes it by its path in the
+    execution root, a source file's or one under bazel-out.
+    """
+    return [
+        argument
+        for argument in argv
+        if argument == flag + "=" + path or (argument.startswith(flag + "=bazel-out/") and argument.endswith("/" + path))
+    ]
+
+def _layout_action_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == ctx.attr.mnemonic]
+    asserts.equals(env, 1, len(actions), "%s has one %s action" % (target.label, ctx.attr.mnemonic))
+    if len(actions) != 1:
+        return analysistest.end(env)
+    action = actions[0]
+    asserts.true(
+        env,
+        action.argv[0].endswith("/" + ctx.attr.executable),
+        "%s runs %s, not %s" % (target.label, ctx.attr.executable, action.argv[0]),
+    )
+    for argument in ctx.attr.arguments:
+        asserts.true(env, argument in action.argv, "%s runs with %s" % (target.label, argument))
+    inputs = [file.short_path for file in action.inputs.to_list()]
+    outputs = [file.short_path for file in action.outputs.to_list()]
+    for flag, path in ctx.attr.inputs.items():
+        asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
+        asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
+    for flag, path in ctx.attr.outputs.items():
+        asserts.true(env, path in outputs, "%s writes %s" % (target.label, path))
+        asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
+    asserts.equals(env, sorted(ctx.attr.outputs.values()), sorted(outputs))
+
+    # The tools that it passes to the executable, which are among its inputs.
+    paths = [file.path for file in action.inputs.to_list()]
+    for flag, tool in ctx.attr.tools.items():
+        passed = [argument for argument in action.argv if argument.startswith(flag + "=") and argument.endswith("/" + tool)]
+        asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, tool, flag))
+        for argument in passed:
+            asserts.true(env, argument[len(flag) + 1:] in paths, "%s has %s among its inputs" % (target.label, tool))
+    asserts.equals(env, ctx.attr.environment, action.env)
+
+    # What the checks of a layout read of it, from the layout's target.
+    if LedareLayoutInfo in target:
+        info = target[LedareLayoutInfo]
+        asserts.equals(env, ctx.attr.block, info.block)
+        asserts.equals(env, ctx.attr.pdk, info.pdk)
+        for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("spice", "--spice"), ("circuit", "--circuit")):
+            asserts.equals(env, ctx.attr.outputs[flag], getattr(info, field).short_path)
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a block's `name_<pdk>_layout`,
+# `_lvs_report` or `_extraction`, runs one action of `mnemonic`, of
+# `executable` (the end of its path) with `arguments`, reading `inputs` and
+# writing `outputs`, each a dict from the flag that passes a file to its
+# short path, passing `tools`, a dict from the flag to the end of the tool's
+# path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
+# `block`, `pdk` and the files, as `outputs` names them.
+layout_action_test = analysistest.make(
+    _layout_action_test_impl,
+    attrs = {
+        "arguments": attr.string_list(mandatory = True),
+        # The block's label and the process, as a layout's
+        # LedareLayoutInfo has them.
+        "block": attr.string(),
+        "environment": attr.string_dict(mandatory = True),
+        "executable": attr.string(mandatory = True),
+        "inputs": attr.string_dict(mandatory = True),
+        "mnemonic": attr.string(mandatory = True),
+        "outputs": attr.string_dict(mandatory = True),
+        "pdk": attr.string(),
+        "tools": attr.string_dict(),
+    },
+)
+
+def _short_path(rlocation):
+    """The short path of the file at `rlocation`, a path in the runfiles."""
+    if rlocation.startswith("_main/"):
+        return rlocation.removeprefix("_main/")
+    return "../" + rlocation
+
+def _check_arguments_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    writes = [action for action in analysistest.target_actions(env) if action.mnemonic == "FileWrite"]
+    asserts.equals(env, 1, len(writes))
+    asserts.equals(env, ctx.attr.arguments, writes[0].content.splitlines())
+
+    # The test gets every file that its arguments name.
+    runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
+    for argument in ctx.attr.arguments:
+        flag, _, path = argument.partition("=")
+        if flag in ctx.attr.files:
+            asserts.true(env, _short_path(path) in runfiles, "%s's runfiles have %s" % (target.label, path))
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a layout check's `<check>_arguments`,
+# writes `arguments`, one a line, and has the files that its arguments of
+# `files`, flags, name in its runfiles.
+check_arguments_test = analysistest.make(
+    _check_arguments_test_impl,
+    attrs = {
+        "arguments": attr.string_list(mandatory = True),
+        "files": attr.string_list(mandatory = True),
+    },
+)
+
+def _gds_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    asserts.equals(env, [ctx.attr.gds], [file.short_path for file in target[DefaultInfo].files.to_list()])
+    asserts.equals(env, [ctx.attr.gds], [file.short_path for file in target[DefaultInfo].data_runfiles.files.to_list()])
+    asserts.equals(env, [], target[DefaultInfo].default_runfiles.files.to_list())
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a block's `name_<pdk>_gds`, gives `gds`,
+# a short path, its only file, also in the runfiles of what has it in its
+# `data`, but not in its default runfiles, as a filegroup has them.
+gds_test = analysistest.make(
+    _gds_test_impl,
+    attrs = {"gds": attr.string(mandatory = True)},
+)

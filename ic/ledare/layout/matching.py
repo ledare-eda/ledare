@@ -1260,6 +1260,8 @@ def main(argv: Sequence[str]) -> int:
         "--tested", action="append", default=[], help="<module:generator>|<rlocation>"
     )
     # A file of arguments, one a line, is named by its path in the runfiles.
+    if "@" in argv:
+        parser.error("@ names no file of arguments: give its path, @<rlocation>")
     args = parser.parse_args(
         [f"@{_runfile(arg[1:])}" if arg.startswith("@") else arg for arg in argv]
     )

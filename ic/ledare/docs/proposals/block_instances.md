@@ -1,7 +1,7 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 4, 5a and 5b are built. The rule is decided; this
-proposes its design. It builds on !152 and on the golden change, which
+Status: proposed; steps 0 to 4 and 5a to 5c are built. The rule is decided;
+this proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
 
@@ -334,8 +334,22 @@ current mirror's five); the rest stay sweep points.
      in another order, from the file (decisions/netlists_and_simulation.md,
      "A spec check's simulations and arguments are rules that read the
      block's LedareBlockInfo, ...").
-   * 5c, to come: the layout and what checks it, DRC, LVS and
-     extraction.
+   * 5c, built (!170): the layout and what checks it, DRC, LVS and
+     extraction. `name_<pdk>_layout` (`block_layout` in
+     ic/ledare/layout/layout.bzl) draws the layout with the provider's
+     `layout_generator`, from its entry point and parameter file on the
+     process, and returns the layout's files as `LedareLayoutInfo`, from
+     which the LVS, extraction and `_gds` rules read them;
+     `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write the
+     DRC and LVS tests' arguments, which ic/ledare/layout/check.py reads as
+     `@<rlocation>`. `_layout_targets` makes them on each process, for a
+     block with a layout, from the block's `name` and what is chosen when
+     BUILD files load: the names, the tests' sizes and PDK, and a known
+     post-layout failure. The tools
+     run with the arguments of before, and every GDS, netlist, extraction
+     and report is as before (decisions/verification.md, "A block's
+     layout, LVS and extraction are rules that read its LedareBlockInfo,
+     ...").
    * 5d, to come: the symmetry, matching and golden tests. The symmetry
      test's pool, still a `simulation_pool` whose files and schedule are
      attributes, reads them from the provider, and takes its planner as

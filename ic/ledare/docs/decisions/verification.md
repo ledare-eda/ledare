@@ -80,6 +80,50 @@ netlists differ, so the report's final result decides, and a property error
 narrow wire, a different device size, a different connection and a different
 pin.
 
+**A block's layout, LVS and extraction are rules that read its
+LedareBlockInfo, and the DRC and LVS tests' arguments rules that read the
+layout's.** `_layout_targets` in ledare.bzl makes a block's layout targets
+on a process. `name_<pdk>_layout` (`block_layout` in
+ic/ledare/layout/layout.bzl) draws the layout from the block's `name`: its
+layout generator's entry point and binary (`layout_generator`) and its
+parameter file on the process, all from the provider. It returns the GDS,
+the cells, the netlist that LVS compares and the circuit as
+`LedareLayoutInfo`, from which `name_<pdk>_lvs_report` (`layout_lvs`),
+`name_<pdk>_extraction` (`layout_extraction`) and `name_<pdk>_gds`
+(`layout_gds`) read the files and the process. `name_<pdk>_drc_arguments`
+and `name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, one
+a line, from the layout's provider and LVS's (`LedareLvsInfo`), with the
+files that they name in their runfiles; the tests, py_tests of
+ic/ledare/layout/check.py, get `@<its path in the runfiles>`, as the spec
+checks do. The tools that the actions run (lvs.py, extract.py, Magic,
+netgen) are the rules' own attributes, alike on every process, and carry
+the files of the PDKs that they read, so no PDK's files come with the block
+or reach what depends on it; the DRC test's PDK, whose decks it runs, is a
+dependency that the macro gives the test. What is chosen when BUILD files
+load stays there: whether the block has a layout, which decides whether
+these targets exist; the targets' names and their outputs', which other
+targets name as files (the spec test after layout, the symmetry test's
+pool, the render); the tests' sizes and dependencies; and a known
+post-layout failure, whose reason, which mustn't be blank, `name_<pdk>_gds`
+fails with and which tags it manual. So a block's layout targets can be made in any package
+from the block's target alone, as a variant's are to be
+(proposals/block_instances.md), at the cost of a target of arguments per
+test. *Rejected:* genrules whose commands the macro formats, as they were
+(a variant's would name its block's layout generator, a target private to
+the block's package, and its entry point, which only the block's sources
+say); the layout's files in LedareBlockInfo (the block's `name` would draw
+its layouts with its own provider's generator, and a variant's `name`
+would have to draw its own); checks that take the block and the process
+and find the layout's files by their names (each would repeat what the
+layout states, and could name another process's files); outputs that the
+rules declare from their own names (the targets that name the files as
+labels would have to read them from the providers instead, a change of
+those targets, which belongs with their own steps, the symmetry test's in
+5d); the DRC and LVS tests'
+arguments in their `args`, from the files' labels (they would name the
+layout's files by the macro's names for them rather than by the layout
+that they check, and a block's checks would get their arguments two ways).
+
 ## Post-layout specs
 
 **Post-layout results need a layout that passes LVS.** The extracted netlist
@@ -255,7 +299,15 @@ their nodes rather than by their addresses. The flattened copy of a
 hierarchical layout is written with a fixed time, which Magic copies into its
 `.ext` file. A test extracts a layout three times and compares the files;
 without the patch, they differed most of the time on SKY130, and sometimes
-on GF180MCU.
+on GF180MCU. A known gap: the patch sorts coupling capacitances by their
+nodes' names only, so where a hierarchical layout's `.ext` lists two between
+the same nodes (`cap "X2/vss" "a" 8.15878` and `-1.15212`), those keep the
+hash table's order. The `.ext` files for LVS that three check tests keep
+(the DAC comparator's on both PDKs, SKY130's passives check) listed such a
+pair in another order from one run to the next, though their LVS reports,
+and the netlists extracted with parasitics, stayed the same (!170). Breaking
+the tie by the value would rebuild Magic and rerun every extraction, so it
+waits for a change that shows that every extracted netlist stays the same.
 *Rejected:* running Magic without address randomization (`setarch -R`, or
 `personality(ADDR_NO_RANDOMIZE)` in its launcher; the order would still
 depend on addresses, which differ with the environment, the build and the
