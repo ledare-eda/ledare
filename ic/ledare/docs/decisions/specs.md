@@ -254,7 +254,17 @@ or what it took.** A search ranks the variants that a block's intent
 allows by its spec alone, and without limits on what a variant costs the
 biggest tend to win, so every block's spec has them, though no README
 gives a block the room that it has in a floorplan, or the converter a
-power budget. A limit comes from the first of these that the block has:
+power budget. Every block has a complete spec, whether anything uses it or
+not, as a demo, but a block that its BUILD file marks work in progress,
+saying why (`ledare_block`'s `work_in_progress`): it may lack a spec, and
+then has no spec checks, no requirements and no sweep, but every other
+check, and its `name` fails to build, so that no other block can use it
+until it is complete, as for a known post-layout failure. `dac_comparator`
+is one, without a spec yet of what the DAC and the comparator do together.
+*Rejected:* an empty spec class for such a block (a spec that claims
+nothing, and that a runner would have to accept for every block); a
+comment (the status would be visible nowhere that the build checks). A
+limit comes from the first of these that the block has:
 
 * A budget that its use gives. The capacitor array's column bounds the
   widths of the comparators and the preamplifier, which stand in it; the

@@ -429,6 +429,76 @@ is the net's, so a drawing can't become a connection list.
 cell as a connection list; connecting pins named like a supply implicitly, as
 global nets do, which hides connections that are easy to get wrong.
 
+**A parent names its children's targets; the build fills in their
+fields, and a test checks the instances.** A block's parameters contain
+those of the blocks inside it (decisions.md), and `ledare_block`'s
+`children` maps each such field, a message of a block's parameters type,
+to the target of the block placed with it, its `name`, as
+`{"mismatched": ":mismatched"}` in ic/ledare/known_failure_test. The
+block's LedareBlockInfo names its children, each with its label,
+generator, processes and built parameter files, so that a check, and a
+variant's parameters, are built from the block's target alone.
+`name_<pdk>_parameters` is then `_block_parameters`, a rule of
+ledare.bzl that reads each child's built parameters
+on the process from its LedareBlockInfo and has the parent's
+`name_merged_parameters` parse the parent's file and values without the
+check of required fields, set each child's field from the child's file,
+and then check the whole. It fails if the parent's file or values set a
+child's field, which would state the child's sizes twice, if the field
+isn't a message of the type that the child's generator takes, or if the
+child has no parameters on the process. The children are among the
+dependencies of the parent's code, `name_code`, so that the merger
+imports their generators and a child known to fail post-layout fails the
+parent's `name`, with its reason, as it fails the rule.
+
+Every block's `name_<pdk>_children` builds the block's schematic from the
+complete parameters, and its spec's benches, as the first stage of each
+measurement builds them at each condition, and its operating point at the
+nominal condition; it fails, naming the instance by its path and how its
+parameters differ from the nearest child's, if a module that another
+block's code made doesn't have the generator, the same object, and the
+parameters of one of the children (ic/ledare/children.py). A module is
+classified in that order: a child's (a child's generator at its
+parameters), whose inside its own tests check; misplaced (a child's
+generator at other parameters); the block's own (its generator, wherever
+that is defined, as `ota_fast`'s is the OTA's), whose inside the test
+checks but not its parameters, so an array's unit cell needs no target;
+and misplaced if another block that the block depends on declares the
+generator, or else defines it in its sources, which the `_depended_on`
+aspect gathers from those blocks' LedareBlockInfo and PyInfo, and the
+block's own otherwise, as a helper's. A generator knows the module that
+defines it (`Generator.module`) for that last rule. Nothing is simulated,
+so a later stage of a measurement, and an operating point at another
+condition, must not place a block that the first stage and the nominal
+one don't. A block that names no children has the test too, so a parent
+that forgets them fails; the buffer, which still states both stages'
+sizes, its second three times the inverter's, a size that needs a variant
+(proposals/block_instances.md, steps 7 and 8), lists its test in
+`known_undeclared_instances`, which tags it manual, until it names them.
+A child fills in one message: a repeated field or a map, which no parent
+has, can't be named by one target, and the merger refuses one; a list of
+targets that the macro flattens could name a repeated field's elements.
+A block without a spec, which is work in progress, as `dac_comparator`
+is, has no benches, so the test builds its schematic alone.
+*Rejected:* a composition script per parent, as `composed_parameters.py`
+was (a tool of each parent's own, and nothing checked that the cells
+placed were the children's); the parent restating its children's sizes
+(written twice, at sizes that no target checks); the test only for a
+parent that names children (a parent that forgets them would pass);
+comparing circuits rather than generators and parameters (a parameter
+that only the layout reads, `pins`, makes another cell of one circuit);
+the block's own modules first, as the test first classified them (a child
+whose generator's module counted as the block's was never checked);
+classifying by module alone (a declared generator that a shared helper or
+factory defines would be the block's own, and the block's own generator
+in a helper library in `deps` another block's); the check in the action
+that builds the parameters, which every target of the parent needs (one
+finding would stop all of them, and building the benches needs the spec
+and its requirements, which the parameters don't); the children from the
+macro's attribute alone (a variant, in another package, has only the
+block's target); simulating later stages to find their benches (the test
+would need the pools' results).
+
 **A block sized for another target is another block, declared in the
 first one's package.** A spec has one set of limits per PDK and a block
 one set of parameters per PDK, so the same circuit sized for another target
@@ -467,7 +537,8 @@ inline rather than in copies of the files. `ledare_block` takes four
 attributes, each keyed by process (the PDK's name): `parameters_files`
 and `requirements_files`, textproto files, and `parameters` and
 `requirements`, Starlark dicts such as `{"sky130A": {"w": {"um": 3.6}},
-...}`. Per process the file comes first, then the dict. A block's
+...}`. Per process the file comes first, then the dict, then a parent's
+children's fields, which neither may set (above). A block's
 processes are the keys that it names, each a PDK of
 `ic/ledare/pdk/pdks.bzl`, checked when the BUILD file loads, as a
 misspelled one would leave the PDK meant with its file's values; its

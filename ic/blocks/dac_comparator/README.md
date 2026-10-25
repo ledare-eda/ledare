@@ -10,29 +10,34 @@ top plates, from below; the SAR logic takes the comparator's outputs and
 drives its clock from above (`ic/blocks/cdac/sar_adc.bzl`).
 
 * `dac_comparator.proto`: the parameters, the arrays' and the
-  comparator's.
-* `composed_parameters.py`: writes them on each PDK
-  (`:dac_comparator_<pdk>_parameters`) from the blocks' built parameters
-  (`//ic/blocks/cdac:cdac_<pdk>_parameters` and the StrongARM's), so that
-  the cells placed are the ones that the blocks' own tests check.
+  comparator's, which are its children's: BUILD names their targets
+  (`children`), from whose built parameters the build fills them in on
+  each PDK (`:dac_comparator_<pdk>_parameters`), so that the cells placed
+  are the ones that the blocks' own tests check.
+  `:dac_comparator_<pdk>_children` tests that the schematic places them so.
 * `dac_comparator.py`: the schematic, which declares the arrays a
   symmetric pair, the comparator on their axis, and `ParasiticSymmetry`
   but for the outputs' capacitances to the supplies, which the
   comparator's own schematic lets differ.
 * `dac_comparator_layout.py`: the layout, which places the blocks' own
   cells (see [Layout](#layout)).
-* `dac_comparator_check_test.py`: DRC, LVS and the parasitic-symmetry
-  check of the composed cell on each PDK, that the comparator's inputs
-  meet the arrays' top plates by abutment, and that the arrays are mirror
-  images about its axis.
+* `dac_comparator_layout_test.py`: that the comparator's inputs meet the
+  arrays' top plates by abutment, and that the arrays are mirror images
+  about its axis, on each PDK, which the block's checks don't see.
 * `dac_comparator_layout_golden.textproto`: the golden hashes of what the
   layout draws from the parameters on each PDK, without variants of the
-  comparator's sizes, which its own golden test draws; and
-  `:dac_comparator_purity`, that the code has no side effects.
+  comparator's sizes, which its own golden test draws.
 
-There is no spec yet, of what the DAC and the comparator do together (the
-comparator's decisions on the codes that the bottom plates switch), so
-this is a library and tests rather than a `ledare_block`.
+It is a `ledare_block` that is work in progress (`work_in_progress` in
+BUILD): there is no spec yet, of what the DAC and the comparator do
+together (the comparator's decisions on the codes that the bottom plates
+switch), so it has no spec checks and no sweep, and no other block can use
+it until it is complete. It has a block's other checks: on each PDK, DRC
+(`:dac_comparator_<pdk>_drc`), LVS (`_lvs`), the extraction, the symmetry
+test (`_symmetry`), which checks the composed cell's `ParasiticSymmetry`,
+the matching test (`_matching`), which leaves the placed blocks' own
+shortfalls to their tests, and the children test; and its golden test,
+`:dac_comparator_layout_golden`, and `:dac_comparator_purity`.
 
 ## Layout
 

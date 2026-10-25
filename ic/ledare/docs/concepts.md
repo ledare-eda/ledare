@@ -76,8 +76,12 @@ A block made of other blocks (a buffer of two inverters, an ADC of a
 comparator and a capacitor array) composes all of their parts:
 
 * **Parameters** contain the parameters of the blocks inside, as messages of
-  their types, or the generator computes them. One parameter file sizes the
-  whole tree, and an optimizer sees every size.
+  their types, so that a sweep or an optimizer sees every size. Each block
+  inside is a child: the parent names its target, and the build fills its
+  field in from that target's own parameters, so that every cell placed is
+  one that its own tests check. A test checks that the schematic and the
+  benches place other blocks only so; what the parent's own code makes, such
+  as an array's unit cell, is the parent's.
 * **Schematic**: the generator places other generators' blocks like devices.
   Each distinct block is one module of the circuit, named by its content, so
   identical instances share it.
@@ -93,10 +97,13 @@ comparator and a capacitor array) composes all of their parts:
   edges), or draws a short route of its own where they don't.
 * **Specs** check the block as a whole, before and after layout.
 
-A block that is known to fail its spec post-layout can't be used by other
-blocks, so that building on an unfinished block can't hide the failure.
-[proposals/block_instances.md](proposals/block_instances.md) proposes that
-every block placed be a declared target, tested at its own parameters.
+A block that is known to fail its spec post-layout, or that is marked work
+in progress, which may lack a spec, can't be used by other blocks, so that
+building on an unfinished block can't hide what it lacks.
+Every block that a parent places is meant to be a declared target, tested
+at its own parameters: a parent that needs a block at other sizes than the
+block's own declares a variant of it, with the requirements of its use
+([proposals/block_instances.md](proposals/block_instances.md)).
 
 ### What block code may not do
 

@@ -152,14 +152,26 @@ py_test(
     ],
 )
 
+# A parent's child, as BUILD passes it to the merger and the children test.
+py_library(
+    name = "child",
+    srcs = ["child.py"],
+    deps = [
+        ":parameters",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
 # Builds a block's parameters on a process from its parameter file and
-# ledare_block's `parameters` (`:<name>_<pdk>_parameters`).
+# ledare_block's `parameters`, and a parent's with its children's filled in
+# (`:<name>_<pdk>_parameters`).
 py_library(
     name = "merged_parameters",
     srcs = ["merged_parameters.py"],
     deps = [
+        ":child",
         ":parameters",
-        "//ic/ledare/schematic",
         "//tools/python:protobuf",
     ],
 )
@@ -175,6 +187,45 @@ py_test(
         ":units",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The children test of a parent, which names the targets of the blocks
+# that it places (`:<name>_<pdk>_children`; `children` in ledare.bzl).
+py_library(
+    name = "children",
+    srcs = ["children.py"],
+    deps = [
+        ":arguments",
+        ":child",
+        ":parameters",
+        ":requirements",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "children_test",
+    size = "small",
+    srcs = ["children_test.py"],
+    deps = [
+        ":child",
+        ":children",
+        ":parameters_py_pb2",
+        ":units",
+        ":units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
     ],
 )
 

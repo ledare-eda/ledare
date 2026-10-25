@@ -37,6 +37,12 @@ ledare_block(
         "buffer_spec.py",
     ],
     generator = "buffer:buffer",
+    # Its parameter files still state both stages, so its children test
+    # finds the inverters undeclared until it names their targets.
+    known_undeclared_instances = {
+        pdk: "the second stage is three times the inverter, a size that no target declares until the inverter_x3 variant (proposals/block_instances.md, steps 7 and 8), so the buffer names no children yet"
+        for pdk in _PARAMETERS_FILES
+    },
     layout = "buffer_layout:buffer_layout",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {

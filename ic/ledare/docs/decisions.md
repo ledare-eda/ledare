@@ -129,14 +129,23 @@ a way connection lists are not; generated structure (arrays, binary weighting)
 is clearer as code.
 *Rejected:* code only (hard for humans to follow even for small cells).
 
-**A block's parameters contain the parameters of the blocks inside it.** A
-parameter message has fields of the inner blocks' parameter types (a buffer's
-`first` and `second` are `InverterParameters`), or the generator computes them.
-One parameter file then sizes the whole tree, required fields are checked at
-every depth (also for computed parameters, when a generator is called), and
-an optimizer sees every size. *Rejected:* pointing at the inner block's own
-parameter files (file I/O in block code, and the inner block could only be
-used at its own sizes).
+**A block's parameters contain the parameters of the blocks inside it,
+which the build fills in from their targets.** A parameter message has
+fields of the inner blocks' parameter types (a buffer's `first` and
+`second` are `InverterParameters`), so required fields are checked at every
+depth and a sweep or an optimizer sees every size. A parent names each such
+field's block, a target, in `children`; its `<name>_<pdk>_parameters` fills
+the field in from that target's built parameters, which the parent's own
+files may not set, and every block's `<name>_<pdk>_children` test fails if
+its schematic or a bench places another block's module at parameters that
+no child has, so that every cell placed is one that its own tests check. A
+module of the block's own code is its own. The buffer, whose second stage
+has no target until the inverter's variant (proposals/block_instances.md,
+steps 7 and 8), lists its test in `known_undeclared_instances` until then.
+*Rejected:* a generator that computes another block's parameters (no target
+checks the cell that it places); block code that reads the inner block's
+files (file I/O). Details: [schematics.md](decisions/schematics.md), "A
+parent names its children's targets, ...".
 
 **A block sized for another target is another block.** The same circuit
 sized for another target (the OTA for bandwidth, `ota_fast`, or for a low
@@ -276,7 +285,10 @@ drift from the spec); a Bazel target per variant. Details:
 
 **Every block's spec bounds its area and power.** A sweep or a search ranks
 variants by the spec alone, and without limits on what a variant costs, the
-biggest variants tend to win. Area is the size of the layout that the
+biggest variants tend to win. Every block has a complete spec, used or not,
+demos included, but a block marked work in progress (`work_in_progress`,
+as `dac_comparator`), which may lack one and which no other block can use
+until it is complete. Area is the size of the layout that the
 block's layout generator draws (`self.layout_size()`), measured alike
 before and after layout; power is a fixed limit on what the bench measures
 (supply current, or energy per cycle, the clocks' included), as a limit

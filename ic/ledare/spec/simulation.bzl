@@ -89,7 +89,8 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
       runner: The planner's FilesToRunProvider.
       args: The planner's first arguments, which say what it plans.
       parameters_file: The File of the parameters that it plans with.
-      requirements_file: The File of the requirements.
+      requirements_file: The File of the requirements, or None for a block
+        without a spec, which is work in progress.
       files: A list of (flag, File) pairs, further inputs of the planner,
         each passed as `<flag>=<path>`, in order.
       schedule: A `simulation_schedule(...)` struct.
@@ -114,9 +115,11 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                 "--simulation-batch-index=" + str(index),
                 "--simulation-batch-count=" + str(schedule.planning_batches),
                 "--simulation-stages=" + str(schedule.stages),
-                "--requirements-file=" + requirements_file.path,
-            ] + [flag + "=" + file.path for flag, file in files]
-            inputs = [parameters_file, requirements_file] + [file for _, file in files] + results
+            ] + (["--requirements-file=" + requirements_file.path] if requirements_file else []) + [
+                flag + "=" + file.path
+                for flag, file in files
+            ]
+            inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + results
             if previous:
                 planning.append("--simulation-previous=" + previous.path)
                 inputs.append(previous)
@@ -223,14 +226,15 @@ def _symmetry_simulations_impl(ctx):
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        # A block without a spec, which is work in progress, names no
+        # operating point and has no requirements.
         args = [
             "symmetry-plan",
             "--pdk=" + pdk,
             "--generator=" + info.generator,
-            "--spec=" + info.spec,
-        ],
+        ] + (["--spec=" + info.spec] if info.spec else []),
         parameters_file = info.parameters_files[pdk],
-        requirements_file = info.requirements_files[pdk],
+        requirements_file = info.requirements_files[pdk] if info.spec else None,
         files = [
             ("--extracted", extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo])),
             ("--circuit", layout.circuit),

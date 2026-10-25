@@ -223,22 +223,29 @@ checks from its LedareLayoutInfo), so `_block_checks` in ledare.bzl makes
 them all, and the sweep, from the block's `name` (`name_library` for a
 known post-layout failure) and what is chosen when BUILD files load: the
 targets' names, the block's processes and whether it has a layout, which
-decide which targets exist, the spec checks' size and shards, and the
-known post-layout failures and asymmetries, which tag tests manual (a
-known failure's reason is what `name_<pdk>_gds` fails with). A variant's
-checks can then be made in any package from its target and the requirement
-that its block have a layout, which no other package can read of the
-block, and which the rules that read a layout generator check, naming the
-block (`check_layout`; proposals/block_instances.md, `ledare_variant`).
-Beside checking its attributes, `ledare_block` itself makes only what a
-variant makes another way, or not at all: the block's code (`name_code`)
-and the binaries that run it in build actions, the layout generator,
-`name_merged_parameters` and `name_requirements_check`, which import the
-code and which `name` names; the built parameters and requirements on each
-process, genrules that run those binaries, whose files `name` returns, so
-that they can't read `name` (a variant is to build its own from its
-block's provider); `name`, and for a known post-layout failure the target
-that fails to build in its place; and the purity test of the block's own
+decide which targets exist, whether it has a spec, which a block that is
+work in progress may lack and without which it has no spec checks and no
+sweep (specs.md, "Every block's spec bounds its area and power ..."), the
+spec checks' size and shards, and the known post-layout failures,
+asymmetries and undeclared instances, which tag tests manual (a known
+failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
+test reads, and from which a variant's parameters are to be built
+(schematics.md, "A parent names its children's targets, ..."). A
+variant's checks can then be made in any package from its target and the
+requirement that its block have a layout, which no other package can read
+of the block, and which the rules that read a layout generator check,
+naming the block (`check_layout`; proposals/block_instances.md,
+`ledare_variant`). Beside checking its attributes, `ledare_block` itself
+makes only what a variant makes another way, or not at all: the block's
+code (`name_code`) and the binaries that run it in build actions, the
+layout generator, `name_merged_parameters` and `name_requirements_check`,
+which import the code and which `name` names; the built parameters and
+requirements on each process, genrules that run those binaries (for a
+parent, `_block_parameters`, a rule that reads its children's targets),
+whose files `name` returns, so that they can't read `name` (a variant is
+to build its own from its block's provider, which `_block_parameters`
+takes too); `name`, and for a known post-layout failure or a block that is
+work in progress the target that fails to build in its place; and the purity test of the block's own
 sources, which a variant, without sources, has none of. *Rejected:* the
 built files as rules that read the block's own provider (a cycle, as
 `name` returns them); the purity test as a rule (it checks the files that

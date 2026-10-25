@@ -56,6 +56,133 @@ def _files_to_run(target):
     """`target`'s FilesToRunProvider, or None without a target."""
     return target[DefaultInfo].files_to_run if target else None
 
+def _children_of(targets):
+    """The children that `targets` name, as LedareBlockInfo has them.
+
+    Args:
+      targets: Dict from a field of the parent's parameters to the child's
+        target, a block's `name`, which returns its LedareBlockInfo.
+
+    Returns:
+      A dict from each field to a struct of the child's `block`, its label,
+      `generator`, "module:function", `processes` and `parameters_files`,
+      a dict from each process to the File of its built parameters there,
+      as its own LedareBlockInfo has them.
+    """
+    children = {}
+    for field, target in targets.items():
+        info = target[LedareBlockInfo]
+        children[field] = struct(
+            block = info.block,
+            generator = info.generator,
+            parameters_files = info.parameters_files,
+            processes = info.processes,
+        )
+    return children
+
+def _child_arguments(children, pdk, path):
+    """The `--child` arguments of `children` on `pdk`, and their files.
+
+    Each is `--child=<field>|<label>|<generator>|<path>`, which
+    ic/ledare/child.py reads. It fails if a child has no parameters on
+    `pdk`, naming the processes that it has.
+
+    Args:
+      children: Dict from a field to its child, as `_children_of` gives it.
+      pdk: The process.
+      path: The function that gives a File's path as the tool finds it.
+
+    Returns:
+      A struct of `args`, a list of arguments, and `files`, the children's
+      parameter files on `pdk`.
+    """
+    args = []
+    files = []
+    for field, child in children.items():
+        check_process(child, pdk)
+        file = child.parameters_files[pdk]
+        args.append("--child=%s|%s|%s|%s" % (field, child.block, child.generator, path(file)))
+        files.append(file)
+    return struct(args = args, files = files)
+
+def _path(file):
+    """`file`'s path in the execution root, as an action's argument."""
+    return file.path
+
+def _block_parameters_impl(ctx):
+    if bool(ctx.attr.children) == bool(ctx.attr.block):
+        fail("%s takes the children's targets, `children`, or a block whose children they are, `block`, not %s" % (
+            ctx.label,
+            "both" if ctx.attr.block else "neither",
+        ))
+    if ctx.attr.block:
+        info = ctx.attr.block[LedareBlockInfo]
+        children = info.children
+        merger = info.parameters_merger
+    else:
+        children = _children_of(ctx.attr.children)
+        merger = ctx.attr.merger[DefaultInfo].files_to_run if ctx.attr.merger else None
+    if not merger:
+        fail("%s needs the merger that imports the parent's code, `merger`" % ctx.label)
+    out = ctx.actions.declare_file(ctx.label.name + ".textproto")
+    passed = _child_arguments(children, ctx.attr.pdk, _path)
+    arguments = [
+        "--generator=" + ctx.attr.generator,
+        "--values=" + ctx.attr.values,
+        "--source=" + ctx.attr.source,
+        "--out=" + out.path,
+    ]
+    inputs = list(passed.files)
+    if ctx.file.file:
+        arguments.append("--file=" + ctx.file.file.path)
+        inputs.append(ctx.file.file)
+    ctx.actions.run(
+        executable = merger,
+        arguments = arguments + passed.args,
+        inputs = inputs,
+        outputs = [out],
+        mnemonic = "LedareParameters",
+        progress_message = "Filling in the children of %{label}",
+    )
+    return [DefaultInfo(files = depset([out]), data_runfiles = ctx.runfiles(files = [out]))]
+
+# A parent's parameters on a process, `<name>.textproto` (in `rules_for_tests`
+# as `block_parameters`): its parameter file
+# with its values merged over it, as a block's are, and each field of its
+# children filled in from that child's built parameters on the process,
+# from the child's LedareBlockInfo: the children's targets, for a block's
+# own, or, for what reads only a block's target (a variant), the children
+# that the block's LedareBlockInfo names, with its merger. Depending on the
+# children's `name`s, it fails to build, with the reason, for a child known
+# to fail post-layout, and for a child without parameters on the process.
+# The merger fails if the parent's file or values set a child's field
+# (ic/ledare/merged_parameters.py). In the runfiles of what has it in its
+# `data`, as a genrule's outputs are.
+_block_parameters = rule(
+    implementation = _block_parameters_impl,
+    attrs = {
+        # A block whose children fill in the fields, from its
+        # LedareBlockInfo, with its merger; or else `children` and `merger`.
+        "block": attr.label(providers = [LedareBlockInfo]),
+        # Dict from a field of the parent's parameters message to the
+        # target of the child that fills it in, a block's `name`.
+        "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
+        # The parent's parameter file on the process, if it has one.
+        "file": attr.label(allow_single_file = [".textproto"]),
+        # The parent's generator, "module:function" with the module's
+        # dotted path, whose parameters message the file has.
+        "generator": attr.string(mandatory = True),
+        # With `children`, the binary that builds the file, which imports
+        # the parent's code and its children's: its `name_merged_parameters`.
+        "merger": attr.label(cfg = "exec", executable = True),
+        "pdk": attr.string(mandatory = True),
+        # What the file's header and errors name: the parent and the process.
+        "source": attr.string(mandatory = True),
+        # The parent's values on the process, as json.encode gives them.
+        "values": attr.string(default = "{}"),
+    },
+)
+
 def _block_impl(ctx):
     if len(ctx.attr.deps) != 1:
         fail("%s forwards one library, not %d" % (ctx.label, len(ctx.attr.deps)))
@@ -86,6 +213,7 @@ def _block_impl(ctx):
     # their own tests (_matching_arguments).
     providers.append(LedareBlockInfo(
         block = ctx.attr.block,
+        children = _children_of(ctx.attr.children),
         generator = ctx.attr.generator,
         layout = ctx.attr.layout or None,
         layout_generator = _files_to_run(ctx.attr.layout_generator),
@@ -100,7 +228,7 @@ def _block_impl(ctx):
             planning_batches = ctx.attr.planning_batches,
             timeout = ctx.attr.timeout,
         ),
-        spec = ctx.attr.spec,
+        spec = ctx.attr.spec or None,
         symmetry_simulations = simulation_schedule(
             stages = _SYMMETRY_STAGES,
             planning_batches = 1,
@@ -116,6 +244,9 @@ _block = rule(
     implementation = _block_impl,
     attrs = {
         "block": attr.string(mandatory = True),
+        # Dict from a field of the block's parameters to its child's
+        # target, a block's `name`, for a parent.
+        "children": attr.string_keyed_label_dict(providers = [LedareBlockInfo]),
         # The block's code, `name_code`: a list of one, under the name
         # that the aspects which follow a library's dependencies (ty's, and
         # _depended_on) follow.
@@ -131,9 +262,11 @@ _block = rule(
         "parameters_merger": attr.label(cfg = "exec", executable = True, mandatory = True),
         "planning_batches": attr.int(mandatory = True),
         "processes": attr.string_list(mandatory = True),
-        "requirements_checker": attr.label(cfg = "exec", executable = True, mandatory = True),
-        "requirements_files": attr.string_keyed_label_dict(allow_files = [".textproto"], mandatory = True),
-        "spec": attr.string(mandatory = True),
+        # Without a spec, none: a block that is work in progress may lack
+        # one, and then has no requirements.
+        "requirements_checker": attr.label(cfg = "exec", executable = True),
+        "requirements_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
+        "spec": attr.string(),
         "stages": attr.int(mandatory = True),
         "symmetry_timeout": attr.int(mandatory = True),
         "timeout": attr.int(mandatory = True),
@@ -142,26 +275,47 @@ _block = rule(
 
 _DependedOnInfo = provider(
     doc = "The blocks that a target depends on, by their LedareBlockInfo.",
-    fields = {"blocks": "Depset of (layout, PDK, parameter File) tuples."},
+    fields = {
+        "blocks": "Depset of (layout, PDK, parameter File) tuples.",
+        "codes": "Depset of (label, generator, modules) tuples.",
+    },
 )
+
+def _modules(target):
+    """The dotted modules of `target`'s own Python sources, its PyInfo's."""
+    return tuple([
+        file.short_path.removesuffix(".py").replace("/", ".")
+        for file in target[PyInfo].direct_original_sources.to_list()
+        if file.extension == "py" and not file.short_path.startswith("../")
+    ])
 
 def _depended_on_impl(target, ctx):
     # What a block's own tests draw its layout from: for the matching tests
     # of the blocks that place it, which leave to its own test what the cell
     # that that test draws falls short of by itself (see
-    # ic/ledare/layout/matching.py).
+    # ic/ledare/layout/matching.py). And whose code a block is, its declared
+    # generator and the modules of its sources: for the children tests of
+    # the blocks that depend on it (ic/ledare/children.py).
     direct = []
-    if LedareBlockInfo in target and target[LedareBlockInfo].layout:
+    codes = []
+    if LedareBlockInfo in target:
         info = target[LedareBlockInfo]
-        direct = [(info.layout, pdk, file) for pdk, file in info.parameters_files.items()]
+        if info.layout:
+            direct = [(info.layout, pdk, file) for pdk, file in info.parameters_files.items()]
+        codes = [(info.block, info.generator, _modules(target))]
     transitive = []
+    transitive_codes = []
     for attribute in ("deps", "data"):
         value = getattr(ctx.rule.attr, attribute, [])
         if type(value) == "list":
             transitive += [dep[_DependedOnInfo].blocks for dep in value if _DependedOnInfo in dep]
+            transitive_codes += [dep[_DependedOnInfo].codes for dep in value if _DependedOnInfo in dep]
 
     # A block's own after those of the blocks that its code depends on.
-    return [_DependedOnInfo(blocks = depset(transitive = transitive + [depset(direct)]))]
+    return [_DependedOnInfo(
+        blocks = depset(transitive = transitive + [depset(direct)]),
+        codes = depset(transitive = transitive_codes + [depset(codes)]),
+    )]
 
 # Gathers the LedareBlockInfo of every block in a library's dependencies.
 _depended_on = aspect(
@@ -321,11 +475,65 @@ def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs
         tags = tags,
     )
 
+def _processes(name, attributes):
+    """The processes of a block, from its attributes.
+
+    It checks the attributes that are keyed by process first.
+    `attributes` is a dict from each attribute's name to its value:
+    `parameters_files` and `parameters`, whose keys are the processes, in
+    the order of `parameters_files`, and `requirements_files` and
+    `requirements`. Each key must be a PDK of
+    Ledare's, and each value of `parameters` and `requirements` a dict.
+    """
+    for attribute in ("parameters", "requirements"):
+        inline = attributes.get(attribute, {})
+        if type(inline) != "dict":
+            fail("%s: %s's %s is a %s, not a dict from PDK name to a dict of values" % (attribute, name, attribute, type(inline)))
+        for pdk, values in inline.items():
+            if type(values) != "dict":
+                fail("%s: %s's %s on %s is a %s, not a dict of values" % (attribute, name, attribute, pdk, type(values)))
+
+    # A misspelled PDK would be a process of its own, and the one meant
+    # would keep its file's values.
+    for attribute, by_pdk in attributes.items():
+        for pdk in by_pdk:
+            if pdk not in PDKS:
+                fail("%s: %s names %s, which isn't a PDK of Ledare's (%s; ic/ledare/pdk/pdks.bzl)" % (attribute, name, pdk, ", ".join(PDKS)))
+
+    # The PDKs, which the parameters and requirements name, in the order of
+    # `parameters_files`.
+    parameters_files = attributes["parameters_files"]
+    processes = list(parameters_files) + [pdk for pdk in attributes["parameters"] if pdk not in parameters_files]
+    if not processes:
+        fail("%s has no parameters on any PDK: parameters_files and parameters are empty" % name)
+    return processes
+
+def _check_children(name, children):
+    """Fails unless `children` maps fields to targets, one target a field."""
+    if type(children) != "dict":
+        fail("children: %s's children is a %s, not a dict from a field of its parameters to a block's target" % (name, type(children)))
+    for field, target in children.items():
+        if type(field) != "string" or type(target) != "string":
+            fail("children: %s's children maps %r to %r: a field of its parameters, a message, is filled in by one block's target, its label" % (name, field, target))
+
+def _distinct(labels):
+    """`labels` without repeats, each by its first spelling.
+
+    A list of labels in an attribute must have none: `":inverter"` and
+    `"//ic/blocks/buffer:inverter"` are one label in that package.
+    """
+    found = {}
+    for label in labels:
+        key = str(native.package_relative_label(label))
+        if key not in found:
+            found[key] = label
+    return found.values()
+
 def ledare_block(
         name,
         srcs,
         generator,
-        spec,
+        spec = None,
         parameters_files = {},
         requirements_files = {},
         parameters = {},
@@ -334,6 +542,9 @@ def ledare_block(
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
+        children = {},
+        known_undeclared_instances = {},
+        work_in_progress = None,
         deps = [],
         size = "small",
         shard_count = 1,
@@ -349,17 +560,19 @@ def ledare_block(
       block's code (`name_code`), so that what depends on it imports the
       code as from a py_library, and returns LedareBlockInfo (see
       block_info.bzl), what the block's checks are built from. If the block
-      is known to fail its spec post-layout on any PDK, it is instead a
-      target that fails to build, giving the reason, so that no other block
-      can use it; the block is then `name_library`, which only the block's
-      own package and scratch code (`//scratch/...`) can use.
+      is known to fail its spec post-layout on any PDK, or is work in
+      progress, it is instead a target that fails to build, giving the
+      reason, so that no other block can use it; the block is then
+      `name_library`, which only the block's own package and scratch code
+      (`//scratch/...`) can use.
     * `name_code`: the py_library of the block's code, private to the
       package, which `name` forwards, and which the binaries that its
       LedareBlockInfo names import (the layout generator, and the tools
       that build the block's parameters and requirements): `name` depends
       on them, so they can't depend on it.
     * `name_<pdk>`: for each of the block's PDKs, the keys of
-      `parameters_files` and `parameters`, a test that builds the block for
+      `parameters_files` and `parameters`, unless the block has no spec, a
+      test that builds the block for
       that PDK and checks it against the spec, with its requirements for
       that PDK (`name_<pdk>_requirements`). It writes a
       SpecReport textproto to the test's undeclared outputs. With a layout
@@ -378,10 +591,21 @@ def ledare_block(
       requirements gets this file from BUILD (`built_requirements`).
     * `name_<pdk>_parameters`: for each PDK, the block's parameters, as
       its targets use them: the file of `parameters_files` with its values
-      of `parameters` merged over it, `name_<pdk>_parameters.textproto`
-      (see ic/ledare/merged_parameters.py), or else an alias of the file. A
-      test or binary that reads the block's parameters gets this file from
-      BUILD (`built_parameters`).
+      of `parameters` merged over it, and a parent's children's filled in,
+      `name_<pdk>_parameters.textproto` (see ic/ledare/merged_parameters.py),
+      or else an alias of the file. A test or binary that reads the block's
+      parameters gets this file from BUILD (`built_parameters`).
+    * `name_<pdk>_children`: for each PDK, a test that the block's
+      schematic and the benches of its spec place other blocks' modules
+      only at its children's parameters, so for a block that names no
+      children, none (see ic/ledare/children.py), but for the PDKs of
+      `known_undeclared_instances`. It simulates nothing: it builds each
+      measurement's first stage at each condition, and the operating point
+      at the nominal one, so a later stage, or an operating point at
+      another condition, must not place a block that these don't. A rule
+      writes its arguments
+      (`name_<pdk>_children_arguments`) from the LedareBlockInfo of `name`,
+      which names the children, and of the blocks that it depends on.
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
@@ -466,7 +690,8 @@ def ledare_block(
         provides them. Each file is in one block's `srcs`.
       generator: The schematic generator, as "module:function", where module
         is a file in this package without ".py", e.g. "inverter:inverter".
-      spec: The spec class, as "module:Class", e.g. "inverter_spec:InverterSpec".
+      spec: The spec class, as "module:Class", e.g. "inverter_spec:InverterSpec";
+        None only for a block that is `work_in_progress`.
       layout: The layout generator, as "module:function", or None. Its file
         is in this package, in `srcs` or in another block's library in
         `deps`.
@@ -535,6 +760,33 @@ def ledare_block(
       requirements: Dict from PDK name to a dict of requirements that the
         block states inline on that PDK, merged over its file of
         `requirements_files` as `parameters` is, and checked as the file is.
+      children: Dict from a field of the block's parameters message, a
+        message of another block's parameters, to the target of the block
+        that it places with them, its `name`, e.g. `{"comparator":
+        "//ic/blocks/strongarm"}`: the block's children. The build fills in
+        each field, on each PDK, from the child's built parameters there
+        (`name_<pdk>_parameters`), so the block's parameter files and
+        `parameters` don't state it, and fails if they do; a block whose
+        children's are all its parameters states `{}` on each of its PDKs
+        in `parameters`, and each child must have parameters on each of
+        them. The children are among the block's dependencies, so one that
+        is known to fail post-layout fails `name`, with its reason, and in
+        its LedareBlockInfo, and the children test (`name_<pdk>_children`)
+        checks that the schematic and the benches place other blocks'
+        modules only so. A field is one message: a repeated field or a map
+        can't be named by one target.
+      work_in_progress: Why the block is work in progress, which mustn't
+        be blank, or None for a complete block. Such a block may lack a
+        `spec`, and then has no spec checks, before or after layout, no
+        requirements and no sweep, but every other check; and `name` fails
+        to build, giving the reason, so that no other block can use it until
+        it is complete, as for `known_postlayout_failures`.
+      known_undeclared_instances: Dict from PDK name to why the block is
+        known to place another block's module at parameters that none of
+        its children has on that PDK, which mustn't be blank: a parent that
+        can't name its children's targets yet. Its `name_<pdk>_children`
+        test is tagged "manual", so that `bazel test //...` skips it until
+        the parent names them; it can still be run by name.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
       size: Size of the prepared-data spec checks (default small).
@@ -551,33 +803,23 @@ def ledare_block(
     """
     if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
         fail("symmetry_batch_timeout must be a positive integer")
-    for attribute, inline in (("parameters", parameters), ("requirements", requirements)):
-        if type(inline) != "dict":
-            fail("%s: %s's %s is a %s, not a dict from PDK name to a dict of values" % (attribute, name, attribute, type(inline)))
-        for pdk, values in inline.items():
-            if type(values) != "dict":
-                fail("%s: %s's %s on %s is a %s, not a dict of values" % (attribute, name, attribute, pdk, type(values)))
-
-    # A misspelled PDK would be a process of its own, and the one meant
-    # would keep its file's values.
-    for attribute, by_pdk in (
-        ("parameters_files", parameters_files),
-        ("requirements_files", requirements_files),
-        ("parameters", parameters),
-        ("requirements", requirements),
-    ):
-        for pdk in by_pdk:
-            if pdk not in PDKS:
-                fail("%s: %s names %s, which isn't a PDK of Ledare's (%s; ic/ledare/pdk/pdks.bzl)" % (attribute, name, pdk, ", ".join(PDKS)))
-
-    # The block's PDKs, which its parameters and requirements name, in the
-    # order of `parameters_files`.
-    processes = list(parameters_files) + [pdk for pdk in parameters if pdk not in parameters_files]
-    if not processes:
-        fail("%s has no parameters on any PDK: parameters_files and parameters are empty" % name)
+    processes = _processes(name, {
+        "parameters": parameters,
+        "parameters_files": parameters_files,
+        "requirements": requirements,
+        "requirements_files": requirements_files,
+    })
+    _check_children(name, children)
     package = native.package_name()
     generator_module, _, generator_function = generator.partition(":")
-    spec_module, _, spec_class = spec.partition(":")
+    if work_in_progress != None and not work_in_progress.strip():
+        fail("work_in_progress: %s: why is empty" % name)
+    if not spec:
+        if work_in_progress == None:
+            fail("spec: %s has no spec; only a block that is work in progress (work_in_progress) may lack one" % name)
+        if requirements_files or requirements:
+            fail("requirements_files and requirements: %s has no spec, whose requirements message they would be" % name)
+    spec_module, _, spec_class = (spec or "").partition(":")
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
@@ -592,6 +834,11 @@ def ledare_block(
                 fail("%s: %s has no layout on %s" % (attribute, name, pdk))
             if not why.strip():
                 fail("%s: %s on %s: why is empty" % (attribute, name, pdk))
+    for pdk, why in known_undeclared_instances.items():
+        if pdk not in processes:
+            fail("known_undeclared_instances: %s has no parameters on %s" % (name, pdk))
+        if not why.strip():
+            fail("known_undeclared_instances: %s on %s: why is empty" % (name, pdk))
     for pdk, groups in known_mismatches.items():
         if not layout or pdk not in processes:
             fail("known_mismatches: %s has no layout on %s" % (name, pdk))
@@ -610,22 +857,30 @@ def ledare_block(
 
     # Each PDK's parameters, which every target of the block uses and tests
     # and binaries read (see `built_parameters`).
-    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters)
+    code = ":" + name + "_code"
+    parameters_files = _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children)
 
-    # A block that is known to fail post-layout isn't finished, so no other
-    # block may build on it: that would hide the failure, which only its
-    # BUILD file records.
+    # A block that is known to fail post-layout, or that is work in
+    # progress, isn't finished, so no other block may build on it: that
+    # would hide what only its BUILD file records.
     library = name
     library_visibility = visibility
+    unfinished = []
     if known_postlayout_failures:
+        unfinished.append("is known to fail its spec post-layout (%s), so no other block can use it until that is fixed; see known_postlayout_failures in its BUILD.bazel" % (
+            "; ".join(["%s: %s" % (pdk, why) for pdk, why in sorted(known_postlayout_failures.items())])
+        ))
+    if work_in_progress != None:
+        unfinished.append("is work in progress (%s), so no other block can use it until it is complete; see work_in_progress in its BUILD.bazel" % work_in_progress)
+    if unfinished:
         library = name + "_library"
         library_visibility = ["//scratch:__subpackages__"]
         _unusable(
             name = name,
-            reason = "//%s:%s is known to fail its spec post-layout (%s), so no other block can use it until that is fixed; see known_postlayout_failures in its BUILD.bazel. (Scratch code can use :%s.)" % (
+            reason = "//%s:%s %s. (Scratch code can use :%s.)" % (
                 package,
                 name,
-                "; ".join(["%s: %s" % (pdk, why) for pdk, why in sorted(known_postlayout_failures.items())]),
+                "; and it ".join(unfinished),
                 library,
             ),
             # Not built by `bazel build //...`, only by what needs it.
@@ -635,19 +890,19 @@ def ledare_block(
 
     # The block's code, which `name` forwards, and which the binaries that
     # `name` names import: `name` depends on them, so they can't depend on
-    # it.
-    code = ":" + name + "_code"
+    # it. A parent's children are among its dependencies, so that one known
+    # to fail post-layout fails the parent's `name`, with its reason.
     py_library(
         name = name + "_code",
         srcs = srcs,
-        deps = deps + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
+        deps = _distinct(deps + list(children.values())) + _FRAMEWORK_DEPS + (["//ic/ledare/layout"] if layout else []),
         visibility = ["//visibility:private"],
     )
 
     # Other packages use the block's code through `name`, not its files.
     native.exports_files(srcs, visibility = ["//visibility:private"])
 
-    requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements)
+    requirement_targets = _requirements(name, package, spec, processes, requirements_files, requirements) if spec else {}
     schedule = simulations or simulation_schedule()
 
     # The layout generator, which the layout's rule runs: it imports the
@@ -669,8 +924,9 @@ def ledare_block(
         name = library,
         deps = [code],
         block = "//%s:%s" % (package, name),
+        children = children,
         generator = _module(package, generator_module) + ":" + generator_function,
-        spec = _module(package, spec_module) + ":" + spec_class,
+        spec = _module(package, spec_module) + ":" + spec_class if spec else "",
         layout = layout_reference if layout else "",
         processes = processes,
         parameters_files = parameters_files,
@@ -681,7 +937,7 @@ def ledare_block(
         timeout = schedule.timeout,
         symmetry_timeout = symmetry_batch_timeout,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
-        requirements_checker = ":" + name + "_requirements_check",
+        requirements_checker = ":" + name + "_requirements_check" if spec else None,
         parameters_merger = ":" + name + "_merged_parameters",
         visibility = library_visibility,
     )
@@ -694,11 +950,13 @@ def ledare_block(
         block = ":" + library,
         processes = processes,
         layout = bool(layout),
+        spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
+        known_undeclared_instances = known_undeclared_instances,
     )
 
     # The block's own sources have no side effects.
@@ -753,24 +1011,27 @@ def _requirements(name, package, spec, processes, requirements_files, requiremen
         built[pdk] = ":" + target
     return built
 
-def _merged_parameters(name, package, generator, processes, parameters_files, parameters):
+def _merged_parameters(name, package, generator, processes, parameters_files, parameters, code, children):
     """The parameter files that the block's targets use, by PDK.
 
-    Each is `name_<pdk>_parameters`: where the block states `parameters` on
-    the PDK, a file built from them, merged over its file of
-    `parameters_files` if it has one, `name_<pdk>_parameters.textproto`
-    (see `parameters` in `ledare_block`); elsewhere, an alias of its file.
+    Each is `name_<pdk>_parameters`: for a parent, a file built from its
+    file of `parameters_files` and its values of `parameters`, if it has
+    them, with its children's filled in (`_block_parameters`); else, where
+    the block states `parameters` on the PDK, a file built from them,
+    merged over its file of `parameters_files` if it has one; both
+    `name_<pdk>_parameters.textproto` (see `parameters` and `children` in
+    `ledare_block`). Elsewhere, an alias of its file.
     """
 
-    # The tool imports the generator from the block's code (see
-    # `name_code`). Every block has it, also one that states no
-    # `parameters`, as its LedareBlockInfo names it for what merges values
-    # over the block's.
+    # The tool imports the generator from the block's code, `code` (see
+    # `name_code`), and a parent's children's from it too. Every block has
+    # it, also one that states no `parameters`, as its LedareBlockInfo
+    # names it for what merges values over the block's.
     tool = name + "_merged_parameters"
     py_binary(
         name = tool,
         main_module = "ic.ledare.merged_parameters",
-        deps = [":" + name + "_code", "//ic/ledare:merged_parameters"],
+        deps = [code, "//ic/ledare:merged_parameters"],
         visibility = ["//visibility:private"],
     )
     generator_module, _, generator_function = generator.partition(":")
@@ -780,6 +1041,19 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
         if native.existing_rule(target):
             fail("%s: the package already has a rule %s, which is the name of the block's parameters on %s" % (name, target, pdk))
         file = parameters_files.get(pdk)
+        if children:
+            _block_parameters(
+                name = target,
+                merger = ":" + tool,
+                generator = _module(package, generator_module) + ":" + generator_function,
+                source = "//%s:%s on %s" % (package, name, pdk),
+                file = file,
+                values = json.encode(parameters.get(pdk, {})),
+                children = children,
+                pdk = pdk,
+            )
+            built[pdk] = ":" + target
+            continue
         if pdk not in parameters:
             native.alias(name = target, actual = file)
             built[pdk] = file
@@ -1111,17 +1385,19 @@ def _symmetry_arguments_impl(ctx):
         extracted_netlist(ctx.label, layout, ctx.attr.extraction[LedareExtractionInfo]),
         layout.circuit,
         info.parameters_files[pdk],
-        info.requirements_files[pdk],
-    ]
+    ] + ([info.requirements_files[pdk]] if info.spec else [])
+
+    # A block without a spec, which is work in progress, names no operating
+    # point and has no requirements.
     out = _arguments_file(ctx, [
         "symmetry",
         "--extracted=" + _rlocationpath(ctx, files[0]),
         "--circuit=" + _rlocationpath(ctx, files[1]),
         "--pdk=" + pdk,
         "--generator=" + info.generator,
-        "--spec=" + info.spec,
+    ] + (["--spec=" + info.spec] if info.spec else []) + [
         "--parameters-file=" + _rlocationpath(ctx, files[2]),
-        "--requirements-file=" + _rlocationpath(ctx, files[3]),
+    ] + (["--requirements-file=" + _rlocationpath(ctx, files[3])] if info.spec else []) + [
         "--simulation-manifest=" + _rlocationpath(ctx, simulations.manifest),
     ] + [
         "--simulation-results=" + _rlocationpath(ctx, result)
@@ -1533,6 +1809,97 @@ _SWEEP_TOOLS = {
     "netgen": "@eda//:netgen",
 }
 
+def _children_arguments_impl(ctx):
+    pdk = ctx.attr.pdk
+    target = ctx.attr.block
+    info = target[LedareBlockInfo]
+    check_process(info, pdk)
+    files = [info.parameters_files[pdk]]
+    args = [
+        "--block=" + info.block,
+        "--generator=" + info.generator,
+        "--pdk=" + pdk,
+        "--parameters-file=" + _rlocationpath(ctx, files[0]),
+    ]
+
+    # A block without a spec, which is work in progress, has no benches.
+    if info.spec:
+        files.append(info.requirements_files[pdk])
+        args += [
+            "--spec=" + info.spec,
+            "--requirements-file=" + _rlocationpath(ctx, files[1]),
+        ]
+    passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file))
+
+    # Whose code the other blocks that the block depends on are, and its
+    # own, which they place: the block's isn't another's.
+    others = [
+        "--other=%s|%s|%s" % (block, generator, ",".join(modules))
+        for block, generator, modules in target[_DependedOnInfo].codes.to_list()
+        if block != info.block
+    ]
+    out = _arguments_file(ctx, args + passed.args + others)
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + files + passed.files),
+    )]
+
+# The children test's arguments, a file of them, one a line, which the test
+# reads (`@` and its path in the runfiles; see ic/ledare/children.py): the
+# block's label, generator and parameters on the process, its spec and
+# requirements there, if it has a spec, and its children, from its
+# LedareBlockInfo; and the label, declared generator and source modules of
+# each other block that it depends on, which the `_depended_on` aspect
+# gathers. With the files in its runfiles.
+_children_arguments = rule(
+    implementation = _children_arguments_impl,
+    attrs = {
+        # The block's `name` (`name_library` for a known post-layout
+        # failure, or for a block that is work in progress).
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
+        "pdk": attr.string(mandatory = True),
+    },
+)
+
+def _children_test(name, block, pdk, tags):
+    """The children test of a block on `pdk`, `name`, and its arguments.
+
+    A rule writes the test's arguments from the LedareBlockInfo of the
+    block and of the blocks that it depends on. The test depends on the
+    block, whose code imports the children's and theirs, and on the PDK's
+    descriptor, from which it builds the schematic and the benches, which
+    it doesn't simulate.
+
+    Args:
+      name: The test, `<block>_<pdk>_children`.
+      block: The block's `name` (`name_library` for a known post-layout
+        failure, or for a block that is work in progress).
+      pdk: The process, one of the block's and every child's.
+      tags: The test's tags; its arguments' target is also "manual".
+    """
+    arguments = name + "_arguments"
+    _children_arguments(
+        name = arguments,
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+    py_test(
+        name = name,
+        size = "small",
+        main_module = "ic.ledare.children",
+        args = ["@$(rlocationpath :" + arguments + ")"],
+        data = [":" + arguments],
+        deps = [
+            block,
+            "//ic/ledare:children",
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ],
+        tags = tags,
+    )
+
 def _block_checks(
         name,
         block,
@@ -1542,7 +1909,9 @@ def _block_checks(
         size,
         shard_count,
         known_postlayout_failures,
-        known_asymmetries):
+        known_asymmetries,
+        known_undeclared_instances,
+        spec = True):
     """Every check of a block, and its sweep, made from its target `block`.
 
     Rules build each check's actions from the block's LedareBlockInfo, and
@@ -1571,16 +1940,31 @@ def _block_checks(
         known to fail its spec post-layout there.
       known_asymmetries: Dict from PDK name to why the block's layout is
         known to fail the symmetry test there.
+      known_undeclared_instances: Dict from PDK name to why the block is
+        known to place other blocks' modules at parameters that none of its
+        children has there, which tags its children test "manual".
+      spec: Whether the block has a spec, without which it has no spec
+        checks and no sweep (a block that is work in progress).
     """
     for pdk in processes:
-        _spec_check(
-            name = name + "_" + pdk,
+        # The block places other blocks' modules only at its children's
+        # parameters, which it names in its LedareBlockInfo; see
+        # ic/ledare/children.py.
+        _children_test(
+            name = name + "_" + pdk + "_children",
             block = block,
             pdk = pdk,
-            size = size,
-            shard_count = shard_count,
-            tags = [],
+            tags = ["manual"] if pdk in known_undeclared_instances else [],
         )
+        if spec:
+            _spec_check(
+                name = name + "_" + pdk,
+                block = block,
+                pdk = pdk,
+                size = size,
+                shard_count = shard_count,
+                tags = [],
+            )
         if not layout:
             continue
         _layout_targets(
@@ -1595,16 +1979,17 @@ def _block_checks(
             pdk = pdk,
             known_asymmetry = pdk in known_asymmetries,
         )
-        _spec_check(
-            name = name + "_" + pdk + "_postlayout",
-            block = block,
-            pdk = pdk,
-            size = size,
-            shard_count = shard_count,
-            tags = ["manual"] if pdk in known_postlayout_failures else [],
-            extracted = name + "_" + pdk + "_extracted.spice",
-            lvs = name + "_" + pdk + "_lvs_report.binarypb",
-        )
+        if spec:
+            _spec_check(
+                name = name + "_" + pdk + "_postlayout",
+                block = block,
+                pdk = pdk,
+                size = size,
+                shard_count = shard_count,
+                tags = ["manual"] if pdk in known_postlayout_failures else [],
+                extracted = name + "_" + pdk + "_extracted.spice",
+                lvs = name + "_" + pdk + "_lvs_report.binarypb",
+            )
 
     # Golden hashes of what the layout generator draws from the parameters
     # on every PDK; see "Changing what layout code draws" in
@@ -1617,9 +2002,12 @@ def _block_checks(
             golden = golden,
         )
 
-    # Checks variants of the parameters; see ic/ledare/docs/sweeps.md. It
+    # Checks variants of the parameters against the spec, which a block
+    # that is work in progress may lack; see ic/ledare/docs/sweeps.md. It
     # depends on the library, also if the block is known to fail
     # post-layout: a sweep is how to explore fixes.
+    if not spec:
+        return
     _sweep_arguments(
         name = name + "_sweep_arguments",
         block = block,
@@ -1638,12 +2026,14 @@ def _block_checks(
         ] + ["//ic/ledare/pdk:" + pdk for pdk in processes],
     )
 
-# The rules that write the arguments of a golden test and a sweep, for
-# Ledare's own analysis tests (ic/ledare/known_failure_test,
-# ic/ledare/scheduling_test), which make them on their own to test how
-# they fail: made by the macros, a failing one would break every test that
-# reads it. Blocks use the macros.
+# The rules that write the arguments of a golden test and a sweep, and
+# that build a parent's parameters, for Ledare's own analysis tests
+# (ic/ledare/known_failure_test, ic/ledare/scheduling_test), which make
+# them on their own to test how they fail, or a parent's parameters from
+# its target alone: made by the macros, a failing one would break every
+# test that reads it. Blocks use the macros.
 rules_for_tests = struct(
+    block_parameters = _block_parameters,
     golden_arguments = _golden_arguments,
     sweep_arguments = _sweep_arguments,
 )
