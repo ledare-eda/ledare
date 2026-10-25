@@ -10,7 +10,7 @@ each other and could conflict, never coordinates.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -18,7 +18,7 @@ from functools import partial
 from keyword import iskeyword
 from typing import Literal
 
-from ic.ledare.layout.layout import Layout
+from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.authoring import (
     Boundary,
@@ -44,6 +44,7 @@ from ic.ledare.layout.routing.lowering import (
     Lack,
     Unproven,
     lower,
+    room,
     straight_runs,
 )
 from ic.ledare.layout.routing.metric import ConstraintError, Room, RoomUnfound
@@ -352,10 +353,13 @@ def _members(group: Group) -> list[str]:
 
 @dataclass(frozen=True)
 class Drawn:
-    """A lowered expansion, and the orders ``draw`` added to it."""
+    """A lowered expansion, the orders ``draw`` added to it, and the rows
+    that it lowered on: those it was given, or where a lowering that needed
+    more room between them placed them again (``Layout.native_rows``)."""
 
     lowered: DrawnGraph
     completed: tuple[SpatialOrder, ...]
+    native: NativeRows
 
 
 class Explained(Exception):
@@ -426,7 +430,18 @@ def draw(
     checked against ``native``'s contacts, which raises a PictureError for a
     claim that they contradict. A lowering whose constraints contradict
     raises ConstraintError with their conflict, each element named with
-    where the picture draws it."""
+    where the picture draws it.
+
+    Where the rows are too near for what the picture draws between them,
+    and the layout lets those gaps widen (``place_rows``'s ``auto``,
+    ``at_least``), draw places the rows again, once its turns have failed,
+    and draws again there from scratch, without the orders that it added on
+    the nearer rows: so that derived gaps draw what they draw stated. It
+    places them at the least gaps at which the picture's own orders hold
+    with those that it added that the failing constraints name (``_needs``),
+    a step from which the gaps may grow again; where it first draws, they
+    needn't be the least at which it would. Each placement costs a draw, up
+    to ``attempts`` of them."""
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
     layout.state(*(verdict.statement for verdict in expansion.techniques))
@@ -439,6 +454,49 @@ def draw(
     if _explaining.get():
         raise Explained(expansion)
     _check_edges(layout, expansion)
+    if native is not layout.native_rows:
+        raise LayoutError(
+            f"{layout.schematic.name}: draw's rows aren't the layout's "
+            "(layout.native_rows), which a lowering may have placed again, wider"
+        )
+    for _ in range(attempts):
+        drawn = _drawn_on(layout, expansion, native, attempts)
+        if isinstance(drawn, Drawn):
+            return drawn
+        if not any(native.free):
+            raise drawn.error
+        room = drawn.needs()
+        if room is None or not room.widens or room.gaps is None:
+            # The error's own room, which counts every order that draw
+            # added, so that the error never names free gaps that draw
+            # could have widened.
+            room = drawn.error.room
+        if room is None or not room.widens or room.gaps is None:
+            raise drawn.error.whatever_the_gaps()
+        native = layout._widened(tuple(g.least for g in room.gaps))
+    raise PictureError(
+        f"the rows were placed again {attempts} times, each further apart, and "
+        "the picture still needs more room"
+    )
+
+
+@dataclass(frozen=True)
+class _Short:
+    """A draw whose constraints can't hold on its rows: the error that
+    ``draw`` raises unless it widens them, and the room that it widens
+    them by (``_needs``)."""
+
+    error: ConstraintError
+    needs: Callable[[], Room | None]
+
+
+def _drawn_on(
+    layout: Layout, expansion: Expansion, native: NativeRows, attempts: int
+) -> Drawn | _Short:
+    """``draw`` on the rows as ``native`` places them, which it doesn't
+    move: completing and turning orders, from scratch; or, where its
+    constraints can't hold on them, the error and the room that it needs
+    (``_Short``)."""
     graph = expansion.graph
     checked = replace(expansion, native=native)
     _check(checked, graph, layout.pdk.name)
@@ -449,15 +507,22 @@ def draw(
     # The last error whose orders by line draw turned, which says what room
     # between the rows they need, with the turns before it, which held: if
     # its turns fail too, the error does. An earlier one's room would count
-    # orders by line that a later pass turned and that hold so.
+    # orders by line that a later pass turned and that hold so. And the
+    # orders that draw had added then.
     turning: ConstraintError | None = None
+    before_turns: list[SpatialOrder] = []
     passes = turnings = 0
     while passes < attempts:
         try:
             lowered = lower(
-                layout, graph, native.pins, native.objects, native.object_layers
+                layout,
+                graph,
+                native.pins,
+                native.objects,
+                native.object_layers,
+                widen=False,
             )
-            return Drawn(lowered, tuple(completed))
+            return Drawn(lowered, tuple(completed), native)
         except ConstraintError as error:
             # A turn whose order left to right the contacts contradict is no
             # way out: leave it, and report the conflict that it was to undo.
@@ -468,15 +533,22 @@ def draw(
                 with_trial = replace(graph, orders=(*expansion.graph.orders, *orders))
                 if not checked.contradictions(layout.pdk.name, with_trial):
                     turns = trial
+            # The orders that the room for widening the rows counts (see
+            # _needs): this error's, or, by line, the turned ones'.
+            needing, needed = error, completed
             if turns:
-                turning = error
+                turning, before_turns = error, completed
             elif turning is not None and error.room is None:
+                needing, needed = turning, before_turns
                 error = ConstraintError(
                     str(error), error.conflict, partial(_by_line, turning)
                 )
             located = error.located(checked.located)
             if not turns:
-                raise located from None
+                return _Short(
+                    located,
+                    partial(_needs, layout, expansion, native, needed, needing),
+                )
             if turnings == attempts:
                 raise located.noted(
                     f"(after {attempts} passes of orders that draw turned left to "
@@ -501,6 +573,35 @@ def draw(
                 graph = replace(graph, orders=(*before, *added[: i + 1]))
                 _check(checked, graph, layout.pdk.name, order)
     raise PictureError(f"no proof after {attempts} passes of added orders")
+
+
+def _needs(
+    layout: Layout,
+    expansion: Expansion,
+    native: NativeRows,
+    completed: Sequence[SpatialOrder],
+    error: ConstraintError,
+) -> Room | None:
+    """The room between the rows that ``error``'s constraints need, of the
+    picture's own orders and those of the orders that draw ``completed``
+    that take part in its conflict: the others draw added on these rows,
+    and wider rows, on which it draws again from scratch, may not need
+    them, so the room that counts them, the error's, may be wider than the
+    picture needs. Where the narrowing of the conflict stopped short, as on
+    a machine too slow for the solve's budget, its rows are partial, so it
+    counts every order that draw completed rather than depend on how far
+    it got."""
+    conflict = error.conflict
+    if conflict is None:
+        return None
+    taking = [
+        order
+        for order in completed
+        if conflict.stopped
+        or any(row.reason.startswith(f"{order.label(0)}: ") for row in conflict.rows)
+    ]
+    graph = replace(expansion.graph, orders=(*expansion.graph.orders, *taking))
+    return room(layout, graph, native.pins, native.objects, native.object_layers)
 
 
 def _by_line(turning: ConstraintError) -> Room | None:

@@ -348,9 +348,12 @@ py_test(
 # block's built parameters, which it reads, with the block's layout
 # generator, from the block's target (its LedareBlockInfo), as the block's
 # own golden does; the StrongARM's four tracks name their layout, and the
-# authored construction its parameters too. The OTAs', the
-# bank's and the preamplifier's are small: they took 8, 12, 14 and 12 s
-# beside other tests.
+# authored construction its parameters too. The OTAs' and the
+# bank's are small: they took 8, 12 and 14 s beside other tests. The
+# preamplifier's is medium: its gaps are auto, so each variant derives its
+# own, in several lowerings, and one that fails says what can't hold
+# whatever the gaps, a solve narrowed to a conflict, past a small test's
+# minute beside other tests.
 # The StrongARM's two pictures and the double tail's two layouts lower each
 # variant in seconds, 98, 108, 86 and 56 s in all, so they are medium, in
 # two shards each, which a heavier load keeps under medium's 300 s.
@@ -386,6 +389,7 @@ layout_golden_test(
 
 layout_golden_test(
     name = "preamp_size_variants_golden",
+    size = "medium",
     block = "//ic/blocks/preamp",
     changes = _SIZE_CHANGES,
     golden = "golden/preamp_size_variants_golden.textproto",

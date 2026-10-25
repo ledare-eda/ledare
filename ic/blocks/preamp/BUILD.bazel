@@ -87,12 +87,13 @@ picture_explain(
 )
 
 # The picture's kept form, each port's pin a strap over the cell's height,
-# and the finger counts that the picture draws. Small: it draws the layout
-# three times, in 20 to 25 s. The tests of Ledare on the picture are
-# //ic/framework_tests:preamp_picture_test.
+# and the finger counts that the picture draws. Medium: it draws the layout
+# three times, each deriving its gaps (auto) in six lowerings, in about 20 s
+# alone and past a small test's minute beside a full build. The tests of
+# Ledare on the picture are //ic/framework_tests:preamp_picture_test.
 py_test(
     name = "preamp_layout_test",
-    size = "small",
+    size = "medium",
     srcs = ["preamp_layout_test.py"],
     deps = [
         ":preamp",

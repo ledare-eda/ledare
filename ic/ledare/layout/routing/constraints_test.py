@@ -120,6 +120,29 @@ class RoomTest(unittest.TestCase):
             with self.subTest(copy=copy):
                 self.assertTrue(str(copy).endswith(said), str(copy))
 
+    def test_whatever_the_gaps_leads_with_the_rooms_conflict(self) -> None:
+        # Where the room says that no gaps would do, with the constraints
+        # that can't hold whatever the gaps, the error leads with those;
+        # with a room of gaps, or none, it stays as it is.
+        error = self.conflict()
+        assert error.conflict is not None
+        freed = self.conflict().conflict
+        assert freed is not None
+        nowhere = ConstraintError.of(error.conflict, Room(None, conflict=freed))
+        led = nowhere.whatever_the_gaps()
+        self.assertIs(led.conflict, freed)
+        self.assertEqual(
+            str(led),
+            freed.describe(
+                lead="contradictory geometry constraints, whatever the gaps "
+                "between the rows, every row's order and x kept"
+            ),
+        )
+        room = Room((RowGap("upper", "lower", 160, 445, True),))
+        for kept in (ConstraintError.of(error.conflict, room), error):
+            with self.subTest(room=kept.room):
+                self.assertIs(kept.whatever_the_gaps(), kept)
+
     def test_a_note_keeps_the_room(self) -> None:
         # A note goes after the conflict, and the room, with its text, stays.
         error = self.conflict()

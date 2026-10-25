@@ -1541,6 +1541,74 @@ What a picture can't draw, from the ports and from the plan's statements
     that holds changed. The measurements, on the preamplifier, the
     StrongARM, the mirror bank, the OTA, the inverter and `landing_cases`'
     TRACK, are in !186's description and pinned by their tests.
+    **The second step's design.** A gap that `Layout.place_rows` is
+    given as `at_least(n)`, or `auto` (`at_least(0)`), is one that the
+    lowering may widen; `auto` is the normal form, and what no gaps
+    given mean; a number stays pinned, as every gap is now, so that what
+    a stated gap means doesn't change. (Numbers as lower bounds,
+    the wording above, would change it: the OTA's sweep's `tighter`
+    variant, which doesn't fit on sky130A, would draw there as a wider
+    variant, under its name, rather than fail.)
+    - *How the gaps enter the solve.* Placement puts each row as near as
+      `n` and the rules let it, and the lowering solves there, the rows
+      pinned, as now: a layout that fits draws what it did, at no cost.
+      Where the constraints can't hold, the first step's room, with the
+      pinned gaps held as they are, is the solve whose variables the gaps
+      are; where it widens only free gaps, the layout places the rows
+      again at its gaps (their shapes, implants and wells anew) and the
+      lowering solves again there, pinned, as for those gaps stated.
+      `draw` lowers a picture at one placement as now, completing and
+      turning orders, and where that fails for room, places the rows
+      again and draws from scratch, without the orders that it added on
+      the nearer rows, so that derived gaps draw what they draw stated.
+      It widens them by the room of the picture's own orders and of those
+      that it added that the failing constraints name, as the others,
+      which it added on the nearer rows, wider rows may not need: the room
+      that counts them asked 100 nm more of the StrongARM's pair's channel
+      on gf180mcuD than the picture draws in. The gaps grow in steps, each
+      the least that the constraints of the last try need; where the
+      picture draws first, it may draw with less in a gap that an earlier
+      step widened.
+    - *Height against the other objectives.* Lexicographic: the rows'
+      span first, then each row as low as it can be, from the bottom up,
+      in the room's solve; then, at those gaps, the lowering's objectives
+      as they are (wire length, the cell's extent, the tie-breaks). No gap
+      is traded for wire length, and a fit at the stated least keeps it.
+      A turn costs no height, so `draw` turns orders by line before it
+      widens a gap for them. The span is the height that the gaps decide:
+      what stands above the top row and below the bottom one moves with
+      them.
+    - *The rows' vertical rules.* As the first step's room has them:
+      placement at the least gaps keeps every rule that keeps rows apart
+      (layer spaces, implants, wells, wells' spacing), and wider gaps keep
+      them, so each free gap is at least as placed; the latch-up distance,
+      the one rule that keeps rows together, bounds each transistor row's
+      distance from the tap row that reaches it nearest as placed. Placing
+      the rows again checks the taps' reach, as placement does.
+    - *Nothing else moves.* The layout refuses to place the rows again
+      once anything else was drawn after `place_rows`, which would no
+      longer stand where the rows are; a lowering's pins and objects of
+      the routing's own move with the row whose envelope holds them.
+    - *Rejected:* numbers as lower bounds (above); the rows' offsets as
+      variables of every solve and of the proof, which would then have to
+      hold at every gap above the bound rather than at the one drawn; a
+      weighted sum of height and wire length (a unit to choose, and a gap
+      that fits could grow); widening before turning (the double tail's N
+      beside K on sky130A costs no height, and above it 0.125 µm); keeping
+      `draw`'s orders across a new placement (the layout would depend on
+      the gaps tried on the way); trying gaps by lowering again (a
+      lowering a try, and no least); the lowering choosing which tap
+      reaches a row (a disjunction); moving rows in x, or reordering rows
+      or fingers (placement's). The current mirror's reserved 2 µm channel
+      stays the block's choice, at which it is qualified: `auto` would
+      derive 670 nm on gf180mcuD and 470 nm on sky130A, no search of
+      placements, as the rows' order and x stay.
+    **Built, the second step,** as designed (routing.md, "Native
+    transistor rows"; decisions/authored_routing.md, "A gap between native
+    rows is pinned, or at least a value, ..."). The preamplifier's gaps are
+    all `auto`; the inverter keeps its own, as the routing needs no more
+    than the rules' and its 180 nm on gf180mcuD are the buffer's. The
+    measurements are in !187's description and pinned by the tests.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

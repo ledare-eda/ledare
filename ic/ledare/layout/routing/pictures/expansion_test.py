@@ -311,7 +311,7 @@ class TurnTest(unittest.TestCase):
         from then on; returns the count of lowerings, in a list."""
         calls = [0]
 
-        def lower(*_: object) -> None:
+        def lower(*_: object, widen: bool = True) -> None:
             calls[0] += 1
             raise errors[min(calls[0], len(errors)) - 1]
 
