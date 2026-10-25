@@ -102,8 +102,9 @@ or reach what depends on it; the DRC test's PDK, whose decks it runs, is a
 dependency that the macro gives the test. What is chosen when BUILD files
 load stays there: whether the block has a layout, which decides whether
 these targets exist; the targets' names and their outputs', which other
-targets name as files (the spec test after layout, the symmetry test's
-pool, the render); the tests' sizes and dependencies; and a known
+targets name as files (the spec test after layout and the render; the
+symmetry test names the layout and the extraction, below); the tests'
+sizes and dependencies; and a known
 post-layout failure, whose reason, which mustn't be blank, `name_<pdk>_gds`
 fails with and which tags it manual. So a block's layout targets can be made in any package
 from the block's target alone, as a variant's are to be
@@ -117,12 +118,55 @@ would have to draw its own); checks that take the block and the process
 and find the layout's files by their names (each would repeat what the
 layout states, and could name another process's files); outputs that the
 rules declare from their own names (the targets that name the files as
-labels would have to read them from the providers instead, a change of
-those targets, which belongs with their own steps, the symmetry test's in
-5d); the DRC and LVS tests'
+labels, the spec test after layout and the render, would have to read them
+from the providers instead); the DRC and LVS tests'
 arguments in their `args`, from the files' labels (they would name the
 layout's files by the macro's names for them rather than by the layout
 that they check, and a block's checks would get their arguments two ways).
+
+**The symmetry and matching tests' simulations and arguments are rules
+that read the block's LedareBlockInfo and its layout's.** `_layout_checks`
+in ledare.bzl makes both tests of a block's layout on a process. The
+symmetry test's pool, `name_<pdk>_symmetry_simulations`
+(`symmetry_simulations` in ic/ledare/spec/simulation.bzl), plans the
+calibration from the block's `name`, its generator, spec, parameter and
+requirement files on the process and the symmetry test's schedule
+(`symmetry_simulations`, whose timeout is `symmetry_batch_timeout`), and
+from the layout's targets: `name_<pdk>_layout`, whose LedareLayoutInfo
+gives the circuit and the process, and `name_<pdk>_extraction`, whose
+LedareExtractionInfo gives the extracted netlist and the layout that it is
+of. It fails to build if the layout is another block's, or the extraction
+another layout's. Its planner, `name_<pdk>_symmetry_plan_tool`, is
+check.py as a binary with the test's dependencies, which the macro makes
+beside the test and the pool takes as its runner, as a spec check's is
+(netlists_and_simulation.md, "A spec check's simulations and arguments are
+rules that read the block's LedareBlockInfo, ...").
+`name_<pdk>_symmetry_arguments` and `name_<pdk>_matching_arguments` write
+the tests' arguments, one a line, from the same providers and the pool,
+with the files that they name in their runfiles; the tests get `@<its path
+in the runfiles>`, as the DRC and LVS tests do. The matching test's
+arguments include, as `--tested`, the layout and parameter file on the
+process of every block that the block depends on, its own after theirs,
+which the `_depended_on` aspect gathers from their LedareBlockInfo (see "A
+placed block's groups are measured in the parent"), and each test's
+include the entries of `known_mismatches` that it reads, from the block's
+provider (see "Shortfalls are listed by PDK, group and rule"). What is
+chosen when BUILD files load stays there: the targets' names, the tests'
+sizes and dependencies (the PDK that each imports), and
+`known_asymmetries`, which tags the symmetry test manual and reaches no
+test. So every check of a block's layout can be made in any package from
+the block's target alone (proposals/block_instances.md, step 5d).
+*Rejected:* the pool as a `simulation_pool` whose arguments, files and
+schedule the macro states, as it was (a variant's would name its block's
+generator and spec, which only the block's BUILD file states); the planner
+in the provider (blocks.md, "A block's name is a rule that forwards its
+code and returns LedareBlockInfo"); the circuit and the extracted netlist
+by their files' labels (the test would name the layout's files by the
+macro's names for them, rather than by the targets that make them); the
+blocks that the matching test knows as drawn by their own tests in a file
+of their own beside the test's arguments, `_matching_tested`, as they were
+(a test would get its arguments from two files, and the rest from its
+`args`).
 
 ## Post-layout specs
 
@@ -739,11 +783,12 @@ rules as it lists the geometric ones (see "Shortfalls are listed by PDK,
 group and rule" below), and with them what the block leaves unchecked
 (the drops, without an operating point): `{"sky130A": {"M1/M2":
 {"same coupling": "why"}}}`; a group is named by its members in any order
-(`M6/M5` is `M5/M6`, M9 before M10). `ledare_block` gives its entries
-for the parasitic rules, "same drops" and "same coupling" (named as the
-matching test names its rules, in lower case: "same metal"), to the
-symmetry test, and every other entry to the matching test, each as
-`--known=<group>|<rule>|<why>` (`known_mismatches_args`); so a misspelt
+(`M6/M5` is `M5/M6`, M9 before M10). The rules that write the tests'
+arguments give its entries for the parasitic rules, "same drops" and
+"same coupling" (named as the matching test names its rules, in lower
+case: "same metal"), to the symmetry test, and every other entry to the
+matching test, each as `--known=<group>|<rule>|<why>`, from the block's
+LedareBlockInfo, whose `known_mismatches` has them all; so a misspelt
 rule reaches the matching test, which names it as no rule of either
 test's. The symmetry test passes if the groups fall short of, or leave
 unchecked, exactly those: it fails, naming them, on a rule that falls
@@ -933,9 +978,9 @@ draw, each block's `name` returns its layout (module:function) and
 parameter files in its LedareBlockInfo, which adds nothing to the
 runfiles of what uses it (blocks.md, "A block's name is a rule that
 forwards its code and returns LedareBlockInfo"), and each matching test
-gets, in a file of
-arguments, those of every block that its library depends on, which an
-aspect gathers (`_matching_tested`); the test draws those whose module is
+gets, among its arguments (`name_<pdk>_matching_arguments`), those of
+every block that the block depends on, which an aspect gathers
+(`_depended_on`); the test draws those whose module is
 placed in the cell and compares cells by their fingerprints. A test
 places a block of two transistors drawn side by side twice, as the cell
 its own test draws, with an `m4` wire over one member of the first: that
@@ -978,22 +1023,28 @@ would list nothing, and `ledare_block` fails on one first). Unlike
 `known_asymmetries`, the test isn't tagged manual, so a listed group's
 other rules stay checked: the low-offset OTA can list its quads' dummies
 and unrelated metal, and drawn as a plain pair it still fails, on common
-centroid. The entries reach the test as arguments,
-`--known=<group>|<rule>|<why>` (`known_mismatches_args`), quoted for
-Bazel's splitting of `args`, with `$` doubled for its make variables.
-`ic/ledare/known_failure_test`'s `mismatched` block, a precise pair drawn
-side by side, lists its four shortfalls, one with `$`, `|` and `'` in its
-reason, and passes; `known_mismatches_test` there gets the same
-arguments and checks that they parse to the reasons as written.
+centroid. The entries reach the test as lines of its file of
+arguments, `--known=<group>|<rule>|<why>`, which a rule writes from the
+block's LedareBlockInfo, whose `known_mismatches` has them: a line needs
+no quoting, and a reason with a character at which Python's
+`str.splitlines()`, with which argparse reads the file, breaks a line
+(`\n`, `\r`, U+2028 and others), fails the build. A test of another layout that a block's package keeps,
+such as the StrongARM's four tracks', gets the entries in its `args` from
+`known_mismatches_args`, quoted for Bazel's splitting of `args`, with `$`
+doubled for its make variables. `ic/ledare/known_failure_test`'s
+`mismatched` block, a precise pair drawn side by side, lists its four
+shortfalls, one with `$`, `|` and `'` in its reason, and passes; its
+matching test's file has the reasons as written
+(`mismatched_matching_arguments_test`), and `known_mismatches_test` checks
+that `known_mismatches_args` parse to them.
 *Rejected:* `known_asymmetries`' form, or a list by group only
 (proposals/matching.md's "Rejected"); a file of shortfalls beside the
 BUILD file (the BUILD file is where a block records what it is known to
-fail, and a file would need a format and a target of its own); a file of
-the entries, written from the BUILD file's dict by a rule and given to
-the test as data, which needs no quoting (a rule per block and PDK for
-what the macro can put in the test's `args` itself; the blocks that the
-test needs to know as drawn by their own tests come in a file only
-because an aspect gathers them, which a macro can't); the entries as JSON
+fail, and a file would need a format and a target of its own); the
+entries in the test's `args`, quoted, as they were, beside the file that
+an aspect's blocks come in (a test would get its arguments two ways, and a
+variant's would come from its BUILD file rather than from its target, as
+its other arguments do); the entries as JSON
 in one argument (it would still need quoting, and an entry is three
 strings that `|` joins, a trivial encoding, where `ledare_block`'s
 `parameters` are nested dicts, which need one such as JSON).

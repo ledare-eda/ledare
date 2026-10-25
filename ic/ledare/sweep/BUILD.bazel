@@ -25,6 +25,7 @@ py_library(
     srcs = ["sweep.py"],
     deps = [
         ":sweep_py_pb2",
+        "//ic/ledare:arguments",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",
         "//ic/ledare/layout",

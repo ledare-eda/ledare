@@ -47,6 +47,7 @@ py_library(
         ":preparation",
         ":preparation_py_pb2",
         ":spec",
+        "//ic/ledare:arguments",
         "//ic/ledare:parallel",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",

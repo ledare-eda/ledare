@@ -6,13 +6,14 @@ its parameters on the process, all of which it reads from the block's `name`
 (decisions/verification.md, "A block's layout, LVS and extraction are rules
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
-the layout's LedareLayoutInfo, as the DRC and LVS tests' arguments do
-(ledare.bzl). So a block's layout targets can be made in any package, from the
-block's target alone, as `ledare_variant` is to make them
-(proposals/block_instances.md).
+the layout's LedareLayoutInfo, as the symmetry test's pool does
+(ic/ledare/spec/simulation.bzl), and so do the rules that write the DRC, LVS
+and symmetry tests' arguments (ledare.bzl). So a block's layout targets can
+be made in any package, from the block's target alone, as `ledare_variant`
+is to make them (proposals/block_instances.md).
 """
 
-load("//ic/ledare:block_info.bzl", "LedareBlockInfo")
+load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 
 # Ledare's rules and macros read and make these; blocks use `ledare_block`.
 visibility(["//ic/ledare/..."])
@@ -34,6 +35,17 @@ with: the schematic's, with the cells' dummies.""",
     },
 )
 
+LedareExtractionInfo = provider(
+    doc = """The netlist extracted from a block's layout, as
+`layout_extraction` extracts it, with the layout that it is of.""",
+    fields = {
+        "extracted": "The File of the extracted netlist.",
+        "layout": """The LedareLayoutInfo of the layout that it is
+extracted from, against which a check that reads both checks it
+(`extracted_netlist`).""",
+    },
+)
+
 LedareLvsInfo = provider(
     doc = """LVS of a block's layout, as `layout_lvs` runs it: a build
 action, whose report the LVS test and the spec test after layout read.""",
@@ -44,13 +56,55 @@ not the netlists match.""",
     },
 )
 
+def layout_process(label, info, layout):
+    """The process of `layout`, a LedareLayoutInfo of the block of `info`.
+
+    A rule that reads a block's LedareBlockInfo, `info`, and its layout's,
+    as the symmetry test's pool and arguments do, reads the process from the
+    layout, and fails, naming its target `label`, if the layout is another
+    block's.
+
+    Args:
+      label: The rule's label.
+      info: The block's LedareBlockInfo.
+      layout: The LedareLayoutInfo of a layout of the block.
+
+    Returns:
+      The layout's process, one of the block's.
+    """
+    if layout.block != info.block:
+        fail("%s: the layout is %s's, not %s's" % (label, layout.block, info.block))
+    return layout.pdk
+
+def extracted_netlist(label, layout, extraction):
+    """The netlist of `extraction`, which must be of `layout`.
+
+    A rule that reads a layout's LedareLayoutInfo and its extraction's, as
+    the symmetry test's pool and arguments do, gets the extracted netlist
+    so, and fails, naming its target `label`, if it was extracted from
+    another layout.
+
+    Args:
+      label: The rule's label.
+      layout: The layout's LedareLayoutInfo.
+      extraction: The LedareExtractionInfo of an extraction.
+
+    Returns:
+      The File of the extracted netlist.
+    """
+    if extraction.layout.gds != layout.gds:
+        fail("%s: the extraction is of %s, not of the layout %s" % (
+            label,
+            extraction.layout.gds.short_path,
+            layout.gds.short_path,
+        ))
+    return extraction.extracted
+
 def _block_layout_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
-    if pdk not in info.processes:
-        fail("%s has no parameters on %s, only on %s" % (info.block, pdk, ", ".join(info.processes)))
-    if not info.layout:
-        fail("%s has no layout generator" % info.block)
+    check_process(info, pdk)
+    check_layout(info)
     parameters_file = info.parameters_files[pdk]
     outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.spice, ctx.outputs.circuit]
     ctx.actions.run(
@@ -175,11 +229,15 @@ def _layout_extraction_impl(ctx):
         mnemonic = "LedareExtract",
         progress_message = "Extracting the layout of %{label}",
     )
-    return [DefaultInfo(files = depset([extracted]), data_runfiles = ctx.runfiles(files = [extracted]))]
+    return [
+        DefaultInfo(files = depset([extracted]), data_runfiles = ctx.runfiles(files = [extracted])),
+        LedareExtractionInfo(extracted = extracted, layout = layout),
+    ]
 
 # The netlist extracted from a layout, with parasitic capacitances and wire
 # resistance, and with the schematic's net names, `name_<pdk>_extraction`
-# (ic/ledare/layout/extract.py). It runs at the same time as LVS.
+# (ic/ledare/layout/extract.py), as LedareExtractionInfo with the layout
+# that it is of. It runs at the same time as LVS.
 layout_extraction = rule(
     implementation = _layout_extraction_impl,
     attrs = {

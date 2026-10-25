@@ -1,7 +1,7 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 4 and 5a to 5c are built. The rule is decided;
-this proposes its design. It builds on !152 and on the golden change, which
+Status: proposed; steps 0 to 5 are built. The rule is decided; this
+proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
 
@@ -172,16 +172,27 @@ parameter and requirement files per process, and the simulation
 schedules. A variant's `name` lists the block in its `deps` and forwards
 it, as the block's forwards its library, and returns the same provider
 with its own merged files. Every check is a
-rule that builds its actions from the provider at analysis time, as
-`_matching_tested` does, so a variant depends on the block's targets,
-never on its sources.
+rule that builds its actions from the provider at analysis time, as every
+check of a block's does since step 5, so a variant depends on the block's
+targets, never on its sources.
 
 * **Targets.** A variant gets a block's fixed set, all known at loading
-  time from its dictionaries' keys and from whether its block has a
-  layout, which decides whether the targets of the layout and the spec
-  after it exist: per process, the layout, DRC, LVS, extraction, the
-  spec before and after layout, symmetry, matching, the children test
-  and `_gds`; once, the golden and the sweep.
+  time from its dictionaries' keys: per process, the layout, DRC, LVS,
+  extraction, the spec before and after layout, symmetry, matching, the
+  children test and `_gds`; once, the golden and the sweep.
+* **A variant's block has a layout** (a decision for review, made in
+  !171). Whether a block has one decides whether the targets of the
+  layout and the spec after it exist, which must be known when BUILD
+  files load, and only the block's own BUILD file states it, which a
+  variant in another package can't read. So `ledare_variant` makes the
+  layout's targets always, and a variant of a block without a layout
+  fails to build, at analysis, naming the block and saying that it has no
+  layout (`check_layout` in ic/ledare/block_info.bzl, which every rule that
+  reads a layout generator calls). Only three test fixtures of Ledare's
+  have none (`scheduled`, `staged`, `required`). *Rejected:* a
+  `layout` attribute that the variant restates (written twice, and wrong
+  without an error until analysis); a variant without the layout's
+  targets, and with no checks of its layout, where its block has them.
 * **Sizes and known failures** are loading-time attributes, so a variant
   states its own `size`, `shard_count` and `known_*`. Ledare's defaults
   rarely need changing, as solver work runs in actions whose timeouts
@@ -350,10 +361,32 @@ current mirror's five); the rest stay sweep points.
      and report is as before (decisions/verification.md, "A block's
      layout, LVS and extraction are rules that read its LedareBlockInfo,
      ...").
-   * 5d, to come: the symmetry, matching and golden tests. The symmetry
-     test's pool, still a `simulation_pool` whose files and schedule are
-     attributes, reads them from the provider, and takes its planner as
-     5b's checks take theirs.
+   * 5d, built (!171): the symmetry, matching and golden tests, and the
+     sweep. The symmetry test's pool, `name_<pdk>_symmetry_simulations`
+     (`symmetry_simulations` in ic/ledare/spec/simulation.bzl), plans the
+     calibration from the block's provider and the layout's (its circuit
+     and process) and extraction, with its own planner, which it takes as
+     5b's pools take theirs; `name_<pdk>_symmetry_arguments` and
+     `name_<pdk>_matching_arguments` write the tests' arguments, the
+     `known_mismatches` entries that each reads among them, one a line, and
+     the matching test's blocks known as drawn by their own tests, which
+     `_matching_tested` wrote in a file of its own. `layout_golden_test`'s
+     `<test>_arguments` and `name_sweep_arguments` read the layout
+     generator and the built files from the provider, so the size variants
+     of `ic/framework_tests` read their blocks' too. The tests get the
+     arguments of before, and every report is as before
+     (decisions/verification.md, "The symmetry and matching tests'
+     simulations and arguments are rules ...", and
+     decisions/layout_library.md, "A golden test reads the layout
+     generator and the parameters from the block's target").
+     Step 5 is complete: `_block_checks` makes every check of a block, and
+     its sweep, from the block's target and what BUILD files choose, and
+     `ledare_block` keeps only its code, the binaries that run it, its
+     built files, `name` itself and the target that fails to build in its
+     place for a known post-layout failure, and the purity test of its
+     sources
+     (decisions/blocks.md, "`ledare_block` states a block's loading-time
+     facts, and makes its checks from its target").
 6. `children`, the filling in and the children test. `dac_comparator`
    names the array's and the StrongARM's targets, and
    `composed_parameters.py` goes.

@@ -36,7 +36,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import parameters
+from ic.ledare import arguments, parameters
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.layout import (
     check,
@@ -566,7 +566,7 @@ def _user_path(path: str) -> Path:
 
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="Checks variants of a block's parameters against its spec."
+        description="Checks variants of a block's parameters against its spec.",
     )
     parser.add_argument("sweep", help="a Sweep textproto (ic/ledare/sweep/sweep.proto)")
     parser.add_argument(
@@ -586,7 +586,8 @@ def main(argv: Sequence[str]) -> int:
         default=4,
         help="simulations each variant runs at once (default: 4)",
     )
-    # Set by ledare_block.
+    # From the file of arguments that ledare_block writes from the block's
+    # LedareBlockInfo, `@` and its path in the runfiles.
     parser.add_argument("--block", required=True)
     parser.add_argument("--generator", required=True)
     parser.add_argument("--spec", required=True)
@@ -608,7 +609,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
     parser.add_argument("--klayout")
-    args = parser.parse_args(argv)
+    args = arguments.parse(parser, argv)
 
     block = Block(
         label=args.block,

@@ -8,6 +8,11 @@ size variants, of the layout from variants of those parameters' sizes.
                  --parameters-file=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
                  [--changes=<change> ...] [--update] [--dump=<dir>]
+                 [@<rlocation>]
+
+The test gets its arguments in a file, one a line, named by its path in
+the runfiles (`@`), which `layout_golden_test` writes from the block's
+LedareBlockInfo, or from the layout and parameter files that it is given.
 
 Without `--changes`, the test draws the layout from the parameters on each
 PDK. With them, it draws instead the variants that those changes make of
@@ -63,7 +68,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import parameters, units
+from ic.ledare import arguments, parameters, units
 from ic.ledare.layout import fingers, golden
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parameters_pb2 import MosfetSize
@@ -232,7 +237,7 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
-def main() -> None:
+def main(argv: Sequence[str]) -> None:
     p = golden.parser()
     p.add_argument("--layout", required=True, help="module:generator")
     p.add_argument(
@@ -250,7 +255,10 @@ def main() -> None:
         help="draw the variants that this change makes of the parameters' "
         "sizes, in place of the parameters; repeat it for more",
     )
-    args = p.parse_args()
+    # A file of arguments, one a line, named by its path in the runfiles:
+    # the test gets all of its own so (`layout_golden_test` in
+    # ic/ledare/ledare.bzl), and `bazel run` adds `--update` or `--dump`.
+    args = arguments.parse(p, argv)
     shard = golden.Shard.from_env()
     module, _, attribute = args.layout.partition(":")
     generator = getattr(importlib.import_module(module), attribute)
@@ -288,4 +296,4 @@ def report(status: int, unrecognised: Sequence[str], update: bool) -> int:
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

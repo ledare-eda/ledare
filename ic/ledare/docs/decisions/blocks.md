@@ -170,10 +170,13 @@ imports the block's code as before. It returns `LedareBlockInfo`, whose
 fields ic/ledare/block_info.bzl lists: what the block states, its built
 files on each process, and the binaries that run its code in build
 actions. A check can then be a rule that builds its actions at analysis
-time from what the block states, as a spec check's pool and the layout's
-rule do (`spec_simulations`, `block_layout`; verification.md, "A block's
-layout, LVS and extraction are rules that read its LedareBlockInfo, ...")
-and `_matching_tested` through an aspect, rather than a macro that
+time from what the block states, as every check of a block's is (the
+spec checks' pools, `spec_simulations`, the layout's rule, `block_layout`,
+the symmetry test's pool, `symmetry_simulations`, and the rules that write
+the tests' arguments, the matching test's through an aspect too;
+verification.md, "A block's layout, LVS and extraction are rules that read
+its LedareBlockInfo, ..." and "The symmetry and matching tests'
+simulations and arguments are rules ..."), rather than a macro that
 formats arguments from its own, and a variant's `name` can return the
 same provider with its own files, so that its checks depend on the
 block's targets, not its sources (proposals/block_instances.md). The
@@ -191,8 +194,9 @@ spec's and the symmetry test's simulations aren't among them: each is a
 the block's `name`, its target rather than its sources, and the check's
 pool takes it as its own runner (`spec_simulations` for the spec checks,
 netlists_and_simulation.md, "A spec check's simulations and arguments are
-rules that read the block's LedareBlockInfo, ...", and `simulation_pool`
-for the symmetry test). In the provider, a planner would be a cycle
+rules that read the block's LedareBlockInfo, ...", and
+`symmetry_simulations` for the symmetry test). In the provider, a planner
+would be a cycle
 (`name` would depend on what depends on it), it is testonly, which `name`
 can't depend on, and it depends on its PDK's files, which would reach the
 closure of everything that depends on the block: the buffer's gf180mcuD
@@ -211,6 +215,37 @@ be Ledare's to keep alike); the library under an attribute of another name
 code's PyInfo and runfiles as fields of the provider, for a variant to
 forward (it would drop the other providers, and the aspects would no
 longer reach the code).
+
+**`ledare_block` states a block's loading-time facts, and makes its checks
+from its target.** Every check of a block is a rule that builds its
+actions from the LedareBlockInfo of the block's `name` (and a layout's
+checks from its LedareLayoutInfo), so `_block_checks` in ledare.bzl makes
+them all, and the sweep, from the block's `name` (`name_library` for a
+known post-layout failure) and what is chosen when BUILD files load: the
+targets' names, the block's processes and whether it has a layout, which
+decide which targets exist, the spec checks' size and shards, and the
+known post-layout failures and asymmetries, which tag tests manual (a
+known failure's reason is what `name_<pdk>_gds` fails with). A variant's
+checks can then be made in any package from its target and the requirement
+that its block have a layout, which no other package can read of the
+block, and which the rules that read a layout generator check, naming the
+block (`check_layout`; proposals/block_instances.md, `ledare_variant`).
+Beside checking its attributes, `ledare_block` itself makes only what a
+variant makes another way, or not at all: the block's code (`name_code`)
+and the binaries that run it in build actions, the layout generator,
+`name_merged_parameters` and `name_requirements_check`, which import the
+code and which `name` names; the built parameters and requirements on each
+process, genrules that run those binaries, whose files `name` returns, so
+that they can't read `name` (a variant is to build its own from its
+block's provider); `name`, and for a known post-layout failure the target
+that fails to build in its place; and the purity test of the block's own
+sources, which a variant, without sources, has none of. *Rejected:* the
+built files as rules that read the block's own provider (a cycle, as
+`name` returns them); the purity test as a rule (it checks the files that
+the BUILD file names, and a variant has none); the sweep's arguments in
+its `args`, formatted by the macro (a variant's sweep, which the proposal
+gives every variant, would name its block's entry points, which only the
+block's BUILD file states).
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
