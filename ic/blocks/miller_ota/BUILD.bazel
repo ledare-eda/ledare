@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "built_parameters", "built_requirements", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -70,7 +70,8 @@ ledare_block(
     layout = "miller_ota_layout:miller_ota_layout",
     parameters_files = _PARAMETERS_FILES,
     # The load of the switched-capacitor stage in front of the SAR ADC,
-    # which the converter gives its amplifier (ic/blocks/cdac/sar_adc.bzl).
+    # which the converter gives its amplifier
+    # (ic/blocks/cdac/requirements/sar_adc.bzl).
     requirements = {
         process: {"load": SAR_ADC[process]["stage_load"]}
         for process in _PARAMETERS_FILES

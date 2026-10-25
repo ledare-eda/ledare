@@ -473,10 +473,9 @@ defines it (`Generator.module`) for that last rule. Nothing is simulated,
 so a later stage of a measurement, and an operating point at another
 condition, must not place a block that the first stage and the nominal
 one don't. A block that names no children has the test too, so a parent
-that forgets them fails; the buffer, which still states both stages'
-sizes, its second three times the inverter's, a size that needs a variant
-(proposals/block_instances.md, step 8), lists its test in
-`known_undeclared_instances`, which tags it manual, until it names them.
+that forgets them fails. An undeclared instance has no `known_*`
+exemption, as a known post-layout failure has, because declaring a
+variant of the child at the sizes that the parent needs is the fix.
 A child fills in one message: a repeated field or a map, which no parent
 has, can't be named by one target, and the merger refuses one; a list of
 targets that the macro flattens could name a repeated field's elements.

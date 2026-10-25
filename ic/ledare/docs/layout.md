@@ -1615,8 +1615,8 @@ parent's instance that holds the group, one level down (X1's, for
 `X1/X3:M1/M2`), is the cell that its block's own matching test draws, and
 the group falls short there, by itself, by as much: that test reports it
 then. Otherwise it counts against the parent: its shapes added to it, or
-it placed the block at sizes that no test of the block's own draws (the
-buffer's second inverter, three times the inverter's). `ledare_block`
+it placed the block at sizes that no test of the block's own draws (a
+sweep's variant of the buffer that widens its second stage). `ledare_block`
 tells the test which cells blocks' own tests draw, from the parameters of
 every block that the block's library depends on. Groups of resistors,
 capacitors and instances are listed as not checked; their rules are to
@@ -1799,12 +1799,12 @@ update them too, as nothing checks them (the block's spec checks the
 cell against its area limit, which stays where it was set). The
 capacitor array's width is also the column of the comparators and the
 preamplifier above it (`column_width` of `SAR_ADC` in
-`ic/blocks/cdac/sar_adc.bzl`, which their specs hold them to at most): the
-array's spec fails a cell narrower than that, so a change that makes the
-array narrower changes `column_width` too, and with it their room. A change
-that rewords the description and draws the same changes only the entries'
-`description_sha256`, so its diff shows that nothing drawn changed (but for
-an entry that `Layout.finish` fails, whose error ends with the
+`ic/blocks/cdac/requirements/sar_adc.bzl`, which their specs hold them to at
+most): the array's spec fails a cell narrower than that, so a change that
+makes the array narrower changes `column_width` too, and with it their room.
+A change that rewords the description and draws the same changes only the
+entries' `description_sha256`, so its diff shows that nothing drawn changed
+(but for an entry that `Layout.finish` fails, whose error ends with the
 description; none does yet):
 
 ```sh

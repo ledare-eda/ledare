@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:ledare.bzl", "ledare_block")
-load(":sar_adc.bzl", "SAR_ADC")
+load(":requirements/sar_adc.bzl", "SAR_ADC")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -34,8 +34,9 @@ ledare_block(
     generator = "cdac:cdac",
     layout = "cdac_layout:cdac_layout",
     parameters_files = _PARAMETERS_FILES,
-    # The budget that the SAR ADC gives the array (sar_adc.bzl): the
-    # column that it gives the blocks on its top edge, and the stage's load.
+    # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
+    # the column that it gives the blocks on its top edge, and the stage's
+    # load.
     requirements = {
         process: {
             "min_width": SAR_ADC[process]["column_width"],

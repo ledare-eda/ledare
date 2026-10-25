@@ -298,9 +298,8 @@ and one layout per block).
 GDS.** A parent that names its children places each at the parameters of
 the child's target, whose `name_<pdk>_gds` its own tests check
 (schematics.md, "A parent names its children's targets, ..."), but a sweep
-of the parent varies a child's fields, a test draws a block at other
-sizes (`buffer_layout_test`), and a parent that names none, the buffer,
-places its stages at sizes of its own; and block code doesn't read files.
+of the parent varies a child's fields, and a test draws a block at other
+sizes (`buffer_layout_test`); and block code doesn't read files.
 Layout generators are cached like schematic generators, so a cell is made
 once per process. *Rejected:* depending on the child's `name_<pdk>_gds`
 target (none at the sizes of a sweep or a test, and file I/O in block

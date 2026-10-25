@@ -39,8 +39,8 @@ _INPUT_LEVEL = {"sky130A": 0.1, "gf180mcuD": 0.3}
 # about one half (less the input pair's capacitance). As in
 # ic/blocks/folded_cascode. Its load is the SAR's capacitor array, which
 # samples the stage's output, with its wiring: the requirements' load, 1 pF
-# on sky130A and 2 pF on gf180mcuD (ic/blocks/cdac/sar_adc.bzl), which the
-# folded cascode's requirements and the array's take too.
+# on sky130A and 2 pF on gf180mcuD (ic/blocks/cdac/requirements/sar_adc.bzl),
+# which the folded cascode's requirements and the array's take too.
 _SAMPLING_FARADS = 0.5e-12
 _FEEDBACK_FARADS = 0.5e-12
 _FEEDBACK_FACTOR = 0.5

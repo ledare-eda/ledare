@@ -13,7 +13,7 @@ block: "//ic/blocks/inverter:inverter"
 pdk: "sky130A"
 expectations {
   test: "test_delay"
-  label: "delay_10ff"
+  label: "delay"
   passed: true
   evaluations: 5
   worst { value: 4.4e-11 unit: "s" limit { at_most: 1e-10 } }
@@ -61,9 +61,7 @@ class DatasheetTest(unittest.TestCase):
         report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         text = datasheet.render([report])
         self.assertIn("| Test | Expectation | sky130A |", text)
-        self.assertIn(
-            "| delay | delay_10ff | 44 ps (≤ 100 ps; pass, 5 conditions) |", text
-        )
+        self.assertIn("| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) |", text)
         self.assertIn("1.1 V (567 mV to 1.053 V; **FAIL**, 20 conditions)", text)
 
     def test_post_layout_column(self) -> None:
@@ -76,7 +74,7 @@ class DatasheetTest(unittest.TestCase):
         text = datasheet.render([schematic, extracted])
         self.assertIn("| Test | Expectation | sky130A | sky130A post-layout |", text)
         self.assertIn(
-            "| delay | delay_10ff | 44 ps (≤ 100 ps; pass, 5 conditions) | 58 ps", text
+            "| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) | 58 ps", text
         )
         self.assertNotIn("UNVERIFIED", text)
 

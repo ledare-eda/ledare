@@ -88,17 +88,25 @@ its tests check; sweeps, searches, scratch code and tests that draw a
 block at other sizes to check its layout generator aren't uses, and a
 sweep's winner becomes a target. It is a guideline: a package could bypass
 `children` with a plain `py_library`, which isn't the intended use. The
-parent judges whether a target's requirements cover its use (the buffer's
-first stage drives 15.8 fF on gf180mcuD, against the inverter's 10 fF).
-The buffer lists its children tests in `known_undeclared_instances` until
-it names its stages (proposals/block_instances.md, step 8). *Rejected:* a
+parent judges whether a target's requirements cover its use, and says why
+in a comment beside its `children`, with what settles it: the use and its
+conditions are the parent's, and the comment stands where a reviewer reads
+the choice of target. The buffer's first stage drives 15.8 fF on
+gf180mcuD, against the inverter's 10 fF, and is the inverter's own target,
+as it meets the inverter's limits at that load too; its second stage is
+`inverter_x3`, with the buffer's load. *Rejected:* a
 qualified grid of a block's parameters, as for a pcell (most points sizes
 that nobody uses, at a whole suite each, and nothing between the points
 checked); composition with unqualified child parameters, as it was (no
 test of the child draws the cell placed, and the parent's spec checks the
 parent's conditions, not the child's); running a child's spec at the
 sizes that a parent gives it, by the parent's opt-in per test (the
-child's limits assume its own load; a variant states the use's).
+child's limits assume its own load; a variant states the use's); a
+variant for every use whose conditions differ from its target's (a whole
+suite again for a cell that the target's own tests check, at conditions
+that differ in nearly every parent); the judgement in the child's
+requirement files (the child would name its parents' uses, and change
+with each of them).
 
 **Tests of Ledare that need real blocks are in ic/framework_tests.** A
 block's package holds what a production block would have: the tests that
@@ -171,21 +179,28 @@ command line, where `bazel run` can give others).
 sizing logic.** A value that several blocks' BUILD files share is a
 constant of a `.bzl` file, which they load: the budget that the SAR ADC
 gives the blocks around its capacitor array, `SAR_ADC` in
-`ic/blocks/cdac/sar_adc.bzl`, which their `requirements` take (specs.md,
-"What a use requires of a block is data"). Values compose by plain dicts
-and small functions, such as one for a shared default, with nothing like
-GCL's inheritance or late binding, so that a value is what its dict says;
-a wrong one fails when the block's parameters or requirements are built,
-naming its field's path. Sizing, a value that a designer's rule computes
-from others, is block code: Starlark is a full language, but the purity
-lint, ty and the tests check Python, and a generator, a spec or an
-optimizer computes sizes there. Such a file states its load
+`ic/blocks/cdac/requirements/sar_adc.bzl`, which their `requirements` take
+(specs.md, "What a use requires of a block is data"). Such a file
+declares requirements, so it lives in the `requirements/` directory of the
+block whose use it states, beside that block's requirement files: the
+buffer's load and delay limit, which its second stage shares, in
+`ic/blocks/buffer/requirements/buffer_use.bzl`, and the SAR ADC's budget,
+as the converter is no block yet, with the capacitor array that it is for.
+Values compose by plain dicts and small functions, such as one for a
+shared default, with nothing like GCL's inheritance or late binding, so
+that a value is what its dict says; a wrong one fails when the block's
+parameters or requirements are built, naming its field's path. Sizing, a
+value that a designer's rule computes from others, is block code: Starlark
+is a full language, but the purity lint, ty and the tests check Python,
+and a generator, a spec or an optimizer computes sizes there. Such a file states its load
 `visibility()` as the packages of `//ic/blocks:users`, from
 `ic/blocks/users.bzl`, which the package group takes too. *Rejected:*
 sizing logic in Starlark (nothing checks it as block code is checked,
 and it would compute what an optimizer is to search); a Python module
 that the specs import, as `sar_adc.py` was (specs.md); the users listed
-in each file (a copy of the package group, which could drift from it).
+in each file (a copy of the package group, which could drift from it);
+the file beside the package's BUILD file, as both first were (it declares
+requirements, which a block keeps in `requirements/`).
 
 **A block's name is a rule that forwards its code and returns
 LedareBlockInfo.** `ledare_block`'s `name` (`name_library` where a known
@@ -256,8 +271,8 @@ targets' names, the block's processes and whether it has a layout, which
 decide which targets exist, whether it has a spec, which a block that is
 work in progress may lack and without which it has no spec checks and no
 sweep (specs.md, "Every block's spec bounds its area and power ..."), the
-spec checks' size and shards, and the known post-layout failures,
-asymmetries and undeclared instances, which tag tests manual (a known
+spec checks' size and shards, and the known post-layout failures and
+asymmetries, which tag tests manual (a known
 failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
 test reads, and from which a variant's parameters are built
 (schematics.md, "A parent names its children's targets, ..."). A

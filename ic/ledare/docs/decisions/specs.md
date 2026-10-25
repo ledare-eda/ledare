@@ -64,11 +64,11 @@ inverter's area on sky130A is `max_area { square_meters: 30.5e-12 }`,
 A budget that one use gives several blocks is a constant of a `.bzl`
 file, which each block's BUILD file loads into its `requirements`, so
 that each number is written once and a spec gets it only through its
-requirements: `SAR_ADC` in `ic/blocks/cdac/sar_adc.bzl`, the SAR ADC's
-column width and stage load, is the comparators' and the preamplifiers'
-`max_width`, the capacitor array's `min_width` and `stage_load`, and the
-stage's amplifiers' `load`. Such a file holds data and simple
-composition, never sizing logic (blocks.md, "A .bzl file of blocks'
+requirements: `SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`, the
+SAR ADC's column width and stage load, is the comparators' and the
+preamplifiers' `max_width`, the capacitor array's `min_width` and
+`stage_load`, and the stage's amplifiers' `load`. Such a file holds data and
+simple composition, never sizing logic (blocks.md, "A .bzl file of blocks'
 values holds data and simple composition, never sizing logic").
 The requirements are part of what a spec's prepared measurements are for
 (the catalog's identity), as its parameters are. A sweep varies
@@ -271,12 +271,12 @@ limit comes from the first of these that the block has:
   switched-capacitor stage's load bounds the array's capacitance, with
   its top plate's to `vss`, at the load less 100 fF for the wiring
   between them. Each is one value of `SAR_ADC`
-  (`ic/blocks/cdac/sar_adc.bzl`) that the blocks on both sides put into
-  their requirements (see "What a use requires of a block is data"), and
-  the giver's spec holds its side too: the array's cell is at least as
-  wide as the column, so that a narrower array fails rather than leaving
-  the blocks above it a column that it no longer has. Every block on a
-  side takes its value: the folded cascode's spec and its alternative's,
+  (`ic/blocks/cdac/requirements/sar_adc.bzl`) that the blocks on both sides
+  put into their requirements (see "What a use requires of a block is
+  data"), and the giver's spec holds its side too: the array's cell is at
+  least as wide as the column, so that a narrower array fails rather than
+  leaving the blocks above it a column that it no longer has. Every block on
+  a side takes its value: the folded cascode's spec and its alternative's,
   the Miller OTA's, both drive the stage's load. And a gate's load
   bounds the energy of its cycle at twice the load's C V²: the load's,
   and as much again for the gate's own capacitance, the current through
@@ -602,12 +602,12 @@ the low-offset OTA, the preamplifier, the StrongARM, the double tail,
 the folded cascode and the mirror bank (proposals/gradient.md's step 5).
 The size of a gradient is an assumption about the process, not about a
 block: the blocks of one die see one. So `ic/blocks/process.py` states it
-once, per PDK, as `ic/blocks/cdac/sar_adc.bzl` states what the converter
-gives the blocks around its array, and every spec reads it there: 10 mV/mm
-of threshold and 1 %/mm of current factor on both PDKs, each polarity a
-gradient of its own in any direction, the low-offset OTA's assumption
-until now. Each spec lets the change that each gradient causes be a
-tenth of its budget for the random change, at 3 sigma (the offset's, or
+once, per PDK, as `ic/blocks/cdac/requirements/sar_adc.bzl` states what the
+converter gives the blocks around its array, and every spec reads it there:
+10 mV/mm of threshold and 1 %/mm of current factor on both PDKs, each
+polarity a gradient of its own in any direction, the low-offset OTA's
+assumption until now. Each spec lets the change that each gradient causes be
+a tenth of its budget for the random change, at 3 sigma (the offset's, or
 the mirror bank's error of a ratio), as the low-offset OTA's did. It
 adds to the random change, which the spec's Monte Carlo test still
 bounds by the whole budget, so that at worst, both gradients in their

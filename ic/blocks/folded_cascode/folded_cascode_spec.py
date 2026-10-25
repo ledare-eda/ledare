@@ -126,9 +126,9 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParameters, FoldedCascodeRequirements]
             _INPUT_LEVEL[self.pdk.name] * condition.vdd,
             # The load: the SAR's capacitor array, which samples the
             # stage's output, with its wiring, 1 pF on sky130A and 2 pF on
-            # gf180mcuD (ic/blocks/cdac/sar_adc.bzl). The array is 0.64 pF
-            # and 1.74 pF, and its spec holds its capacitance, with its top
-            # plate's to vss, 100 fF below the load, for the wiring.
+            # gf180mcuD (ic/blocks/cdac/requirements/sar_adc.bzl). The array is
+            # 0.64 pF and 1.74 pF, and its spec holds its capacitance, with its
+            # top plate's to vss, 100 fF below the load, for the wiring.
             self.requirements.load.farads,
         )
 

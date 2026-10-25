@@ -681,13 +681,12 @@ def _distinct(labels):
             found[key] = label
     return found.values()
 
-def _check_known(name, processes, layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_undeclared_instances):
+def _check_known(name, processes, layout, known_postlayout_failures, known_asymmetries, known_mismatches):
     """Fails unless the known failures of a block or a variant hold reasons.
 
-    Each is on one of its processes, where it has a layout but for an
-    undeclared instance, with a reason that isn't blank: a reason is what a
-    known failure claims, and what `name_<pdk>_gds` and `name` fail to
-    build with.
+    Each is on one of its processes, where it has a layout, with a reason
+    that isn't blank: a reason is what a known failure claims, and what
+    `name_<pdk>_gds` and `name` fail to build with.
     """
     for attribute, known in (
         ("known_postlayout_failures", known_postlayout_failures),
@@ -698,11 +697,6 @@ def _check_known(name, processes, layout, known_postlayout_failures, known_asymm
                 fail("%s: %s has no layout on %s" % (attribute, name, pdk))
             if not why.strip():
                 fail("%s: %s on %s: why is empty" % (attribute, name, pdk))
-    for pdk, why in known_undeclared_instances.items():
-        if pdk not in processes:
-            fail("known_undeclared_instances: %s has no parameters on %s" % (name, pdk))
-        if not why.strip():
-            fail("known_undeclared_instances: %s on %s: why is empty" % (name, pdk))
     for pdk, groups in known_mismatches.items():
         if not layout or pdk not in processes:
             fail("known_mismatches: %s has no layout on %s" % (name, pdk))
@@ -761,7 +755,6 @@ def ledare_block(
         known_asymmetries = {},
         known_mismatches = {},
         children = {},
-        known_undeclared_instances = {},
         work_in_progress = None,
         deps = [],
         size = "small",
@@ -816,12 +809,12 @@ def ledare_block(
     * `name_<pdk>_children`: for each PDK, a test that the block's
       schematic and the benches of its spec place other blocks' modules
       only at its children's parameters, so for a block that names no
-      children, none (see ic/ledare/children.py), but for the PDKs of
-      `known_undeclared_instances`. It simulates nothing: it builds each
-      measurement's first stage at each condition, and the operating point
-      at the nominal one, so a later stage, or an operating point at
-      another condition, must not place a block that these don't. A rule
-      writes its arguments
+      children, none (see ic/ledare/children.py). An undeclared instance
+      has no known failure to list: declaring a variant is the fix. It
+      simulates nothing: it builds each measurement's first stage at each
+      condition, and the operating point at the nominal one, so a later
+      stage, or an operating point at another condition, must not place a
+      block that these don't. A rule writes its arguments
       (`name_<pdk>_children_arguments`) from the LedareBlockInfo of `name`,
       which names the children, and of the blocks that it depends on.
     * `name_purity`: a test that the block's code has no side effects.
@@ -999,12 +992,6 @@ def ledare_block(
         requirements and no sweep, but every other check; and `name` fails
         to build, giving the reason, so that no other block can use it until
         it is complete, as for `known_postlayout_failures`.
-      known_undeclared_instances: Dict from PDK name to why the block is
-        known to place another block's module at parameters that none of
-        its children has on that PDK, which mustn't be blank: a parent that
-        can't name its children's targets yet. Its `name_<pdk>_children`
-        test is tagged "manual", so that `bazel test //...` skips it until
-        the parent names them; it can still be run by name.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
       size: Size of the prepared-data spec checks (default small).
@@ -1041,7 +1028,7 @@ def ledare_block(
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    _check_known(name, processes, bool(layout), known_postlayout_failures, known_asymmetries, known_mismatches, known_undeclared_instances)
+    _check_known(name, processes, bool(layout), known_postlayout_failures, known_asymmetries, known_mismatches)
 
     required = sorted({pdk: None for pdk in list(requirements_files) + list(requirements)})
     if required and required != sorted(processes):
@@ -1126,7 +1113,6 @@ def ledare_block(
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
-        known_undeclared_instances = known_undeclared_instances,
     )
 
     # The block's own sources have no side effects.
@@ -1149,7 +1135,6 @@ def ledare_variant(
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
-        known_undeclared_instances = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -1224,7 +1209,6 @@ def ledare_variant(
         reason is the block's, as each is a claim about its sizes.
       known_asymmetries: As `ledare_block`'s, for the variant.
       known_mismatches: As `ledare_block`'s, for the variant.
-      known_undeclared_instances: As `ledare_block`'s, for the variant.
       size: Size of the spec checks (default small).
       shard_count: Shards of each spec check (default 1).
       simulations: simulation_schedule(...) options for the spec checks'
@@ -1247,7 +1231,7 @@ def ledare_variant(
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
-    _check_known(name, processes, True, known_postlayout_failures, known_asymmetries, known_mismatches, known_undeclared_instances)
+    _check_known(name, processes, True, known_postlayout_failures, known_asymmetries, known_mismatches)
     package = native.package_name()
     library, library_visibility = _library(name, package, visibility, known_postlayout_failures)
 
@@ -1306,7 +1290,6 @@ def ledare_variant(
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
-        known_undeclared_instances = known_undeclared_instances,
     )
 
 def _requirements(name, package, spec, processes, requirements_files, requirements):
@@ -2203,7 +2186,7 @@ _children_arguments = rule(
     },
 )
 
-def _children_test(name, block, pdk, tags):
+def _children_test(name, block, pdk):
     """The children test of a block on `pdk`, `name`, and its arguments.
 
     A rule writes the test's arguments from the LedareBlockInfo of the
@@ -2217,7 +2200,6 @@ def _children_test(name, block, pdk, tags):
       block: The block's `name` (`name_library` for a known post-layout
         failure, or for a block that is work in progress).
       pdk: The process, one of the block's and every child's.
-      tags: The test's tags; its arguments' target is also "manual".
     """
     arguments = name + "_arguments"
     _children_arguments(
@@ -2239,7 +2221,6 @@ def _children_test(name, block, pdk, tags):
             "//ic/ledare:children",
             "//ic/ledare/pdk:" + pdk + "_descriptor",
         ],
-        tags = tags,
     )
 
 def _block_checks(
@@ -2252,7 +2233,6 @@ def _block_checks(
         shard_count,
         known_postlayout_failures,
         known_asymmetries,
-        known_undeclared_instances,
         spec = True):
     """Every check of a block, and its sweep, made from its target `block`.
 
@@ -2282,9 +2262,6 @@ def _block_checks(
         known to fail its spec post-layout there.
       known_asymmetries: Dict from PDK name to why the block's layout is
         known to fail the symmetry test there.
-      known_undeclared_instances: Dict from PDK name to why the block is
-        known to place other blocks' modules at parameters that none of its
-        children has there, which tags its children test "manual".
       spec: Whether the block has a spec, without which it has no spec
         checks and no sweep (a block that is work in progress).
     """
@@ -2296,7 +2273,6 @@ def _block_checks(
             name = name + "_" + pdk + "_children",
             block = block,
             pdk = pdk,
-            tags = ["manual"] if pdk in known_undeclared_instances else [],
         )
         if spec:
             _spec_check(

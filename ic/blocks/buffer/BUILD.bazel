@@ -1,18 +1,20 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
+load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "ledare_variant")
+load(":requirements/buffer_use.bzl", "BUFFER_USE")
 
 package(default_visibility = ["//ic/blocks:users"])
 
-_PARAMETERS_FILES = {
-    "gf180mcuD": "parameters/gf180mcuD.textproto",
-    "sky130A": "parameters/sky130A.textproto",
-}
+_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
 
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":buffer", _PARAMETERS_FILES)
+# The block's parameters on each PDK, its stages' filled in from their
+# targets, which its tests and binaries read (built_parameters in
+# ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":buffer", _PDKS)
 
 proto_library(
     name = "buffer_proto",
@@ -28,6 +30,32 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
+# The second stage: the inverter three times as wide, for the buffer's
+# 100 fF load, with the buffer's limits for it: its load and delay limit,
+# BUFFER_USE (requirements/buffer_use.bzl), and the energy and the area of its
+# files (requirements/inverter_x3/, whose comments say why each is what it is).
+# It sets the widths, which the inverter exposes to a variant in another
+# package; the length stays the inverter's.
+ledare_variant(
+    name = "inverter_x3",
+    block = "//ic/blocks/inverter",
+    parameters = {
+        "gf180mcuD": {
+            "wn": {"um": 3.0},
+            "wp": {"um": 7.5},
+        },
+        "sky130A": {
+            "wn": {"um": 2.52},
+            "wp": {"um": 6.3},
+        },
+    },
+    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},
+    requirements_files = {
+        "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
+        "sky130A": "requirements/inverter_x3/sky130A.textproto",
+    },
+)
+
 ledare_block(
     name = "buffer",
     srcs = [
@@ -36,28 +64,40 @@ ledare_block(
         "buffer_layout.py",
         "buffer_spec.py",
     ],
-    generator = "buffer:buffer",
-    # Its parameter files still state both stages, so its children test
-    # finds the inverters undeclared until it names their targets.
-    known_undeclared_instances = {
-        pdk: "the second stage is three times the inverter, a size that no target declares until the inverter_x3 variant (proposals/block_instances.md, steps 7 and 8), so the buffer names no children yet"
-        for pdk in _PARAMETERS_FILES
+    # Its stages, whose parameters the build fills in from these targets,
+    # so that each cell placed is one that its target's suite checks. The
+    # first is the inverter at its own sizes and requirements, which the
+    # buffer judges cover its use, though the stage drives the second's
+    # input, 10.9 fF on sky130A and 15.8 fF on gf180mcuD (README.md, "What
+    # it costs"), not the inverter's 10 fF: at those loads the inverter's
+    # spec finds 60.8 and 89.7 ps after layout, within its 100 and 400 ps,
+    # and 1.40 and 1.42 times the load's C V^2, within its 2 (in scratch
+    # code), and the buffer's own spec measures the stage at its load. The
+    # second is three times as wide, for the buffer's load.
+    children = {
+        "first": "//ic/blocks/inverter",
+        "second": ":inverter_x3",
     },
+    generator = "buffer:buffer",
     layout = "buffer_layout:buffer_layout",
-    parameters_files = _PARAMETERS_FILES,
+    # No values of its own: its stages' are all its parameters.
+    parameters = {pdk: {} for pdk in _PDKS},
+    # Its load and delay limit (requirements/buffer_use.bzl), which its second
+    # stage shares, over its files' energy and area.
+    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",
     },
     spec = "buffer_spec:BufferSpec",
-    deps = [
-        ":buffer_py_pb2",
-        "//ic/blocks/inverter",
-    ],
+    deps = [":buffer_py_pb2"],
 )
 
 # The range of second stages over which the stages' pins join
-# (decisions/blocks.md, "Inverter"). Small: it draws the buffer six times.
+# (decisions/blocks.md, "Inverter"). Its second stages, at sizes that no
+# target declares, check the layout generator; they aren't uses of the
+# inverter, which would need targets (proposals/block_instances.md, "The
+# rule"). Small: it draws the buffer six times.
 py_test(
     name = "buffer_layout_test",
     size = "small",

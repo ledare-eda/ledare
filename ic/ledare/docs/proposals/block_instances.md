@@ -1,20 +1,20 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 7 are built. The rule is decided; this
+Status: proposed; steps 0 to 8 are built. The rule is decided; this
 proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
 
 ## The buffer, before and after
 
-Today the buffer's parameter files state both inverters' sizes:
+Before step 8, the buffer's parameter files stated both inverters' sizes:
 
 ```text
 first { wn { um: 0.84 } wp { um: 2.1 } l { um: 0.15 } }   # the inverter's
 second { wn { um: 2.52 } wp { um: 6.3 } l { um: 0.15 } }  # 3x: no target
 ```
 
-Only the buffer's tests check the second inverter. The inverter's spec
+Only the buffer's tests checked the second inverter. The inverter's spec
 is for an inverter driving 10 fF: it caps the delay, the energy per
 cycle (twice that load's C V²) and the area. At 3× the stage fails that
 energy budget (69.3 fJ after layout on sky130A, against 64.8 fJ;
@@ -27,6 +27,8 @@ own package, and names its children:
 
 ```starlark
 # ic/blocks/buffer/BUILD.bazel
+load(":requirements/buffer_use.bzl", "BUFFER_USE")  # load, delay limit
+
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
@@ -34,7 +36,8 @@ ledare_variant(
         "gf180mcuD": {"wn": {"um": 3.0}, "wp": {"um": 7.5}},
         "sky130A": {"wn": {"um": 2.52}, "wp": {"um": 6.3}},
     },
-    requirements_files = {  # the buffer's 100 fF load, and limits for it
+    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},  # the buffer's
+    requirements_files = {  # the energy and the area, for this use
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
         "sky130A": "requirements/inverter_x3/sky130A.textproto",
     },
@@ -44,12 +47,21 @@ ledare_block(
     name = "buffer",
     ...
     children = {"first": "//ic/blocks/inverter", "second": ":inverter_x3"},
+    parameters = {pdk: {} for pdk in _PDKS},  # its stages' are all of them
+    requirements = {pdk: BUFFER_USE[pdk] for pdk in _PDKS},
+    ...
 )
 ```
 
-The buffer's parameter files no longer state `first` and `second`; the
-build fills them in from those targets. The buffer's generator and
-layout don't change, and every cell that it places has a whole suite.
+The buffer has no parameter files: the build fills in `first` and
+`second` from those targets. The buffer's generator and layout don't
+change, and every cell that it places has a whole suite. `inverter_x3`'s
+requirements are the buffer's use of it, its load and delay limit, written
+once for both in `ic/blocks/buffer/requirements/buffer_use.bzl`, the
+inverter's energy budget at that load, and its cell's area with a quarter
+more, as no use gives the buffer room; driving 100 fF, a cycle takes 1.12
+times the load's C V² after layout on sky130A (364 fJ, against 648) and
+1.19 times on gf180mcuD.
 
 ## The rule
 
@@ -125,11 +137,11 @@ message InverterRequirements {
   constants as they are touched.
 * **A shared budget** is a `.bzl` constant. Seven specs import the SAR
   ADC's column width and stage load from `ic/blocks/cdac/sar_adc.py`;
-  they move into `ic/blocks/cdac/sar_adc.bzl`, and each block's BUILD
-  file puts them into its requirements:
+  they move into `ic/blocks/cdac/requirements/sar_adc.bzl`, and each block's
+  BUILD file puts them into its requirements:
 
   ```starlark
-  load("//ic/blocks/cdac:sar_adc.bzl", "SAR_ADC")
+  load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 
   ledare_block(
       name = "strongarm",
@@ -404,7 +416,7 @@ current mirror's five); the rest stay sweep points.
    fails, naming the instance, for another block's module at parameters
    that no child has: a child's generator first, then the block's own,
    then the declared generators and sources of the blocks that it depends
-   on, which an aspect gathers. The buffer lists its tests in
+   on, which an aspect gathers. The buffer listed its tests in
    `known_undeclared_instances` until step 8. A child fills in one message;
    no parent has a repeated child field. `dac_comparator` became a
    `ledare_block` that names the array's and the StrongARM's targets, and
@@ -449,7 +461,35 @@ current mirror's five); the rest stay sweep points.
    is a variant of it; ..." and "A variant states its parameters as what
    differs from its block's, ..."; decisions/blocks.md, "A variant is made
    from its block's target, ...").
-8. The buffer: `inverter_x3` and `children`.
+8. The buffer: `inverter_x3` and `children`, built (!174). The buffer
+   declares `inverter_x3`, a `ledare_variant` of the inverter in its
+   package at the second stage's widths, which the inverter exposes to a
+   variant outside its package, as the merger checks. Its requirements
+   are the buffer's use of it: the buffer's 100 fF load and delay limit,
+   which the buffer and the variant both put into their `requirements`
+   from `BUFFER_USE` in `ic/blocks/buffer/requirements/buffer_use.bzl`,
+   so that each is written once; and in
+   `requirements/inverter_x3/<pdk>.textproto`, the inverter's energy
+   budget, twice the load's C V², at that load, and its cell's area with
+   a quarter more. It passes its whole suite (its margins are in the
+   buffer's README, "Its stages"). The buffer names its stages,
+   `{"first": "//ic/blocks/inverter", "second": ":inverter_x3"}`, with
+   its judgement beside them that the inverter's requirements cover the
+   first stage's use, at 15.8 fF on gf180mcuD, where it meets the
+   inverter's limits too (decisions/blocks.md, "Every use of a block
+   depends on a declared target, ..."); it has no parameter files, and its
+   children tests run in `//...`. `known_undeclared_instances`, which only
+   the buffer used, went: an undeclared instance has no `known_*`
+   exemption, as declaring a variant is the fix. A `.bzl` file of blocks'
+   values lives in the `requirements/` directory of the block whose use it
+   states, so step 3's moved to `ic/blocks/cdac/requirements/sar_adc.bzl`.
+   Labels name what is measured, not a requirement's value, as a variant
+   measures at its own: the inverter's `delay_10ff` became `delay`, and the
+   buffer's `rising_delay_100ff` and `falling_delay_100ff` became
+   `rising_delay` and `falling_delay`, which changes their reports by those
+   labels only. The buffer's parameters and requirements (message bodies),
+   GDS and netlists are as before; `buffer_layout_test` still draws the
+   stages' join range at sizes that no target declares, which aren't uses.
 9. The matching test: a placed cell that no test of its own draws can
    now only be the parent's own module. Sweeps, which call
    `matching.report` without the tested cells, keep reporting.
