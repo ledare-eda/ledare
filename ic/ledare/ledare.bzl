@@ -6,7 +6,7 @@ load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
-load("//ic/ledare/spec:simulation.bzl", "simulation_pool", _simulation_schedule = "simulation_schedule")
+load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "block_arguments", "simulation_pool", "spec_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo")
 load(":parallel.bzl", "parallel_py_test")
 
@@ -198,49 +198,125 @@ _matching_tested = rule(
     },
 )
 
-def _spec_check(name, args, data, deps, size, shard_count, tags, measurement_args, parameters_file, requirements_file, pdk, simulations, extracted = None, lvs = None):
-    pool = name + "_simulations"
-    tool = pool + "_plan"
+def _arguments_file(ctx, args):
+    """Writes `args` to `<label>.args`, one a line; returns the File.
 
-    # The planner depends on the block's `name`, its target, not its
-    # sources, and the pool takes it as its runner: it isn't in
-    # LedareBlockInfo (see block_info.bzl).
+    A runner reads such a file as `@<its path in the runfiles>`. A line
+    can't carry an argument that is empty or has a line break, so one
+    fails the build.
+    """
+    for arg in args:
+        if not arg or "\n" in arg:
+            fail("%s: the argument %r is %s, which a file of arguments, one a line, can't carry" % (
+                ctx.label,
+                arg,
+                "more than a line" if arg else "empty",
+            ))
+    out = ctx.actions.declare_file(ctx.label.name + ".args")
+    ctx.actions.write(out, "".join([arg + "\n" for arg in args]))
+    return out
+
+def _spec_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    simulations = ctx.attr.simulations[SimulationsInfo]
+    files = [info.parameters_files[pdk], info.requirements_files[pdk]]
+    args = block_arguments(info, pdk) + [
+        "--parameters-file=" + _rlocationpath(ctx, files[0]),
+        "--requirements-file=" + _rlocationpath(ctx, files[1]),
+    ]
+    for flag, file in (("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs)):
+        if file:
+            args.append(flag + "=" + _rlocationpath(ctx, file))
+            files.append(file)
+    args.append("--simulation-manifest=" + _rlocationpath(ctx, simulations.manifest))
+    args += ["--simulation-results=" + _rlocationpath(ctx, result) for result in simulations.results]
+    out = _arguments_file(ctx, args)
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results),
+    )]
+
+# A spec check's arguments, a file of them, one a line, which the test reads
+# (`@` and its path in the runfiles; see ic/ledare/spec/runner.py): what
+# names the block, its parameters and requirements on the process, from its
+# LedareBlockInfo, and its simulations, from the pool, which says at
+# analysis time how many stages they have. With those files in its
+# runfiles.
+_spec_arguments = rule(
+    implementation = _spec_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "extracted": attr.label(allow_single_file = True),
+        "lvs": attr.label(allow_single_file = True),
+        "pdk": attr.string(mandatory = True),
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+    },
+)
+
+def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs = None):
+    """A test of `block` against its spec on `pdk`, and what it reads.
+
+    Its arguments and its simulations come from the block's LedareBlockInfo
+    at analysis time; what is chosen when BUILD files load, the test's size,
+    shards and tags, is given here.
+
+    Args:
+      name: The test, `<name>_<pdk>` or `<name>_<pdk>_postlayout`.
+      block: The block's `name` (`name_library` for a known post-layout
+        failure), which returns its LedareBlockInfo.
+      pdk: The process, one of the block's.
+      size: The test's size.
+      shard_count: The test's shards.
+      tags: The test's tags; its other targets are also "manual".
+      extracted: The extracted netlist, for a check after layout.
+      lvs: The LVS report of the layout, with `extracted`.
+    """
+    deps = [block, "//ic/ledare/pdk:" + pdk, "//ic/ledare/spec:runner"]
+
+    # The planner, which the pool runs: the test's own program, as a
+    # binary, so it imports what the test does and nothing else. It
+    # depends on the block's `name`, its target, not its sources: it isn't
+    # in LedareBlockInfo (see block_info.bzl).
+    planner = name + "_simulations_plan"
     py_binary(
-        name = tool,
+        name = planner,
         testonly = True,
         main_module = "ic.ledare.spec.runner",
         deps = deps,
         tags = tags + ["manual"],
     )
-    simulation_pool(
+    pool = name + "_simulations"
+    spec_simulations(
         name = pool,
         testonly = True,
-        runner = ":" + tool,
-        args = measurement_args,
-        parameters_file = parameters_file,
-        requirements_file = requirements_file,
+        block = block,
+        pdk = pdk,
+        runner = ":" + planner,
         extracted = extracted,
         lvs = lvs,
         models = "//ic/ledare/pdk:" + pdk + "_simulation",
         model_root = "//ic/ledare/pdk:" + pdk + "_root",
-        stages = simulations.stages,
-        planning_batches = simulations.planning_batches,
-        timeout = simulations.timeout,
         tags = tags + ["manual"],
     )
-    labels = []
-    for group in ["manifest"] + ["results_%d" % stage for stage in range(simulations.stages)]:
-        label = pool + "_" + group
-        native.filegroup(name = label, testonly = True, srcs = [":" + pool], output_group = group, tags = tags + ["manual"])
-        labels.append(":" + label)
-    prepared_args = ["--simulation-manifest=$(rlocationpath " + labels[0] + ")"] + ["--simulation-results=$(rlocationpath " + label + ")" for label in labels[1:]]
+    arguments = name + "_arguments"
+    _spec_arguments(
+        name = arguments,
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        simulations = ":" + pool,
+        extracted = extracted,
+        lvs = lvs,
+        tags = tags + ["manual"],
+    )
     parallel_py_test(
         name = name,
         size = size,
         shard_count = shard_count,
         main_module = "ic.ledare.spec.runner",
-        args = args + prepared_args,
-        data = data + labels,
+        args = ["@$(rlocationpath :" + arguments + ")"],
+        data = [":" + arguments],
         deps = deps,
         tags = tags,
     )
@@ -288,7 +364,10 @@ def ledare_block(
       that PDK (`name_<pdk>_requirements`). It writes a
       SpecReport textproto to the test's undeclared outputs. With a layout
       generator, the spec's tests can measure the layout it draws
-      (`Spec.layout_size`).
+      (`Spec.layout_size`). Rules build its simulations
+      (`name_<pdk>_simulations`) and its arguments
+      (`name_<pdk>_arguments`) from the LedareBlockInfo of `name`, or of
+      `name_library` for a block known to fail post-layout.
     * `name_<pdk>_requirements`: for each PDK, the requirements that every
       target of the block reads, `name_<pdk>_requirements.textproto`, built
       from the PDK's file of `requirements_files` with its values of
@@ -344,7 +423,9 @@ def ledare_block(
       the library depends on (`name_<pdk>_matching_tested`).
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. It fails without simulating if the layout doesn't
-      pass LVS.
+      pass LVS. Its simulations (`name_<pdk>_postlayout_simulations`) and
+      arguments (`name_<pdk>_postlayout_arguments`) are built as
+      `name_<pdk>`'s are.
     * `name_<pdk>_render`: the layout rendered as an image, `name_<pdk>.png`,
       to look at. Tagged "manual": `bazel build` it by name. See "Looking at
       a layout" in ic/ledare/docs/writing_a_block.md.
@@ -584,65 +665,25 @@ def ledare_block(
             layout_golden,
         )
 
-    for pdk, parameters_file in parameters_files.items():
-        requirements_file = requirement_targets[pdk]
-        runner_args = [
-            "--generator=" + _module(package, generator_module) + ":" + generator_function,
-            "--spec=" + _module(package, spec_module) + ":" + spec_class,
-            "--parameters-file=$(rlocationpath " + parameters_file + ")",
-            "--pdk=" + pdk,
-            "--block=//" + package + ":" + name,
-            "--requirements-file=$(rlocationpath " + requirements_file + ")",
-        ] + (["--layout=" + layout_reference] if layout else [])
-        runner_deps = [
-            ":" + library,
-            "//ic/ledare/pdk:" + pdk,
-            "//ic/ledare/spec:runner",
-        ]
-
-        # The simulation pool passes the files itself, as inputs of its
-        # actions.
-        measurement_args = [
-            arg
-            for arg in runner_args
-            if not arg.startswith(("--parameters-file=", "--requirements-file="))
-        ]
-        files = [parameters_file, requirements_file]
+    for pdk in processes:
         _spec_check(
             name = name + "_" + pdk,
-            args = runner_args,
-            data = files,
-            deps = runner_deps,
+            block = ":" + library,
+            pdk = pdk,
             size = size,
             shard_count = shard_count,
             tags = [],
-            pdk = pdk,
-            simulations = schedule,
-            measurement_args = measurement_args,
-            parameters_file = parameters_file,
-            requirements_file = requirements_file,
         )
         if layout:
-            extracted = name + "_" + pdk + "_extracted.spice"
-            lvs_report = name + "_" + pdk + "_lvs_report.binarypb"
             _spec_check(
                 name = name + "_" + pdk + "_postlayout",
-                args = runner_args + [
-                    "--extracted=$(rlocationpath " + extracted + ")",
-                    "--lvs=$(rlocationpath " + lvs_report + ")",
-                ],
-                data = files + [extracted, lvs_report],
-                deps = runner_deps,
+                block = ":" + library,
+                pdk = pdk,
                 size = size,
                 shard_count = shard_count,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
-                pdk = pdk,
-                simulations = schedule,
-                measurement_args = measurement_args,
-                parameters_file = parameters_file,
-                requirements_file = requirements_file,
-                extracted = extracted,
-                lvs = lvs_report,
+                extracted = name + "_" + pdk + "_extracted.spice",
+                lvs = name + "_" + pdk + "_lvs_report.binarypb",
             )
 
     # Checks variants of the parameters; see ic/ledare/docs/sweeps.md.

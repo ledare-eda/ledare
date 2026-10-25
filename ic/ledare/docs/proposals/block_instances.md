@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 4 and 5a are built. The rule is decided; this
+Status: proposed; steps 0 to 4, 5a and 5b are built. The rule is decided; this
 proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
@@ -177,21 +177,23 @@ rule that builds its actions from the provider at analysis time, as
 never on its sources.
 
 * **Targets.** A variant gets a block's fixed set, all known at loading
-  time from its dictionaries' keys: per process, the layout, DRC, LVS,
-  extraction, the spec before and after layout, symmetry, matching, the
-  children test and `_gds`; once, the golden and the sweep.
+  time from its dictionaries' keys and from whether its block has a
+  layout, which decides whether the targets of the layout and the spec
+  after it exist: per process, the layout, DRC, LVS, extraction, the
+  spec before and after layout, symmetry, matching, the children test
+  and `_gds`; once, the golden and the sweep.
 * **Sizes and known failures** are loading-time attributes, so a variant
   states its own `size`, `shard_count` and `known_*`. Ledare's defaults
   rarely need changing, as solver work runs in actions whose timeouts
   come from the provider. No reason is inherited, as each is a claim
   about sizes (the current mirror's `_DUMMIES` is false for `ratio1`). A
   known post-layout failure makes the variant's `name` fail to build.
-* **Simulations.** `simulation_pool` is already a rule that builds
-  actions from data; it takes as its runner the planner that the macro
-  makes, a `py_binary` that depends on the block's or the variant's
-  `name`, reads the schedule from the provider, and the spec test reads
-  its output groups at analysis time, so the number of stages needn't be
-  known at loading time.
+* **Simulations.** A spec check's pool is a rule that builds actions
+  from data: it takes as its runner the planner that the macro makes, a
+  `py_binary` that depends on the block's or the variant's `name`, and
+  reads the files and the schedule from the provider; a rule writes the
+  spec test's arguments from the provider and the pool at analysis time,
+  so the number of stages needn't be known at loading time.
 * **Where.** A size point that keeps the block's requirements lives
   with the block (the current mirror's five, with `parameters =
   {"gf180mcuD": {"ratio": 1}, ...}`). A variant for one parent's use lives
@@ -318,14 +320,26 @@ current mirror's five); the rest stay sweep points.
      the checks' actions and results are as before (decisions/blocks.md,
      "A block's name is a rule that forwards its code and returns
      LedareBlockInfo").
-   * 5b, to come: the spec checks before and after layout, rules that
-     read the provider and take as their runner the planner that
-     `ledare_block` makes, a `py_binary` that depends on the block's
-     `name`, as `simulation_pool` takes it now.
+   * 5b, built (!169): the spec checks before and after layout.
+     `name_<pdk>_simulations` (`spec_simulations` in
+     ic/ledare/spec/simulation.bzl) plans and simulates from the block's
+     provider, its files and `simulations` schedule on the process, and
+     `name_<pdk>_arguments` writes the test's arguments from the provider
+     and the pool, one a line, which the test reads as `@<rlocation>`;
+     the filegroups per stage that its `args` named went. The pool takes
+     as its `runner` the planner that `_spec_check` makes beside each
+     check, the runner as a `py_binary` with the test's dependencies, the
+     block's `name` among them. The planning, merging and simulation
+     actions are those of before, and the tests get the same arguments,
+     in another order, from the file (decisions/netlists_and_simulation.md,
+     "A spec check's simulations and arguments are rules that read the
+     block's LedareBlockInfo, ...").
    * 5c, to come: the layout and what checks it, DRC, LVS and
      extraction.
-   * 5d, to come: the symmetry, matching and golden tests, the symmetry
-     test taking its planner as 5b's checks take theirs.
+   * 5d, to come: the symmetry, matching and golden tests. The symmetry
+     test's pool, still a `simulation_pool` whose files and schedule are
+     attributes, reads them from the provider, and takes its planner as
+     5b's checks take theirs.
 6. `children`, the filling in and the children test. `dac_comparator`
    names the array's and the StrongARM's targets, and
    `composed_parameters.py` goes.

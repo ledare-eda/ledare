@@ -43,8 +43,11 @@ either, and checks it against the message that the spec declares: a
 misspelled or ill-typed field, a missing one, or a unit without its value
 (`min_phase_margin {}`, which reads as 0) fails the build, naming the
 block and the process, and so does a spec whose message has required
-fields and no file. The spec tests before and after layout, their
-simulation pools, the symmetry test and the sweep read the built file.
+fields and no file. The spec tests before and after layout and their
+simulation pools read the built file from the block's LedareBlockInfo,
+and the symmetry test, its pool and the sweep from what BUILD passes them
+(netlists_and_simulation.md, "A spec check's simulations and arguments
+are rules that read the block's LedareBlockInfo, ...").
 The spec declares both types, `Spec[InverterParameters,
 InverterRequirements]`, and reads `self.requirements`, which ty checks
 field by field. A bench declaration in `@spec(benches=...)` runs when

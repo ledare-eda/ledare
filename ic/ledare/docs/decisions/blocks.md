@@ -185,26 +185,29 @@ that build the parameters and requirements) import `name_code`, as
 `name` depends on them, and every block has them. The planners of the
 spec's and the symmetry test's simulations aren't among them: each is a
 `py_binary` that `ledare_block` (and `ledare_variant`) makes, depending on
-the block's `name`, its target rather than its sources, and the check
-rule takes it as its own runner, as `simulation_pool` does. In the
-provider, a planner would be a cycle (`name` would depend on what
-depends on it), it is testonly, which `name` can't depend on, and it
-depends on its PDK's files, which would reach the closure of everything
-that depends on the block: the buffer's gf180mcuD DRC test, whose layout
-generator places the inverter, would map sky130A's repositories in its
-runfiles, and rerun. *Rejected:* `name` as a `py_library` with the
-provider on a target in its `data`, as `_block_parameters` carried the
-layout and parameter files for the matching test (a check would reach it
-only through an aspect, and a variant's `name`, which returns its own
-files, must be a rule anyway); a provider target beside the library,
-`name_info` (a second label per block that checks and variants would name
-by convention, where parents already depend on `name`); a rule with the
-block's `srcs` that does what `py_library` does (rules_python's
-precompiling, imports and runfiles would be Ledare's to keep alike); the
-library under an attribute of another name (ty would no longer check a
-block's code through what depends on it); the code's PyInfo and runfiles
-as fields of the provider, for a variant to forward (it would drop the
-other providers, and the aspects would no longer reach the code).
+the block's `name`, its target rather than its sources, and the check's
+pool takes it as its own runner (`spec_simulations` for the spec checks,
+netlists_and_simulation.md, "A spec check's simulations and arguments are
+rules that read the block's LedareBlockInfo, ...", and `simulation_pool`
+for the symmetry test). In the provider, a planner would be a cycle
+(`name` would depend on what depends on it), it is testonly, which `name`
+can't depend on, and it depends on its PDK's files, which would reach the
+closure of everything that depends on the block: the buffer's gf180mcuD
+DRC test, whose layout generator places the inverter, would map sky130A's
+repositories in its runfiles, and rerun. *Rejected:* `name` as a
+`py_library` with the provider on a target in its `data`, as
+`_block_parameters` carried the layout and parameter files for the
+matching test (a check would reach it only through an aspect, and a
+variant's `name`, which returns its own files, must be a rule anyway); a
+provider target beside the library, `name_info` (a second label per block
+that checks and variants would name by convention, where parents already
+depend on `name`); a rule with the block's `srcs` that does what
+`py_library` does (rules_python's precompiling, imports and runfiles would
+be Ledare's to keep alike); the library under an attribute of another name
+(ty would no longer check a block's code through what depends on it); the
+code's PyInfo and runfiles as fields of the provider, for a variant to
+forward (it would drop the other providers, and the aspects would no
+longer reach the code).
 
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
