@@ -572,9 +572,9 @@ fails_to_build_test(
 
 # A golden test's arguments fail to build, saying why: given processes that
 # aren't the block's; given a library that isn't a block's `name`, without
-# the parameter files and the layout generator that a block's provider
-# would give; and given both `processes` and `parameters_files`, or
-# neither, which `layout_golden_test` passes on.
+# a parameters library and the layout generator, which a block's provider
+# would give; and given both `processes` and `parameters`, or neither,
+# which `layout_golden_test` passes on.
 rules_for_tests.golden_arguments(
     name = "wrong_processes_golden_arguments",
     testonly = True,
@@ -604,7 +604,7 @@ rules_for_tests.golden_arguments(
 
 fails_to_build_test(
     name = "no_block_golden_test",
-    message = "//ic/ledare/known_failure_test:mismatched_code is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters_files`",
+    message = "//ic/ledare/known_failure_test:mismatched_code is no block's `name`, which would return LedareBlockInfo, so its golden test needs `parameters`",
     target_under_test = ":no_block_golden_arguments",
 )
 
@@ -612,7 +612,7 @@ rules_for_tests.golden_arguments(
     name = "both_golden_arguments",
     testonly = True,
     block = ":mismatched",
-    parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    parameters = ":mismatched_parameters",
     processes = ["gf180mcuD"],
     source = "ic/ledare/known_failure_test/both_golden.textproto",
     tags = ["manual"],
@@ -621,7 +621,7 @@ rules_for_tests.golden_arguments(
 
 fails_to_build_test(
     name = "both_golden_test",
-    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters_files`, not both",
+    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not both",
     target_under_test = ":both_golden_arguments",
 )
 
@@ -636,7 +636,7 @@ rules_for_tests.golden_arguments(
 
 fails_to_build_test(
     name = "neither_golden_test",
-    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters_files`, not neither",
+    message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not neither",
     target_under_test = ":neither_golden_arguments",
 )
 

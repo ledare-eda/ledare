@@ -840,49 +840,59 @@ Every block also gets `:inverter_sweep`, for exploring its parameters (see
 
 Each PDK's parameters, as the block's targets use them, are
 `:inverter_sky130A_parameters`: the parameter file, with what
-`ledare_block` merges over it (`parameters`, below). A test or binary of
-the block's own that reads its parameters, such as a layout test or a
-bench's test, reads that target, which BUILD passes it, never a runfiles
-path that it builds to `parameters/<pdk>.textproto`, which would read the
-file rather than the parameters that the block's targets check
-(`buffer_layout_test` in `ic/blocks/buffer/BUILD.bazel`).
-`built_parameters`, from `ic/ledare/ledare.bzl`, gives the arguments,
-`--parameters-file=<pdk>=$(rlocationpath :buffer_<pdk>_parameters)`, and
-the data:
+`ledare_block` merges over it (`parameters`, below), and its requirements
+are `:inverter_sky130A_requirements`. A test or binary that reads them
+reads them from the block's parameters library, `:inverter_parameters`,
+never from a runfiles path that it builds to `parameters/<pdk>.textproto`,
+which would read the file rather than the parameters that the block's
+targets check. `ledare_block` makes the library, and `ledare_variant` a
+variant's (`//ic/blocks/buffer:inverter_x3_parameters`), with the files in
+its runfiles, so a test of the inverter's depends on it, and BUILD passes
+it nothing:
 
-```python
-_PDKS = [
-    "gf180mcuD",
-    "sky130A",
-]
-
-_PARAMETERS = built_parameters(":buffer", _PDKS)
-
+```starlark
 py_test(
-    name = "buffer_layout_test",
-    srcs = ["buffer_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
-    deps = ["//ic/ledare:built", ...],
+    name = "inverter_layout_test",
+    srcs = ["inverter_layout_test.py"],
+    deps = [
+        ":inverter",
+        ":inverter_parameters",
+        ...
+    ],
 )
 ```
 
-The test takes the files out of its arguments as its module is imported,
-before `unittest.main` reads them, and reads each afresh
-(`ic/ledare/built.py`); a library that the test uses gets them from the
-test:
+Its module, `inverter_parameters`, has, typed by the block's generator and
+spec, which ty checks callers against:
+
+* `PROCESSES`, the block's processes, `("gf180mcuD", "sky130A")`;
+* `parameters(process)`, an `InverterParameters` of its own, read afresh
+  on each call, so that a test may change it;
+* `requirements(process)`, the spec's requirements message, an
+  `InverterRequirements` (`NoRequirements` for a spec that declares none;
+  a block without a spec has no `requirements`);
+* `parameters_file(process)` and `requirements_file(process)`, the files,
+  for a tool that reads a file.
 
 ```python
-_PARAMETER_FILES = built.parameter_files()
+from ic.blocks.inverter import inverter_parameters
 
-p = _PARAMETER_FILES.read("sky130A", BufferParameters)
+p = inverter_parameters.parameters("sky130A")
 ```
 
-A binary takes them before it parses its arguments, and a test in
+The library is testonly: block code reads no files, and a parent takes a
+child's parameters through `children` (below), so a binary that reads
+them is testonly too, which `bazel run` runs alike. A binary run by hand
+at other parameters takes an optional flag for them
+(`double_tail_inspection`'s `--parameters-file`). A test in
 `ic/framework_tests` reads a block's parameters alike, from
-`built_parameters("//ic/blocks/<block>", ...)`. A test that reads the
-block's requirements reads `:inverter_sky130A_requirements` alike:
-`built_requirements` passes it, and `built.requirement_files()` takes it.
+`//ic/blocks/<block>:<block>_parameters`. A library's label also gives a
+block's parameters to `picture_explain` (`parameters =
+":inverter_parameters"`), and to `layout_golden_test` and
+`layout_matching_test`, the golden and matching tests of another layout
+that a block keeps; the parameters of such a layout at other sizes are a
+`parameters_library`, merged over the block's, as the double tail's
+authored construction's are (`ic/blocks/double_tail/BUILD.bazel`).
 
 A block states its parameters and requirements per process in four
 attributes of `ledare_block`, each keyed by the PDK's name:

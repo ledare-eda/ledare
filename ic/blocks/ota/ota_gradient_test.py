@@ -24,19 +24,16 @@ from __future__ import annotations
 import dataclasses
 import unittest
 
+from ic.blocks.ota import ota_low_offset_parameters
 from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_low_offset_layout import ota_low_offset_layout
 from ic.blocks.ota.ota_low_offset_spec import OtaLowOffsetSpec
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import built
 from ic.ledare.layout import places
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Place, Places
 from ic.ledare.spec import runner, spec_report_pb2
-
-# The low-offset OTA's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
 
 # The least that the plain pair's figures are, by label: 5 um (uV of
 # offset per mV/mm) and 5 uV per %/mm, under half of what it gives on
@@ -63,7 +60,7 @@ _SIDES = {
 
 def _params(pdk: str) -> OtaParameters:
     """The low-offset OTA's parameters."""
-    return _PARAMETER_FILES.read(pdk, OtaParameters)
+    return ota_low_offset_parameters.parameters(pdk)
 
 
 def _plain(dut: Block, params: OtaParameters, pdk: pdk_lib.Pdk) -> Block:
@@ -109,7 +106,7 @@ def _figures(
 
 class GradientTest(unittest.TestCase):
     def test_the_quads_cancel_what_the_plain_pair_takes(self) -> None:
-        for pdk in ("gf180mcuD", "sky130A"):
+        for pdk in ota_low_offset_parameters.PROCESSES:
             plain = _figures(pdk, plain=True)
             quads = _figures(pdk, plain=False)
             for label, least in _PLAIN_AT_LEAST.items():

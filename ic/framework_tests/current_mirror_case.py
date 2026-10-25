@@ -3,9 +3,8 @@ placement and authored routing.
 
 The block's own layout, from its parameters, and a variant of its picture
 that the block doesn't draw: its output collected on m3 rather than m2,
-over the block's schematic and placement. The parameters are the block's
-built ones, which BUILD passes the test that uses this module, and which
-the test gives it (`params`).
+over the block's schematic and placement, at the block's parameters
+(`params`), from its parameters library.
 """
 
 from __future__ import annotations
@@ -13,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from ic.blocks.current_mirror import current_mirror_parameters
 from ic.blocks.current_mirror.current_mirror import current_mirror
 from ic.blocks.current_mirror.current_mirror_layout import (
     ROUTING,
@@ -20,7 +20,6 @@ from ic.blocks.current_mirror.current_mirror_layout import (
     place_mirror,
 )
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
-from ic.ledare import built
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
@@ -33,10 +32,13 @@ ROUTING_M3 = ROUTING.replace("━", "═")
 LAYERS: tuple[Literal["m2", "m3"], ...] = ("m2", "m3")
 
 
-def params(files: built.BuiltFiles, key: str) -> CurrentMirrorParameters:
-    """The parameters that BUILD passes the test for `key`: the block's on a
-    PDK, by its name, or a variant's (`<name>:<pdk>`)."""
-    return files.read(key, CurrentMirrorParameters)
+# The block's processes.
+PROCESSES = current_mirror_parameters.PROCESSES
+
+
+def params(pdk: str) -> CurrentMirrorParameters:
+    """The block's parameters on `pdk`, one of PROCESSES."""
+    return current_mirror_parameters.parameters(pdk)
 
 
 @dataclass(frozen=True)

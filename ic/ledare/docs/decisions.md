@@ -71,9 +71,11 @@ Ledare fixtures that copy a block; the package inside `ic/blocks`.
 Details: [blocks.md](decisions/blocks.md).
 
 **Tests and binaries read a block's parameters and requirements from its
-built `:<name>_<pdk>_parameters` and `_requirements`, which BUILD passes
-them**, never from the files in its package, which aren't what its targets
-use once values merge over them. Details: [blocks.md](decisions/blocks.md).
+testonly library, `:<name>_parameters`**, typed by its generator and
+spec, which reads its built `:<name>_<pdk>_parameters` and
+`_requirements`, never the files in its package, which aren't what its
+targets use once values merge over them. Details:
+[blocks.md](decisions/blocks.md).
 
 **Protobuf for every file format.** Textproto where humans read or write it,
 binary otherwise. Typed schemas catch mistakes at the boundaries between

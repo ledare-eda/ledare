@@ -12,16 +12,11 @@ from __future__ import annotations
 import unittest
 from dataclasses import replace
 
-from ic.blocks.double_tail import double_tail_spec
+from ic.blocks.double_tail import double_tail_parameters, double_tail_spec
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_layout import double_tail_layout
-from ic.blocks.double_tail.double_tail_pb2 import (
-    DoubleTailParameters,
-    DoubleTailRequirements,
-)
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
-from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
@@ -35,11 +30,7 @@ from ic.ledare.spec.preparation import prepare
 from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
-# The double tail's parameters and requirements on each PDK, which BUILD
-# passes.
-_PARAMETER_FILES = built.parameter_files()
-_REQUIREMENT_FILES = built.requirement_files()
-_PDKS = ("gf180mcuD", "sky130A")
+_PDKS = double_tail_parameters.PROCESSES
 
 # The inputs' differences at clk's rising edge, from the offset found, that
 # the cycles that show where the decisions change aim for, after one that
@@ -74,11 +65,11 @@ _GATE_SOURCE = 5e-3
 def _spec(pdk_name: str) -> tuple[DoubleTailSpec, Condition]:
     """The spec of the parameter files' schematic, with its fingers'
     places, and the nominal condition."""
-    params = _PARAMETER_FILES.read(pdk_name, DoubleTailParameters)
+    params = double_tail_parameters.parameters(pdk_name)
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(double_tail(params, pdk), double_tail_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)
-    requirements = _REQUIREMENT_FILES.read(pdk_name, DoubleTailRequirements)
+    requirements = double_tail_parameters.requirements(pdk_name)
     return DoubleTailSpec(dut, pdk, params, requirements=requirements), condition
 
 

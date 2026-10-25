@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -9,8 +9,6 @@ _PDKS = [
     "gf180mcuD",
     "sky130A",
 ]
-
-_PARAMETERS = built_parameters(":dac_comparator", _PDKS)
 
 proto_library(
     name = "dac_comparator_proto",
@@ -61,12 +59,9 @@ py_test(
     name = "dac_comparator_layout_test",
     size = "small",
     srcs = ["dac_comparator_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":dac_comparator_library",
-        ":dac_comparator_py_pb2",
-        "//ic/ledare:built",
+        ":dac_comparator_parameters",
         "//ic/ledare/layout:cells",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",

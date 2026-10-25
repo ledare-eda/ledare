@@ -131,6 +131,22 @@ def _allowed(module: str) -> bool:
     )
 
 
+# Why block code may not import a block's parameters library,
+# `<name>_parameters`, which an allowed package such as ic.blocks holds.
+PARAMETERS_LIBRARY = (
+    "a block's parameters library, which reads files; a parent names its "
+    "children's targets (`children`), which fill in their fields"
+)
+
+
+def _parameters_library(module: str) -> bool:
+    """Whether `module` is a block's parameters library, which
+    `ledare_block` and `ledare_variant` write as `<name>_parameters`."""
+    return module.startswith("ic.") and module.rpartition(".")[2].endswith(
+        "_parameters"
+    )
+
+
 # Attributes forbidden on particular modules, by the module's full name.
 FORBIDDEN_MODULE_ATTRIBUTES = {
     "numpy": {"load": "file I/O", "save": "file I/O"},
@@ -167,6 +183,11 @@ def check_source(source: str, filename: str) -> list[str]:
             for alias in node.names:
                 if not _allowed(alias.name):
                     problems.append(f"{where}: block code may not import {alias.name}")
+                elif _parameters_library(alias.name):
+                    problems.append(
+                        f"{where}: block code may not import {alias.name} "
+                        f"({PARAMETERS_LIBRARY})"
+                    )
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
             if node.level:
@@ -178,6 +199,13 @@ def check_source(source: str, filename: str) -> list[str]:
                     if not (_allowed(module) or _allowed(f"{module}.{alias.name}")):
                         problems.append(
                             f"{where}: block code may not import {module}.{alias.name}"
+                        )
+                    elif _parameters_library(module) or _parameters_library(
+                        f"{module}.{alias.name}"
+                    ):
+                        problems.append(
+                            f"{where}: block code may not import {module}.{alias.name} "
+                            f"({PARAMETERS_LIBRARY})"
                         )
             for alias in node.names:
                 reason = FORBIDDEN_IMPORTS.get(

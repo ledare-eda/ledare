@@ -2,17 +2,13 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "picture_explain")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
 _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.textproto",
 }
-
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":preamp", _PARAMETERS_FILES)
 
 proto_library(
     name = "preamp_proto",
@@ -70,8 +66,7 @@ ledare_block(
 picture_explain(
     name = "preamp_picture_explain",
     layout = "preamp_layout:preamp_layout",
-    parameters_files = _PARAMETERS.files,
-    deps = [":preamp"],
+    parameters = ":preamp_parameters",
 )
 
 # The picture's kept form, and each port's pin a strap over the cell's
@@ -81,12 +76,10 @@ py_test(
     name = "preamp_layout_test",
     size = "small",
     srcs = ["preamp_layout_test.py"],
-    args = _PARAMETERS.args,
-    data = _PARAMETERS.data,
     deps = [
         ":preamp",
+        ":preamp_parameters",
         ":preamp_py_pb2",
-        "//ic/ledare:built",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",

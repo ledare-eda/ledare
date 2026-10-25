@@ -8,14 +8,13 @@ from dataclasses import replace
 
 import numpy as np
 
+from ic.blocks.current_dac import current_dac_parameters
 from ic.blocks.current_dac.current_dac import current_dac
 from ic.blocks.current_dac.current_dac_bench import (
     CodeTransition,
     CurrentDacBench,
     TransferCurve,
 )
-from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ic.ledare import built
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec.bench import use
@@ -24,12 +23,9 @@ from ic.ledare.spec.preparation import prepare
 
 _REFERENCE_A = 5e-6
 
-# The DAC's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def _bench(name: str, *, supply_scale: float = 1.0) -> CurrentDacBench:
-    params = _PARAMETER_FILES.read(name, CurrentDacParameters)
+    params = current_dac_parameters.parameters(name)
     pdk = pdk_lib.load(name)
     (condition,) = nominal.resolve(pdk)
     return CurrentDacBench(
@@ -176,7 +172,7 @@ class BenchTest(unittest.TestCase):
         self,
     ) -> None:
         """The physical stimulus, current signs and sampled recovery on both PDKs."""
-        for name in ("gf180mcuD", "sky130A"):
+        for name in current_dac_parameters.PROCESSES:
             bench = _bench(name)
             condition, reference = bench.condition, bench.reference
             with self.subTest(pdk=name):

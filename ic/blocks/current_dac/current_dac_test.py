@@ -5,21 +5,18 @@ from __future__ import annotations
 import unittest
 from collections import Counter
 
+from ic.blocks.current_dac import current_dac_parameters
 from ic.blocks.current_dac.current_dac import SOURCES, current_dac
 from ic.blocks.current_dac.current_dac_layout import current_dac_layout
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ic.ledare import built
 from ic.ledare.layout.fingers import Finger, fingers
 from ic.ledare.pdk import pdk as pdk_lib
 
-_PDKS = ("gf180mcuD", "sky130A")
-
-# The DAC's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
+_PDKS = current_dac_parameters.PROCESSES
 
 
 def _params(name: str) -> CurrentDacParameters:
-    return _PARAMETER_FILES.read(name, CurrentDacParameters)
+    return current_dac_parameters.parameters(name)
 
 
 def _centroid(found: list[Finger]) -> tuple[float, float]:

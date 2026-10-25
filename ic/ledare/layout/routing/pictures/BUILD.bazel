@@ -42,6 +42,7 @@ py_library(
     srcs = ["explain.py"],
     deps = [
         ":pictures",
+        "//ic/ledare:arguments",
         "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
@@ -55,7 +56,10 @@ py_library(
     name = "explain_check",
     testonly = True,
     srcs = ["explain_check.py"],
-    deps = [":explain"],
+    deps = [
+        ":explain",
+        "//ic/ledare:arguments",
+    ],
 )
 
 # `bazel run //ic/ledare/layout/routing/pictures:edit -- ...` reads and edits

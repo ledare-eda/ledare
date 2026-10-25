@@ -335,6 +335,28 @@ class VariantTest(_ToolTest):
                     self.out.read_text(),
                 )
 
+    def test_other_sizes_are_no_variant(self) -> None:
+        # A block's parameters at other sizes, for its tests
+        # (`parameters_library`), merge as a variant's, and say so.
+        code = merged_parameters.main(
+            [
+                f"--generator={__name__}:_GENERATOR",
+                '--values={"ratio": 2}',
+                "--source=//b:sizes on sky130A",
+                f"--out={self.out}",
+                "--sizes-of=//a:block",
+                f"--base={self.base}",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(parameters.parse(self.out.read_text(), Parameters).ratio, 2)
+        self.assertIn(
+            "#\n# The parameters of //b:sizes on sky130A, other sizes than "
+            "//a:block:\n# its block's parameters there, with these values "
+            'merged over them:\n#   {"ratio": 2}\n',
+            self.out.read_text(),
+        )
+
     def test_outside_its_blocks_package_it_sets_only_what_the_block_exposes(
         self,
     ) -> None:

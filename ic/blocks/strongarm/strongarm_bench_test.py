@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from unittest import mock
 
-from ic.blocks.strongarm import strongarm_spec
+from ic.blocks.strongarm import strongarm_parameters, strongarm_spec
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_bench import (
     Cycle,
@@ -22,12 +22,7 @@ from ic.blocks.strongarm.strongarm_bench import (
     _decision_bracket,
 )
 from ic.blocks.strongarm.strongarm_layout import strongarm_layout
-from ic.blocks.strongarm.strongarm_pb2 import (
-    StrongArmParameters,
-    StrongArmRequirements,
-)
 from ic.blocks.strongarm.strongarm_spec import StrongArmSpec
-from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
@@ -45,11 +40,7 @@ from ic.ledare.spec.spec import (
 )
 from tools.python import sharded_unittest
 
-# The StrongARM's parameters and requirements on each PDK, which BUILD
-# passes.
-_PARAMETER_FILES = built.parameter_files()
-_REQUIREMENT_FILES = built.requirement_files()
-_PDKS = ("gf180mcuD", "sky130A")
+_PDKS = strongarm_parameters.PROCESSES
 
 # The inputs, from the offset found, of the cycles that show where the
 # decisions change, after one that starts from the initial operating
@@ -80,11 +71,11 @@ _GATE_SOURCE = 5e-3
 def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
     """The spec of the parameter files' schematic, with its fingers'
     places, and the nominal condition."""
-    params = _PARAMETER_FILES.read(pdk_name, StrongArmParameters)
+    params = strongarm_parameters.parameters(pdk_name)
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)
-    requirements = _REQUIREMENT_FILES.read(pdk_name, StrongArmRequirements)
+    requirements = strongarm_parameters.requirements(pdk_name)
     return StrongArmSpec(dut, pdk, params, requirements=requirements), condition
 
 

@@ -27,21 +27,16 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     strongarm_four_tracks_layout,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import built
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
-
-# The StrongARM's parameters and requirements on the test's PDK, which
-# BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-_REQUIREMENT_FILES = built.requirement_files()
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
 LAYOUT: LayoutGenerator[StrongArmParameters] = strongarm_four_tracks_layout
@@ -68,9 +63,9 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        cls.params = _PARAMETER_FILES.path(PDK)
-        cls.requirements = _REQUIREMENT_FILES.path(PDK)
-        p = _PARAMETER_FILES.read(PDK, StrongArmParameters)
+        cls.params = strongarm_parameters.parameters_file(PDK)
+        cls.requirements = strongarm_parameters.requirements_file(PDK)
+        p = strongarm_parameters.parameters(PDK)
         cell = LAYOUT(p, pdk)
         block = strongarm(p, pdk)
         cls.directory = Path(

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import unittest
 
+from ic.blocks.resistor_preamp import resistor_preamp_parameters
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_layout import resistor_preamp_layout
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
-from ic.ledare import built, units
+from ic.ledare import units
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.rows.plan_pb2 import Stack
 from ic.ledare.pdk import pdk as pdk_lib
@@ -21,12 +22,10 @@ from ic.ledare.schematic.schematic import (
     supply,
 )
 
-# The resistor-load preamplifier's parameters on sky130A, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def _params() -> ResistorPreampParameters:
-    return _PARAMETER_FILES.read("sky130A", ResistorPreampParameters)
+    # The resistor-load preamplifier's parameters on sky130A.
+    return resistor_preamp_parameters.parameters("sky130A")
 
 
 @generator(

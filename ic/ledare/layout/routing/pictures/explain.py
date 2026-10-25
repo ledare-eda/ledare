@@ -8,7 +8,8 @@ and whether it holds, and the orders generated; then,
 where the target has parameters for more than one PDK, what the picture
 means differently on each.
 
-Usage (see picture_explain in ic/ledare/ledare.bzl):
+Usage (see picture_explain in ic/ledare/ledare.bzl, which writes the
+arguments to a file, `@<rlocation>`, from a block's parameters library):
     explain --layout=module:generator --parameters-file=<pdk>=<path> ...
             [--pdk=<pdk>]
 
@@ -29,7 +30,7 @@ from pathlib import Path
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import parameters
+from ic.ledare import arguments, parameters
 from ic.ledare.layout.layout import LayoutError, LayoutGenerator
 from ic.ledare.layout.routing.pictures import contacts
 from ic.ledare.layout.routing.pictures.expansion import (
@@ -58,7 +59,7 @@ def main(argv: Sequence[str]) -> int:
         "--parameters-file", action="append", required=True, dest="parameters_files"
     )
     parser.add_argument("--pdk")
-    args = parser.parse_args(argv)
+    args = arguments.parse(parser, argv)
     files = dict(entry.split("=", 1) for entry in args.parameters_files)
     name = args.pdk or next(iter(files))
     if name not in files:

@@ -6,28 +6,25 @@ objects are called is ic/framework_tests's."""
 
 import unittest
 
+from ic.blocks.double_tail import double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
 from ic.blocks.double_tail.double_tail_layout import draw_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.inspection import Frame, difference, inspect
 from ic.ledare.pdk import pdk as pdks
 
-# The double tail's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params(name: str) -> DoubleTailParameters:
-    return _PARAMETER_FILES.read(name, DoubleTailParameters)
+    return double_tail_parameters.parameters(name)
 
 
 class DoubleTailAuthoredLayoutTest(unittest.TestCase):
     def test_places_the_rows_that_the_pictures_route(self) -> None:
         # Both layouts place their rows with place_double_tail, and draw
         # nothing on m2 and above but their routing.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in double_tail_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)
@@ -54,7 +51,7 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
         # Each route pair is its mirror image but for the outputs' crossing,
         # whose m4 tracks are cross_p and cross_n; each output has as much
         # metal on each layer as the other.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in double_tail_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 p = params(pdk_name)

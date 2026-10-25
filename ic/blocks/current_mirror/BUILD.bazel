@@ -1,6 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block", "ledare_variant", "picture_explain")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -23,10 +23,6 @@ _PARAMETERS_FILES = {
     "gf180mcuD": "parameters/gf180mcuD.textproto",
     "sky130A": "parameters/sky130A.textproto",
 }
-
-# The block's parameters on each PDK, built from its files, which its tests
-# and binaries read (built_parameters in ic/ledare/ledare.bzl).
-_PARAMETERS = built_parameters(":current_mirror", _PARAMETERS_FILES)
 
 ledare_block(
     name = "current_mirror",
@@ -91,6 +87,5 @@ _VARIANTS = {
 picture_explain(
     name = "current_mirror_picture_explain",
     layout = "current_mirror_layout:current_mirror_layout",
-    parameters_files = _PARAMETERS.files,
-    deps = [":current_mirror"],
+    parameters = ":current_mirror_parameters",
 )

@@ -51,5 +51,25 @@ class ParseTest(unittest.TestCase):
             arguments.parse(_parser(), ["@_main/ic/ledare/no_such.args"])
 
 
+class ExpandedTest(unittest.TestCase):
+    def test_a_file_in_place_of_its_path(self) -> None:
+        # For a main that reads its arguments itself, as the explain
+        # check does.
+        self.assertEqual(
+            [
+                "--first",
+                "symmetry",
+                "--known=M1/M2|same drops|a reason with $ and | and ' in it",
+                "--known=M3/M4|dummies|none",
+                "--last",
+            ],
+            arguments.expanded(["--first", f"@{_FILE}", "--last"]),
+        )
+
+    def test_a_bare_at_names_no_file(self) -> None:
+        with self.assertRaisesRegex(ValueError, "@ names no file of arguments"):
+            arguments.expanded(["@"])
+
+
 if __name__ == "__main__":
     unittest.main()

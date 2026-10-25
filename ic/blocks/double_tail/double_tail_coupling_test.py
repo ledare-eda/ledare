@@ -7,21 +7,12 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ic.blocks.double_tail import double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
-from ic.blocks.double_tail.double_tail_pb2 import (
-    DoubleTailParameters,
-    DoubleTailRequirements,
-)
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
-from ic.ledare import built
 from ic.ledare.layout import extracted, verification_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import runner, spec_report_pb2
-
-# The double tail's parameters and requirements on sky130A, which BUILD
-# passes.
-_PARAMETER_FILES = built.parameter_files()
-_REQUIREMENT_FILES = built.requirement_files()
 
 
 def _file(name: str) -> Path:
@@ -36,7 +27,7 @@ def _file(name: str) -> Path:
 class CouplingTest(unittest.TestCase):
     def test_sky130_extracted_input_coupling(self) -> None:
         pdk = pdk_lib.load("sky130A")
-        params = _PARAMETER_FILES.read("sky130A", DoubleTailParameters)
+        params = double_tail_parameters.parameters("sky130A")
         lvs = verification_pb2.LvsReport.FromString(
             _file("double_tail_sky130A_lvs_report.binarypb").read_bytes()
         )
@@ -53,7 +44,7 @@ class CouplingTest(unittest.TestCase):
             params,
             spec_report_pb2.SpecReport(),
             tests=("test_coupling",),
-            requirements=_REQUIREMENT_FILES.read("sky130A", DoubleTailRequirements),
+            requirements=double_tail_parameters.requirements("sky130A"),
         )
         self.assertFalse(report.errors, report)
         self.assertEqual(

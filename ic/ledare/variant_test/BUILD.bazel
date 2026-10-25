@@ -1,5 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
@@ -152,6 +154,10 @@ ledare_block(
     srcs = [],
     generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
+    # Visible to ./elsewhere, whose unspecified_parameters_test checks that
+    # the library of a block that isn't finished is still visible only to
+    # its package and scratch code.
+    visibility = ["//ic/ledare/variant_test:__subpackages__"],
     work_in_progress = "a test of a variant of a block without a spec",
     deps = [":unlaid"],
 )
@@ -219,4 +225,39 @@ layout_action_test(
     mnemonic = "LedareParameters",
     outputs = {"--out": "ic/ledare/variant_test/of_alias_elsewhere_parameters.textproto"},
     target_under_test = ":of_alias_elsewhere_parameters",
+)
+
+# The modules of the blocks' and the variant's parameters libraries
+# (`<name>_parameters`): their processes, their messages' types, the
+# variant's values over its block's, a message of its own each call, and no
+# requirements for the block without a spec.
+py_test(
+    name = "parameters_library_test",
+    size = "small",
+    srcs = ["parameters_library_test.py"],
+    deps = [
+        ":sized_long_parameters",
+        ":sized_parameters",
+        ":sized_py_pb2",
+        ":unlaid_parameters",
+        ":unspecified_parameters",
+        "//ic/ledare:parameters",
+        "//ic/ledare:parameters_library",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+    ],
+)
+
+# A parameters library is testonly, so block code, which isn't, can't
+# depend on it: a parent takes a block's parameters through `children`.
+py_library(
+    name = "parameters_user",
+    tags = ["manual"],
+    deps = [":sized_parameters"],
+)
+
+fails_to_build_test(
+    name = "parameters_user_test",
+    message = "depends on testonly target '//ic/ledare/variant_test:sized_parameters'",
+    target_under_test = ":parameters_user",
 )

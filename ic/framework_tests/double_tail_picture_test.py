@@ -12,7 +12,7 @@ ic/blocks/double_tail/double_tail_layout_test.py.
 import unittest
 from collections.abc import Sequence
 
-from ic.blocks.double_tail import double_tail_layout
+from ic.blocks.double_tail import double_tail_layout, double_tail_parameters
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_layout import (
     FEEDBACK,
@@ -24,7 +24,6 @@ from ic.blocks.double_tail.double_tail_layout import (
     routing,
 )
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -48,12 +47,9 @@ from ic.ledare.layout.routing.renaming import (
 )
 from ic.ledare.pdk import pdk as pdks
 
-# The double tail's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
-
 
 def params(name: str) -> DoubleTailParameters:
-    return _PARAMETER_FILES.read(name, DoubleTailParameters)
+    return double_tail_parameters.parameters(name)
 
 
 # How many edits the tools accept on each picture, and what they do. A line
@@ -240,7 +236,7 @@ class DoubleTailPictureTest(unittest.TestCase):
         # An edit to one of the stacked stages or to the crossing alone may
         # move it against the others, which stack(), overlay() or expand()
         # then refuses.
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in double_tail_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 self.edits_keep_the_routing(pdk_name)
 
@@ -264,7 +260,7 @@ class DoubleTailPictureTest(unittest.TestCase):
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws the pictures' graph the same whatever its
         # objects are called (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 
@@ -285,7 +281,7 @@ class DoubleTailPictureTest(unittest.TestCase):
         # sort the other way round, in the stacked stages and the crossing
         # over them alike, draw the same layout
         # (ic/ledare/layout/routing/renaming.py).
-        for pdk_name in ("gf180mcuD", "sky130A"):
+        for pdk_name in double_tail_parameters.PROCESSES:
             pdk = pdks.load(pdk_name)
             p = params(pdk_name)
 

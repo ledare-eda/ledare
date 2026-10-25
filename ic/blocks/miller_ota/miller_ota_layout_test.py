@@ -12,20 +12,17 @@ import unittest
 
 from google.protobuf import text_format
 
+from ic.blocks.miller_ota import miller_ota_parameters
 from ic.blocks.miller_ota.miller_ota_layout import miller_ota_layout
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
-from ic.ledare import built
 from ic.ledare.layout.layout import Beside, Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
-PDKS = ("gf180mcuD", "sky130A")
-
-# The Miller OTA's parameters on each PDK, which BUILD passes.
-_PARAMETER_FILES = built.parameter_files()
+PDKS = miller_ota_parameters.PROCESSES
 
 
 def _params(pdk: str, extra: str = "") -> MillerOtaParameters:
-    params = _PARAMETER_FILES.read(pdk, MillerOtaParameters)
+    params = miller_ota_parameters.parameters(pdk)
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, params)
     return params

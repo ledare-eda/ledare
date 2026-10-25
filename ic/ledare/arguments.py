@@ -35,3 +35,20 @@ def parse(parser: argparse.ArgumentParser, argv: Sequence[str]) -> argparse.Name
     return parser.parse_args(
         [f"@{_runfile(arg[1:])}" if arg.startswith("@") else arg for arg in argv]
     )
+
+
+def expanded(argv: Sequence[str]) -> list[str]:
+    """`argv` with each `@<rlocation>` in it replaced by the arguments in
+    that file, one a line, as `parse` reads them, for a main that reads its
+    arguments itself."""
+    result: list[str] = []
+    for arg in argv:
+        if arg == "@":
+            raise ValueError(
+                "@ names no file of arguments: give its path, @<rlocation>"
+            )
+        if arg.startswith("@"):
+            result += _runfile(arg[1:]).read_text().splitlines()
+        else:
+            result.append(arg)
+    return result

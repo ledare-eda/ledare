@@ -4,28 +4,25 @@ comparator's inputs meet the arrays' top plates by abutment, and that the
 arrays are mirror images about its axis (dac_comparator_layout.py). DRC,
 LVS and the symmetry check are the block's own tests.
 
-The parameters are :dac_comparator_<pdk>_parameters, which BUILD passes:
-the capacitor array's own and the StrongARM's, which the build fills in
-from their targets.
+The parameters are :dac_comparator_<pdk>_parameters, from the block's
+parameters library: the capacitor array's own and the StrongARM's, which
+the build fills in from their targets.
 """
 
 from __future__ import annotations
 
 import unittest
 
+from ic.blocks.dac_comparator import dac_comparator_parameters
 from ic.blocks.dac_comparator.dac_comparator_layout import dac_comparator_layout
-from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
-from ic.ledare import built
 from ic.ledare.layout.cell import Cell
 from ic.ledare.pdk import pdk as pdks
 
-_PARAMETER_FILES = built.parameter_files()
-
-_PDKS = ("gf180mcuD", "sky130A")
+_PDKS = dac_comparator_parameters.PROCESSES
 
 
 def _cell(pdk: str) -> Cell:
-    p = _PARAMETER_FILES.read(pdk, DacComparatorParameters)
+    p = dac_comparator_parameters.parameters(pdk)
     return dac_comparator_layout(p, pdks.load(pdk))
 
 
