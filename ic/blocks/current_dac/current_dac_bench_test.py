@@ -5,10 +5,8 @@ from __future__ import annotations
 import math
 import unittest
 from dataclasses import replace
-from pathlib import Path
 
 import numpy as np
-from python.runfiles import runfiles
 
 from ic.blocks.current_dac.current_dac import current_dac
 from ic.blocks.current_dac.current_dac_bench import (
@@ -17,7 +15,7 @@ from ic.blocks.current_dac.current_dac_bench import (
     TransferCurve,
 )
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec.bench import use
@@ -26,14 +24,12 @@ from ic.ledare.spec.preparation import prepare
 
 _REFERENCE_A = 5e-6
 
+# The DAC's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def _bench(name: str, *, supply_scale: float = 1.0) -> CurrentDacBench:
-    path = f"_main/ic/blocks/current_dac/parameters/{name}.textproto"
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), CurrentDacParameters, path)
+    params = _PARAMETER_FILES.read(name, CurrentDacParameters)
     pdk = pdk_lib.load(name)
     (condition,) = nominal.resolve(pdk)
     return CurrentDacBench(

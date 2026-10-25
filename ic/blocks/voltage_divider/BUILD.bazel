@@ -59,21 +59,32 @@ ledare_block(
     ],
 )
 
+# The divider's layout at the sizes that its targets declare.
+_TARGETS = [
+    "voltage_divider",
+    "voltage_divider_units2_2",
+]
+
 py_test(
     name = "voltage_divider_layout_test",
     size = "small",
     srcs = ["voltage_divider_layout_test.py"],
-    data = list(_PARAMETERS_FILES.values()) + [
-        ":voltage_divider_units2_2_" + pdk + "_parameters"
+    args = [
+        "--parameters-file=" + target + ":" + pdk + "=$(rlocationpath :" + target + "_" + pdk + "_parameters)"
+        for target in _TARGETS
+        for pdk in _PARAMETERS_FILES
+    ],
+    data = [
+        ":" + target + "_" + pdk + "_parameters"
+        for target in _TARGETS
         for pdk in _PARAMETERS_FILES
     ],
     deps = [
         ":voltage_divider",
         ":voltage_divider_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "@rules_python//python/runfiles",
     ],
 )

@@ -9,27 +9,23 @@ their diffusion's extent."""
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
 
 from google.protobuf import text_format
-from python.runfiles import runfiles
 
 from ic.blocks.miller_ota.miller_ota_layout import miller_ota_layout
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Beside, Stack, Transistors, grouped
 from ic.ledare.pdk import pdk as pdk_lib
 
 PDKS = ("gf180mcuD", "sky130A")
 
+# The Miller OTA's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def _params(pdk: str, extra: str = "") -> MillerOtaParameters:
-    path = f"_main/ic/blocks/miller_ota/parameters/{pdk}.textproto"
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), MillerOtaParameters, path)
+    params = _PARAMETER_FILES.read(pdk, MillerOtaParameters)
     # Over the file's, as a sweep's variant is.
     text_format.Merge(extra, params)
     return params

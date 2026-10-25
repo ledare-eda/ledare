@@ -17,12 +17,15 @@ from pathlib import Path
 from ic.blocks.miller_ota.miller_ota import miller_ota
 from ic.blocks.miller_ota.miller_ota_layout import _composed_plan
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import block_golden
 from ic.ledare.layout import rows_check_test as checks
 from ic.ledare.layout.layout import Beside, Layout, LayoutError, Plan, Stack
 from ic.ledare.layout.rows.plan import from_proto, to_proto
 from ic.ledare.pdk import pdk as pdk_lib
+
+# The Miller OTA's parameters on gf180mcuD, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 
 def _repair(plan: Plan[Beside], choice: str) -> Plan[Beside]:
@@ -61,10 +64,7 @@ def _repair(plan: Plan[Beside], choice: str) -> Plan[Beside]:
 class RoutingRepairTest(unittest.TestCase):
     def test_resizing_has_explicit_physical_repairs(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        path = checks._runfile(
-            "_main/ic/blocks/miller_ota/parameters/gf180mcuD.textproto"
-        )
-        base = parameters.parse(path.read_text(), MillerOtaParameters)
+        base = _PARAMETER_FILES.read("gf180mcuD", MillerOtaParameters)
         variants = dict(block_golden.variants(base, pdk.descriptor.grid_nm))
         cases = {
             "input fingers*2": ("ground_before_signal", "route signal"),

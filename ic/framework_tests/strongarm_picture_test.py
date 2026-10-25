@@ -18,10 +18,7 @@ import re
 import textwrap
 import unittest
 from collections.abc import Sequence
-from pathlib import Path
 from unittest import mock
-
-from python.runfiles import runfiles
 
 from ic.blocks.strongarm import strongarm_four_tracks_layout as four_tracks_module
 from ic.blocks.strongarm import strongarm_layout as default_module
@@ -43,7 +40,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     routing,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import lowering
 from ic.ledare.layout.routing.metric import ConstraintError
@@ -76,13 +73,12 @@ from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
 
+# The StrongARM's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def params(name: str) -> StrongArmParameters:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/strongarm/parameters/{name}.textproto")
-    assert path is not None
-    return parameters.parse(Path(path).read_text(), StrongArmParameters)
+    return _PARAMETER_FILES.read(name, StrongArmParameters)
 
 
 def gaps(native: NativeRows) -> list[int]:

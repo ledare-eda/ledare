@@ -26,13 +26,16 @@ from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.block_golden import CHANGES
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = PARAMS = MAGIC = NETGEN = KLAYOUT = ""
+# The construction's own sizes on the test's PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
+PDK = MAGIC = NETGEN = KLAYOUT = ""
 
 # The smallest set of size variants of the construction's own sizes that
 # takes the other side of each choice that those sizes take one side of (a
@@ -74,10 +77,9 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
     def test_variants_pass_drc_and_lvs(self) -> None:
         pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-        params = runfile(PARAMS)
         for (field, change), branch in VARIANTS[PDK].items():
             with self.subTest(variant=f"{field} {change}", branch=branch):
-                p = parameters.parse(params.read_text(), DoubleTailParameters)
+                p = _PARAMETER_FILES.read(PDK, DoubleTailParameters)
                 CHANGES[change](getattr(p, field), pdk.grid_nm)
                 cell = double_tail_authored_layout(p, pdk)
                 block = double_tail(p, pdk)
@@ -108,6 +110,6 @@ class DoubleTailAuthoredVariantsCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, PARAMS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:6]
+    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
     del sys.argv[1:]
     unittest.main()

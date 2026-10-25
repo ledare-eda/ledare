@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0, 1 and 2a are built. The rule is decided; this proposes
+Status: proposed; steps 0, 1, 2a and 4 are built. The rule is decided; this proposes
 its design. It builds on !152 and on the golden change, which makes each
 target's golden pin only its own parameters; both have merged.
 
@@ -262,16 +262,23 @@ current mirror's five); the rest stay sweep points.
      theirs in `parameters`.
 3. The SAR ADC's budget: `sar_adc.bzl`, which the seven blocks' BUILD
    files load into their requirements; `sar_adc.py` goes.
-4. Tests and binaries read the built `:<name>_<pdk>_parameters` and
-   requirements that BUILD passes them. Block and framework tests and
-   `double_tail_inspection.py` build `parameters/` runfiles paths by
-   hand (`git grep -n 'parameters/' -- 'ic/**/*.py'`), reading raw files,
-   not the merged values.
+4. Built files, built (!165): tests and binaries read the
+   `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that BUILD
+   passes them. `ledare_block` makes the parameters' target on every PDK
+   (an alias of the file where nothing merges over it), as 2a made the
+   requirements'; `built_parameters` and `built_requirements` in
+   `ledare.bzl` pass them as `--parameters-file=<pdk>=$(rlocationpath
+   ...)` and `--requirements-file=...`, and `ic/ledare/built.py` reads
+   them. The golden, explain and matching targets outside `ledare_block`
+   and `dac_comparator`'s composition take the built parameters too.
+   Before, block and framework tests and `double_tail_inspection.py`
+   built `parameters/` runfiles paths by hand, reading the files, not the
+   merged values.
 5. `LedareBlockInfo`, and `ledare_block`'s checks as rules that read it,
    a kind of check per MR, with the same targets and goldens.
 6. `children`, the filling in and the children test. `dac_comparator`
    names the array's and the StrongARM's targets, and
-   `composed_parameters.py` and their `exports_files` go.
+   `composed_parameters.py` goes.
 7. `ledare_variant` and `(ledare.variant)`. The current mirror's five
    variants become `ledare_variant`s.
 8. The buffer: `inverter_x3` and `children`.

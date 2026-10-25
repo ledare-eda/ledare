@@ -7,26 +7,20 @@ rows engine's, over its schematic, which the block doesn't draw."""
 from __future__ import annotations
 
 import unittest
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError, Transistors, row, tap
 from ic.ledare.layout.rows.plan import stack
 from ic.ledare.pdk import pdk as pdk_lib
 
-_PARAMS = "_main/ic/blocks/preamp/parameters/gf180mcuD.textproto"
+# The preamplifier's parameters on gf180mcuD, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 
 def _params() -> PreampParameters:
-    files = runfiles.Create()
-    located = files.Rlocation(_PARAMS) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{_PARAMS} is not in the runfiles")
-    return parameters.parse(Path(located).read_text(), PreampParameters, _PARAMS)
+    return _PARAMETER_FILES.read("gf180mcuD", PreampParameters)
 
 
 class StatedTurningTest(unittest.TestCase):

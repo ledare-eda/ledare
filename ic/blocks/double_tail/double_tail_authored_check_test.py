@@ -3,7 +3,8 @@ construction (`double_tail_authored_layout`, in
 double_tail_authored_layout.py), which the block keeps beside its pictures,
 at its own sizes, which its BUILD file gives (on sky130A the switches in
 one finger, where the parameter file has two); and DRC and LVS at the
-parameter file's sizes where they differ (`VARIANTS`). DRC and LVS of the
+block's parameters where they differ. BUILD passes both, as
+`double_tail_authored:<pdk>` and `double_tail:<pdk>`. DRC and LVS of the
 size variants that take the other side of each of its routes that depend
 on the parameters, which its own sizes don't reach, are Ledare's tests:
 //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
@@ -32,28 +33,19 @@ from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
-from ic.ledare.layout.block_golden import CHANGES
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block
 
-PDK = PARAMS = MAGIC = NETGEN = KLAYOUT = ""
-KNOWN: list[str] = []
+# The construction's own sizes and the block's parameters, which BUILD
+# passes.
+_PARAMETER_FILES = built.parameter_files()
 
-# The parameter file's sizes, where they differ from the construction's
-# own, as the change to its own sizes that makes them (a size field and a
-# change, as block_golden names them), by PDK.
-VARIANTS = {
-    "gf180mcuD": {},
-    "sky130A": {
-        # The parameter file's switches, two fingers rather than its own
-        # one, at which its symmetry check would fail (BUILD.bazel).
-        ("switches", "fingers*2"): "the parameter file's sizes",
-    },
-}
+PDK = MAGIC = NETGEN = KLAYOUT = ""
+KNOWN: list[str] = []
 
 
 def runfile(name: str) -> Path:
@@ -75,8 +67,8 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        cls.params = runfile(PARAMS)
-        p = parameters.parse(cls.params.read_text(), DoubleTailParameters)
+        cls.params = _PARAMETER_FILES.path(f"double_tail_authored:{PDK}")
+        p = _PARAMETER_FILES.read(f"double_tail_authored:{PDK}", DoubleTailParameters)
         cell = double_tail_authored_layout(p, pdk)
         block = double_tail(p, pdk)
         cls.directory = Path(
@@ -110,15 +102,17 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
     def test_passes_lvs(self) -> None:
         self.assertTrue(self.lvs.netlists_match and self.lvs.properties_match, self.lvs)
 
-    def test_variants_pass_drc_and_lvs(self) -> None:
+    def test_the_blocks_parameters_pass_drc_and_lvs(self) -> None:
+        # Where they differ from its own sizes: on sky130A, the switches'
+        # two fingers rather than one, at which its symmetry check would
+        # fail (BUILD.bazel).
         pdk = pdks.load(PDK)
-        for (field, change), branch in VARIANTS[PDK].items():
-            with self.subTest(variant=f"{field} {change}", branch=branch):
-                p = parameters.parse(self.params.read_text(), DoubleTailParameters)
-                CHANGES[change](getattr(p, field), pdk.grid_nm)
-                cell = double_tail_authored_layout(p, pdk)
-                name = f"{field}_{change}".replace("*", "x").replace("/", "_")
-                self.verify(double_tail(p, pdk), cell, self.directory / name)
+        own = _PARAMETER_FILES.read(f"double_tail_authored:{PDK}", DoubleTailParameters)
+        p = _PARAMETER_FILES.read(f"double_tail:{PDK}", DoubleTailParameters)
+        if p == own:
+            return
+        cell = double_tail_authored_layout(p, pdk)
+        self.verify(double_tail(p, pdk), cell, self.directory / "parameters")
 
     def verify(self, block: Block, cell: Cell, directory: Path) -> None:
         pdk = pdks.load(PDK)
@@ -159,7 +153,7 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, PARAMS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:6]
-    KNOWN = [arg for arg in sys.argv[6:] if arg.startswith("--known=")]
+    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
+    KNOWN = [arg for arg in sys.argv[5:] if arg.startswith("--known=")]
     del sys.argv[1:]
     unittest.main()

@@ -6,25 +6,21 @@ of Ledare that use these pictures are in ic/framework_tests.
 
 import textwrap
 import unittest
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.preamp.preamp import preamp
 from ic.blocks.preamp.preamp_layout import COLUMNS, ROUTING, draw_preamp, preamp_layout
 from ic.blocks.preamp.preamp_pb2 import PreampParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
+# The preamplifier's parameters on gf180mcuD, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def params() -> PreampParameters:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation("_main/ic/blocks/preamp/parameters/gf180mcuD.textproto")
-    assert path is not None
-    return parameters.parse(Path(path).read_text(), PreampParameters)
+    return _PARAMETER_FILES.read("gf180mcuD", PreampParameters)
 
 
 class PreampLayoutTest(unittest.TestCase):

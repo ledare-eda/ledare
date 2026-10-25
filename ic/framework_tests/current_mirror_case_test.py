@@ -16,10 +16,14 @@ from ic.blocks.current_mirror.current_mirror_layout import (
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
 from ic.framework_tests import current_mirror_case
 from ic.framework_tests.current_mirror_case import ROUTING_M3
+from ic.ledare import built
 from ic.ledare.layout.layout import LayoutError
 from ic.ledare.pdk import pdk as pdks
 
 PDKS = ("gf180mcuD", "sky130A")
+
+# The block's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 
 class CurrentMirrorCaseTest(unittest.TestCase):
@@ -41,7 +45,11 @@ class CurrentMirrorCaseTest(unittest.TestCase):
                             side_effect=AssertionError("automatic routing called"),
                         ),
                     ):
-                        case = current_mirror_case.build(pdks.load(pdk), layer=layer)
+                        case = current_mirror_case.build(
+                            pdks.load(pdk),
+                            current_mirror_case.params(_PARAMETER_FILES, pdk),
+                            layer=layer,
+                        )
                     self.assertEqual(case.native.fingers, {"M1": 2, "M2": 4})
                     self.assertEqual(
                         {p.net for p in case.cell.pins}, {"iin", "iout", "vss"}
@@ -63,8 +71,9 @@ class CurrentMirrorCaseTest(unittest.TestCase):
         for pdk_name in PDKS:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                m2 = current_mirror_case.build(pdk, layer="m2").cell
-                m3 = current_mirror_case.build(pdk, layer="m3").cell
+                p = current_mirror_case.params(_PARAMETER_FILES, pdk_name)
+                m2 = current_mirror_case.build(pdk, p, layer="m2").cell
+                m3 = current_mirror_case.build(pdk, p, layer="m3").cell
                 self.assertIn(("iout", "m2"), {(s.net, s.layer) for s in m2.shapes})
                 self.assertNotIn("m3", {s.layer for s in m2.shapes})
                 self.assertEqual(

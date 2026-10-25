@@ -112,6 +112,31 @@ specimen that no block draws; the package inside `ic/blocks` (it would
 read as a block, and `//ic/blocks/...` would run its tests as the
 blocks').
 
+**A test or binary reads a block's parameters and requirements from the
+built `:<name>_<pdk>_parameters` and `:<name>_<pdk>_requirements` that
+BUILD passes it.** `ledare_block` makes both on every PDK, as the block's
+own targets use them: its parameter file with what merges over it
+(`overrides`), or else the file itself, and its requirements checked
+against the spec's message. BUILD passes each as
+`--parameters-file=<pdk>=$(rlocationpath ...)` or `--requirements-file=`,
+as the framework's tools take theirs (`built_parameters` and
+`built_requirements` in ledare.bzl write the arguments and the data);
+`ic/ledare/built.py` takes them out of `sys.argv` as the test's module is
+imported, and a library that a test uses gets them from the test. A
+framework test reads a block's alike. So a test checks the values that the
+block's targets check, also once variants and inline values merge over a
+block's (proposals/block_instances.md). *Rejected:* runfiles paths that
+the code builds to `parameters/<pdk>.textproto` or
+`requirements/<pdk>.textproto` (the checked-in file, not what the block's
+targets use); a path to the built file that the code builds from
+its name (the code would depend on BUILD's naming); parsing the arguments
+in each test's `__main__`, as the check tests do with their tools' paths
+(each test would repeat it, setting globals that the module's own code
+reads as empty until `main` runs); a generated module or a `py_library`
+that carries the mapping (a target per block and set of PDKs, whose files
+reach everything that depends on it, and a binary's files no longer on its
+command line, where `bazel run` can give others).
+
 **Blocks declare their groups at the levels their targets ask for, and
 list what their layouts fall short of, each with why.** Every block whose
 transistors must match declares them (the current mirror, the three OTAs,

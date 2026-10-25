@@ -95,6 +95,31 @@ py_test(
     ],
 )
 
+# The built parameter files that BUILD passes a test or binary of a block,
+# for it to read (`:<name>_<pdk>_parameters`; `built_parameters` in
+# ledare.bzl).
+py_library(
+    name = "built",
+    srcs = ["built.py"],
+    deps = [
+        ":parameters",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "built_test",
+    size = "small",
+    srcs = ["built_test.py"],
+    deps = [
+        ":built",
+        ":parameters",
+        ":parameters_py_pb2",
+        ":units",
+    ],
+)
+
 # Builds a variant's parameter file from its base's and ledare_block's
 # `overrides`.
 py_library(

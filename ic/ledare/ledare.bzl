@@ -202,7 +202,13 @@ def ledare_block(
       from the PDK's file of `requirements_files` after checking it against
       the requirements message that the spec declares, or, for a block
       without one, from none, which only a spec of `NoRequirements` accepts
-      (see ic/ledare/requirements.py).
+      (see ic/ledare/requirements.py). A test or binary that reads the
+      block's requirements gets this file from BUILD (`built_requirements`).
+    * `name_<pdk>_parameters`: for each PDK, the block's parameters, as
+      its targets use them: the file of `parameters_files` with
+      `overrides` merged over it, or else an alias of the file. A test or
+      binary that reads the block's parameters gets this file from BUILD
+      (`built_parameters`).
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
@@ -369,8 +375,21 @@ def ledare_block(
             ", ".join(sorted(requirements_files)),
         ))
 
+    overridden = {}
     if overrides:
-        parameters_files = _overridden(name, package, generator, parameters_files, overrides, deps)
+        overridden = {pdk: overrides for pdk in parameters_files} if type(overrides) == "string" else overrides
+        parameters_files = _overridden(name, package, generator, parameters_files, overridden, deps)
+
+    # Each PDK's parameters, which tests and binaries read (see
+    # `built_parameters`): the genrule that `overrides` made, or else an
+    # alias of the block's own file.
+    for pdk, parameters_file in parameters_files.items():
+        if pdk in overridden:
+            continue
+        built = name + "_" + pdk + "_parameters"
+        if native.existing_rule(built):
+            fail("%s: the package already has a rule %s, which is the name of the block's parameters on %s" % (name, built, pdk))
+        native.alias(name = built, actual = parameters_file)
 
     # A block that is known to fail post-layout isn't finished, so no other
     # block may build on it: that would hide the failure, which only its
@@ -577,11 +596,10 @@ def _requirements(name, library, package, spec, parameters_files, requirements_f
 def _overridden(name, package, generator, parameters_files, overrides, deps):
     """`parameters_files`, with the files that `overrides` changes built anew.
 
-    Each PDK's file that `overrides` has a snippet for is replaced by a file
-    built from it (see `overrides` in `ledare_block`).
+    Each PDK's file that `overrides`, a dict from PDK name to a snippet, has
+    a snippet for is replaced by a file built from it, by a genrule named
+    `name_<pdk>_parameters` (see `overrides` in `ledare_block`).
     """
-    if type(overrides) == "string":
-        overrides = {pdk: overrides for pdk in parameters_files}
     for pdk, snippet in overrides.items():
         if pdk not in parameters_files:
             fail("overrides: %s has no parameters on %s" % (name, pdk))
@@ -632,6 +650,70 @@ def _quoted(text):
     would.
     """
     return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
+
+def _built(block, processes, named, kind):
+    """The `args`, `data` and `files` of `block`'s built files of a kind.
+
+    `kind` is "parameters" or "requirements"; see `built_parameters`.
+    """
+    package, colon, name = block.partition(":")
+    if not colon:
+        name = package.rpartition("/")[2]
+    files = {
+        pdk: package + ":" + name + "_" + pdk + "_" + kind
+        for pdk in processes
+    }
+    return struct(
+        args = [
+            "--" + kind + "-file=" + (name + ":" if named else "") + pdk + "=$(rlocationpath " + target + ")"
+            for pdk, target in files.items()
+        ],
+        data = list(files.values()),
+        files = files,
+    )
+
+def built_parameters(block, processes, named = False):
+    """How BUILD passes a test or binary a block's built parameters.
+
+    `ledare_block` makes `name_<pdk>_parameters`, the block's parameters on
+    each PDK as its targets use them. A test or binary that reads them gets
+    each as an argument, `--parameters-file=<pdk>=$(rlocationpath ...)`,
+    with the target in its `data`, which ic/ledare/built.py reads; it never
+    builds a path to the block's files.
+
+    Args:
+      block: the block, e.g. ":ota", "//ic/blocks/ota" or
+        "//ic/blocks/ota:ota_fast": the name before `_<pdk>_parameters`.
+      processes: the PDK names, a list or a dict keyed by them, such as the
+        block's `parameters_files`.
+      named: whether to key each file `<name>:<pdk>`, for a test that reads
+        several blocks' parameters, rather than by the PDK.
+
+    Returns:
+      A struct of `args` and `data`, for a test's or a binary's attributes
+      (add several blocks' together), and `files`, a dict from PDK name to
+      the target, for the `parameters_files` of `layout_golden_test`,
+      `picture_explain` and `picture_explain_test`.
+    """
+    return _built(block, processes, named, "parameters")
+
+def built_requirements(block, processes, named = False):
+    """How BUILD passes a test or binary a block's built requirements.
+
+    As `built_parameters`, for `name_<pdk>_requirements`, which
+    `ledare_block` makes on every PDK: each as
+    `--requirements-file=<pdk>=$(rlocationpath ...)`, which
+    ic/ledare/built.py reads (`requirement_files`).
+
+    Args:
+      block: the block, as for `built_parameters`.
+      processes: the PDK names, as for `built_parameters`.
+      named: whether to key each file `<name>:<pdk>`.
+
+    Returns:
+      A struct of `args`, `data` and `files`, as `built_parameters`'s.
+    """
+    return _built(block, processes, named, "requirements")
 
 def known_mismatches_args(known_mismatches):
     """The matching or symmetry test's `args` for `known_mismatches`.
@@ -982,7 +1064,8 @@ def layout_golden_test(
       layout: the layout generator, as "module:function", where module is
         a file in the block's package without ".py".
       parameters_files: dict from PDK name to the parameter file: its path
-        in the block's package, or a label.
+        in the block's package, or a label, such as the block's built
+        parameters (`//ic/blocks/ota:ota_<pdk>_parameters`).
       golden: the golden file's path in this package (default
         name.textproto); may include a subdirectory. It may not exist yet:
         the test then says how to write it.
@@ -1051,10 +1134,11 @@ def picture_explain(name, layout, parameters_files, deps):
       layout: the picture's layout generator, as "module:function" in this
         package. `bazel run :<name> -- --layout=<module.path:function>`
         explains another.
-      parameters_files: the parameter file for each PDK, as for
-        ledare_block. The first PDK is explained in full unless
-        `-- --pdk=<pdk>` says otherwise; every PDK's picture is expanded to
-        compare them.
+      parameters_files: the parameter file for each PDK, a path or a
+        label, such as the block's built parameters
+        (`:<block>_<pdk>_parameters`). The first PDK is explained in full
+        unless `-- --pdk=<pdk>` says otherwise; every PDK's picture is
+        expanded to compare them.
       deps: the library that holds the layout generator.
     """
     args, _ = _explain_args(native.package_name(), [layout], parameters_files)
@@ -1081,16 +1165,17 @@ def picture_explain_test(name, block, layout, parameters_files, also = [], deps 
     Args:
       name: the test, `<block>_picture_explain_test` by convention.
       block: the block's library, e.g. "//ic/blocks/ota", whose package
-        holds the layouts and the parameter files.
+        holds the layouts.
       layout: the picture's layout generator, as "module:function" in the
         block's package, as for picture_explain.
-      parameters_files: the parameter file for each PDK, a path in the
-        block's package, as for picture_explain.
+      parameters_files: the parameter file for each PDK: a path in the
+        block's package, or a label, such as the block's built parameters
+        (`//ic/blocks/ota:ota_<pdk>_parameters`).
       also: the block's other picture layouts, as `layout`.
       deps: further libraries that hold the layouts.
     """
     package = native.package_relative_label(block).package
-    labels = {pdk: "//" + package + ":" + path for pdk, path in parameters_files.items()}
+    labels = {pdk: _in_package(package, path) for pdk, path in parameters_files.items()}
     args, modules = _explain_args(package, [layout] + also, labels)
     py_test(
         name = name,

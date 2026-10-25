@@ -6,13 +6,12 @@ import argparse
 from pathlib import Path
 
 from google.protobuf import text_format
-from python.runfiles import runfiles
 
 from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import draw_authored
 from ic.blocks.double_tail.double_tail_layout import draw_double_tail
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import gds
 from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.inspection import Frame, describe, inspect
@@ -20,6 +19,9 @@ from ic.ledare.pdk import pdk as pdks
 
 
 def main() -> None:
+    # The block's parameters on each PDK, which BUILD passes, taken out of
+    # the arguments before the parser reads them.
+    parameter_files = built.parameter_files()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdk", choices=("gf180mcuD", "sky130A"))
     parser.add_argument(
@@ -33,13 +35,7 @@ def main() -> None:
     args = parser.parse_args()
     if not args.out.is_absolute():
         parser.error("--out must be absolute")
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(
-        f"_main/ic/blocks/double_tail/parameters/{args.pdk}.textproto"
-    )
-    assert path is not None
-    p = parameters.parse(Path(path).read_text(), DoubleTailParameters)
+    p = parameter_files.read(args.pdk, DoubleTailParameters)
     pdk = pdks.load(args.pdk)
     target = Layout(double_tail(p, pdk), pdk)
     if args.layout == "picture":

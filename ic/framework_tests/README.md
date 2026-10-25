@@ -40,6 +40,12 @@ What belongs here, for any block:
 - the tools run on a real block, as `sweep_inverter_test` sweeps the
   inverter.
 
+A test here that reads a block's parameters or requirements reads the
+block's built `//ic/blocks/<block>:<block>_<pdk>_parameters` or
+`_requirements`, which BUILD passes it (`built_parameters` and
+`built_requirements` in `ic/ledare/ledare.bzl`, and `ic/ledare/built.py`),
+not the block's files.
+
 What doesn't: a block's own tests stay in its package (the targets that
 `ledare_block` makes, its bench's test, tests of its own rules and of a
 layout that it keeps), and a test of Ledare that a fixture of Ledare's own

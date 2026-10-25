@@ -2,9 +2,18 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "built_parameters", "ledare_block")
 
 package(default_visibility = ["//ic/blocks:users"])
+
+_PARAMETERS_FILES = {
+    "gf180mcuD": "parameters/gf180mcuD.textproto",
+    "sky130A": "parameters/sky130A.textproto",
+}
+
+# The block's parameters on each PDK, built from its files, which its tests
+# and binaries read (built_parameters in ic/ledare/ledare.bzl).
+_PARAMETERS = built_parameters(":miller_ota", _PARAMETERS_FILES)
 
 proto_library(
     name = "miller_ota_proto",
@@ -58,10 +67,7 @@ ledare_block(
         "sky130A": _MISMATCHES,
     },
     layout = "miller_ota_layout:miller_ota_layout",
-    parameters_files = {
-        "gf180mcuD": "parameters/gf180mcuD.textproto",
-        "sky130A": "parameters/sky130A.textproto",
-    },
+    parameters_files = _PARAMETERS_FILES,
     spec = "miller_ota_spec:MillerOtaSpec",
     deps = [
         ":miller_ota_py_pb2",
@@ -75,20 +81,17 @@ py_test(
     name = "miller_ota_layout_test",
     size = "small",
     srcs = ["miller_ota_layout_test.py"],
-    data = [
-        "parameters/gf180mcuD.textproto",
-        "parameters/sky130A.textproto",
-    ],
+    args = _PARAMETERS.args,
+    data = _PARAMETERS.data,
     deps = [
         ":miller_ota",
         ":miller_ota_py_pb2",
-        "//ic/ledare:parameters",
+        "//ic/ledare:built",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
         "//tools/python:protobuf",
-        "@rules_python//python/runfiles",
     ],
 )
 
@@ -102,13 +105,17 @@ py_binary(
         "--generator=ic.blocks.miller_ota.miller_ota:miller_ota",
         "--spec=ic.blocks.miller_ota.sky130_passive_sweep:Sky130PassiveSpec",
         "--layout=ic.blocks.miller_ota.miller_ota_layout:miller_ota_layout",
-        "--parameters-file=sky130A=$(rlocationpath :parameters/sky130A.textproto)",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath @eda//:netgen)",
         "--klayout=$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        "parameters/sky130A.textproto",
+    ] + built_parameters(
+        ":miller_ota",
+        ["sky130A"],
+    ).args,
+    data = built_parameters(
+        ":miller_ota",
+        ["sky130A"],
+    ).data + [
         "//tools/klayout:strmrun",
         "//tools/magic",
         "@eda//:netgen",

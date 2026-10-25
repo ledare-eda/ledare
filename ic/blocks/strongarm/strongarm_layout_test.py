@@ -21,9 +21,6 @@ pictures are in ic/framework_tests.
 import textwrap
 import unittest
 from collections.abc import Sequence
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_four_tracks_layout import (
@@ -41,7 +38,7 @@ from ic.blocks.strongarm.strongarm_layout import (
     undrawn,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare import parameters, units
+from ic.ledare import built, units
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import (
     PictureError,
@@ -52,13 +49,12 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
 
+# The StrongARM's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def params(name: str) -> StrongArmParameters:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/strongarm/parameters/{name}.textproto")
-    assert path is not None
-    return parameters.parse(Path(path).read_text(), StrongArmParameters)
+    return _PARAMETER_FILES.read(name, StrongArmParameters)
 
 
 def with_choice(p: StrongArmParameters, field: str, value: str) -> StrongArmParameters:

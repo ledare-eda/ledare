@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import math
 import unittest
-from pathlib import Path
 
 import numpy as np
-from python.runfiles import runfiles
 
 from ic.blocks.mirror_bank.mirror_bank import mirror_bank
 from ic.blocks.mirror_bank.mirror_bank_bench import MirrorBankBench, OutputStep
 from ic.blocks.mirror_bank.mirror_bank_pb2 import MirrorBankParameters
-from ic.ledare import analysis, parameters
+from ic.ledare import analysis, built
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import nominal
 from ic.ledare.spec.preparation import prepare
+
+# The bank's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 
 
 def _response(current: list[float]) -> OutputStep:
@@ -76,15 +77,8 @@ class BenchTest(unittest.TestCase):
         output can be stepped down, and halving the maximum internal time
         step changes the kick and the error by less than 0.5 %, and
         recovery by at most 0.5 % or two coarse steps."""
-        files = runfiles.Create()
-        assert files is not None
         for name in ("gf180mcuD", "sky130A"):
-            path = f"_main/ic/blocks/mirror_bank/parameters/{name}.textproto"
-            located = files.Rlocation(path)
-            assert located is not None
-            params = parameters.parse(
-                Path(located).read_text(), MirrorBankParameters, path
-            )
+            params = _PARAMETER_FILES.read(name, MirrorBankParameters)
             pdk = pdk_lib.load(name)
             (condition,) = nominal.resolve(pdk)
             bench = MirrorBankBench(

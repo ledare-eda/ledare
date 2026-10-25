@@ -11,9 +11,6 @@ from __future__ import annotations
 
 import unittest
 from dataclasses import replace
-from pathlib import Path
-
-from python.runfiles import runfiles
 
 from ic.blocks.double_tail import double_tail_spec
 from ic.blocks.double_tail.double_tail import double_tail
@@ -21,7 +18,7 @@ from ic.blocks.double_tail.double_tail_bench import DoubleTailBench
 from ic.blocks.double_tail.double_tail_layout import double_tail_layout
 from ic.blocks.double_tail.double_tail_pb2 import DoubleTailParameters
 from ic.blocks.double_tail.double_tail_spec import DoubleTailSpec
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
@@ -35,7 +32,8 @@ from ic.ledare.spec.preparation import prepare
 from ic.ledare.spec.spec import CURRENT_FACTOR_GRADIENT, THRESHOLD_GRADIENT
 from tools.python import sharded_unittest
 
-_PARAMS = "_main/ic/blocks/double_tail/parameters/{}.textproto"
+# The double tail's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
 _PDKS = ("gf180mcuD", "sky130A")
 
 # The inputs' differences at clk's rising edge, from the offset found, that
@@ -71,12 +69,7 @@ _GATE_SOURCE = 5e-3
 def _spec(pdk_name: str) -> tuple[DoubleTailSpec, Condition]:
     """The spec of the parameter files' schematic, with its fingers'
     places, and the nominal condition."""
-    path = _PARAMS.format(pdk_name)
-    files = runfiles.Create()
-    located = files.Rlocation(path) if files is not None else None
-    if located is None:
-        raise FileNotFoundError(f"{path} is not in the runfiles")
-    params = parameters.parse(Path(located).read_text(), DoubleTailParameters, path)
+    params = _PARAMETER_FILES.read(pdk_name, DoubleTailParameters)
     pdk = pdk_lib.load(pdk_name)
     dut = runner.with_places(double_tail(params, pdk), double_tail_layout, params, pdk)
     (condition,) = nominal.resolve(pdk)

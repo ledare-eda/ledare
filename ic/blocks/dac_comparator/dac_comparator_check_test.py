@@ -28,13 +28,16 @@ from python.runfiles import runfiles
 from ic.blocks.dac_comparator.dac_comparator import dac_comparator
 from ic.blocks.dac_comparator.dac_comparator_layout import dac_comparator_layout
 from ic.blocks.dac_comparator.dac_comparator_pb2 import DacComparatorParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
-PDK = PARAMS = MAGIC = NETGEN = KLAYOUT = ""
+# The composed parameters on the test's PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
+PDK = MAGIC = NETGEN = KLAYOUT = ""
 
 
 def runfile(name: str) -> Path:
@@ -56,7 +59,7 @@ class DacComparatorCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         pdk = pdks.load(PDK)
-        p = parameters.parse(runfile(PARAMS).read_text(), DacComparatorParameters)
+        p = _PARAMETER_FILES.read(PDK, DacComparatorParameters)
         cls.cell = dac_comparator_layout(p, pdk)
         block = dac_comparator(p, pdk)
         cls.directory = Path(
@@ -139,6 +142,6 @@ class DacComparatorCheckTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    PDK, PARAMS, MAGIC, NETGEN, KLAYOUT = sys.argv[1:6]
+    PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
     del sys.argv[1:]
     unittest.main()

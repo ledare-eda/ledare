@@ -11,11 +11,8 @@ The block's own layout tests are in ic/blocks/ota/ota_layout_test.py.
 import unittest
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from pathlib import Path
 from typing import cast
 from unittest.mock import patch
-
-from python.runfiles import runfiles
 
 from ic.blocks.ota import ota_layout as layout_module
 from ic.blocks.ota.ota import ota
@@ -27,7 +24,7 @@ from ic.blocks.ota.ota_layout import (
     place_ota,
 )
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import (
     Bundle,
@@ -64,13 +61,12 @@ from ic.ledare.pdk import pdk as pdks
 
 PDKS = ("gf180mcuD", "sky130A")
 
+# The OTA's parameters on each PDK, which BUILD passes.
+_PARAMETER_FILES = built.parameter_files()
+
 
 def params(name: str) -> OtaParameters:
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/ota/parameters/{name}.textproto")
-    assert path is not None
-    return parameters.parse(Path(path).read_text(), OtaParameters)
+    return _PARAMETER_FILES.read(name, OtaParameters)
 
 
 def without_stub(net: str) -> str:

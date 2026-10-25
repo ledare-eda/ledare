@@ -3,16 +3,15 @@ placement and authored routing.
 
 The block's own layout, from its parameters, and a variant of its picture
 that the block doesn't draw: its output collected on m3 rather than m2,
-over the block's schematic and placement.
+over the block's schematic and placement. The parameters are the block's
+built ones, which BUILD passes the test that uses this module, and which
+the test gives it (`params`).
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Literal
-
-from python.runfiles import runfiles
 
 from ic.blocks.current_mirror.current_mirror import current_mirror
 from ic.blocks.current_mirror.current_mirror_layout import (
@@ -21,7 +20,7 @@ from ic.blocks.current_mirror.current_mirror_layout import (
     place_mirror,
 )
 from ic.blocks.current_mirror.current_mirror_pb2 import CurrentMirrorParameters
-from ic.ledare import parameters
+from ic.ledare import built
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
@@ -34,15 +33,10 @@ ROUTING_M3 = ROUTING.replace("━", "═")
 LAYERS: tuple[Literal["m2", "m3"], ...] = ("m2", "m3")
 
 
-def params(pdk: str, overrides: str = "") -> CurrentMirrorParameters:
-    """The block's parameters on `pdk`, from its parameter file, with the
-    textproto `overrides` merged over them as a variant's are."""
-    files = runfiles.Create()
-    assert files is not None
-    path = files.Rlocation(f"_main/ic/blocks/current_mirror/parameters/{pdk}.textproto")
-    assert path is not None
-    base = parameters.parse(Path(path).read_text(), CurrentMirrorParameters)
-    return parameters.overridden(base, overrides) if overrides else base
+def params(files: built.BuiltFiles, key: str) -> CurrentMirrorParameters:
+    """The parameters that BUILD passes the test for `key`: the block's on a
+    PDK, by its name, or a variant's (`<name>:<pdk>`)."""
+    return files.read(key, CurrentMirrorParameters)
 
 
 @dataclass(frozen=True)
@@ -54,13 +48,12 @@ class Case:
 
 def build(
     pdk: Pdk,
-    p: CurrentMirrorParameters | None = None,
+    p: CurrentMirrorParameters,
     *,
     layer: Literal["m2", "m3"] = "m2",
 ) -> Case:
-    """The mirror drawn from `p`, by default the block's parameters on
-    `pdk`: the block's own layout, or with its output on m3."""
-    p = p if p is not None else params(pdk.name)
+    """The mirror drawn from `p`: the block's own layout, or with its output
+    on m3."""
     if layer == "m2":
         drawn = current_mirror_layout.draw(p, pdk)
         assert drawn.native_rows is not None
