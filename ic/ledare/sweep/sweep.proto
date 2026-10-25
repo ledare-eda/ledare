@@ -80,4 +80,50 @@ message VariantReport {
   SpecReport extracted = 9;
   SymmetryReport symmetry = 10;
   MatchingReport matching = 11;
+
+  // The cells that no target declares that the variant places, in its
+  // schematic and in the benches of its spec's tests, all of them, which
+  // the block's children test would fail for: a variant that changes a
+  // child's field places one. The variant is checked all the same; a
+  // winner that needs one makes it a target first: a child's module at
+  // other parameters as a ledare_variant of the child, which the block
+  // names in children, and another block's module that is no child by
+  // naming its target in children (see sweeps.md, "Children"). None for a
+  // variant that keeps its children's fields, unless a field of the
+  // block's own sizes another block's module.
+  repeated UndeclaredInstance undeclared = 12;
+  // Why those cells couldn't be found, e.g. a bench of a test, run or not,
+  // that raises at the variant's parameters, which the children test would
+  // fail with too; empty if they could. Not the variant's error: its
+  // checks run all the same.
+  string undeclared_error = 13;
+}
+
+// A module that another block's code made, placed at parameters that none
+// of the block's children has, as the children test names it
+// (ic/ledare/children.py).
+message UndeclaredInstance {
+  // The module's first instance, by its path: in the schematic ("X2"), or
+  // in a bench, after what declares the bench and a colon
+  // ("bench test_delay/0/0/0/0/0: XL").
+  string instance = 1;
+  // How many more instances of the module there are, by every path to it.
+  int32 more_instances = 2;
+  // The generator that made it, "module:function".
+  string generator = 3;
+  // If a child's generator made it, the nearest of those children, by the
+  // field of the block's parameters that it fills in (e.g. "second"): the
+  // one whose field the variant's parameters set to the module's, as a
+  // variant that changes that field places it, or else the first of those
+  // whose parameters differ from the module's in the fewest fields. Empty
+  // if no child's generator made it.
+  string child = 4;
+  // That child's target (e.g. "//ic/blocks/buffer:inverter_x3"), or
+  // without one, that of the other block whose code the generator is,
+  // which the block names as no child.
+  string target = 5;
+  // How the module's parameters differ from the child's, each
+  // "<path>: <the module's value>, not <the child's>" (e.g.
+  // "wn.um: 3.0, not 2.52").
+  repeated string differences = 6;
 }

@@ -427,7 +427,9 @@ bazel run //ic/ledare/spec:datasheet -- \
 To explore a block's parameters, a sweep checks many variants of them at once:
 each through the spec before layout and, with layout, DRC, LVS, extraction and
 the spec after layout. A sweep file lists the variants, or axes whose every
-combination is a variant, as changes to the block's parameter file. See
+combination is a variant, as changes to the block's parameter file. A
+parent's sweep may change its children's sizes, and reports the cells that
+no target declares, which a winner must declare before it is adopted. See
 [sweeps.md](sweeps.md).
 
 ## Where layout is going: techniques stated, not drawn

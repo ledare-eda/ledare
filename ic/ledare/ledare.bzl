@@ -80,17 +80,19 @@ def _children_of(targets):
         )
     return children
 
-def _child_arguments(children, pdk, path):
+def _child_arguments(children, pdk, path, prefix = ""):
     """The `--child` arguments of `children` on `pdk`, and their files.
 
     Each is `--child=<field>|<label>|<generator>|<path>`, which
-    ic/ledare/child.py reads. It fails if a child has no parameters on
-    `pdk`, naming the processes that it has.
+    ic/ledare/child.py reads, after `prefix`. It fails if a child has no
+    parameters on `pdk`, naming the processes that it has.
 
     Args:
       children: Dict from a field to its child, as `_children_of` gives it.
       pdk: The process.
       path: The function that gives a File's path as the tool finds it.
+      prefix: What each argument's value starts with: a sweep's, which
+        has every process's children, `<pdk>=`.
 
     Returns:
       A struct of `args`, a list of arguments, and `files`, the children's
@@ -101,7 +103,7 @@ def _child_arguments(children, pdk, path):
     for field, child in children.items():
         check_process(child, pdk)
         file = child.parameters_files[pdk]
-        args.append("--child=%s|%s|%s|%s" % (field, child.block, child.generator, path(file)))
+        args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, child.generator, path(file)))
         files.append(file)
     return struct(args = args, files = files)
 
@@ -696,7 +698,7 @@ _depended_on = aspect(
 )
 
 def _other_arguments(target):
-    """The children and matching tests' `--other` arguments for `target`.
+    """The `--other` arguments of the children and matching tests and the sweep.
 
     Whose code each other block that the block `target` depends on is: its
     label, declared generator and the modules of its sources, as the
@@ -1083,9 +1085,11 @@ def ledare_block(
     * `name_purity`: a test that the block's code has no side effects.
     * `name_sweep`: a binary that checks variants of the block's parameters
       against its spec, through layout and post-layout simulation if the
-      block has a layout. See ic/ledare/docs/sweeps.md. A rule writes its
-      arguments (`name_sweep_arguments`) from the LedareBlockInfo of
-      `name`, or of `name_library`.
+      block has a layout, and reports the cells that a variant places that
+      no target declares, which `name_<pdk>_children` would fail for. See
+      ic/ledare/docs/sweeps.md. A rule writes its arguments
+      (`name_sweep_arguments`) from the LedareBlockInfo of `name`, or of
+      `name_library`, and of the blocks that it depends on.
 
     With a layout generator, also for each PDK:
 
@@ -2362,6 +2366,15 @@ def _sweep_arguments_impl(ctx):
         "--requirements-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in info.requirements_files.items()
     ]
+
+    # The children on each process, and whose code each other block that
+    # the block depends on is, from which the sweep finds the cells that a
+    # variant places that no target declares, as the children test does.
+    for pdk in info.processes:
+        passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), prefix = pdk + "=")
+        args += passed.args
+        files += passed.files
+    args += _other_arguments(ctx.attr.block)
     tools = [ctx.attr.magic, ctx.attr.netgen, ctx.attr.klayout]
     if any(tools):
         # The macro gives them to a block that it knows has a layout.
@@ -2386,15 +2399,18 @@ def _sweep_arguments_impl(ctx):
 
 # The sweep's arguments, a file of them, one a line, which it reads (`@` and
 # its path in the runfiles; see ic/ledare/sweep/sweep.py): the block's label,
-# generator, spec and layout generator, and its parameters and requirements
-# on each process, from its LedareBlockInfo, and with a layout, the tools
-# that check it. With them in its runfiles. The macro gives the tools only
-# to a block with a layout, which it knows when BUILD files load, so that a
-# sweep without a layout doesn't depend on them.
+# generator, spec and layout generator, its parameters and requirements on
+# each process, and its children on each, from its LedareBlockInfo; the
+# label, declared generator and source modules of each other block that it
+# depends on, which the `_depended_on` aspect gathers, as for the children
+# test; and with a layout, the tools that check it. With the files in its
+# runfiles. The macro gives the tools only to a block with a layout, which
+# it knows when BUILD files load, so that a sweep without a layout doesn't
+# depend on them.
 _sweep_arguments = rule(
     implementation = _sweep_arguments_impl,
     attrs = {
-        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
         "klayout": attr.label(executable = True, cfg = "target"),
         "magic": attr.label(executable = True, cfg = "target"),
         "netgen": attr.label(executable = True, cfg = "target"),

@@ -1,9 +1,10 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 9 are built. The rule is decided; this
-proposes its design. It builds on !152 and on the golden change, which
-makes each target's golden pin only its own parameters; both have
-merged.
+Status: built; steps 0 to 10 are built. Blocks move their limits into
+requirements as they are touched: `git grep 'NoRequirements]'` lists
+those still to move. The rule is decided; this is its design. It builds
+on !152 and on the golden change, which makes each target's golden pin
+only its own parameters; both have merged.
 
 ## The buffer, before and after
 
@@ -524,10 +525,33 @@ reads a block's parameters and requirements from its parameters library,
 `layout_matching_test` take a library's label, and `parameters_library`
 builds the double tail's authored sizes.
 
-10. Sweeps report the undeclared instances ("Children"): a variant that
+10. Sweeps report the undeclared instances, built (!177): a variant that
     changes a child's field places a cell that no target declares, which
     the sweep's report names, as the children test would, so that a winner
-    that needs one becomes a variant of the child.
+    that needs one becomes a variant of the child. `name_sweep_arguments`
+    writes each process's children, `--child=<pdk>=<field>|...`, and, from
+    the `_depended_on` aspect, the other blocks that the block depends on,
+    `--other`, as the children test's arguments have them. The sweep builds
+    each variant's schematic and the benches of all its spec's tests, and
+    classifies their modules with `undeclared` in ic/ledare/children.py,
+    the children test's classification, which `misplaced` words for the
+    test; it names each module that the test would fail for in the
+    variant's `undeclared` (`UndeclaredInstance` in sweep.proto): its first
+    instance, how many more, the generator that made it, the nearest child,
+    the one whose field the variant changed where that holds the module's
+    parameters, else the one whose parameters differ in the fewest fields,
+    and how their parameters differ. If the benches can't be built at the
+    variant's parameters, `undeclared_error` says why. The table gains a
+    column `undeclared` when a variant has any, and lists them after it,
+    in the children test's words (`wording`), with what a winner that
+    needs one does. The variant is checked all the same, and the sweep
+    doesn't fail for it. Swept before and after, the reports of the
+    inverter's and the resistor preamplifier's variants, without children,
+    and of the buffer's variants at its stages' own sizes and with its
+    first stage at `inverter_x3`'s, are alike byte for byte, and the
+    buffer's with a wider second stage differs only by its `undeclared`
+    entry (sweeps.md, "Children"; decisions/schematics.md, "A parent names
+    its children's targets, ...").
 
 ## Decisions this changes
 

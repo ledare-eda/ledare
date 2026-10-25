@@ -38,7 +38,9 @@ What belongs here, for any block:
   layouts' size variants are Ledare's tests, of three changes" in
   [decisions/layout_library.md](../ledare/docs/decisions/layout_library.md);
 - the tools run on a real block, as `sweep_inverter_test` sweeps the
-  inverter.
+  inverter, and `sweep_buffer_test` the buffer from the arguments that its
+  target writes, whose variant with a wider second stage places a cell
+  that no target declares.
 
 A test here that reads a block's parameters or requirements depends on
 the block's parameters library, `//ic/blocks/<block>:<block>_parameters`

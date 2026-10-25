@@ -1133,7 +1133,10 @@ target's requirements cover a use is the parent's judgement, which a
 comment beside its `children` gives: the buffer's first stage drives
 15.8 fF on gf180mcuD, not the inverter's 10 fF, and meets the inverter's
 limits there too. An undeclared instance has no `known_*` exemption, as
-a known post-layout failure has: declaring a variant is the fix.
+a known post-layout failure has: declaring a variant is the fix. A sweep
+may vary a child's fields, and reports each instance that the children
+test would fail for, without failing (see "Children" in
+[sweeps.md](sweeps.md#children)).
 
 The schematic places the blocks its generator returns, connected by
 pin lists, whose bracketed pins are on the nets of their names:

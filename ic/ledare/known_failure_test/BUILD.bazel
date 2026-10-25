@@ -704,6 +704,35 @@ check_arguments_test(
     target_under_test = ":mismatched_parent_gf180mcuD_children_arguments",
 )
 
+# The parent's sweep gets its children on each process, after `<pdk>=`, and
+# the other blocks, as its children test does, from which it reports the
+# cells that a variant places that no target declares.
+check_arguments_test(
+    name = "mismatched_parent_sweep_arguments_test",
+    arguments = [
+        "--block=//ic/ledare/known_failure_test:mismatched_parent",
+        "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+        "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
+        "--requirements-file=gf180mcuD=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
+        "--child=gf180mcuD=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
+        "--layout=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
+        "--magic=+http_archive+magic/magic",
+        "--netgen=+conda+eda/netgen",
+        "--klayout=_main/tools/klayout/strmrun",
+    ],
+    files = [
+        "--child",
+        "--klayout",
+        "--magic",
+        "--netgen",
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":mismatched_parent_sweep_arguments",
+)
+
 # A variant of a parent, which keeps its parameters: its children are its
 # block's, from the block's LedareBlockInfo, which fill in their fields
 # again over the block's built parameters, and which its children test
