@@ -8,10 +8,13 @@ Worker processes check variants, reusing each worker for several variants
 when --jobs is greater than one: the schematic's spec tests, then (with a
 layout generator) the layout, DRC, LVS, extraction and the spec tests on
 the extracted netlist. A sweep varies the parameters only: every variant
-is checked with the block's requirements on the sweep's PDK. A table of the
-worst value of each expectation is printed, and the full SweepReport, with
-every measurement, is written to the output directory along with each
-variant's parameters, layout and netlists.
+is checked with the block's requirements on the sweep's PDK. A variant may
+change a child's fields, and so place a cell that no target declares, which
+the block's children test would fail for: the sweep finds such instances as
+that test does, and reports them, checking the variant all the same. A
+table of the worst value of each expectation is printed, and the full
+SweepReport, with every measurement, is written to the output directory
+along with each variant's parameters, layout and netlists.
 """
 
 from __future__ import annotations
@@ -26,10 +29,10 @@ import shutil
 import sys
 import time
 import traceback
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -37,7 +40,10 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters
+from ic.ledare import child as child_lib
+from ic.ledare import children as children_lib
 from ic.ledare import requirements as requirements_lib
+from ic.ledare.child import Child, Other
 from ic.ledare.layout import (
     check,
     dummies,
@@ -115,7 +121,10 @@ class Block:
     """What a sweep needs to know about a block: references to its code, as
     "module:attribute", and its parameter and requirement files and tools as
     paths. A block without requirement files (`{}`) gives its spec none
-    (see `Spec`)."""
+    (see `Spec`). A parent's children on each process, and the other blocks
+    that a block depends on, are as the children test takes them, from
+    which the sweep finds the cells that no target declares (`undeclared`):
+    none for a block that names no children and depends on no other."""
 
     label: str
     generator: str
@@ -127,6 +136,12 @@ class Block:
     netgen: Path | None
     # //tools/klayout:strmrun, for PDKs with a KLayout DRC deck.
     klayout: Path | None
+    # Each process's children, `<field>|<target>|<module:function>|<path>`,
+    # their parameter files' paths in the runfiles, or absolute, and the
+    # other blocks, `<target>|<module:function>|<module>,...`, as
+    # ic/ledare/child.py reads them.
+    children: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    others: Sequence[str] = ()
 
 
 def _import(reference: str) -> object:
@@ -146,6 +161,40 @@ def _spec_class(block: Block) -> type[spec_lib.Spec]:
     if not (isinstance(imported, type) and issubclass(imported, spec_lib.Spec)):
         raise TypeError(f"{block.spec} is not a Spec")
     return imported
+
+
+def undeclared(
+    generator: Generator[Message],
+    instance: spec_lib.Spec,
+    children: Sequence[Child],
+    others: Sequence[Other],
+) -> list[sweep_pb2.UndeclaredInstance]:
+    """The cells that no target declares that a variant places: the
+    modules that another block's code made, at parameters that none of
+    the block's `children` on the process has, in `instance`'s block under
+    test, the variant's schematic, and in the benches of every test of its
+    spec, as the block's children test finds them, which fails for them
+    (ic/ledare/children.py), each compared with the child whose field the
+    variant changed, if one holds its parameters. `generator` is the
+    block's, and `others` the blocks that it depends on. A block that names
+    no children and depends on no other block places none, so its benches
+    aren't built."""
+    if not children and not others:
+        return []
+    roots = [("", instance.dut), *children_lib.benches(instance)]
+    return [
+        sweep_pb2.UndeclaredInstance(
+            instance=found.instance,
+            more_instances=found.more,
+            generator=found.generator,
+            child=found.child.field if found.child else "",
+            target=found.target,
+            differences=found.differences,
+        )
+        for found in children_lib.undeclared(
+            roots, generator, children, others, instance.parameters
+        )
+    ]
 
 
 def check_variant(
@@ -185,7 +234,23 @@ def _check_variant(
         f"{block.label} on {sweep.pdk}",
     )
 
+    # The children's files and the other blocks' code are the build's: a
+    # missing one is the variant's error.
+    children = [
+        child_lib.parse(argument, _runfile)
+        for argument in block.children.get(sweep.pdk, ())
+    ]
+    others = [child_lib.other(argument) for argument in block.others]
+
     schematic = generator(params, pdk)
+    instance = spec_class(schematic, pdk, params, requirements=requirements)
+    # Not the variant's error: a bench of a test that the sweep doesn't run
+    # may raise at the variant's parameters, and those that it runs record
+    # their own errors.
+    try:
+        report.undeclared.extend(undeclared(generator, instance, children, others))
+    except Exception:  # noqa: BLE001 - reported, and the variant checked.
+        report.undeclared_error = traceback.format_exc()
     layout = runner.layout_generator(block.layout, generator) if block.layout else None
     runner.run_spec(
         spec_class,
@@ -212,7 +277,8 @@ def _check_variant(
     # Without the cells that blocks' own tests draw, which a sweep doesn't
     # read, nor whose code the modules are: the shortfalls of the blocks
     # that a variant places all count, and a variant that places a child at
-    # other sizes, which no test of its own draws, is reported, not refused.
+    # other sizes, which no test of its own draws, is reported, not refused
+    # (its instances in `undeclared`, above).
     report.matching.CopyFrom(matching.report(cell, schematic.package, pdk.name))
     report.drc.CopyFrom(
         check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
@@ -477,17 +543,44 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
     return str(count) if count else "ok"
 
 
+def _undeclared(found: sweep_pb2.UndeclaredInstance) -> str:
+    """An instance that no target declares, in the children test's words
+    (`children.wording`): its path, what made it, and how it differs from
+    the nearest child, or whose code it is."""
+    return children_lib.wording(
+        found.instance,
+        found.more_instances,
+        found.generator,
+        found.differences,
+        child=f"{found.child} ({found.target})" if found.child else "",
+        owner="" if found.child else found.target,
+    )
+
+
 def table(report: sweep_pb2.SweepReport) -> str:
     """A table of the variants: layout size, DRC, LVS, symmetry and
-    matching, and each expectation's worst value in the schematic and
-    post-layout."""
+    matching, how many cells that no target declares each places, if any
+    does, or "error" if they couldn't be found, and each expectation's worst
+    value in the schematic and post-layout; then those cells' instances,
+    and why they couldn't be found."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
         for spec_report in (variant.schematic, variant.extracted):
             for summary in spec_report.expectations:
                 if (summary.test, summary.label) not in expectations:
                     expectations.append((summary.test, summary.label))
+    listed = [
+        f"  {variant.name}: {_undeclared(found)}"
+        for variant in report.variants
+        for found in variant.undeclared
+    ] + [
+        f"  {variant.name}: couldn't be found: "
+        + variant.undeclared_error.splitlines()[-1]
+        for variant in report.variants
+        if variant.undeclared_error
+    ]
     header = ["variant", "size µm", "DRC", "LVS", "sym", "match"]
+    header += ["undeclared"] if listed else []
     header += [label for _, label in expectations]
     rows = [header]
     for variant in report.variants:
@@ -509,6 +602,11 @@ def table(report: sweep_pb2.SweepReport) -> str:
             _symmetry(variant.symmetry) if variant.HasField("symmetry") else "-",
             _matching(variant.matching) if variant.HasField("matching") else "-",
         ]
+        if listed:
+            count = len(variant.undeclared)
+            row.append(
+                "error" if variant.undeclared_error else str(count) if count else "-"
+            )
         for test, label in expectations:
             cell = _cell(variant.schematic, test, label)
             if variant.HasField("extracted"):
@@ -529,7 +627,21 @@ def table(report: sweep_pb2.SweepReport) -> str:
         "Worst value over the spec's conditions: schematic / post-layout. "
         "'!n': fails at n conditions."
     )
-    return "\n".join([*lines, "", legend])
+    instances = (
+        [
+            "",
+            "Undeclared: cells that no target declares, which the block's children "
+            "test would fail for. To adopt a variant that places one, make it a "
+            "target first: a child's module at other parameters as a "
+            "ledare_variant of the child, which the block names in children, and "
+            "another block's module that is no child by naming its target in "
+            'children (sweeps.md, "Children"):',
+            *listed,
+        ]
+        if listed
+        else []
+    )
+    return "\n".join([*lines, "", legend, *instances])
 
 
 # Memory, in GB, of a variant's worker process (with the layout libraries)
@@ -608,10 +720,28 @@ def main(argv: Sequence[str]) -> int:
         dest="requirements_files",
         help="pdk=rlocation",
     )
+    parser.add_argument(
+        "--child",
+        action="append",
+        default=[],
+        dest="children",
+        help="pdk=field|target|module:function|rlocation",
+    )
+    parser.add_argument(
+        "--other",
+        action="append",
+        default=[],
+        dest="others",
+        help="target|module:function|module,...",
+    )
     parser.add_argument("--magic")
     parser.add_argument("--netgen")
     parser.add_argument("--klayout")
     args = arguments.parse(parser, argv)
+    children: dict[str, list[str]] = {}
+    for entry in args.children:
+        pdk, _, child = entry.partition("=")
+        children.setdefault(pdk, []).append(child)
 
     block = Block(
         label=args.block,
@@ -633,6 +763,8 @@ def main(argv: Sequence[str]) -> int:
         magic=_runfile(args.magic) if args.magic else None,
         netgen=_runfile(args.netgen) if args.netgen else None,
         klayout=_runfile(args.klayout) if args.klayout else None,
+        children={pdk: tuple(entries) for pdk, entries in children.items()},
+        others=tuple(args.others),
     )
     sweep_path = _user_path(args.sweep)
     sweep = text_format.Parse(sweep_path.read_text(), sweep_pb2.Sweep())

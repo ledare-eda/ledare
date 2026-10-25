@@ -194,7 +194,9 @@ In the output directory:
   condition**, not only the worst. To see why a variant fails, look for its
   measurements with `passed: false`, or render one report as a datasheet.
   `error` says why a variant couldn't be checked (e.g. invalid parameters,
-  or an exception in the layout generator).
+  or an exception in the layout generator). `undeclared` lists the cells
+  that the variant places that no target declares (see
+  [Children](#children)).
 * `<variant>/parameters.textproto`: the variant's complete parameters,
   ready to copy into the block's parameter file.
 * `<variant>/layout.gds`: its layout, e.g. to look at in KLayout.
@@ -203,12 +205,87 @@ In the output directory:
 * `<variant>/drc/`, `lvs/`, `pex/`: Magic's and netgen's files and logs.
 * `<variant>/log.txt`: everything the variant's checks printed.
 
+## Children
+
+A parent's sweep may vary its children's fields like any other, such as
+the sizes of the buffer's stages, the inverter and its variant
+`inverter_x3` (see "Blocks of blocks" in
+[writing_a_block.md](writing_a_block.md#blocks-of-blocks)):
+
+```textproto
+pdk: "sky130A"
+variants { name: "base" }
+variants { name: "second_wide" parameters: "second { wn { um: 3.0 } wp { um: 7.5 } }" }
+variants { name: "first_x3" parameters: "first { wn { um: 2.52 } wp { um: 6.3 } }" }
+```
+
+A variant that changes a child's field, unless to another child's
+parameters, places a cell that no target declares, which the block's
+children test would fail for, as no test of the child checks it. The
+sweep checks the variant all the same, and reports each such instance as
+the children test would name it: it builds the variant's schematic and
+the benches of every test of its spec, as that test does, and classifies
+their modules with the block's children on the process and the blocks
+that it depends on, which its arguments carry. The table then has a
+column, `undeclared`, of how many such modules each variant places, and
+lists them after it (this sweep took six minutes, with
+`--jobs=2 --workers=2`):
+
+```
+variant      size µm   DRC  LVS  sym  match  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold
+base         5.2x11.3  0    ok   -    -      -           58.5µm^2 / 58.5µm^2  390fJ / 415fJ  401fJ / 425fJ  182ps / 233ps  190ps / 272ps  1.62V / 1.62V  654µV / 804µV   60.9 / 63.2  988mV / 988mV
+second_wide  5.2x13.0  0    ok   -    -      1           67.2µm^2 / 67.2µm^2  401fJ / 428fJ  413fJ / 439fJ  180ps / 243ps  183ps / 268ps  1.62V / 1.62V  730µV / 1.19mV  60.9 / 63.7  988mV / 988mV
+first_x3     5.2x11.3  0    ok   -    -      -           58.5µm^2 / 58.5µm^2  405fJ / 436fJ  420fJ / 449fJ  136ps / 191ps  153ps / 226ps  1.62V / 1.62V  654µV / 804µV   57.5 / 60.6  651mV / 651mV
+
+Worst value over the spec's conditions: schematic / post-layout. '!n': fails at n conditions.
+
+Undeclared: cells that no target declares, which the block's children test would fail for. To adopt a variant that places one, make it a target first: a child's module at other parameters as a ledare_variant of the child, which the block names in children, and another block's module that is no child by naming its target in children (sweeps.md, "Children"):
+  second_wide: X2: made by ic.blocks.inverter.inverter:inverter at parameters that are no child's: they differ from second (//ic/blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; wp.um: 7.5, not 6.3
+```
+
+`second_wide`'s second stage is at sizes that no target declares; it is
+compared with `second`, the child whose field the variant changed, and
+otherwise with the child whose parameters differ from it in the fewest
+fields. `first_x3` places none: its first stage is at `inverter_x3`'s
+parameters, a declared target's, which the buffer names as its second
+child. `report.textproto` has each instance in the variant's
+`undeclared`: its path, by which the children test names it (in a bench,
+after what declares the bench), how many more instances its module has,
+the generator that made it, the nearest child, by its field and target,
+and how their parameters differ. If the benches can't be built at a
+variant's parameters, as when a bench of a test, run or not, raises
+there, `undeclared_error` says why, the column says `error`, and the
+variant's checks run all the same.
+
+A sweep of a block that names no children and depends on no other block
+reports nothing of this, as it builds no benches to find such cells: no
+column, no `undeclared` and no `undeclared_error`. One of a parent whose
+variants keep their children's fields reports no instances either, as
+long as none of the parent's own fields sizes another block's module (a
+variant that changes one that does, as a child's size that the generator
+derives from it, or a bench's load of another block, is reported too);
+it has the column only if a variant's benches can't be built, which says
+`error` there, as above.
+
+A winner that needs such a cell is made a target before it is adopted, as
+every use of a block is a target whose whole suite runs at its parameters
+(see "Variants" in [writing_a_block.md](writing_a_block.md#variants)). A
+child's module at other parameters becomes a `ledare_variant` of the
+child at those parameters, with the requirements of the parent's use,
+which the parent names in `children`, or, if the child is already a
+variant for that use, as `inverter_x3` is, new values of it. Another
+block's module that is no child, which the list says is "the code of"
+that block, becomes a child: name its target in `children`, with a field
+of the parent's parameters for it.
+
 ## Adopting a variant
 
 Copy the changed fields from the variant's `parameters.textproto` into
 the block's `parameters/<pdk>.textproto`, with a comment saying why (what
 the sweep showed, and what the alternatives cost), then run the block's
-tests:
+tests. A parent's children's fields are filled in from their targets,
+and the build refuses them in its files: change the child's target
+instead, as [Children](#children) says.
 
 ```sh
 bazel test //ic/blocks/strongarm:all

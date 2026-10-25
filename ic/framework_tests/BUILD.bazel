@@ -555,6 +555,24 @@ py_test(
     ],
 )
 
+# The buffer's sweep, from the file of arguments that its target writes, as
+# `bazel run` runs it: a variant that widens the second stage places a cell
+# that no target declares, which the report names. It checks the
+# schematics only, and the area, which simulates nothing.
+py_test(
+    name = "sweep_buffer_test",
+    size = "small",
+    srcs = ["sweep_buffer_test.py"],
+    data = ["//ic/blocks/buffer:buffer_sweep"],
+    deps = [
+        "//ic/blocks/buffer",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/sweep",
+        "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
 # A block that is work in progress, without a spec, can't be used by other
 # blocks until it is complete: its `name` fails to build, giving why.
 fails_to_build_test(

@@ -28,6 +28,11 @@ places is a use too. Nothing is simulated, so a later stage of a
 measurement, or an operating point at another condition, must not place a
 block that these don't.
 
+A sweep classifies each of its variants alike, with the same arguments,
+and reports what this test would fail for rather than failing
+(`undeclared`, which ic/ledare/sweep/sweep.py calls): a sweep may vary a
+child's fields.
+
 Usage (see `_children_test` in ic/ledare/ledare.bzl):
 
     children --block=<label> --generator=module:function --pdk=<pdk>
@@ -47,8 +52,9 @@ import argparse
 import importlib
 import sys
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from google.protobuf import text_format
 from google.protobuf.message import Message
@@ -66,18 +72,102 @@ from ic.ledare.spec.bench import Simulation, Step
 from ic.ledare.spec.conditions import nominal
 
 
-def misplaced(
+@dataclass(frozen=True)
+class Misplaced:
+    """A module that another block's code made, which a parent places at
+    parameters that none of its children has: a cell that no target
+    declares. It is named by its first instance, `instance`, with how many
+    `more` instances there are, by every path to it; and by the generator
+    that made it, "module:function". If a child's generator made it,
+    `child` is the nearest of those children (see `undeclared`), and
+    `differences` how their parameters differ; otherwise `owner` is the
+    other block whose code made it."""
+
+    instance: str
+    more: int
+    generator: str
+    child: Child | None
+    differences: tuple[str, ...]
+    owner: Other | None
+
+    @property
+    def target(self) -> str:
+        """The nearest child's target, or else the other block's."""
+        found = self.child or self.owner
+        assert found is not None
+        return found.target
+
+    def describe(self, children: Sequence[Child]) -> str:
+        """The test's line for it, with the parent's `children` (`wording`)."""
+        return wording(
+            self.instance,
+            self.more,
+            self.generator,
+            self.differences,
+            child=self.child.describe() if self.child else "",
+            owner=self.owner.target if self.owner else "",
+            children=[child.describe() for child in children],
+        )
+
+
+def wording(
+    instance: str,
+    more: int,
+    generator: str,
+    differences: Sequence[str],
+    child: str = "",
+    owner: str = "",
+    children: Sequence[str] | None = None,
+) -> str:
+    """How the test names a misplaced module, and a sweep's table an
+    undeclared instance: `instance`, the path of its first instance, after
+    the root's name and a colon, with `more` instances; `generator`, what
+    made it; and what is wrong with it. That is `child`, the nearest child,
+    as "<field> (<target>)", and how their parameters differ,
+    `differences`; or else `owner`, the target of the other block whose
+    code made it, and the parent's `children`, each as "<field>
+    (<target>)", none of which it is, or None where they aren't known, as
+    in a sweep's report."""
+    if child:
+        why = (
+            f"made by {generator} at parameters that are no child's: they "
+            f"differ from {child}'s in " + "; ".join(differences)
+        )
+    else:
+        if children is None:
+            which = "no child"
+        elif children:
+            which = f"none of the children ({', '.join(children)})"
+        else:
+            which = "no child, as the block names none"
+        why = (
+            f"made by {generator}, the code of {owner}, which is {which}: "
+            "name its target in children"
+        )
+    return f"{instance}: {why}" + (
+        f" (and {more} more instance{'s' if more > 1 else ''})" if more else ""
+    )
+
+
+def undeclared(
     roots: Iterable[tuple[str, Block]],
     generator: Generator[Any],
     children: Sequence[Child],
     others: Sequence[Other] = (),
-) -> list[str]:
+    parameters: Message | None = None,
+) -> list[Misplaced]:
     """What `roots`, each the name of a block and the block, place that
     another block's code made without the generator and the parameters of
-    one of `children`, one line each, naming the instance by its path in
-    the root, after the root's name and a colon, or alone for a root named
-    "", the parent's schematic. `generator` is the parent's, and `others`
-    the blocks that it depends on, whose code is another block's.
+    one of `children`, each named by its path in the root, after the
+    root's name and a colon, or alone for a root named "", the parent's
+    schematic. `generator` is the parent's, and `others` the blocks that it
+    depends on, whose code is another block's.
+
+    A module of a child's generator is compared with the nearest of those
+    children: given the parent's `parameters`, one whose field there holds
+    the module's parameters, as a sweep's variant that changes the field
+    places it; else the one whose parameters differ from the module's in
+    the fewest fields, the first of them.
 
     Each module is named by its first instance, with how many more there
     are, by every path to it in a root: the arrays of a pair are one
@@ -85,7 +175,7 @@ def misplaced(
     placed twice has two instances. A block that an earlier root looked
     inside isn't looked inside again: the parent's schematic is placed
     again in each of its benches, which the test looks inside once."""
-    found: dict[int, tuple[str, str, int]] = {}
+    found: dict[int, Misplaced] = {}
     # The blocks that earlier roots looked inside.
     looked: set[int] = set()
 
@@ -94,19 +184,20 @@ def misplaced(
             where = prefix + name
             origin = placed.origin
             problem = (
-                None
+                "own"
                 if origin is None
-                else _problem(origin, generator, children, others)
+                else _problem(origin, generator, children, others, parameters)
             )
-            if problem == "":
-                continue
-            if problem is None:
-                if id(placed) not in looked:
-                    inside.add(id(placed))
-                    visit(placed, where + "/", inside)
-                continue
-            first, why, more = found.get(id(placed), (where, problem, -1))
-            found[id(placed)] = (first, why, more + 1)
+            if isinstance(problem, Misplaced):
+                first = found.get(id(placed))
+                found[id(placed)] = (
+                    replace(problem, instance=where)
+                    if first is None
+                    else replace(first, more=first.more + 1)
+                )
+            elif problem == "own" and id(placed) not in looked:
+                inside.add(id(placed))
+                visit(placed, where + "/", inside)
 
     for name, root in roots:
         if id(root) in looked:
@@ -114,10 +205,20 @@ def misplaced(
         inside = {id(root)}
         visit(root, f"{name}: " if name else "", inside)
         looked |= inside
+    return list(found.values())
+
+
+def misplaced(
+    roots: Iterable[tuple[str, Block]],
+    generator: Generator[Any],
+    children: Sequence[Child],
+    others: Sequence[Other] = (),
+) -> list[str]:
+    """The test's lines for what `roots` place that `undeclared` finds, one
+    each (`Misplaced.describe`)."""
     return [
-        f"{where}: {why}"
-        + (f" (and {more} more instance{'s' if more > 1 else ''})" if more else "")
-        for where, why, more in found.values()
+        found.describe(children)
+        for found in undeclared(roots, generator, children, others)
     ]
 
 
@@ -126,35 +227,45 @@ def _problem(
     generator: Generator[Any],
     children: Sequence[Child],
     others: Sequence[Other],
-) -> str | None:
-    """What is wrong with a module that `origin` made: "" for a child's, None
-    for the parent's own, which the test looks inside, and else why it is
-    misplaced (see the module's docstring for the order)."""
+    parameters: Message | None,
+) -> Misplaced | Literal["child's", "own"]:
+    """What is wrong with a module that `origin` made: nothing for a
+    child's, nor for the parent's own, which the test looks inside, and
+    else the misplaced module, without its instances (see the module's
+    docstring for the order)."""
     made = origin.generator
     by = [child for child in children if child.generator is made]
     if any(child.parameters == origin.parameters for child in by):
-        return ""
+        return "child's"
     if by:
-        nearest = min(
-            by, key=lambda child: len(differences(origin.parameters, child.parameters))
-        )
-        return (
-            f"made by {nearest.reference} at parameters that are no child's: they "
-            f"differ from {nearest.describe()}'s in "
-            + "; ".join(differences(origin.parameters, nearest.parameters))
+
+        def distance(child: Child) -> tuple[bool, int]:
+            held = (
+                parameters is not None
+                and getattr(parameters, child.field) == origin.parameters
+            )
+            return not held, len(differences(origin.parameters, child.parameters))
+
+        nearest = min(by, key=distance)
+        return Misplaced(
+            instance="",
+            more=0,
+            generator=nearest.reference,
+            child=nearest,
+            differences=tuple(differences(origin.parameters, nearest.parameters)),
+            owner=None,
         )
     found = child_lib.whose(made, generator, others)
     if found is None:
-        return None
+        return "own"
     reference, owner = found
-    return (
-        f"made by {reference}, the code of {owner.target}, which is "
-        + (
-            f"none of the children ({', '.join(c.describe() for c in children)})"
-            if children
-            else "no child, as the block names none"
-        )
-        + ": name its target in children"
+    return Misplaced(
+        instance="",
+        more=0,
+        generator=reference,
+        child=None,
+        differences=(),
+        owner=owner,
     )
 
 

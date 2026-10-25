@@ -16,7 +16,7 @@ from ic.ledare import children, units
 from ic.ledare.child import Child, Other
 from ic.ledare.children import benches, misplaced
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.parameters_pb2 import NoRequirements
+from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import (
@@ -141,6 +141,30 @@ class MisplacedTest(unittest.TestCase):
                 "(and 1 more instance)"
             ],
         )
+
+    def test_the_child_whose_field_holds_the_parameters_is_the_nearest(
+        self,
+    ) -> None:
+        # As a sweep's variant that changes the second child's field places
+        # it: 200 nm differs from both children in one field, and the
+        # parent's parameters, whose `w` and `l` the children fill in, say
+        # which.
+        kids = [
+            _child("w", "//ic/blocks/stage", _STAGE, _SHORT),
+            _child("l", "//ic/blocks/parent:stage_long", _STAGE, _LONG),
+        ]
+        other = units.nm(200)
+        roots = [("", _parent(_STAGE(_SHORT, _PDK), _STAGE(other, _PDK)))]
+        (found,) = children.undeclared(
+            roots, _PARENT_GENERATOR, kids, _OTHERS, MosfetSize(w=_SHORT, l=other)
+        )
+        self.assertEqual(
+            (found.instance, found.child, found.target, found.differences),
+            ("X2", kids[1], "//ic/blocks/parent:stage_long", ("nm: 200, not 300",)),
+        )
+        # Without them, the first of the children nearest by fields.
+        (found,) = children.undeclared(roots, _PARENT_GENERATOR, kids, _OTHERS)
+        self.assertEqual(found.child, kids[0])
 
     def test_another_blocks_module_that_no_child_names_is_named(self) -> None:
         schematic = _parent(_STAGE(_SHORT, _PDK))

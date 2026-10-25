@@ -1049,15 +1049,18 @@ block's layout generators (the StrongARM's four tracks'). A sweep calls
 `matching.report` without the cells that blocks' own tests draw and
 without whose code the modules are, so that a variant that changes a
 child's fields, which places a cell that no test draws, is reported with
-every shortfall the parent's (the `match` column), not refused; naming
-such cells is step 10 of proposals/block_instances.md. A test of another
-layout that a block's package keeps, written by hand, as the StrongARM's
-four tracks' and the double tail's authored construction's are, gets
-neither `--tested` nor `--other`, and so doesn't apply this rule: it takes
-every module placed as the block's own, and every shortfall as the
-block's. Neither layout places a cell; a parent that keeps another layout
-needs such a test's arguments written from its target, as
-`_matching_arguments` writes a block's, with that layout and its entries.
+every shortfall the parent's (the `match` column), not refused; the sweep
+names the instances of such cells, which the children test would fail
+for, from the schematic and the benches (`undeclared` in its report;
+schematics.md, "A parent names its children's targets, ..."). A test of
+another layout that a block's package keeps, written by hand, as the
+StrongARM's four tracks' and the double tail's authored construction's
+are, gets neither `--tested` nor `--other`, and so doesn't apply this
+rule: it takes every module placed as the block's own, and every
+shortfall as the block's. Neither layout places a cell; a parent that
+keeps another layout needs such a test's arguments written from its
+target, as `_matching_arguments` writes a block's, with that layout and
+its entries.
 *Rejected:* charging such a cell's shortfalls to the parent, as before (a
 block at sizes that no target declares would pass the parent's test, its
 shortfalls listed in the parent's BUILD file, where every use is to be

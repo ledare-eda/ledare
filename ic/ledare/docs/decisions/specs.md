@@ -79,8 +79,9 @@ A block whose limits are still constants of its spec gives no
 `requirements_files` and declares `NoRequirements`,
 `Spec[CurrentMirrorParameters, NoRequirements]`, which it reads, empty;
 so `git grep 'NoRequirements]'` lists the blocks still to move their
-limits (proposals/block_instances.md), until every block has a message
-of its own, possibly empty. A block that has moved only some, such as
+limits, which each does when it is touched (proposals/block_instances.md,
+"A use's requirements are data"), until every block has a message of its
+own, possibly empty. A block that has moved only some, such as
 the budget's, says in its message's comment that its spec's other
 conditions and limits are "still constants of the spec", which
 `git grep` finds too. A spec given no requirements gets its message with
@@ -122,7 +123,10 @@ the time); and without LVS, a layout whose n-well wasn't connected to the
 supply looked 10 % faster than it was. Variants are textproto merged over the block's parameter file, so a
 sweep states only what changes, and the result is a parameter file to copy;
 every variant keeps the block's requirements (see "What a use requires of
-a block is data").
+a block is data"). A variant may change a parent's children's fields; it
+then places a cell that no target declares, which the sweep reports and
+checks all the same (schematics.md, "A parent names its children's
+targets, ...").
 Each variant runs in a process of its own, as many at once as the CPUs and
 memory allow, and the report keeps every measurement. *Rejected:* a sweep
 with its own conditions or figures of merit, which would drift from the

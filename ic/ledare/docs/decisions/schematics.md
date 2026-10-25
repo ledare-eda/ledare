@@ -480,7 +480,18 @@ A child fills in one message: a repeated field or a map, which no parent
 has, can't be named by one target, and the merger refuses one; a list of
 targets that the macro flattens could name a repeated field's elements.
 A block without a spec, which is work in progress, as `dac_comparator`
-is, has no benches, so the test builds its schematic alone.
+is, has no benches, so the test builds its schematic alone. A sweep
+reports rather than fails, as it may vary a child's fields: its arguments
+carry the children on each process and the other blocks, as the test's
+do; it classifies each variant's schematic and benches alike
+(`undeclared` in children.py), names in the variant's report each module
+that the test would fail for, compared with the child whose field the
+variant changed where that holds its parameters, and checks the variant
+all the same, also where its benches can't be built, which the report
+says. A winner that needs such a cell makes it a target before it is
+adopted: a child's module at other parameters as a variant of the child,
+another block's module that is no child by naming its target in
+`children` (sweeps.md, "Children").
 *Rejected:* a composition script per parent, as `composed_parameters.py`
 was (a tool of each parent's own, and nothing checked that the cells
 placed were the children's); the parent restating its children's sizes
@@ -498,7 +509,13 @@ finding would stop all of them, and building the benches needs the spec
 and its requirements, which the parameters don't); the children from the
 macro's attribute alone (a variant, in another package, has only the
 block's target); simulating later stages to find their benches (the test
-would need the pools' results).
+would need the pools' results); a sweep that refuses or skips a variant
+that places such a cell (a parent's sweep is how its children's sizes are
+explored, before one is declared), or that doesn't name it (its winner
+would fail the children test only once adopted, and the `match` column
+counts the cell's shortfalls as the parent's, without saying which cell it
+is); a sweep that classifies only the benches of the tests that it runs
+(a winner's children test builds them all).
 
 **A block at other sizes, or for another use, is a variant of it; another
 block only where its measurements or layout differ.** A spec has one set

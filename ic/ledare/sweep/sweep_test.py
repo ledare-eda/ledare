@@ -1,16 +1,34 @@
-"""Tests for sweeps: variants, merging parameters, and the table."""
+"""Tests for sweeps: variants, merging parameters, the cells that no
+target declares, and the table."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from google.protobuf import text_format
 
-from ic.ledare import parameters, parameters_pb2
+from ic.ledare import parameters, parameters_pb2, units
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
+from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
+from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.schematic import (
+    GROUND,
+    Block,
+    Generator,
+    Netlist,
+    ground,
+    inout,
+)
 from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import Spec, expect, spec
 from ic.ledare.sweep import sweep, sweep_pb2
+from ic.ledare.units_pb2 import Length
 
 
 def _sweep(text: str) -> sweep_pb2.Sweep:
@@ -121,6 +139,234 @@ class MergedTest(unittest.TestCase):
     def test_errors_name_the_variant(self) -> None:
         with self.assertRaisesRegex(parameters.ParameterError, "variant x"):
             sweep.merged(self.base, "width: 3", "variant x")
+
+
+# The module of another block, whose declared generator makes a stage of a
+# length.
+_STAGES = "ic.blocks.stage.stage"
+
+
+def _stage(p: Length, pdk: Pdk) -> Block:
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    nmos = core.nmos(w=core.min_width_nm, l=units.length_nm(p))
+    netlist.add("M1", nmos, d="a", g="a", s="b", b="b")
+    return netlist.build("stage", [inout("a"), inout("b")])
+
+
+_STAGE = Generator("stage", Length, _stage, _STAGES)
+
+
+def _placing(p: MosfetSize, pdk: Pdk) -> Block:
+    """A parent of a stage, whose child fills in `l`, the stage's length;
+    `w` is the parent's own."""
+    netlist = Netlist()
+    netlist.add("X1", _STAGE(p.l, pdk), a="a", b="b")
+    return netlist.build("parent", [inout("a"), inout("b")])
+
+
+_PARENT = Generator("parent", MosfetSize, _placing, "ic.blocks.parent.parent")
+
+
+class _ParentSpec(Spec[MosfetSize, NoRequirements]):
+    @spec()
+    def test_width(self, condition: Condition) -> None:
+        expect(units.length_m(self.parameters.w), "width", "m").at_most(1e-5)
+
+
+class _LoadBench(Bench):
+    """A bench of the parent that loads it with a stage as long as the
+    parent's own width, as a bench places a block: so a field of the
+    parent's own sizes another block's module. It has no load longer than
+    3 um, and raises preparing one."""
+
+    def __init__(
+        self, dut: Block, pdk: Pdk, length: Length, condition: Condition
+    ) -> None:
+        self.dut = dut
+        self.pdk = pdk
+        self.length = length
+        self.condition = condition
+
+    def _prepare(self) -> Simulation:
+        if units.length_m(self.length) > 3e-6:
+            raise ValueError("no load that long")
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, a="a", b=GROUND)
+        netlist.add("XL", _STAGE(self.length, self.pdk), a="a", b=GROUND)
+        return Simulation(
+            bench=netlist.build("testbench", [ground(GROUND)]),
+            condition=self.condition,
+            analyses=(),
+        )
+
+    @measurement(prepare=_prepare)
+    def value(self, data: MeasurementData) -> float:
+        raise AssertionError("the sweep doesn't run test_loaded")
+
+
+class _LoadedSpec(_ParentSpec):
+    def _bench(self, condition: Condition) -> _LoadBench:
+        return _LoadBench(self.dut, self.pdk, self.parameters.w, condition)
+
+    @spec(benches=((_bench, _LoadBench.value.call()),))
+    def test_loaded(self, condition: Condition, bench: _LoadBench) -> None:
+        raise AssertionError("the sweep doesn't run test_loaded")
+
+
+class _StageSpec(Spec[Length, NoRequirements]):
+    @spec()
+    def test_length(self, condition: Condition) -> None:
+        expect(units.length_m(self.parameters), "length", "m").at_most(1e-6)
+
+
+class UndeclaredTest(unittest.TestCase):
+    """A variant that changes a child's field places a cell that no target
+    declares, which its report names, as the children test does; its
+    checks run all the same."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+
+    def check(
+        self, block: sweep.Block, changes: str, tests: Sequence[str] = ("test_width",)
+    ) -> sweep_pb2.VariantReport:
+        """The variant's report, its checks the spec's `tests`, by default
+        the parent's, which build no bench."""
+        report = sweep.check_variant(
+            block,
+            sweep_pb2.Sweep(pdk="sky130A", tests=tests),
+            sweep_pb2.Variant(name="v", parameters=changes),
+            self.directory / "v",
+        )
+        self.assertEqual(report.error, "")
+        return report
+
+    def assert_none(self, report: sweep_pb2.VariantReport) -> None:
+        """That the variant places no cell that no target declares, and
+        that its cells could be found."""
+        self.assertEqual(list(report.undeclared), [])
+        self.assertEqual(report.undeclared_error, "")
+
+    def file(self, name: str, text: str) -> Path:
+        path = self.directory / name
+        path.write_text(text)
+        return path
+
+    def parent(self, spec: str = "_ParentSpec", width: str = "um: 2") -> sweep.Block:
+        """The parent, with its child at 150 nm, as its sweep's arguments
+        give it, the stage's file at an absolute path, and `spec` and
+        `width` its own."""
+        stage = self.file("stage.textproto", "nm: 150")
+        return sweep.Block(
+            label="//ic/blocks/parent",
+            generator=f"{__name__}:_PARENT",
+            spec=f"{__name__}:{spec}",
+            layout=None,
+            parameters_files={
+                "sky130A": self.file(
+                    "parent.textproto", f"w {{ {width} }} l {{ nm: 150 }}"
+                )
+            },
+            requirements_files={},
+            magic=None,
+            netgen=None,
+            klayout=None,
+            children={"sky130A": (f"l|//ic/blocks/stage|{__name__}:_STAGE|{stage}",)},
+            others=(f"//ic/blocks/stage|{__name__}:_STAGE|{_STAGES}",),
+        )
+
+    def test_a_variant_that_changes_a_childs_field_reports_the_instance(
+        self,
+    ) -> None:
+        report = self.check(self.parent(), "l { nm: 200 }")
+        self.assertEqual(
+            list(report.undeclared),
+            [
+                sweep_pb2.UndeclaredInstance(
+                    instance="X1",
+                    generator=f"{__name__}:_STAGE",
+                    child="l",
+                    target="//ic/blocks/stage",
+                    differences=["nm: 200, not 150"],
+                )
+            ],
+        )
+        self.assertEqual(report.undeclared_error, "")
+        # The spec ran on the variant.
+        self.assertEqual(
+            [e.label for e in report.schematic.expectations if e.passed], ["width"]
+        )
+
+    def test_a_variant_that_keeps_its_childrens_fields_reports_none(self) -> None:
+        report = self.check(self.parent(), "w { um: 4 }")
+        self.assert_none(report)
+        self.assertEqual(len(report.schematic.expectations), 1)
+
+    def test_a_module_that_a_bench_places_is_reported(self) -> None:
+        # In the bench of a test that the sweep doesn't run: its load is as
+        # long as the parent's own width, which the variant changes, as no
+        # child's length is.
+        report = self.check(self.parent("_LoadedSpec", "nm: 150"), "w { nm: 200 }")
+        self.assertEqual(
+            list(report.undeclared),
+            [
+                sweep_pb2.UndeclaredInstance(
+                    instance="bench test_loaded/0/0/0/0/0: XL",
+                    generator=f"{__name__}:_STAGE",
+                    child="l",
+                    target="//ic/blocks/stage",
+                    differences=["nm: 200, not 150"],
+                )
+            ],
+        )
+        self.assertEqual(report.undeclared_error, "")
+        # At the child's length, the load is the child's cell.
+        report = self.check(self.parent("_LoadedSpec", "nm: 150"), "")
+        self.assert_none(report)
+
+    def test_a_bench_that_raises_is_no_error_of_the_variant(self) -> None:
+        # The bench of a test that the sweep doesn't run raises at the
+        # variant's parameters: the cells can't be found, which the report
+        # says, but the variant's checks run.
+        report = self.check(self.parent("_LoadedSpec"), "w { um: 4 }")
+        self.assertEqual(list(report.undeclared), [])
+        self.assertIn("ValueError: no load that long", report.undeclared_error)
+        self.assertEqual(
+            [e.label for e in report.schematic.expectations if e.passed], ["width"]
+        )
+
+    def test_a_childs_missing_file_is_the_variants_error(self) -> None:
+        # The build's, unlike a bench that raises: the variant isn't checked.
+        block = self.parent()
+        (self.directory / "stage.textproto").unlink()
+        report = sweep.check_variant(
+            block,
+            sweep_pb2.Sweep(pdk="sky130A", tests=["test_width"]),
+            sweep_pb2.Variant(name="v"),
+            self.directory / "v",
+        )
+        self.assertIn("stage.textproto", report.error)
+        self.assertEqual(report.undeclared_error, "")
+        self.assertFalse(report.HasField("schematic"))
+
+    def test_a_variant_of_a_block_without_children_reports_none(self) -> None:
+        stage = sweep.Block(
+            label="//ic/blocks/stage",
+            generator=f"{__name__}:_STAGE",
+            spec=f"{__name__}:_StageSpec",
+            layout=None,
+            parameters_files={"sky130A": self.file("stage.textproto", "nm: 150")},
+            requirements_files={},
+            magic=None,
+            netgen=None,
+            klayout=None,
+        )
+        report = self.check(stage, "nm: 300", tests=())
+        self.assert_none(report)
+        self.assertEqual(len(report.schematic.expectations), 1)
+        # Nor does its report have the field, as before.
+        self.assertNotIn("undeclared", text_format.MessageToString(report))
 
 
 class TableTest(unittest.TestCase):
@@ -245,6 +491,66 @@ class TableTest(unittest.TestCase):
         )
         self.assertEqual(lines[3].split()[:2], ["broken", "error:"])
         self.assertIn("ValueError: no", lines[3])
+
+    def test_undeclared_instances(self) -> None:
+        """A column of how many cells that no target declares each variant
+        places, if any does, and their instances below the table, as the
+        children test names them."""
+        report = sweep_pb2.SweepReport(
+            variants=[
+                sweep_pb2.VariantReport(name="base"),
+                sweep_pb2.VariantReport(
+                    name="wide",
+                    undeclared=[
+                        {
+                            "instance": "X2",
+                            "more_instances": 1,
+                            "generator": "ic.blocks.inverter.inverter:inverter",
+                            "child": "second",
+                            "target": "//ic/blocks/buffer:inverter_x3",
+                            "differences": [
+                                "wn.um: 3.0, not 2.52",
+                                "l.um: 0.3, not 0.15",
+                            ],
+                        },
+                        {
+                            "instance": "bench test_delay/0/0/0/0/0: XL",
+                            "generator": "ic.blocks.load.load:load",
+                            "target": "//ic/blocks/load",
+                        },
+                    ],
+                ),
+            ]
+        )
+        lines = sweep.table(report).splitlines()
+        self.assertEqual(
+            lines[0].split(),
+            ["variant", "size", "µm", "DRC", "LVS", "sym", "match", "undeclared"],
+        )
+        self.assertEqual(lines[1].split(), ["base", "-", "-", "-", "-", "-", "-"])
+        self.assertEqual(lines[2].split(), ["wide", "-", "-", "-", "-", "-", "2"])
+        self.assertIn("Undeclared: cells that no target declares", lines[6])
+        self.assertEqual(
+            lines[7:],
+            [
+                "  wide: X2: made by ic.blocks.inverter.inverter:inverter at "
+                "parameters that are no child's: they differ from second "
+                "(//ic/blocks/buffer:inverter_x3)'s in wn.um: 3.0, not 2.52; "
+                "l.um: 0.3, not 0.15 (and 1 more instance)",
+                "  wide: bench test_delay/0/0/0/0/0: XL: made by "
+                "ic.blocks.load.load:load, the code of //ic/blocks/load, which is "
+                "no child: name its target in children",
+            ],
+        )
+        # Cells that couldn't be found.
+        report.variants[0].undeclared_error = "Traceback\nValueError: no load"
+        lines = sweep.table(report).splitlines()
+        self.assertEqual(lines[1].split(), ["base", "-", "-", "-", "-", "-", "error"])
+        self.assertEqual(lines[-1], "  base: couldn't be found: ValueError: no load")
+        # Without any, neither the column nor the list.
+        report.variants[0].undeclared_error = ""
+        del report.variants[1].undeclared[:]
+        self.assertNotIn("ndeclared", sweep.table(report))
 
     def test_matching_column(self) -> None:
         """`ok` if the groups fall short of no rule; `-` if no group's rules
