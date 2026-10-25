@@ -1,6 +1,20 @@
 """Shared solver sessions with dynamic request counts and bounded stage depth."""
 
+load("//ic/ledare:block_info.bzl", "LedareBlockInfo")
 load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
+
+SimulationsInfo = provider(
+    doc = """A pool's simulations, as the test that reads them names them:
+known at analysis time, so the number of stages isn't needed when BUILD
+files load.""",
+    fields = {
+        "manifest": """The File of the last planning round's merged plan,
+which binds every result to its measurement (the runner's
+`--simulation-manifest`).""",
+        "results": """The directory of each stage's results, a list of
+Files in the order of the stages (the runner's `--simulation-results`).""",
+    },
+)
 
 def simulation_schedule(stages = 1, planning_batches = 1, timeout = 300):
     """Allocate workflow depth and preparation concurrency; each solve uses one CPU.
@@ -17,6 +31,31 @@ def simulation_schedule(stages = 1, planning_batches = 1, timeout = 300):
         if type(value) != "int" or value < 1:
             fail("simulation_schedule.%s must be a positive integer" % name)
     return struct(stages = stages, planning_batches = planning_batches, timeout = timeout)
+
+def block_arguments(info, pdk):
+    """What names a spec check's block to the runner, from its provider.
+
+    The runner is ic/ledare/spec/runner.py, which plans a pool's simulations
+    and checks the spec. These are the arguments that every spec check of
+    the block on `pdk` passes it, in planning and in the test, but for the
+    files, which each passes by its own kind of path.
+
+    Args:
+      info: The block's LedareBlockInfo.
+      pdk: The process, one of `info.processes`.
+
+    Returns:
+      A list of arguments: the generator, the spec, the process, the
+      block's label and, if it has one, its layout generator.
+    """
+    if pdk not in info.processes:
+        fail("%s has no parameters on %s, only on %s" % (info.block, pdk, ", ".join(info.processes)))
+    return [
+        "--generator=" + info.generator,
+        "--spec=" + info.spec,
+        "--pdk=" + pdk,
+        "--block=" + info.block,
+    ] + (["--layout=" + info.layout] if info.layout else [])
 
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
@@ -41,50 +80,57 @@ def _solve(template_ctx, *, input_directories, output_directories, tools, additi
             progress_message = "Simulating " + request.basename,
         )
 
-def _pool_impl(ctx):
+def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, schedule):
+    """Plans and simulates a pool's stages; returns the pool's providers.
+
+    Args:
+      ctx: The rule's context, with the attributes that both pools have:
+        `models`, `model_root` and the private tools.
+      runner: The planner's FilesToRunProvider.
+      args: The planner's first arguments, which say what it plans.
+      parameters_file: The File of the parameters that it plans with.
+      requirements_file: The File of the requirements.
+      files: A list of (flag, File) pairs, further inputs of the planner,
+        each passed as `<flag>=<path>`, in order.
+      schedule: A `simulation_schedule(...)` struct.
+    """
     previous = None
     results = []
     groups = {}
 
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
-    for stage in range(ctx.attr.stages + 1):
+    for stage in range(schedule.stages + 1):
         manifests = []
         requests = []
-        for index in range(ctx.attr.planning_batches):
+        for index in range(schedule.planning_batches):
             prefix = ctx.label.name + "/stage_%d/batch_%d" % (stage, index)
             manifest = ctx.actions.declare_file(prefix + ".binpb")
             request_dir = ctx.actions.declare_directory(prefix + "_requests")
-            args = list(ctx.attr.args) + [
+            planning = list(args) + [
                 "--input-paths",
-                "--parameters-file=" + ctx.file.parameters_file.path,
+                "--parameters-file=" + parameters_file.path,
                 "--simulation-plan-out=" + manifest.path,
                 "--simulation-requests-out=" + request_dir.path,
                 "--simulation-batch-index=" + str(index),
-                "--simulation-batch-count=" + str(ctx.attr.planning_batches),
-                "--simulation-stages=" + str(ctx.attr.stages),
-            ]
-            args.append("--requirements-file=" + ctx.file.requirements_file.path)
-            inputs = ctx.files.parameters_file + ctx.files.requirements_file + ctx.files.extracted + ctx.files.lvs + ctx.files.circuit + results
-            if ctx.file.extracted:
-                args.append("--extracted=" + ctx.file.extracted.path)
-            if ctx.file.lvs:
-                args.append("--lvs=" + ctx.file.lvs.path)
-            if ctx.file.circuit:
-                args.append("--circuit=" + ctx.file.circuit.path)
+                "--simulation-batch-count=" + str(schedule.planning_batches),
+                "--simulation-stages=" + str(schedule.stages),
+                "--requirements-file=" + requirements_file.path,
+            ] + [flag + "=" + file.path for flag, file in files]
+            inputs = [parameters_file, requirements_file] + [file for _, file in files] + results
             if previous:
-                args.append("--simulation-previous=" + previous.path)
+                planning.append("--simulation-previous=" + previous.path)
                 inputs.append(previous)
-            args += ["--simulation-results=" + result.path for result in results]
-            if stage == ctx.attr.stages:
-                args.append("--simulation-final")
+            planning += ["--simulation-results=" + result.path for result in results]
+            if stage == schedule.stages:
+                planning.append("--simulation-final")
             single_cpu_action(
                 ctx,
-                runner = ctx.attr.runner[DefaultInfo].files_to_run,
-                args = args,
+                runner = runner,
+                args = planning,
                 inputs = inputs,
                 outputs = [manifest, request_dir],
-                timeout = ctx.attr.timeout,
+                timeout = schedule.timeout,
                 mnemonic = "LedarePlan",
             )
             manifests.append(manifest)
@@ -97,18 +143,18 @@ def _pool_impl(ctx):
             args = ["--manifest=" + file.path for file in manifests] + ["--requests=" + file.path for file in requests] + ["--output=" + merged.path, "--requests-output=" + unique.path],
             inputs = manifests + requests,
             outputs = [merged, unique],
-            timeout = ctx.attr.timeout,
+            timeout = schedule.timeout,
             mnemonic = "LedareMerge",
         )
         previous = merged
-        if stage < ctx.attr.stages:
+        if stage < schedule.stages:
             result = ctx.actions.declare_directory(ctx.label.name + "/results_%d" % stage)
             ctx.actions.map_directory(
                 input_directories = {"requests": unique},
                 output_directories = {"results": result},
                 tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run, "timeout": ctx.attr._timeout[DefaultInfo].files_to_run},
                 additional_inputs = {"models": ctx.attr.models[DefaultInfo].files},
-                additional_params = {"model_root": ctx.file.model_root.dirname, "timeout": str(ctx.attr.timeout)},
+                additional_params = {"model_root": ctx.file.model_root.dirname, "timeout": str(schedule.timeout)},
                 env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
                 resource_set = _resources,
                 mnemonic = "LedareSimulate",
@@ -117,17 +163,54 @@ def _pool_impl(ctx):
             results.append(result)
             groups["results_%d" % stage] = depset([result])
     groups["manifest"] = depset([previous])
-    return [DefaultInfo(files = depset([previous] + results)), OutputGroupInfo(**groups)]
+    return [
+        DefaultInfo(files = depset([previous] + results)),
+        OutputGroupInfo(**groups),
+        SimulationsInfo(manifest = previous, results = results),
+    ]
 
+# What both pools have: the PDK's models, and the tools that merge plans,
+# simulate and bound each action's time.
+_ATTRS = {
+    "model_root": attr.label(allow_single_file = True, mandatory = True),
+    "models": attr.label(mandatory = True),
+    "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),
+    "_merge": attr.label(default = "//ic/ledare/spec:preparation_merge", executable = True, cfg = "exec"),
+    "_timeout": attr.label(default = "//tools/python:timeout", executable = True, cfg = "exec"),
+}
+
+def _simulation_pool_impl(ctx):
+    return _pool(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = ctx.attr.args,
+        parameters_file = ctx.file.parameters_file,
+        requirements_file = ctx.file.requirements_file,
+        files = [
+            (flag, file)
+            for flag, file in (
+                ("--extracted", ctx.file.extracted),
+                ("--lvs", ctx.file.lvs),
+                ("--circuit", ctx.file.circuit),
+            )
+            if file
+        ],
+        schedule = simulation_schedule(
+            stages = ctx.attr.stages,
+            planning_batches = ctx.attr.planning_batches,
+            timeout = ctx.attr.timeout,
+        ),
+    )
+
+# A pool that BUILD states whole: the symmetry test's, until it too reads
+# the block's LedareBlockInfo (proposals/block_instances.md, step 5d).
 simulation_pool = rule(
-    implementation = _pool_impl,
-    attrs = {
+    implementation = _simulation_pool_impl,
+    attrs = dict(_ATTRS, **{
         "args": attr.string_list(),
         "circuit": attr.label(allow_single_file = True),
         "extracted": attr.label(allow_single_file = True),
         "lvs": attr.label(allow_single_file = True),
-        "model_root": attr.label(allow_single_file = True, mandatory = True),
-        "models": attr.label(mandatory = True),
         "parameters_file": attr.label(allow_single_file = True, mandatory = True),
         "planning_batches": attr.int(mandatory = True),
         # The block's requirements, which its spec's bench declarations may
@@ -136,8 +219,46 @@ simulation_pool = rule(
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "stages": attr.int(mandatory = True),
         "timeout": attr.int(mandatory = True),
-        "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),
-        "_merge": attr.label(default = "//ic/ledare/spec:preparation_merge", executable = True, cfg = "exec"),
-        "_timeout": attr.label(default = "//tools/python:timeout", executable = True, cfg = "exec"),
-    },
+    }),
+)
+
+def _spec_simulations_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    pdk = ctx.attr.pdk
+    return _pool(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = block_arguments(info, pdk),
+        parameters_file = info.parameters_files[pdk],
+        requirements_file = info.requirements_files[pdk],
+        files = [
+            (flag, file)
+            for flag, file in (("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
+            if file
+        ],
+        schedule = info.simulations,
+    )
+
+# The simulations of a spec check of `block` on `pdk`, before layout or,
+# with `extracted` and `lvs`, after it: planned by `runner` from the block's
+# parameters and requirements on the process, with the block's schedule,
+# all of which it reads from the block's LedareBlockInfo.
+spec_simulations = rule(
+    implementation = _spec_simulations_impl,
+    attrs = dict(_ATTRS, **{
+        # The block's `name` (`name_library` for a known post-layout
+        # failure), whose LedareBlockInfo says what to plan.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The extracted netlist and the LVS report of its layout, for a
+        # check after layout.
+        "extracted": attr.label(allow_single_file = True),
+        "lvs": attr.label(allow_single_file = True),
+        "pdk": attr.string(mandatory = True),
+        # The planner: the spec check's own program, ic/ledare/spec/runner.py
+        # as a binary that imports the block's code and its PDK, which the
+        # macro that makes the check makes beside it. It isn't the
+        # provider's: with it, every PDK's files would enter the closure of
+        # everything that depends on a block.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    }),
 )

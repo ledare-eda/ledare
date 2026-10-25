@@ -191,6 +191,18 @@ post-layout check target. They read prepared data and default to one shard and
 check target when its result processing warrants it. They do not control
 simulation execution; `simulations` owns that scheduling.
 
+The pool, `<check>_simulations`, and the check's arguments, `<check>_arguments`,
+are rules that read the block's `name` target (its LedareBlockInfo, see
+`ic/ledare/block_info.bzl`): the generator, spec and layout generator, the built
+parameters and requirements on the PDK, and `simulations`. The number of stages,
+and so the results that the check reads, is known only when Bazel analyses the
+pool, so the check reads its arguments from that file, `@<path in the
+runfiles>`, not from its `args`. The pool plans with `<check>_simulations_plan`,
+the runner as a binary with the check's own dependencies, which `ledare_block`
+makes beside each check (see "A spec check's simulations and arguments are rules
+that read the block's LedareBlockInfo, ..." in
+[decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
+
 Select a method without adding BUILD targets:
 
 ```sh

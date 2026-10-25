@@ -1,5 +1,6 @@
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
+load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test", "spec_simulations_test")
 
 # Exercises shared populations, CPU budgets and whole-target condition
 # sharding with small declared simulations.
@@ -46,4 +47,41 @@ block_info_test(
     spec = "ic.ledare.scheduling_test.scheduled:ScheduledSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":staged",
+)
+
+# Its spec check plans in its schedule's batches and stages, from what its
+# `name` returns, and the test names each stage's results.
+spec_simulations_test(
+    name = "staged_spec_simulations_test",
+    arguments = [
+        "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
+        "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/scheduling_test:staged",
+        "--simulation-batch-count=2",
+        "--simulation-stages=2",
+    ],
+    files = {
+        "--parameters-file": "ic/ledare/scheduling_test/staged_gf180mcuD_parameters.textproto",
+        "--requirements-file": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
+    },
+    planning_batches = 2,
+    stages = 2,
+    target_under_test = ":staged_gf180mcuD_simulations",
+)
+
+spec_arguments_test(
+    name = "staged_spec_arguments_test",
+    arguments = [
+        "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
+        "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/scheduling_test:staged",
+        "--parameters-file=_main/ic/ledare/scheduling_test/staged_gf180mcuD_parameters.textproto",
+        "--requirements-file=_main/ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
+        "--simulation-manifest=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
+        "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_0",
+        "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_1",
+    ],
+    target_under_test = ":staged_gf180mcuD_arguments",
 )

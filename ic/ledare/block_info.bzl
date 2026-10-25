@@ -15,8 +15,9 @@ visibility(["//ic/ledare/..."])
 # requirements, which import `name_code`, as `name` depends on them. The
 # binaries that plan the spec's and the symmetry test's simulations aren't
 # among them: each depends on the block's `name`, its target rather than
-# its sources, and is testonly, and the check takes it as its runner, as
-# `simulation_pool` does (decisions/blocks.md).
+# its sources, and is testonly, and the check's pool takes it as its runner
+# (`spec_simulations` and `simulation_pool` in
+# ic/ledare/spec/simulation.bzl; decisions/blocks.md).
 #
 # The block's code isn't a field: a rule that reads this reads PyInfo and
 # DefaultInfo from the same target, and a variant lists the block in its
@@ -71,7 +72,8 @@ block's requirements there, checked against the spec's requirements
 message (`name_<pdk>_requirements`). Keyed in the order of `processes`.""",
         "simulations": """The spec checks' schedule, a
 `simulation_schedule(...)` struct of `stages`, `planning_batches` and
-`timeout`, the seconds of each planning and solver action.""",
+`timeout`, the seconds of each planning and solver action, by which each
+spec check's pool (`spec_simulations`) plans and simulates.""",
         "spec": """The spec class, "module:Class" as `generator`, e.g.
 "ic.blocks.inverter.inverter_spec:InverterSpec".""",
         "symmetry_simulations": """The symmetry test's schedule, a

@@ -192,6 +192,45 @@ need); removing whole-target sharding (unnecessarily prevents parallelizing
 large waveform reductions); moving solver timeouts back onto checks (checks
 cannot bound their build dependencies).
 
+**A spec check's simulations and arguments are rules that read the block's
+LedareBlockInfo, and its planner is the check's own program.** A spec check
+of a block on a process, before layout or after it, is four targets, which
+`_spec_check` in ledare.bzl makes. `<check>_simulations` (`spec_simulations`
+in ic/ledare/spec/simulation.bzl) plans and simulates from the block's
+`name`: its generator, spec, layout generator, label, parameter and
+requirement files on the process, and `simulations` schedule, all from the
+provider. `<check>_arguments` writes the test's arguments, one a line, from
+the provider and the pool, which says how many stages it has, and has the
+files that they name in its runfiles; an argument that is empty or has a
+line break, which a line can't carry, fails the build. The test, a py_test
+of ic/ledare/spec/runner.py, gets `@<its path in the runfiles>`, and
+`--test` after it. The planner, `<check>_simulations_plan`, is the runner
+as a binary with the test's dependencies (the block's `name`, its PDK, the
+runner), which the macro makes beside the test and the pool takes as its
+`runner`. So what is chosen when BUILD files load stays there (each
+check's name, the test's size, shards and tags, the PDK's models), the
+number of stages is known only at analysis time, and a check made in
+another package depends on the block's targets, never its sources
+(proposals/block_instances.md, `ledare_variant`).
+*Rejected:* the planners in the provider (a cycle, testonly, and their
+PDKs in the closure of everything that depends on a block: blocks.md, "A
+block's name is a rule that forwards its code and returns
+LedareBlockInfo"); a planner that depends only on the PDK's descriptor, so
+that one per block could be there (planning lowers each request through
+the simulator, which finds the PDK's root (its `PDK_ROOT`, in the PDK's
+repository) to put the kernel's placeholder in its place, so every request
+would be made otherwise, to save a binary beside a test that the macro
+makes per process anyway, with its PDK); the arguments' file written by
+the pool, three targets per check rather than four (the pool's files are
+its simulations, which `bazel build` of it makes, and `$(rlocationpath)`
+names a target of one file, so the file would need a target of its own
+anyway, a filegroup of an output group); the test's `args` naming a target
+per stage, as they did (the stages would have to be known when BUILD files
+load, which another package can't know of a block); a test rule of
+Ledare's that runs the runner with arguments built at analysis time
+(rules_python's launcher, runfiles, sharding and coverage would be
+Ledare's to keep alike).
+
 ## Superseded
 
 > The entry below is superseded in part by "Bench measurements declare solver

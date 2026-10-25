@@ -17,6 +17,10 @@ Usage (see ic/ledare/ledare.bzl):
            [--test=method ...]
            [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
 
+An argument `@<rlocation>` is a file of arguments, one a line, named by its
+path in the runfiles: a spec test gets all but `--test` so, from the file
+that BUILD writes from the block's LedareBlockInfo.
+
 Without --requirements-file, the spec gets its requirements message with
 nothing set, which fails if the message has required fields; a spec whose
 limits are still its own constants declares no requirements type, and
@@ -427,7 +431,7 @@ def layout_generator(
 
 
 def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(fromfile_prefix_chars="@")
     parser.add_argument("--generator", required=True)
     parser.add_argument("--spec", required=True)
     parser.add_argument("--parameters-file", required=True)
@@ -448,7 +452,10 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--simulation-stages", type=int, default=1)
     parser.add_argument("--simulation-final", action="store_true")
     parser.add_argument("--test", action="append", default=[])
-    args = parser.parse_args(argv)
+    # A file of arguments, one a line, is named by its path in the runfiles.
+    args = parser.parse_args(
+        [f"@{_runfile(arg[1:])}" if arg.startswith("@") else arg for arg in argv]
+    )
     if bool(args.extracted) != bool(args.lvs):
         parser.error("--extracted and --lvs go together")
     planning = args.simulation_plan_out is not None
