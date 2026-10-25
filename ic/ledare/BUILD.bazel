@@ -7,6 +7,7 @@ load(":parallel.bzl", "parallel_py_test")
 package(default_visibility = ["//visibility:public"])
 
 exports_files([
+    "block_info.bzl",
     "single_cpu.bzl",
     "ledare.bzl",
     "parallel.bzl",

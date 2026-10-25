@@ -1,6 +1,6 @@
 # Proposal: every use of a block is a declared, fully tested target
 
-Status: proposed; steps 0 to 4 are built. The rule is decided; this
+Status: proposed; steps 0 to 4 and 5a are built. The rule is decided; this
 proposes its design. It builds on !152 and on the golden change, which
 makes each target's golden pin only its own parameters; both have
 merged.
@@ -167,9 +167,11 @@ requirement, tighter or looser.
 `ledare_block` and `ledare_variant` share one implementation. A block's
 `name` becomes a rule that forwards its library (parents still import
 its code) and returns `LedareBlockInfo`: the generator, spec and layout
-by module, the tools that the checks run, the parameter and requirement
-files per process, and the simulation schedule. A variant's `name`
-returns the same provider with its own merged files. Every check is a
+by module, the binaries that run its code in build actions, the
+parameter and requirement files per process, and the simulation
+schedules. A variant's `name` lists the block in its `deps` and forwards
+it, as the block's forwards its library, and returns the same provider
+with its own merged files. Every check is a
 rule that builds its actions from the provider at analysis time, as
 `_matching_tested` does, so a variant depends on the block's targets,
 never on its sources.
@@ -185,9 +187,11 @@ never on its sources.
   about sizes (the current mirror's `_DUMMIES` is false for `ratio1`). A
   known post-layout failure makes the variant's `name` fail to build.
 * **Simulations.** `simulation_pool` is already a rule that builds
-  actions from data; it reads the runner and schedule from the
-  provider, and the spec test reads its output groups at analysis time,
-  so the number of stages needn't be known at loading time.
+  actions from data; it takes as its runner the planner that the macro
+  makes, a `py_binary` that depends on the block's or the variant's
+  `name`, reads the schedule from the provider, and the spec test reads
+  its output groups at analysis time, so the number of stages needn't be
+  known at loading time.
 * **Where.** A size point that keeps the block's requirements lives
   with the block (the current mirror's five, with `parameters =
   {"gf180mcuD": {"ratio": 1}, ...}`). A variant for one parent's use lives
@@ -305,7 +309,23 @@ current mirror's five); the rest stay sweep points.
    built `parameters/` runfiles paths by hand, reading the files, not the
    merged values.
 5. `LedareBlockInfo`, and `ledare_block`'s checks as rules that read it,
-   a kind of check per MR, with the same targets and goldens.
+   a kind of check per MR, with the same targets and goldens:
+   * 5a, built (!168): the provider. A block's `name` (`name_library`
+     for a known post-layout failure) is a rule that forwards
+     `name_code`, the block's `py_library`, and returns `LedareBlockInfo`,
+     whose fields `ic/ledare/block_info.bzl` lists. It replaces
+     `_BlockParametersInfo`, as what the matching test's aspect reads;
+     the checks' actions and results are as before (decisions/blocks.md,
+     "A block's name is a rule that forwards its code and returns
+     LedareBlockInfo").
+   * 5b, to come: the spec checks before and after layout, rules that
+     read the provider and take as their runner the planner that
+     `ledare_block` makes, a `py_binary` that depends on the block's
+     `name`, as `simulation_pool` takes it now.
+   * 5c, to come: the layout and what checks it, DRC, LVS and
+     extraction.
+   * 5d, to come: the symmetry, matching and golden tests, the symmetry
+     test taking its planner as 5b's checks take theirs.
 6. `children`, the filling in and the children test. `dac_comparator`
    names the array's and the StrongARM's targets, and
    `composed_parameters.py` goes.

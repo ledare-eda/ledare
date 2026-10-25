@@ -755,7 +755,8 @@ ledare_block(
 )
 ```
 
-This creates the library `:inverter`, a spec test per PDK
+This creates `:inverter`, the block, which other blocks depend on to use
+its code, a spec test per PDK
 (`:inverter_sky130A`, `:inverter_gf180mcuD`) and `:inverter_purity`, which
 checks that the block's code has no side effects. Each PDK's requirement
 file is checked against the message that the spec declares when it is
