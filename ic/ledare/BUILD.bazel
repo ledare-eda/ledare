@@ -84,6 +84,19 @@ py_library(
     deps = ["//tools/python:protobuf"],
 )
 
+# Parameters with nested messages, an enum and repeated fields, for
+# parameters_test and merged_parameters_test.
+proto_library(
+    name = "parameters_test_proto",
+    srcs = ["parameters_test.proto"],
+    deps = [":units_proto"],
+)
+
+py_proto_library(
+    name = "parameters_test_py_pb2",
+    deps = [":parameters_test_proto"],
+)
+
 py_test(
     name = "parameters_test",
     size = "small",
@@ -91,7 +104,9 @@ py_test(
     deps = [
         ":parameters",
         ":parameters_py_pb2",
+        ":parameters_test_py_pb2",
         ":units",
+        "//ic/ledare/sweep:sweep_py_pb2",
     ],
 )
 
@@ -120,11 +135,11 @@ py_test(
     ],
 )
 
-# Builds a variant's parameter file from its base's and ledare_block's
-# `overrides`.
+# Builds a block's parameters on a process from its parameter file and
+# ledare_block's `parameters` (`:<name>_<pdk>_parameters`).
 py_library(
-    name = "overrides",
-    srcs = ["overrides.py"],
+    name = "merged_parameters",
+    srcs = ["merged_parameters.py"],
     deps = [
         ":parameters",
         "//ic/ledare/schematic",
@@ -133,15 +148,16 @@ py_library(
 )
 
 py_test(
-    name = "overrides_test",
+    name = "merged_parameters_test",
     size = "small",
-    srcs = ["overrides_test.py"],
+    srcs = ["merged_parameters_test.py"],
     deps = [
-        ":overrides",
+        ":merged_parameters",
         ":parameters",
-        ":parameters_py_pb2",
+        ":parameters_test_py_pb2",
         ":units",
-        "//ic/ledare/sweep:sweep_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
     ],
 )
 

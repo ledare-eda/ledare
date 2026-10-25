@@ -1,33 +1,46 @@
 """Reading block parameter and requirement files: textproto, typed by the
-block's proto."""
+block's proto, with the values that BUILD states inline merged over them."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TypeVar
 
-from google.protobuf import text_format
+from google.protobuf import json_format, text_format
+from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
 
 M = TypeVar("M", bound=Message)
 
 
 class ParameterError(ValueError):
-    """A parameter or requirement file that does not parse, or lacks
-    required fields."""
+    """A parameter or requirement file that does not parse, lacks
+    required fields, or has values merged over it that its message
+    doesn't take."""
 
 
-def parse(text: str, message_type: type[M], source: str = "parameters") -> M:
-    """Parses parameters, or requirements, checking that every required
-    field is set.
+def parse(
+    text: str,
+    message_type: type[M],
+    source: str = "parameters",
+    values: Mapping[str, object] | None = None,
+    values_source: str = "values",
+) -> M:
+    """Parses parameters, or requirements, with `values` merged over them
+    (see `with_values`), checking that every required field of the result
+    is set.
 
     Required fields are those marked `features.field_presence =
-    LEGACY_REQUIRED`, also in nested messages.
+    LEGACY_REQUIRED`, also in nested messages. Errors in `text` and the
+    required fields name `source`; errors in `values`, `values_source`.
     """
     params = message_type()
     try:
         text_format.Parse(text, params)
     except text_format.ParseError as error:
         raise ParameterError(f"{source}: {error}") from error
+    if values is not None:
+        params = with_values(params, values, values_source)
     _check_required(params, source)
     return params
 
@@ -44,8 +57,130 @@ def _check_required(message: Message, source: str) -> None:
         )
 
 
-def overridden(base: M, overrides: str, source: str = "overrides") -> M:
-    """`base` with the fields that the textproto snippet `overrides` sets
+def with_values(base: M, values: Mapping[str, object], source: str) -> M:
+    """`base` with `values` merged over it, without checking required
+    fields: a dict that BUILD states inline, ledare_block's `parameters` or
+    `requirements` on a process, as `json.encode` passes it.
+
+    The message's descriptor maps it: a key is a field's name, a dict sets
+    a message (`{"um": 6}` a `Length`) or a map, a list a repeated field's
+    values, an enum's value is its name (`"PLAIN"`), and a number, a string
+    or a bool a scalar of that kind (an integer for an integer field).
+
+    A key replaces `base`'s value: a scalar's, a repeated field's values
+    (`[]` empties them) and a map's entries (`{}` empties it). A dict for a
+    message is merged field by field, so its `{}` changes nothing:
+    `{"l": {"nm": 300}}` replaces only `l`, and within it the `um` of its
+    oneof. That is how `overridden` merges a snippet, but for `[]`, as a
+    snippet's `pins: []` leaves the base's values. No value unsets a field;
+    None is refused. A key that the message doesn't have, or a value of
+    another kind, is an error naming `source` and the field's path
+    (`tail.w.um`, `pins[1].port`).
+    """
+    descriptor = base.DESCRIPTOR
+    assert descriptor is not None
+    _check_values(values, descriptor, "", source)
+    merged = type(base)()
+    merged.CopyFrom(base)
+    try:
+        # It merges as `overridden` does: a scalar or a repeated field that
+        # it sets replaces the message's, and a message is merged.
+        json_format.ParseDict(values, merged)
+    except json_format.ParseError as error:
+        # What the check leaves to it: a number out of its field's range,
+        # two members of one oneof, and a map's key that its key's type
+        # doesn't take.
+        raise ParameterError(f"{source}: {error}") from error
+    return merged
+
+
+# What a scalar field takes from a dict, by the field's C++ type, which
+# groups the integer and floating-point types.
+_SCALARS: dict[int, tuple[tuple[type, ...], str]] = {
+    FieldDescriptor.CPPTYPE_INT32: ((int,), "an integer"),
+    FieldDescriptor.CPPTYPE_INT64: ((int,), "an integer"),
+    FieldDescriptor.CPPTYPE_UINT32: ((int,), "an integer"),
+    FieldDescriptor.CPPTYPE_UINT64: ((int,), "an integer"),
+    FieldDescriptor.CPPTYPE_DOUBLE: ((int, float), "a number"),
+    FieldDescriptor.CPPTYPE_FLOAT: ((int, float), "a number"),
+    FieldDescriptor.CPPTYPE_BOOL: ((bool,), "True or False"),
+    FieldDescriptor.CPPTYPE_STRING: ((str,), "a string"),
+}
+
+
+def _check_values(values: object, message: Descriptor, path: str, source: str) -> None:
+    """Raises ParameterError, naming `source` and the path, unless
+    `values` is a dict of `message`'s fields, each of the kind that
+    `with_values` takes. json_format would take more: the fields' JSON
+    names (`inputPair`), numbers as strings, a bool as a number, an enum
+    by its number, None to clear a field."""
+    if not isinstance(values, Mapping):
+        raise ParameterError(
+            f"{source}: {path or 'the values'}: a dict of "
+            f"{message.full_name}'s fields, not {values!r}"
+        )
+    for key, value in values.items():
+        field = message.fields_by_name.get(key) if isinstance(key, str) else None
+        where = f"{path}.{key}" if path else str(key)
+        if field is None:
+            raise ParameterError(
+                f"{source}: {where}: {message.full_name} has no field {key!r} "
+                f"(its fields: {', '.join(message.fields_by_name)})"
+            )
+        entry = field.message_type
+        if entry is not None and entry.GetOptions().map_entry:
+            if not isinstance(value, Mapping):
+                raise ParameterError(f"{source}: {where}: a dict, not {value!r}")
+            for item_key, item in value.items():
+                _check_value(
+                    item,
+                    entry.fields_by_name["value"],
+                    f"{where}[{item_key!r}]",
+                    source,
+                )
+        elif field.is_repeated:
+            if not isinstance(value, list):
+                raise ParameterError(f"{source}: {where}: a list, not {value!r}")
+            for index, item in enumerate(value):
+                _check_value(item, field, f"{where}[{index}]", source)
+        else:
+            _check_value(value, field, where, source)
+
+
+def _check_value(
+    value: object, field: FieldDescriptor, where: str, source: str
+) -> None:
+    """Raises ParameterError unless `value` is of the kind that `field`, or
+    one of its elements, takes (see `_check_values`). A field of a
+    well-known type (`google.protobuf.Duration`) or of bytes takes none:
+    json_format reads those from strings in forms of their own."""
+    if field.message_type is not None:
+        if field.message_type.file.name.startswith("google/protobuf/"):
+            raise ParameterError(
+                f"{source}: {where}: a {field.message_type.full_name}, which a "
+                "dict doesn't set; state it in the file"
+            )
+        _check_values(value, field.message_type, where, source)
+        return
+    if field.type == FieldDescriptor.TYPE_BYTES:
+        raise ParameterError(
+            f"{source}: {where}: bytes, which a dict doesn't set; state them in the file"
+        )
+    if field.enum_type is not None:
+        names = list(field.enum_type.values_by_name)
+        if not (isinstance(value, str) and value in names):
+            raise ParameterError(
+                f"{source}: {where}: one of {', '.join(names)}, not {value!r}"
+            )
+        return
+    kinds, kind = _SCALARS[field.cpp_type]
+    # A bool is an int in Python, but no number.
+    if not isinstance(value, kinds) or (isinstance(value, bool) and bool not in kinds):
+        raise ParameterError(f"{source}: {where}: {kind}, not {value!r}")
+
+
+def overridden(base: M, changes: str, source: str = "changes") -> M:
+    """`base` with the fields that the textproto snippet `changes` sets
     replaced, recursing into nested messages, and everything else as in
     `base`: a scalar that it sets takes its value, a repeated field (or a
     map) that it sets takes its values in place of the base's, and a
@@ -55,30 +190,32 @@ def overridden(base: M, overrides: str, source: str = "overrides") -> M:
     reads it, and a repeated field's values accumulate. The snippet is
     parsed as a message of `base`'s type, so a field that the type doesn't
     have is an error naming `source`; the result's required fields are
-    checked as `parse` checks them.
+    checked as `parse` checks them. A sweep's variants merge so over the
+    block's parameters.
 
     A snippet can't clear a field: an empty message, `size {}`, leaves the
-    base's fields, and on a repeated field of messages `pins {}` adds an
-    empty element, which then lacks its required fields; so a block that
-    needs a field unset needs parameter files of its own."""
-    merged = replaced(base, overrides, source)
+    base's fields, `pins: []` leaves the base's values, as textproto sets no
+    empty list (where ledare_block's dict `{"pins": []}` empties the field;
+    see `with_values`), and on a repeated field of messages `pins {}` adds
+    an empty element, which then lacks its required fields."""
+    merged = replaced(base, changes, source)
     _check_required(merged, source)
     return merged
 
 
-def replaced(base: M, overrides: str, source: str = "overrides") -> M:
-    """`base` with the fields that `overrides` sets replaced, as
+def replaced(base: M, changes: str, source: str = "changes") -> M:
+    """`base` with the fields that `changes` sets replaced, as
     `overridden` replaces them, without checking required fields: for
     snippets that combine before they meet the parameters that they
     change (a sweep's axes)."""
-    changes = type(base)()
+    parsed = type(base)()
     try:
-        text_format.Merge(overrides, changes)
+        text_format.Merge(changes, parsed)
     except text_format.ParseError as error:
         raise ParameterError(f"{source}: {error}") from error
     merged = type(base)()
     merged.CopyFrom(base)
-    _replace(merged, changes)
+    _replace(merged, parsed)
     return merged
 
 

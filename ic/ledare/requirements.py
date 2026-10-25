@@ -5,25 +5,29 @@ process holds them, typed by the message that the spec declares
 (`Spec[InverterParameters, InverterRequirements]`), and the spec reads them
 as `self.requirements`.
 
-The main module checks a block's requirement file when it is built
-(`ledare_block`'s `requirements_files`), so that a misspelled field, or a
-required one that the file leaves out, fails the build, naming the block
-and the process; for a block without one, it checks that its spec needs
-none. It writes the requirements that every target of the block reads,
+The main module checks a block's requirements on a process when they are
+built, its file of `requirements_files` with the values of `requirements`
+merged over it (`parameters.with_values`; BUILD gives them as
+`json.encode` of a Starlark dict, an argument, not a file format), so that
+a misspelled field, an ill-typed value, or a required field that both
+leave out, fails the build, naming the block and the process; for a block
+without either, it checks that its spec needs none. It writes the
+requirements that every target of the block reads,
 `<name>_<pdk>_requirements.textproto`. See ic/ledare/ledare.bzl.
 
 Usage:
 
     requirements --spec=module:Class [--file=<requirements.textproto>]
-                 --source=<name> --out=<out.textproto>
+                 [--values=<json>] --source=<name> --out=<out.textproto>
 """
 
 from __future__ import annotations
 
 import argparse
 import importlib
+import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -42,14 +46,24 @@ class RequirementError(ValueError):
 _UNITS = "ic/ledare/units.proto"
 
 
-def parse(text: str, spec_class: type[Spec], source: str) -> Message:
+def parse(
+    text: str,
+    spec_class: type[Spec],
+    source: str,
+    values: Mapping[str, object] | None = None,
+    values_source: str = "values",
+) -> Message:
     """The requirements in `text`, a textproto of the message that
-    `spec_class` declares, checking that every required field is set, also
-    in nested messages, and that every unit message that it sets has its
-    value: `min_phase_margin {}` reads as 0 degrees, which a limit of 0
-    passes or fails without a word. Errors name `source`."""
+    `spec_class` declares, with `values` merged over them
+    (`parameters.with_values`), checking that every required field is set,
+    also in nested messages, and that every unit message that it sets has
+    its value: `min_phase_margin {}` reads as 0 degrees, which a limit of 0
+    passes or fails without a word. Errors name `source`, or, in `values`,
+    `values_source`."""
     try:
-        requirements = parameters.parse(text, requirements_type(spec_class), source)
+        requirements = parameters.parse(
+            text, requirements_type(spec_class), source, values, values_source
+        )
     except parameters.ParameterError as error:
         raise RequirementError(str(error)) from error
     unset = _unset_units(requirements, "")
@@ -78,19 +92,39 @@ def _unset_units(message: Message, path: str) -> list[str]:
     return unset
 
 
-def read(spec_class: type[Spec], path: Path | None, source: str) -> Message:
-    """The requirements in the file at `path`, as `parse` reads them; with
-    no file, as an empty one, which only a message without required fields,
-    such as NoRequirements, accepts."""
+def read(
+    spec_class: type[Spec],
+    path: Path | None,
+    source: str,
+    values: Mapping[str, object] | None = None,
+) -> Message:
+    """The requirements in the file at `path`, with `values` merged over
+    them, as `parse` reads them; with no file, as an empty one, which only
+    a message without required fields, such as NoRequirements, accepts
+    without values."""
+    values_source = f"{source}, requirements"
     if path is None:
-        return parse("", spec_class, f"{source}, which has no requirement file")
-    return parse(path.read_text(), spec_class, f"{source} ({path})")
+        return parse(
+            "",
+            spec_class,
+            f"{source}, which has no requirement file",
+            values,
+            values_source,
+        )
+    return parse(
+        path.read_text(), spec_class, f"{source} ({path})", values, values_source
+    )
 
 
-def write(requirements: Message, path: str | None, source: str) -> str:
+def write(
+    requirements: Message,
+    path: str | None,
+    source: str,
+    values: Mapping[str, object] | None = None,
+) -> str:
     """The requirements that the targets of `source` read: `requirements`
     as textproto, headed by where they came from, the file at `path`, or
-    none."""
+    none, and `values`."""
     descriptor = requirements.DESCRIPTOR
     assert descriptor is not None
     origin = (
@@ -98,12 +132,20 @@ def write(requirements: Message, path: str | None, source: str) -> str:
         if path
         else "which has no requirement file"
     )
+    merged = "."
+    if values is not None:
+        how = (
+            "with ledare_block's\n# `requirements` merged over it"
+            if path
+            else "and its values are\n# ledare_block's `requirements`"
+        )
+        merged = f", {how}:\n#   {json.dumps(values)}"
     header = (
         f"# proto-file: {descriptor.file.name}\n"
         f"# proto-message: {descriptor.full_name}\n"
         "#\n"
         f"# The requirements of {source}, {origin}\n"
-        "# (ledare_block's `requirements_files`).\n\n"
+        f"# (ledare_block's `requirements_files`){merged}\n\n"
     )
     return header + text_format.MessageToString(requirements)
 
@@ -113,6 +155,8 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--spec", required=True)
     # Without one, the block has none (see `read`).
     parser.add_argument("--file")
+    # ledare_block's `requirements` for the process, json.encode of a dict.
+    parser.add_argument("--values")
     parser.add_argument("--source", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args(argv)
@@ -120,14 +164,15 @@ def main(argv: Sequence[str]) -> int:
     spec_class = getattr(importlib.import_module(module_name), attribute)
     if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
+    values = None if args.values is None else json.loads(args.values)
     try:
         requirements = read(
-            spec_class, Path(args.file) if args.file else None, args.source
+            spec_class, Path(args.file) if args.file else None, args.source, values
         )
     except RequirementError as error:
         print(error, file=sys.stderr)
         return 1
-    Path(args.out).write_text(write(requirements, args.file, args.source))
+    Path(args.out).write_text(write(requirements, args.file, args.source, values))
     return 0
 
 

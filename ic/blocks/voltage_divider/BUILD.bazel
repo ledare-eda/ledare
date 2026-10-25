@@ -50,7 +50,13 @@ ledare_block(
     srcs = [],
     generator = "voltage_divider:voltage_divider",
     layout = "voltage_divider_layout:voltage_divider_layout",
-    overrides = "top_units: 2 bottom_units: 2",
+    parameters = {
+        pdk: {
+            "bottom_units": 2,
+            "top_units": 2,
+        }
+        for pdk in _PARAMETERS_FILES
+    },
     parameters_files = _PARAMETERS_FILES,
     spec = "voltage_divider_spec:VoltageDividerSpec",
     deps = [

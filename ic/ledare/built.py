@@ -3,7 +3,7 @@ binary.
 
 Code that reads a block's parameters reads the block's built parameters,
 `:<name>_<pdk>_parameters`, which are what the block's own targets use:
-its parameter file with what `ledare_block` merges over it (`overrides`).
+its parameter file with what `ledare_block` merges over it (`parameters`).
 The file in the block's package is only part of that, so the code never
 builds a runfiles path to it. BUILD passes each built file as an argument,
 `--parameters-file=<pdk>=$(rlocationpath <target>)`, with the target in

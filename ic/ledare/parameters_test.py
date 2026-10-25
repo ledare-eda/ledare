@@ -1,11 +1,18 @@
-"""Tests for reading parameter files."""
+"""Tests for reading parameter files, and for merging over them the values
+that BUILD states inline or that a sweep's variant sets."""
 
 from __future__ import annotations
 
+import re
 import unittest
+from collections.abc import Mapping
+
+from google.protobuf import message_factory, type_pb2
 
 from ic.ledare import parameters, units
 from ic.ledare.parameters_pb2 import MosfetSize
+from ic.ledare.parameters_test_pb2 import Parameters
+from ic.ledare.sweep.sweep_pb2 import Sweep
 
 
 class ParseTest(unittest.TestCase):
@@ -26,6 +33,254 @@ class ParseTest(unittest.TestCase):
     def test_unknown_field(self) -> None:
         with self.assertRaisesRegex(parameters.ParameterError, "width"):
             parameters.parse("width { um: 2 }", MosfetSize)
+
+
+# A file's values, which the tests merge dicts over.
+_FILE = """
+input { w { um: 2 } fingers: 2 }
+tail { w { um: 1 } }
+input_pair: PLAIN
+pins { port: "a" } pins { port: "b" }
+weights: 1 weights: 2
+gains { key: "a" value: 1 } gains { key: "b" value: 2 }
+"""
+
+_BASE = parameters.parse(_FILE, Parameters)
+
+
+class WithValuesTest(unittest.TestCase):
+    """The dicts of ledare_block's `parameters` and `requirements`."""
+
+    def merged(self, values: Mapping[str, object]) -> Parameters:
+        return parameters.with_values(_BASE, values, "//a:b on sky130A, parameters")
+
+    def test_nested_dicts_set_messages(self) -> None:
+        merged = self.merged({"tail": {"w": {"um": 6}, "fingers": 4}})
+        # {"um": 6} is a Length.
+        self.assertEqual(units.length_nm(merged.tail.w), 6000)
+        self.assertEqual(merged.tail.fingers, 4)
+
+    def test_a_dict_merges_over_the_files_values_field_by_field(self) -> None:
+        merged = self.merged({"input": {"w": {"nm": 300}}})
+        # Within w, nm replaces um, as they are a oneof.
+        self.assertEqual(units.length_nm(merged.input.w), 300)
+        self.assertFalse(merged.input.w.HasField("um"))
+        # What the dict leaves alone is the file's.
+        self.assertEqual(merged.input.fingers, 2)
+        self.assertEqual(merged.tail, _BASE.tail)
+        self.assertEqual(merged.input_pair, Parameters.PLAIN)
+        self.assertEqual([pin.port for pin in merged.pins], ["a", "b"])
+
+    def test_scalars_replace_the_files(self) -> None:
+        merged = self.merged({"ratio": 2, "dummies": True, "name": "x"})
+        # An integer is a number for a double.
+        self.assertEqual(merged.ratio, 2.0)
+        self.assertTrue(merged.dummies)
+        self.assertEqual(merged.name, "x")
+        # A value of 0 is set, not left to the default.
+        zero = self.merged({"tail": {"fingers": 0}})
+        self.assertTrue(zero.tail.HasField("fingers"))
+        self.assertEqual(zero.tail.fingers, 0)
+
+    def test_enum_names_resolve(self) -> None:
+        self.assertEqual(
+            self.merged({"input_pair": "QUAD"}).input_pair, Parameters.QUAD
+        )
+
+    def test_lists_replace_repeated_fields(self) -> None:
+        merged = self.merged(
+            {"pins": [{"port": "c", "at": {"nm": -560}}], "weights": [3]}
+        )
+        self.assertEqual([pin.port for pin in merged.pins], ["c"])
+        self.assertEqual(units.length_nm(merged.pins[0].at), -560)
+        self.assertEqual(list(merged.weights), [3])
+        # [] empties one.
+        self.assertEqual(list(self.merged({"pins": []}).pins), [])
+
+    def test_a_dict_replaces_a_map(self) -> None:
+        self.assertEqual(dict(self.merged({"gains": {"c": 3}}).gains), {"c": 3.0})
+        # A map's {} empties it, where a message's merges nothing.
+        self.assertEqual(dict(self.merged({"gains": {}}).gains), {})
+        self.assertEqual(self.merged({"tail": {}}).tail, _BASE.tail)
+
+    def test_merges_as_a_snippet_does(self) -> None:
+        # So a variant that `overrides` stated has the same parameters.
+        for values, snippet in (
+            ({"input": {"w": {"um": 0.9}}}, "input { w { um: 0.9 } }"),
+            ({"input": {"w": {"nm": 300}}}, "input { w { nm: 300 } }"),
+            ({"tail": {"fingers": 1}}, "tail { fingers: 1 }"),
+            ({"input_pair": "QUAD", "ratio": 1}, "input_pair: QUAD ratio: 1"),
+            ({"pins": [{"port": "c"}]}, 'pins { port: "c" }'),
+            ({"weights": [3, 4]}, "weights: [3, 4]"),
+            ({"gains": {"c": 3}}, 'gains { key: "c" value: 3 }'),
+        ):
+            with self.subTest(snippet):
+                self.assertEqual(
+                    self.merged(values), parameters.overridden(_BASE, snippet)
+                )
+
+    def test_the_files_values_are_left_alone(self) -> None:
+        self.merged({"input": {"fingers": 4}})
+        self.assertEqual(_BASE.input.fingers, 2)
+
+    def test_a_misspelled_field_names_the_source_and_its_path(self) -> None:
+        for values, path, message in (
+            ({"inptu": {}}, "inptu", "ledare.parameters_test.Parameters"),
+            ({"input": {"w": {"umm": 6}}}, "input.w.umm", "ledare.Length"),
+            (
+                {"pins": [{"port": "c"}, {"prt": "d"}]},
+                "pins[1].prt",
+                "ledare.parameters_test.Pin",
+            ),
+            # The field's JSON name, which json_format would take.
+            ({"inputPair": "QUAD"}, "inputPair", "ledare.parameters_test.Parameters"),
+        ):
+            with self.subTest(path):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError,
+                    f"^//a:b on sky130A, parameters: {re.escape(path)}: "
+                    f"{re.escape(message)} has no field ",
+                ):
+                    self.merged(values)
+
+    def test_an_ill_typed_value_names_the_source_and_its_path(self) -> None:
+        for values, path, expected in (
+            ({"input": {"fingers": 2.5}}, "input.fingers", "an integer, not 2.5"),
+            # json_format would take these four.
+            ({"input": {"fingers": "2"}}, "input.fingers", "an integer, not '2'"),
+            ({"input": {"w": {"um": "0.9"}}}, "input.w.um", "a number, not '0.9'"),
+            ({"ratio": True}, "ratio", "a number, not True"),
+            (
+                {"input_pair": 2},
+                "input_pair",
+                "one of INPUT_PAIR_UNSPECIFIED, PLAIN, QUAD, not 2",
+            ),
+            ({"input_pair": "QUADS"}, "input_pair", "one of .*, not 'QUADS'"),
+            ({"dummies": 1}, "dummies", "True or False, not 1"),
+            ({"name": 3}, "name", "a string, not 3"),
+            (
+                {"input": {"w": 3.6}},
+                "input.w",
+                "a dict of ledare.Length's fields, not 3.6",
+            ),
+            ({"pins": {"port": "c"}}, "pins", "a list, not "),
+            ({"weights": [1, "2"]}, "weights[1]", "an integer, not '2'"),
+            ({"gains": [1]}, "gains", r"a dict, not \[1\]"),
+            ({"gains": {"a": "x"}}, "gains['a']", "a number, not 'x'"),
+            # None doesn't unset a field.
+            ({"tail": None}, "tail", "a dict of .*, not None"),
+            ({"ratio": None}, "ratio", "a number, not None"),
+        ):
+            with self.subTest(path=path, values=values):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError,
+                    f"^//a:b on sky130A, parameters: {re.escape(path)}: {expected}",
+                ):
+                    self.merged(values)
+
+    def test_two_members_of_a_oneof_name_the_source(self) -> None:
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^//a:b on sky130A, parameters: .*oneof.*input.w",
+        ):
+            self.merged({"input": {"w": {"um": 1, "nm": 300}}})
+
+    def test_bytes_and_well_known_types_are_left_to_the_file(self) -> None:
+        # json_format reads them from strings in forms of their own.
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^//a:b on sky130A, parameters: blob: bytes, which a dict doesn't set",
+        ):
+            self.merged({"blob": "eA=="})
+        # An Option's value is a google.protobuf.Any. (The module has no
+        # stubs, so the class comes from its descriptor.)
+        option = message_factory.GetMessageClass(
+            type_pb2.DESCRIPTOR.message_types_by_name["Option"]
+        )
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            "^s: value: a google.protobuf.Any, which a dict doesn't set",
+        ):
+            parameters.with_values(option(), {"value": {}}, "s")
+
+    def test_a_number_out_of_its_fields_range_names_the_source(self) -> None:
+        with self.assertRaisesRegex(
+            parameters.ParameterError, "^//a:b on sky130A, parameters: .*fingers"
+        ):
+            self.merged({"input": {"fingers": 2**40}})
+
+    def test_parse_checks_required_fields_after_merging(self) -> None:
+        # The values can complete a file, and the result is what is checked.
+        merged = parameters.parse(
+            "tail { w { um: 1 } }", Parameters, "f", {"input": {"w": {"um": 2}}}
+        )
+        self.assertEqual(units.length_nm(merged.input.w), 2000)
+        with self.assertRaisesRegex(
+            parameters.ParameterError, "^f: required fields are not set: input$"
+        ):
+            parameters.parse("", Parameters, "f", {"tail": {"w": {"um": 1}}})
+        with self.assertRaisesRegex(
+            parameters.ParameterError, "^f: required fields are not set: input.w$"
+        ):
+            parameters.parse("", Parameters, "f", {"input": {"fingers": 2}})
+        with self.assertRaisesRegex(parameters.ParameterError, "^v: inptu: "):
+            parameters.parse(_FILE, Parameters, "f", {"inptu": {}}, "v")
+
+
+_SIZE = parameters.parse("w { um: 2 } l { um: 0.15 } fingers: 2", MosfetSize)
+
+
+class OverriddenTest(unittest.TestCase):
+    """A sweep's variants, textproto snippets."""
+
+    def test_a_set_field_replaces_the_bases(self) -> None:
+        size = parameters.overridden(_SIZE, "fingers: 4")
+        self.assertEqual(size.fingers, 4)
+        self.assertEqual(units.length_nm(size.w), 2000)
+
+    def test_a_message_is_merged_field_by_field(self) -> None:
+        # Within l, nm replaces um, as they are a oneof.
+        size = parameters.overridden(_SIZE, "l { nm: 300 }")
+        self.assertEqual(units.length_nm(size.l), 300)
+        self.assertEqual(size.fingers, 2)
+
+    def test_a_repeated_field_that_it_sets_replaces_the_bases(self) -> None:
+        # A message with repeated fields: a sweep's variants and tests.
+        base = parameters.parse(
+            'variants { name: "a" } variants { name: "b" } tests: "t"', Sweep
+        )
+        changed = parameters.overridden(base, 'variants { name: "c" }')
+        self.assertEqual([v.name for v in changed.variants], ["c"])
+        # One that it doesn't set keeps the base's values.
+        self.assertEqual(list(changed.tests), ["t"])
+        self.assertEqual(parameters.overridden(base, "").variants, base.variants)
+        # Within the snippet, values accumulate.
+        both = parameters.overridden(
+            base, 'variants { name: "c" } variants { name: "d" }'
+        )
+        self.assertEqual([v.name for v in both.variants], ["c", "d"])
+
+    def test_a_field_set_twice_takes_the_later_value(self) -> None:
+        self.assertEqual(
+            parameters.overridden(_SIZE, "fingers: 4 fingers: 6").fingers, 6
+        )
+
+    def test_the_base_is_left_alone(self) -> None:
+        parameters.overridden(_SIZE, "fingers: 4")
+        self.assertEqual(_SIZE.fingers, 2)
+
+    def test_an_unknown_field_names_the_source(self) -> None:
+        with self.assertRaisesRegex(parameters.ParameterError, "^variant: .*width"):
+            parameters.overridden(_SIZE, "width { um: 2 }", "variant")
+
+    def test_a_snippet_can_set_a_required_field_the_base_lacks(self) -> None:
+        # Unchecked base: the result is what is checked.
+        base = MosfetSize()
+        base.w.um = 1
+        size = parameters.overridden(base, "l { um: 0.5 }")
+        self.assertEqual(units.length_nm(size.l), 500)
+        with self.assertRaisesRegex(parameters.ParameterError, "not set: l"):
+            parameters.overridden(base, "fingers: 2")
 
 
 if __name__ == "__main__":

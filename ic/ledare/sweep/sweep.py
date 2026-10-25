@@ -103,8 +103,10 @@ def variants(
 
 def merged(base: Message, changes: str, source: str) -> Message:
     """`base` with the fields set in textproto `changes` replaced, recursing
-    into nested messages, as a ledare_block's `overrides` replace them
-    (`parameters.overridden`)."""
+    into nested messages (`parameters.overridden`), as a ledare_block's
+    `parameters` replace a file's (`parameters.with_values`), but for an
+    empty list: `pins: []` sets no values, so it leaves the base's, where
+    the dict's `"pins": []` empties them."""
     return parameters.overridden(base, changes, source)
 
 

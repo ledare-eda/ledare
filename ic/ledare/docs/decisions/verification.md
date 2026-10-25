@@ -940,5 +940,6 @@ the test as data, which needs no quoting (a rule per block and PDK for
 what the macro can put in the test's `args` itself; the blocks that the
 test needs to know as drawn by their own tests come in a file only
 because an aspect gathers them, which a macro can't); the entries as JSON
-in one argument (Ledare has no JSON formats, and the argument would still
-need quoting).
+in one argument (it would still need quoting, and an entry is three
+strings that `|` joins, a trivial encoding, where `ledare_block`'s
+`parameters` are nested dicts, which need one such as JSON).

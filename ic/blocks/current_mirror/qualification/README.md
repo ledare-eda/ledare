@@ -25,8 +25,9 @@ matched group's geometric and parasitic requirements.
 Normal `bazel test //...` checks the nominal block and the five
 [declared variants](../README.md#variants) through the standard block tests on
 both PDKs: DRC, LVS, matching, parasitics, the schematic/post-layout spec and
-geometry goldens. The variants use `overrides` in `BUILD.bazel`. Odd-finger
-gate bars, invalid output splits, picture expansion, editing and renaming
+geometry goldens. The variants state theirs in `parameters` in
+`BUILD.bazel`. Odd-finger gate bars, invalid output splits, picture
+expansion, editing and renaming
 regressions, and an M3 variant of the picture over this block's schematic and
 placement with its DRC/LVS and golden, are framework tests in
 `ic/framework_tests`.

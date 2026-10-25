@@ -42,9 +42,8 @@ message MosfetSize {
 // drawn pins are where they are stated (see "Stated pin positions" in
 // ic/ledare/docs/layout.md). A block's parameter files state the places
 // that the parent it is drawn for needs. Another block, sized for another
-// parent, states others, with `overrides` in its ledare_block; one that
-// leaves them to the lowering needs parameter files of its own, as
-// `overrides` can't clear a field.
+// parent, states others, in its ledare_block's `parameters`, where
+// `"pins": []` leaves them to the lowering.
 message EdgePin {
   // The port, which the schematic joins at an edge.
   string port = 1 [features.field_presence = LEGACY_REQUIRED];

@@ -60,12 +60,13 @@ ledare_block(
 
 # Qualified variants run the same complete spec and physical checks as the base.
 # Sizes that exceed that spec remain boundary probes in qualification/*.textproto.
+# Each states what differs from the parameter files, alike on both PDKs.
 _VARIANTS = {
-    "length0p9": "l { um: 0.9 }",
-    "length1p1": "l { um: 1.1 }",
-    "ratio1": "ratio: 1",
-    "width3p6": "w { um: 3.6 }",
-    "width4p4": "w { um: 4.4 }",
+    "length0p9": {"l": {"um": 0.9}},
+    "length1p1": {"l": {"um": 1.1}},
+    "ratio1": {"ratio": 1},
+    "width3p6": {"w": {"um": 3.6}},
+    "width4p4": {"w": {"um": 4.4}},
 }
 
 [
@@ -82,7 +83,7 @@ _VARIANTS = {
         },
         layout = "current_mirror_layout:current_mirror_layout",
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.textproto",
-        overrides = overrides,
+        parameters = {pdk: values for pdk in _PARAMETERS_FILES},
         parameters_files = _PARAMETERS_FILES,
         spec = "current_mirror_spec:CurrentMirrorSpec",
         deps = [
@@ -90,7 +91,7 @@ _VARIANTS = {
             ":current_mirror_py_pb2",
         ],
     )
-    for variant, overrides in _VARIANTS.items()
+    for variant, values in _VARIANTS.items()
 ]
 
 # What each element of the routing picture expands to, for reading it:

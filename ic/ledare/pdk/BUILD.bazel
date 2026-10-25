@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load(":pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -95,7 +96,7 @@ py_proto_library(
 )
 
 # Physical invariants every PDK must satisfy as described and simulated by
-# Ledare; see conformance_test.py. Add a target for each new PDK.
+# Ledare; see conformance_test.py. One target for each PDK of pdks.bzl.
 [
     parallel_py_test(
         name = "conformance_" + pdk,
@@ -119,10 +120,7 @@ py_proto_library(
             "//ic/ledare/spec",
         ],
     )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
+    for pdk in PDKS
 ]
 
 # Solver inputs deliberately exclude descriptors, Python and layout tools.

@@ -106,7 +106,9 @@ A sweep file is a textproto of `ledare.Sweep`
   into nested messages (a repeated field that it sets takes its values in
   place of the base's), and everything else keeps the base's values. So
   `"tail { w { um: 4 } }"` changes only the tail's width, and `parameters`
-  may be empty for the base itself.
+  may be empty for the base itself. `pins: []` sets no values, so it
+  leaves the base's, where `"pins": []` in a BUILD file's `parameters`
+  empties them ([writing_a_block.md](writing_a_block.md#build)).
 * `axes`: a grid. Every combination of one value from each axis is a
   variant, applied to each of `variants` (or to the base if there are none),
   named by joining the names with `_`. Later axes override earlier ones
