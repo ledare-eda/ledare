@@ -53,6 +53,19 @@ class ConstraintsTest(unittest.TestCase):
         # The reflection's centre moves with the row.
         self.assertEqual(freed.sums[0].terms, (("r", 1), ("s", 1), ("$row.upper", -1)))
 
+    def test_a_point_that_is_its_own_image_stands_on_the_centre(self) -> None:
+        # 2 a = 300 nm: a at 150, on the 5 nm grid; a centre half a step off
+        # it, 2 a = 305 nm, has no point of the grid, which it says.
+        c = Constraints(5)
+        c.add("$zero", "a", 0, "a above the origin")
+        c.reflected("a", "a", 300, "a about the centre")
+        self.assertEqual(c.sums[0].terms, (("a", 2),))
+        self.assertEqual(c.solve()["a"], 150)
+        with self.assertRaisesRegex(
+            ConstraintError, "^a about the centre: .* half a grid step off the grid$"
+        ):
+            Constraints(5).reflected("a", "a", 305, "a about the centre")
+
     def test_lowest_with_a_reflection_takes_the_last_lowest_first(self) -> None:
         # a + b = 2 c: the solve's sums need the metric solve. The last
         # name is as low as it can be first (c at 100, where a and b, each

@@ -97,9 +97,7 @@ clearances ask, which the routing can't change). Omitted, every gap is
 `auto`, the normal form: a block states a gap only where something other
 than its routing sets it, as a least (`at_least`) where that is a least, as
 the inverter's 180 nm on GF180MCU for the buffer's pins, else pinned, with
-the reason beside it; the StrongARM's stay pinned only until Ledare holds a
-picture's point that is its own image on the axis, which at `auto` drifts
-off it there. The lowering solves where the rows are placed
+the reason beside it. The lowering solves where the rows are placed
 first, so that rows that fit stay, at no cost; where its constraints can't
 hold, it widens the free gaps to the least at which they hold, the pinned
 held (its error's room, "A lowering that can't hold on native rows says what
@@ -686,6 +684,29 @@ or renamed rows (one over a row's lines may mean that row's contacts); a fixed
 centre from the picture (positions aren't coordinates); a transform that
 reflects x and leaves y alone (a correspondence that no block needs but this,
 where the half turn says what is drawn).
+
+**A point that is its own image is held on the axis.** `expand` pairs each
+point with the point at its image; a point on a declaration's axis (at its
+centre, for a half turn), whose net is its own image, is paired with itself,
+a correspondence that the lowering keeps as for any pair (`2 a` about the
+centre), so it stands on the axis; explain counts such points beside the
+pairs. An end at nothing isn't, as only another image holds an end (above).
+Without it, a point on the axis whose wires are as long on either side, as
+the StrongARM's clock column's via on a track between its mirrored gates,
+stands where the metric solve's tie-break puts it, which the rows' gaps
+move (its README, "The rows' gaps"). A point on the axis is held on the
+grid's points only: where the axis falls between them, as about two
+contacts an odd number of grid steps apart, the reflection has no
+solution on the grid, which the lowering refuses, naming the point, rather
+than standing it half a step off as before. A picture whose point on the
+axis lands on contacts that the rows put off it fails as contradictory,
+the correspondence naming the point "its own image". *Rejected:* leaving
+such points to the tie-break (above); a pull toward the axis in the
+objective, as an end at nothing has toward its image (among the
+objective's optima the tie-break still decides); a statement per point
+that it stands on the axis (the declaration already says so); leaving out
+points drawn unlike their image (they still pair, as other points do, and
+the report lists them).
 
 **A picture states its techniques, which `expand` checks against the picture
 and `finish` against the drawn cell.** `shield(net, by=...)` and `clear(*rows)`,

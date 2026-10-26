@@ -2106,7 +2106,7 @@ _matching_arguments = rule(
     },
 )
 
-def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parameters = None):
+def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parameters = None, size = "small"):
     """The matching test of another layout that a block keeps, on `pdk`.
 
     The test that the block's `name_<pdk>_matching` is (ic/ledare/layout/
@@ -2129,6 +2129,8 @@ def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parame
       parameters: a parameters library, such as
         ":double_tail_authored_parameters", or None for the block's
         parameters.
+      size: the test's size (default small); it draws the layout in its
+        process.
     """
     block_package = native.package_relative_label(block).package
     _matching_arguments(
@@ -2144,7 +2146,7 @@ def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parame
     )
     py_test(
         name = name,
-        size = "small",
+        size = size,
         main_module = "ic.ledare.layout.matching",
         args = ["@$(rlocationpath :" + name + "_arguments)"],
         data = [":" + name + "_arguments"],

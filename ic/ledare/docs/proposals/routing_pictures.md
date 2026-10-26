@@ -780,7 +780,9 @@ These rules emerged while matching the authored layouts:
 
 `expand()` pairs each point (a via, a bend, or a run's free end) with the point
 at its image under each declared symmetry. The pairs become point
-correspondences, which the lowering enforces. `Expansion.asymmetric` lists each
+correspondences, which the lowering enforces; a point on the axis that is its
+own image pairs with itself, which holds it there (but an end at nothing,
+which only another image holds). `Expansion.asymmetric` lists each
 element that no declaration matches, with each declaration's reason:
 
 - a point with no point at its image;
@@ -1633,13 +1635,16 @@ What a picture can't draw, from the ports and from the plan's statements
     the authored construction's too, are `auto`, as the preamplifier's and
     the power switch's were, each requalified against its unchanged spec,
     and the inverter states only its least on gf180mcuD, `at_least(180)`,
-    for the buffer. The StrongARM keeps its
-    gaps for now: at those that `auto` derives, the lowering puts its
-    clock's column, a point that is its own image, off the axis on
-    gf180mcuD, as it holds on the axis no such point (strongarm_layout.py,
-    `place_strongarm`); the follow-up that holds such points there
-    (t3/self-mirror-axis) adopts `auto` in it. The measurements are in
-    !189's description.
+    for the buffer. The measurements are in !189's description.
+    **Adopted by the StrongARM** (!193), both its pictures, once a
+    picture's point that is its own image is held on the axis
+    (decisions/authored_routing.md, "A point that is its own image is held
+    on the axis"), as at `auto` its clock's column drifted off it on
+    gf180mcuD: its gaps are `auto` but for the channel between its latch
+    and its pair on gf180mcuD, `at_least(1200)`, which the spec's ceiling
+    on the clock's coupling into the outputs sets (strongarm_layout.py,
+    `place_strongarm`). Requalified against its unchanged spec; the
+    measurements are in the MR's description.
 20. **A collector of one side of a row's bundle.** A collector takes all of
     a row's contacts on its net, its whole bundle (pictures.md, "Labels"),
     where the rows engine collects a mirrored row's contacts of a net on

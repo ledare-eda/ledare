@@ -643,10 +643,10 @@ class SegmentsTest(unittest.TestCase):
         self.assertLess(values["a"], values["b"])
         self.assertLess(c.bound("a", "b") or 0, 0)
         self.assertLess(c.bound("b", "a") or 0, 0)
-        odd = Constraints(5)
-        odd.reflected("a", "a", 5, "self-reflection")
-        with self.assertRaises(ConstraintError):
-            odd.solve()
+        # A point that is its own image on a centre off the grid: refused as
+        # it is stated (constraints_test.py).
+        with self.assertRaisesRegex(ConstraintError, "half a grid step"):
+            Constraints(5).reflected("a", "a", 5, "self-reflection")
         with self.assertRaisesRegex(ConstraintError, "grid"):
             Constraints(5).reflected("a", "b", 3, "off grid")
 

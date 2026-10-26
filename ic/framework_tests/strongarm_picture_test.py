@@ -31,7 +31,6 @@ from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     four_tracks_routing,
 )
 from ic.blocks.strongarm.strongarm_layout import (
-    _SPACED_GATES,
     ROUTING,
     SYMMETRY,
     TAIL,
@@ -84,17 +83,6 @@ def gaps(native: NativeRows) -> list[int]:
         upper.envelope.y0 - lower.envelope.y1
         for upper, lower in zip(native.rows, native.rows[1:])
     ]
-
-
-def unspaced(layout: Layout) -> NativeRows:
-    """The block's rows (`place_strongarm`) placed in `layout` with the gates'
-    channel, the second gap, without the height that the clock's spacing
-    from the outputs takes (the block's `_SPACED_GATES`): a placement of the
-    test's own, derived from the block's rather than copied."""
-    placed = place_strongarm(Layout(layout.schematic, layout.pdk))
-    less = gaps(placed)
-    less[1] -= _SPACED_GATES[layout.pdk.name]
-    return layout.place_rows(*(row.declaration for row in placed.rows), gaps=less)
 
 
 # How many edits the tools accept on the default's picture, ROUTING under
@@ -244,43 +232,49 @@ class StrongArmPictureTest(unittest.TestCase):
         )
         self.assertIn(
             "\nSymmetry:\n"
-            '  mirror_x 0, 27 pairs: mirror_x({"M1.d": "M10.d"}, inp="inn", '
-            'outp="outn", A="B", I="J", C="D", G="H", N="P", E="F")\n',
+            "  mirror_x 0, 27 pairs and 6 points on its axis: "
+            'mirror_x({"M1.d": "M10.d"}, inp="inn", outp="outn", A="B", I="J", '
+            'C="D", G="H", N="P", E="F")\n',
             expansion.explain(),
         )
 
     def test_draws_on_both_pdks(self) -> None:
-        # The orders draw() completes from the lowering's proof, all in one
-        # pass, by PDK: 117 on gf180mcuD and 105 on sky130A (95 and 109
-        # without the clock's spacing from the outputs), most of them the
-        # collectors' vias and buses below the clock's jog and the internal
-        # nodes' drains, on m2, which the proof lacks pair by pair. Among
-        # them, on both: the top of the input's column E below the foot of
-        # the clock's column C, on m3, where their pads face; G's via on the crossing's middle
-        # track left of outp's step, on m2; vdd's landing on the rail's left
-        # end below the via and the track above it, which the vdd row, on
-        # its own layers, keeps only a grid off it, on via2 and m2 but not
-        # m3, on which their column C10 joins them; and C's foot below outn's
-        # trunk's foot, two m2 to m3 vias that the expansion orders on m2,
-        # where they face, whose m3 pads the proof needs apart too. On both,
-        # the latch's gate is below the PMOS row's on the left, on m1 (on
-        # sky130A on the right too); on sky130A the internal node's column's
-        # top below vdd's landing, on m3, and the latch's outn drain below
-        # its source, on m2, which doesn't keep the trunk's foot clear too.
-        # All of them, by a digest of the sorted list, which the failure
-        # lists to re-pin.
+        # The orders draw() completes from the lowering's proof, by PDK,
+        # once it has widened the rows, whose gaps are auto, and drawn
+        # again (9 lowerings on gf180mcuD and 18 on sky130A): 107 on
+        # gf180mcuD and 87 on sky130A (89 and 86 without the clock's spacing
+        # from the outputs), most of them the collectors' vias and buses
+        # below the clock's jog and the internal nodes' drains, on m2, which
+        # the proof lacks pair by pair. Among them, on both: the foot of the
+        # clock's column C left of the top of the input's column E, on m3,
+        # where their pads face; G's via on the crossing's middle track left
+        # of outp's step, on m2; vdd's landing on the rail's left end below
+        # the via and the track above it, which the vdd row, on its own
+        # layers, keeps only a grid off it, on via2 and m2 but not m3, on
+        # which their column C10 joins them; and outn's trunk's foot below
+        # the internal node's drain's access, on m2. C's top is below
+        # outn's trunk's foot on gf180mcuD, two m2 to m3 vias that the
+        # expansion orders on m2, where they face, whose m3 pads the proof
+        # needs apart too, and left of it on sky130A, where the rows stand
+        # nearer. On both, the latch's gate is below the PMOS row's on the
+        # left, on m1 (on sky130A on the right too); on sky130A the internal
+        # node's column's top below vdd's landing, on m3, and the latch's
+        # outn drain below its source, on m2, which doesn't keep the
+        # trunk's foot clear too. All of them, by a digest of the sorted
+        # list, which the failure lists to re-pin.
         everywhere = [
-            ("bottom_to_top", ("via.E.clock+1", "via.C.clock"), ("m3",)),
+            ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",)),
             ("left_to_right", ("via.G.mid", "wire.G+3.upper-mid"), ("m2",)),
             ("bottom_to_top", ("vdd.landing", "via.C10.below"), ("via2", "m2")),
-            ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
             ("bottom_to_top", ("via.N.drain", "latch.M1.d.sd.access.via"), ("m2",)),
         ]
         completed = {
             "gf180mcuD": (
-                117,
+                9,
+                107,
                 [
                     *everywhere,
+                    ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
                     (
                         "bottom_to_top",
                         ("latch.outp.gate.access.via", "pmos.outp.gate.access.via"),
@@ -289,9 +283,11 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                105,
+                18,
+                87,
                 [
                     *everywhere,
+                    ("left_to_right", ("via.C.jog", "via.N.drain"), ("m3",)),
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
                     (
                         "bottom_to_top",
@@ -306,8 +302,8 @@ class StrongArmPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "275d4419c97c0425", "sky130A": "2b11a0b07052fb09"}
-        for pdk_name, (count, among) in completed.items():
+        digests = {"gf180mcuD": "60e8740e4981dc84", "sky130A": "683c1db4cb5843b7"}
+        for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(strongarm(params(pdk_name), pdk), pdk)
@@ -317,7 +313,7 @@ class StrongArmPictureTest(unittest.TestCase):
                 )
                 with counted as lower:
                     drawn = draw_strongarm(params(pdk_name), layout)
-                self.assertEqual(lower.call_count, 2)
+                self.assertEqual(lower.call_count, lowerings)
                 orders = [(o.direction, o.items, o.layers) for o in drawn.completed]
                 self.assertEqual(len(orders), count)
                 for order in among:
@@ -424,11 +420,7 @@ class StrongArmPictureTest(unittest.TestCase):
     def test_keeps_the_clock_from_the_outputs_as_stated(self) -> None:
         # The picture states the clock's metal twice each layer's least
         # spacing from the outputs' (TECHNIQUES), on m2 and m3, which holds
-        # on both PDKs. On gf180mcuD the block's gates' channel is taller for
-        # it (_SPACED_GATES): without, the clock's gate track stands too near
-        # outp's gate access below it, and draw()'s turn of the latch's and
-        # the PMOS row's outp gate accesses to stand side by side instead
-        # contradicts their contacts.
+        # on both PDKs.
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -443,36 +435,31 @@ class StrongArmPictureTest(unittest.TestCase):
                 (verdict,) = expansion.techniques
                 self.assertEqual(verdict.problems, ())
                 self.assertEqual(verdict.layers, ("m2", "m3"))
-        pdk = pdks.load("gf180mcuD")
-        layout = Layout(strongarm(params(pdk.name), pdk), pdk)
-        native = unspaced(layout)
-        expansion = expand(
-            routing(),
-            native,
-            name="strongarm",
-            symmetry=[SYMMETRY],
-            techniques=TECHNIQUES,
-        )
-        with self.assertRaisesRegex(
-            ConstraintError, "latch.outp.gate.access.via .* left of pmos.outp.gate"
-        ):
-            draw(layout, expansion, native)
 
-    def test_unspaced_is_the_blocks_placement_but_for_the_gates_channel(
-        self,
-    ) -> None:
-        # Placed again from its rows' envelopes, the block's placement is
-        # the same, so that unspaced() differs from it only where it means
-        # to.
-        for pdk_name in strongarm_parameters.PROCESSES:
+    def test_the_rows_widen_for_the_clocks_spacing(self) -> None:
+        # The block's gaps are auto (on gf180mcuD the latch's and the
+        # pair's at least 1.2 um, place_strongarm), so the lowering widens
+        # the rows for the spacing: the gates' channel, where the clock's
+        # gate track stands below the outputs' gate accesses, 280 nm on
+        # gf180mcuD and 140 nm on sky130A, and on sky130A the latch's and
+        # the pair's, where the clock's jog stands below the outputs' drain
+        # tracks, 140 nm. Without the spacing, top to bottom:
+        derived = {
+            "gf180mcuD": ((160, 1550, 1200, 715, 160), (160, 1270, 1200, 715, 160)),
+            "sky130A": ((65, 1020, 640, 370, 65), (65, 880, 500, 370, 65)),
+        }
+        for pdk_name, expected in derived.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
-                block = strongarm(params(pdk_name), pdk)
-                placed = place_strongarm(Layout(block, pdk))
-                again = Layout(block, pdk).place_rows(
-                    *(row.declaration for row in placed.rows), gaps=gaps(placed)
-                )
-                self.assertEqual(again.shapes, placed.shapes)
+                p = params(pdk_name)
+                found = []
+                for techniques in (TECHNIQUES, ()):
+                    layout = Layout(strongarm(p, pdk), pdk)
+                    with mock.patch.object(default_module, "TECHNIQUES", techniques):
+                        draw_strongarm(p, layout)
+                    assert layout.native_rows is not None
+                    found.append(tuple(gaps(layout.native_rows)))
+                self.assertEqual(tuple(found), expected)
 
     def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
         # The pair's matching shortfall, "no unrelated metal" (the block's
@@ -616,15 +603,15 @@ class FourTracksPictureTest(unittest.TestCase):
         )
 
     def test_draws_the_crossing_with_the_rows_engines_gaps(self) -> None:
-        # The orders draw() completes, all in one pass, by PDK, each on the
-        # layers that the proof names: as the three levels' picture's
-        # (StrongArmPictureTest), but for its step, which the ends hold;
-        # all of them by a digest, which the failure lists to re-pin. With
-        # the clock kept from the outputs, 115 and 103 (93 and 107 without).
+        # The orders draw() completes, by PDK, once it has widened the rows
+        # and drawn again, each on the layers that the proof names: as the
+        # three levels' picture's (StrongArmPictureTest), but for its step,
+        # which the ends hold; all of them by a digest, which the failure
+        # lists to re-pin. With the clock kept from the outputs, 105 and 85
+        # (87 and 84 without).
         everywhere = [
-            ("bottom_to_top", ("via.E.clock+1", "via.C.clock"), ("m3",)),
+            ("left_to_right", ("via.C.clock", "via.E.clock+1"), ("m3",)),
             ("bottom_to_top", ("vdd.landing", "via.C10.low+1"), ("via2", "m2")),
-            ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
             (
                 "bottom_to_top",
                 ("via.N.drain", "latch.M1.d.sd.access.via"),
@@ -633,9 +620,11 @@ class FourTracksPictureTest(unittest.TestCase):
         ]
         completed = {
             "gf180mcuD": (
-                115,
+                9,
+                105,
                 [
                     *everywhere,
+                    ("bottom_to_top", ("via.C.jog", "via.N.drain"), ("m3",)),
                     (
                         "bottom_to_top",
                         ("pair.M1.d.sd.collect.via0", "via.C.jog"),
@@ -649,9 +638,11 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
             "sky130A": (
-                103,
+                18,
+                85,
                 [
                     *everywhere,
+                    ("left_to_right", ("via.C.jog", "via.N.drain"), ("m3",)),
                     ("bottom_to_top", ("via.A.pmos+1", "vdd.landing"), ("m3",)),
                     (
                         "bottom_to_top",
@@ -671,8 +662,8 @@ class FourTracksPictureTest(unittest.TestCase):
                 ],
             ),
         }
-        digests = {"gf180mcuD": "412cda80834cf870", "sky130A": "fe1637ab97d3cf6d"}
-        for pdk_name, (count, among) in completed.items():
+        digests = {"gf180mcuD": "4ac7a4577f64a173", "sky130A": "82d30f5a047243fe"}
+        for pdk_name, (lowerings, count, among) in completed.items():
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
                 layout = Layout(strongarm(params(pdk_name), pdk), pdk)
@@ -682,7 +673,7 @@ class FourTracksPictureTest(unittest.TestCase):
                 )
                 with counted as lower:
                     drawn = draw_four_tracks(params(pdk_name), layout)
-                self.assertEqual(lower.call_count, 2)
+                self.assertEqual(lower.call_count, lowerings)
                 orders = [(o.direction, o.items, o.layers) for o in drawn.completed]
                 self.assertEqual(len(orders), count)
                 for order in among:

@@ -1265,16 +1265,17 @@ arrays then stand 0.68 and 0.97 µm apart, where inputs falling from the
 pair's gates, at ±3.06 and ±2.32 µm, as the picture drew them before,
 would hold them 5.68 and 4.31 µm apart.
 
-The picture's inputs leave their gates' vias on `m2`, on a line below the
-clock's track, for columns of their own (E and F) beside the tail's,
+The picture's inputs leave their gates' vias on `m2`, on a line below
+the clock's track, for columns of their own (E and F) beside the tail's,
 which fall over the tail row to the bottom edge where the parameters
-state; the channel between the pair and the tail is 0.6 µm taller for the
-jogs. The cell abuts its neighbours on every side (`Layout.abut`): its
-shapes keep their margins from its edges, but for its pins and its
-rails, which go on to its left and right edges (`←`, `→`), named as
-ports, so that they are its supplies' pins there and continue into a
-neighbour's rails. The four tracks' picture draws the same below its
-crossing (`:strongarm_layout_test` keeps their lines alike).
+state; the channel between the pair and the tail was 0.6 µm taller for
+the jogs, which the lowering now derives (see The rows' gaps, below).
+The cell abuts its neighbours on every side (`Layout.abut`): its shapes
+keep their margins from its edges, but for its pins and its rails, which
+go on to its left and right edges (`←`, `→`), named as ports, so that
+they are its supplies' pins there and continue into a neighbour's rails.
+The four tracks' picture draws the same below its crossing
+(`:strongarm_layout_test` keeps their lines alike).
 
 Standing on the DAC costs area and little else. Against the picture
 before, after layout, and before the clock was kept from the outputs
@@ -1302,15 +1303,17 @@ the lowering keeps and `finish` checks. They face in two places: in the
 gates' channel, where the clock's gate track runs below the outputs' gate
 accesses on `m2`, and on the axis, where the clock's column runs between
 the outputs' trunks on `m3`. On gf180mcuD the trunks already stood 0.74 µm
-from the column, and the channel is 100 nm taller for the tracks
-(`_SPACED_GATES`): the parameter files' sizes fit in 50 nm more, but twice
-the reset switches' fingers, one of the size variants, needs 100,
-and the picture draws every variant that it drew before; on sky130A both fit as drawn, the
-trunks moving from 0.315 to 0.6 µm from the column and the tracks from
-0.15 to 0.29 µm apart. Against the picture without it, after layout, the
-worst over the spec's conditions:
+from the column, and the channel was 100 nm taller for the tracks, while
+the rows' gaps were stated: the parameter files' sizes fit in 50 nm more,
+but twice the reset switches' fingers, one of the size variants, needed
+100, and the picture drew every variant that it drew before; the
+lowering now derives the channel (see The rows' gaps, below). On sky130A
+both fit as drawn, the trunks moving from 0.315 to 0.6 µm from the column
+and the tracks from 0.15 to 0.29 µm apart. Against the picture without
+it, at the gaps then stated (the table in The rows' gaps has the layout
+as drawn now), after layout, the worst over the spec's conditions:
 
-| | gf180mcuD, without | with | sky130A, without | with |
+| At the gaps stated before | gf180mcuD, without | with | sky130A, without | with |
 |---|---|---|---|---|
 | Cell | 14.86 × 17.99 µm, 267.3 µm² | 14.86 × 18.09 µm, 268.8 µm² | 11.16 × 15.805 µm, 176.4 µm² | the same |
 | Clock to `outp` / `outn` | 534.5 / 534.5 aF | 508.8 / 508.8 aF | 726.7 / 726.8 aF | 621.7 / 621.9 aF |
@@ -1346,21 +1349,86 @@ own, so their difference is nothing; the spec bounds each output's alone
 supply at each edge kicks both by, in reset and as they regenerate. It is
 a regression ceiling that states the intent, as the double tail's are,
 not an allocation of a decision's time or energy: halfway between the
-adopted layout's coupling, 508.8 and 621.7 aF, and the picture's without
-the spacing, 534.5 and 726.7 aF, rounded down to 10 aF. The adopted layout
-may drift by 11 aF (2.2 %) on gf180mcuD and 48 aF (7.8 %) on sky130A
-before it fails, and the picture without the spacing fails by 14 and
-57 aF, on that test alone of the spec.
+layout's coupling when it was set, 508.8 and 621.7 aF, and the picture's
+without the spacing, 534.5 and 726.7 aF, rounded down to 10 aF; the
+picture without the spacing failed by 14 and 57 aF, on that test alone of
+the spec. The layout as drawn now, at its derived gaps, couples 516.5 and
+633.2 aF (see The rows' gaps): it may drift by 3.5 aF (0.7 %) on
+gf180mcuD and 36.8 aF (5.5 %) on sky130A before it fails, where at the
+gaps stated before it could by 11 and 48 aF.
 
-The four-track picture states the same spacing, on the same rows: it takes
+The four-track picture states the same spacing, on the same rows: at the
+gaps stated before (see The rows' gaps), it took
 that picture's coupling from 568 to 542 aF on gf180mcuD and from 763 to
 655 aF on sky130A, in a cell 0.1 µm higher on gf180mcuD (277.1 µm²) and
-as large on sky130A (181.1 µm²). It passes the whole spec on sky130A,
+as large on sky130A (181.1 µm²). It passed the whole spec on sky130A,
 deciding in 387 ps, and on gf180mcuD everything but the ceiling, which it
-exceeds by 22 aF, deciding in 687 ps: its clock and outputs stand as far
+exceeded by 22 aF, deciding in 687 ps: its clock and outputs stand as far
 apart on each layer as the default's, so what its crossing beside the
 axis adds is between layers or further off than a spacing of twice the
 least keeps.
+
+### The rows' gaps
+
+Both pictures place the rows with their gaps `auto` (`place_strongarm`;
+proposals/routing_pictures.md, gap 19): the lowering widens each to the
+room that the routing needs, where they were stated before, found by
+trial. They could be `auto` once Ledare held a picture's point that is
+its own image on its axis (decisions/authored_routing.md, "A point that is
+its own image is held on the axis"): until then the clock's column on the
+axis stood where the solve's tie-break put it, and at the gaps that `auto`
+derives on gf180mcuD that was 0.605 µm left of the axis, where the clock
+coupled 0.663 fF into `outn` and 0.502 fF into `outp`, so that the
+symmetry test failed and the threshold scan found no transition. One gap
+stays stated, the channel between the latch and the pair on gf180mcuD,
+at least 1.2 µm, for the spec's ceiling on the clock's coupling into
+each output: at the 790 nm that `auto` derives there, the clock's jog
+runs under the outputs' drain tracks at twice `m2`'s least spacing, and
+the clock couples more than the ceiling allows (decisions/blocks.md,
+"The StrongARM's rows are as near as its routing lets them, ..."). On
+gf180mcuD, each variant tried, `auto` but where stated, its cell, and
+the clock's coupling into each output after layout, with what it leaves
+of the ceiling of 520 aF:
+
+| Gaps stated | Cell | Clock to each output | Left of the ceiling |
+|---|---|---|---|
+| None | 254.8 µm² | 535.8 aF | fails by 15.8 aF |
+| The latch's and the pair's, at least 1000 nm | 257.9 µm² | 522.2 aF | fails by 2.2 aF |
+| The latch's and the pair's, at least 1200 nm (drawn) | 260.9 µm² | 516.5 aF | 3.5 aF, 0.7 % |
+| The latch's and the pair's, at least 1600 nm | 266.8 µm² | 508.6 aF | 11.4 aF, 2.2 % |
+| The pair's and the tail's, at least 1200 nm | 262.0 µm² | 535.7 aF | fails by 15.7 aF |
+| Both of those at least 1200 nm | 268.1 µm² | 507.8 aF | 12.2 aF, 2.3 % |
+| None, with the spacing three times the least | 263.1 µm² | 516.4 aF | 3.6 aF, 0.7 %; the outputs 1208.1 aF to each other; doesn't draw on sky130A |
+| All, as before | 268.8 µm² | 508.8 aF | 11.2 aF, 2.2 % |
+
+The variant with the spacing at three times passes DRC, LVS, the symmetry
+test and the spec on gf180mcuD, deciding in 670 ps, its clock's columns
+over 9.33 % of each of the pair's gates, but on sky130A no
+gaps fit it: three times `m3`'s spacing between the clock's column and
+each output's trunk doesn't fit between the PMOS row's internal-node
+contacts. The rows as drawn, top to bottom, in nm:
+
+| | gf180mcuD, before | after | sky130A, before | after |
+|---|---|---|---|---|
+| Gaps | 160, 1600, 1200, 1200, 160 | 160, 1550, 1200, 715, 160 | 65, 1300, 1300, 1200, 65 | 65, 1020, 640, 370, 65 |
+| Cell | 14.86 × 18.09 µm, 268.8 µm² | 14.86 × 17.555 µm, 260.9 µm² | 11.16 × 15.805 µm, 176.4 µm² | 11.16 × 14.035 µm, 156.6 µm² |
+| Four tracks' cell | 14.86 × 18.65 µm, 277.1 µm² | 14.86 × 18.115 µm, 269.2 µm² | 11.16 × 16.225 µm, 181.1 µm² | 11.16 × 14.455 µm, 161.3 µm² |
+| The clock's columns C and D | ±0.56 µm | ±1.12 µm | ±0.63 µm | ±1.86 µm |
+| Clock to `outp` / `outn` | 508.8 / 508.8 aF | 516.5 / 516.5 aF | 621.7 / 621.9 aF | 633.0 / 633.2 aF |
+| Clock to each input | 116.9 aF | 150.9 aF | 224.9 aF | 402.8 aF |
+| `outp` to `outn` | 1174.2 aF | 1169.6 aF | 1143.7 aF | 1113.1 aF |
+| Drawing the layout, CPU (lowerings) | 4.1 s (2) | 7.1 s (9) | 5.0 s (2) | 8.6 s (18) |
+
+The cell is 3.0 % smaller on gf180mcuD and 11.2 % on sky130A. The
+clock's columns C and D move out from beside the tail's column: the
+channel between the pair and the tail no longer holds their feet above
+the inputs' columns E and F, so they stand left and right of them, on
+gf180mcuD between the pair's gates, which no other net's metal crosses
+now, and on sky130A over 5.42 % of each one's gate area, beyond the
+outputs' trunks (see Matching). The clock couples more to each input,
+alike on both sides, which moves their common mode and not their
+difference. The drawing's time is the least of six in one session; the
+derived gaps take a lowering for each step that widens them.
 
 ## Post-layout
 
@@ -1370,7 +1438,7 @@ where the outputs cross over to the other side's latch gates, above the
 rows, on three levels between two `vdd` tracks, `outn`'s route `outp`'s
 turned half a turn. The [electrical contract](#electrical-contract-and-crossing-choice)
 allows unequal output-to-supply capacitances and retains the other
-mirror comparisons; here they differ by at most 5 aF. Each output has one
+mirror comparisons; here they differ by at most 6.7 aF. Each output has one
 pin, its trunk from its crossing track up to the top edge, each input one
 from its jog beside the tail's column down to the bottom edge, where the
 parameters state, the clock one on the axis from the PMOS row's gates to
@@ -1383,21 +1451,28 @@ spec draws):
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| Worst decision time | 526 ps | 668 ps | 255 ps | 375 ps | 1.5 ns, 500 ps |
-| 3-sigma offset | 18.5 mV | 15.0 mV | 10.6 mV | 9.7 mV | 30 mV |
-| Mean offset | 1.08 mV | 0.14 mV | 1.02 mV | 0.27 mV | 5 mV |
+| Worst decision time | 526 ps | 667 ps | 255 ps | 374 ps | 1.5 ns, 500 ps |
+| 3-sigma offset | 18.5 mV | 12.2 mV | 10.6 mV | 8.8 mV | 30 mV |
+| Mean offset | 1.08 mV | 0.41 mV | 1.02 mV | 0.07 mV | 5 mV |
 | Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 200 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.399 pJ | 1.89 pJ, 0.504 pJ |
+| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.402 pJ | 1.89 pJ, 0.504 pJ |
 | Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.54 µV per %/mm | 1.74 µV per %/mm | 2.03 µV per %/mm | 3 mV per %/mm |
-| Clock's coupling into each output | | 508.8 aF | | 621.7 aF | 520 aF, 670 aF |
+| Offset per current-factor gradient | 9.76 µV per %/mm | 9.52 µV per %/mm | 1.74 µV per %/mm | 2.05 µV per %/mm | 3 mV per %/mm |
+| Clock's coupling into each output | | 516.5 aF | | 633.2 aF | 520 aF, 670 aF |
 | Width | 14.86 µm | | 11.16 µm | | 57.58 µm, 37.575 µm |
-| Area | 268.8 µm² | | 176.4 µm² | | 321 µm², 194 µm² |
+| Area | 260.9 µm² | | 156.6 µm² | | 321 µm², 194 µm² |
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
 tt, 27 °C and half the supply (see "Spec" for other common modes).
+At the gaps stated before (see The rows' gaps), the cell decided in 668
+and 375 ps with 1.47 and 0.399 pJ, its clock coupled 508.8 and 621.7 aF
+into each output, and its 3-sigma offset was 15.0 and 9.7 mV, its mean
+0.14 and 0.27 mV, each from 30 Monte Carlo samples of its own extraction,
+which deal the samples' random numbers to other devices once the
+geometry changes (see Standing on the DAC); its thresholds without
+mismatch were the same.
 Since a run meets its minimum area with the pads at its ends
 (proposals/routing_pictures.md, gap 9), the outputs' columns stand nearer
 the contacts that they land on on sky130A, in the same cell, which decided
@@ -1435,7 +1510,7 @@ sky130A; the rules each group falls short of are those that
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies, no unrelated metal (8 / 2.5 % of each one's gate area, under the clock's columns) |
+| M1, M2 | precise | minimal | interdigitation and common centroid (centroids 6.12 / 4.64 µm apart, 0.55 / 0.53 of the group's extent), dummies; on sky130A no unrelated metal (5.42 % of each one's gate area, under the clock's columns) |
 | M3, M4 | moderate | minimal | current direction, interdigitation, dummies |
 | M5, M6 | moderate | minimal | current direction, interdigitation; dummies on gf180mcuD |
 | M7, M8; M9, M10 | minimal | minimal | |
@@ -1460,10 +1535,13 @@ diffusion loads those nodes, every row turns the other way, and the
 cell is 22 % larger on sky130A (26 % on gf180mcuD), for a decision that
 the spec times (measured on the rows-engine layout); the NMOS latch's
 single fingers would still end their runs at the axis. In the picture,
-the default, the clock's columns C and D run over the pair's gates,
-over 9.33 % of each one's gate area on gf180mcuD and 2.5 % on sky130A, as
-the clock rises over the pair from the tail's gate to the PMOS row's; the
-picture keeps no columns clear and refuses the pair kept clear. In the
+the default, the clock's columns C and D rise over the pair from the
+tail's gate to the PMOS row's: on sky130A over 5.42 % of each one's gate
+area, and on gf180mcuD between its gates, over none, since the rows'
+gaps are `auto` (see The rows' gaps; at the gaps stated before, over
+9.33 % and 2.5 %); the picture keeps no columns clear and refuses the
+pair kept clear, which it can't state on either PDK, as its text draws
+the columns within the pair's brackets. In the
 rows-engine layout, which the rest of this paragraph is about, other
 nets' columns run over its gates: on sky130A the clock's and `vdd`'s,
 over 12.5 % of each one's gate area (the clock's, an aggressor beside the

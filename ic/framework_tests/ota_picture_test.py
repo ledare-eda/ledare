@@ -275,7 +275,8 @@ class OtaPictureTest(unittest.TestCase):
         orders = len(expansion.graph.orders)
         self.assertIn(
             "\nSymmetry:\n"
-            '  mirror_x 0, 4 pairs: mirror_x(x="out", inp="inn", X="O")\n'
+            "  mirror_x 0, 4 pairs and 2 points on its axis: "
+            'mirror_x(x="out", inp="inn", X="O")\n'
             "Asymmetric:\n"
             "  L6C28  pair.x.sd.collect.via2 is drawn unlike its image "
             "pair.out.sd.collect.via0\n"

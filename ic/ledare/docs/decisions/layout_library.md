@@ -865,9 +865,14 @@ layout takes to draw.** A block's golden, of its parameters only, draws
 its layout once, in its own process, as its matching test and its spec
 checks (for the area and the fingers' places) do, so the three take the
 block's `size` (`ledare_block`; a variant states its own), small unless
-its layout takes minutes to draw: the folded cascode's picture derives
-its gaps in 40 lowerings, 3 minutes or more, and past large's 900 s under
-a heavy load, so its checks are enormous. A test of many size variants
+its layout takes long enough to draw that they near small's minute under
+load: the StrongARM's picture derives its gaps in 9 and 18 lowerings,
+about 7 and 9 s, and its golden timed out beside simulations, so its
+checks are medium, as are those of another layout that it keeps
+(`layout_golden_test`'s and `layout_matching_test`'s `size`) and of the
+block that places it; the folded cascode's picture derives its gaps in
+40 lowerings, 3 minutes or more, and past large's 900 s under a heavy
+load, so its checks are enormous. A test of many size variants
 sets its own size and shards (`layout_golden_test`'s `size` and
 `shard_count`), which Bazel spreads its entries over before they are
 drawn. The metric solver keeps its budget, 60 CPU-seconds within 300
