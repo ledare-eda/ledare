@@ -299,35 +299,42 @@ def lower(
     unless ``widen`` is False, as for ``draw``, which widens them itself.
     """
     _current(layout, pins, objects or {})
-    for _ in range(_WIDENINGS):
-        # The constraints, once made, for the room that they need.
-        made: list[_Made] = []
-        native = layout.native_rows
-        try:
-            return _lower(layout, graph, pins, objects, object_layers, made)
-        except ConstraintError as error:
-            conflict = error.conflict
-            if not made or not made[0][0].pinned or conflict is None or native is None:
-                raise
-            found = made[0]
-            fit = (
-                _room(*found, native, conflict, hold=True)
-                if widen and any(native.free)
-                else None
-            )
-            if fit is None or not fit.widens or fit.gaps is None:
-                failed = ConstraintError.of(
-                    conflict, partial(_reported, found, native, conflict)
-                ).with_traceback(error.__traceback__)
-                if widen and any(native.free):
-                    failed = failed.whatever_the_gaps()
-                raise failed from None
-            moved = layout._widened(tuple(g.least for g in fit.gaps))
-            pins, objects = _moved(native, moved, pins, objects or {})
-    raise LayoutError(
-        f"{layout.schematic.name}: the rows were placed again {_WIDENINGS} times, "
-        "each further apart, and the constraints still need more room"
-    )
+    # A lowering that fails leaves the rows as they were given.
+    with layout._restoring_rows():
+        for _ in range(_WIDENINGS):
+            # The constraints, once made, for the room that they need.
+            made: list[_Made] = []
+            native = layout.native_rows
+            try:
+                return _lower(layout, graph, pins, objects, object_layers, made)
+            except ConstraintError as error:
+                conflict = error.conflict
+                if (
+                    not made
+                    or not made[0][0].pinned
+                    or conflict is None
+                    or native is None
+                ):
+                    raise
+                found = made[0]
+                fit = (
+                    _room(*found, native, conflict, hold=True)
+                    if widen and any(native.free)
+                    else None
+                )
+                if fit is None or not fit.widens or fit.gaps is None:
+                    failed = ConstraintError.of(
+                        conflict, partial(_reported, found, native, conflict)
+                    ).with_traceback(error.__traceback__)
+                    if widen and any(native.free):
+                        failed = failed.whatever_the_gaps()
+                    raise failed from None
+                moved = layout._widened(tuple(g.least for g in fit.gaps))
+                pins, objects = _moved(native, moved, pins, objects or {})
+        raise LayoutError(
+            f"{layout.schematic.name}: the rows were placed again {_WIDENINGS} times, "
+            "each further apart, and the constraints still need more room"
+        )
 
 
 # How many times a lowering places the rows again, wider, before it gives up.

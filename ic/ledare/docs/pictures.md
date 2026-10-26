@@ -678,6 +678,17 @@ another, and its correspondence under the first drops out unreported. So
 explain gives each declaration's number of pairs too, and of the points that
 it holds on its axis (see below).
 
+A gap that the lowering derives (`auto`, `at_least`) moves the rows above
+it against those below, and with them the centroids of a matched group's
+members (common centroid, dispersion) that stand in several rows, apart
+where the members have unequal shares of their places below it. A
+`mirror_y` or `half_turn` that pairs points keeps the gaps that it derives
+within its lines each other's images, which move the members back as much,
+where each has as many places in a row as in its image. `draw` refuses a
+group whose centroids the gaps it derives could move apart, and names those
+gaps: state them, or place the rows so and declare their symmetry over all
+of them, as the mirror bank does.
+
 ## Techniques
 
 `expand(..., techniques=[...])` takes statements of the techniques that the

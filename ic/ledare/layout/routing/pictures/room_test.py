@@ -13,6 +13,7 @@ import dataclasses
 import unittest
 from collections.abc import Sequence
 from functools import partial
+from typing import Any
 from unittest import mock
 
 from ic.ledare.layout.geometry import Rect
@@ -106,6 +107,45 @@ class RoomTest(unittest.TestCase):
                     str(error),
                 )
                 _draw(pdk, _LEAST[name])
+
+    def test_a_failed_lowering_leaves_the_rows_as_given(self) -> None:
+        # The track's picture on rows at their least, auto: the first
+        # lowering needs them further apart, and they are placed again,
+        # wider; a failure there, a fault of the next lowering here, leaves
+        # them where they were given, by lower and by draw, so that the
+        # caller's rows are the layout's again.
+        pdk = pdks.load("gf180mcuD")
+        for how in ("lower", "draw"):
+            with self.subTest(how=how):
+                layout, native = _placed(pdk, (auto, auto))
+                shapes, described = list(layout.cell.shapes), layout.describe()
+                expansion = expand(
+                    _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+                )
+                real = lowering._lower
+
+                def fails_once_widened(*args: Any, **kwargs: Any) -> Any:
+                    if layout.native_rows is not native:
+                        raise LayoutError("a fault on the rows placed again")
+                    return real(*args, **kwargs)
+
+                with (
+                    mock.patch.object(lowering, "_lower", fails_once_widened),
+                    self.assertRaisesRegex(LayoutError, "a fault on the rows"),
+                ):
+                    if how == "lower":
+                        lower(
+                            layout,
+                            expansion.graph,
+                            native.pins,
+                            native.objects,
+                            native.object_layers,
+                        )
+                    else:
+                        draw(layout, expansion, native)
+                self.assertIs(layout.native_rows, native)
+                self.assertEqual(layout.cell.shapes, shapes)
+                self.assertEqual(layout.describe(), described)
 
     def test_a_grid_step_less_needs_that_step(self) -> None:
         # Each gap a grid step narrower than the least: the error asks for

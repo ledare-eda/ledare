@@ -117,6 +117,20 @@ py_test(
 )
 
 py_test(
+    name = "instance_parameters_test",
+    size = "small",
+    srcs = ["instance_parameters_test.py"],
+    deps = [
+        ":netlister",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+py_test(
     name = "simulator_test",
     size = "medium",
     srcs = ["simulator_test.py"],

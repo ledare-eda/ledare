@@ -56,6 +56,19 @@ Ledare netgen setup that sources the PDK's and adds the missing `equate` and
 property deletions (it works, but changes the PDK's signoff LVS to match a
 spelling, and multipliers would still need `m`).
 
+**Every instance parameter that the netlister writes is one that its
+subcircuit declares.** ngspice ignores an unknown parameter on a
+subcircuit's instance without a word (`delvto`, proposals/gradient.md), so
+a descriptor that named one wrongly would simulate the device without it.
+`instance_parameters_test` netlists a device of each of a PDK's classes and
+checks each parameter of its line against those that the cell's
+`.subckt` line, or the `.param` lines straight after it, declare; `m`,
+ngspice's multiplier of any instance, excepted, and the mismatch
+parameters, declared only in the copy of the models that deals them,
+checked by `mismatch_models`. *Rejected:* checking while netlisting (it
+would read the models on every netlist, and the parameters come from the
+descriptor and the netlister alone, which the test covers whole).
+
 **Netlists give MOSFETs their layout's source and drain geometry.** Without
 `ad`, `as`, `pd` and `ps`, the models leave out junction capacitance, which
 made schematics optimistic: for the StrongARM on SKY130, about 25 % of the

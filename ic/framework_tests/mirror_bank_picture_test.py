@@ -143,17 +143,28 @@ class BankPictureTest(unittest.TestCase):
         # below the ground's, over the row, each of its vias and its bus
         # against the other's, which the row, on its own layers, doesn't keep
         # a spacing apart. With it, the images in r4 and r0, whose orders
-        # hold, hold them: draw completes none.
+        # hold, hold them: draw completes none. Drawn at the gaps that the
+        # array's mirror_y derives, stated, as at its auto gaps the middle
+        # rows' alone is refused (test_a_declaration_over_part_of_the_array).
         middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
-                self.assertEqual(
-                    draw_bank(p, Layout(mirror_bank(p, pdk), pdk)).completed, ()
-                )
+                full = Layout(mirror_bank(p, pdk), pdk)
+                self.assertEqual(draw_bank(p, full).completed, ())
+                derived = full.native_rows
+                assert derived is not None
+                gaps = [
+                    upper.envelope.y0 - lower.envelope.y1
+                    for upper, lower in zip(derived.rows, derived.rows[1:])
+                ]
                 layout = Layout(mirror_bank(p, pdk), pdk)
-                native = place_bank(p, layout)
+                native = layout.place_rows(
+                    *(r.declaration for r in derived.rows),
+                    gaps=gaps,
+                    rail_widths=derived.rail_widths,
+                )
                 expansion = expand(
                     parse(ROUTING),
                     native,
@@ -169,6 +180,37 @@ class BankPictureTest(unittest.TestCase):
                         [o.items for o in completed],
                     )
                 self.assertEqual(len(completed), {"gf180mcuD": 17, "sky130A": 15}[name])
+
+    def test_a_declaration_over_part_of_the_array(self) -> None:
+        # The array's members stand in all six rows, in unequal shares, and
+        # its gaps are auto: the middle rows' mirror_y alone would let the
+        # gaps that the lowering derives put the middle pair off the
+        # array's middle, as it did 35 nm at 3.6 um units on gf180mcuD
+        # (test_derived_gaps_keep_the_array_symmetric), so draw refuses it.
+        middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
+        for name in mirror_bank_parameters.PROCESSES:
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                p = params(name)
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                native = place_bank(p, layout)
+                expansion = expand(
+                    parse(ROUTING),
+                    native,
+                    name="bank",
+                    symmetry=middle,
+                    techniques=TECHNIQUES,
+                )
+                with self.assertRaisesRegex(
+                    PictureError,
+                    re.escape(
+                        "stand in rows r5 to r0 in unequal shares, and the lowering "
+                        "derives the gaps r5 to r4, r4 to tap2, tap2 to r3, r2 to "
+                        "tap1, tap1 to r1, r1 to r0, which could move"
+                    )
+                    + r".*declare mirror_y \(or half_turn\) within=\('r5', 'r0'\)",
+                ):
+                    draw(layout, expansion, native)
 
     def test_states_its_shield_which_a_swap_of_its_columns_breaks(self) -> None:
         # expand checks the shield against the picture: S and T flank I.

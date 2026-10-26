@@ -714,6 +714,26 @@ declaration already says so); leaving out points drawn unlike their image
 in its contact's window keeps it off the axis depends on the rules, which
 `expand` doesn't have, as for contacts too near for a via each).
 
+**A group in several rows across a derived gap is declared symmetric top to
+bottom.** Where a matched group's rules place its members across y (common
+centroid, dispersion) and they stand in several rows in unequal shares of
+their places, a gap between those rows that the lowering derives moves
+their centroids apart, unless a declaration that turns the rows top to
+bottom (`mirror_y`, `half_turn`) and pairs points keeps it the image of a
+gap that moves them back: the mirror bank's middle rows' declaration alone
+let 3.6 µm units on GF180MCU put its middle pair 35 nm off the array's
+middle, which only the matching test at that size found. `draw` refuses
+it, naming the group, its rows and the gaps: it sums the members' shares
+below each gap and its images under each declaration, which must be equal,
+taking a declaration that pairs points to keep the gaps within its lines
+images, as the mirror bank's full one does. *Rejected:* measuring the
+centroids in each draw (the matching test does at the block's own sizes;
+the check holds at every size that the declarations do); requiring a
+declaration of every group in several rows (members in equal shares, ABBA
+over BAAB, keep their centroids together whatever the gaps); taking any
+declaration over the group's rows (one that pairs nothing, or about
+another middle, or over rows unlike their images, holds nothing).
+
 **A picture states its techniques, which `expand` checks against the picture
 and `finish` against the drawn cell.** `shield(net, by=...)` and `clear(*rows)`,
 passed to `expand` beside the symmetry declarations, are the rows engine's
