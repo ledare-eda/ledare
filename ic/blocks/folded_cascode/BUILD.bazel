@@ -1,7 +1,8 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain", "simulation_schedule")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -23,19 +24,28 @@ py_proto_library(
     deps = [":folded_cascode_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror meet this rule, but the cell is 8 % larger, and the rows that end on bpc and ibias need their dummies' gates routed to vss; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the picture doesn't draw; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
 
-_COLUMNS = "nothing asks the rows for the same metal over each member, and a group whose columns are clear (proposals/groups.md, step 10) keeps only other nets' columns off its rows"
+_METAL = "nothing states the same metal over each member, which the picture gives only by where its columns stand"
 
 # The input pair, the sinks and the mirror: common centroids, without
 # dummies, under other nets' columns.
 _QUAD = {
     "dummies": _DUMMIES,
-    "no unrelated metal": "the rows run other nets' columns over the gates, ports' pins among them; the layout doesn't put the quads in groups whose columns are clear (proposals/groups.md, step 10): with the input pair, the sinks and the mirror each in one, the other nets' columns stand beside them, and what crosses their gates is their own nets' (the folding nodes over the input pair's and the sinks' other member, 2.0 and 1.17 % of the gate area, the mirror's drains over its, 5.25 %), but the cell is 28 % larger, 4452 um^2, past its area limit of 4336 um^2; a parameter and a sweep after layout would have to show it worth it",
+    "no unrelated metal": "the ports' straps over the cell's height stand near the axis, over the quads' and the mirror's gates (ibias's, vdd's and vss's, 0.90 um wide, the inputs', and over the sinks bp's and x's and out's columns too: 17 % of the input pair's gate area, 11.7 % of the sinks', 18.5 % of the mirror's, and 8.2, 7.3 and 11 % with the supplies at their least width); the picture could stand them beside the rows and state the rows clear (clear(...)), for a wider cell and pins that no parent asks for there; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it",
 }
 
 ledare_block(
     name = "folded_cascode",
+    # The checks that draw the layout in their process, once each (the
+    # spec checks, for the area and the fingers' places, and the layout's
+    # golden and matching tests), are enormous: deriving the picture's gaps
+    # takes 40 lowerings (README.md, "The picture drawn"), and under a
+    # heavy load (a load average near 80 on 32 cores) one draw ran past
+    # large's 900 s (//ic/framework_tests:folded_cascode_picture_test's
+    # draw shard). Beside other tests at a light load, the golden and
+    # matching tests took 271 s each and the spec checks 239 s and 214 s.
+    size = "enormous",
     srcs = [
         "folded_cascode.py",
         "folded_cascode_bench.py",
@@ -47,23 +57,22 @@ ledare_block(
     known_mismatches = {"gf180mcuD": {
         "M1/M2": _QUAD,
         "M3/M4": _QUAD,
-        "M9/M10": _QUAD | {"same coupling": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the cascodes and the mirror x's track runs beside p1's, M9's drain, and out's beside p2's: M9's drain couples 0.520 fF per finger to x, M10's 0.252 (README.md, Matching)"},
+        "M9/M10": _QUAD | {"same coupling": "x, the mirror's diode, is M7's drain, on M9's side, and has no mirror image (M8's drain is out), so in the channel between the mirror and the cascodes x's track and column stand among p1's, M9's drain's, on the left, and out's among p2's on the right: M9's drain couples 0.482 fF per finger to x, M10's 0.154 (README.md, Matching)"},
         "MB1/M3/M4": {
             "dummies": "MB1's fingers end the lower sink row, where they stand for the sinks' dummies, and nothing stands at the upper row's ends; " + _DUMMIES,
             "interdigitation": "MB1's two fingers are both in the lower sink row, at its ends, and the sinks' centroid is between their two rows",
             "same diffusion lengths": "MB1's fingers end the lower sink row's diffusion, the sinks' are within it",
-            "same metal": "the columns over the sinks' array cover their gates but not MB1's, at its ends; " + _COLUMNS,
+            "same metal": "the columns over the sinks' array cover their gates but not MB1's, at its ends; " + _METAL,
         },
         "MB1/MB2": {
             "dummies": "MB1's fingers end the lower sink row, and MB2's share a run of diffusion only with MB6's, which ends at MB2's drain, beside MB8's narrower fingers: the rows' dummies at the rows' ends, which the layout doesn't choose yet, would reach MB1's, not MB2's",
             "interdigitation": "MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and the tap row over MB1's: at the lower sink row's ends beside MB1 the two made the cell 48.1 um wide rather than 40.7 um (README.md, The picture drawn)",
             "same diffusion lengths": "MB1's fingers end the lower sink row's diffusion, 39.9 um long, and MB2's a run of 3.4 um that it shares with MB6",
-            "same metal": "the inputs' routing columns, inn's at 9.18 um and inp's at -9.18 um, from the input pair up to the crossing above the top row, run over MB2's gates, and no column over MB1's, at the lower sink row's ends; " + _COLUMNS,
+            "same metal": "the tracks that join MB6's drain to bpc's column and MB2's to bp's run over MB2's narrower fingers, inside the NMOS cascodes' row, m2 over 14 % of MB2's gate area, and nothing over MB1's, at the lower sink row's ends; " + _METAL,
         },
         "MB3/M0": {
             "dummies": "MB3's fingers share a run of diffusion with MB4's at each end of the tail's row, which ends at MB3's drain, beside M0's source; M0's outermost fingers end its run: the rows' dummies at the row's ends, which the layout doesn't choose yet, would leave MB3's two fingers at the ends of their runs",
             "same diffusion lengths": "MB3's fingers are in runs of 2.4 um with MB4's, at the row's ends, and M0's in one of 24.8 um",
-            "same metal": "the columns near the axis cover M0's gates but not MB3's, at the row's ends; " + _COLUMNS,
         },
     }},
     layout = "folded_cascode_layout:folded_cascode_layout",
@@ -91,9 +100,44 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
+    # Planning the spec's simulations draws the layout too, for the
+    # gradient test's places: the first planning round took 271 s before
+    # layout and 233 s after it at a light load, against the default's
+    # 300 s, and a draw takes several times as long under a heavy load
+    # (above). The timeout is the pools' one deadline, so it bounds the
+    # simulations too, which took at most 12 s each.
+    simulations = simulation_schedule(timeout = 1800),
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [
         ":folded_cascode_py_pb2",
         "//ic/blocks:process",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/folded_cascode:folded_cascode_picture_explain`.
+picture_explain(
+    name = "folded_cascode_picture_explain",
+    layout = "folded_cascode_layout:folded_cascode_layout",
+    parameters = ":folded_cascode_parameters",
+)
+
+# The picture's kept form, each port's pin a strap, and the finger counts
+# and supplies' width that the picture draws, none of which lowers the
+# picture. The tests of Ledare on the picture are
+# //ic/framework_tests:folded_cascode_picture_test.
+py_test(
+    name = "folded_cascode_layout_test",
+    size = "small",
+    srcs = ["folded_cascode_layout_test.py"],
+    deps = [
+        ":folded_cascode",
+        ":folded_cascode_parameters",
+        ":folded_cascode_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
     ],
 )

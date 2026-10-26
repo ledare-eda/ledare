@@ -217,6 +217,15 @@ an `m2` strip of `vss` that keeps them from the well, and both quads
 kept clear (`clear`). Its [README](../../blocks/ota/README.md#layout-2)
 gives its results against the unchanged spec.
 
+The [folded cascode](../../blocks/folded_cascode/folded_cascode_layout.py)
+routes fifteen rows from one picture on gf180mcuD, its three pairs of
+nets that cross the axis each crossing on four tracks in the channel
+where its contacts are, and its supplies' straps as wide as their current
+asks (`width`). It is the largest picture: its lowering takes about
+half a minute, and deriving its gaps about three minutes. Its
+[README](../../blocks/folded_cascode/README.md#layout) gives its results
+against the unchanged spec.
+
 The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
 is this API's small example on passive terminals: `Layout.resistors` places the
 units and their tap, straight M1 wires join them, and its ports' pins are on M1,

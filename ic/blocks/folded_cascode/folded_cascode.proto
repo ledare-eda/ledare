@@ -33,6 +33,12 @@ message FoldedCascodeParameters {
   ledare.MosfetSize load = 12 [features.field_presence = LEGACY_REQUIRED];
   // The bias current the amplifier is sized for, which the spec feeds it.
   ledare.Current bias_current = 13 [features.field_presence = LEGACY_REQUIRED];
+  // How wide the layout draws vdd's and vss's wires from m2 up, which
+  // carry the amplifier's current (width(...) in its picture): the straps
+  // that are their pins and the tracks that collect the mirror's sources and
+  // the lower sink row's. The layout refuses parameters without it, as
+  // each layer's least width is too narrow for the current.
+  ledare.Length supply_width = 14;
 }
 
 // What a use requires of the folded-cascode OTA, as the amplifier of the

@@ -122,8 +122,9 @@ it, to the array.
   own; the 1 pF sizing draws up to about 318 µA there
   (see [Results](#results)). Nothing gives the converter a power budget
   yet ([ic/blocks/README.md](../README.md#area-and-power)).
-* **Area: at most 3500 µm²**, the room that the folded cascode takes for
-  the same stage on gf180mcuD (3469 µm²), for the same reason: no
+* **Area: at most 3500 µm²**, the room that the folded cascode took for
+  the same stage on gf180mcuD when the limit was set (3469 µm², its rows
+  engine's layout), for the same reason: no
   floorplan gives the stage its room. On sky130A it is gf180mcuD's figure
   too, for want of one of its own; the folded cascode's closest sizes
   there, for the same load and its narrower range, take about as much
@@ -546,12 +547,13 @@ needed.
 
 Against the folded cascode on gf180mcuD, for the same stage, before
 layout: this amplifier draws 521 rather than 557 µA and takes 2930
-rather than 3469 µm², and the stage settles in 37.4 and 25.8 ns (rising
-and falling) rather than 36.7 and 38.9 ns, while its spec asks for a
-unity-gain frequency of 66.2 rather than 39.7 MHz, and a slew rate,
-which the folded cascode's doesn't. Its gain is 77.6 rather than
-64.6 dB at the output's ends, and its 3-sigma offset 7.85 rather than
-7.31 mV.
+rather than 3469 µm² (the folded cascode's rows engine's layout; its
+routing picture's takes 3256 µm²), and the stage settles in 37.4 and
+25.8 ns (rising and falling) rather than 36.7 and 38.9 ns, while its
+spec asks for a unity-gain frequency of 66.2 rather than 39.7 MHz, and a
+slew rate, which the folded cascode's doesn't. Its gain is 77.6 rather
+than 64.6 dB at the output's ends, and its 3-sigma offset 7.85 rather
+than 7.31 mV.
 
 ## Layout
 

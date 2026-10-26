@@ -1348,7 +1348,13 @@ What a picture can't draw, from the ports and from the plan's statements
    apart), the rows engine puts one via at their middle, rounded towards
    the axis. A stub lands in its own contact's lane. *Proposal:* a `•` on an
    `m1` run between two rows' labels is the shared via at their contacts'
-   middle, with `m1` jogs.
+   middle, with `m1` jogs. The folded cascode's lower sink row and upper
+   input row face one channel, their folding nodes' contacts 0.46 µm apart
+   (at -7.60 and -7.14 µm on gf180mcuD), nearer than a via's pitch: the
+   rows engine collected both rows' on two tracks, the picture on three,
+   one for the sink row's and two for the input row's
+   (ic/blocks/folded_cascode/folded_cascode_layout.py, between sink2 and
+   quad1).
 9. **Vias joined by a run whose pads overlap.** The rows engine's crossing
    columns stand 0.09 µm off their contacts, one `m2` pad covering both
    vias; a picture's `•━•` keeps the two pads a spacing apart, so the
@@ -1401,7 +1407,11 @@ What a picture can't draw, from the ports and from the plan's statements
     `spacing`, `shield` and `clear`, which the lowering draws with arrays
     of cuts where wide wires meet, and a tap's rail width, native
     placement's (see [Gap 10](#gap-10-wire-widths) below, and
-    pictures.md, "Techniques").
+    pictures.md, "Techniques"). The folded cascode's picture states its
+    supplies' width, 0.90 µm, for the manual's limit on electromigration
+    at one strap and its vias (its README, finding 6): on gf180mcuD an
+    array holds two cuts a level from 0.90 µm, and at 0.84 µm, wide
+    enough for the strap's current, each via where they met was one.
 11. **One order on both PDKs.** The rows engine orders a stack's columns and
     tracks by the contacts of each PDK, and a picture states one order: the
     quad's gf180mcuD picture can't fit sky130A's contacts, so it has one
@@ -1630,6 +1640,52 @@ What a picture can't draw, from the ports and from the plan's statements
     `place_strongarm`); the follow-up that holds such points there
     (t3/self-mirror-axis) adopts `auto` in it. The measurements are in
     !189's description.
+20. **A collector of one side of a row's bundle.** A collector takes all of
+    a row's contacts on its net, its whole bundle (pictures.md, "Labels"),
+    where the rows engine collects a mirrored row's contacts of a net on
+    each side of the axis on tracks of their own (`f1(L)`, `f1(R)`). The
+    folded cascode's folding nodes are on both sides of the axis in each of
+    its sinks' and input pair's rows, three drains a place, and its
+    mirror's drains on both sides of its row, so its picture labels each of
+    those contacts on its own, 48 labels on stubs for the folding nodes and
+    8 accesses for the mirror's drains, which runs join to each side's
+    column (ic/blocks/folded_cascode/folded_cascode_layout.py). The
+    picture then draws the parameter file's finger counts only, which the
+    layout checks before it places the rows (`drawable`), where the rows
+    engine drew any, and it is 309 columns wide. *Proposal:* in a mirrored
+    row, a collector whose labels stand on one side of the axis's column
+    takes that side's contacts of its bundle, so that each side's track
+    collects what the rows engine's does, at any finger count; a picture
+    whose collectors cross the axis keeps the whole bundle.
+21. **A large picture's lowering time.** The folded cascode's picture, 82
+    lines by 309 columns over fifteen rows, lowers in about half a minute
+    (about 1,260 variables, each broken by a solve of its own, the metric
+    solve's tie-breaks), and draws, deriving its gaps (`auto`), in 40
+    lowerings, 178 s on a quiet machine and more under load: it places the
+    rows again several times, each with a full lowering that ends in
+    orders that `draw` adds; at those gaps stated as numbers it still
+    takes 10 lowerings, 44 s, as `draw` completes the orders. The
+    preamplifier draws in 12 s and the StrongARM in 7 s, and the rows
+    engine drew the block in about a second. Every check that draws the
+    layout in its process pays it, once, as the generator caches the cell
+    by parameters and PDK (`LayoutGenerator`): the golden and the matching
+    tests, the spec checks where the area and the fingers' places ask for
+    it, and the planning of the spec's simulations, each in a process of
+    its own, besides the layout action, so the block's checks are enormous
+    (decisions/layout_library.md, "Budget a golden test by its entries,
+    and a block's by the time its layout takes to draw"). Profiled, a third
+    of a lowering was Python in the separation proofs
+    (`spacing.layer_space`, 12 million calls, each formatting a message for
+    a rule that a `TechError` reports missing) and a quarter HiGHS calls,
+    about 2,500, each paying scipy's option checks. **Done,** the first:
+    `layer_space` keeps each pair of layers' space in the Tech
+    (`Tech.spaces`, from the low-offset OTA's port, !190), which takes the
+    block's draw from 209 to 178 s on a quiet machine. *Proposal,* the
+    rest: skip the tie-break of a variable that its rows fix; lower
+    without the tie-breaks where the proof is to fail and `draw` add
+    orders, measured on the block's draw, 40 lowerings at `auto` and 10 at
+    its gaps stated. And let the checks in other processes read the layout
+    action's drawn cell rather than each draw it again.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes
@@ -1963,10 +2019,10 @@ What remains:
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
 9. **Deleting the rows engine's routing,** once the last blocks that it
-   routes (`current_dac`, `folded_cascode`, `resistor_preamp` and
-   `miller_ota`) are ported. The boundary is
-   drawn: native rows, the pictures and authored routing need only the
-   rows' placement (`//ic/ledare/layout/rows:placement`), so the routing
+   routes (`current_dac`, `resistor_preamp` and `miller_ota`) are
+   ported. The boundary is drawn: native rows, the pictures and authored
+   routing need only the rows' placement
+   (`//ic/ledare/layout/rows:placement`), so the routing
    (`//ic/ledare/layout/rows`) can go whole, and with it
    `//ic/ledare/layout/rows:boundary_test`, which checks the pictures' and
    authored routing's imports until then (see "The rows' placement is a

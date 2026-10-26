@@ -1306,10 +1306,12 @@ def ledare_block(
         or a map can't be named by one target.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
-      size: Size of the checks that run the block's code in their process
-        (default small): the prepared-data spec checks, and the layout's
-        golden and matching tests, which draw the layout, as the spec checks
-        do where a test measures its area or its fingers' places.
+      size: Size of the prepared-data spec checks and the layout's golden
+        and matching tests (default small), the checks that draw the layout
+        in their process: the golden and matching tests always, a spec
+        check where a test measures the layout's area or its fingers'
+        places. The block's other tests, such as its children and purity
+        tests, stay small. A variant (`ledare_variant`) doesn't inherit it.
       shard_count: Shards of each spec check (default 1); method/condition cases
         are spread over them, each shard running on one CPU.
       simulations: simulation_schedule(...) options for the shared pool:
@@ -1537,9 +1539,11 @@ def ledare_variant(
         reason is the block's, as each is a claim about its sizes.
       known_asymmetries: As `ledare_block`'s, for the variant.
       known_mismatches: As `ledare_block`'s, for the variant.
-      size: Size of the checks that run the block's code in their process
-        (default small): the spec checks, and the layout's golden and
-        matching tests, which draw the layout.
+      size: Size of the variant's spec checks and its layout's golden and
+        matching tests (default small), which draw the layout in their
+        process, as `ledare_block`'s `size` says. It isn't inherited from
+        the block: a variant of a block whose layout takes minutes to draw
+        states it too.
       shard_count: Shards of each spec check (default 1).
       simulations: simulation_schedule(...) options for the spec checks'
         pools, or None for the block's. Stated, they replace the block's
@@ -2620,9 +2624,8 @@ def _block_checks(
         its block (`has_layout`), which the variant's parameters and
         requirements check against the block's LedareBlockInfo.
       golden: The golden file's path in the package.
-      size: The size of the checks that run the block's code in their
-        process: the spec checks, and the layout's golden and matching
-        tests, which draw the layout.
+      size: The size of the spec checks and the layout's golden and
+        matching tests, which draw the layout in their process.
       shard_count: The spec checks' shards.
       known_postlayout_failures: Dict from PDK name to why the block is
         known to fail its spec post-layout there.

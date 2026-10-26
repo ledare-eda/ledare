@@ -17,5 +17,6 @@
 max_supply_current { amperes: 560e-6 }
 
 # No floorplan gives the stage its room: the room that the folded-cascode
-# OTA takes for the same stage, 3469 um^2 (README.md, "Spec").
+# OTA took for the same stage when this limit was set, 3469 um^2 (its rows
+# engine's layout; README.md, "Spec").
 max_area { square_meters: 3500e-12 }

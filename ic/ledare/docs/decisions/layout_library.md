@@ -814,9 +814,14 @@ included. The current mirror and the inverter are sized by `Length`s and
 numbers, so the changes have nothing to vary, and a test of size variants
 of parameters without `MosfetSize` fields fails, as it would pin nothing;
 the mirror's declared variants pin its other sizes. The voltage divider's
-layout is authored, of resistors only. The rows engine's blocks have
-none, as their routing is to be rebuilt on authored routing; the rows
-engine's own golden test pins its pictures.
+layout is authored, of resistors only. The folded cascode's picture has
+none: it refuses other finger counts than its parameter file's
+(proposals/routing_pictures.md, gap 20), which leaves twice the length,
+and of that, a probe found the input pair's, the sinks' and the mirror's
+contacts moved past the picture's orders, and the tail's bias devices'
+drawn, in minutes, as each draw of it takes (gap 21). The rows engine's
+blocks have none, as their routing is to be rebuilt on authored routing;
+the rows engine's own golden test pins its pictures.
 *Rejected:* all six changes (twice the entries, for nothing more that the
 goldens showed); two changes, one more finger and twice the fingers
 (eight of the nine, every variant at the gates' pitch) or one more finger
@@ -857,17 +862,17 @@ to be checked against what the merged code draws).
 
 **Budget a golden test by its entries, and a block's by the time its
 layout takes to draw.** A block's golden, of its parameters only, draws
-its layout once a process in its own process, as its matching test and
-its spec checks (for the area and the fingers' places) do, so the three
-take the block's `size` (`ledare_block`), small unless its layout takes
-minutes to draw: the folded cascode's picture derives its gaps in 2 to 6
-minutes on a loaded machine, as its lowering, on about 1,260 variables,
-takes about a minute, and its matching test took 214 s beside other
-tests. A test of many size variants sets its own size and shards
-(`layout_golden_test`'s `size` and `shard_count`), which Bazel spreads its
-entries over before they are drawn. The metric solver keeps its budget, 60
-CPU-seconds within 300 wall-seconds ("Budget metric CPU work separately
-from scheduling delay" in authored_routing.md). *Rejected:* increasing
+its layout once, in its own process, as its matching test and its spec
+checks (for the area and the fingers' places) do, so the three take the
+block's `size` (`ledare_block`; a variant states its own), small unless
+its layout takes minutes to draw: the folded cascode's picture derives
+its gaps in 40 lowerings, 3 minutes or more, and past large's 900 s under
+a heavy load, so its checks are enormous. A test of many size variants
+sets its own size and shards (`layout_golden_test`'s `size` and
+`shard_count`), which Bazel spreads its entries over before they are
+drawn. The metric solver keeps its budget, 60 CPU-seconds within 300
+wall-seconds ("Budget metric CPU work separately from scheduling delay"
+in authored_routing.md). *Rejected:* increasing
 every block's timeout or weakening the solver's bound to accommodate a
 larger regression suite; a setting of their own for the golden and the
 matching tests (each block's checks that draw its layout take as long);

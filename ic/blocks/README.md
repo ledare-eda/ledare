@@ -66,9 +66,10 @@ Each limit comes from the first of these that the block has:
   has more capacitance of its own than a gate
   ([buffer](buffer#what-it-costs)). And an alternative for a use gives a
   fourth: the Miller OTA, the folded cascode's alternative for the same
-  stage, may take no more area or current than the folded cascode takes
-  for it on gf180mcuD (3469 µm², 557 µA), and on sky130A, where the
-  folded cascode has no sizes, the same, for want of its own.
+  stage, may take no more area or current than the folded cascode took
+  for it on gf180mcuD when its limits were set (3469 µm², its rows
+  engine's layout, and 557 µA), and on sky130A, where the folded cascode
+  has no sizes, the same, for want of its own.
 * **The current that the design is for**, as its README or parameter
   file gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the
@@ -129,8 +130,8 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | mirror_bank | 1757 / 2095 µm² | 2240 / 2709 µm² | 45.3 / 45.3 µA, the reference's and the outputs' | 49.5 µA | Power: the 45 µA of its parameter file. It has no supply: what it costs is the current that its parent's supply feeds it. Area: what it took. |
 | current_dac | 3411 / 4058 µm² | 4265 / 5072.5 µm² | 45.410 / 45.482 µA static; 0.509 / 1.321 pJ per update from the control drivers | 49.5 µA; 9 / 16.5 pJ | Static current: the 45 µA design current plus 10 %. Drive: one extra 5 µA reference leg over a 1 µs update period at nominal supply. Area: the reference layout plus a quarter; no floorplan is assigned. |
 | double_tail | 174 / 283 µm² | 279 / 339 µm², 37.575 / 57.58 µm wide | 1.180 / 2.774 pJ a decision | 1.26 / 3.69 pJ | As the StrongARM, whose place in the converter it can take. |
-| folded_cascode | - / 3469 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the stage's amplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 560 µA of its parameter file, what settling and slewing need. Area: what it took. |
-| miller_ota | 1443 / 2177 µm² | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode takes for it (3469 µm², 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own, the current as the stage's budget (`SAR_ADC`). |
+| folded_cascode | - / 3256 µm² | - / 4336 µm² | - / 557.3 µA | - / 616 µA | Power: the stage's amplifier's budget in the SAR ADC's analog domain (`SAR_ADC`), the 560 µA of its parameter file, what settling and slewing need. Area: what the rows-engine layout took when the limit was set (3469 µm²); the default is now the routing picture. |
+| miller_ota | 1443 / 2177 µm² | 3500 µm² | 318 / 521 µA | 560 µA, and within 20 % of its bias | The folded cascode's stage: on gf180mcuD, no more area or current than the folded cascode took for it when the limits were set (3469 µm² in its rows engine's layout, 557 µA), as neither has a floorplan or a budget of its own. On sky130A, where the folded cascode has no sizes for this stage, gf180mcuD's figures, for want of its own, the current as the stage's budget (`SAR_ADC`). |
 | power_switch | 497 / 384 µm² | 621.5 / 480.5 µm² | 5.74 µA / 28.0 nA while off; 3.03 / 4.43 pJ a cycle of its gate | 10.6 / 8.0 µA; 3.79 / 5.54 pJ | Off current: a hundredth of the domain's current, its blocks' budgets in `SAR_ADC` (provisional on sky130A). Gate energy and area: what it took. |
 
 So most limits are what the blocks took, and two things would replace
@@ -193,7 +194,7 @@ engine's, which drew the block until a picture replaced it.
 | preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.397 µm; - / 1.18 µV per %/mm | Plain pair, in the rows engine's layout: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.70 / 6.34 µm; 2.03 / 9.53 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 638 / 473 mV/mm |
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.02 / 6.93 µm; 0.92 / 9.62 µV per %/mm | Quad, crossing below it, in the rows engine's layout: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 746 / 433 mV/mm |
-| folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.211 µm; - / 0.206 µV per %/mm | Plain pairs: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
+| folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.184 µm; - / 0.181 µV per %/mm | Plain pairs, in the rows engine's layout: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
 | mirror_bank | A common-centroid array | 3 % of a ratio | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.038 / 0.016 ppm per mV/mm; 0.093 / 0.051 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 19.4 / 27.3 mV/mm |
 | current_dac | A common-centroid source array | 0.25 LSB | 2500 µLSB per mV/mm; 25 000 µLSB per %/mm | 0.072 / 0.020 µLSB per mV/mm; 0.053 / 0.063 µLSB per %/mm | Grouped sources: 281 / 223 µLSB per mV/mm; 302 / 345 µLSB per %/mm | 88.9 / 112 mV/mm |
 

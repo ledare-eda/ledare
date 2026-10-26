@@ -331,13 +331,14 @@ the closest sizes 7.77 mV, and with 15 µA of bias, 7.55 mV, with and
 without the input 80 × 0.75 µm. None has more than 1.8° of phase margin
 to spare before layout, and the layout takes about 3°.
 
-Laid out with the picture below, the closest sizes lose 3.26° of phase
-margin at the worst corner (62.50° to 59.24° at fs, -40 °C and 1.1 of
-the supply; at ff, 62.55° to 59.25°), 1.87° of it to the folding nodes'
-wiring and 1.25° to `x`'s, so a layout needs about 63.5° before it.
-Plain mirrored pairs rather than the quads gain 0.6° (finding 1). Two
-others, laid out the same way in scratch code, the first measured at the
-conditions that limit it, the second with the whole spec on its
+Laid out by the rows engine with the rows below (the picture that replaced
+it draws gf180mcuD's finger counts only; see Layout), the closest sizes
+lose 3.26° of phase margin at the worst corner (62.50° to 59.24° at fs,
+-40 °C and 1.1 of the supply; at ff, 62.55° to 59.25°), 1.87° of it to the
+folding nodes' wiring and 1.25° to `x`'s, so a layout needs about 63.5°
+before it. Plain mirrored pairs rather than the quads gain 0.6° (finding
+1). Two others, laid out the same way in scratch code, the first measured
+at the conditions that limit it, the second with the whole spec on its
 extracted netlist, as the block's sweep checks a variant:
 
 * The input 80 × 1 µm, the sinks 8 × 4 µm and MB8 1.4 µm wide (77.65 ×
@@ -488,137 +489,133 @@ Where it differs from the one wanted, and why:
   whose sinks have 8 µm wide fingers, the other place left the upper sink
   row 19.3 µm from it.
 
-The mirror's row took two tries: the engine refuses the two-place
-common centroid `M9 M10 | M10 M9`, and a first draft drew the mirror as a
-cross-coupled quad in two rows instead, 10.1 µm taller; the four places
-of ABBA BAAB draw (finding 2). Everything else the engine drew as wanted,
-with these consequences, which the findings below go through: `f1`, `f2`,
-`inp`, `inn`, `p1` and `p2` cross the axis above the top row, the wells
-and tap rows span the cell, the pins are columns beside the axis, and
-every wire is of the minimum width.
+The mirror's row took two tries: native placement refuses the two-place
+common centroid `M9 M10 | M10 M9`, as the rows engine did, and a first
+draft drew the mirror as a cross-coupled quad in two rows instead,
+10.1 µm taller; the four places of ABBA BAAB draw (finding 2).
+
+`folded_cascode_layout.py` places these rows natively and routes them
+from a routing picture ([pictures.md](../../ledare/docs/pictures.md)), as
+every block's default layout is where pictures can draw it
+([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "All
+blocks"). The rows engine drew the same rows before (git keeps its
+layout); the picture keeps its rows, and its pins but for a second strap
+of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
+
+* **Pins.** Each port's pin is a strap over the cell's height, as the
+  rows engine's were: a strap of `vdd` and of `vss` on each side, landing
+  on their tap rows' rails and on the tracks that collect the mirror's
+  sources and the lower sink row's; `inn`'s on the left and `inp`'s on
+  the right, mirror images, each the column of its net that joins the
+  input pair's gates on its side; `out`'s, the column that joins the
+  cascodes' drains on the right, whose image, `x`'s column, runs as far
+  as its twin, so that the inputs see alike on both sides; and two of
+  `ibias`, either side of the axis, as `x`'s access to the mirror's gate,
+  its one contact, stands on the axis in the channel above the mirror. From
+  the axis out on each side: `ibias`, `vdd`, `x` or `out`, `vss` and the
+  inputs, so that `vss`'s straps stand between `out` and the reference
+  input, and between `x` and the virtual ground.
+* **Crossings.** Each pair of nets that cross the axis crosses on four
+  `m2` tracks, as the rows engine crossed them, in the channel where its
+  contacts are: `p1` and `p2`, the mirror's drains and the PMOS cascodes'
+  sources, between those two rows; the folding nodes between the lower
+  sink row's tracks and the input pair's, where all four of their columns
+  pass; the inputs below the input pair. The rows engine crossed all three
+  above the top row (finding 1).
+* **The folding nodes and the mirror's drains.** They are on both sides of
+  the axis in each of their rows, three drains a place of the quads, and a
+  picture's collector takes a row's whole bundle, so each of those drains
+  is labelled in its row's band and reaches its via on a stub, and runs
+  join each place's to its side's column; the mirror's drains are accessed
+  one by one alike (gap 20 of
+  [the proposal](../../ledare/docs/proposals/routing_pictures.md)). So the
+  picture is drawn for the parameter file's finger counts of the input
+  pair, the sinks, the mirror and the bias devices, which the layout
+  checks before it places the rows (`drawable`).
+* **Widths.** `vdd`'s and `vss`'s wires from `m2` up, their straps and the
+  two tracks that collect sources, are 0.90 µm wide (`supply_width`,
+  `width(...)` in the picture), for the current that one strap and its
+  vias may carry (finding 6).
+* **Gaps.** The gaps between the rows are `auto`: the lowering derives
+  each, the least that the picture draws in, 560, 5985, 650, 540, 2680,
+  490, 1165, 280, 5810, 1665, 2795, 910, 560 and 1105 nm from the top. It
+  places the rows again several times to get there: `auto` costs 40
+  lowerings here, the longest about half a minute each, 178 s in all on
+  a quiet machine, where these gaps stated as numbers would cost 10
+  (44 s), as `draw` still completes the orders that the proof wants. So
+  the layout takes 3 minutes or more to draw, against about a second in
+  the rows engine, and the block's checks that draw it in their process
+  are enormous (`BUILD.bazel`). The gaps stay `auto`,
+  the normal form: the lowering's time is the framework's to cut (gap 21
+  of the proposal), and this draw, 40 lowerings, is a measure for that
+  work.
 
 ### Critique
 
-The layout is 40.74 × 85.16 µm on gf180mcuD, and passes DRC, LVS and the
-symmetry test. Its plan (`layout.describe()`, most columns left out):
+The layout is 40.74 × 79.93 µm on gf180mcuD (3256 µm², against the rows
+engine's 40.74 × 85.16 µm, 3469 µm²), and passes DRC, LVS and the
+symmetry test. The picture draws the parameter file's finger counts only,
+so the closest sizes on sky130A (see sky130A), whose input pair has 20
+fingers, aren't drawn; their numbers below are of the rows engine's
+layout.
 
-```text
-    tracks: p1(X) p2(X) | p1(X) p2(X) | p1(X) p2(X) | p1(X) p2(X) | inn(X) inp(X) | ...
-            ... | inn(X) inp(X) | f1(X) f2(X) | f1(X) f2(X) | f1(X) f2(X) | f1(X) f2(X)
-ntap vdd
-    tracks: out x
-pmos M9x2 M10x2 M10x2 M9x2 | mirrored (sources and drains down)
-    tracks: p1(R) p2(L) | vdd | p1(L) p2(R) | out x | bpc | pb
-pmos MB9x1 MB7x1 M7x8 | mirrored (sources and drains up)
-    tracks: bpc
-ntap vdd
-ptap vss
-    tracks: out x | bnc | f1(L) f2(R) | nb | bp | bpc
-nmos MB6x1 MB2x1 MB8x1 MB5x1 M5x4 | mirrored (sources and drains up)
-    tracks: bnc | ibias
-nmos M3x6 M4x6 | mirrored (sources and drains down)
-    tracks: f1(R) f2(L) | f1(L) f2(R)
-ptap vss
-    tracks: ibias
-nmos MB1x1 M4x6 M3x6 | mirrored (sources and drains down)
-    tracks: vss | f1(L) f2(R) | f1(R) f2(L) | tail | ibias
-pmos M1x6 M2x6 | mirrored (sources and drains up)
-    tracks: inn(L) inn(R) inp(L) inp(R) | f1(L) f1(R) f2(L) f2(R) | tail
-pmos M2x6 M1x6 | mirrored (sources and drains up)
-    tracks: inn(R) inp(L) | inn(L) inp(R)
-ntap tail
-ptap vss
-    tracks: bp
-pmos MB4x1 MB3x1 M0x12 | mirrored (sources and drains down)
-    tracks: tail | bp | bnc
-ntap vdd
-column ibias at x = 0 um
-column vdd at x = -0.56, 0.56 um
-column vss at x = -1.12, 1.12 um
-column inn(L) at x = -3.06 um
-column inp(R) at x = 3.06 um
-column out at x = 3.95 um
-column x at x = -3.95 um
-not mirrored: out, x; twins: out and x
-```
+**Symmetry.** None of the 3958 parasitics that the symmetry test compares
+differs from its mirror image's. It doesn't compare `x` with `out`, which
+have no mirror images (the mirror's gates are `x` on both sides), nor
+what they couple to: as twins, their columns are mirror images, and `x`
+couples 0.28 fF to `inn` where `out` couples 0.18 fF to `inp` (3.05 and
+2.98 fF in the rows engine's layout, where their columns stood beside the
+inputs'). Without mismatch, the worst-case offset after layout is within
+0.4 µV of the schematic's, -0.274 mV.
 
-The same picture with the sizes that came closest on sky130A (see
-sky130A above) is 41.65 × 84.67 µm, and passes LVS and the symmetry test
-too; its numbers below are from that layout, extracted in scratch code.
-
-**Symmetry.** None of the 3962 (gf180mcuD) and 2951 (sky130A) parasitics
-that the symmetry test compares differs from its mirror image's. It
-doesn't compare `x` with `out`, which have no mirror images (the
-mirror's gates are `x` on both sides), nor what they couple to: as
-twins, their columns are mirror images, and `x` couples 3.05 fF to `inn`
-where `out` couples 2.98 fF to `inp` on gf180mcuD (1.06 and 0.86 fF on
-sky130A). It sees no gradient, which the common centroids are for (the
-spec's gradient test does: see [Gradients](#gradients)), and no edges,
-which dummies would be for (finding 8). Without mismatch, the
-offset after layout is within 2 µV of the schematic's at tt and 27 °C.
-
-**Matching.** The input pair, the sinks and the mirror each have each
-half's fingers in four places around one centroid, in both directions
-(the mirror's are all in one row). The ends are shared alike: each half
-of the input pair has one place at a row's end in each of its rows, each
-half of the mirror one at an end of its row (M9 the left, M10 the
-right), and each half of the sinks one at an end of the upper sink row,
-as MB1 stands at the lower one's ends. Each half has two places on each
-side of the axis, so the two sides' mirrored orientation is shared alike
-too. There are no dummies (finding 8). (The matching test measures
-each of these, by each group's level: see [Matching](#matching).) The
-cascodes are only mirrored, which costs little: on sky130A their
-mismatch gives less than 0.3 mV of the 7.84 mV 3-sigma offset. On
-gf180mcuD the 3-sigma offset over the spec's 50 samples is 7.31 mV
-before layout and 5.54 mV after:
-extraction gives every finger a device of its own, which draws other
-random values than the schematic's devices. Each estimate has a standard
-error of 10 %, so the two are 1.9 combined standard errors apart; over
-800 samples they are 6.50 and 6.39 mV (±2.5 %), so layout doesn't change
-the spread that the simulations can see (Monte Carlo sees no gradients;
-the spec's gradient test does).
+**Matching.** As the rows engine's, but for the metal over the gates
+(see [Matching](#matching)). On gf180mcuD the 3-sigma offset over the
+spec's 50 samples is 7.31 mV before layout and 6.74 mV after (5.54 mV
+in the rows engine's layout): extraction gives every finger a device of
+its own, which draws other random values than the schematic's devices,
+and in another order where the geometry differs, so each layout deals the
+samples' values to other fingers. Each estimate has a standard error of
+10 %; over 800 samples the schematic's is 6.50 mV and the rows engine's
+layout's 6.39 mV (±2.5 %), so layout doesn't change the spread that the
+simulations can see (Monte Carlo sees no gradients; the spec's gradient
+test does).
 
 **Critical nets.** The folding nodes set the second pole, `x` and `p1`
 the mirror's, the inputs the stage's feedback factor, and `out` carries
-the load. Their wiring (the extracted netlist's capacitance from each net
-to everything but its own devices), and what removing it does to the
-post-layout phase margin at tt and 27 °C on gf180mcuD and at ff, -40 °C
-and 1.1 of the supply on sky130A (within 0.05° of the worst corner, fs,
-before layout and 0.01° after):
+the load. Their wiring on gf180mcuD (the extracted netlist's capacitance
+from each net to everything but its own devices), in the rows engine's
+layout and the picture's, and what removing it did to the rows engine's
+post-layout phase margin at tt and 27 °C:
 
-| Net | gf180mcuD | Phase margin without it | sky130A | Phase margin without it |
-|---|---|---|---|---|
-| `f1`, `f2` | 33.6 fF | +0.83° | 61.2 fF | +1.87° |
-| `x` | 23.9 fF | +0.53° | 40.8 fF | +1.25° |
-| `p1`, `p2` | 16.0 fF | +0.21° | 22.6 fF | +0.61° |
-| `out` | 15.1 fF | -0.21° | 28.6 fF | -0.59° |
-| `inp`, `inn` | 24.9 fF | +0.07°, settling 0.35 to 0.45 ns shorter | 33.1 fF | +0.49° |
-| `tail` | 112.7 fF, 68.4 fF of it to `vss`, mostly the well's | +0.28° | 118.4 fF, 68.4 fF to `vss` | +0.59° |
-| every wire's resistance | | +0.46° | | +0.31° |
+| Net | Rows engine | Picture | Phase margin without it (rows engine) |
+|---|---|---|---|
+| `f1`, `f2` | 33.6 fF | 26.6 fF | +0.83° |
+| `x` | 23.9 fF | 24.4 fF | +0.53° |
+| `p1`, `p2` | 16.0 fF | 13.8 fF | +0.21° |
+| `out` | 15.1 fF | 15.4 fF | -0.21° |
+| `inp`, `inn` | 24.9 fF | 21.0 fF | +0.07° |
+| `tail` | 112.7 fF, 68.4 fF of it to `vss` | 116.7 fF, 72.7 fF to `vss` | +0.28° |
 
-On gf180mcuD, at tt and 27 °C, the phase margin falls from 76.08° to
-74.40° after layout, the unity-gain frequency by 0.8 %, the gain by
-0.2 dB; the worst cases over the conditions are under Results. On
-sky130A the phase margin falls by 3.30° at ff, -40 °C and 1.1 of the
-supply, from 62.55° to 59.25°, and by 3.26° at fs, the worst corner,
-from 62.50° to 59.24°, below the 60° limit: of that, the folding nodes'
-wiring takes 1.87° and `x`'s 1.25° (at ff). The sinks are twice as wide
-and long there, and `f1` has 11.9 fF of wiring to their gates, `ibias`
-(3.8 fF on gf180mcuD). `out`'s wiring adds to the load, which helps the
-phase margin.
+The folding nodes lose a fifth of their wiring and the inputs a sixth, as
+their columns no longer run past the cascodes and the mirror to cross
+above the top row (finding 1); `tail` gains 4 fF, its well's capacitance
+to the substrate, as the inputs' crossing below the input pair makes the
+well taller. After layout the worst-case phase margin is 73.62° (73.47°
+in the rows engine's layout), and the unity-gain frequency 72.22 MHz
+(72.20).
 
-**Aggressors.** There is no clock; the aggressor is `out`, and its pin
-runs beside `inp`'s on gf180mcuD (finding 4).
+**Aggressors.** There is no clock; the aggressor is `out`, which steps by
+1.65 V, and `vss`'s strap stands between its column and the reference
+input's: they couple 0.18 fF, against 2.98 fF in the rows engine's layout
+(finding 4).
 
-**Current.** Every wire is of the minimum width; the spec doesn't see it
-(finding 6).
+**Current.** The supplies' straps and the tracks that collect sources are
+0.90 µm wide, for 557 µA through one strap at 0.67 mA per µm and two cuts
+at each level of its vias (finding 6).
 
 **Area.** On gf180mcuD the rows are 16.7 (the mirror's) to 39.9 µm (the
 lower sink row) wide, the cell is as wide as the widest, and diffusion
-covers 32 % of it; the crossings above the top row take 7.3 µm of its
-height. Aspect ratio 2.1. On sky130A the rows are 12.7 to 41.3 µm wide,
-diffusion covers 36 %, and the crossings take 5.6 µm. See findings 1
-and 3; finding 7 explains why the bias devices aren't the cause.
+covers 34 % of it. Aspect ratio 2.0. See findings 3 and 7.
 
 **Pins.** All within 4 µm of the axis on gf180mcuD (finding 5).
 
@@ -662,12 +659,12 @@ each group falls short of are those that `known_mismatches` in
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M1, M2 | precise | minimal | dummies, no unrelated metal (14.7 % of each one's gate area) |
-| M3, M4 | precise | minimal | dummies, no unrelated metal (8.5 %) |
-| M9, M10 | precise | minimal | dummies, no unrelated metal (7.25 %) |
-| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.67 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (12 % of each sink's gate area, none of MB1's) |
-| MB1, MB2 | moderate | minimal | interdigitation (centroids 13.8 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same metal (19 % of MB2's gate area, none of MB1's) |
-| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart), same metal (12.3 % of M0's gate area, none of MB3's) |
+| M1, M2 | precise | minimal | dummies, no unrelated metal (17 % of each one's gate area) |
+| M3, M4 | precise | minimal | dummies, no unrelated metal (11.7 %) |
+| M9, M10 | precise | minimal | dummies, no unrelated metal (18.5 %) |
+| MB1, M3, M4 | moderate | minimal | interdigitation (centroids 3.25 µm apart along y, 0.50 of the group's extent there), dummies, same diffusion lengths (174 % apart), same metal (16.2 % of each sink's gate area, none of MB1's) |
+| MB1, MB2 | moderate | minimal | interdigitation (centroids 12 µm apart along y, all of the group's extent there), dummies, same diffusion lengths (29.8 % apart), same metal (14 % of MB2's gate area, none of MB1's) |
+| MB3, M0 | moderate | minimal | dummies, same diffusion lengths (139 % apart) |
 | M5, M6; M7, M8 | minimal | minimal | |
 | MB1, MB6; MB3, MB4 | minimal | minimal | |
 
@@ -678,29 +675,30 @@ and the same well edges: the quads and the mirror's ABBA BAAB (finding
 dummies=1)`, step 6 of
 [proposals/matching.md](../../ledare/docs/proposals/matching.md)). With a
 dummy at each end of every row, the input pair, the sinks, their diode's
-group and the mirror meet the dummies rule, but the cell is 8 % larger,
-and the rows that end on `bpc` and `ibias` need their dummies' gates
-routed to `vss`. And other nets' columns run over their gates: `bnc`'s,
-`bp`'s, `vdd`'s, `out`'s, `x`'s and the other side's folding node's over
-the input pair's and the sinks' (`out` is the aggressor, finding 4), and
-mostly the other side's folding node's over the mirror's. Every port's
-pin is a column over the whole cell. The layout doesn't put the quads in
-groups whose columns are clear (proposals/groups.md's step 10): in a
-scratch layout with the input pair, the sinks and the mirror each so
-kept, the other nets' columns stand beside them and what crosses their
-gates is their own nets' (the other side's folding node over the input
-pair's and the sinks' other member, 2.0 and 1.17 % of the gate area,
-the mirror's drains over its, 5.25 %), but the cell is 28 % larger,
-4452 µm², past its area limit of 4336 µm²; a parameter and a sweep after
-layout would have to show it worth it.
+group and the mirror would meet the dummies rule, for a wider cell (8 %
+larger in the rows engine's layout), and the rows that end on `bpc` and
+`ibias` would need their dummies' gates routed to `vss`. And the ports'
+straps over the cell's height run over their gates near the axis:
+`ibias`'s, `vdd`'s and `vss`'s, 0.90 µm wide (finding 6), and the
+inputs', and over the sinks `bp`'s and `x`'s and `out`'s columns too:
+17, 11.7 and 18.5 % of the input pair's, the sinks' and the mirror's gate
+area. With the supplies at their least width they covered 8.2, 7.3 and
+11 %, against 14.7, 8.5 and 7.25 % in the rows engine's layout, whose
+folding nodes' columns ran up over the quads to cross above the top
+row. The picture could stand
+the straps beside the rows and state the rows clear (`clear(...)`, which
+it checks), for a wider cell and pins that no parent asks for there;
+only another picture could try that, as this one draws the parameter
+file's sizes only, and the spec after layout would have to show it worth
+it.
 
 MB1's two fingers stand at the ends of the lower sink row, where the
 picture wanted puts them, as the sinks' dummies and at their centroid
 along x. But both are in one of the sinks' two rows, so MB1's centroid
-is 3.67 µm from the sinks' along y, half the group's extent there; they
+is 3.25 µm from the sinks' along y, half the group's extent there; they
 end the row's diffusion, so their stress term, 1/(SA + L/2) +
 1/(SB + L/2), is 1.09 per µm against the sinks' 0.212; the columns over
-the sinks' array cover 12 % of the sinks' gate area and miss MB1; and
+the sinks' array cover 16.2 % of the sinks' gate area and miss MB1; and
 nothing stands at the upper sink row's ends.
 
 MB2 is in the NMOS cascodes' row with MB6, above the upper sink row and
@@ -709,36 +707,44 @@ the cell 48.1 µm wide rather than 40.7 µm (see "The picture drawn"). So
 the two are drawn alike but placed apart: MB2's fingers share a run of
 diffusion with MB6's only, 3.4 µm long, which ends at MB2's drain beside
 MB8's narrower fingers (a stress term of 1.47 per µm against MB1's
-1.09); and the inputs' routing columns, `inn`'s at 9.18 µm and `inp`'s
-at -9.18 µm, which run from the input pair up to the crossing above the
-top row (finding 1), cover 19 % of MB2's gate area, a finger each, and
-none of MB1's (the inputs' pins, at ±3.06 µm, run over neither). The
+1.09); and the tracks that join MB6's drain to `bpc`'s column and MB2's
+to `bp`'s, which the lowering puts over MB2's and MB6's fingers, narrower
+than the row's widest, cover 14 % of MB2's gate area (`m2`), and nothing
+covers MB1's. The
 tail's diode MB3 is at M0's centroid, a finger at each end of the tail's
 row, in the same orientation, so the two meet interdigitation and the
 current direction. But MB3's fingers share runs of 2.4 µm with MB4's at
 the row's ends, which end at MB3's drain beside M0's source (2.03 per
-µm against M0's 0.366), and the columns near the axis, `vdd`'s, `bp`'s
-and `bnc`'s among them, cover 12.3 % of M0's gate area and none of
-MB3's.
+µm against M0's 0.366). They meet the same metal by a coincidence of
+widths: `bp`'s and `bnc`'s columns, which join MB3's and MB4's drains at
+the row's ends, cover 24 % of MB3's gate area, and the straps near the
+axis 23.3 % of M0's (22.5 % with the supplies 0.84 µm wide, which fell
+short).
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`)
 compares the groups' members by the parasitic rules of their levels, at
 the operating point that the spec names (`operating_point` in
 `folded_cascode_spec.py`: the output where it idles, as
 `test_operating_point` and `test_offset` simulate the stage). The same
-drops are within their limits, a tenth of two units' random offset
-scaled to the members' fingers, the mirrors that set the currents
-nearest them: MB1's and MB2's sources' mean potentials on `vss` are
-199 µV apart (limit 262 µV), MB3's and M0's on `vdd` 102 µV (203 µV),
-and the sinks' and MB1's 59.3 µV (193 µV); the input pair's, the sinks'
-and the mirror's at most 0.074 µV. The mirror M9, M10 falls short of the
-same coupling, which `known_mismatches` lists: `x`, the mirror's diode,
-is M7's drain, on M9's side, and has no mirror image (M8's drain is
-`out`), so in the channel between the cascodes and the mirror `x`'s
-track runs beside `p1`'s, M9's drain, and `out`'s beside `p2`'s: M9's
-drain couples 0.520 fF per finger to `x`, M10's 0.252 fF (limit
-0.015 fF). The input pair's and the sinks' coupling is left to the
-symmetry test's pairs, which find them alike.
+drops are within their limits, a tenth of two units' random offset scaled
+to the members' fingers, the mirrors that set the currents nearest them:
+MB1's and MB2's sources' mean potentials on `vss` are 127 µV apart (limit
+262 µV; 199 µV in the rows engine's layout), MB3's and M0's on `vdd` 100
+µV (203 µV), and the sinks' and MB1's 68.2 µV (193 µV); the input pair's,
+the sinks' and the mirror's at most 0.078 µV. The wider supplies cut the
+drops themselves to a third (MB1's source 1.23 mV above `vss`'s pin, 3.61
+mV in the rows engine's layout). MB1's and MB2's drops depend on how far
+the lower sink row's ground track is from the substrate's tap: with the
+folding nodes crossing between them, four tracks further apart, they were
+267 µV apart, past the limit. The mirror M9, M10 falls short of the same
+coupling, which `known_mismatches` lists: `x`, the mirror's diode, is M7's
+drain, on M9's side, and has no mirror image (M8's drain is `out`), so in
+the channel between the mirror and the cascodes `x`'s track and column
+stand among `p1`'s, M9's drain's, on the left, and `out`'s among `p2`'s on
+the right: M9's drain couples 0.482 fF per finger to `x`, M10's 0.154 fF
+(limit 0.015 fF; 0.520 and 0.252 fF in the rows engine's layout). The
+input pair's and the sinks' coupling is left to the symmetry test's pairs,
+which find them alike.
 
 ### Gradients
 
@@ -747,11 +753,12 @@ operating point with the output where it idles, at tt, 27 °C and the
 nominal supply, under linear gradients across the die, each finger
 shifted by its place in the cell (see "Gradients across the die" in
 [writing_a_block.md](../../ledare/docs/writing_a_block.md#gradients-across-the-die)).
-Of the picture drawn, and of one with the mirror, the sinks and the
+Of the rows drawn, and of rows with the mirror, the sinks and the
 input pair plain mirrored pairs in the rows that their common centroids
 take (`M9 M9 | M10 M10`; `M3 | M4` over `MB1 M3 | M4 MB1`; `M1 | M2`
 twice; scratch code, 40.74 × 74.33 µm rather than 40.74 × 85.16 µm),
-each polarity's part along x and along y, before / after layout:
+each polarity's part along x and along y, before / after layout, as the
+rows engine laid them out:
 
 | Picture | Threshold: NMOS x, y | PMOS x, y | Worst (µm) | Current factor: NMOS x, y | PMOS x, y | Worst (µV per %/mm) |
 |---|---|---|---|---|---|---|
@@ -769,105 +776,82 @@ each polarity's part along x and along y, before / after layout:
 * Against the limits, 165 µm and 1.65 mV per %/mm, the picture drawn
   takes 0.13 % and 0.012 %, the plain one 31 % and 3.3 %. At 10 mV/mm
   the plain picture's offset is 0.51 mV, 9 % of the 5.54 mV of random
-  offset at 3 sigma after layout; the drawn picture's 2 µV. For the plain
+  offset at 3 sigma after the rows engine's layout; the drawn picture's
+  2 µV. For the plain
   picture to fail, a spec would have to assume more than 32 mV/mm.
 * So the spec doesn't need the common centroids at the gradients that it
   assumes, though the plain picture comes nearest its limit of all the
   blocks' plain pictures but the low-offset OTA's. They stay: the input
   pair, the sinks and the mirror are precise (see Matching), which asks
   for common centroids, and they cost 11 µm of the cell's height.
+* The picture, on the same rows, gives 0.186 / 0.184 µm and 0.199 /
+  0.181 µV per %/mm, before / after layout: the rows' fingers set what
+  the common centroids cancel, and the wiring a few percent of it.
 * The test takes 1 s before layout, sixteen operating points, and 2 s on
   the extracted netlist.
 
 ## Layout findings
 
-Each finding says what is wrong, what it costs, which decision of the
-rows engine causes it, and whether a different decision would be better
-for every block (engine-bug), depends on the block's target (trade-off),
-depends on something the engine isn't told (intent), or can't be said in
-a picture (picture-vocabulary). The experiments lay out a picture with
-the block's sizes on gf180mcuD, and with the closest sizes on sky130A,
-run LVS, extract it and measure it: at tt, 27 °C and the nominal supply
-on gf180mcuD, and at ff, -40 °C and 1.1 of the supply on sky130A, within
-0.05° of the worst corner for the phase margin, fs. "Without a net's
-wiring" means the
-extracted netlist with that net's capacitances removed. The rows engine
-is main's as of 3f177eb.
+Each finding says what is wrong, what it costs, what decision causes it,
+and whether a different decision would be better for every block
+(engine-bug), depends on the block's target (trade-off), depends on
+something the layout isn't told (intent), or can't be said in a picture
+(picture-vocabulary). They were first made on the rows engine's layout
+(main's rows engine as of 3f177eb), which the picture replaced, and each
+says what the picture changed; the experiments that they cite laid out the
+rows engine's picture with the block's sizes on gf180mcuD, and with the
+closest sizes on sky130A, ran LVS, extracted it and measured it: at tt,
+27 °C and the nominal supply on gf180mcuD, and at ff, -40 °C and 1.1 of
+the supply on sky130A, within 0.05° of the worst corner for the phase
+margin, fs. "Without a net's wiring" means the extracted netlist with that
+net's capacitances removed.
 
-### 1. The common centroids' nets cross the axis above the top row, far from their rows
+### 1. The common centroids' nets cross the axis, each pair on four tracks of its own
 
-*Trade-off: the channel where nets cross the axis.*
+*Trade-off: where the nets cross the axis, and the cost of crossing.*
 
 The three common centroids put `f1` and `f2`, `inp` and `inn`, and `p1`
-and `p2` on both sides of the axis, so each pair crosses on four tracks
-of its own in the channel above the top row: twelve tracks, 7.3 µm
-(gf180mcuD) and 5.6 µm (sky130A) of the cell's height. The folding
-nodes' terminals are in the input pair's, the sinks' and the NMOS
-cascodes' rows, 26 to 60 µm below that channel on gf180mcuD, so their
-four columns run up past the PMOS cascodes and the mirror to reach it,
-and so do the inputs'.
+and `p2` on both sides of the axis, so each pair crosses it on four
+tracks of its own. The rows engine crossed all three in the channel above
+the top row: twelve tracks, 7.3 µm of the cell's height on gf180mcuD, and
+the folding nodes' terminals, in the input pair's, the sinks' and the NMOS
+cascodes' rows 26 to 60 µm below it, ran their four columns up past the
+PMOS cascodes and the mirror to reach it, and so did the inputs'. No one
+channel is near all three pairs' contacts, so the picture crosses each in
+the channel of its contacts (see "The picture drawn"): the folding nodes
+have 26.6 fF of wiring rather than 33.6 fF, the inputs 21.0 rather than
+24.9 fF, `p1` and `p2` 13.8 rather than 16.0 fF, and the cell is 6.1 %
+lower, with its supplies 0.90 µm wide (8.6 % with them at their least
+width). The phase margin barely moves, 73.62° against 73.47° at its worst
+condition: all of the folding nodes' wiring was worth 0.83° at tt.
 
-Two costs are in this, and only the second is the channel's place. With
-the same rows drawn as plain mirrored pairs (`M9 | M10`, `M3 | M4` in
-both sink rows, `M1 | M2` in both input rows), which cross nothing, the
-cell is 10.8 µm shorter on gf180mcuD (74.33 against 85.16 µm) and 8.6 µm
-on sky130A (76.03 against 84.67 µm), and each folding node has 10.7 fF
-less wiring (22.8 against 33.6 fF; on sky130A 17.9 fF less, 43.3 against
-61.2 fF), each input 11.0 fF less (13.9 against 24.9 fF; 13.8 fF less on
-sky130A), `p1` and `p2` 5.4 fF (5.3 fF) less. That removes the common
-centroids, and their crossings, as well as the channel's place. The
-crossings cost wherever they are: four tracks per pair, and the two
+The crossings cost wherever they are: four tracks per pair, and the two
 nets of each pair beside each other on them, so that `f1` couples
-4.18 fF to `f2` against 0.51 fF in the plain pairs (4.28 against 0.58 fF
-on sky130A), and `inp` 1.94 fF to `inn` against 0.04 fF. The channel's
-place above the top row adds the columns' run past their nets'
-terminals to reach it: on gf180mcuD, the folding nodes' columns beside
-the NMOS cascodes run 28.3 µm above their highest terminals, and those
-on the other side, whose highest terminals are in the upper sink row,
-43.2 µm, 71.5 µm of `m3` per net. At the 0.081 fF per µm that `x`'s
-column measures (finding 4), that is about 5.8 fF of the 10.7 fF. On
-sky130A the plain pairs are worth 0.6° of phase margin (59.85° against
-59.25°), as the folding nodes' wiring costs 0.03° per fF there.
+3.83 fF to `f2` (4.18 fF in the rows engine's layout) against 0.51 fF in
+plain mirrored pairs, and `inp` 1.97 fF to `inn` (1.94 fF) against
+0.04 fF. With the same rows drawn as plain mirrored pairs by the rows
+engine (`M9 | M10`, `M3 | M4` in both sink rows, `M1 | M2` in both input
+rows), which cross nothing, the cell was 10.8 µm shorter on gf180mcuD
+(74.33 against 85.16 µm) and each folding node had 22.8 fF of wiring; on
+sky130A the plain pairs were worth 0.6° of phase margin (59.85° against
+59.25°), as the folding nodes' wiring cost 0.03° per fF there.
 
-On gf180mcuD the plain pairs' phase margin is 0.9° lower (73.50° against
-74.40°) despite their shorter wiring: with every wiring capacitance
-removed from both, the plain pairs are still 1.2° lower (74.47° against
-75.66°). It isn't the wiring's resistance, but the substrate's under the
-NMOS sinks and cascodes: Magic's extraction joins the NMOS transistors'
-bulk terminals to the rest of `vss` through 42 resistors of 9.8 to
-186 ohms (9.4 to 178 ohms in the drawn layout), in chains that put some
-bulk terminals 2.3 kohms from the pin. Shorting those gives the plain
-pairs back 1.1° (74.61°) and 0.7 dB of gain at the output's high end;
-shorting the rest of `vss`'s resistance, its wiring, changes nothing
-(73.47°). In the drawn layout shorting the bulk resistors changes
-nothing (74.44°), and the chains are alike, but the quads put M3's and
-M4's fingers on the same bulk nodes: each of M3's 24 fingers shares one
-with one of M4's, 24 nodes in all, at 1076 ohms from the pin on average
-for both. The plain pairs put each on bulk nodes of its own, at
-1218 ohms on average for M3 and 1032 ohms for M4: the
-extracted substrate isn't its own mirror image, and the symmetry test
-doesn't compare it, as it is all `vss`, its own image (the plain
-picture passes it, 0 of 3957 parasitics differing). That the gain at DC
-changes too says that something flows in the bodies; these experiments
-don't separate what. No wire width changes it (finding 6). For a block
-drawn as plain pairs this would be a finding of its own: its halves'
-bodies see different resistances, which its symmetry test passes.
-
-Turning the picture upside down, so that the input pair and the sinks
-are next to the crossing, takes 0.9 fF off each folding node on
-gf180mcuD (2.9 fF on sky130A) and 2.2 fF (5.1 fF) off each input, but
-puts 10.7 fF (15.2 fF) on `p1` and `p2`, whose row is then the farthest
-from it: the folding nodes' terminals span the input pair's to the NMOS
-cascodes' rows either way, so their columns are about as long. The phase
-margin moves by 0.24° (gf180mcuD) and 0.14° (sky130A), both down. The
-crossing above the rows was chosen for the StrongARM and the
-preamplifier, whose crossing nets have terminals in nearly every row,
-and because crossings between rows pushed rows past the latch-up
-distance (decisions/rows.md, "A net that crosses the axis has one pin"). Here
-the critical crossing nets' rows are in the lower half,
-and the mirror's in the upper; no one channel is near all of them, and
-the best channel depends on where a block's crossing nets are and which
-of them matter.
+On gf180mcuD those plain pairs' phase margin was 0.9° lower (73.50°
+against 74.40° at tt) despite their shorter wiring: with every wiring
+capacitance removed from both, the plain pairs were still 1.2° lower. It
+isn't the wiring's resistance, but the substrate's under the NMOS sinks
+and cascodes: Magic's extraction joins the NMOS transistors' bulk
+terminals to the rest of `vss` through some 42 resistors of 9 to
+190 ohms, in chains that put some bulk terminals 2.3 kohms from the pin.
+Shorting those gave the plain pairs back 1.1° and 0.7 dB of gain at the
+output's high end; in the quads, shorting them changed nothing, as the
+quads put M3's and M4's fingers on the same bulk nodes, where the plain
+pairs put each on nodes of its own, 1218 ohms from the pin on average
+for M3 and 1032 ohms for M4: the extracted substrate isn't its own
+mirror image, and the symmetry test doesn't compare it, as it is all
+`vss`, its own image. For a block drawn as plain pairs this would be a
+finding of its own: its halves' bodies see different resistances, which
+its symmetry test passes.
 
 ### 2. A mirrored pair is common-centroid in one mirrored row only as ABBA BAAB, and nothing says so
 
@@ -878,37 +862,39 @@ The obvious one-row common centroid for the mirror, `M9 M10 | M10 M9`
 (ABBA), puts each transistor at its own mirrored places, so each would be
 its own mirror image, a device on the axis like `M0 | M0`, which the
 mirrored pair (M9, M10) forbids: "line 2: M10 is on the axis, but the
-schematic mirrors it with M9; line 2: M9 is on the axis, but the
-schematic mirrors it with M10". In one row, a pair whose mirror image
-swaps the two halves has each half's centroid at the mirror image of the
-other's, so it is common-centroid only with both centroids on the axis,
-which takes four places per half: ABBA BAAB, `M9 M10 M10 M9 | M10 M9 M9
-M10`. The engine draws that, and the symmetry test passes (0 of 3962
-parasitics differ on gf180mcuD, 0 of 2951 on sky130A). Refusing ABBA is
-right: it would put all of M9 at the row's ends and all of M10 in the
-middle, and `p1` and `p2` wouldn't be mirror images for the symmetry
-test to compare. And the error's words are the engine's: a device that
-is its own mirror image is "on the axis" (decisions/rows.md, "A picture's axis
-mirrors the schematic's pairs"; `picture.images`, "the device itself if
-it is on the axis"), as M9's centroid is, though its fingers are at the
-row's ends, which is what a reader sees. What is missing is a way to
-the order that works: the error doesn't point to ABBA BAAB; layout.md
-names common centroids only in pointing to layout_coverage.md, whose
-entry for one row gives `M1 M2 | M2 M1` for a row with an axis, the
-order refused here for a mirrored pair (the entry's devices are each
-their own image); and decisions/rows.md shows one with an axis only as a
-cross-coupled quad in two rows (the preamplifier's input pair). A first
-draft of this layout, written before layout_coverage.md, drew the mirror
-as one: 10.1 µm taller on gf180mcuD (95.30 against 85.16 µm) and 7.2 µm
-on sky130A (91.86 against 84.67 µm), with the same phase margin (74.49°
-against 74.40° at tt on gf180mcuD) and the same symmetry. An error that
-named the four-place order where a mirrored pair is each its own image,
-and a line in layout.md, would serve every block. Since this finding,
-proposals/matching.md (!43) names ABBA BAAB among the arrangements of its
-precise level, and layout_coverage.md ("Techniques by name", from
-concepts.md in !45) cites the finding as a reason to name techniques
-rather than orders of places; both say where layout is
-to go, and the error and layout.md still say nothing of it.
+schematic mirrors it with M9; line 2: M9 is on the axis, but the schematic
+mirrors it with M10". In one row, a pair whose mirror image swaps the two
+halves has each half's centroid at the mirror image of the other's, so it
+is common-centroid only with both centroids on the axis, which takes four
+places per half: ABBA BAAB, `M9 M10 M10 M9 | M10 M9 M9 M10`. Native
+placement draws that, as the rows engine did, and the symmetry test passes
+(0 of 3958 parasitics differ on gf180mcuD, and 0 of 2951 in the rows
+engine's layout on sky130A). Refusing ABBA is right: it would put all of
+M9 at the row's ends and all of M10 in the middle, and `p1` and `p2`
+wouldn't be mirror images for the symmetry test to compare. And the
+error's words are those of the rows' checks, which native placement
+shares: a device that is its own mirror image is "on the axis"
+(decisions/rows.md, "A picture's axis mirrors the schematic's pairs";
+`picture.images`, "the device itself if it is on the axis"), as M9's
+centroid is, though its fingers are at the row's ends, which is what a
+reader sees. What is missing is a way to the order that works: the error
+doesn't point to ABBA BAAB; layout.md names common centroids only in
+pointing to layout_coverage.md, whose entry for one row gives `M1 M2 | M2
+M1` for a row with an axis, the order refused here for a mirrored pair
+(the entry's devices are each their own image); and decisions/rows.md
+shows one with an axis only as a cross-coupled quad in two rows (the
+preamplifier's input pair). A first draft of the rows engine's layout,
+written before layout_coverage.md, drew the mirror as one: 10.1 µm taller
+on gf180mcuD (95.30 against 85.16 µm) and 7.2 µm on sky130A (91.86 against
+84.67 µm), with the same phase margin (74.49° against 74.40° at tt on
+gf180mcuD) and the same symmetry. An error that named the four-place order
+where a mirrored pair is each its own image, and a line in layout.md,
+would serve every block. Since this finding, proposals/matching.md (!43)
+names ABBA BAAB among the arrangements of its precise level, and
+layout_coverage.md ("Techniques by name", from concepts.md in !45) cites
+the finding as a reason to name techniques rather than orders of places;
+both say where layout is to go, and the error and layout.md still say
+nothing of it.
 
 ### 3. Wells span the cell, so the input pair's well is mostly not under the pair
 
@@ -916,11 +902,15 @@ to go, and the error and layout.md still say nothing of it.
 edges' distance from the devices and its tap row's shielding.*
 
 Each well, and the tap row in it, is as wide as the cell, which is as
-wide as its widest row: the input pair's well is 40.7 × 13.6 µm under
-rows 24.8 µm wide on gf180mcuD, and 41.7 × 12.7 µm under rows 16.4 µm
-wide on sky130A. Its capacitance to the substrate is on `tail`: 68.4 fF
-of `tail`'s 112.7 fF of wiring on gf180mcuD, and of 118.4 fF on sky130A.
-With MB2 and MB6 at the sinks' row's ends, the cell was 48.1 µm wide and
+wide as its widest row, in native placement as in the rows engine's: the
+input pair's well is 40.7 × 14.5 µm under rows 24.8 µm wide on gf180mcuD
+(13.6 µm tall in the rows engine's layout, as the picture's inputs cross
+below the pair, in the well), and was 41.7 × 12.7 µm under rows 16.4 µm
+wide on sky130A. Its capacitance to the substrate is on `tail`: 72.7 fF
+of `tail`'s 116.7 fF of wiring on gf180mcuD (68.4 of 112.7 fF in the rows
+engine's layout), and 68.4 of 118.4 fF on sky130A. In the rows engine's
+layout with MB2 and MB6 at the sinks' row's ends, the cell was 48.1 µm
+wide and
 `tail` had 81.7 fF to the substrate: 1.8 fF per µm of width, so a well
 as wide as its rows and their enclosure, about 26 µm, would have about
 26 fF less, of the 68.4 fF. Here `tail` hardly matters: without any of
@@ -950,132 +940,137 @@ distance, depends on the block; a well on a signal net that reached a
 chosen distance past its rows, rather than across the cell, would let a
 block choose.
 
-### 4. `x` and `out` run the whole height of the cell, beside the inputs
+### 4. `x` and `out` run the whole height of the cell
 
 *Intent: where a parent connects `out`, and which nets are aggressors
 and which sensitive. The twins' columns are a trade-off that
-decisions/rows.md records, and which input is beside `out` follows from the
-ports' names.*
+decisions/rows.md records.*
 
-`out` is a port, so its pin is a column over the cell's height, and `x`,
-its twin, has a column that is its mirror image, as tall. Both have
-terminals only from the NMOS cascodes' channel up, 52.73 to 77.02 µm on
-gf180mcuD, so of the 85.2 µm cell their columns run 52.9 µm below their
-terminals, past the sinks' and the input pair's rows, and 8.0 µm above
-them, through the crossings' channel, only for the pin and its image.
-On gf180mcuD they are the inputs' pins' neighbours, 0.61 µm apart: `out`
-couples 2.98 fF to `inp`, and `x` 3.05 fF to `inn` (on sky130A, where
-another column is between them, 0.86 and 1.06 fF).
+`out` is a port, so its pin is a strap over the cell's height, and `x`,
+its twin, has a column that is its mirror image, as tall: both have
+terminals only from the NMOS cascodes' channel up, so their columns run
+past the sinks' and the input pair's rows only for the pin and its
+image. In the rows engine's layout they were the inputs' pins'
+neighbours, 0.61 µm apart: `out` coupled 2.98 fF to `inp`, the
+reference, and `x` 3.05 fF to `inn`, the virtual ground. The picture
+stands `vss`'s straps between them (see "The picture drawn"): `out`
+couples 0.18 fF to `inp` and `x` 0.28 fF to `inn`. With the supplies'
+straps at their least width and beside the axis, as the rows engine put
+them, the picture's `out` stood at the least spacing from `inp` and
+coupled 3.80 fF to it.
 
-That the neighbour of `out` is `inp`, the reference, rather than `inn`,
-the virtual ground, is the ports' names: a net that crosses the axis has
-one pin, the left column of the net whose name comes first and the right
-one of its image (decisions/rows.md, "A net that crosses the axis has one
-pin"), so `inn` has its pin at -3.06 µm and `inp` at 3.06 µm, and `out`'s
-column, on the side of the mirror's output, is at 3.95 µm. With the
-reference input named `inm`, which comes before `inn`, and nothing else
-changed, the cell is the same, the pins are `inm` at -3.06 µm and `inn`
-at 3.06 µm, and `out` couples 2.98 fF to `inn` and 0.11 fF to the
-reference (`x` 3.06 fF to the reference). Putting the mirror's diode on
-the other side would do the same, by the same rule.
-
-In the stage, `out` steps by 1.65 V on gf180mcuD, 4.9 fC through
-2.98 fF. The bench holds `inp` at its reference with an ideal source, so
-the spec doesn't see it; a reference sampled on 1 pF would move by
-4.9 mV, 0.3 % of the step, and the output by twice that through the
-stage's noise gain, 0.6 % of its step: a gain error, as it scales with
-the step, which costs no linearity while the coupling doesn't change with
-the voltage (wiring's doesn't), but which depends on how a parent drives
-the reference. On `inn` the same coupling is in parallel with the 0.5 pF
-feedback capacitor, a fixed 0.6 % of the stage's gain, whatever drives
-the reference. `x`'s coupling would then be on the reference instead,
-but `x` ends each step about where it started, as the mirror's current
-does.
+In the stage, `out` steps by 1.65 V on gf180mcuD, 4.9 fC through the
+rows engine's 2.98 fF. The bench holds `inp` at its reference with an
+ideal source, so the spec doesn't see it; a reference sampled on 1 pF
+would move by 4.9 mV, 0.3 % of the step, and the output by twice that
+through the stage's noise gain, 0.6 % of its step: a gain error, as it
+scales with the step, which costs no linearity while the coupling
+doesn't change with the voltage (wiring's doesn't), but which depends on
+how a parent drives the reference. Through the picture's 0.18 fF it is
+0.04 % of the step. On `inn` the same coupling is in parallel with the
+0.5 pF feedback capacitor, a fixed fraction of the stage's gain,
+whatever drives the reference.
 
 Cutting both columns back to their terminals' extent, with `out`'s pin
-over it, takes 4.94 fF off each of `x` (23.94 to 19.00 fF) and `out`
-(15.07 to 10.13 fF), `out`'s coupling to `inp` from 2.98 to 0.97 fF and
-`x`'s to `inn` from 3.05 to 1.05 fF, as the inputs' pins still run beside
-what is left; the phase margin at tt rises by 0.03° (74.43° against
-74.40°), as `x` gains what `out`, on the load, loses. So the extension
-costs little but the coupling to the inputs. The rest of `x`'s wiring,
-19.0 fF (6.3 fF of it to `vdd`), is in its own rows, wherever the pin
-is; all of it, 23.9 fF, is worth 0.53° of phase margin on gf180mcuD
-(40.8 fF and 1.25° on sky130A). The twin rule keeps the inputs'
-surroundings symmetric, which the symmetry test checks; what the engine
-can't know is that a parent would be as well served by a pin for `out`
-over its own rows, or at the cell's edge, away from the inputs, and
-which input is the sensitive one.
+over it, took 4.94 fF off each of `x` and `out` in the rows engine's
+layout; the phase margin at tt rose by 0.03°, as `x` gains what `out`,
+on the load, loses. So the extension costs little now that it is
+shielded from the inputs. The rest of `x`'s wiring is in its own rows,
+wherever the pin is; all of it, 24.4 fF, was worth 0.53° of phase margin
+on gf180mcuD (23.9 fF in the rows engine's layout). The twin rule keeps
+the inputs' surroundings symmetric, which the symmetry test checks; what
+the layout isn't told is that a parent would be as well served by a pin
+for `out` over its own rows, or at the cell's edge, away from the
+inputs, and which input is the sensitive one.
 
-### 5. Every pin is a column near the axis
+### 5. Every pin is a strap near the axis
 
 *Intent: where a parent wants the pins.*
 
-All six ports' pins are columns over the cell's height within 4 µm of
-the axis on gf180mcuD (`ibias` at 0, `vdd` at ±0.56 µm, `vss` at
-±1.12 µm, `inn` at -3.06 µm, `inp` at 3.06 µm, `out` at 3.95 µm) and
-within 8.2 µm on sky130A. Two decisions put them there. Every port's pin
-is an `m3` column over the cell's height, which a parent reaches with
-`m4` anywhere along it (decisions/layout_library.md, "Pins are the ports of a block's
-cell, on its edges' reach"). And the router places each column as near
-the middle of its net's terminals as it can, mirror images and twins
-first, then the columns that span the most, so ports' among the first
-(`rows/routing.py`; decisions/rows.md, "Mirror images' columns are on the side
-of both's terminals off the axis"): in rows centred on the axis, the
-middles of the ports' terminals are near it. A parent's supply straps
-along the top and bottom cross the supplies' columns anyway, so for them
-this costs nothing. But a parent that wants the inputs at one edge and
-the output at the other brings its `m4` wires over the cell to the
-middle fifth of its width on gf180mcuD: 17.3 µm from the left edge to
-`inn`, 23.4 µm to `inp`, which is right of the axis, and 16.4 µm from
-the right edge to `out`, across the other nets' columns, and ends with
-`out`'s pin 0.89 µm from `inp`'s (finding 4).
+All six ports' pins are straps over the cell's height within 4 µm of
+the axis on gf180mcuD: `ibias` at ±0.28 µm, `vdd` at ±1.15 µm and `vss`
+at ±2.89 µm, each 0.90 µm wide, `inn` at -3.76 µm, `inp` at 3.76 µm and
+`out` at 2.02 µm. Every port's pin is a strap over the cell's height,
+which a parent reaches with `m4` anywhere along it
+(decisions/layout_library.md, "Pins are the ports of a block's cell, on
+its edges' reach"), as the rows engine drew them; and the picture stands
+them near the axis, where the rows engine's router put them, near the
+middles of their nets' terminals, as it placed each column as near them
+as it could (in rows centred on the axis, the middles of the ports'
+terminals are near it), and where the picture's runs to them are short.
+A parent's supply straps along the top and bottom cross the supplies'
+straps anyway, so for them this costs nothing. But a parent that wants
+the inputs at one edge and the output at the other brings its `m4` wires
+over the cell to the middle fifth of its width, across the other nets'
+straps; a picture could stand the pins at the cell's edges, which would
+lengthen the inputs' and the output's runs, for a parent that no block
+is yet.
 
-### 6. Every wire is of the minimum width, whatever it carries
+### 6. The supplies are as wide as one strap's current and its vias ask, which nothing checks
 
-*Intent: the engine isn't told the currents.*
+*Intent: the layout isn't told the currents; the parameters state the
+width.*
 
-The sinks carry 480 µA (gf180mcuD) and 160 µA (sky130A) to `vss`, the
-tail and the mirror as much from `vdd`, on straps, tracks and columns of
-the minimum width (on gf180mcuD 0.26 to 0.38 µm of `m1`, 0.28 µm of `m2`
-and `m3`), and each supply has two columns, like any other net its own
-image: at ±0.56 µm (`vdd`) and ±1.12 µm (`vss`) on gf180mcuD. The lower
-sink row's sources, 240 µA on gf180mcuD, reach `vss` through a track in
-the channel below them, as the row is turned to put its sources and the
+The sinks carry 480 µA on gf180mcuD to `vss`, the tail and the mirror
+as much from `vdd`, and each supply has two straps, its own image. The
+lower sink row's sources, 240 µA, reach `vss` through a track in the
+channel below them, as the row is turned to put its sources and the
 folding nodes on the side of the input pair, away from the substrate
-tap row above it, and on to the two `vss` columns near the axis: split
-evenly, 120 µA in each 0.28 µm column, 0.43 mA per µm of width. The
-mirror's sources, 240 µA, likewise reach `vdd` through a track in the
-channel below it, as the mirror is turned to put its drains next to the
-PMOS cascodes', away from the tap row above it. The most is in the
-supplies' columns, which are their pins: everything the cell draws, up
-to 557 µA on gf180mcuD (the bias current's included, which leaves by
-`vss`), goes through the two `vss` columns to wherever a parent joins
-them, and as much less the bias current, 537 µA, through the two `vdd`
-columns. Joined at one height, each column carries half of it, about
-0.28 mA in 0.28 µm, 1.0 mA per µm; joined on one only, twice that.
-Neither DRC nor the spec checks it, and the PDK's files here give no
-electromigration limit to compare it with. From the supply pins to the
-transistors' sources is 11 to 22 ohms (`vss`) and 7 to 27 ohms (`vdd`)
-on gf180mcuD, and 22 to 100 ohms and 46 to 259 ohms on sky130A (259 ohms
-to MB9, which carries the 10 µA of bias). The spec hardly sees it: on
-gf180mcuD the supply current is 0.12 % lower after layout (549.71
-against 550.37 µA at tt, and 550.37 µA with every wiring resistance
-shorted), as the bias copies' sources sit higher. (The 1.1° that
-shorting `vss`'s resistance gives back to the plain pairs of finding 1
-is the substrate's, to the NMOS sinks' and cascodes' bodies, which no
-wire width changes.)
+tap row above it; the mirror's sources, 240 µA, likewise reach `vdd`
+through a track in the channel below it. The most is in the supplies'
+straps, which are their pins: everything the cell draws, up to 557 µA
+(at ff, 125 °C and 1.1 of the supply; the bias current's included, which
+leaves by `vss`), goes through the two `vss` straps to wherever a parent
+joins them, and as much less the bias current, 537 µA, through the two
+`vdd` straps. Joined at one height, each strap carries about half of it;
+joined on one only, all of it, and that strap's vias carry what each rail
+and track collects from both sides of the axis: up to about 280 µA where
+it lands on the tail's supply rail (`vdd_bot`) and the upper sinks'
+(`vss_sink`), and 240 µA where the tracks that collect the mirror's
+sources and the lower sink row's meet it.
+
+GF180MCU's design manual (section 14.2) allows 0.67 mA per µm of metal
+width at 125 °C, the spec's hottest condition, and 0.18 mA per via. The
+rows engine drew every wire at its least width, so its supplies' 0.28 µm
+columns carried 1.0 mA per µm joined at both, and 2.0 joined at one: a
+design error that neither DRC nor the spec checks, nor anything else in
+Ledare (decisions/verification.md, Deferred). The parameters now state
+the width of `vdd`'s and `vss`'s wires from `m2` up (`supply_width`,
+`width(...)` in the picture), 0.90 µm: 557 µA through one strap is
+0.62 mA per µm, which 0.831 µm would hold, and its vias need two cuts at
+each level, 0.36 mA. Where wide wires meet, a via is an array that fills
+the narrowest of them, and two 0.26 µm cuts 0.26 µm apart, in pads
+0.06 µm beyond them, need 0.90 µm: so the straps land on the rails on
+2 cuts from `m1` to `m2` and 4 from `m2` to `m3`, and meet the tracks
+on 4. At 0.84 µm, which the straps' current alone asks, each of those
+vias was one cut, up to 1.6 times the limit, and rails stated taller
+(`rail_widths`, tried at 0.84 to 1.0 µm) left them one cut, the strap
+being the narrower. The rails stay at their least height, 0.38 µm: along
+a rail runs at most a side's current, about 140 µA, 0.37 mA per µm. The
+width sizes the two tracks that collect sources too, which carry about
+120 µA each way and needed it only for their vias, as a width is stated
+on nets. None of this is measured: it is the parameter file's
+arithmetic.
+
+The widths cut the supplies' drops to a third: MB1's source stands 1.23 mV
+above `vss`'s pin, 3.61 mV in the rows engine's layout, at the operating
+point. The spec hardly sees them, as before: the supply current is the
+same within 0.1 µA. They cost 2.06 µm of the cell's height (79.93 rather
+than 77.87 µm at the least widths), 40 lowerings to draw rather than 21,
+and the straps' metal over the quads' and the mirror's gates (see
+Matching).
 
 ### 7. Rows can't be beside each other, and a device can't be on one side
 
 *Picture-vocabulary: one centred picture per cell; mirrored places.*
 
 The bias branches' seven transistors (MB2 and MB4 to MB9) carry DC only
-and match nothing across the axis; the place for them is beside the
-core. A picture's rows are all centred on the axis, one above the other,
-so they go into the core's rows, at both ends, each split in two places:
-a device in a mirrored row can't be in one place off the axis, and a
-single finger can't be split, so every bias device has two fingers.
+and match nothing across the axis; the place for them is beside the core.
+A picture's rows, as the rows engine's, are all centred on the axis, one
+above the other, so they go into the core's rows, at both ends, each split
+in two places: a device in a mirrored row can't be in one place off the
+axis, and a single finger can't be split, so every bias device has two
+fingers.
 
 That costs no area here. The cell is as wide as its widest row, the
 lower sink row, 39.9 µm on gf180mcuD, whose ends are MB1's, as in the
@@ -1085,17 +1080,19 @@ none of them makes its row taller than the core's devices do: the PMOS
 cascodes' row is 8 µm tall for M7's fingers, the NMOS cascodes' 6 µm for
 M5's, the tail's 8 µm for M0's. Beside the rows, they would leave the
 cell as it is.
-Diffusion covers 32 % of it (36 % on sky130A) because the rows, 16.7 to
-39.9 µm wide, are centred in one column, the wells and tap rows span the
-cell (finding 3), and the crossings take 7.3 µm of its height (finding
-1). Which rows the bias devices go to still matters: with MB2 and MB6 at
-the sinks' row's ends with MB1, the cell was 48.1 µm wide on gf180mcuD;
-in the NMOS cascodes' row, 40.7 µm.
+Diffusion covers 34 % of it because the rows, 16.7 to 39.9 µm wide, are
+centred in one column, and the wells and tap rows span the cell (finding
+3). Which rows the bias devices go to still matters: with MB2 and MB6 at
+the sinks' row's ends with MB1, the rows engine's cell was 48.1 µm wide
+on gf180mcuD; in the NMOS cascodes' row, 40.7 µm.
 
 What it does cost is the two fingers each, and bias nets routed through
-the core: `bnc`'s columns at ±2.37 µm run 51.8 µm from MB4 in the bottom
-row up to MB5 in the NMOS cascodes' row, beside the inputs' pins, and
-couple 2.19 fF to each input, alike, so to their common mode only.
+the core: `bnc`'s and `bp`'s columns run from MB4 and MB3 in the bottom
+row up to the NMOS cascodes' row. The rows engine stood them near the
+axis, beside the inputs' pins, where `bnc` coupled 2.19 fF to each
+input, alike, so to their common mode only; the picture stands them
+outside the input pair's row, at the tail row's ends, where they couple
+0.09 and 0.26 fF.
 
 ### 8. No dummies, and no ring
 
@@ -1127,27 +1124,36 @@ conditions:
 
 | | gf180mcuD | post-layout | Limit |
 |---|---|---|---|
-| DC gain, output at half the supply | 72.90 dB | 72.72 dB | 54.2 dB |
-| DC gain, output at 0.25 of the supply | 65.29 dB | 64.91 dB | 54.2 dB |
-| DC gain, output at 0.75 of the supply | 64.57 dB | 64.57 dB | 54.2 dB |
+| DC gain, output at half the supply | 72.90 dB | 72.75 dB | 54.2 dB |
+| DC gain, output at 0.25 of the supply | 65.29 dB | 65.03 dB | 54.2 dB |
+| DC gain, output at 0.75 of the supply | 64.57 dB | 64.55 dB | 54.2 dB |
 | Unity-gain frequency (2 pF) | 72.8 MHz | 72.2 MHz | 39.7 MHz |
-| Phase margin | 75.3° | 73.5° | 60° |
-| Settling, rising step | 36.7 ns | 36.1 ns | 50 ns |
-| Settling, falling step | 38.9 ns | 39.3 ns | 50 ns |
+| Phase margin | 75.3° | 73.6° | 60° |
+| Settling, rising step | 36.7 ns | 36.2 ns | 50 ns |
+| Settling, falling step | 38.9 ns | 39.2 ns | 50 ns |
 | Supply current (560 µA) | 543.5 to 557.3 µA | 542.8 to 556.7 µA | ±20 %, at most 616 µA |
-| Area | 3469 µm² | | 4336 µm² |
+| Area | 3256 µm² | | 4336 µm² |
 | Offset without mismatch | -0.27 to -0.06 mV | -0.27 to -0.07 mV | ±1.65 mV |
-| 3-sigma offset (50 samples) | 7.31 mV | 5.54 mV | 16.5 mV |
-| Mean offset | 0.25 mV | 0.00 mV | 4.0 mV |
-| Offset per threshold gradient | 0.188 µm | 0.211 µm | 165 µm |
-| Offset per current-factor gradient | 0.202 µV per %/mm | 0.206 µV per %/mm | 1.65 mV per %/mm |
+| 3-sigma offset (50 samples) | 7.31 mV | 6.74 mV | 16.5 mV |
+| Mean offset | 0.25 mV | 0.43 mV | 4.0 mV |
+| Offset per threshold gradient | 0.186 µm | 0.184 µm | 165 µm |
+| Offset per current-factor gradient | 0.199 µV per %/mm | 0.181 µV per %/mm | 1.65 mV per %/mm |
 
-At tt, 27 °C and the nominal supply, the gain is 75.3 dB, the unity-gain
-frequency 93.4 MHz (92.6 MHz after layout), the phase margin 76.1°
-(74.4°), and the steps settle in 30.6 and 32.7 ns (29.9 and 32.8 ns).
+At tt, 27 °C and the nominal supply, the gain is 75.3 dB (75.2 dB after
+layout), the unity-gain frequency 93.4 MHz (92.7 MHz), the phase margin
+76.1° (74.5°), and the steps settle in 30.6 and 32.7 ns (30.0 and
+32.8 ns). The rows engine's layout, which the picture replaced, gave the
+same within 0.2 % after layout but for the area (3469 µm²) and the
+offsets from mismatch (below).
+
 The 3-sigma offsets differ after layout because extraction gives every
 finger a device of its own, which draws other random values than the
-schematic's devices. Over 50 samples each has a standard error of 10 %,
-so the two are 1.9 combined standard errors apart; over 800 samples
-(scratch code, the same conditions) they are 6.50 and 6.39 mV, ±2.5 %,
-so layout doesn't change the spread.
+schematic's devices, and in Magic's order, which follows the geometry:
+the rows engine's layout gave 5.54 mV and a mean of 0.001 mV over the
+same 50 samples, the picture's 6.74 and 0.43 mV. Over 50 samples each
+3-sigma estimate has a standard error of 10 %, and each mean one of a
+3-sigma estimate's sixth over √50, about 0.3 mV, so the picture's mean
+is 1.4 standard errors from zero; over 800 samples
+(scratch code, the same conditions) the schematic's and the rows engine's
+layout's are 6.50 and 6.39 mV, ±2.5 %, so layout doesn't change the
+spread.
