@@ -59,7 +59,7 @@ def _layout_action_test_impl(ctx):
         info = target[LedareLayoutInfo]
         asserts.equals(env, ctx.attr.block, info.block)
         asserts.equals(env, ctx.attr.pdk, info.pdk)
-        for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("spice", "--spice"), ("circuit", "--circuit")):
+        for field, flag in (("gds", "--gds"), ("cells", "--cells"), ("drawing", "--drawing"), ("spice", "--spice"), ("circuit", "--circuit")):
             asserts.equals(env, ctx.attr.outputs[flag], getattr(info, field).short_path)
 
     # And of an extraction: its netlist, and the layout that it is of.

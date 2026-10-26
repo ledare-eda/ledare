@@ -114,8 +114,10 @@ class Spec(Generic[P, R]):
 
             expect(self.layout_size().area, "area", "m^2").at_most(400e-12)
 
-        Raises if the block has no layout generator, or its layout can't be
-        drawn (a `LayoutError`)."""
+        Raises if the block has no layout generator, or, in a sweep, which
+        draws its variants' layouts in process, if the layout can't be
+        drawn (a `LayoutError`); a spec check reads the cells that the
+        block's layout action drew, which fails to build without them."""
         if self._layout_size is None:
             raise RuntimeError(
                 f"{self.dut.name} has no layout generator, so its spec can't "

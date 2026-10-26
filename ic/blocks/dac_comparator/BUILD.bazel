@@ -34,9 +34,10 @@ py_proto_library(
 # `:dac_comparator_<pdk>_children` tests that the schematic places them so.
 ledare_block(
     name = "dac_comparator",
-    # Small: its golden and matching tests draw the layout, the
-    # StrongARM's with it, in their process, in 7 to 9 s in a `bazel test
-    # //...` at a load average of 35 to 51 on 32 cores.
+    # Small: its matching test draws the StrongARM's cell in its process,
+    # to compare it with the one placed, which derives its gaps in 9 and
+    # 18 lowerings, 1.2 and 1.5 s on a quiet machine (gap 21 of
+    # ic/ledare/docs/proposals/routing_pictures.md).
     srcs = [
         "dac_comparator.py",
         "dac_comparator_layout.py",
@@ -58,9 +59,9 @@ ledare_block(
 
 # What the layout's own rules ask of the placement, which the block's checks
 # don't see: that the comparator's inputs meet the arrays' top plates by
-# abutment, and that the arrays are mirror images about its axis. Small,
-# as the block's golden test: it draws the layout, the StrongARM's with it
-# (17 s in a `bazel test //...` at a load average of 35 to 51 on 32 cores).
+# abutment, and that the arrays are mirror images about its axis. Small:
+# it draws the layout, the StrongARM's with it (17 s in a `bazel test
+# //...` at a load average of 35 to 51 on 32 cores).
 py_test(
     name = "dac_comparator_layout_test",
     size = "small",

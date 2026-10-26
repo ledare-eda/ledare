@@ -106,11 +106,17 @@ def cell_drawing(
     description."""
     cells = cell.cells()
     return golden_pb2.Drawing(
-        cells=[_canonical(cells[name].proto()) for name in sorted(cells)],
+        cells=canonical_cells(cells[name].proto() for name in cells),
         devices=_devices(devices),
         bbox=cell.bbox.proto(),
         description=description,
     )
+
+
+def canonical_cells(cells: Iterable[cell_pb2.Cell]) -> list[cell_pb2.Cell]:
+    """`cells` as a Drawing has them: sorted by name, each in its canonical
+    form."""
+    return [_canonical(c) for c in sorted(cells, key=lambda c: c.name)]
 
 
 def shapes_drawing(

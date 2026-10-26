@@ -274,10 +274,10 @@ def _check_variant(
     gds_lib.write(cell, Tech(pdk), gds)
     box = cell.bbox
     report.width_um, report.height_um = box.width / 1000, box.height / 1000
-    # Without the cells that blocks' own tests draw, which a sweep doesn't
+    # Without the cells that blocks' own tests check, which a sweep doesn't
     # read, nor whose code the modules are: the shortfalls of the blocks
     # that a variant places all count, and a variant that places a child at
-    # other sizes, which no test of its own draws, is reported, not refused
+    # other sizes, which no test of its own checks, is reported, not refused
     # (its instances in `undeclared`, above).
     report.matching.CopyFrom(matching.report(cell, schematic.package, pdk.name))
     report.drc.CopyFrom(

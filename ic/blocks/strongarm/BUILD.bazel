@@ -125,13 +125,6 @@ _PICTURE_SHORTFALLS = {
 
 ledare_block(
     name = "strongarm",
-    # Small: its golden and matching tests draw the layout in their
-    # process, which derives its gaps in 9 lowerings on gf180mcuD and 18 on
-    # sky130A, 1.2 and 1.5 s on a quiet machine (gap 21 of
-    # ic/ledare/docs/proposals/routing_pictures.md), and in a `bazel test
-    # //...` at a load average of 35 to 51 on 32 cores the golden test took
-    # 8 s, the matching tests and the spec checks, which draw the cell for
-    # its area, 7 to 10 s.
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
@@ -340,9 +333,12 @@ _ALTERNATIVES = {
 
 # How well the four tracks' picture's matched groups match, as the block's
 # own :strongarm_<pdk>_matching measures the three levels', with the same
-# shortfalls: below the crossing the two pictures are the same. Small, as
-# the block's own: 8 to 10 s in a `bazel test //...` at a load average of
-# 35 to 51 on 32 cores.
+# shortfalls: below the crossing the two pictures are the same. Small: it
+# draws the layout in its process, as no layout action draws it, which
+# derives its gaps in 9 and 18 lowerings, 1.3 and 1.7 s on a quiet
+# machine (gap 21 of ic/ledare/docs/proposals/routing_pictures.md), in 8
+# to 10 s in a `bazel test //...` at a load average of 35 to 51 on 32
+# cores.
 [
     layout_matching_test(
         name = "strongarm_four_tracks_matching_test_" + pdk,
@@ -360,9 +356,9 @@ _ALTERNATIVES = {
 # What the four tracks' picture draws from the parameters, as
 # :strongarm_layout_golden pins the default's: a golden of a layout with
 # ends at nothing. Its size variants are Ledare's tests:
-# //ic/framework_tests:strongarm_four_tracks_size_variants_golden. Small,
-# as the block's own golden test: 9 s in a `bazel test //...` at a load
-# average of 35 to 51 on 32 cores.
+# //ic/framework_tests:strongarm_four_tracks_size_variants_golden. Small:
+# it draws the layout on both PDKs in its process, in 9 s in a `bazel test
+# //...` at a load average of 35 to 51 on 32 cores.
 layout_golden_test(
     name = "strongarm_four_tracks_layout_golden",
     block = ":strongarm",

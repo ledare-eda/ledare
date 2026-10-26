@@ -118,6 +118,7 @@ block_layout(
     block = ":scheduled",
     cells = "no_layout_cells.binpb",
     circuit = "no_layout_circuit.binpb",
+    drawing = "no_layout_drawing.binpb",
     gds = "no_layout.gds",
     pdk = "gf180mcuD",
     spice = "no_layout.spice",

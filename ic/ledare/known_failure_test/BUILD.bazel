@@ -92,7 +92,7 @@ py_proto_library(
     deps = [":mismatched_parent_proto"],
 )
 
-# A block that places the mismatched block as its own test draws it, under
+# A block that places the mismatched block as its own test checks it, under
 # a wire of b across its gates: its matching test passes only if the
 # mismatched block's shortfalls are left to that block's test, and the
 # wire's are listed here. It names the mismatched block as its child, whose
@@ -180,9 +180,9 @@ spec_arguments_test(
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/known_failure_test:mismatched",
-        "--layout=ic.ledare.known_failure_test.mismatched:mismatched_layout",
         "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--cells=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--simulation-manifest=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_simulations/stage_1.binpb",
         "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_simulations/results_0",
         "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_simulations/mismatch_results_0",
@@ -197,9 +197,9 @@ spec_arguments_test(
         "--spec=ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/known_failure_test:unfinished",
-        "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
         "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--requirements-file=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto",
+        "--cells=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice",
         "--lvs=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
         "--simulation-manifest=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_postlayout_simulations/stage_1.binpb",
@@ -216,9 +216,9 @@ spec_simulations_test(
         "--spec=ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/known_failure_test:unfinished",
-        "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
     ],
     files = {
+        "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--extracted": "ic/ledare/known_failure_test/unfinished_gf180mcuD_extracted.spice",
         "--lvs": "ic/ledare/known_failure_test/unfinished_gf180mcuD_lvs_report.binarypb",
         "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
@@ -247,6 +247,46 @@ fails_to_build_test(
     target_under_test = ":wrong_process_simulations",
 )
 
+# A spec check of a block with a layout reads the cells that its layout
+# action drew, before layout too: one that isn't given them fails to
+# build, and so does one given another block's layout.
+spec_simulations(
+    name = "no_cells_simulations",
+    testonly = True,
+    block = ":mismatched",
+    mismatch_models = "//ic/ledare/pdk:gf180mcuD_mismatch_models",
+    model_root = "//ic/ledare/pdk:gf180mcuD_root",
+    models = "//ic/ledare/pdk:gf180mcuD_simulation",
+    pdk = "gf180mcuD",
+    runner = ":mismatched_gf180mcuD_simulations_plan",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "no_cells_test",
+    message = "//ic/ledare/known_failure_test:mismatched has a layout generator, so its spec check reads the cells that its layout action draws, `layout`",
+    target_under_test = ":no_cells_simulations",
+)
+
+spec_simulations(
+    name = "wrong_cells_simulations",
+    testonly = True,
+    block = ":mismatched",
+    layout = ":unfinished_gf180mcuD_layout",
+    mismatch_models = "//ic/ledare/pdk:gf180mcuD_mismatch_models",
+    model_root = "//ic/ledare/pdk:gf180mcuD_root",
+    models = "//ic/ledare/pdk:gf180mcuD_simulation",
+    pdk = "gf180mcuD",
+    runner = ":mismatched_gf180mcuD_simulations_plan",
+    tags = ["manual"],
+)
+
+fails_to_build_test(
+    name = "wrong_cells_test",
+    message = "the layout is //ic/ledare/known_failure_test:unfinished's, not //ic/ledare/known_failure_test:mismatched's",
+    target_under_test = ":wrong_cells_simulations",
+)
+
 # A block's layout and what checks it, which rules build from the block's
 # LedareBlockInfo and the layout's LedareLayoutInfo: of a block that lists
 # shortfalls, and of the unfinished block, whose provider comes from its
@@ -256,6 +296,7 @@ layout_action_test(
     arguments = [
         "--layout=ic.ledare.known_failure_test.mismatched:mismatched_layout",
         "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
     ],
     block = "//ic/ledare/known_failure_test:mismatched",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
@@ -265,6 +306,7 @@ layout_action_test(
     outputs = {
         "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--drawing": "ic/ledare/known_failure_test/mismatched_gf180mcuD_drawing.binpb",
         "--gds": "ic/ledare/known_failure_test/mismatched_gf180mcuD.gds",
         "--spice": "ic/ledare/known_failure_test/mismatched_gf180mcuD.spice",
     },
@@ -277,6 +319,7 @@ layout_action_test(
     arguments = [
         "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
         "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:unfinished",
     ],
     block = "//ic/ledare/known_failure_test:unfinished",
     environment = {"PATH": "/bin:/usr/bin:/usr/local/bin"},
@@ -286,6 +329,7 @@ layout_action_test(
     outputs = {
         "--cells": "ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
+        "--drawing": "ic/ledare/known_failure_test/unfinished_gf180mcuD_drawing.binpb",
         "--gds": "ic/ledare/known_failure_test/unfinished_gf180mcuD.gds",
         "--spice": "ic/ledare/known_failure_test/unfinished_gf180mcuD.spice",
     },
@@ -377,6 +421,7 @@ block_layout(
     block = ":mismatched",
     cells = "wrong_process_cells.binpb",
     circuit = "wrong_process_circuit.binpb",
+    drawing = "wrong_process_drawing.binpb",
     gds = "wrong_process.gds",
     pdk = "sky130A",
     spice = "wrong_process.spice",
@@ -452,6 +497,7 @@ check_arguments_test(
         "--layout=ic.ledare.known_failure_test.mismatched:mismatched_layout",
         "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--pdk=gf180mcuD",
+        "--cells=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
     ] + [
         "--known=M2/M1|%s|%s" % (
@@ -466,6 +512,7 @@ check_arguments_test(
         ]
     ],
     files = [
+        "--cells",
         "--parameters-file",
         "--tested",
     ],
@@ -475,7 +522,7 @@ check_arguments_test(
 # The parent's matching test knows the placed block as drawn by its own
 # test, from the parameters that the block's LedareBlockInfo names, as it
 # knows itself; and whose code the placed block is, as its children test
-# knows it, so that a cell of the block's that no test of its own draws
+# knows it, so that a cell of the block's that no test of its own checks
 # fails it.
 check_arguments_test(
     name = "mismatched_parent_matching_arguments_test",
@@ -483,32 +530,39 @@ check_arguments_test(
         "--layout=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
         "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
         "--pdk=gf180mcuD",
+        "--cells=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
         "--tested=ic.ledare.known_failure_test.mismatched:mismatched_layout|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--tested=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout|_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
         "--known=X1:M2/M1|no unrelated metal|a test of what a parent adds: the wire of b across M1's gate",
     ],
     files = [
+        "--cells",
         "--parameters-file",
         "--tested",
     ],
     target_under_test = ":mismatched_parent_gf180mcuD_matching_arguments",
 )
 
-# The golden test's and the sweep's arguments, from the LedareBlockInfo of
-# the unfinished block's library, which name the block.
+# The golden test's arguments, from the LedareLayoutInfo of the layouts
+# that the unfinished block's layout actions drew, which it reads; and the
+# sweep's, from the LedareBlockInfo of the block's library, which name the
+# block.
 check_arguments_test(
     name = "unfinished_layout_golden_arguments_test",
     arguments = [
-        "--layout=ic.ledare.known_failure_test.unfinished:unfinished_layout",
         "--source=ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
         "--target=//ic/ledare/known_failure_test:unfinished_layout_golden",
-        "--parameters-file=gf180mcuD=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--drawing=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_drawing.binpb",
+        "--cells=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_cells.binpb",
+        "--circuit=gf180mcuD=_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_circuit.binpb",
         "--golden=_main/ic/ledare/known_failure_test/unfinished_layout_golden.textproto",
     ],
     files = [
+        "--cells",
+        "--circuit",
+        "--drawing",
         "--golden",
-        "--parameters-file",
     ],
     target_under_test = ":unfinished_layout_golden_arguments",
 )
@@ -646,6 +700,43 @@ fails_to_build_test(
     name = "neither_golden_test",
     message = "a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not neither",
     target_under_test = ":neither_golden_arguments",
+)
+
+# A block's own golden test reads its layouts, which must be the block's,
+# one on each of its processes, and draws nothing.
+rules_for_tests.golden_arguments(
+    name = "wrong_layouts_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    layouts = [":unfinished_gf180mcuD_layout"],
+    processes = ["gf180mcuD"],
+    source = "ic/ledare/known_failure_test/wrong_layouts_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:wrong_layouts_golden",
+)
+
+fails_to_build_test(
+    name = "wrong_layouts_golden_test",
+    message = "the layout is //ic/ledare/known_failure_test:unfinished's, not //ic/ledare/known_failure_test:mismatched's",
+    target_under_test = ":wrong_layouts_golden_arguments",
+)
+
+rules_for_tests.golden_arguments(
+    name = "drawn_and_drawing_golden_arguments",
+    testonly = True,
+    block = ":mismatched",
+    changes = ["fingers+1"],
+    layouts = [":mismatched_gf180mcuD_layout"],
+    processes = ["gf180mcuD"],
+    source = "ic/ledare/known_failure_test/drawn_and_drawing_golden.textproto",
+    tags = ["manual"],
+    target = "//ic/ledare/known_failure_test:drawn_and_drawing_golden",
+)
+
+fails_to_build_test(
+    name = "drawn_and_drawing_golden_test",
+    message = "a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `parameters`, `layout` or `changes`",
+    target_under_test = ":drawn_and_drawing_golden_arguments",
 )
 
 # An argument that Python's str.splitlines() would split, with which the

@@ -1715,7 +1715,40 @@ What a picture can't draw, from the ports and from the plan's statements
 
     The OTA, the current mirror and the inverter took 0.3 s or less on
     both, and the double tail's authored construction 1.0 to 1.2 s, now
-    0.2 to 0.3 s. *Left:*
+    0.2 to 0.3 s.
+
+    **Done** too (!203): the checks in other processes no longer draw the
+    layout again. The layout action writes, beside its GDS, cells, netlist
+    and circuit, the golden test's canonical `Drawing` (golden.proto,
+    binary), with what only a drawing in progress knows (`Layout.drawn`,
+    `Layout.describe()`). A block's golden test, and a variant's, reads
+    each process's `Drawing`, and recognises the fingers in its cells and
+    circuit; the matching test reads the cells (`cell.from_library`) and
+    builds the schematic; the spec checks and the planning of their
+    simulations, before layout too, take the cells as an input of their
+    actions, for `layout_size` and `places.attach`. What no layout action
+    draws is still drawn in process: the layouts kept beside a block's
+    (the StrongARM's four tracks, the double tail's authored
+    construction), the size variants, Ledare's picture tests, a sweep's
+    variants and explain; and so are a parent's children's cells in its
+    matching test. The choice was the user's: a layout that can't be drawn
+    fails its layout action, and with it the golden, matching and spec
+    checks and their planning, which fail to build, rather than only the
+    tests that measure it (decisions/specs.md, "Area, power and delay"),
+    so as not to draw the layout again in the usual case, where it draws.
+    After a comment's change to the folded cascode's layout file, back to
+    back at a load average of 4 to 19, its matching and spec checks took
+    0.9 to 1.1 s each rather than 29 to 36 s, and its golden test, which
+    reads files that the change left as they were, was a cache hit rather
+    than 32 s; the first rounds of their planning took 1.6 and 1.9 s
+    rather than 32 s, and the four checks 30 s from the change, the layout
+    action's 26 s among them, rather than 105 s. A `bazel test //...`
+    after a comment's change to `layout.py`, which every layout, check and
+    planning action depends on, run so that neither side could reuse the
+    other's actions, took 6,403 s of its actions' CPU rather than 7,777 s
+    (its planning 1,762 s rather than 2,784 s), and 463 s of wall time
+    rather than 495 s, as its critical path is the folded cascode's
+    picture test, which draws in process. *Left:*
     * The lowerings that `draw` repeats: at `auto`, the folded cascode's
       rows are placed six times, each placement lowered again for each
       pass of orders that `draw` adds and turns. Stated in the expansion
@@ -1734,48 +1767,6 @@ What a picture can't draw, from the ports and from the plan's statements
       solves, about 10 and 4 ms each through scipy: about 1.2 s of the 3
       s of each of the folded cascode's lowerings that prove their
       separations.
-    * The checks in other processes that draw the layout again: the
-      golden and matching tests, the spec checks for the area and the
-      fingers' places, and the planning of the spec's simulations, each
-      half a minute for the folded cascode, where its layout action has
-      drawn it already. *Proposal:*
-      * **What the layout action writes:** besides its GDS, its cells (a
-        binary `Library`, cell.proto), the netlist and the circuit, the
-        golden's canonical `Drawing` of the layout (golden.proto,
-        binary), which has what only a drawing in progress knows: what it
-        drew of each device (`Layout.drawn`) and its rows' description
-        (`Layout.describe()`).
-      * **What each check reads:** the block's golden test (and a
-        variant's) each process's `Drawing`, which gives its entry, and
-        the cells and the circuit, in which it recognises the fingers;
-        the matching test the cells, rebuilt by `cell.from_library`, and
-        the schematic, which it generates; the spec checks and the
-        planning of their simulations, as an input of its actions, the
-        cells, for the area (`layout_size`) and the fingers' places
-        (`places.attach`).
-      * **What is still drawn in process, and why:** the layouts that no
-        layout action draws (a layout kept beside the block's, as the
-        StrongARM's four tracks and the double tail's authored
-        construction, whose golden and matching tests draw it; the size
-        variants; Ledare's picture tests; a sweep's variants; explain,
-        which stops a draw in progress); and in a parent's matching test
-        its children's cells, as their own generators draw them, which
-        it compares with those that the parent placed. A block's own
-        layout that can't be drawn fails its layout action, so its golden
-        and matching tests fail to build, where today they fail.
-      * **A choice, the user's:** the spec check before layout and its
-        planning. decisions/specs.md ("Area, power and delay") has the
-        runner draw the layout in the test's process, so that a layout
-        that can't be drawn fails only the tests that measure it. Read
-        from the layout action, such a layout would keep the whole check
-        before layout from building, and its planning: 9 of the 17
-        blocks' specs have no gradient test, whose planning doesn't draw
-        the layout today. *Recommended:* the golden and matching tests,
-        the spec check after layout and its planning, which depend on
-        the layout action already through extraction, read its cells; the
-        check before layout and its planning go on drawing in process, at
-        the 27 s that the folded cascode's first planning round now
-        takes on a quiet machine.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

@@ -222,30 +222,55 @@ parent places and what a sweep's table gives as its size. It limits them
 with `expect` like any other measurement, in SI units:
 `expect(size.area, "area", "m^2").at_most(400e-12)`. The margin is then
 in the report, the sweep's table and the datasheet, where a search sees
-it as it sees the others. The runner draws the layout in the test's
-process, once, the first time a test asks, with the layout generator
-that `ledare_block` or the sweep names, after checking that it lays out
-the block's schematic; layout generators are pure and take
-milliseconds, and tests that don't measure the layout don't draw it. The
-tests before and after layout both measure it, as their layout is the
-same cell, so a block whose layout outgrows its limit fails its spec test
+it as it sees the others. A spec check reads the cell that the block's
+layout action drew (`name_<pdk>_layout`, which writes the layout's cells
+as data beside its GDS) rather than drawing the layout again: the check
+and the planning of its simulations take the cells as an input of their
+actions, and the runner makes the cell from them the first time a test
+asks, once, for its size or its fingers' places (see "A block under test
+carries the places of its fingers, ..."); it parses the cells when it
+starts, to check that they are the block's schematic's module, but
+tests that don't measure the layout don't wait for the cell to be built
+from them. A sweep's variants have no layout actions, so a sweep draws
+each variant's layout in its process, with the layout generator that it
+names, after checking that it lays out the block's schematic. The tests
+before and after layout both measure it, as their layout is the same
+cell, so a block whose layout outgrows its limit fails its spec test
 without waiting for DRC, LVS and extraction, and a sweep with
-`schematic_only` screens area too. The cost is that the spec test before
-layout depends on the layout generator as well: a layout that can't be
-drawn (a `LayoutError`, or a picture that doesn't fit a sweep variant's
-sizes) fails the tests there that measure it, as it fails the layout.
-`ic/ledare/layout_size_test` checks that `ledare_block` passes the layout
-generator to both tests. The
+`schematic_only` screens area too. The cost is that every spec check of
+a block with a layout depends on its layout action, the check before
+layout and its planning too, whether or not a test measures the layout:
+a layout that can't be drawn (a `LayoutError`) fails its layout action,
+and with it every check that reads it, the golden, matching and spec
+checks and their planning, which fail to build, the action's error
+saying whose layout it is; in a sweep, a picture that doesn't fit a
+variant's sizes fails the tests that measure it. The gain is in the good
+case, which is the usual one: a layout is drawn once, in its action, not
+again in every check and planning action that measures it, each of
+which took half a minute for the folded cascode, whose picture derives
+its gaps in 40 lowerings. `ic/ledare/layout_size_test` checks that
+`ledare_block` gives the layout's cells to both tests. The
 datasheet and the sweep's table raise a prefix to the power of its unit's
 first symbol, which the prefix belongs to, so that 4.3e-10 m^2 reads
 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.
-*Rejected:* measuring area only after layout, from the drawn cell (a
-layout that outgrows its limit would be found only after DRC, LVS and
-extraction, and a `schematic_only` sweep couldn't screen area; a layout
-that can't be drawn already fails the block's layout and everything after
-it, so failing its area test before layout as well hides nothing);
-reading the cell's size from the GDS after layout (only the
-post-layout test has the GDS, and it holds the same cell); a limit
+*Rejected:* the runner drawing the layout in the test's process, with
+the layout generator that `ledare_block` names, as it did, so that a
+layout that can't be drawn fails only the tests that measure it, and a
+spec without a test that measures the layout doesn't wait for it (each
+check and planning action that measured it drew it again, half a minute
+each for the folded cascode, after its layout action had drawn it:
+compute spent in every run in which the layout draws, the usual case,
+to keep the other tests of a layout that doesn't, which its layout
+action reports anyway, running); the checks after layout reading the
+cells, and the check before layout and its planning drawing in process
+(the same draws again, if fewer: the folded cascode's first planning
+round took 27 s, though the 9 of the 17 blocks' specs that have no
+gradient test planned without drawing); measuring area only after
+layout, from the drawn cell (a layout that outgrows its limit would be
+found only after DRC, LVS and extraction, and a `schematic_only` sweep
+couldn't screen area); reading the cell's size from the GDS (the action
+writes the same cells as data, which a check reads without a GDS
+reader, with the fingers that the places need); a limit
 declared as data on the spec, which the framework checks (an area is a
 measurement like any other, and specs are tests that record
 expectations; see "Arrange-Act-Assert specs": the limit's value is a
@@ -680,12 +705,14 @@ extracted netlist its SPICE instance. They aren't part of the circuit, as
 `Block.origin` isn't, so a module's name, its hash and the golden files
 don't change, and the circuit doesn't depend on its layout. The runner,
 and a sweep through it, gives them to the block under test before layout
-from the fingers that `fingers.py` recognises in the cell that the layout
-generator draws in process, and after layout from the extracted
-netlist's devices found in the same cell (see "An extracted netlist says
-where each transistor is" in verification.md), both when a simulation first needs
-them, once, so that a spec without a gradient test doesn't draw the
-layout for them. Under a gradient, the netlister writes a schematic's
+from the fingers that `fingers.py` recognises in the block's cell (in a
+spec check and its planning, the cells that the block's layout action
+drew, which they read; in a sweep, the cell that it draws in process:
+"Area, power and delay"), and after layout from the extracted netlist's
+devices found in the same cell (see "An extracted netlist says where
+each transistor is" in verification.md), both when a simulation first
+needs them, once, so that a spec without a gradient test doesn't make
+the cell for them. Under a gradient, the netlister writes a schematic's
 MOSFETs a finger at a time, each with its share of the junctions and
 shifted (above), and the blocks that a placed block places in a
 subcircuit per instance (`<module>__X1`), as their fingers are at

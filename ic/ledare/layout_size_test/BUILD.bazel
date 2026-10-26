@@ -1,8 +1,9 @@
 load("//ic/ledare:ledare.bzl", "ledare_block")
 
 # A block whose spec measures its layout, for testing that `ledare_block`
-# gives the layout generator to its spec tests before and after layout:
-# without it, `Spec.layout_size` raises, and both tests fail.
+# gives the cells that its layout action drew to its spec tests before and
+# after layout: without them, `Spec.layout_size` raises, and both tests
+# fail.
 ledare_block(
     name = "measured",
     srcs = [

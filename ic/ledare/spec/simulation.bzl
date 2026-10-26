@@ -40,15 +40,16 @@ def block_arguments(info, pdk):
     The runner is ic/ledare/spec/runner.py, which plans a pool's simulations
     and checks the spec. These are the arguments that every spec check of
     the block on `pdk` passes it, in planning and in the test, but for the
-    files, which each passes by its own kind of path.
+    files, which each passes by its own kind of path (the layout's cells
+    among them: `spec_cells`).
 
     Args:
       info: The block's LedareBlockInfo.
       pdk: The process, one of `info.processes`.
 
     Returns:
-      A list of arguments: the generator, the spec, the process, the
-      block's label and, if it has one, its layout generator.
+      A list of arguments: the generator, the spec, the process and the
+      block's label.
     """
     check_process(info, pdk)
     return [
@@ -56,7 +57,39 @@ def block_arguments(info, pdk):
         "--spec=" + info.spec,
         "--pdk=" + pdk,
         "--block=" + info.block,
-    ] + (["--layout=" + info.layout] if info.layout else [])
+    ]
+
+def spec_cells(label, info, pdk, layout):
+    """The cells that a spec check of a block on `pdk` reads, or None.
+
+    A block with a layout generator has a layout action on each process,
+    `name_<pdk>_layout`, whose cells its spec checks and their planning read
+    (the runner's `--cells`), for the layout's area and its fingers' places,
+    rather than drawing the layout again; so a layout that can't be drawn
+    fails them to build (decisions/specs.md, "Area, power and delay"). It
+    fails, naming the rule's target `label`, if the block has a layout
+    generator and `layout` is None, or if `layout` is another block's or
+    on another process.
+
+    Args:
+      label: The rule's label.
+      info: The block's LedareBlockInfo.
+      pdk: The process.
+      layout: The target of the block's `name_<pdk>_layout`, which returns
+        its LedareLayoutInfo, or None for a block without a layout.
+
+    Returns:
+      The File of the layout's cells, or None.
+    """
+    if not layout:
+        if info.layout:
+            fail("%s: %s has a layout generator, so its spec check reads the cells that its layout action draws, `layout`" % (label, info.block))
+        return None
+    drawn = layout[LedareLayoutInfo]
+    process = layout_process(label, info, drawn)
+    if process != pdk:
+        fail("%s: the layout is %s's on %s, not on %s" % (label, info.block, process, pdk))
+    return drawn.cells
 
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
@@ -195,15 +228,17 @@ _ATTRS = {
 def _spec_simulations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
+    args = block_arguments(info, pdk)
+    cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        args = block_arguments(info, pdk),
+        args = args,
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk],
         files = [
             (flag, file)
-            for flag, file in (("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
+            for flag, file in (("--cells", cells), ("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs))
             if file
         ],
         schedule = info.simulations,
@@ -212,7 +247,9 @@ def _spec_simulations_impl(ctx):
 # The simulations of a spec check of `block` on `pdk`, before layout or,
 # with `extracted` and `lvs`, after it: planned by `runner` from the block's
 # parameters and requirements on the process, with the block's schedule,
-# all of which it reads from the block's LedareBlockInfo.
+# all of which it reads from the block's LedareBlockInfo, and for a block
+# with a layout, from the cells that its layout action drew, which it reads
+# from the layout's LedareLayoutInfo.
 spec_simulations = rule(
     implementation = _spec_simulations_impl,
     attrs = dict(_ATTRS, **{
@@ -223,6 +260,10 @@ spec_simulations = rule(
         # The extracted netlist and the LVS report of its layout, for a
         # check after layout.
         "extracted": attr.label(allow_single_file = True),
+        # The block's `name_<pdk>_layout`, for a block with a layout, whose
+        # cells the planner reads for the layout's area and its fingers'
+        # places.
+        "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
         # The planner: the spec check's own program, ic/ledare/spec/runner.py

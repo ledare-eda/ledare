@@ -1584,15 +1584,16 @@ reports a dummy that isn't extracted; and the symmetry test's terminals
 leave them out, as devices that aren't the schematic's. Post-layout
 simulation has them from extraction, as devices that stay off and load
 the nets of the regions they share. Each block's
-golden test recognises the fingers of every layout it draws (see
+golden test recognises the fingers of every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
 The matching test, `:<block>_<pdk>_matching`, measures the schematic's
 matched groups (matching presets in `intents=`; see "Symmetry and matching" in
 [concepts.md](concepts.md#symmetry-and-matching)) from those fingers, by
 the rules that each group's level asks for, and says which fall short. It
-draws the layout in process, as the golden test does, so it takes about a
-second, without PDK files or extraction:
+reads the cells that the block's layout action drew, as the golden test
+reads its Drawing, so it takes about a second however long the layout
+takes to draw, without PDK files or extraction:
 
 | Level | Rules (`RULES` in `ic/ledare/layout/matching.py`) |
 |---|---|
@@ -1608,12 +1609,12 @@ parent's metal and beside its transistors, diffusion and wells, and at the
 sizes that the parent gives the block. A rule that such a group falls
 short of is the placed block's, not the parent's, only if the cell of the
 parent's instance that holds the group, one level down (X1's, for
-`X1/X3:M1/M2`), is the cell that its block's own matching test draws, and
+`X1/X3:M1/M2`), is the cell that its block's own matching test checks, and
 the group falls short there, by itself, by as much: that test reports it
 then. Otherwise it counts against the parent: its shapes added to it, or
 the cell is of the parent's own code, such as an array's unit cell, which
-no test of its own draws. A cell that another block's code made must be
-one that a block's own test draws, of the blocks that the block depends
+no test of its own checks. A cell that another block's code made must be
+one that a block's own test checks, of the blocks that the block depends
 on, and the children test holds its module to a child's parameters: the
 matching test fails for one that no test draws, naming the instance and
 whose code it is. `ledare_block` tells the test which cells blocks' own
@@ -1725,10 +1726,12 @@ one meant to draw something else shows which layouts it changes:
 * `<block>_layout_golden.textproto` in each block's package (or the path in
   `ledare_block`'s `layout_golden` attribute), checked by
   `:<block>_layout_golden`: the block's layout on every PDK of its
-  parameters, with the cells of the blocks it places, an entry per PDK;
-  a layout that a block keeps beside its own (the StrongARM's four tracks,
-  the double tail's authored construction) has one of its own, of the
-  same parameters;
+  parameters, with the cells of the blocks it places, an entry per PDK,
+  which the test reads from what the block's layout action
+  (`:<block>_<pdk>_layout`) drew, rather than drawing it again; a layout
+  that a block keeps beside its own (the StrongARM's four tracks, the
+  double tail's authored construction) has one of its own, of the same
+  parameters, which draws it;
 * `ic/framework_tests/golden/<layout>_size_variants_golden.textproto`,
   checked by `//ic/framework_tests:<layout>_size_variants_golden`: the
   picture layouts and the double tail's authored construction at sizes
@@ -1765,7 +1768,9 @@ and dummies, sorted, what was drawn of each device and the bounding box;
 rows drawn on their own are one cell, with the dummies that they report),
 with its numbers of shapes, pins and cells and its bounding box beside it,
 and the SHA-256 of the rows' description (`describe()`); or, if it can't
-be drawn, the error, word for word. A block's cells are named after the
+be drawn, the error, word for word (a block's own layout that can't be
+drawn fails its layout action instead, and its golden test fails to
+build). A block's cells are named after the
 hash of its schematic's circuit, and the names are part of what is drawn,
 so a change to a block's schematic changes its entries even if it draws
 the same shapes. The tests take seconds. One that fails names each entry
@@ -1785,7 +1790,8 @@ run` refuses a sharded test without `--test_sharding_strategy=disabled`,
 which `golden_update` passes.
 
 A block's golden test, and a test of size variants, also recognises the
-transistor fingers of each layout it draws (`ic/ledare/layout/fingers.py`;
+transistor fingers of each layout it reads or draws
+(`ic/ledare/layout/fingers.py`;
 see [Checks](#checks)), and fails, naming the entries, if they aren't the
 schematic's devices'. That isn't in the golden file, so `--update`
 doesn't clear it: it writes the file, names those entries and doesn't fail
@@ -1817,7 +1823,10 @@ bazel run //ic/ledare/layout:golden_update
 updates those under a pattern, and `bazel run
 //ic/blocks/ota:ota_layout_golden -- --update` one.)
 Each writes a golden file that a merge left conflicts in anew, from what
-the merged code draws. To see which shapes changed, write each entry's
+the merged code draws. A block's own golden test reads what its layout
+action drew, so a layout that can't be drawn fails it to build:
+`golden_update` updates the others, then names it with the layout's
+error, and fails. To see which shapes changed, write each entry's
 Drawing as a textproto without the change and with it, and diff them; a
 dump has a shape, pin or placement per line, so the diff shows each one
 that changed whole, with its layer and net:

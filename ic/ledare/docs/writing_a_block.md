@@ -489,17 +489,17 @@ of the bench checks that under gradients, and with an offset 5 mV from
 zero, the decisions change within a microvolt of it
 (`strongarm_bench_test.py`).
 
-The block needs a layout generator: the framework draws its layout in the
-test's process and recognises its fingers (`fingers.py`), and after layout
-finds each extracted device in that cell, so the test runs on both
-netlists. Under a gradient the netlister writes the schematic's MOSFETs a
-finger at a time at their drawn places, each with a source at its gate
-for the threshold, or its instance multiplier scaled for the current
-factor, and shifts the extracted netlist's fingers alike. A block
-without a layout generator fails the test, saying so. A Monte Carlo
-sample under a gradient is the same sample as without one to first
-order: a device of several fingers written a finger at a time takes its
-fingers' random values, whose sum is the whole device's.
+The block needs a layout generator: the spec check reads the cells that
+the block's layout action drew and recognises their fingers
+(`fingers.py`), and after layout finds each extracted device in that cell,
+so the test runs on both netlists. Under a gradient the netlister writes
+the schematic's MOSFETs a finger at a time at their drawn places, each
+with a source at its gate for the threshold, or its instance multiplier
+scaled for the current factor, and shifts the extracted netlist's fingers
+alike. A block without a layout generator fails the test, saying so. A
+Monte Carlo sample under a gradient is the same sample as without one to
+first order: a device of several fingers written a finger at a time takes
+its fingers' random values, whose sum is the whole device's.
 
 ### What the block costs
 
@@ -522,10 +522,12 @@ and where they come from.
 * **Area.** `self.layout_size()` is the size of the layout that the
   block's layout generator draws from `self.parameters`: its cell's
   bounding box, over every shape, pin and placed block, as a parent places
-  it, in meters (`width`, `height`) and square meters (`area`). The
-  framework draws it in the test's process when a test first asks, in
-  milliseconds, and it is the same before and after layout, so a layout
-  that outgrows its limit fails the spec test before DRC and LVS run. The
+  it, in meters (`width`, `height`) and square meters (`area`). The spec
+  check reads it from the cells that the block's layout action
+  (`:<block>_<pdk>_layout`) drew, when a test first asks, and it is the
+  same before and after layout, so a layout that outgrows its limit fails
+  the spec test before DRC and LVS run; a layout that can't be drawn
+  fails its layout action, and the spec checks fail to build. The
   StrongARM stands on the capacitor array's top edge, so it is no wider
   than the array's column, and no floorplan gives it more room than its
   cell had, with a quarter more (`ic/blocks/strongarm/strongarm_spec.py`):
@@ -837,8 +839,9 @@ generator draws from the parameters on each PDK has the hashes in
 `inverter_layout_golden.textproto`, an entry per PDK: the block's own
 parameters only, as a size that no target declares needn't draw (what
 the picture layouts draw at other sizes is Ledare's, in
-`ic/framework_tests`). It also recognises the transistors'
-fingers in each layout it draws, from the shapes
+`ic/framework_tests`). It draws nothing itself: it reads what the
+layout action, `:inverter_<pdk>_layout`, drew. It also recognises the
+transistors' fingers in each layout it reads, from the shapes
 (`ic/ledare/layout/fingers.py`), and fails if they aren't the schematic's
 devices'. A new block writes that file with
 `bazel run //ic/blocks/inverter:inverter_layout_golden -- --update`, and a
@@ -993,15 +996,15 @@ is fixed differently.
 
 A placed block's group falls short in this block's test of what its cell
 falls short of by itself, unless the cell is the one that the placed
-block's own matching test draws, from its parameters: then that test
+block's own matching test checks, at its parameters: then that test
 reports it, and this block lists only what its own shapes add (see
 [Checks](layout.md#checks)). Every cell of another block's code that a
-layout places must be one that a block's own matching test draws, of the
+layout places must be one that a block's own matching test checks, of the
 blocks that this one depends on, and the children test holds its module
 to a child's parameters; the matching test fails, naming the instance,
 for one that no test draws, which `known_mismatches` can't list. Only a
 module of this block's own code, such as an array's unit cell, may be
-placed as a cell that no test of its own draws, and its shortfalls are
+placed as a cell that no test of its own checks, and its shortfalls are
 listed here.
 
 ## Variants

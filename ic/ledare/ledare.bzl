@@ -7,7 +7,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_extraction", "layout_gds", "layout_lvs", "layout_process")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
-load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "block_arguments", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
+load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "block_arguments", "spec_cells", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
 load(":parallel.bzl", "parallel_py_test")
 
@@ -194,7 +194,7 @@ def _block_parameters_impl(ctx):
                 fail("%s: its child in `%s`, %s, has no spec, so nothing can judge it, and no other block can use it until it has one" % (ctx.attr.source, field, child.block))
 
         # A parent with a layout places each child's cell, as the child's
-        # own tests draw it, so each child must have a layout.
+        # own tests check it, so each child must have a layout.
         if not ctx.attr.layoutless:
             for field, target in ctx.attr.children.items():
                 child = target[LedareBlockInfo]
@@ -702,15 +702,15 @@ def _modules(target):
     ])
 
 def _depended_on_impl(target, ctx):
-    # What a block's own tests draw its layout from: for the matching tests
+    # What a block's own tests check its layout at: for the matching tests
     # of the blocks that place it, which leave to its own test what the cell
-    # that that test draws falls short of by itself (see
+    # that that test checks falls short of by itself (see
     # ic/ledare/layout/matching.py). And whose code a block is, its declared
     # generator and the modules of its sources: for the children tests of
     # the blocks that depend on it, which fail for another block's module at
     # parameters that no child has (ic/ledare/children.py), and their
     # matching tests, which fail for a cell of another block's code that no
-    # block's own test draws.
+    # block's own test checks.
     direct = []
     codes = []
     if LedareBlockInfo in target:
@@ -810,7 +810,8 @@ def _spec_arguments_impl(ctx):
         "--parameters-file=" + _rlocationpath(ctx, files[0]),
         "--requirements-file=" + _rlocationpath(ctx, files[1]),
     ]
-    for flag, file in (("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs)):
+    cells = spec_cells(ctx.label, info, pdk, ctx.attr.layout)
+    for flag, file in (("--cells", cells), ("--extracted", ctx.file.extracted), ("--lvs", ctx.file.lvs)):
         if file:
             args.append(flag + "=" + _rlocationpath(ctx, file))
             files.append(file)
@@ -825,25 +826,29 @@ def _spec_arguments_impl(ctx):
 # A spec check's arguments, a file of them, one a line, which the test reads
 # (`@` and its path in the runfiles; see ic/ledare/spec/runner.py): what
 # names the block, its parameters and requirements on the process, from its
-# LedareBlockInfo, and its simulations, from the pool, which says at
-# analysis time how many stages they have. With those files in its
-# runfiles.
+# LedareBlockInfo; for a block with a layout, the cells that its layout
+# action drew, from the layout's LedareLayoutInfo (`spec_cells`); and its
+# simulations, from the pool, which says at analysis time how many stages
+# they have. With those files in its runfiles.
 _spec_arguments = rule(
     implementation = _spec_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "extracted": attr.label(allow_single_file = True),
+        # The block's `name_<pdk>_layout`, for a block with a layout.
+        "layout": attr.label(providers = [LedareLayoutInfo]),
         "lvs": attr.label(allow_single_file = True),
         "pdk": attr.string(mandatory = True),
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
 )
 
-def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs = None):
+def _spec_check(name, block, pdk, size, shard_count, tags, layout = None, extracted = None, lvs = None):
     """A test of `block` against its spec on `pdk`, and what it reads.
 
     Its arguments and its simulations come from the block's LedareBlockInfo
-    at analysis time; what is chosen when BUILD files load, the test's size,
+    at analysis time, and the cells that it measures from its layout's
+    LedareLayoutInfo; what is chosen when BUILD files load, the test's size,
     shards and tags, is given here.
 
     Args:
@@ -855,6 +860,9 @@ def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs
       size: The test's size.
       shard_count: The test's shards.
       tags: The test's tags; its other targets are also "manual".
+      layout: The block's `name_<pdk>_layout`, for a block with a layout,
+        whose cells the check and its planning read, before layout and
+        after it.
       extracted: The extracted netlist, for a check after layout.
       lvs: The LVS report of the layout, with `extracted`.
     """
@@ -879,6 +887,7 @@ def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs
         block = block,
         pdk = pdk,
         runner = ":" + planner,
+        layout = layout,
         extracted = extracted,
         lvs = lvs,
         models = "//ic/ledare/pdk:" + pdk + "_simulation",
@@ -893,6 +902,7 @@ def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs
         block = block,
         pdk = pdk,
         simulations = ":" + pool,
+        layout = layout,
         extracted = extracted,
         lvs = lvs,
         tags = tags + ["manual"],
@@ -1080,10 +1090,14 @@ def ledare_block(
       that PDK (`name_<pdk>_requirements`). It writes a
       SpecReport textproto to the test's undeclared outputs. With a layout
       generator, the spec's tests can measure the layout it draws
-      (`Spec.layout_size`). Rules build its simulations
+      (`Spec.layout_size`), whose cells the test and the planning of its
+      simulations read from `name_<pdk>_layout`, so that a layout that
+      can't be drawn fails them to build (decisions/specs.md, "Area,
+      power and delay"). Rules build its simulations
       (`name_<pdk>_simulations`) and its arguments
       (`name_<pdk>_arguments`) from the LedareBlockInfo of `name`, or of
-      `name_library` for a block known to fail post-layout.
+      `name_library` for a block known to fail post-layout, and the
+      layout's LedareLayoutInfo.
     * `name_<pdk>_requirements`: for each PDK, the requirements that every
       target of the block reads, `name_<pdk>_requirements.textproto`, built
       from the PDK's file of `requirements_files` with its values of
@@ -1138,13 +1152,18 @@ def ledare_block(
 
     * `name_<pdk>_layout`: the layout, `name_<pdk>.gds`, and its cells as
       data, `name_<pdk>_cells.binpb` (a binary Library, whose cells report
-      the dummy transistors they draw); the netlist that LVS compares it
+      the dummy transistors they draw); the golden test's canonical form
+      of it, `name_<pdk>_drawing.binpb` (a binary Drawing,
+      ic/ledare/layout/golden.proto); the netlist that LVS compares it
       with, `name_<pdk>.spice`, the schematic's with the cells' dummies
       (see ic/ledare/layout/dummies.py); and its circuit,
       `name_<pdk>_circuit.binpb` (a binary Package). A rule draws it with
       the layout generator from the parameters on the PDK, which it reads
       from `name`'s LedareBlockInfo, and returns them as LedareLayoutInfo
-      (ic/ledare/layout/layout.bzl), from which the rules below read them.
+      (ic/ledare/layout/layout.bzl), from which the rules below read them:
+      the checks that measure the layout read what it drew rather than
+      drawing it again, and a layout that can't be drawn fails it and
+      them.
     * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
       action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
       report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
@@ -1170,18 +1189,20 @@ def ledare_block(
       and the layout's LedareLayoutInfo.
     * `name_<pdk>_matching`: a test that the layout does what the geometric intents of
       the schematic's matched groups ask of it, and of the blocks it places,
-      measured from the drawn cell's transistor fingers (see
-      ic/ledare/layout/matching.py), but for the rules that
+      measured from the transistor fingers of the cells that
+      `name_<pdk>_layout` drew (see ic/ledare/layout/matching.py), but for
+      the rules that
       `known_mismatches` lists. It writes a MatchingReport textproto to the
       test's undeclared outputs. A placed block's shortfall that the cell
-      its own matching test draws has by itself is that test's; the test
+      its own matching test checks has by itself is that test's; the test
       knows those cells from the layout and parameters of every block that
       the block depends on. It fails for a cell placed that another block's
-      code made and that no test of its own draws, which only a module of
+      code made and that no test of its own checks, which only a module of
       the block's own code may be, knowing whose code each is from those
-      blocks, as the children test does. A rule writes its arguments
-      (`name_<pdk>_matching_arguments`) from the LedareBlockInfo of `name`
-      and of those blocks.
+      blocks, as the children test does: it draws those blocks' cells in
+      its process, to compare them with those placed. A rule writes its
+      arguments (`name_<pdk>_matching_arguments`) from the LedareBlockInfo
+      of `name` and of those blocks, and the layout's LedareLayoutInfo.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. It fails without simulating if the layout doesn't
       pass LVS. Its simulations (`name_<pdk>_postlayout_simulations`) and
@@ -1202,10 +1223,12 @@ def ledare_block(
       `name_layout_golden.textproto` (or `layout_golden`), and that the
       transistors' fingers recognised in each layout are the schematic's (see
       ic/ledare/layout/fingers.py); `bazel run` it with `-- --update` to
-      write the file (which leaves a failure for fingers as it is). A rule
-      writes its arguments (`name_layout_golden_arguments`) from the
-      LedareBlockInfo of `name`. See `layout_golden_test`, and "Changing
-      what layout code draws" in ic/ledare/docs/layout.md.
+      write the file (which leaves a failure for fingers as it is). It
+      draws nothing: it reads the Drawing, cells and circuit that
+      `name_<pdk>_layout` wrote on each PDK. A rule writes its arguments
+      (`name_layout_golden_arguments`) from the LedareBlockInfo of `name`
+      and the layouts' LedareLayoutInfo. See `layout_golden_test`, and
+      "Changing what layout code draws" in ic/ledare/docs/layout.md.
 
     Args:
       name: Name of the block.
@@ -1308,11 +1331,11 @@ def ledare_block(
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
       size: Size of the prepared-data spec checks and the layout's golden
-        and matching tests (default small), the checks that draw the layout
-        in their process: the golden and matching tests always, a spec
-        check where a test measures the layout's area or its fingers'
-        places. The block's other tests, such as its children and purity
-        tests, stay small. A variant (`ledare_variant`) doesn't inherit it.
+        and matching tests (default small), which read the layout that its
+        layout action drew rather than drawing it, but for the matching
+        test of a parent, which draws its children's cells in its process.
+        The block's other tests, such as its children and purity tests,
+        stay small. A variant (`ledare_variant`) doesn't inherit it.
       shard_count: Shards of each spec check (default 1); method/condition cases
         are spread over them, each shard running on one CPU.
       simulations: simulation_schedule(...) options for the shared pool:
@@ -1541,10 +1564,9 @@ def ledare_variant(
       known_asymmetries: As `ledare_block`'s, for the variant.
       known_mismatches: As `ledare_block`'s, for the variant.
       size: Size of the variant's spec checks and its layout's golden and
-        matching tests (default small), which draw the layout in their
-        process, as `ledare_block`'s `size` says. It isn't inherited from
-        the block: a variant of a block whose layout takes minutes to draw
-        states it too.
+        matching tests (default small), as `ledare_block`'s `size` says. It
+        isn't inherited from the block: a variant of a block that needs
+        another states it too.
       shard_count: Shards of each spec check (default 1).
       simulations: simulation_schedule(...) options for the spec checks'
         pools, or None for the block's. Stated, they replace the block's
@@ -1906,6 +1928,7 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
         pdk = pdk,
         gds = gds,
         cells = name + "_cells.binpb",
+        drawing = name + "_drawing.binpb",
         spice = name + ".spice",
         circuit = name + "_circuit.binpb",
         visibility = private,
@@ -2054,6 +2077,19 @@ def _matching_arguments_impl(ctx):
         parameters_file = info.parameters_files[pdk]
     if not ctx.attr.layout:
         check_layout(info)
+
+    # The block's own layout, which its layout action drew: the test reads
+    # its cells rather than drawing it. Another layout that the block keeps
+    # no action draws, so its test draws it.
+    cells = []
+    if ctx.attr.drawn:
+        if ctx.attr.layout or ctx.attr.parameters:
+            fail("%s: the matching test of the block's layout action (`drawn`) measures the block's own layout at its own parameters, so it takes no `layout` or `parameters`" % ctx.label)
+        drawn = ctx.attr.drawn[LedareLayoutInfo]
+        process = layout_process(ctx.label, info, drawn)
+        if process != pdk:
+            fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
+        cells = [drawn.cells]
     known = json.decode(ctx.attr.known) if ctx.attr.known else info.known_mismatches.get(pdk, {})
     tested = [
         (layout, file)
@@ -2064,7 +2100,7 @@ def _matching_arguments_impl(ctx):
         "--layout=" + (ctx.attr.layout or info.layout),
         "--parameters-file=" + _rlocationpath(ctx, parameters_file),
         "--pdk=" + pdk,
-    ] + [
+    ] + ["--cells=" + _rlocationpath(ctx, file) for file in cells] + [
         "--tested=%s|%s" % (layout, _rlocationpath(ctx, file))
         for layout, file in tested
     ] + _other_arguments(ctx.attr.block) + [
@@ -2073,18 +2109,20 @@ def _matching_arguments_impl(ctx):
     ])
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, parameters_file] + [file for _, file in tested]),
+        runfiles = ctx.runfiles(files = [out, parameters_file] + cells + [file for _, file in tested]),
     )]
 
 # The matching test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ic/ledare/layout/matching.py):
 # the block's layout generator and parameters on the process, and the
 # rules of its `known_mismatches` there that the test reads, from its
-# LedareBlockInfo; as `--tested`, the layout and parameter file on the
+# LedareBlockInfo; as `--cells`, the cells that the block's layout action
+# drew, from its LedareLayoutInfo, which the test reads rather than drawing
+# the layout; as `--tested`, the layout and parameter file on the
 # process of every block that the block depends on, its own after theirs,
-# which their own tests draw; and as `--other`, whose code each other block
+# which their own tests check; and as `--other`, whose code each other block
 # that it depends on is, as the children test gets them, so that a cell
-# that another block's code made and that no test of its own draws fails
+# that another block's code made and that no test of its own checks fails
 # it; as the `_depended_on` aspect gathers them. With the parameter files
 # in its runfiles. Or of another layout that the block keeps
 # (`layout_matching_test`), with its own shortfalls, at the block's
@@ -2093,6 +2131,9 @@ _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
+        # The block's `name_<pdk>_layout`, whose cells the test reads; None
+        # for another layout that the block keeps, which the test draws.
+        "drawn": attr.label(providers = [LedareLayoutInfo]),
         # The shortfalls on the process, as json.encode gives a dict from
         # group to rule to why, in place of the block's; "" for the
         # block's.
@@ -2178,7 +2219,7 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
       known_asymmetry: Whether the layout is known to fail the symmetry
         test on `pdk` (`known_asymmetries`), which tags it "manual".
       size: The matching test's size, the block's (`ledare_block`'s
-        `size`), as it draws the layout in its process.
+        `size`), as it draws its children's cells in its process.
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -2238,16 +2279,18 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         tags = ["manual"] if known_asymmetry else [],
     )
 
-    # How well the matched groups match, measured from the layout drawn
-    # in process, as the golden test draws it; see
+    # How well the matched groups match, measured from the cells that the
+    # layout action drew, as the golden test reads them; see
     # ic/ledare/layout/matching.py. The blocks that the block depends on,
-    # each with the parameters that its own test draws it from, say which
-    # placed cells' shortfalls are their own tests'.
+    # each with the parameters that its own test checks it at, say which
+    # placed cells' shortfalls are their own tests'; the test draws those
+    # cells in its process, to compare them with those placed.
     matching = name + "_matching"
     _matching_arguments(
         name = matching + "_arguments",
         testonly = True,
         block = block,
+        drawn = layout,
         pdk = pdk,
         tags = ["manual"],
         visibility = private,
@@ -2265,8 +2308,50 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         ],
     )
 
+def _drawn_golden_arguments(ctx, info):
+    """The arguments of a block's own golden test, which reads its layouts.
+
+    Each of `ctx.attr.layouts` is the block's `name_<pdk>_layout` on one of
+    `ctx.attr.processes`, in their order, whose Drawing, cells and circuit
+    the test reads rather than drawing the layout itself.
+    """
+    if ctx.attr.parameters or ctx.attr.layout or ctx.attr.changes:
+        fail("%s: a golden test that reads the block's layouts (`layouts`) draws nothing, so it takes no `parameters`, `layout` or `changes`" % ctx.label)
+    if not info:
+        fail("%s: %s is no block's `name`, which would return LedareBlockInfo, whose layouts a golden test reads" % (ctx.label, ctx.attr.block.label))
+    check_layout(info)
+    layouts = [layout[LedareLayoutInfo] for layout in ctx.attr.layouts]
+    drawn = [layout_process(ctx.label, info, layout) for layout in layouts]
+    if drawn != list(ctx.attr.processes) or sorted(drawn) != sorted(info.processes):
+        fail("%s: %s has parameters on %s, but the golden test reads its layouts on %s, for %s" % (
+            ctx.label,
+            info.block,
+            ", ".join(info.processes),
+            ", ".join(drawn),
+            ", ".join(ctx.attr.processes),
+        ))
+    args = []
+    files = []
+    for layout in layouts:
+        for flag, file in (("--drawing", layout.drawing), ("--cells", layout.cells), ("--circuit", layout.circuit)):
+            args.append("%s=%s=%s" % (flag, layout.pdk, _rlocationpath(ctx, file)))
+            files.append(file)
+    return struct(args = args, files = files)
+
 def _golden_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo] if LedareBlockInfo in ctx.attr.block else None
+    golden = [ctx.file.golden] if ctx.file.golden else []
+    golden_args = ["--golden=" + _rlocationpath(ctx, file) for file in golden]
+    if ctx.attr.layouts:
+        drawn = _drawn_golden_arguments(ctx, info)
+        out = _arguments_file(ctx, [
+            "--source=" + ctx.attr.source,
+            "--target=" + ctx.attr.target,
+        ] + drawn.args + golden_args)
+        return [DefaultInfo(
+            files = depset([out]),
+            runfiles = ctx.runfiles(files = [out] + drawn.files + golden),
+        )]
     if bool(ctx.attr.processes) == bool(ctx.attr.parameters):
         fail("%s: a golden test takes `processes`, to draw the block's own parameters, or `parameters`, a parameters library, not %s" % (
             ctx.label,
@@ -2298,7 +2383,6 @@ def _golden_arguments_impl(ctx):
             ctx.label,
             ctx.attr.block.label,
         ))
-    golden = [ctx.file.golden] if ctx.file.golden else []
     out = _arguments_file(ctx, [
         "--layout=" + layout,
         "--source=" + ctx.attr.source,
@@ -2306,10 +2390,7 @@ def _golden_arguments_impl(ctx):
     ] + [
         "--parameters-file=%s=%s" % (pdk, _rlocationpath(ctx, file))
         for pdk, file in files.items()
-    ] + ["--changes=" + change for change in ctx.attr.changes] + [
-        "--golden=" + _rlocationpath(ctx, file)
-        for file in golden
-    ])
+    ] + ["--changes=" + change for change in ctx.attr.changes] + golden_args)
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out] + files.values() + golden),
@@ -2317,10 +2398,12 @@ def _golden_arguments_impl(ctx):
 
 # A golden test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see
-# ic/ledare/layout/block_golden.py): the layout generator and the
+# ic/ledare/layout/block_golden.py): of a block's own golden, the Drawing,
+# cells and circuit that its layout action wrote on each process, from the
+# layouts' LedareLayoutInfo; of another, the layout generator and the
 # parameters on each process, from `block`'s LedareBlockInfo unless given,
-# and the golden file, the test's and the changes. With the files in its
-# runfiles.
+# and the changes. And the golden file and the test's label. With the files
+# in its runfiles.
 _golden_arguments = rule(
     implementation = _golden_arguments_impl,
     attrs = {
@@ -2334,6 +2417,11 @@ _golden_arguments = rule(
         # The layout generator, "module:function" with the module's dotted
         # path, or "" for the block's.
         "layout": attr.string(),
+        # The block's layouts, its `name_<pdk>_layout` on each of
+        # `processes`, in their order, whose files the test reads rather
+        # than drawing the layout: a block's own golden test. Not with
+        # `layout`, `parameters` or `changes`.
+        "layouts": attr.label_list(providers = [LedareLayoutInfo]),
         # A parameters library, whose files on each process are drawn in
         # place of the block's parameters.
         "parameters": attr.label(providers = [_ParametersInfo]),
@@ -2357,7 +2445,7 @@ def layout_golden_test(
         changes = [],
         size = "small",
         shard_count = 1):
-    """A golden test of what a layout generator draws.
+    """A golden test of what a layout generator draws, in the test's process.
 
     The test draws the layout from the parameters on each process, or,
     given `changes`, the variants that they make of the parameters'
@@ -2368,10 +2456,12 @@ def layout_golden_test(
     the parameters from the block's LedareBlockInfo, or takes them as given.
     `bazel run` it with `-- --update` to write the file; `bazel run
     //ic/ledare/layout:golden_update` finds it by its tag, `layout_golden`,
-    and updates it with the others. `ledare_block` makes one for a block's
-    own parameters, `name_layout_golden`; a block's package makes one for
+    and updates it with the others. A block's package makes one for
     another layout that it keeps, and ic/framework_tests one of the size
-    variants of a block's layout. See "Changing what layout code draws" in
+    variants of a block's layout: layouts that no layout action draws.
+    `ledare_block` makes a block's own, `name_layout_golden`, which reads
+    what the block's layout actions drew rather than drawing it again
+    (`_block_golden_test`). See "Changing what layout code draws" in
     ic/ledare/docs/layout.md.
 
     Args:
@@ -2436,6 +2526,53 @@ def layout_golden_test(
             "//ic/ledare/pdk:" + pdk + "_descriptor"
             for pdk in (processes or PDKS)
         ],
+        tags = ["layout_golden"],
+    )
+
+def _block_golden_test(name, block, prefix, processes, golden, size):
+    """A block's own golden test, `name`, which reads its layouts.
+
+    The block's layout action on each process, `<prefix>_<pdk>_layout`, has
+    drawn the layout from its parameters there and written its Drawing,
+    which gives the process's entry, and the cells and the circuit, in which
+    the test recognises the fingers (ic/ledare/layout/block_golden.py). So
+    the test draws nothing, and needs neither the block's code nor a PDK.
+    A rule, `name_arguments`, writes its arguments from the layouts'
+    LedareLayoutInfo. It is tagged `layout_golden`, as `layout_golden_test`
+    tags the others, for `golden_update`.
+
+    Args:
+      name: The test, `<block>_layout_golden`.
+      block: The block's `name` (`name_library` for a known post-layout
+        failure, or for a block without a spec), which returns its
+        LedareBlockInfo.
+      prefix: The prefix of the layouts' targets, the block's name.
+      processes: The block's processes, in the order of its entries.
+      golden: The golden file's path in the package.
+      size: The test's size.
+    """
+    package = native.package_name()
+    found = native.glob([golden], allow_empty = True)
+    arguments = name + "_arguments"
+    _golden_arguments(
+        name = arguments,
+        testonly = True,
+        block = block,
+        processes = processes,
+        layouts = [":%s_%s_layout" % (prefix, pdk) for pdk in processes],
+        golden = found[0] if found else None,
+        source = package + "/" + golden,
+        target = "//" + package + ":" + name,
+        tags = ["manual"],
+        visibility = ["//visibility:private"],
+    )
+    py_test(
+        name = name,
+        size = size,
+        main_module = "ic.ledare.layout.block_golden",
+        args = ["@$(rlocationpath :" + arguments + ")"],
+        data = [":" + arguments],
+        deps = ["//ic/ledare/layout:block_golden"],
         tags = ["layout_golden"],
     )
 
@@ -2629,7 +2766,7 @@ def _block_checks(
         requirements check against the block's LedareBlockInfo.
       golden: The golden file's path in the package.
       size: The size of the spec checks and the layout's golden and
-        matching tests, which draw the layout in their process.
+        matching tests, as `ledare_block`'s `size` says.
       shard_count: The spec checks' shards.
       known_postlayout_failures: Dict from PDK name to why the block is
         known to fail its spec post-layout there.
@@ -2658,6 +2795,10 @@ def _block_checks(
             block = block,
             pdk = pdk,
         )
+
+        # The layout's action, which `_layout_targets` makes below, whose
+        # cells the spec checks read, before layout too.
+        drawn = ":" + name + "_" + pdk + "_layout" if layout else None
         if spec:
             _spec_check(
                 name = name + "_" + pdk,
@@ -2666,6 +2807,7 @@ def _block_checks(
                 size = size,
                 shard_count = shard_count,
                 tags = [],
+                layout = drawn,
             )
         if not layout:
             continue
@@ -2691,17 +2833,19 @@ def _block_checks(
                 size = size,
                 shard_count = shard_count,
                 tags = ["manual"] if pdk in known_postlayout_failures else [],
+                layout = drawn,
                 extracted = name + "_" + pdk + "_extracted.spice",
                 lvs = name + "_" + pdk + "_lvs_report.binarypb",
             )
 
     # Golden hashes of what the layout generator draws from the parameters
-    # on every PDK; see "Changing what layout code draws" in
-    # ic/ledare/docs/layout.md.
+    # on every PDK, which the layout actions drew; see "Changing what
+    # layout code draws" in ic/ledare/docs/layout.md.
     if layout:
-        layout_golden_test(
+        _block_golden_test(
             name = name + "_layout_golden",
             block = block,
+            prefix = name,
             processes = processes,
             golden = golden,
             size = size,

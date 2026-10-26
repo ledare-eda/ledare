@@ -6,11 +6,13 @@ its parameters on the process, all of which it reads from the block's `name`
 (decisions/verification.md, "A block's layout, LVS and extraction are rules
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
-the layout's LedareLayoutInfo, as the symmetry test's pool does
-(ic/ledare/spec/simulation.bzl), and so do the rules that write the DRC, LVS
-and symmetry tests' arguments (ledare.bzl). So a block's layout targets can
-be made in any package, from the block's target alone, as `ledare_variant`
-makes a variant's.
+the layout's LedareLayoutInfo, as the symmetry test's pool and the spec
+checks' pools do (ic/ledare/spec/simulation.bzl), and so do the rules that
+write the DRC, LVS, symmetry, matching, golden and spec tests' arguments
+(ledare.bzl): the checks that measure the layout read what this drew
+rather than drawing it again. So a block's layout targets can be made in
+any package, from the block's target alone, as `ledare_variant` makes a
+variant's.
 """
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
@@ -25,9 +27,16 @@ the rules that check it.""",
         "block": """The block's label, as LedareBlockInfo's `block`, e.g.
 "//ic/blocks/inverter:inverter", by which errors name it.""",
         "cells": """The File of the layout's cells as data, a binary
-Library, whose cells report the dummy transistors that they draw.""",
+Library, whose cells report the dummy transistors that they draw: what the
+checks that measure the layout read, rather than drawing it again (the
+matching test, the spec checks and the planning of their simulations).""",
         "circuit": """The File of the schematic's circuit, a binary Package,
-with which extraction names the nets.""",
+with which extraction names the nets and the golden test recognises the
+fingers in the cells.""",
+        "drawing": """The File of the golden test's canonical form of the
+layout, a binary Drawing (ic/ledare/layout/golden.proto), with what only a
+layout being drawn knows: what it drew of each device and its rows'
+description.""",
         "gds": "The File of the layout, GDS.",
         "pdk": "The process, one of the block's.",
         "spice": """The File of the netlist that LVS compares the layout
@@ -106,15 +115,17 @@ def _block_layout_impl(ctx):
     check_process(info, pdk)
     check_layout(info)
     parameters_file = info.parameters_files[pdk]
-    outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.spice, ctx.outputs.circuit]
+    outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.spice, ctx.outputs.circuit]
     ctx.actions.run(
         executable = info.layout_generator,
         arguments = [
             "--layout=" + info.layout,
             "--parameters-file=" + parameters_file.path,
             "--pdk=" + pdk,
+            "--block=" + info.block,
             "--gds=" + ctx.outputs.gds.path,
             "--cells=" + ctx.outputs.cells.path,
+            "--drawing=" + ctx.outputs.drawing.path,
             "--spice=" + ctx.outputs.spice.path,
             "--circuit=" + ctx.outputs.circuit.path,
         ],
@@ -134,6 +145,7 @@ def _block_layout_impl(ctx):
             block = info.block,
             cells = ctx.outputs.cells,
             circuit = ctx.outputs.circuit,
+            drawing = ctx.outputs.drawing,
             gds = ctx.outputs.gds,
             pdk = pdk,
             spice = ctx.outputs.spice,
@@ -142,9 +154,11 @@ def _block_layout_impl(ctx):
 
 # The layout of `block` on `pdk`, `name_<pdk>_layout`, drawn by the block's
 # layout generator from its parameters there (ic/ledare/layout/generate.py),
-# all of which it reads from the block's LedareBlockInfo. Its outputs are
+# all of which it reads from the block's LedareBlockInfo: its GDS, its cells,
+# its golden test's Drawing, LVS's netlist and its circuit. Its outputs are
 # named by the macro that makes it, so that other targets name them as
-# files.
+# files. A layout that can't be drawn fails the action, and with it every
+# check that reads the layout.
 block_layout = rule(
     implementation = _block_layout_impl,
     attrs = {
@@ -154,6 +168,7 @@ block_layout = rule(
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "cells": attr.output(mandatory = True),
         "circuit": attr.output(mandatory = True),
+        "drawing": attr.output(mandatory = True),
         "gds": attr.output(mandatory = True),
         "pdk": attr.string(mandatory = True),
         "spice": attr.output(mandatory = True),

@@ -324,6 +324,19 @@ diff shows which layouts changed. Details:
 [layout_library.md](decisions/layout_library.md); usage:
 [layout.md](layout.md#changing-what-layout-code-draws).
 
+**A block's checks read what its layout action drew.** The golden,
+matching and spec checks and the planning of the spec's simulations read
+the cells (and the golden test the `Drawing`) that `name_<pdk>_layout`
+wrote, rather than drawing the layout again; so a layout that can't be
+drawn fails its action, and them all to build. What no layout action
+draws (sweeps' variants, size variants, layouts kept beside a block's,
+a parent's children in its matching test) is drawn in process.
+*Rejected:* drawing the layout in each check's process, so that only the
+tests that measure it fail (it would be drawn again in every run in
+which it draws, half a minute a check for the folded cascode). Details:
+[specs.md](decisions/specs.md), "Area, power and delay";
+[layout_library.md](decisions/layout_library.md).
+
 ## Verification
 
 **Every layout is checked by the PDK's signoff DRC and by LVS, and

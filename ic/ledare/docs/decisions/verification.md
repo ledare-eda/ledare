@@ -87,10 +87,13 @@ on a process. `name_<pdk>_layout` (`block_layout` in
 ic/ledare/layout/layout.bzl) draws the layout from the block's `name`: its
 layout generator's entry point and binary (`layout_generator`) and its
 parameter file on the process, all from the provider. It returns the GDS,
-the cells, the netlist that LVS compares and the circuit as
-`LedareLayoutInfo`, from which `name_<pdk>_lvs_report` (`layout_lvs`),
-`name_<pdk>_extraction` (`layout_extraction`) and `name_<pdk>_gds`
-(`layout_gds`) read the files and the process. `name_<pdk>_drc_arguments`
+the cells, the golden test's Drawing of the layout, the netlist that LVS
+compares and the circuit as `LedareLayoutInfo`, from which
+`name_<pdk>_lvs_report` (`layout_lvs`), `name_<pdk>_extraction`
+(`layout_extraction`) and `name_<pdk>_gds` (`layout_gds`) read the files
+and the process, and the golden, matching and spec checks and the spec
+checks' pools what they measure, rather than drawing the layout again
+(specs.md, "Area, power and delay"). `name_<pdk>_drc_arguments`
 and `name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, one
 a line, from the layout's provider and LVS's (`LedareLvsInfo`), with the
 files that they name in their runfiles; the tests, py_tests of
@@ -145,15 +148,16 @@ rules that read the block's LedareBlockInfo, ...").
 the tests' arguments, one a line, from the same providers and the pool,
 with the files that they name in their runfiles; the tests get `@<its path
 in the runfiles>`, as the DRC and LVS tests do. The matching test's
-arguments include, as `--tested`, the layout and parameter file on the
-process of every block that the block depends on, its own after theirs,
-which the `_depended_on` aspect gathers from their LedareBlockInfo (see "A
-placed block's groups are measured in the parent"), and, as `--other`,
-the declared generator and sources' modules of each of those but the
-block's own, as the children test's do (see "A cell placed that another
-block's code made ..."), and each test's include the entries of
-`known_mismatches` that it reads, from the block's provider (see
-"Shortfalls are listed by PDK, group and rule"). What is
+arguments include, as `--cells`, the cells that the layout action drew,
+from the layout's LedareLayoutInfo, which the test reads; as `--tested`,
+the layout and parameter file on the process of every block that the block
+depends on, its own after theirs, which the `_depended_on` aspect gathers
+from their LedareBlockInfo (see "A placed block's groups are measured in
+the parent"); and, as `--other`, the declared generator and sources'
+modules of each of those but the block's own, as the children test's do
+(see "A cell placed that another block's code made ..."); and each test's
+include the entries of `known_mismatches` that it reads, from the block's
+provider (see "Shortfalls are listed by PDK, group and rule"). What is
 chosen when BUILD files load stays there: the targets' names, the tests'
 sizes and dependencies (the PDK that each imports), and
 `known_asymmetries`, which tags the symmetry test manual and reaches no
@@ -507,19 +511,21 @@ on both PDKs for the blocks that have parameters for both, on gf180mcuD
 only for the folded cascode and the preamplifier, and for the double
 tail on sky130A, whose post-layout test is a known failure and so
 manual, only when that test is run by name. It takes
-under a second: 0.7 s for the folded cascode's 178 fingers on
-gf180mcuD, drawing the cell included, and 0.1 s or less for most blocks.
-*Rejected:* the places in a file of their own beside the netlist (one
-more output of the extraction, input of every post-layout test and
-sweep, which would have to be tied to the netlist as the LVS report is);
-matching the devices to the drawn cell in the extraction's action (it
-has the GDS, not the cell or the schematic's devices, which the spec's
-process draws anyway); Magic's points as the places (a corner of the
-channel, half a finger's width from its centre, whichever way the gate
-runs); the order of the netlist's devices (it is neither the `.ext`
-file's nor the `.res.ext` file's); LVS's netlists (netgen merges
-parallel fingers into one device, and the netlist extracted for it has
-no places either).
+under a second: the folded cascode's whole post-layout spec check, which
+reads the cells that its layout action drew and finds its 178 fingers on
+gf180mcuD, took 1.1 s, and most blocks' less.
+*Rejected:* the places in a file of their own beside the netlist (one more
+output of the extraction, input of every post-layout test and sweep, which
+would have to be tied to the netlist as the LVS report is); matching the
+devices to the drawn cell in the extraction's action, which reads the
+layout action's cells and circuit already (the places would be that file,
+and the spec check reads the cells anyway, for the layout's size, and
+finds the places in under a second); Magic's points as the places (a
+corner of the channel, half a finger's width from its centre, whichever
+way the gate runs); the order of the netlist's devices (it is neither the
+`.ext` file's nor the `.res.ext` file's); LVS's netlists (netgen merges
+parallel fingers into one device, and the netlist extracted for it has no
+places either).
 
 ## Net names
 
@@ -893,17 +899,18 @@ group may hold together); the n-wells' rectangles for their outline (a
 well drawn as several rectangles has edges inside it that are none).
 
 **Every block's golden test recognises its layouts' fingers.**
-`block_golden` runs `fingers` on each layout that it draws, the blocks it
-places included: of the block's parameters in its own golden test, and of
-the size variants in `ic/framework_tests`' tests of them. It fails,
-naming the entries, if they aren't the schematic's; the entries are
-pinned as before. `--update` writes the golden file all the same, and
-names those entries without failing, so that `golden_update` goes on to
-the other files; the test fails until they are fixed. So the recognition
-that the matching test relies on is tried on every block's layout, and on
-the picture layouts at sizes that change the fingers' parity and widths,
-where the matching test (below) draws only the layouts of the block's
-parameters. Every block and variant passes.
+`block_golden` runs `fingers` on each layout that it reads or draws, the
+blocks it places included: the cells that the block's layout actions drew,
+with their circuit, in its own golden test, and the size variants that
+`ic/framework_tests`' tests of them draw. It fails, naming the entries, if
+they aren't the schematic's; the entries are pinned as before. `--update`
+writes the golden file all the same, and names those entries without
+failing, so that `golden_update` goes on to the other files; the test
+fails until they are fixed. So the recognition that the matching test
+relies on is tried on every block's layout, and on the picture layouts at
+sizes that change the fingers' parity and widths, where the matching test
+(below) measures only the layouts of the block's parameters. Every block
+and variant passes.
 *Rejected:* a test per block for the fingers alone (a target in every
 block's package, which the matching test would replace); the rows
 engine's test pictures only (blocks place blocks, put passives beside
@@ -911,21 +918,26 @@ rows and draw rows that no test picture has); `--update` failing for
 fingers that aren't the schematic's too (`golden_update` would stop at
 the first such block, and leave the later blocks' files as they were).
 
-**A layout's matched groups are measured by a test per block and PDK,
-from the drawn cell.** `:<block>_<pdk>_matching`
-(`ic/ledare/layout/matching.py`) draws the layout in process, as the
-golden test does, so it needs neither PDK files nor extraction and takes
-about a second; recognises the cell's fingers (`fingers.py`); and
-measures each group of transistors of the block's module by every rule
-of its level, with the tolerances of proposals/matching.md: unit devices,
-gate direction and distance (minimal); current direction,
-interdigitation, dummies, the same diffusion lengths and the same metal
-(moderate); common centroid, dispersion, compactness, the same well
-edges and no unrelated metal (precise). Its `MatchingReport`
-(`verification.proto`) has each rule's value, limit and verdict, what was
-measured in words, and the highest level that each group meets; the test
-prints the rules that fall short. Groups of resistors, capacitors and
-instances are listed as not checked until they have rules of their own.
+**A layout's matched groups are measured by a test per block and PDK, from
+the drawn cell.** `:<block>_<pdk>_matching`
+(`ic/ledare/layout/matching.py`) reads the cells that the block's layout
+action drew (`--cells`), as the golden test reads its Drawing, and builds
+the schematic, checking that the cells are its module's, so it needs
+neither PDK files nor extraction and takes about a second, however long
+the layout takes to draw (specs.md, "Area, power and delay"); a test of
+another layout that a block's package keeps, which no action draws, draws
+it in process (`layout_matching_test`). It recognises the cell's fingers
+(`fingers.py`); and measures each group of transistors of the block's
+module by every rule of its level, with the tolerances of
+proposals/matching.md: unit devices, gate direction and distance
+(minimal); current direction, interdigitation, dummies, the same diffusion
+lengths and the same metal (moderate); common centroid, dispersion,
+compactness, the same well edges and no unrelated metal (precise). Its
+`MatchingReport` (`verification.proto`) has each rule's value, limit and
+verdict, what was measured in words, and the highest level that each group
+meets; the test prints the rules that fall short. Groups of resistors,
+capacitors and instances are listed as not checked until they have rules
+of their own.
 On today's blocks, with the groups that proposals/matching.md assumed
 added to their modules by a scratch probe, the test gives the verdicts of
 the proposal's probe on all 94 groups and PDKs that it measures, and its
@@ -967,7 +979,7 @@ routing metals alone (`li` over a gate is as near it as `m1`, and a MIM
 plate covers more of it than a wire does).
 
 **A placed block's groups are measured in the parent, and a shortfall is
-the block's only where the block's own test draws the cell placed.** A
+the block's only where the block's own test checks the cell placed.** A
 parent's wires run over the blocks it places, and its diffusion,
 transistors and wells can come beside them; and a cell can be placed that
 no matching test of a block's, drawing only its targets' parameters, sees:
@@ -979,7 +991,7 @@ cell, by every rule of their levels, named by the instance's path as
 parent names them. A rule that such a group falls short of is the placed
 block's (`inner`), and not counted, only if the cell of the parent's
 instance that holds the group, one level down (X1's for `X1/X3:M1/M2`), is
-one that its block's own matching test draws, and the group falls short of
+one that its block's own matching test checks, and the group falls short of
 the rule there, by itself, by as much: no quantity that the verdict
 depends on is larger in the parent beyond rounding (the value; each
 layer's spread for the same metal, each member's share for no unrelated
@@ -997,14 +1009,14 @@ arguments (`name_<pdk>_matching_arguments`), those of every block that the
 block depends on, which an aspect gathers (`_depended_on`); the test draws
 those whose module is placed in the cell and compares cells by their
 fingerprints. It decides whose a shortfall is one level down only: it
-finds the cells that blocks' own tests draw at any depth only for the next
+finds the cells that blocks' own tests check at any depth only for the next
 entry's check, that a cell of another block's code is one of them. So a
 child's tested cell placed inside a cell of the parent's own code, as
 inside a unit cell that places a block, has its shortfalls charged to the
 parent, as the cell one level down is no test's; comparing with the
 nearest cell further down that is a test's stays rejected, below. A test
 places a block of two transistors drawn side by side twice, as the cell
-its own test draws, with an `m4` wire over one member of the first: that
+its own test checks, with an `m4` wire over one member of the first: that
 group falls short of the same metal and of no unrelated metal in the
 parent, and both fall short of four rules by themselves, which are their
 block's; a wire over a member that a column of the block's own already
@@ -1016,7 +1028,7 @@ what the wire adds (the purity lint lets the framework's test blocks
 import each other, as it lets `ic.blocks`).
 *Rejected:* only the rules that a parent's shapes can change, the rest
 being the block's own test's, as proposals/matching.md proposed (a block
-at sizes that no test of its own draws can fall short of any rule:
+at sizes that no test of its own checks can fall short of any rule:
 current direction depends on the fingers a place); leaving to the
 block's test whatever the cell one level down falls short of by itself,
 whatever cell it is (the same: at other sizes, no test would report it);
@@ -1035,9 +1047,9 @@ would rerun when one changed).
 
 **A cell placed that another block's code made is one that a block's own
 test draws, or the matching test fails.** Every use of another block is a
-child's target, whose own tests draw its cell at its parameters
+child's target, whose own tests check its cell at its parameters
 (blocks.md, "Every use of a block depends on a declared target, ..."), so
-a cell placed that no test of its own draws can only be of the parent's
+a cell placed that no test of its own checks can only be of the parent's
 own code: a module that its generator made, or a helper's that no block
 declares or defines (an array's unit cell), whose shortfalls are the
 parent's, as above. The matching test fails, naming the instance by its
@@ -1045,7 +1057,7 @@ path and whose code made its module, for a cell placed, in the cell or in
 a cell of the parent's own code, that another block's code made and that
 the own test of none of the blocks that the parent depends on draws
 (`untested` in the MatchingReport), whatever `known_mismatches` lists;
-inside a cell that a block's own test draws, that test looks. It accepts
+inside a cell that a block's own test checks, that test looks. It accepts
 the cell that any of those blocks' tests draws, and the children test
 holds the module to a child's parameters (schematics.md, "A parent names
 its children's targets, ..."). It tells another block's code as the
@@ -1058,7 +1070,7 @@ instances by every path to it. The children test checks the schematic and
 the benches, and this the layout, which can place a child's module at the
 child's parameters as a cell that no target draws, with another of its
 block's layout generators (the StrongARM's four tracks'). A sweep calls
-`matching.report` without the cells that blocks' own tests draw and
+`matching.report` without the cells that blocks' own tests check and
 without whose code the modules are, so that a variant that changes a
 child's fields, which places a cell that no test draws, is reported with
 every shortfall the parent's (the `match` column), not refused; the sweep
@@ -1079,7 +1091,7 @@ shortfalls listed in the parent's BUILD file, where every use is to be
 checked by the block's own suite); the children test alone (it passes a
 child's module that the layout draws otherwise); checking the layout in
 the children test or in a test of its own (the matching test already draws
-the cells that blocks' own tests draw, to compare them, and every block
+the cells that blocks' own tests check, to compare them, and every block
 with a layout has one; the children test draws no layout); refusing every
 cell that no test draws (an array's unit cell would need a target of its
 own); refusing only cells whose groups the test measures (a use is a use
