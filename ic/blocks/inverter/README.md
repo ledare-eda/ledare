@@ -68,11 +68,14 @@ the buffer's are, stand at different heights.
 Until pictures could land a strap there (proposals/routing_pictures.md,
 gap 2), each strap was fed on m2 from its transistor's source, and on
 sky130A the NMOS stood 200 nm above its tap, to give its drain's via room
-below its source's: the cell was 0.135 µm taller there. On gf180mcuD the
-PMOS stands 20 nm further below its tap than the rules ask: in a wide
-NMOS, the drain's via, which y's column pulls up, pushes the gates' via
-up, and these 20 nm keep the buffer's stages joining up to a second stage
-4.95 times as wide as the first ([buffer](../buffer)).
+below its source's: the cell was 0.135 µm taller there. The rows' gaps
+are `auto`, which the routing fits as near as the rules let the rows be,
+but on gf180mcuD the PMOS stands at least 20 nm further below its tap
+than the rules ask (`at_least(180)`), which no lowering of the inverter
+derives: in a wide NMOS, the drain's via, which y's column pulls up,
+pushes the gates' via up, and these 20 nm keep the buffer's stages
+joining up to a second stage 4.95 times as wide as the first
+([buffer](../buffer)), rather than 4.9.
 
 The layout passes DRC and LVS on both PDKs. Its spec, the worst over each
 test's conditions, before and after layout:

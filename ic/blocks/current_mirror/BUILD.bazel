@@ -15,7 +15,7 @@ py_proto_library(
     deps = [":current_mirror_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(..., dummies=1), proposals/matching.md, step 6): the row ends on vss, so they would be tied where they are and meet this rule, but they make the cell 31 % larger, past its area limit (README.md, Matching)"
+_DUMMIES = "the layout doesn't put the rows' dummies at its row's ends (row(..., dummies=1), proposals/matching.md, step 6): the row ends on vss, so they would be tied where they are and meet this rule, but they make the cell 31 % larger, for nothing that the spec measures (README.md, Matching)"
 
 _DIFFUSION = "M2's outer fingers end the row's diffusion and M1's are in its middle; the rows' dummies at the row's ends would bring them from 67 or 68 % apart to 30 %, not make them equal"
 

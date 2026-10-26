@@ -150,7 +150,7 @@ from ic.ledare.layout.layout import row, tap
 
 mirror = row("M2 M1 M2", name="mirror", sd="down")
 ground = tap("vss", name="ground")
-native = layout.place_rows(mirror, ground, gaps=[2000])
+native = layout.place_rows(mirror, ground)  # gaps: auto
 devices = native.row(mirror)
 rail = native.row(ground).rail
 assert rail is not None

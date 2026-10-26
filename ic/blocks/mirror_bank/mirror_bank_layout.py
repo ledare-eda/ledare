@@ -70,8 +70,11 @@ tap0 [ ────────────────────────�
 """
 
 SYMMETRY = (
-    # The middle rows' collectors are each other's images.
-    mirror_y(r2="r3", within=("r3", "r2")),
+    # The array is its own image top to bottom: its rows and tap rows are
+    # each other's, the middle rows' collectors too, so that the gaps that
+    # the lowering derives (auto) keep every row's image as far from the
+    # middle as the row, and the members' centroids together.
+    mirror_y(r0="r5", r1="r4", r2="r3", tap0="tap3", tap1="tap2"),
     # The crossing's accesses mirror each other across the axis...
     mirror_x(outa="outb", P="Q", X="Y", W="Z", within=("r3", "r2")),
     # ...the lower ones turn half about their own column...
@@ -107,7 +110,11 @@ _ARRAY = (
 
 def place_bank(p: MirrorBankParameters, layout: Layout) -> NativeRows:
     """Place the six rows, a dummy at each end of each, between four tap
-    rows, each pair of rows facing each other."""
+    rows, each pair of rows facing each other, as near as the rules let
+    them: their gaps are auto, which the lowering widens to the room that
+    the picture needs, the gates' channels between a row and its tap row
+    and the drains' between a pair's rows (`Layout.native_rows` gives the
+    rows as drawn)."""
     # The picture names one contact of each net a place, which the rows give
     # with one finger a place: the reference's four.
     if p.unit.fingers * p.unit.multiplier * p.reference_units != 4:
@@ -121,18 +128,8 @@ def place_bank(p: MirrorBankParameters, layout: Layout) -> NativeRows:
         for k, names in enumerate(_ARRAY)
     ]
     taps = [tap("vss", name=f"tap{i}") for i in (3, 2, 1, 0)]
-    # Native-envelope gaps: the gates' channel between a row and its tap
-    # row, and the drains' channel between a pair's rows.
-    gate, pair = {"gf180mcuD": (840, 2060), "sky130A": (600, 1520)}[layout.pdk.name]
     return layout.place_rows(
-        taps[0],
-        *rows[0:2],
-        taps[1],
-        *rows[2:4],
-        taps[2],
-        *rows[4:6],
-        taps[3],
-        gaps=[gate, pair, gate] * 3,
+        taps[0], *rows[0:2], taps[1], *rows[2:4], taps[2], *rows[4:6], taps[3]
     )
 
 

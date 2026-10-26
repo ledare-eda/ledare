@@ -164,8 +164,8 @@ layout; the bank's ratio spec does not stand in for those checks.
   after layout, on both PDKs.
 * **Area.** No use gives the bank room, so its area is at most a quarter
   more than it was when the limit was set, 1792 µm² on sky130A and
-  2167 µm² on gf180mcuD: 2240 and 2709 µm². The layout takes 1757 and
-  2095 µm².
+  2167 µm² on gf180mcuD: 2240 and 2709 µm². The layout takes 1500 and
+  1555 µm².
 
 The outputs aren't cascoded. A long simple mirror meets the output
 range on both PDKs, and a cascode would need a gate-source voltage and a
@@ -267,7 +267,8 @@ The picture states `shield("ibias", by="vss")`: its columns S and T flank
 against the picture, and `finish` against the drawn cell. A spacing,
 `spacing("ibias", "outd", times=k)` (pictures.md, "Techniques"), was
 measured against it, on the same picture without S and T, through the
-ordinary sweep after layout on both PDKs.
+ordinary sweep after layout on both PDKs, with the gaps that the layout
+stated before they were `auto`.
 There `outd`'s column D already stands three columns from I, with `vss`'s
 V and `outc`'s C between, beyond the nearest neighbours between which
 Magic extracts sidewall coupling: they are 1.4 µm apart on gf180mcuD's
@@ -381,10 +382,21 @@ channel between them (see [Dummies and turning](#dummies-and-turning)).
 
 `place_bank` places the array's six rows, each with a dummy at each
 end, between four tap rows of `vss` (`Layout.place_rows`), the rows of
-each pair facing each other. It states the gaps between them: 840 nm on
-gf180mcuD and 600 nm on sky130A between a row and its tap row, for the
-gates' tracks, and 2060 and 1520 nm between the rows of a pair, for
-their drains' tracks and, in the middle, the crossing. The picture,
+each pair facing each other. Their gaps are `auto`, which the lowering
+widens to the room that the picture needs: between a row and its tap
+row, for the gates' tracks, 355 nm on gf180mcuD and 510 nm on sky130A
+(the middle pair's 280 and 270 nm), and between the rows of a pair, for
+their drains' tracks and, in the middle, the crossing, 610 and 710 nm
+(the middle pair's 510 and 500 nm). It stated 840 and 2060 nm on
+gf180mcuD and 600 and 1520 nm on sky130A before, in a cell 7.51 and
+3.66 µm taller. The picture states the array's symmetry top to bottom
+(`SYMMETRY`'s `mirror_y`, the rows and tap rows each other's images), so
+that the gaps derived keep every row as far from the array's middle as
+its image: without it, the 3.6 µm units' array on gf180mcuD derived its
+middle pair 35 nm nearer one tap row than the other, its members'
+centroids 35 nm apart. On sky130A the outer rows' `ibias` gate accesses
+on the axis stand between the tap's rail and `outd`'s drain strap, which
+needs the 510 nm; with 3.6 and 4.4 µm units, 270 nm. The picture,
 `ROUTING`, routes them, and `bazel run :mirror_bank_picture_explain`
 shows what each of its elements expands to:
 
@@ -414,64 +426,65 @@ shows what each of its elements expands to:
 `outa`'s and `outb`'s pins are their crossing tracks, on `m2` across the
 middle of the cell; `ibias`'s, `vss`'s, `outc`'s and `outd`'s are
 lengths of their columns, on `m3` at its right edge. The cell is
-71.94 × 29.12 µm (2095 µm²) on gf180mcuD and 70.14 × 25.05 µm
-(1757 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
+71.94 × 21.61 µm (1555 µm²) on gf180mcuD and 70.14 × 21.39 µm
+(1500 µm²) on sky130A, and passes DRC and LVS on both, LVS comparing it
 with the schematic and the dummies that its cell reports. The members'
-centroids are within 10 nm of each other. The symmetry test compares 265
-(gf180mcuD) and 266 (sky130A) parasitics with their mirror images' (by
-the symmetric pair, `outa`'s with `outb`'s), and none differ.
+centroids are within 10 nm of each other. The symmetry test compares 266
+parasitics on each PDK with their mirror images' (by the symmetric
+pair, `outa`'s with `outb`'s), and none differ.
 
 Before and after layout, the range over each test's conditions:
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
 | `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0026 to 1.0080 | 1.0003 to 1.0069 | 1.0009 to 1.0075 | 1 ± 2 % |
-| `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0166 | 2.0006 to 2.0137 | 2.0026 to 2.0158 | 2 ± 2 % |
-| `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0331 | 4.0013 to 4.0275 | 4.0041 to 4.0305 | 4 ± 2 % |
-| Compliance (within 3 %) | 0.171 to 0.274 V | 0.171 to 0.274 V | 0.197 to 0.272 V | 0.195 to 0.272 V | 0.2 of the supply |
+| `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0167 | 2.0006 to 2.0137 | 2.0029 to 2.0162 | 2 ± 2 % |
+| `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0332 | 4.0013 to 4.0275 | 4.0047 to 4.0312 | 4 ± 2 % |
+| Compliance (within 3 %) | 0.171 to 0.274 V | 0.170 to 0.274 V | 0.197 to 0.272 V | 0.194 to 0.272 V | 0.2 of the supply |
 | Highest output (within 3 %) | 2.97 to 3.50 V | 2.97 to 3.48 V | 1.62 to 1.98 V | 1.62 to 1.98 V | 0.8 of the supply |
 | Input voltage | 0.772 to 1.070 V | 0.772 to 1.070 V | 0.680 to 0.797 V | 0.680 to 0.798 V | at most the supply - 0.4 V |
-| Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.11 to 45.33 µA | 45.01 to 45.28 µA | 45.04 to 45.31 µA | at most 49.5 µA |
-| 3-sigma ratio spread, `outa` | 2.15 % | 2.08 % | 2.83 % | 2.22 % | 3 % |
-| `outb` | 2.24 % | 2.01 % | 2.37 % | 2.54 % | 3 % |
-| `outc` | 1.87 % | 1.97 % | 2.33 % | 2.12 % | 3 % |
-| `outd` | 1.83 % | 1.73 % | 2.03 % | 1.85 % | 3 % |
-| Coupling of the outputs to `ibias` | | 5.47 fF | | 8.76 fF | at most 13.8 fF, 24.1 fF |
-| Area | 2095 µm² | | 1757 µm² | | at most 2709 µm², 2240 µm² |
+| Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.11 to 45.33 µA | 45.01 to 45.28 µA | 45.05 to 45.31 µA | at most 49.5 µA |
+| 3-sigma ratio spread, `outa` | 2.15 % | 2.10 % | 2.83 % | 2.41 % | 3 % |
+| `outb` | 2.24 % | 2.00 % | 2.37 % | 2.32 % | 3 % |
+| `outc` | 1.87 % | 2.00 % | 2.33 % | 2.31 % | 3 % |
+| `outd` | 1.83 % | 1.65 % | 2.03 % | 1.86 % | 3 % |
+| Coupling of the outputs to `ibias` | | 6.69 fF | | 10.53 fF | at most 13.8 fF, 24.1 fF |
+| Area | 1555 µm² | | 1500 µm² | | at most 2709 µm², 2240 µm² |
 
 The bank has no supply pin, so its currents don't depend on the supply,
 and at a given corner and temperature the band ends above half the supply
 at one voltage, whatever the supply; the highest output is the supply
-where that voltage is above it. On gf180mcuD that voltage is 3.19 to
+where that voltage is above it. On gf180mcuD that voltage is 3.18 to
 3.48 V after layout, below the supply at every corner and temperature at 1.1 of the
 supply, at -40 °C (and at ff and 27 °C after layout) at the nominal
 supply, and nowhere at 0.9 of it; on sky130A, below the supply only at
-1.1 of it and -40 °C. The smallest margins are there: 3.19 V
-post-layout against 2.90 V on gf180mcuD, and 1.84 V against 1.58 V on
+1.1 of it and -40 °C. The smallest margins are there: 3.18 V
+post-layout against 2.90 V on gf180mcuD, and 1.83 V against 1.58 V on
 sky130A. The spreads differ after layout because extraction gives every
 finger a device of its own, which draw other random values than the
 schematic's devices with multipliers; layout doesn't change the spread.
-Every worst spread is at fs or ff and -40 °C. sky130A's post-layout
-`outa` is the one exception to the spread growing towards -40 °C at tt:
-2.11 % at 125 °C against 2.10 % at -40 °C, which 100 samples can't tell
-apart.
+Every worst spread is at fs or ff and -40 °C, and at tt every spread
+grows towards -40 °C. In the cell that the stated gaps drew, whose
+extraction dealt the samples to other fingers, the spreads after layout
+were 2.08, 2.01, 1.97 and 1.73 % on gf180mcuD and 2.22, 2.54, 2.12 and
+1.85 % on sky130A.
 
-Condition by condition, layout moves the ratios by +72 to +121 ppm of
-their weights (`outa` and `outb`), +274 to +453 ppm (`outc`) and +258 to
-+427 ppm (`outd`) on gf180mcuD, and by +376 to +587, +675 to +1047 and
-+487 to +756 ppm on sky130A, at least 19 times inside the 2 % tolerance;
-the compliance by less than 1.5 mV, the highest output by up to 18 mV
-(gf180mcuD) and 27 mV (sky130A) down, and the input by 0.3 and 0.5 mV
-up. (A ratio's move in ppm of its weight is the change of the ratio over
-its weight, the measure of the 2 % tolerance.) `vss` carries the units'
-source current to its column at the cell's right edge, and the symmetry
-test finds the reference's sources' mean potential on it 27 µV
-(gf180mcuD) and 49 µV (sky130A) above `outc`'s (see
-[Matching](#matching)). The currents are small, 45 µA in all through
-`vss`. In a DAC, `ibias` is the sensitive net, the gate of every unit,
-and the outputs are aggressors; their wiring has 3.70, 3.70, 11.19 and
-12.63 fF (`outa` to `outd`) on gf180mcuD and 5.10, 5.10, 13.83 and
-16.52 fF on sky130A, which a DAC's settling would see.
+Condition by condition, layout moves the ratios by +73 to +122 ppm of
+their weights (`outa` and `outb`), +284 to +471 ppm (`outc`) and +263 to
++438 ppm (`outd`) on gf180mcuD, and by +375 to +586, +785 to +1221 and
++597 to +929 ppm on sky130A, at least 16 times inside the 2 % tolerance;
+the compliance by up to 0.2 mV (gf180mcuD) and 3.0 mV (sky130A), the
+highest output by up to 32 and 44 mV down, and the input by 0.3 and
+0.5 mV up. (A ratio's move in ppm of its weight is the change of the
+ratio over its weight, the measure of the 2 % tolerance.) `vss` carries
+the units' source current to its column at the cell's right edge, and
+the symmetry test finds the members' mean potentials on it and on
+`ibias` at most 29.9 µV (gf180mcuD) and 49.0 µV (sky130A) apart, the
+gates' on `ibias` (see [Matching](#matching)). The currents are small,
+45 µA in all through `vss`. In a DAC, `ibias` is the sensitive net, the
+gate of every unit, and the outputs are aggressors; their wiring has
+3.66, 3.66, 12.49 and 13.60 fF (`outa` to `outd`) on gf180mcuD and 5.10,
+5.09, 13.92 and 16.48 fF on sky130A, which a DAC's settling would see.
 
 ### Dummies and turning
 
@@ -521,7 +534,7 @@ sky130A; the shortfalls are listed in `known_mismatches`):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
-| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (105 / 110 % of the group's mean squared distance from its centroid), same metal (7.0 / 5.5 % apart) |
+| M0 to M4 | precise | minimal | same diffusion lengths (29.7 / 29.8 % apart), dispersion (118 / 117 % of the group's mean squared distance from its centroid), same metal (7.2 / 3.8 % apart) |
 | M1, M2 | precise | precise | None |
 
 The array meets common centroid (every member's centroid within 10 nm of
@@ -555,10 +568,10 @@ second.
 
 The columns stand right of the array, so neither group has unrelated
 metal over its gates. The collectors over the rows are `m2`: over 21 %
-of M0's, M1's and M2's gate area on gf180mcuD, as the middle rows
-collect the reference's drains as well as their sources, and over 14 %
-of M3's and M4's (10.5 and 5.0 % on sky130A): the bank's `same metal`
-shortfall. The unit outputs have equal coverage and meet every precise
+of M0's gate area on gf180mcuD and 21.2 % of M1's and M2's, as the
+middle rows collect the reference's drains as well as their sources, and
+over 14 % of M3's and M4's (10.5, 10.8 and 7.0 % on sky130A): the bank's
+`same metal` shortfall. The unit outputs have equal coverage and meet every precise
 geometric requirement.
 
 After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`)
@@ -567,15 +580,16 @@ point that the spec names (`operating_point` in `mirror_bank_spec.py`:
 the reference current in and the outputs at half the supply, as
 `test_ratios` and `test_matching` simulate the bank). The same drops are
 within their limits, a tenth of two units' random offset scaled to the
-members' fingers: the mean potentials of the reference's sources and
-`outc`'s on `vss` are 27.2 µV apart on gf180mcuD (limit 74.6 µV) and
-48.9 µV on sky130A (76.3 µV); the unit outputs' are alike. The bank falls short of
+members' fingers: the largest difference is of the gates' mean
+potentials on `ibias`, the reference's and `outd`'s 29.9 µV apart on
+gf180mcuD (limit 68.1 µV), and `outa`'s and `outd`'s 49.0 µV on sky130A
+(69.7 µV); the unit outputs' are alike. The bank falls short of
 the same coupling, which `known_mismatches` lists: each output's drains
 are collected and fed to its column on wiring whose length doesn't
 follow its number of fingers, so per finger `outa`'s and `outb`'s 4
-couple 0.25 fF to `vss`, `outc`'s 8 0.95 fF and `outd`'s 16 0.51 fF on
-gf180mcuD (0.48, 1.03 and 0.58 fF on sky130A), and to `ibias` 0.27,
-0.16 and 0.13 fF (0.41, 0.24 and 0.22 fF), where the limit is 0.01 fF
+couple 0.16 fF to `vss`, `outc`'s 8 0.77 fF and `outd`'s 16 0.40 fF on
+gf180mcuD (0.37, 0.92 and 0.52 fF on sky130A), and to `ibias` 0.35,
+0.19 and 0.15 fF (0.51, 0.30 and 0.26 fF), where the limit is 0.01 fF
 and 1 %. A ratioed group's drains can't be wired alike per finger short
 of wiring every unit alike. The reference, whose drain is on `ibias`, is
 left out, as a diode is, and the unit outputs' coupling is left to the
@@ -596,18 +610,18 @@ layout:
 
 | | `outa` | `outb` | `outc` | `outd` |
 |---|---|---|---|---|
-| gf180mcuD, threshold | 0.011 / 0.008 | 0.011 / 0.007 | 0.011 / 0.009 | 0.011 / 0.016 |
-| gf180mcuD, current factor | 0.040 / 0.013 | 0.040 / 0.032 | 0.040 / 0.029 | 0.040 / 0.051 |
-| sky130A, threshold | 0.036 / 0.038 | 0.036 / 0.012 | 0.036 / 0.015 | 0.036 / 0.014 |
-| sky130A, current factor | 0.060 / 0.093 | 0.060 / 0.015 | 0.060 / 0.041 | 0.060 / 0.023 |
+| gf180mcuD, threshold | 0.011 / 0.001 | 0.011 / 0.001 | 0.011 / 0.006 | 0.011 / 0.010 |
+| gf180mcuD, current factor | 0.040 / 0.009 | 0.040 / 0.010 | 0.040 / 0.020 | 0.040 / 0.038 |
+| sky130A, threshold | 0.036 / 0.015 | 0.036 / 0.014 | 0.036 / 0.015 | 0.036 / 0.014 |
+| sky130A, current factor | 0.060 / 0.043 | 0.060 / 0.043 | 0.060 / 0.040 | 0.060 / 0.022 |
 
 * The common centroid cancels each output's error against the reference
   to a common shift, the same for every output before layout, as the
   array's centre is off the cell's, which moves the ratios by the
   outputs' drain voltage against the diode's; after layout the wiring
-  adds to it or takes from it, by up to 0.05 ppm per %/mm.
+  takes from it, by up to 0.03 ppm per %/mm.
 * Against the limits, 300 ppm per mV/mm and 3000 ppm per %/mm, the
-  array takes at most 0.013 % and 0.003 %. A scratch copy of the bank,
+  array takes at most 0.012 % and 0.002 %. A scratch copy of the bank,
   drawn by the rows engine with each transistor's units together (`M4`
   in the top two rows and one more, `M3` below them, and the reference
   and the unit outputs in the bottom two rows), erred by 52 to 155 ppm

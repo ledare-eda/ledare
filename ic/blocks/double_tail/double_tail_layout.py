@@ -95,14 +95,13 @@ def routing() -> Picture:
 
 
 def place_double_tail(layout: Layout) -> NativeRows:
-    """The two stages' rows, with explicit channel gaps, which the pictures
-    route, and the authored construction (double_tail_authored_layout.py)."""
-    # Native-envelope gaps, top to bottom: upper supply, latch feedback,
-    # lower output collectors, integrating nodes/tail, input pins, precharge.
-    gaps = {
-        "gf180mcuD": (1450, 2060, 840, 1450, 840, 840),
-        "sky130A": (1060, 1520, 600, 1060, 600, 600),
-    }[layout.pdk.name]
+    """The two stages' rows, which the pictures route, and the authored
+    construction (double_tail_authored_layout.py), as near as the rules let
+    them: their gaps are auto, which each lowering widens to the room that
+    its routing needs, top to bottom the upper supply's, the latch's
+    feedback, the lower output collectors', the integrating nodes' and the
+    tail's, the inputs' pins' and the precharge switches'
+    (`Layout.native_rows` gives the rows as drawn)."""
     return layout.place_rows(
         tap("vdd", name="vdd_top"),
         row("M11 M9 | M10 M11", name="latch_p", sd="up"),
@@ -111,7 +110,6 @@ def place_double_tail(layout: Layout) -> NativeRows:
         row("M1 M0 | M0 M2", name="input", sd="up"),
         row("M3 | M4", name="precharge", sd="down"),
         tap("vdd", name="vdd_bottom"),
-        gaps=gaps,
     )
 
 

@@ -1604,16 +1604,25 @@ What a picture can't draw, from the ports and from the plan's statements
       the gaps tried on the way); trying gaps by lowering again (a
       lowering a try, and no least); the lowering choosing which tap
       reaches a row (a disjunction); moving rows in x, or reordering rows
-      or fingers (placement's). The current mirror's reserved 2 µm channel
-      stays the block's choice, at which it is qualified: `auto` would
-      derive 670 nm on gf180mcuD and 470 nm on sky130A, no search of
-      placements, as the rows' order and x stay.
+      or fingers (placement's).
     **Built, the second step,** as designed (routing.md, "Native
     transistor rows"; decisions/authored_routing.md, "A gap between native
     rows is pinned, or at least a value, ..."). The preamplifier's gaps are
     all `auto`; the inverter keeps its own, as the routing needs no more
     than the rules' and its 180 nm on gf180mcuD are the buffer's. The
     measurements are in !187's description and pinned by the tests.
+    **Adopted by the picture blocks** (!189): the current mirror's
+    channel, the OTA's, the mirror bank's and the double tail's gaps,
+    the authored construction's too, are `auto`, as the preamplifier's and
+    the power switch's were, each requalified against its unchanged spec,
+    and the inverter states only its least on gf180mcuD, `at_least(180)`,
+    for the buffer. The StrongARM keeps its
+    gaps for now: at those that `auto` derives, the lowering puts its
+    clock's column, a point that is its own image, off the axis on
+    gf180mcuD, as it holds on the axis no such point (strongarm_layout.py,
+    `place_strongarm`); the follow-up that holds such points there
+    (t3/self-mirror-axis) adopts `auto` in it. The measurements are in
+    !189's description.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

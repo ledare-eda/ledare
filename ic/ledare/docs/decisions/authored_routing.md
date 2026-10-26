@@ -94,8 +94,12 @@ list specifies, between adjacent rows top to bottom, `auto` (`at_least(0)`)
 or `at_least(n)`, which the lowering widens where its constraints need room,
 or a number of nm, pinned (the rows that far apart, or as far as the PDK's
 clearances ask, which the routing can't change). Omitted, every gap is
-`auto`, the normal form: a block pins only a gap that something other than
-its routing sets. The lowering solves where the rows are placed
+`auto`, the normal form: a block states a gap only where something other
+than its routing sets it, as a least (`at_least`) where that is a least, as
+the inverter's 180 nm on GF180MCU for the buffer's pins, else pinned, with
+the reason beside it; the StrongARM's stay pinned only until Ledare holds a
+picture's point that is its own image on the axis, which at `auto` drifts
+off it there. The lowering solves where the rows are placed
 first, so that rows that fit stay, at no cost; where its constraints can't
 hold, it widens the free gaps to the least at which they hold, the pinned
 held (its error's room, "A lowering that can't hold on native rows says what
@@ -161,13 +165,14 @@ block's layout (`layer=`, `dummies=`).
 can expose multiple native gate bars. The mirror's picture joins every bar and
 reference drain with M1 through its diode connection (`sd+g`), which the
 expansion does for any row, merging coincident x positions and connecting the
-resulting points in physical order. It explicitly reserves a 2 um collector
-channel, pinned, rather than `auto`, which would derive 670 nm on GF180MCU and
-470 nm on SKY130, the rows' order and x kept. This favors an inspectable
-first adoption over minimum area; its area and parasitic measurements are
-recorded in the block's qualification. *Rejected:* relying on the nominal row's single
+resulting points in physical order. Its collector's channel is `auto`, which
+the lowering derives, 670 nm on GF180MCU and 470 nm on SKY130, the rows' order
+and x kept; its area and parasitic measurements are recorded in the block's
+qualification. *Rejected:* relying on the nominal row's single
 gate/drain contact; adding new routing or topology-inference machinery for this
-block.
+block; the 2 µm channel, pinned, that the first adoption reserved to be
+inspectable before the lowering derived gaps (26 and 31 % of the cell's
+height, which the routing didn't use).
 
 **Keep intent assistance optional and bound to the authoring context.**
 `MatchedNets` validates full flat circuit symmetry and directly scoped parasitic

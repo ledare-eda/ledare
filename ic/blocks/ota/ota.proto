@@ -36,12 +36,10 @@ message OtaParameters {
   // load's own are its gates', drains' and the supply's. Only the
   // low-offset OTA's layout reads it, as `pair_columns`.
   ledare.Stack.Group.Columns load_columns = 9;
-  // Minimum gaps between the rows' envelopes of the layout that ota and
-  // ota_fast draw, in integer nm: vdd/load, load/pair, pair/bias,
-  // bias/vss, from top to bottom. Empty uses the layout's defaults;
-  // otherwise give four nonnegative values. The low-offset OTA's layout
-  // refuses this setting.
-  repeated int32 routing_gaps_nm = 10;
+  // Removed when the layout's gaps became auto, which the lowering derives
+  // (README.md, "Layout"): 10 routing_gaps_nm, the gaps between the rows,
+  // for a sweep.
+  reserved 10;
 }
 
 // What a use requires of the OTA, the `ota` block and its variant

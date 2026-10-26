@@ -38,7 +38,8 @@ The row is `M2 M1 M2`, with both device centroids in the middle. Native geometry
 supplies the transistor contacts and gate bars. Explicit M1 wires join all
 reference drain/gate contacts and connect sources to the substrate rail. One M2
 collector joins the output drains. Its spatial order is rail, collector, devices,
-bottom to top, inside a fixed 2 um native-envelope gap.
+bottom to top, in a native-envelope gap that the lowering derives (`auto`):
+670 nm on GF180 and 470 nm on SKY130, where the layout reserved 2 um before.
 
 Finger count is topology-relevant: odd groups can expose multiple gate bars.
 The block joins all of them, merging coincident contact positions. Output
@@ -62,40 +63,46 @@ geometric matching:
 
 | Variant | GF180 area (um²) | SKY130 area (um²) | Qualification on both PDKs |
 |---|---:|---:|---|
-| Base | 51.79 | 40.94 | Qualified with existing dummy/diffusion exceptions |
-| W=3.6 um | 50.35 | 39.30 | Qualified with those exceptions |
-| W=4.4 um | 53.78 | 42.58 | Qualified with those exceptions |
-| L=0.9 um | 48.66 | 37.94 | Qualified with those exceptions |
-| L=1.1 um | 54.91 | 43.94 | Qualified with those exceptions |
-| Ratio=1 | 35.95 | 28.13 | Qualified with those exceptions |
-| Fingers=1 | 43.40 | 34.04 | Extra current-direction matching shortfall |
-| Fingers=3, W=3.6 um | 66.77 | 52.73 | Area failure and current-direction shortfall |
-| Fingers=4 | 80.24 | 63.52 | Area failure |
+| Base | 38.57 | 28.43 | Qualified with existing dummy/diffusion exceptions |
+| W=3.6 um | 37.13 | 26.79 | Qualified with those exceptions |
+| W=4.4 um | 40.56 | 30.06 | Qualified with those exceptions |
+| L=0.9 um | 36.24 | 26.34 | Qualified with those exceptions |
+| L=1.1 um | 40.90 | 30.51 | Qualified with those exceptions |
+| Ratio=1 | 26.77 | 19.53 | Qualified with those exceptions |
+| Fingers=1 | 35.40 | 26.61 | Extra current-direction matching shortfall |
+| Fingers=3, W=3.6 um | 46.63 | 33.54 | Extra current-direction matching shortfall |
+| Fingers=4 | 54.89 | 39.25 | Passes, with those exceptions |
 
 Area limits are 65.5 um² (GF180) and 45.75 um² (SKY130). The two matching
 exceptions concern missing end dummies and unequal diffusion lengths.
-The sweeps complete all nine points on both PDKs. Their only spec failures are
-the three-/four-finger area cases; the geometric matching shortfalls above also
-remain visible in the reports. No exception is added for the odd-finger probes.
+The sweeps, last run on 2026-10-25 with the gap `auto`, complete all nine
+points on both PDKs, and every point passes every expectation; the
+geometric matching shortfalls above remain visible in the reports. With
+the 2 um channel reserved before, the cells were 1.33 (GF180) and
+1.53 um (SKY130) taller, and three and four fingers failed the area
+limits (66.77 and 80.24 um², 52.73 and 63.52 um²). No exception is added
+for the odd-finger probes.
 Ratios 3 and 4 are beyond the block's qualified current budget.
 
 ## Nominal layout
 
-Measured on 2026-10-21 using the repository's pinned PDKs, extractor and simulator.
+Measured on 2026-10-25 using the repository's pinned PDKs, extractor and
+simulator, with the gap `auto` (with the 2 um channel reserved before, on
+2026-10-21, in parentheses).
 
 | Metric | GF180 | SKY130 |
 |---|---:|---:|
-| Width × height (um) | 9.94 × 5.21 | 8.18 × 5.005 |
-| Area (um²) | 51.787 | 40.941 |
+| Width × height (um) | 9.94 × 3.88 (9.94 × 5.21) | 8.18 × 3.475 (8.18 × 5.005) |
+| Area (um²) | 38.567 (51.787) | 28.426 (40.941) |
 | Geometric matching shortfalls | 2 | 2 |
-| Wiring C(iin, vss), fF | 3.513 | 3.204 |
-| Wiring C(iout, vss), fF | 1.003 | 1.338 |
-| Wiring C(iin, iout), fF | 0.306 | 0.570 |
-| Source mean-potential difference, uV | 11.20 | 45.94 |
+| Wiring C(iin, vss), fF | 3.626 (3.513) | 3.381 (3.204) |
+| Wiring C(iout, vss), fF | 0.797 (1.003) | 1.099 (1.338) |
+| Wiring C(iin, iout), fF | 0.342 (0.306) | 0.630 (0.570) |
+| Source mean-potential difference, uV | 9.54 (11.20) | 50.49 (45.94) |
 | Allowed difference, uV | 317.02 | 292.57 |
-| Worst post-layout current ratio (target 2) | 2.08073 | 2.05953 |
-| Worst post-layout output current, uA | 40.89 | 40.55 |
-| Post-layout ratio spread, 3 sigma (%) | 8.51 | 10.05 |
+| Worst post-layout current ratio (target 2) | 2.08069 (2.08073) | 2.05945 (2.05953) |
+| Worst post-layout output current, uA | 40.89 (40.89) | 40.55 (40.55) |
+| Post-layout ratio spread, 3 sigma (%) | 9.72 (8.51) | 11.32 (10.05) |
 
 The capacitances sum extracted SPICE `C` elements between the indicated logical
 nets, grouping resistive subnodes such as `iin.t2` back into `iin`. They exclude

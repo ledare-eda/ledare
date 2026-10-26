@@ -375,8 +375,9 @@ py_test(
 # whatever the gaps, a solve narrowed to a conflict, past a small test's
 # minute beside other tests.
 # The StrongARM's two pictures and the double tail's two layouts lower each
-# variant in seconds, 98, 108, 86 and 56 s in all, so they are medium, in
-# two shards each, which a heavier load keeps under medium's 300 s.
+# variant in seconds, 98, 108, 122 and 56 s in all (the double tail's
+# pictures 86 s before their gaps were auto), so they are medium, in two
+# shards each, which a heavier load keeps under medium's 300 s.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",

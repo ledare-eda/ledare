@@ -209,12 +209,13 @@ py_test(
 # golden tests draw it: the parameter files', but on sky130A with the
 # switches in one 3 um finger, as it was qualified as the block's layout
 # (qualification/README.md). At the parameter file's two fingers its
-# outputs' capacitances to ground differ by 27.0 aF, 1.07 of the symmetry
-# check's tolerance (22.7 aF, 0.89, with one finger; the pictures' 19.0 aF,
-# 0.76, and 14.9 aF, 0.58): the second finger adds about 4 aF to both
-# layouts' difference, for a reason not established (README.md, "The
-# authored construction"). Its check test draws the block's sizes too, for
-# DRC and LVS.
+# outputs' capacitances to ground differ by 23.2 aF, 0.95 of the symmetry
+# check's tolerance (19.7 aF, 0.80, with one finger; the pictures' 16.3 aF,
+# 0.67, and 13.0 aF, 0.53), too thin a margin to make them its sizes; at
+# the gaps that the rows stated before they were auto, 27.0 aF, 1.07: the
+# second finger adds about 4 aF to both layouts' difference, for a reason
+# not established (README.md, "The authored construction"). Its check test
+# draws the block's sizes too, for DRC and LVS.
 _AUTHORED_SIZES = {"sky130A": {"switches": {"fingers": 1}}}
 
 # Merged over the block's parameters on each PDK, they are the

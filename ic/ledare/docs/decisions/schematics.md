@@ -670,7 +670,7 @@ maps); `ParseDict` alone (it also takes the fields' JSON names,
 and None, which clears a field); a value for all processes (which
 processes a block has would be implicit); appending a repeated field's
 values to the base's, as `MergeFrom` does (a base that states pins would
-get each port's twice, and the OTA's `routing_gaps_nm` would grow);
+get each port's twice);
 merging when a test reads the file (each tool that reads parameter files
 would need the values, and a typo would fail every test rather than one
 build); choosing in the layout code by the block's name (a choice that
