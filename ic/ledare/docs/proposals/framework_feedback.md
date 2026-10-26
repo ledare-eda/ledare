@@ -50,9 +50,9 @@ and functions rather than lines, which move.
   the rule-space cache is done (!190). What the authors met is under
   [Tooling](#tooling-and-iteration-time).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
-  `Corridor`, `Route`; routing_pictures.md, "Composition (paper)"): a
-  picture draws one stack of native rows, and doesn't route resistors'
-  or capacitors' terminals.
+  `Corridor`, `Route`): a picture draws one stack of native rows, and
+  doesn't route resistors' or capacitors' terminals. Its design,
+  [composition.md](composition.md), is agreed (!197) and not built.
 - **The last blocks on the rows engine**, `current_dac`,
   `resistor_preamp` and `miller_ota`, then deleting the rows engine's
   routing (routing_pictures.md, "Next", step 9). The Miller OTA (stacks
