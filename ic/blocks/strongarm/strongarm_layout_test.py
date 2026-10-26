@@ -3,10 +3,9 @@ alternative (strongarm_four_tracks_layout.py), tested together, as the
 alternative's picture, and so its tests, are the default's but for the
 crossing. The default's picture is kept formatted, draws a pin of each port,
 its inputs' where the parameters state, and its rails to its left and right
-edges, keeps its clock from its outputs, can't keep its pair clear of the
-clock, and refuses the parameters' choices that it doesn't draw. The four
-tracks' picture, the alternative, is kept formatted, draws what the
-default's does but for the crossing, and refuses those choices too.
+edges, keeps its clock from its outputs, and can't keep its pair clear of the
+clock. The four tracks' picture, the alternative, is kept formatted and draws
+what the default's does but for the crossing.
 
 The default is the block's layout, so DRC, LVS and the parasitic-symmetry
 check are the block's own (:strongarm_<pdk>_drc, :strongarm_<pdk>_lvs and
@@ -24,10 +23,7 @@ from collections.abc import Sequence
 
 from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
-from ic.blocks.strongarm.strongarm_four_tracks_layout import (
-    FOUR_TRACKS,
-    draw_four_tracks,
-)
+from ic.blocks.strongarm.strongarm_four_tracks_layout import FOUR_TRACKS
 from ic.blocks.strongarm.strongarm_layout import (
     ROUTING,
     SYMMETRY,
@@ -36,11 +32,10 @@ from ic.blocks.strongarm.strongarm_layout import (
     draw_strongarm,
     place_strongarm,
     routing,
-    undrawn,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.layout import Layout
 from ic.ledare.layout.routing.pictures import (
     PictureError,
     clear,
@@ -53,35 +48,6 @@ from tools.python import sharded_unittest
 
 def params(name: str) -> StrongArmParameters:
     return strongarm_parameters.parameters(name)
-
-
-def with_choice(p: StrongArmParameters, field: str, value: str) -> StrongArmParameters:
-    """`p` with the enum `field` set to `value`, as a sweep's variant sets it."""
-    changed = StrongArmParameters()
-    changed.CopyFrom(p)
-    descriptor = changed.DESCRIPTOR
-    assert descriptor is not None
-    enum = descriptor.fields_by_name[field].enum_type
-    assert enum is not None
-    setattr(changed, field, enum.values_by_name[value].number)
-    return changed
-
-
-# The rows-engine layout's choices, deprecated fields that the parameter
-# files don't set, which both pictures refuse.
-DEPRECATED_CHOICES = [
-    ("input_pair", "PLAIN"),
-    ("input_pair", "CROSS_COUPLED_QUAD"),
-    ("quad_crossings", "BELOW_QUAD"),
-    ("input_pair_columns", "ANY"),
-    ("input_pair_columns", "CLEAR"),
-    ("outputs_reach", "TOP"),
-    ("outputs_reach", "FULL"),
-    ("inputs_reach", "BOTTOM"),
-    ("outputs_pins", "ONE"),
-    ("outputs_crossing", "TWO_TRACKS"),
-    ("outputs_crossing", "FOUR_TRACKS"),
-]
 
 
 class StrongArmLayoutTest(unittest.TestCase):
@@ -128,26 +94,6 @@ class StrongArmLayoutTest(unittest.TestCase):
                         else pin.rect.y0 == box.y0
                     )
                     self.assertTrue(reach, (net, edge))
-
-    def test_refuses_the_choices_that_it_does_not_draw(self) -> None:
-        # The rows-engine layout's choices (DEPRECATED_CHOICES) are refused,
-        # by name, set to anything, the picture's own drawing among them, so
-        # that a sweep over one fails rather than drawing the same picture
-        # for each variant.
-        for pdk_name in strongarm_parameters.PROCESSES:
-            pdk = pdks.load(pdk_name)
-            files = params(pdk_name)
-            self.assertEqual(undrawn(files), [])
-            for field, value in DEPRECATED_CHOICES:
-                with self.subTest(pdk=pdk_name, field=field, value=value):
-                    p = with_choice(files, field, value)
-                    layout = Layout(strongarm(p, pdk), pdk)
-                    with self.assertRaisesRegex(
-                        LayoutError,
-                        f"doesn't draw {field}: {value}: .*so these fields are "
-                        "deprecated",
-                    ):
-                        draw_strongarm(p, layout)
 
     def test_keeps_the_clock_from_the_outputs(self) -> None:
         # In the finished cell, on each layer from m2 up where both are
@@ -222,22 +168,6 @@ class FourTracksLayoutTest(unittest.TestCase):
         self.assertEqual(four[at(four, "vdd") :], default[at(default, "vdd") :])
         # Twenty-one lines and the text's last line break.
         self.assertEqual(len(default) - at(default, "vdd"), 22)
-
-    def test_refuses_the_choices_that_it_does_not_draw(self) -> None:
-        # As the three levels' picture (StrongArmLayoutTest): every
-        # rows-engine choice, four tracks among them.
-        pdk = pdks.load("sky130A")
-        files = params(pdk.name)
-        self.assertEqual(undrawn(files), [])
-        for field, value in DEPRECATED_CHOICES:
-            with self.subTest(field=field, value=value):
-                p = with_choice(files, field, value)
-                layout = Layout(strongarm(p, pdk), pdk)
-                with self.assertRaisesRegex(
-                    LayoutError,
-                    f"doesn't draw {field}: {value}: .*so these fields are deprecated",
-                ):
-                    draw_four_tracks(p, layout)
 
 
 if __name__ == "__main__":

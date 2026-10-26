@@ -72,7 +72,6 @@ from ic.blocks.strongarm.strongarm import strongarm
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
 from ic.ledare.layout.layout import (
     Layout,
-    LayoutError,
     NativeRows,
     at_least,
     auto,
@@ -207,68 +206,19 @@ def place_strongarm(layout: Layout) -> NativeRows:
     )
 
 
-# The rows-engine layout's choices, deprecated fields of the parameters,
-# which no layout draws since that layout was removed, each with what the
-# pictures draw instead. The pictures refuse each, set to anything, rather
-# than ignore it, so that a sweep over it fails rather than drawing the
-# same picture for each variant.
-_DEPRECATED = {
-    "outputs_reach": "the outputs' pins reach the top edge from their crossing",
-    "inputs_reach": (
-        "the inputs' pins reach the bottom edge from their columns beside the tail's"
-    ),
-    "outputs_pins": "each output has one pin, its trunk",
-    "input_pair": "they draw the plain input pair",
-    "quad_crossings": "they draw no quad",
-    "input_pair_columns": "their clock crosses the pair, so they keep no columns clear",
-    "outputs_crossing": "each crosses the outputs as its picture does",
-}
-
-# What a refusal says of the layout that drew the choices.
-_REMOVED = (
-    "; only the rows-engine layout did, and it was removed, so these fields are "
-    "deprecated (README.md, Layout)"
-)
-
-
-def _choice(p: StrongArmParameters, field: str) -> str:
-    """`field: VALUE`, as a parameter file writes it."""
-    descriptor = p.DESCRIPTOR
-    assert descriptor is not None
-    enum = descriptor.fields_by_name[field].enum_type
-    assert enum is not None
-    return f"{field}: {enum.values_by_number[getattr(p, field)].name}"
-
-
-def undrawn(p: StrongArmParameters) -> list[str]:
-    """The rows-engine layout's choices that the parameters set, which the
-    pictures don't draw, each with what they draw instead."""
-    return [
-        f"{_choice(p, field)}: {why}"
-        for field, why in _DEPRECATED.items()
-        if p.HasField(field)
-    ]
-
-
 def draw_from_picture(
     p: StrongArmParameters,
     layout: Layout,
     picture: Picture,
     symmetry: Sequence[Symmetry],
-    what: str,
 ) -> Drawn:
     """Place the StrongARM's rows (`place_strongarm`) and route them from
     ``picture``, with the declarations ``symmetry``, to abut its
     neighbours, its inputs' pins where the parameters state (`pins`), if
-    they do; or refuse the rows-engine layout's choices (`undrawn`), saying
-    that ``what`` doesn't draw them.
-    Both pictures, this file's and the four tracks'
+    they do. Both pictures, this file's and the four tracks'
     (strongarm_four_tracks_layout.py), state the clock kept from the
     outputs (TECHNIQUES), which the spec's ceiling on its coupling asks
     (strongarm_spec.py)."""
-    found = undrawn(p)
-    if found:
-        raise LayoutError(f"{what} doesn't draw " + "; ".join(found) + _REMOVED)
     native = place_strongarm(layout)
     layout.abut("top", "bottom", "left", "right")
     layout.pins_at(p.pins)
@@ -282,8 +232,7 @@ def draw_strongarm(p: StrongArmParameters, layout: Layout) -> Drawn:
     """Draw the plain pair from its picture, to abut its neighbours, its
     inputs' pins where the parameters state (`pins`), if they do. The
     picture chooses the pins (the outputs' reaching the top edge, one each,
-    and the inputs' the bottom) and the outputs' crossing, and refuses the
-    rows-engine layout's choices (`undrawn`)."""
+    and the inputs' the bottom) and the outputs' crossing."""
     # The clock's columns C and D rise from the tail's gate within the
     # pair's brackets to the jog, so the picture can't state clear("pair"):
     # expand refuses it, naming the two columns' cells
@@ -291,7 +240,7 @@ def draw_strongarm(p: StrongArmParameters, layout: Layout) -> Drawn:
     # over the pair's gates, its shortfall of "no unrelated metal" in its
     # matching test (BUILD.bazel); on gf180mcuD, at the gaps that the rows
     # take, they stand between them.
-    return draw_from_picture(p, layout, routing(), [SYMMETRY], "the drawn StrongARM")
+    return draw_from_picture(p, layout, routing(), [SYMMETRY])
 
 
 @layout(schematic=strongarm)

@@ -452,16 +452,16 @@ fails, so that a forgotten one shows, and the benches build the
 testbenches already).
 
 **The blocks offer their precise groups kept clear, and adopt it where it
-costs little.** The StrongARM (`input_pair_columns`) and the Miller OTA
-(`pair_columns` and `load_columns`, its pair's row and its mirror's)
-offer their precise groups' rows in a group whose columns are clear, by
-a parameter (`ledare.RowsPlan.Group.Columns`; unset, or `ANY`, draws the
-rows without a group, as before). A sweep of each on each PDK through
-layout, DRC, LVS, the matching test, the symmetry test and the spec
-after layout weighed the two sides (the blocks' READMEs; after layout,
-worst over each test's conditions; "metal" is other nets' `m3` over each
-member's gate area, the matching test's "no unrelated metal", whose
-limit is 1 %):
+costs little.** The Miller OTA (`pair_columns` and `load_columns`, its
+pair's row and its mirror's) offers its precise groups' rows in a group
+whose columns are clear, by a parameter (`ledare.RowsPlan.Group.Columns`;
+unset, or `ANY`, draws the rows without a group, as before), as the
+StrongARM did (`input_pair_columns`) until its rows-engine layout went.
+A sweep of each on each PDK through layout, DRC, LVS, the matching
+test, the symmetry test and the spec after layout weighed the two sides
+(the blocks' READMEs; after layout, worst over each test's conditions;
+"metal" is other nets' `m3` over each member's gate area, the matching
+test's "no unrelated metal", whose limit is 1 %):
 
 | Block, PDK: groups kept clear | Cell | Spec after layout | Metal over the precise gates | What else moves | Adopted |
 |---|---|---|---|---|---|
@@ -550,6 +550,25 @@ silently turned an explicit 0 into 1. Required fields make evolving a message
 harder, but parameter files are written for one version of a block. The
 framework's internal protos stay proto3.
 
+**A parameter that no layout of the block draws is deleted from its
+proto, with no `reserved` entry.** When the layout that drew a choice
+goes, or drops it, its field goes too, with any enum or message of the
+block's own that only it used, and the block's README says what went.
+A block's parameters are never persisted outside Bazel: its parameter
+files, its variants and sweeps over it are textprotos of the block's own
+version, and their binary forms are build outputs. So no old file needs
+to parse, and a textproto that names the field fails to parse, which
+keeps a sweep over it from drawing the same layout for each variant.
+*Rejected:* keeping the field, deprecated, for the layout to refuse when
+set, as the StrongARM's did at first (the same failure, by code and
+tests of its own); keeping it and ignoring it (a sweep over it would draw
+the same layout for each variant, and pass); `reserved` entries, as the
+double tail, the OTA and the mirror bank had (they keep a later field
+from misreading data written before it, which a block's parameters never
+are, and Python's text_format, which reads the parameter files, rejects
+a reserved name as it does any unknown one). The rows engine's plans
+are another matter, with their own rule (rows.md).
+
 ## StrongARM and double tail
 
 **The comparators keep their plain input pairs.** The StrongARM and the
@@ -588,10 +607,10 @@ StrongARM's quad kicks back less, 460 rather than 643 µV, as each
 input's wiring couples to the other side's internal node too, which
 neutralises part of its coupling to its own side's; the double tail's
 kicks back 1.5 to 1.7 times as much on both PDKs, its inputs' pins
-beside the outputs' columns. So the StrongARM's parameter files state
-`input_pair: PLAIN` on both PDKs, and no quad wins anywhere; the double
-tail's quad went with its rows-engine layout, and its parameters with it,
-as neither of its layouts draws one. The choice
+beside the outputs' columns. So the StrongARM's parameter files stated
+`input_pair: PLAIN` on both PDKs, and no quad wins anywhere; each block's
+quad went with its rows-engine layout, and its parameters with it, as no
+layout of either draws one. The choice
 would turn only where a spec assumed a threshold gradient at which the
 plain pair fails its limit (300 µm at a tenth of the 30 mV budget): about
 640 mV/mm for the StrongARM on sky130A and 470 mV/mm on gf180mcuD, 750
@@ -606,9 +625,7 @@ oxide's capacitance would; a clocked comparator's offset depends on its
 nodes' charges too, which a gradient of mobility alone would leave as
 they are, so for one the latches' and the switches' parts could weigh
 otherwise. *Rejected:* the quad crossing next to it, on either block and
-PDK (above); leaving `input_pair` unset (the default is the plain pair,
-but a reader of the parameter files couldn't tell that the choice was
-made, and on what); a pair of eight multipliers on gf180mcuD, so that
+PDK (above); a pair of eight multipliers on gf180mcuD, so that
 the StrongARM's quad can be drawn (the plain pair at eight is over the
 area limit already, 335 µm², and decides no faster than at six); raising
 the area limits to the quads' cells (the limits are what the blocks
@@ -618,7 +635,8 @@ doesn't pay for up to 2.5 times the area).
 **The StrongARM's pins reach the edges where a SAR ADC joins them, one
 per output.** The first block to choose its pins: its schematic declares
 that the DAC joins its inputs at its bottom edge and the SAR logic its
-outputs and clock at its top, and three parameters choose how far the
+outputs and clock at its top, and three parameters chose, for its
+rows-engine layout (since removed, and they with it), how far the
 outputs' and the inputs' pins reach and whether each output has a pin on
 one of its columns or both. A sweep on both PDKs (its README, "Pins"):
 the outputs' pins reaching the top take a fifth of each output's
@@ -672,10 +690,11 @@ The extracted circuit's ordinary Spec bounds the effect of unequal output
 loads with unchanged decision, delay, energy, Monte Carlo, gradient and
 systematic-offset checks. The ±1.5 mV threshold endpoint and 125 µV half-width
 limits remain provisional regression guards, not an ADC allocation. Numerical
-refinement still explicitly tests both crossing styles. Raw imbalances and
-the clock/load cancellation diagnostics stay in the README; accepting the
-trade-off does not establish history independence or performance under
-different source, clock, load or reset conditions.
+refinement tested both crossing styles explicitly, until it went with the
+rows-engine layout. Raw imbalances and the clock/load cancellation
+diagnostics stay in the README; accepting the trade-off does not establish
+history independence or performance under different source, clock, load
+or reset conditions.
 
 Both retained sweeps pass DRC, LVS, the selected mirror checks and every
 schematic/extracted Spec condition. GF180 adopts two tracks: area 240.66
@@ -686,8 +705,8 @@ magnitude 350 µV rather than 1.05 mV. SKY130 retains four: two tracks save
 dependence in the retained near-threshold probe. The rows engine's default
 remains four tracks. These crossings were the rows-engine layout's, the
 alternative until it was removed: the default layout is the picture,
-which crosses on three levels and refuses the parameters' choice
-(below). This closes the
+which crosses on three levels, and the parameter that chose the crossing
+went with that layout (below). This closes the
 intentional-asymmetry part of proposals/rows_scaffolding.md's step 4 using
 !83's intents with named capacitance exceptions.
 
@@ -714,11 +733,15 @@ alternative until it was removed, as the blocks are there to exercise
 the API and to be examples of its use, with one layout each and an
 alternative only where it shows a pattern (the four tracks' picture, a
 picture's other crossing): what only it drew, the quad, the pair kept
-clear, and pins and crossings other than the parameter files' own, has
-no layout now, and the README keeps what it cost. The picture refuses
-those choices, rather than ignoring them, so that a sweep over them
-fails rather than drawing the same picture for each variant. The
-picture's other limits are in the README's "The picture's layout".
+clear, pins other than at the edges a parent joins, and the outputs
+crossing on two tracks, which gf180mcuD's parameters chose, has no
+layout now, as the pictures draw their own, the plain pair, pins at
+the edges a parent joins and three levels (four tracks in the
+alternative), and the README keeps what it cost. The parameters' fields
+that chose them went with it, as a parameter that no layout draws does
+("A parameter that no layout of the block draws is deleted from its
+proto", above). The picture's other limits are in the README's "The
+picture's layout".
 *Rejected:* keeping the rows-engine layout as the alternative (a second
 layout that the block's tests keep alive for choices that no parameter
 file makes, while the rows engine's routing gives way to pictures);

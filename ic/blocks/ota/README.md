@@ -566,20 +566,21 @@ The critique, on both PDKs:
 
 The rows engine drew these rows until the picture replaced it, with every
 port's pin a column over the cell's height, the inputs crossing above the
-load, and the pair's quad in a group whose columns were clear, the
-load's not. Against that layout, at the parameter files' sizes, the
-picture's cell is 13 % (gf180mcuD) and 8 % (sky130A) smaller: its
-columns of `vdd` and `ibias` no longer stand beside the pair on sky130A,
-and the channels hold what the picture draws there, which `auto` derives.
-`x` has 28 and 23 % less wiring, `out` 38 and 30 %, each input 20 and
-15 %, `x` and `out` couple 50 and 40 % less, and `ibias` no longer
+load, and the pair's quad in a group whose columns were clear, the load's
+not, as the parameters chose (`pair_columns` and `load_columns`, which
+went with that layout). Against that layout, at the parameter files'
+sizes, the picture's cell is 13 % (gf180mcuD) and 8 % (sky130A) smaller:
+its columns of `vdd` and `ibias` no longer stand beside the pair on
+sky130A, and the channels hold what the picture draws there, which `auto`
+derives. `x` has 28 and 23 % less wiring, `out` 38 and 30 %, each input
+20 and 15 %, `x` and `out` couple 50 and 40 % less, and `ibias` no longer
 couples to `vdd` (3.0 and 5.3 fF). Its quads meet precise's no unrelated
 metal, where the rows engine's pair had 1.31 % of each member's gate area
 under the other side's drain on gf180mcuD and its load 9.33 % and 1.49 %,
 and the same coupling, where its pair's drains coupled 0.137 and 0.215 fF
 per finger to the tail (gf180mcuD), 0.122 and 0.462 fF (sky130A). The
-inputs couple to each other 14 % more on gf180mcuD (2.13 against
-1.87 fF) and 11 % less on sky130A (8.48 against 9.54 fF).
+inputs couple to each other 14 % more on gf180mcuD (2.13 against 1.87 fF)
+and 11 % less on sky130A (8.48 against 9.54 fF).
 
 ### Results
 

@@ -533,7 +533,10 @@ far on sky130A, and less on gf180mcuD only through the extraction's tie
 of the tap rails through the substrate. MD drew the same layout but for
 the dummies' ties, with a part and a parameter that only the layout
 needed (decisions/blocks.md, "The mirror bank's dummies are the
-rows'").
+rows'"). The parameters that chose these for the rows engine's layout,
+`dummies`, `dummy_fingers` (MD's) and `turning`, went with that layout,
+as did `ibias_shield`, as the picture states its shield (see
+[The shield](#the-shield)).
 
 ## Matching
 

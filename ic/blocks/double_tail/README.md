@@ -585,7 +585,8 @@ its limit on gf180mcuD and 1.3 % on sky130A (see [Gradients](#gradients)).
 The choice would turn only if a spec assumed about 430 mV/mm (gf180mcuD)
 or 750 mV/mm (sky130A) of threshold gradient or more, and then only with
 the quad's area allowed. The quad went with the rows engine's layout, as
-neither of the layouts draws one.
+neither of the layouts draws one, and the parameters that chose it,
+`input_pair` and `quad_crossings`, went with it.
 
 ## Matching
 

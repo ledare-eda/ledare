@@ -25,7 +25,6 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -35,7 +34,6 @@ proto_library(
     deps = [
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
-        "//ic/ledare/layout/rows:plan_proto",
     ],
 )
 
@@ -46,11 +44,11 @@ py_proto_library(
 
 _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): in the rows-engine layout (since removed), with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
-# The pair kept clear of other nets' columns, which the parameters offer
-# (input_pair_columns: CLEAR) and only the rows-engine layout drew (since
-# removed), and what it cost there on sky130A, where the picture's pair
-# falls short of it.
-_CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, proposals/groups.md, step 10), which met this rule in the rows-engine layout (since removed), where the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's: "
+# The pair kept clear of other nets' columns, which only the rows-engine
+# layout drew (since removed, with the parameter that chose it,
+# input_pair_columns), and what it cost there on sky130A, where the
+# picture's pair falls short of it.
+_CLEAR = "the pair in a group whose columns are clear (proposals/groups.md, step 10), which the parameters offered (input_pair_columns: CLEAR) until the rows-engine layout was removed, met this rule in that layout, where the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's: "
 
 _CLEAR_COST = {
     "sky130A": "the cell is 194 um^2, over the area limit of 193.75 um^2",
@@ -60,14 +58,14 @@ _CLEAR_COST = {
 # C and D, mirror images, on sky130A. On gf180mcuD they stand between the
 # pair's gates, ±1.12 um from the axis (README.md, Matching).
 _PICTURE_METAL = {
-    pdk: {"no unrelated metal": "the clock's columns C and D run over " + share + " % of each member's gate area, as the picture's clock rises from the tail's gate over the pair to the PMOS row's gates; they are mirror images, so each member has as much of the clock over it, and the clock couples to both inputs alike, which moves their common mode and not their difference (decisions/blocks.md, on keeping columns clear). Keeping the pair clear costs more: " + _CLEAR + _CLEAR_COST[pdk] + ", and the picture refuses it; a picture whose clock rises beside the pair rather than over it hasn't been tried (README.md, Keeping columns off the pair, and The picture's layout)"}
+    pdk: {"no unrelated metal": "the clock's columns C and D run over " + share + " % of each member's gate area, as the picture's clock rises from the tail's gate over the pair to the PMOS row's gates; they are mirror images, so each member has as much of the clock over it, and the clock couples to both inputs alike, which moves their common mode and not their difference (decisions/blocks.md, on keeping columns clear). Keeping the pair clear costs more: " + _CLEAR + _CLEAR_COST[pdk] + ", and the picture can't state it; a picture whose clock rises beside the pair rather than over it hasn't been tried (README.md, Keeping columns off the pair, and The picture's layout)"}
     for pdk, share in [
         ("sky130A", "5.4"),
     ]
 }
 
 # The input pair, drawn side by side.
-_SIDE_BY_SIDE = "a plain mirrored pair, which the parameter files state and the picture draws: the quad that they offer, which only the rows-engine layout drew (since removed), crossing next to it, decides 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
+_SIDE_BY_SIDE = "a plain mirrored pair, which the picture draws: the quad, which only the rows-engine layout drew (since removed, with the parameters that chose it), crossing next to it, decided 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
 
 _PAIR = {
     "common centroid": _SIDE_BY_SIDE,
@@ -368,10 +366,10 @@ layout_golden_test(
 )
 
 # Each picture's kept form; where the default draws its pins and rails,
-# that it keeps its clock from its outputs and can't keep its pair clear,
-# and the parameters' choices that it refuses; that the four tracks' draws
-# what the default does but for the crossing. The tests of Ledare on these
-# pictures are //ic/framework_tests:strongarm_picture_test. Small, in two
+# that it keeps its clock from its outputs and can't keep its pair clear;
+# that the four tracks' draws what the default does but for the crossing.
+# The tests of Ledare on these pictures are
+# //ic/framework_tests:strongarm_picture_test. Small, in two
 # shards, a test class each (the default's and the four tracks'): they draw
 # the pictures on both PDKs, lowering them again for each order that draw()
 # completes, in up to 19 s in a `bazel test //...` at a load average of 35

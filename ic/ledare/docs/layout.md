@@ -1153,7 +1153,7 @@ compare them ("Plain pair or quad"). Next to it, the StrongARM's quad
 decided in 405 rather than 588 ps on SKY130, within its limit where
 above the rows it wasn't, and the double tail's in 698 rather than
 730 ps on GF180MCU. Neither adopted the quad, and the StrongARM's
-parameter files say so (`input_pair: PLAIN`): a plain pair is faster
+parameter files said so (`input_pair: PLAIN`): a plain pair is faster
 still, in half the area, and what the quad buys, offset under a
 gradient, is small: at the gradients that every spec assumes
 (`ic/blocks/process.py`, 10 mV/mm and 1 %/mm), the specs' gradient
@@ -1179,8 +1179,9 @@ plan's order. Its channel, pins and ports' reach are independent choices.
 pair's axis tracks as well as its channel. Two tracks give the nets
 different surroundings; the extracted symmetry test still uses its
 existing tolerances. Choosing the technique grants no exemption. The
-StrongARM offers it through `outputs_crossing`, with four tracks still
-the default; its README's "Two-track crossing experiment" records the
+StrongARM offered it through `outputs_crossing`, with four tracks the
+default, until its rows-engine layout went; its README's "Two-track
+crossing experiment" records the
 comparison and why accepting intentional asymmetry remains a design
 question.
 
