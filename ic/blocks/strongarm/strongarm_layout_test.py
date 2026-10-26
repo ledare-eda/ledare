@@ -177,9 +177,11 @@ class StrongArmLayoutTest(unittest.TestCase):
                     self.assertGreaterEqual(gap, 2 * tech.space(m), m)
 
     def test_its_clock_over_the_pair_keeps_it_from_stating_it_clear(self) -> None:
-        # The pair's matching shortfall, "no unrelated metal" (BUILD.bazel):
-        # the clock's columns C and D rise over it, so the picture refuses
-        # clear("pair"). What expand says is ic/framework_tests's.
+        # The clock's columns C and D rise within the pair's brackets, so the
+        # picture refuses clear("pair") on both PDKs, though on gf180mcuD
+        # they stand between the pair's gates and the drawn cell meets "no
+        # unrelated metal" (BUILD.bazel). What expand says is
+        # ic/framework_tests's.
         for pdk_name in strongarm_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)

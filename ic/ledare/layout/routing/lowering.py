@@ -1042,13 +1042,15 @@ def _lower(
                     # where everything else puts it: no image moves it.
                     continue
                 p, q = c.about
-                pair = f"{c.name}: {c.transform} {a}, {b}"
+                # A pair of a node with itself holds it on the centre.
+                mate, whose = (b, "their") if a != b else ("its own image,", "its")
+                pair = f"{c.name}: {c.transform} {a}, {mate}"
                 if c.transform in ("half_turn", "mirror_" + axis) and axis in c.free:
                     constraints.reflected_about(
                         a + "." + axis,
                         b + "." + axis,
                         f"$centre.{c.name}.{axis}",
-                        f"{pair} about their free centre ({axis})",
+                        f"{pair} about {whose} free centre ({axis})",
                         (a, b),
                     )
                 elif c.transform in ("half_turn", "mirror_" + axis):

@@ -15,6 +15,7 @@ from ic.ledare import units
 from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.lowering import Lack
+from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Picture,
@@ -257,8 +258,10 @@ class ExpandTest(unittest.TestCase):
                 one, other = _expanded(pdk_name), _expanded(pdk_name, swapped)
                 self.assertEqual(one.graph, other.graph)
                 self.assertEqual(one.asymmetric, ())
-                # The track's ends, and the gates' accesses.
-                self.assertEqual([n for _, n in one.symmetry], [2])
+                # The track's ends, and the gates' accesses; and on the
+                # axis, held there, the column's via on the track and its
+                # top.
+                self.assertEqual([n[1:] for n in one.symmetry], [(2, 2)])
 
     def test_contacts_whose_windows_overlap_are_refused(self) -> None:
         # Below the pair, a pair alike: their sources face each other, two
@@ -378,13 +381,14 @@ class DrawTest(unittest.TestCase):
     def test_contacts_nearer_than_a_vias_pitch_are_refused(self) -> None:
         # The tail's one drain next to the pair's middle source: their
         # windows apart, but too near for a via each, which the lowering's
-        # proof finds, and no order the picture states can help.
+        # proof finds, and no order the picture states can help. Without
+        # the mirror, as the tail's drain off the axis stands where its image
+        # has no contact, and the column on the axis, which the mirror holds
+        # there, rises right of the pair's middle source.
         for pdk_name, x in (("gf180mcuD", "0.40"), ("sky130A", "0.215")):
             with self.subTest(pdk=pdk_name):
                 layout, native = _placed(pdk_name, ONE)
-                expansion = expand(
-                    parse(SHARED), native, name="shared", symmetry=[MIRROR]
-                )
+                expansion = expand(parse(SHARED), native, name="shared")
                 with self.assertRaisesRegex(
                     PictureError,
                     re.escape(
@@ -396,6 +400,33 @@ class DrawTest(unittest.TestCase):
                     + r".*(L3C13|L3C27).* apart on .*, which no order can give, as "
                     r"the contacts fix their x\. Collect the two rows' contacts on "
                     r"two tracks",
+                ):
+                    draw(layout, expansion, native)
+
+    def test_a_column_on_the_axis_over_an_asymmetric_row_contradicts_the_mirror(
+        self,
+    ) -> None:
+        # The one-finger tail under the mirror: the column on the axis is its
+        # own image, which the mirror holds there, but its via on the track
+        # stands at the gap between the pair's middle source, on the axis,
+        # and the tail's drain right of it, so it must stand right of the
+        # axis, wherever the tail's drain stands right of it. The lowering
+        # says so before its proof could find the two contacts too near,
+        # which the expansion can't tell without the rules' via pitch.
+        for pdk_name in _PDKS:
+            with self.subTest(pdk=pdk_name):
+                layout, native = _placed(pdk_name, ONE)
+                expansion = expand(
+                    parse(SHARED), native, name="shared", symmetry=[MIRROR]
+                )
+                with self.assertRaisesRegex(
+                    ConstraintError,
+                    re.escape(
+                        "shared.mirror_x.0: mirror_x pair+tail.t.sd.collect.spine "
+                        "(L3C22), its own image, about pair.i1.gate.0 (L1C14), "
+                        "pair.i2.gate.1 (L1C26) (x): 2 "
+                        "pair+tail.t.sd.collect.spine.x = 0 um"
+                    ),
                 ):
                     draw(layout, expansion, native)
 

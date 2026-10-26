@@ -301,10 +301,13 @@ py_test(
 # The StrongARM's two pictures (ic/blocks/strongarm), in three shards, a
 # test class each (the default's, the four tracks' and the edits'): they
 # draw the pictures on both PDKs, lowering them again for each order that
-# draw() completes, and expand each picture again for each edit, on both
-# PDKs. Large: the shards took 79 to 100 s in a `bazel test //...` that ran
-# 135 tests, and 171 to 199 s in a heavier one, two thirds of medium's
-# 300 s.
+# draw() completes and each step that widens the rows' gaps (9 lowerings a
+# drawing on gf180mcuD and 18 on sky130A), and expand each picture again
+# for each edit, on both PDKs. Large: the shards took 48 to 147 s on an
+# idle machine and up to 181 s with three tests at a time beside other
+# builds, three fifths of medium's 300 s (at the gaps stated before, 79 to
+# 100 s in a `bazel test //...` that ran 135 tests, and 171 to 199 s in a
+# heavier one).
 py_test(
     name = "strongarm_picture_test",
     size = "large",

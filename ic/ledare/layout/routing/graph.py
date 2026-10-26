@@ -106,9 +106,11 @@ class Correspondence:
 
     mirror_x reflects x and preserves y; mirror_y does the converse. half_turn
     reflects both. This constrains point geometry, not electrical matching.
-    On an axis in ``free``, the centre isn't the pins' midpoint but wherever
-    the pairs put it, the same for all of them: a half turn of a crossing
-    between rows, whose middle no pair of contacts gives.
+    A node paired with itself is its own image, which it holds on the
+    centre, as a picture's point on its axis. On an axis in ``free``, the
+    centre isn't the pins' midpoint but wherever the pairs put it, the same
+    for all of them: a half turn of a crossing between rows, whose middle no
+    pair of contacts gives.
     """
 
     name: str

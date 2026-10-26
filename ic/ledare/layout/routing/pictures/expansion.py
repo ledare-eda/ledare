@@ -188,9 +188,11 @@ class Expansion:
     picture: Picture | None = None
     # What each element of the picture became, by its position.
     notes: tuple[tuple[Cell, str], ...] = ()
-    # Each symmetry declaration, and how many pairs of points it maps onto
-    # each other: the correspondences that the lowering keeps.
-    symmetry: tuple[tuple[Symmetry, int], ...] = ()
+    # Each symmetry declaration, how many pairs of points it maps onto each
+    # other, and how many points, each its own image, it holds on its axis
+    # (at its centre, for a half turn): the correspondences that the
+    # lowering keeps.
+    symmetry: tuple[tuple[Symmetry, int, int], ...] = ()
     # The rows the picture was expanded on; which contacts (binding names,
     # or contacts.gap_key) the elements took, by cell and as drawn; and
     # each routing object as the picture draws it, for messages.
@@ -242,8 +244,12 @@ class Expansion:
             out.append(heading if found else f"{heading} none")
             out += [f"  {text}" for text in found]
         out.append("Symmetry:" if self.symmetry else "Symmetry: none declared")
-        for i, (declared, pairs) in enumerate(self.symmetry):
+        for i, (declared, pairs, own) in enumerate(self.symmetry):
             counted = f"{pairs} pair" + ("" if pairs == 1 else "s")
+            if own:
+                points = f"{own} point" + ("" if own == 1 else "s")
+                half = declared.transform == "half_turn"
+                counted += f" and {points} {'at its centre' if half else 'on its axis'}"
             out.append(f"  {declared.transform} {i}, {counted}: {declared}")
         out.append("Asymmetric:" if self.asymmetric else "Asymmetric: none")
         for problem in self.asymmetric:
@@ -1128,7 +1134,7 @@ class _Expander:
         # bank's symmetries each cover part of it.
         problems: dict[str, list[str]] = {}
         matched: set[str] = set()
-        declared: list[tuple[Symmetry, int]] = []
+        declared: list[tuple[Symmetry, int, int]] = []
         # The images that hold each point, by declaration: for the ends at
         # nothing, which only their images hold.
         images: dict[str, list[tuple[int, str]]] = {}
@@ -1136,7 +1142,8 @@ class _Expander:
         for i, s in enumerate(symmetry):
             found, checked = self._correspond(s, i)
             correspondences.extend(found)
-            declared.append((s, sum(len(c.pairs) for c in found)))
+            held = [a == b for c in found for a, b in c.pairs]
+            declared.append((s, held.count(False), held.count(True)))
             reports.append(checked)
             for c in found:
                 for a, b in c.pairs:
@@ -3070,7 +3077,10 @@ class _Expander:
                 if side is not None
                 else mate_side is None
             )
-            if image != cell and mirrored:
+            # A point that is its own image is held on the axis, paired with
+            # itself; but not an end at nothing, which only another image
+            # holds (_ends_held).
+            if mirrored and (image != cell or cell not in p.ends):
                 pairs.append(names)
             # Points pair by place and net, which is what the correspondence
             # constrains. How each is drawn (a via or a bend, its arms and

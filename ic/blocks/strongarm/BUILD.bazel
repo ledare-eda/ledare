@@ -48,21 +48,21 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(
 
 # The pair kept clear of other nets' columns, which the parameters offer
 # (input_pair_columns: CLEAR) and only the rows-engine layout drew (since
-# removed), and what it cost there on each PDK.
+# removed), and what it cost there on sky130A, where the picture's pair
+# falls short of it.
 _CLEAR = "the parameters offer the pair in a group whose columns are clear (input_pair_columns: CLEAR, proposals/groups.md, step 10), which met this rule in the rows-engine layout (since removed), where the clock's column, on the axis over the pair's tail, then stands as two, beside the pair's ends, with vdd's: "
 
 _CLEAR_COST = {
-    "gf180mcuD": "the cell is 20 % larger, 309 of the 321 um^2 that the spec allows, for a decision 6 ps sooner, a rule that nothing simulates and 0.7 % more energy a decision",
     "sky130A": "the cell is 194 um^2, over the area limit of 193.75 um^2",
 }
 
 # The metal over the pair in the picture, the default: the clock's columns
-# C and D, mirror images.
+# C and D, mirror images, on sky130A. On gf180mcuD they stand between the
+# pair's gates, ±1.12 um from the axis (README.md, Matching).
 _PICTURE_METAL = {
     pdk: {"no unrelated metal": "the clock's columns C and D run over " + share + " % of each member's gate area, as the picture's clock rises from the tail's gate over the pair to the PMOS row's gates; they are mirror images, so each member has as much of the clock over it, and the clock couples to both inputs alike, which moves their common mode and not their difference (decisions/blocks.md, on keeping columns clear). Keeping the pair clear costs more: " + _CLEAR + _CLEAR_COST[pdk] + ", and the picture refuses it; a picture whose clock rises beside the pair rather than over it hasn't been tried (README.md, Keeping columns off the pair, and The picture's layout)"}
     for pdk, share in [
-        ("gf180mcuD", "8"),
-        ("sky130A", "2.5"),
+        ("sky130A", "5.4"),
     ]
 }
 
@@ -117,7 +117,7 @@ _SHORTFALLS = {
 # four tracks'.
 _PICTURE_SHORTFALLS = {
     pdk: {
-        group: rules | _CLOCKED | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
+        group: rules | _CLOCKED | (_PICTURE_METAL.get(pdk, {}) if group == "M1/M2" else {})
         for group, rules in groups.items()
     }
     for pdk, groups in _SHORTFALLS.items()
@@ -125,6 +125,15 @@ _PICTURE_SHORTFALLS = {
 
 ledare_block(
     name = "strongarm",
+    # Medium: its golden and matching tests draw the layout in their
+    # process, which since the rows' gaps are auto takes 9 lowerings on
+    # gf180mcuD and 18 on sky130A, about 7 and 9 s of CPU (2 lowerings and
+    # 4 and 5 s at the gaps stated before). The golden test, which draws
+    # both PDKs, took 28 s with three tests at a time and timed out at
+    # small's 60 s in a `bazel test` beside simulations at a load average
+    # of 50 (13 s before), the matching tests up to 47 s. It sizes the spec
+    # checks too, which draw the cell for its area.
+    size = "medium",
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
@@ -292,12 +301,14 @@ _ALTERNATIVES = {
 # :strongarm_<pdk>_symmetry runs) for each alternative layout, on each
 # PDK's parameters, the symmetry check on an extraction that runs after
 # LVS. The picture had a test like this one until it became the default.
-# Small: drawing the layout, DRC, LVS, the extraction and the check took
-# about 5 s.
+# Medium: drawing the layout, DRC, LVS, the extraction and the check took
+# 9 to 12 s at the rows' gaps stated before, and 29 to 42 s since they are
+# auto, which takes 9 and 18 lowerings, beside simulations at a load
+# average of 50, near small's 60 s.
 [
     py_test(
         name = "strongarm_" + alternative + "_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["strongarm_alternative_check_test.py"],
         args = [
             pdk,
@@ -332,14 +343,17 @@ _ALTERNATIVES = {
 
 # How well the four tracks' picture's matched groups match, as the block's
 # own :strongarm_<pdk>_matching measures the three levels', with the same
-# shortfalls: below the crossing the two pictures are the same. Small: it
-# took about 4 s.
+# shortfalls: below the crossing the two pictures are the same. Medium, as
+# the block's own: it took 9 to 12 s at the rows' gaps stated before, and
+# 17 s with three tests at a time and 40 to 45 s beside simulations since
+# they are auto.
 [
     layout_matching_test(
         name = "strongarm_four_tracks_matching_test_" + pdk,
+        size = "medium",
         block = ":strongarm",
         known_mismatches = {
-            group: rules | (_PICTURE_METAL[pdk] if group == "M1/M2" else {})
+            group: rules | (_PICTURE_METAL.get(pdk, {}) if group == "M1/M2" else {})
             for group, rules in _SHORTFALLS[pdk].items()
         },
         layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
@@ -351,9 +365,13 @@ _ALTERNATIVES = {
 # What the four tracks' picture draws from the parameters, as
 # :strongarm_layout_golden pins the default's: a golden of a layout with
 # ends at nothing. Its size variants are Ledare's tests:
-# //ic/framework_tests:strongarm_four_tracks_size_variants_golden.
+# //ic/framework_tests:strongarm_four_tracks_size_variants_golden. Medium,
+# as the block's own golden test: it took 32 s with three tests at a time,
+# and timed out at small's 60 s beside simulations (16 s at the rows' gaps
+# stated before).
 layout_golden_test(
     name = "strongarm_four_tracks_layout_golden",
+    size = "medium",
     block = ":strongarm",
     golden = "golden/strongarm_four_tracks_layout_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",

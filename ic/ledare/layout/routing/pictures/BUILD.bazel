@@ -533,3 +533,20 @@ py_test(
         "//ic/ledare/schematic",
     ],
 )
+
+# A point that is its own image held on the axis at any gaps. Small: it
+# draws a pair's picture at four gaps on each PDK.
+py_test(
+    name = "axis_test",
+    size = "small",
+    srcs = ["axis_test.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)

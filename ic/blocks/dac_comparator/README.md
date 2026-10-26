@@ -71,7 +71,8 @@ places it (see "Cells that abut their neighbours" in
   the seam is clean because DRC passes on the composed cell, not because
   the rule guarantees it on both sides.
 
-The cell is 76.12 × 63.435 µm on sky130A and 115.84 × 87.37 µm on gf180mcuD.
+The cell is 76.12 × 61.665 µm on sky130A and 115.84 × 86.935 µm on
+gf180mcuD.
 
 | | sky130A | gf180mcuD |
 |---|---|---|

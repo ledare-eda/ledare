@@ -486,12 +486,14 @@ cross beside its pair, so nothing but each quad's own nets crosses
 them. The Miller OTA keeps its pair and its mirror clear on both PDKs: on
 gf180mcuD the columns kept off fit within the width that its second
 stage's row sets, and on both `out`, which steps by the full scale, no
-longer crosses its first stage. The StrongARM keeps nothing clear. Its
+longer crosses its first stage. The StrongARM states nothing clear. Its
 default layout, the routing picture, can't: its clock, an aggressor,
 rises from the tail's gate over the pair on two columns, mirror images
 that couple it to both inputs alike (see the keep-out rejected below),
-over 8 % of each member's gate area on gf180mcuD and 2.5 % on sky130A,
-and the picture refuses the pair kept clear, whose cost was measured in
+drawn within the pair's brackets, over 5.4 % of each member's gate area
+on sky130A; on gf180mcuD, at the gaps that its rows take, they stand
+between the pair's gates, which meets the rule there without stating it.
+The picture refuses the pair kept clear, whose cost was measured in
 the rows-engine layout, the alternative until it was removed. There, on
 sky130A, the cell was over its area limit, and on gf180mcuD it took 20 %
 more area, four fifths of that room, when the outputs crossed on four
@@ -772,6 +774,29 @@ larger than the outer columns'); excluding the clock's couplings from the
 intent, or a larger tolerance (the intent is the circuit's requirement,
 which a layout must meet rather than choose, as the contract entry above
 argues against a contract conditional on `outputs_crossing`).
+
+**The StrongARM's rows are as near as its routing lets them, but for its
+clock's jog on GF180MCU.** Both pictures place the rows with their gaps
+`auto`, but for the channel between the latch and the pair on GF180MCU,
+`at_least(1200)`. At the gap that `auto` derives there, the clock's jog
+runs under the outputs' drain tracks at twice `m2`'s least spacing, the
+least that the picture's `spacing` keeps, and the clock couples more into
+each output than the spec's ceiling allows; the ceiling, not the routing,
+sets this gap, so it is stated, at the value that it had when the ceiling
+was set, near the least that passes (1000 nm doesn't). On SKY130 `auto`
+keeps the coupling within its ceiling. Measurements: the block's README,
+"The rows' gaps". *Rejected* (cell and what is left of the 520 aF
+ceiling on GF180MCU): `auto` throughout with a higher ceiling (the
+ceiling states the intent, the clock kept from the outputs, and the spec
+stays unchanged); the channel at least 1600 nm (266.8 µm², 11.4 aF, the
+margin that the gaps stated before had), and it and the pair's and the
+tail's channel at 1200 nm (268.1 µm², 12.2 aF), against 260.9 µm² and
+3.5 aF: nothing that the spec states asks for the margin, and a gap that
+the ceiling doesn't need is one that the routing should set; the spacing
+at three times the least, with every gap `auto` (263.1 µm², 3.6 aF),
+which says why rather than where, but adds 38 aF between the outputs,
+puts the clock's columns over the pair's gates and fits no gaps on
+SKY130, so it would be a technique per PDK.
 
 **A clocked comparator's offset under a gradient is found from where its
 regeneration starts, with cycles centred on it.** The comparators' specs

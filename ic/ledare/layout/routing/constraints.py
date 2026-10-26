@@ -28,6 +28,11 @@ class Edge:
 _Added = tuple[str, tuple[object, ...]]
 
 
+def _sum(a: str, b: str) -> tuple[tuple[str, int], ...]:
+    """The terms of a + b: 2 a where they are one."""
+    return ((a, 2),) if a == b else ((a, 1), (b, 1))
+
+
 class Constraints:
     """b >= a + distance. Grid rounding occurs before adding each edge.
 
@@ -98,7 +103,8 @@ class Constraints:
     ) -> None:
         """a + b = total, plus each of ``rows`` (once for each time that it
         is named): two points reflected about a centre that moves with the
-        rows of the two pins that it is between."""
+        rows of the two pins that it is between; a point that is its own
+        image, a and b one, on the centre."""
         self.added.append(
             ("reflected", (a, b, total, reason, tuple(names), tuple(rows)))
         )
@@ -110,20 +116,24 @@ class Constraints:
                 free[row] = free.get(row, 0) - 1
         if total % self.grid:
             raise ConstraintError(f"{reason}: reflection is incompatible with the grid")
-        terms = ((a, 1), (b, 1), *free.items())
+        terms = (*_sum(a, b), *free.items())
         self.variables.update(n for n, _ in terms)
         units = total // self.grid
+        if a == b and not free and units % 2:
+            raise ConstraintError(
+                f"{reason}: a point that is its own image stands on the centre, "
+                "which is half a grid step off the grid"
+            )
         self.sums.append(Row(terms, units, units, reason, tuple(names)))
 
     def reflected_about(
         self, a: str, b: str, centre: str, reason: str, names: Sequence[str] = ()
     ) -> None:
-        """a and b reflected about a centre that is a variable itself."""
+        """a and b reflected about a centre that is a variable itself; a
+        point that is its own image, a and b one, on it."""
         self.added.append(("reflected_about", (a, b, centre, reason, tuple(names))))
         self.variables.update((a, b, centre))
-        self.sums.append(
-            Row(((a, 1), (b, 1), (centre, -2)), 0, 0, reason, tuple(names))
-        )
+        self.sums.append(Row((*_sum(a, b), (centre, -2)), 0, 0, reason, tuple(names)))
 
     def at_least_apart(
         self, gap: str, a: str, b: str, reason: str, names: Sequence[str] = ()
