@@ -117,7 +117,7 @@ class ParseTest(unittest.TestCase):
 
     def test_an_end_shows_and_its_run_shows_its_layer(self) -> None:
         self.assert_error(
-            "x  ║\n •━━━━•\n •━◦\n •━━━━•\n   ║", "a run crosses an end; move one"
+            "x   ║\n  •━━━━•\n  •━◦\n  •━━━━•\n    ║", "a run crosses an end; move one"
         )
         self.assert_error(
             "x •◦", "line 1, column 4: ◦ says no layer, and no other cell"

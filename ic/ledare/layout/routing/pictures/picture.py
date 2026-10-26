@@ -352,7 +352,15 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
             names[i] = row.split()[0]
     margin = max((len(n) + 1 for n in names.values()), default=0)
     grid.margin = margin
+    # The reader reads nothing left of the margin but the lines' names.
+    longest = max(names.values(), key=len, default="")
+    in_margin = (
+        f"in the margin, left of column {margin + 1}, which the longest line "
+        f"name, {longest}, sets: move what is drawn right, or shorten the name"
+    )
     if grid.rows and _is_header(grid.rows[0], margin):
+        if drawn := grid.rows[0][:margin].split():
+            raise PictureError(f"the header draws {drawn[0]!r} {in_margin}")
         header = {
             col: ch
             for col, ch in enumerate(grid.rows[0])
@@ -368,6 +376,14 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
     grid.names = names
     for line, name in names.items():
         _check_name((line, 0), name)
+    for line, row in enumerate(grid.rows):
+        start = len(names.get(line, ""))
+        drawn = row[start:margin]
+        if drawn.strip():
+            raise _error(
+                (line, start + len(drawn) - len(drawn.lstrip())),
+                f"{drawn.strip()!r} is drawn {in_margin}",
+            )
     reader = _Reader(grid, horizontal, vertical)
     reader.read()
     rows = {band.name for band in reader.bands}

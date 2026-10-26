@@ -846,9 +846,12 @@ to edit. Running bazel inside `bazel run` works, as `bazel run` runs its
 binary once the command is done and Bazel's lock is free, and only `bazel
 run` gives a test the source tree to write into. `bazel run` refuses a
 sharded test, and an update needs every entry, so the tool runs each with
-`--test_sharding_strategy=disabled`. Options after `--`, such
-as `--local_resources=cpu=4`, go to the inner `bazel build` and `bazel
-run`, and `$BAZEL` names the bazel to run, such as bazelisk. A golden file
+`--test_sharding_strategy=disabled`. Target patterns after `--` narrow
+it to the tests under them (a pattern after `-` takes away, in order, as
+Bazel reads patterns), and the other arguments that start with `-`, such
+as `--local_resources=cpu=4`, are options that go to the inner `bazel
+build` and `bazel run`; `$BAZEL` names the bazel to run, such as
+bazelisk. A golden file
 that can't be parsed, such as one that a merge of two changes to what is
 drawn left conflicts in, fails its test, which says so, and `--update`
 writes it anew, as the merged golden file is what the merged code draws.

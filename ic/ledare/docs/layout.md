@@ -1813,8 +1813,10 @@ description; none does yet):
 bazel run //ic/ledare/layout:golden_update
 ```
 
-(`bazel run //ic/blocks/ota:ota_layout_golden -- --update` updates one.)
-Either writes a golden file that a merge left conflicts in anew, from what
+(`bazel run //ic/ledare/layout:golden_update -- //ic/blocks/ota/...`
+updates those under a pattern, and `bazel run
+//ic/blocks/ota:ota_layout_golden -- --update` one.)
+Each writes a golden file that a merge left conflicts in anew, from what
 the merged code draws. To see which shapes changed, write each entry's
 Drawing as a textproto without the change and with it, and diff them; a
 dump has a shape, pin or placement per line, so the diff shows each one
