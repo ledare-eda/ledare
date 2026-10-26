@@ -14,7 +14,15 @@ from ic.blocks.ota.ota_bench import OtaBench
 from ic.blocks.ota.ota_pb2 import OtaParameters, OtaRequirements
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    MonteCarlo,
+    Spec,
+    expect,
+    mean,
+    sigma,
+    spec,
+)
 
 
 class OtaSpec(Spec[OtaParameters, OtaRequirements]):
@@ -117,9 +125,9 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
             [self.measure_offset(bench.condition, bench) for bench in values]
         )
         required = self.requirements
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             required.max_offset_3sigma.volts
         )
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             required.max_systematic_offset.volts
         )

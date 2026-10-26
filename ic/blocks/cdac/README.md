@@ -118,8 +118,8 @@ Before and after layout:
 | DNL without mismatch | 0.000 LSB | 0.005 LSB | 0.000 LSB | 0.005 LSB | 0.05 LSB |
 | INL without mismatch | 0.000 LSB | 0.003 LSB | 0.000 LSB | 0.003 LSB | 0.05 LSB |
 | Gain | 1.000 | 0.981 | 1.000 | 0.985 | 0.97 |
-| 3-sigma DNL (50 samples) | 0.155 LSB | 0.149 LSB | 0 | 0 | 0.25 LSB |
-| 3-sigma INL (50 samples) | 0.083 LSB | 0.078 LSB | 0 | 0 | 0.25 LSB |
+| 3-sigma DNL (50 samples; its 95 % bound) | 0.177 LSB (0.212) | 0.169 LSB (0.203) | 0 | 0 | 0.25 LSB |
+| 3-sigma INL (50 samples; its 95 % bound) | 0.088 LSB (0.106) | 0.084 LSB (0.101) | 0 | 0 | 0.25 LSB |
 | Array capacitance | 639 fF | 669 fF | 1745 fF | 1756 fF | |
 | Top plate to `vss` | 0 | 12.9 fF | 0 | 25.9 fF | |
 | Both, against the stage's load | 639 fF | 682 fF | 1745 fF | 1782 fF | 0.9 pF, 1.9 pF |
@@ -132,12 +132,17 @@ larger on sky130A after layout (0.6 % on gf180mcuD), from what Magic
 extracts between the top plate's metal and the bottom plate besides the
 MIM device (about 1 fF a unit), in proportion to the units, so the
 weights don't change. The top plate's parasitic capacitance is to `vss`:
-the substrate, the shields and the tap. gf180mcuD's models have no
-mismatch for MIM capacitors, so its spread is zero. The 3-sigma values
-before and after layout differ because extraction gives every unit a
-device of its own, which draws other random values than the schematic's
-devices of multiplier 2^k; the models scale the mismatch with the
-multiplier, so the spread is the same.
+the substrate, the shields and the tap. GF180MCU's models give its
+resistors and MIM capacitors no mismatch (a capacitor varies with the die
+only), so on gf180mcuD the 3-sigma DNL and INL are identically 0, and the
+mismatch test measures nothing there. Before and after layout the
+samples are the same: each unit's random value depends on the sample and
+its identity (ic/ledare/sim/mismatch.py), and a schematic capacitor of
+multiplier 2^k takes its units' values summed over the root of their
+number, which the models' mismatch, scaled with the multiplier, spreads
+alike. So the 3-sigma values differ by what the layout does: 4.5 % less
+after layout, as extraction adds the top plate's capacitance to every
+step.
 
 The simulations don't see gradients across the die or edge effects in
 etching, which the common centroid is for; nor the plates' settling, only

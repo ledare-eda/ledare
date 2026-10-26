@@ -30,6 +30,8 @@ from ic.ledare.spec.spec import (
     expect,
     expect_true,
     gradient_sensitivity,
+    mean,
+    sigma,
     spec,
 )
 
@@ -194,10 +196,10 @@ class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
                 for bench in samples
             ]
         )
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             self.requirements.max_offset_3sigma.volts
         )
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             self.requirements.max_mean_offset.volts
         )
 

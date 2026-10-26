@@ -179,6 +179,26 @@ message Simulation {
   // instance multiplier m multiplies one device, random draw and all, so
   // without this parallel devices get the mismatch of a single one.
   string mosfet_parallel_param = 12;
+
+  // The cells whose mismatch the models draw, and how: Ledare deals each
+  // device's random values itself, from the sample's seed and the device's
+  // identity, and simulates Monte Carlo samples with a copy of the models in
+  // which each of these cells takes them as instance parameters
+  // (ic/ledare/pdk/mismatch_models.py, ic/ledare/sim/mismatch.py). A cell
+  // of the classes (`extracted_cell` too) whose models draw a random number
+  // but that isn't listed fails the copy's build, as it would draw from
+  // ngspice's sequence, in the netlist's order; so does a listed cell that
+  // draws with another function than agauss, or twice in one assignment.
+  repeated MismatchCell mismatch_cells = 13;
+}
+
+message MismatchCell {
+  // As the netlists name it, e.g. "sky130_fd_pr__nfet_01v8".
+  string cell = 1;
+  // The parameters of its definition whose values the models draw with
+  // `agauss`, e.g. "toxe", "vth0" and "voff": each is the instance parameter
+  // mm_<name>, a standard normal value, in the copy of the models.
+  repeated string parameters = 2;
 }
 
 message LibSection {

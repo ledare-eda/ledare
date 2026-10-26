@@ -195,7 +195,7 @@ engine's, which drew the block until a picture replaced it.
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.70 / 6.34 µm; 2.05 / 9.52 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 638 / 473 mV/mm |
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.02 / 6.93 µm; 0.92 / 9.62 µV per %/mm | Quad, crossing below it, in the rows engine's layout: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 746 / 433 mV/mm |
 | folded_cascode | Common centroids of the pair, the sinks and the mirror | - / 16.5 mV | - / 165 µm; - / 1.65 mV per %/mm | - / 0.184 µm; - / 0.181 µV per %/mm | Plain pairs, in the rows engine's layout: - / 50.7 µm; - / 54.1 µV per %/mm | - / 32.5 mV/mm |
-| mirror_bank | A common-centroid array | 3 % of a ratio | 300 ppm per mV/mm; 3000 ppm per %/mm | 0.038 / 0.016 ppm per mV/mm; 0.093 / 0.051 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 19.4 / 27.3 mV/mm |
+| mirror_bank | A common-centroid array | 3.5 % of a ratio | 350 ppm per mV/mm; 3500 ppm per %/mm | 0.038 / 0.016 ppm per mV/mm; 0.093 / 0.051 ppm per %/mm | Each transistor's units together: 155 / 110 ppm per mV/mm; 166 / 171 ppm per %/mm | 22.6 / 31.8 mV/mm |
 | current_dac | A common-centroid source array | 0.25 LSB | 2500 µLSB per mV/mm; 25 000 µLSB per %/mm | 0.072 / 0.020 µLSB per mV/mm; 0.053 / 0.063 µLSB per %/mm | Grouped sources: 281 / 223 µLSB per mV/mm; 302 / 345 µLSB per %/mm | 88.9 / 112 mV/mm |
 
 So at the gradients assumed, only the low-offset OTA's spec needs its

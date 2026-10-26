@@ -87,6 +87,21 @@ message Measurement {
   // The margin relative to the limit's magnitude (or to half the range, for
   // `between`). Comparable across expectations; what optimizers use.
   double relative_margin = 9;
+
+  // For a statistic of Monte Carlo samples (`spec.sigma`, `spec.mean`), how
+  // it was estimated. `value`, which `passed` and the margins are of, is
+  // then its one-sided confidence bound towards the limit, not its estimate.
+  Sampled sampled = 10;
+}
+
+// A statistic that Monte Carlo samples estimate, such as a 3-sigma offset.
+message Sampled {
+  // Its point estimate, e.g. 3 times the samples' standard deviation.
+  double estimate = 1;
+  // How many samples it is estimated from.
+  int32 samples = 2;
+  // The one-sided confidence of the bound in `Measurement.value`: 0.95.
+  double confidence = 3;
 }
 
 message ExpectationSummary {

@@ -132,15 +132,27 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
             worst = summary.worst
             status = "pass" if summary.passed else "**FAIL**"
             conditions = "condition" if summary.evaluations == 1 else "conditions"
+            value = _quantity(worst.value, worst.unit)
+            if worst.HasField("sampled"):
+                # A statistic of samples: its estimate, and the bound that
+                # the limit is checked against.
+                sampled = worst.sampled
+                value = (
+                    f"{_quantity(sampled.estimate, worst.unit)}, "
+                    f"{sampled.confidence:.0%} bound {value} of "
+                    f"{sampled.samples} samples"
+                )
             cells.append(
-                f"{_quantity(worst.value, worst.unit)} ({_limit(worst.limit, worst.unit)}; "
+                f"{value} ({_limit(worst.limit, worst.unit)}; "
                 f"{status}, {summary.evaluations} {conditions})"
             )
         lines.append("| " + " | ".join(cells) + " |")
     lines.append("")
     lines.append(
         "Each value is the worst case over the test's conditions: the evaluation "
-        "with the smallest margin to its limit."
+        "with the smallest margin to its limit. A statistic of Monte Carlo "
+        "samples gives its estimate and its one-sided confidence bound, which "
+        "the limit is checked against."
     )
     if any(
         report.netlist == spec_report_pb2.SpecReport.EXTRACTED and not _verified(report)

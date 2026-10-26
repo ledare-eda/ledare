@@ -5,8 +5,6 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-import numpy as np
-
 from ic.ledare import units
 from ic.ledare.layout import (
     calibration,
@@ -20,7 +18,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec
+from ic.ledare.spec.spec import Spec, sigma
 
 
 class BiasedSpec(Spec[NoParameters, NoRequirements]):
@@ -94,11 +92,13 @@ class CalibrationTest(unittest.TestCase):
     def test_requests_are_deduplicated_and_comparisons_are_unchanged(self) -> None:
         planned = self._plan()
         self.assertEqual(len(planned.calibrations), 1)
-        sigma = float(np.std([sample**2 * 1e-5 for sample in range(1, 20)], ddof=1))
+        # The lower 95 % bound of the samples' spread, as the drops' limit
+        # takes it.
+        bound = sigma([sample**2 * 1e-5 for sample in range(1, 20)]).lower
         expected = mirror.compare_groups(
             self.spice,
             self.dut.package,
-            operating=mirror.OperatingPoint(self.currents, lambda unit, amperes: sigma),
+            operating=mirror.OperatingPoint(self.currents, lambda unit, amperes: bound),
         )
         for count in (1, 3, 16, 32):
             with self.subTest(count=count):

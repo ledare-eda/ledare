@@ -19,7 +19,7 @@ from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, rawfile, session_pb2
-from ic.ledare.sim.simulator import Result, _ngspice
+from ic.ledare.sim.simulator import Result, _ngspice, mismatch_models
 from ic.ledare.spec import preparation_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.bench import (
@@ -401,7 +401,12 @@ def merge(
     manifests: Sequence[Path],
     directories: Sequence[Path],
     output: Path,
+    mismatch_output: Path | None = None,
 ) -> preparation_pb2.Preparation:
+    """The batches' plans as one, and their requests, each once, in
+    `output`, but those of Monte Carlo samples whose models deal their
+    mismatch (`simulator.mismatch_models`) in `mismatch_output`, whose
+    solvers take that copy of the models."""
     plans = [
         preparation_pb2.Preparation.FromString(path.read_bytes()) for path in manifests
     ]
@@ -413,7 +418,9 @@ def merge(
         raise ValueError("duplicate planning invocation ownership")
     result.invocations.extend(sorted(invocations, key=lambda item: item.id))
     seen = {digest for plan in plans for digest in plan.seen_requests}
-    output.mkdir(parents=True, exist_ok=True)
+    outputs = [output] + ([mismatch_output] if mismatch_output is not None else [])
+    for directory in outputs:
+        directory.mkdir(parents=True, exist_ok=True)
     for directory in directories:
         for path in sorted(directory.iterdir()):
             request = session_pb2.SessionRequest.FromString(path.read_bytes())
@@ -421,12 +428,17 @@ def merge(
                 raise ValueError(f"invalid simulation request identity {path}")
             if path.stem in seen:
                 continue
-            target = output / path.name
+            dealt = mismatch_models(request)
+            if dealt and mismatch_output is None:
+                raise ValueError(f"{path} needs the models that deal mismatch")
+            into = mismatch_output if dealt else output
+            assert into is not None
+            target = into / path.name
             payload = request.SerializeToString(deterministic=True)
             if target.exists() and target.read_bytes() != payload:
                 raise ValueError("simulation request digest collision")
             target.write_bytes(payload)
-    seen.update(path.stem for path in output.iterdir())
+    seen.update(path.stem for directory in outputs for path in directory.iterdir())
     result.seen_requests.extend(sorted(seen))
     return result
 
@@ -456,8 +468,13 @@ def local(
             request = session_pb2.SessionRequest.FromString(path.read_bytes())
             # The catalog belongs to one PDK, including sampled conditions.
             pdk = catalog.entries[0].bench.condition.pdk
+            root = (
+                pdk_lib.mismatch_root(pdk)
+                if mismatch_models(request)
+                else pdk_lib.root(pdk)
+            )
             result = kernel.execute(
-                request, pdk_lib.root(pdk), ngspice, environment, timeout=timeout
+                request, root, ngspice, environment, timeout=timeout
             )
             (out / path.name).write_bytes(result.SerializeToString(deterministic=True))
             return path.stem

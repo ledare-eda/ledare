@@ -26,6 +26,7 @@ from ic.ledare.schematic import drawing as drawing_parser
 from ic.ledare.schematic.intents import EffectiveIntent, Intent, describe
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.sim.gradient import Places
+from ic.ledare.sim.mismatch import Units
 
 Direction = circuit_pb2.Port.Direction
 Role = circuit_pb2.Port.Role
@@ -137,6 +138,11 @@ class Block(Part):
     # extraction after it (ic/ledare/layout/places.py). Not part of the
     # circuit either, which doesn't depend on its layout.
     places: Places | None = field(default=None, compare=False, repr=False)
+    # Of an extracted block, which unit of which schematic device each of
+    # its devices of a cell that varies is, for the mismatch that Monte
+    # Carlo samples deal by device (see ic/ledare/sim/mismatch.py): given
+    # with its places, from the extraction and the drawn cell.
+    units: Units | None = field(default=None, compare=False, repr=False)
 
     # The source circuit of an extracted block, for classifications, net names
     # and structural correspondence. It does not change the simulated circuit.

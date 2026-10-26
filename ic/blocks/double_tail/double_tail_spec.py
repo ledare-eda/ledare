@@ -38,6 +38,8 @@ from ic.ledare.spec.spec import (
     expect,
     expect_true,
     gradient_sensitivity,
+    mean,
+    sigma,
     spec,
 )
 
@@ -54,6 +56,13 @@ _DECISION_CONDITIONS = (
     * supplies(0.9, 1.0, 1.1)
     * sweep("common_mode", 0.5, 0.8)
 )
+
+# The Monte Carlo samples of test_offset. On sky130A the 3-sigma offset is
+# 85 % of its 30 mV limit (25.6 mV, three runs of 30 samples pooled), so the
+# 95 % bound that the spec holds to the limit, 1.28 times the estimate of
+# 30 samples, failed it; of 176 samples, 1.10 times, it passes with a 90 %
+# chance at that spread. A multiple of SKY130's session of 8.
+_OFFSET_SAMPLES = 176
 
 # The common mode at which test_offset and test_gradient measure the
 # offset, as a fraction of the supply.
@@ -227,7 +236,7 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
             ),
         )
 
-    @spec(benches=(MonteCarlo(_offset_bench, samples=30),))
+    @spec(benches=(MonteCarlo(_offset_bench, samples=_OFFSET_SAMPLES),))
     def test_offset(
         self, condition: Condition, samples: BenchSamples[DoubleTailBench]
     ) -> None:
@@ -247,10 +256,10 @@ class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
                 for bench in samples
             ]
         )
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             self.requirements.max_offset_3sigma.volts
         )
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             self.requirements.max_mean_offset.volts
         )
 

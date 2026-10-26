@@ -21,29 +21,33 @@
 lowest_output_per_supply: 0.2
 highest_output_per_supply: 0.8
 
-# Over that range, each output sinks within 3 % of its weight times the
+# Over that range, each output sinks within 2.5 % of its weight times the
 # reference current. With the outputs at their nominal voltage, the middle
-# of the range, it is within 2 %: the band's 3 %, less a percent for the
-# rest of the outputs' range.
-max_ratio_error: 0.02
-max_output_error: 0.03
+# of the range, it is within 1.5 %: the band's 2.5 %, less a percent for
+# the rest of the outputs' range. The band is the systematic share of the
+# bank's 6 % (README.md, "Context and spec"), the rest the spread's.
+max_ratio_error: 0.015
+max_output_error: 0.025
 
 # Whatever feeds the reference current into ibias, a PMOS current source
 # from the supply, needs this much across it.
 min_source_headroom { volts: 0.4 }
 
 # The 3-sigma error of each output's ratio from mismatch, as a fraction of
-# its weight: as much as the band leaves the ratio, so that the bank's
-# error is at most 6 %. The blocks it biases give no tolerance on their
-# bias current: the preamplifier's 10 % and the OTA's 20 % on their supply
-# currents are with an ideal bias, and they use up to 2.1 % and 9.8 % of
-# them themselves. Against what that leaves, with the parent's PMOS
-# mirror's spread too, the budget is tight for the preamplifier (see
+# its weight: the rest of the bank's 6 % after the band's 2.5 %. The split
+# was 3 % and 3 % until the spec held the 95 % bound of its 100 samples'
+# spread to the limit: on sky130A outb's spread is about 2.6 to 3.0 % at
+# -40 C, whose bound, 1.13 times it, is up to 3.36 %, so the spread takes
+# half a percent from the band. The blocks it biases give no tolerance on
+# their bias current: the preamplifier's 10 % and the OTA's 20 % on their
+# supply currents are with an ideal bias, and they use up to 2.1 % and
+# 9.8 % of them themselves. Against what that leaves, with the parent's
+# PMOS mirror's spread too, the budget is tight for the preamplifier (see
 # README.md). At the gradients that every spec assumes
 # (ic/blocks/process.py), 10 mV/mm and 1 %/mm, the error that each causes
-# may be a tenth of this: 0.0003 per V/m of threshold gradient (300 um/V,
-# 0.03 % per mV/mm) and 0.003 per %/mm of current factor.
-max_ratio_3sigma: 0.03
+# may be a tenth of this: 0.00035 per V/m of threshold gradient (350 um/V,
+# 0.035 % per mV/mm) and 0.0035 per %/mm of current factor.
+max_ratio_3sigma: 0.035
 
 # The bank has no supply: what it costs is the current that its parent's
 # supply feeds it, the reference current and every output's, which the

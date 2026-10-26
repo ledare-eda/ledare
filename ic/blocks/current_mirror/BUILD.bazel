@@ -69,6 +69,11 @@ _VARIANTS = {
     "width4p4": {"w": {"um": 4.4}},
 }
 
+# The variants that require more than the block, with a file per process
+# under requirements/<variant>/: the unity-ratio mirror's spread, a
+# regression ceiling of its own (requirements/ratio1).
+_VARIANT_REQUIREMENTS = ["ratio1"]
+
 [
     ledare_variant(
         name = "current_mirror_" + variant,
@@ -82,6 +87,10 @@ _VARIANTS = {
         },
         layout_golden = "golden/current_mirror_" + variant + "_layout_golden.textproto",
         parameters = {pdk: values for pdk in _PARAMETERS_FILES},
+        requirements_files = {
+            pdk: "requirements/" + variant + "/" + pdk + ".textproto"
+            for pdk in _PARAMETERS_FILES
+        } if variant in _VARIANT_REQUIREMENTS else {},
     )
     for variant, values in _VARIANTS.items()
 ]

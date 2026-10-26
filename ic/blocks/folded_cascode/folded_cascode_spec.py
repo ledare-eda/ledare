@@ -32,6 +32,8 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivity,
+    mean,
+    sigma,
     spec,
 )
 
@@ -264,14 +266,11 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParameters, FoldedCascodeRequirements]
         )
         full_scale = self._full_scale(condition)
         limit = required.max_offset_3sigma_per_full_scale * full_scale
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(limit)
-        # The mean of the samples is the offset without mismatch, known to
-        # the spread over the square root of their number: at most the
-        # systematic offset's limit, and three times the spread that the
-        # 3-sigma limit allows over that square root.
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)
+        # The mean of the samples is the offset without mismatch, which its
+        # 95 % bound holds to the systematic offset's limit.
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             required.max_systematic_offset_per_full_scale * full_scale
-            + limit / math.sqrt(_SAMPLES)
         )
 
     def _gradient_bench(self, condition: Condition) -> BenchUse[FoldedCascodeBench]:

@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivities,
+    sigma,
     spec,
 )
 
@@ -191,7 +192,7 @@ class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
         """
         samples = [self.measure_linearity(bench.condition, bench) for bench in values]
         for name in samples[0]:
-            spread = 3 * float(np.std([sample[name] for sample in samples], ddof=1))
+            spread = 3 * sigma([sample[name] for sample in samples])
             expect(spread, f"{name}_3sigma", "LSB").at_most(
                 self.requirements.max_matching_3sigma_lsb
             )

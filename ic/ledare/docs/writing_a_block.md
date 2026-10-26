@@ -382,6 +382,12 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   or `Gradients(declaration)`. The check receives `BenchSamples[BenchType]` and
   computes its statistic over prepared data. There are no inline simulation or
   condition sampling callbacks. See [simulations.md](simulations.md).
+* Reduce Monte Carlo samples with `sigma` and `mean`:
+  `expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)` checks
+  the 95 % upper bound of the standard deviation, which is 1.2 times the
+  estimate at 50 samples, so a limit met by less than that margin needs more
+  samples or more margin
+  ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)).
 * A block with matched groups of MOSFETs at moderate or above names a
   typical DC operating point, a testbench of one of its benches at the
   inputs its tests use, by overriding `operating_point`. A bench that
@@ -490,10 +496,10 @@ netlists. Under a gradient the netlister writes the schematic's MOSFETs a
 finger at a time at their drawn places, each with a source at its gate
 for the threshold, or its instance multiplier scaled for the current
 factor, and shifts the extracted netlist's fingers alike. A block
-without a layout generator fails the test, saying so. Don't compare a
-Monte Carlo sample under a gradient with the same sample without one:
-before layout, a device of several fingers written a finger at a time
-draws other random values, and so do the devices named after it.
+without a layout generator fails the test, saying so. A Monte Carlo
+sample under a gradient is the same sample as without one to first
+order: a device of several fingers written a finger at a time takes its
+fingers' random values, whose sum is the whole device's.
 
 ### What the block costs
 

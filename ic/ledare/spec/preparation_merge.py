@@ -16,11 +16,13 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--requests", action="append", default=[])
     parser.add_argument("--output", required=True)
     parser.add_argument("--requests-output", required=True)
+    parser.add_argument("--mismatch-requests-output")
     args = parser.parse_args(argv)
     plan = merge(
         [Path(path) for path in args.manifest],
         [Path(path) for path in args.requests],
         Path(args.requests_output),
+        Path(args.mismatch_requests_output) if args.mismatch_requests_output else None,
     )
     Path(args.output).write_bytes(plan.SerializeToString(deterministic=True))
     return 0

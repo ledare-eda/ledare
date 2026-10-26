@@ -137,14 +137,16 @@ Before and after layout, the worst case over each test's conditions:
 | Supply current, highest | 28.68 µA | 28.66 µA | 30.08 µA | 30.09 µA | 33 µA |
 | Offset without mismatch | 3.31 mV | 3.34 mV | -1.70 mV | -1.69 mV | ±5 mV |
 | Output range | 0.553 to 1.390 V | 0.551 to 1.387 V | 1.140 to 2.687 V | 1.137 to 2.683 V | 0.4 to 0.7 of the supply |
-| 3-sigma offset (50 samples) | 6.84 mV | 6.79 mV | 5.40 mV | 5.55 mV | 10 mV |
+| 3-sigma offset (50 samples; its 95 % bound) | 6.62 mV (7.95) | 6.62 mV (7.96) | 4.99 mV (6.00) | 4.91 mV (5.91) | 10 mV |
 | Area | 276 µm² | | 321 µm² | | 415 µm², 538 µm² |
 
-The 3-sigma offsets differ after layout because extraction gives every
-finger a device of its own, which draw other random values than the
-schematic's devices; layout doesn't change the spread. At the gaps
-before, whose extraction dealt them to other fingers, they were 5.95 and
-4.55 mV.
+The samples before and after layout are the same: each device's random
+values depend on the sample and the device alone, a finger's on which of
+its device's fingers it is (ic/ledare/sim/mismatch.py), so the 3-sigma
+offsets differ by what the layout does, under 2 %. When ngspice drew the
+values in the netlist's order, which extraction lists the fingers in,
+they were 6.84 and 6.79 mV on sky130A and 5.40 and 5.55 mV on gf180mcuD,
+and at the gaps before, 5.95 and 4.55 mV after layout.
 
 Extraction gives `x` its wiring resistance too, though Magic's resistance
 extraction (`extresist`) doesn't count the fingers on it as driving it: it
@@ -308,15 +310,15 @@ Before and after layout, the worst case over each test's conditions:
 | Supply current, highest | 28.27 µA | 28.27 µA | 31.09 µA | 31.09 µA | 33 µA |
 | Offset without mismatch | 7.16 mV | 7.20 mV | -12.99 mV | -12.99 mV | ±15 mV |
 | Output range | 0.459 to 1.505 V | 0.457 to 1.502 V | 1.145 to 2.883 V | 1.145 to 2.882 V | 0.4 to 0.7 of the supply |
-| 3-sigma offset (50 samples) | 23.8 mV | 23.5 mV | 16.3 mV | 16.4 mV | 30 mV |
+| 3-sigma offset (50 samples; its 95 % bound) | 23.2 mV (27.9) | 23.1 mV (27.7) | 15.1 mV (18.1) | 15.0 mV (18.1) | 30 mV |
 | Area | 150 µm² | | 212 µm² | | 230 µm², 356 µm² |
 
 The unity-gain frequency has 9.0 % (sky130A) and 7.7 % (gf180mcuD) of
 margin after layout, and the offset without mismatch on gf180mcuD 13 %.
 At the gaps that the base OTA stated before, in a cell 2.2 µm taller,
 the unity-gain frequency was 239.0 and 209.7 MHz after layout, the phase
-margin on gf180mcuD 74.3°, and the 3-sigma offset, from other fingers'
-draws, 21.1 and 15.6 mV.
+margin on gf180mcuD 74.3°, and the 3-sigma offset, when ngspice drew the
+samples' values in the netlist's order, 21.1 and 15.6 mV.
 On sky130A the tail carries 6 to 15 % less than nine times the bias
 current, as its drain is low: the supply current, which includes the
 3 µA of bias, is 25.8 to 28.3 µA.
@@ -386,12 +388,14 @@ the buffer's offset is a gain error of the ADC. Its requirement files
 ### Sizes
 
 The offset is mostly the pair's, so its area sets it. On gf180mcuD,
-48 × 2 µm (four times the base OTA's area) gives 2.26 mV, a margin of 30 %
-for the post-layout samples, which draw other random values; eight fingers
+48 × 2 µm (four times the base OTA's area) gives 2.19 mV, and its 95 %
+bound over the spec's 100 samples, 2.48 mV, is 23 % within the limit,
+before and after layout, the same samples; eight fingers
 6 µm wide give the same offset as sixteen 3 µm wide, in a layout 28.0 µm
 wide rather than 41.5 µm (the rows engine's, which drew the block then).
 On sky130A,
-96 × 5 µm (twenty times) gives 1.46 mV, with sixteen fingers 6 µm wide:
+96 × 5 µm (twenty times) gives 1.44 mV (its bound 1.64 mV, 7 % within the
+limit), with sixteen fingers 6 µm wide:
 7 µm fingers gave more offset for more area, as the models' mismatch
 changes with the finger's width. The load is about a third of the
 offset's variance there: scaling its area at the same W/L and finger
@@ -592,7 +596,7 @@ operating point's include 0.9 and 1.1 of the supply):
 | Offset without mismatch | 2.21 mV | 2.22 mV | 0.88 mV | 0.88 mV | ±5 mV |
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.581 to 1.537 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |
-| 3-sigma offset (100 samples) | 1.46 mV | 1.33 mV | 2.26 mV | 2.30 mV | 1.76 mV, 3.22 mV |
+| 3-sigma offset (100 samples; its 95 % bound) | 1.44 mV (1.64) | 1.44 mV (1.64) | 2.19 mV (2.48) | 2.18 mV (2.47) | 1.76 mV, 3.22 mV |
 | Area | 3364 µm² | | 894 µm² | | 4420 µm², 1291 µm² |
 | Offset per threshold gradient, worst (µV per mV/mm) | 0.054 µm | 0.058 µm | 0.023 µm | 0.025 µm | 17.6 µm, 32.2 µm |
 | Offset per current-factor gradient, worst | 0.038 µV per %/mm | 0.038 µV per %/mm | 0.111 µV per %/mm | 0.112 µV per %/mm | 176, 322 µV per %/mm |
@@ -600,15 +604,16 @@ operating point's include 0.9 and 1.1 of the supply):
 The offset without mismatch moves most at 0.9 of the supply, at fs and
 -40 °C on sky130A and at ss and 125 °C on gf180mcuD; at tt and 27 °C,
 0.9 of the supply moves it 0.54 mV (sky130A) and 0.34 mV (gf180mcuD) from
-the nominal offset scaled with the supply. The 3-sigma offsets after
-layout differ from the schematic's by sampling, not by the layout's
-matching: extraction gives every finger a device of its own, listed in
-the order of the layout's geometry, and ngspice deals each sample's
-random values in that order, so another layout deals them to other
-fingers. The rows engine's layout gave 1.51 mV (sky130A) and 2.03 mV
-(gf180mcuD) after layout, and the picture 1.33 and 2.30 mV, 12 % less and
-13 % more, about two standard errors of 100 samples' 3-sigma estimate
-apart, from the same 1.46 and 2.26 mV before layout.
+the nominal offset scaled with the supply. The 3-sigma offsets before
+and after layout are of the same samples, each device's values dealt by
+its identity (ic/ledare/sim/mismatch.py), so they differ by what the
+layout's matching does, under 1 %. When ngspice dealt each sample's
+values in the netlist's order, which extraction lists in the order of the
+layout's geometry, another layout dealt them to other fingers: the rows
+engine's layout gave 1.51 mV (sky130A) and 2.03 mV (gf180mcuD) after
+layout, and the picture 1.33 and 2.30 mV, 12 % less and 13 % more, about
+two standard errors of 100 samples' 3-sigma estimate apart, from the same
+1.46 and 2.26 mV before layout.
 
 ### Gradients
 

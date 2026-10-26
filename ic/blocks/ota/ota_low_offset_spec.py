@@ -36,6 +36,8 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivity,
+    mean,
+    sigma,
     spec,
 )
 
@@ -165,10 +167,10 @@ class OtaLowOffsetSpec(Spec[OtaParameters, OtaLowOffsetRequirements]):
         )
         required = self.requirements
         reference = self._reference(condition)
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
             required.max_offset_3sigma_per_reference * reference
         )
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             required.max_systematic_offset.volts
         )
 

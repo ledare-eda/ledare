@@ -39,7 +39,10 @@ def _spec_simulations_test_impl(ctx):
     # batches, from the block's provider.
     asserts.equals(env, (ctx.attr.stages + 1) * ctx.attr.planning_batches, len(plans))
     asserts.equals(env, ctx.attr.stages + 1, len(merges))
-    asserts.equals(env, ctx.attr.stages, len(target[SimulationsInfo].results))
+
+    # Each stage's results, of its other requests and of its Monte Carlo
+    # samples, which simulate with the models that deal mismatch.
+    asserts.equals(env, 2 * ctx.attr.stages, len(target[SimulationsInfo].results))
 
     # Each planning and merging action within the schedule's timeout.
     for action in plans + merges:

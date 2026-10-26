@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import math
 import os
 import tempfile
 import unittest
@@ -39,13 +40,17 @@ from ic.ledare.spec.conditions import (
     temperatures,
 )
 from ic.ledare.spec.spec import (
+    CONFIDENCE,
+    Estimate,
     LayoutSize,
     Spec,
     expect,
     expect_true,
+    mean,
     parameters_type,
     record,
     requirements_type,
+    sigma,
     spec,
 )
 from tools.python.sharded_unittest import shard_tests
@@ -114,6 +119,84 @@ class ExpectTest(unittest.TestCase):
         self.assertFalse(by_label["e"].passed)
         self.assertEqual(by_label["a"].test, "test_x")
         self.assertEqual(by_label["a"].condition.corner, "tt")
+
+
+# Samples whose mean is 0.1 and whose standard deviation is 1 (ddof 1).
+_SAMPLES = [0.1 + x for x in (-1.0, -1.0, 0.0, 1.0, 1.0)]
+
+
+class EstimateTest(unittest.TestCase):
+    def test_sigma_is_bounded_by_the_chi_square_distribution(self) -> None:
+        """With n samples, the 95 % one-sided bounds of a standard deviation
+        are s sqrt((n - 1) / q), q the chi-square's 95th and 5th
+        percentiles of n - 1 degrees: of 5 samples, 9.488 and 0.7107."""
+        estimate = sigma(_SAMPLES)
+        self.assertEqual(CONFIDENCE, 0.95)
+        self.assertAlmostEqual(estimate.estimate, 1.0)
+        self.assertEqual(estimate.samples, 5)
+        self.assertAlmostEqual(estimate.lower, math.sqrt(4 / 9.487729), places=5)
+        self.assertAlmostEqual(estimate.upper, math.sqrt(4 / 0.710723), places=5)
+        # Of 50 samples, the upper bound is a fifth above the estimate.
+        fifty = sigma([(-1) ** k * (1 + k % 3) for k in range(50)])
+        self.assertAlmostEqual(fifty.upper / fifty.estimate, 1.2017, places=4)
+
+    def test_mean_is_bounded_by_students_t(self) -> None:
+        """Of 5 samples, t's 95th percentile of 4 degrees is 2.132."""
+        estimate = mean(_SAMPLES)
+        self.assertAlmostEqual(estimate.estimate, 0.1)
+        half = 2.131847 / math.sqrt(5)
+        self.assertAlmostEqual(estimate.lower, 0.1 - half, places=5)
+        self.assertAlmostEqual(estimate.upper, 0.1 + half, places=5)
+
+    def test_arithmetic_carries_the_bounds(self) -> None:
+        estimate = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10)
+
+        def bounds(e: Estimate) -> tuple[float, float, float]:
+            return (round(e.lower, 9), round(e.estimate, 9), round(e.upper, 9))
+
+        self.assertEqual(bounds(3 * estimate), (2.4, 3.0, 3.9))
+        self.assertEqual((3 * estimate).samples, 10)
+        self.assertEqual(bounds(estimate / 2), (0.4, 0.5, 0.65))
+        self.assertEqual(bounds(-estimate), (-1.3, -1.0, -0.8))
+        self.assertEqual(bounds(estimate - 1), (-0.2, 0.0, 0.3))
+        # |x| of an interval about 0 is at most its larger end's size.
+        self.assertEqual(bounds(abs(estimate - 1)), (0.0, 0.0, 0.3))
+        self.assertEqual(abs(-estimate), estimate)
+
+    def test_too_few_samples(self) -> None:
+        for values in ([], [1.0], [[1.0, 2.0]]):
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                sigma(values)
+
+    def test_expect_checks_the_bound_towards_the_limit(self) -> None:
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        estimate = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10)
+        self.assertFalse(expect(estimate, "upper", "V").at_most(1.2))
+        self.assertTrue(expect(estimate, "lower", "V").at_least(0.7))
+        self.assertFalse(expect(estimate, "lower_fails").at_least(0.9))
+        self.assertTrue(expect(estimate, "range").between(0.5, 1.5))
+        self.assertFalse(expect(estimate, "range_high").between(0.5, 1.25))
+        by_label = {m.label: m for m in recording.measurements}
+        upper = by_label["upper"]
+        self.assertEqual(upper.value, 1.3)
+        self.assertAlmostEqual(upper.margin, -0.1)
+        self.assertEqual(upper.sampled.estimate, 1.0)
+        self.assertEqual(upper.sampled.samples, 10)
+        self.assertEqual(upper.sampled.confidence, 0.95)
+        self.assertEqual(by_label["lower"].value, 0.8)
+        # A range's nearer end: the lower bound 0.3 above 0.5, the upper 0.2
+        # below 1.5.
+        self.assertEqual(by_label["range"].value, 1.3)
+        self.assertAlmostEqual(by_label["range"].margin, 0.2)
+        self.assertEqual(by_label["range_high"].value, 1.3)
+        # An ordinary value has no estimate.
+        expect(1.0, "plain").at_most(2.0)
+        self.assertFalse(recording.measurements[-1].HasField("sampled"))
+        self.assertEqual(
+            runner.describe_value(upper),
+            "1.3 V (the 95% bound of 10 samples' estimate 1 V)",
+        )
 
 
 class _ExampleSpec(Spec[NoParameters, NoRequirements]):

@@ -2,8 +2,8 @@
 
 Whether a block has a spec, where a spec's conditions and limits live (a
 use's requirements), what a spec bounds (area, power, delay, offsets
-under gradients across the die), the operating point it names, and
-sweeps. How measurements run is in
+under gradients across the die), how it checks a statistic of Monte Carlo
+samples, the operating point it names, and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 The gradient entries name `per_gradient`, `per_gradients` and `evaluate`,
@@ -454,6 +454,51 @@ the buffer's stages take 209 ps alone and 272 ps in the buffer, whose
 limit leaves 68 ps over the 211 ps that `inverter_x3` takes in it, about
 a third, where such a share let it take 63 % more).
 
+## Monte Carlo statistics
+
+**A statistic of Monte Carlo samples is checked by its one-sided 95 %
+confidence bound, not its estimate.** Samples are reproducible, but a
+spec bounds a statistic of few of them as if it were exact: the
+preamplifier's 3-sigma offset, 11.1 mV after layout from 50 samples
+against 15 mV, became 14.07 mV after a 15 nm gap change that redealt
+them, a margin of 6 % inside the 10 % by which a standard deviation of 50
+samples is known; its three runs pooled put it near 12.3 mV. So a check
+reduces samples with `spec.sigma` and `spec.mean`, which return an
+`Estimate`: the estimate, its bounds below and above at the confidence,
+and n, which scale, shift and take an absolute value as the statistic
+does (`3 * sigma(offsets)`, `abs(mean(offsets))`, `3 * sigma(ratios) /
+target`). `expect` checks the bound towards the limit: the upper for
+`at_most`, the lower for `at_least`, and for a range the one nearer its
+end. A standard deviation's bounds are the chi-square's of n - 1 degrees,
+exact for normal samples, as mismatch is to first order: the upper is 1.28,
+1.20 and 1.13 times the estimate at 30, 50 and 100 samples. A mean's are
+plus or minus Student's t s / sqrt(n); |mean| below its limit at 95 % is
+|x̄| + t s / sqrt(n) below it. So a block passes only where its samples
+show the limit met at 95 %, a test of its own at each condition: a block
+that meets a limit by a hair fails until it has the samples or the margin.
+The level is Ledare's, `spec.CONFIDENCE`, the same in every spec, so that
+margins compare across blocks and a spec can't buy a pass with less
+confidence. The report keeps the bound as the measurement's `value`, so
+that its margin is still the limit less the value, and the estimate, n
+and the confidence in `Measurement.sampled`, which the datasheet, the
+runner's messages and a sweep's legend show. A yield, a fraction of
+samples that pass, would take the Clopper-Pearson bound: with none
+failing, 95 % confidence of a 99.73 % yield, within 3 sigma, needs 1108
+samples, which is why the specs bound sigma.
+*Rejected:* more samples everywhere (each check pays for a margin that
+most don't need, and a point estimate still passes by luck at the edge);
+a fixed multiplier of the estimate or of the limit (it ignores n, the same
+allowance for 30 samples as for 400); a level per check or per spec, or in
+the requirements (a check could lower it to pass, and no use states one);
+the estimate as `value`, with the margin from the bound (the margin would
+no longer be the limit less the value, and every reader that shows the
+value would show a passing number beside a failure); a tolerance interval
+on the offset, |mean| + k sigma (it mixes the two limits that the
+requirements state apart); bootstrap bounds (they need many samples to be
+right in a tail, and the chi-square's are exact for normal samples); an
+allowance in the lenient direction, passing unless the samples show a
+failure (the problem: a thin margin passes by luck).
+
 ## Operating point
 
 **A spec names its block's operating point.** `Spec.operating_point`
@@ -578,17 +623,9 @@ extracted netlist, whose fingers are devices already, and in a schematic
 whose MOSFETs have a finger each. A schematic's MOSFET of several
 fingers or a multiplier, which a gradient has written a finger at a time
 (see "A block under test carries the places of its fingers" below),
-draws a mismatch per finger instead of one for the whole device: of the
-same statistics, as parallel devices vary like one of their area (the
-conformance test's mismatch scaling), but other values. And ngspice
-draws a sample's values in the order of the instances' names, so the
-devices named after its fingers draw other values too (a scratch probe
-on gf180mcuD: a four-finger NMOS split under a gradient left a
-one-finger NMOS named before it as it was, to the last digit, and moved
-a PMOS named after it by 0.4 to 0.6 %; named after both, it left both as
-they were). So for such a block, a sample under a gradient
-is another sample than without one, and what a gradient does to the
-samples is to be compared over samples, not sample by sample. Each
+takes each finger's own values, whose sum is the whole device's, so it
+moves alike to first order (netlists_and_simulation.md, "Mismatch is
+dealt by device, ..."). Each
 PDK's conformance test checks, at two fingers 100 µm apart, that one
 current at one drain voltage needs gate voltages 1 mV apart at 10 mV/mm
 (the NMOS's further along higher, the PMOS's lower) and that the other
@@ -712,8 +749,8 @@ so that the specs weigh a gradient alike. A limit is that share over the
 assumed gradient: of the comparators' 30 mV, 300 µm (µV of offset per
 mV/mm) and 3 mV per %/mm; of the preamplifier's 15 mV, 150 µm and
 1.5 mV; of the folded cascode's 16.5 mV (1 % of its full scale), 165 µm
-and 1.65 mV; of the mirror bank's 3 %, 300 µm/V (a ratio's error per V/m,
-0.03 % per mV/mm) and 0.3 % per %/mm; the low-offset OTA's as before.
+and 1.65 mV; of the mirror bank's 3.5 %, 350 µm/V (a ratio's error per V/m,
+0.035 % per mV/mm) and 0.35 % per %/mm; the low-offset OTA's as before.
 `per_gradients` gives several measurements from the same sixteen
 simulations, the mirror bank's four outputs' ratios, by key; each
 condition's measurement must have the same keys, or it raises

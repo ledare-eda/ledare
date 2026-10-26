@@ -25,7 +25,15 @@ from ic.blocks.miller_ota.miller_ota_pb2 import (
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    MonteCarlo,
+    Spec,
+    expect,
+    mean,
+    sigma,
+    spec,
+)
 
 # The inputs' common mode, the stage's virtual ground, as a fraction of the
 # supply: low, where the PMOS input pair's tail has room to work.
@@ -240,14 +248,11 @@ class MillerOtaSpec(Spec[MillerOtaParameters, MillerOtaRequirements]):
         )
         full_scale = self._full_scale(condition)
         limit = required.max_offset_3sigma_per_full_scale * full_scale
-        expect(3 * float(np.std(offsets, ddof=1)), "offset_3sigma", "V").at_most(limit)
-        # The mean of the samples is the offset without mismatch, known to
-        # the spread over the square root of their number: at most the
-        # systematic offset's limit, and three times the spread that the
-        # 3-sigma limit allows over that square root.
-        expect(abs(float(np.mean(offsets))), "offset_mean", "V").at_most(
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)
+        # The mean of the samples is the offset without mismatch, which its
+        # 95 % bound holds to the systematic offset's limit.
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(
             required.max_systematic_offset_per_full_scale * full_scale
-            + limit / math.sqrt(_SAMPLES)
         )
 
     @spec()

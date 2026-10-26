@@ -1,8 +1,10 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
+load(":mismatch_models.bzl", "mismatch_models")
 load(":pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
@@ -28,6 +30,7 @@ py_library(
 py_library(
     name = "sky130A",
     data = [
+        ":sky130A_mismatch_models",
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
         "@sky130//:sky130A_klayout_drc",
@@ -44,6 +47,7 @@ py_library(
 py_library(
     name = "gf180mcuD",
     data = [
+        ":gf180mcuD_mismatch_models",
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD",
         "@gf180mcu//:gf180mcuD_klayout_drc",
@@ -116,6 +120,7 @@ py_proto_library(
             "//ic/ledare/schematic",
             "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:gradient",
+            "//ic/ledare/sim:kernel_lib",
             "//ic/ledare/sim:simulator",
             "//ic/ledare/spec",
         ],
@@ -139,6 +144,40 @@ py_proto_library(
     alias(
         name = pdk + "_root",
         actual = "@" + family + "//:PDK_ROOT",
+    )
+    for family, pdk in [
+        ("sky130", "sky130A"),
+        ("gf180mcu", "gf180mcuD"),
+    ]
+]
+
+# The models that Monte Carlo samples simulate with: the PDK's, but that the
+# cells that vary take their mismatch from each instance, which Ledare
+# deals (mismatch_models.py).
+py_binary(
+    name = "mismatch_models_tool",
+    srcs = ["mismatch_models.py"],
+    main = "mismatch_models.py",
+    deps = [
+        ":pdk_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+py_test(
+    name = "mismatch_models_test",
+    size = "small",
+    srcs = ["mismatch_models_test.py"],
+    deps = [":mismatch_models_tool"],
+)
+
+[
+    mismatch_models(
+        name = pdk + "_mismatch_models",
+        descriptor = pdk + ".textproto",
+        models = "@" + family + "//:" + pdk + "_simulation",
+        root = "@" + family + "//:PDK_ROOT",
+        variant = pdk,
     )
     for family, pdk in [
         ("sky130", "sky130A"),

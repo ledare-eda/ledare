@@ -222,6 +222,13 @@ ordered population of prepared benches for a statistic, and
 `Gradients(declaration)` supplies all sixteen signed gradient cases. The check
 reduces complete populations with its original sample counts, seeds and units.
 Expectations record values and margins instead of aborting at the first failure.
+A statistic of samples is an estimate, so `expect` checks its confidence bound
+(`sigma`, `mean`): a margin that the samples can't support fails rather than
+passing by luck. Each device's random values depend on the sample and the
+device alone, not on where the netlist lists it, so a layout change that keeps
+a device keeps them, and the samples before and after layout differ by what the
+layout does, to first order (a device's units, alike and in parallel, may
+exchange their values).
 
 Monte Carlo mismatch doesn't depend on where a device is, so it can't
 show what a common centroid buys; a gradient across the die can. Under

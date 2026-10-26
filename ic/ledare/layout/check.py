@@ -384,7 +384,7 @@ def _describe_rule(rule: verification_pb2.ParasiticRule) -> str:
     if rule.unit_sigma:
         text += (
             f"; at {rule.finger_current * 1e6:.4g} uA per finger, two units "
-            f"{rule.unit_sigma * 1e3:.3g} mV apart at one sigma"
+            f"at least {rule.unit_sigma * 1e3:.3g} mV apart at one sigma (95 %)"
         )
     return text + known
 

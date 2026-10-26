@@ -14,7 +14,7 @@ from ic.blocks.cdac.cdac_bench import CdacBench
 from ic.blocks.cdac.cdac_pb2 import CdacParameters, CdacRequirements
 from ic.ledare import units
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, sigma, spec
 
 _SAMPLES = 50
 
@@ -72,9 +72,9 @@ class CdacSpec(Spec[CdacParameters, CdacRequirements]):
         dnl = np.array([dnl for dnl, _ in samples])
         inl = np.array([inl for _, inl in samples])
         limit = self.requirements.max_mismatch_3sigma_lsb
-        expect(3 * float(dnl.std(axis=0, ddof=1).max()), "dnl_3sigma", "LSB").at_most(
-            limit
-        )
-        expect(3 * float(inl.std(axis=0, ddof=1).max()), "inl_3sigma", "LSB").at_most(
-            limit
-        )
+        for name, errors in (("dnl", dnl), ("inl", inl)):
+            # At the code where the spread is largest: each code's bound is
+            # the same multiple of its spread, of the same samples.
+            spreads = [sigma(errors[:, code]) for code in range(errors.shape[1])]
+            worst = max(spreads, key=lambda spread: spread.upper)
+            expect(3 * worst, f"{name}_3sigma", "LSB").at_most(limit)

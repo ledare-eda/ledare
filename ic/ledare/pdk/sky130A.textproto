@@ -116,6 +116,16 @@ simulation {
   fingers_as_devices: true
   # Loading the models takes about 6 s; mc_source takes milliseconds.
   monte_carlo_session: 8
+  # The random parameters of each cell that varies, in its definitions
+  # (in every bin of a MOSFET's; the NMOS draws nfactor only in some of its
+  # files, not its corners'), which the copy of the models for Monte Carlo
+  # samples takes from each instance.
+  mismatch_cells { cell: "sky130_fd_pr__nfet_01v8" parameters: ["nfactor", "toxe", "voff", "vth0"] }
+  mismatch_cells { cell: "sky130_fd_pr__pfet_01v8" parameters: ["nfactor", "toxe", "voff", "vth0"] }
+  mismatch_cells { cell: "sky130_fd_pr__nfet_g5v0d10v5" parameters: ["nfactor", "toxe", "voff", "vth0"] }
+  mismatch_cells { cell: "sky130_fd_pr__pfet_g5v0d10v5" parameters: ["nfactor", "toxe", "voff", "vth0"] }
+  mismatch_cells { cell: "sky130_fd_pr__res_high_po_0p35" parameters: ["res_match", "rend"] }
+  mismatch_cells { cell: "sky130_fd_pr__cap_mim_m3_1" parameters: ["czero"] }
 }
 
 verification {

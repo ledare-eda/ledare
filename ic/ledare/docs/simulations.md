@@ -101,21 +101,42 @@ Wrap a bench declaration in `MonteCarlo` or `Gradients`, from
 `ic.ledare.spec.spec`:
 
 ```python
-@spec(benches=(MonteCarlo((_bench, CdacBench.weights.call()), samples=50),))
-def test_mismatch(
-    self, condition: Condition, benches: BenchSamples[CdacBench]
+@spec(benches=(MonteCarlo((_bench, OtaBench.follower.call()), samples=50),))
+def test_offset(
+    self, condition: Condition, benches: BenchSamples[OtaBench]
 ) -> None:
-    dnl = np.stack([bench.weights().dnl() for bench in benches])
-    expect(3 * float(dnl.std(axis=0, ddof=1).max()), "dnl_3sigma", "LSB").at_most(
-        self.requirements.max_mismatch_3sigma_lsb
+    offsets = [bench.follower().offset for bench in benches]
+    expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(
+        self.requirements.max_offset_3sigma.volts
+    )
+    expect(abs(mean(offsets)), "offset_mean", "V").at_most(
+        self.requirements.max_systematic_offset.volts
     )
 ```
 
+Reduce samples with `sigma` and `mean`, from `ic.ledare.spec.spec`: they
+return an `Estimate`, which scales, shifts and takes an absolute value as the
+statistic does, and `expect` checks its one-sided bound at `CONFIDENCE`, 95 %,
+towards the limit, not the estimate (a standard deviation of 50 samples is
+held to its limit at 1.2 times the estimate). The report gives both
+([decisions/specs.md](decisions/specs.md), "Monte Carlo statistics").
+
 Every sample is prepared exactly once and supplied in sample order. Sample k
-has seed k; mismatch defaults to true and process variation to false. Complete
-SKY130 sessions retain their eight seeds, including unused seeds in the final
-session. Sample counts and statistical reductions do not depend on scheduling.
-Nominal results and mismatch samples remain different requests.
+has seed k; mismatch defaults to true and process variation to false. Each
+device's mismatch is dealt from k and the device's identity, its path of
+instances and, after layout, which of its units it is, so that a layout
+change that keeps a device keeps its values, and the same sample before and
+after layout differs by what the layout does, to first order: a device's
+units, alike and in parallel, are ranked by where its fingers are or, for a
+resistor or a capacitor, in the extracted netlist's order, so a change that
+reorders them exchanges their values and leaves the device's sum
+([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
+"Mismatch is dealt by device, ..."). Complete SKY130 sessions retain their
+eight seeds, including unused seeds in the final session. Sample counts and
+statistical reductions do not depend on scheduling. Nominal results and
+mismatch samples remain different requests, and mismatch samples simulate in
+solver actions of their own, with the copy of the models that takes each
+device's values from its instance.
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's
 stable order. Use `gradient_sensitivity([bench.offset() for bench in benches])`

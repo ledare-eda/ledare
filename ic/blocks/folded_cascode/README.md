@@ -110,10 +110,10 @@ without a smaller array (a split one, say) or more current.
   3 sigma is estimated from 50 Monte Carlo samples, whose standard
   deviation has a standard error of 1/√(2 × 49), 10 % of it: on
   gf180mcuD the schematic's 7.31 mV over the spec's 50 samples is
-  6.50 mV over 800 (±2.5 %). The samples' mean is the offset without
-  mismatch, known to their spread over √50, so it is at most the limit
-  without mismatch plus three times the most spread that the 3-sigma
-  limit allows, over √50: 4.0 mV on gf180mcuD.
+  6.50 mV over 800 (±2.5 %). The spec holds each statistic's 95 %
+  confidence bound to its limit: the 3 sigma's, 1.20 times the estimate,
+  and the samples' mean's, the offset without mismatch plus t s/√50, to
+  the limit without mismatch, 1.65 mV on gf180mcuD.
 * **Offset per unit of a gradient across the die: at most 165 µm and
   1.65 mV per %/mm.** The offset per unit of a linear gradient, of
   threshold and of current factor, worst over its direction, each
@@ -357,8 +357,9 @@ extracted netlist, as the block's sweep checks a variant:
   limit, so the spec fails them. Over 800 samples, ±2.5 %, it is
   7.02 mV after layout, 2.5 % under the limit, and 7.33 mV before, 1.8 %
   over it: 1.2 combined standard errors apart, which other random values
-  explain, as extraction gives every finger a device of its own (as on
-  gf180mcuD, under Matching).
+  explained, when ngspice drew them in the netlist's order and extraction
+  gave every finger a device of its own (as on gf180mcuD, under
+  Matching).
 
 What would make room: a supply above 1.8 V (SKY130's thick-oxide
 devices, which rows don't draw), a stage that removes its own offset (a
@@ -570,15 +571,16 @@ inputs'). Without mismatch, the worst-case offset after layout is within
 
 **Matching.** As the rows engine's, but for the metal over the gates
 (see [Matching](#matching)). On gf180mcuD the 3-sigma offset over the
-spec's 50 samples is 7.31 mV before layout and 6.74 mV after (5.54 mV
-in the rows engine's layout): extraction gives every finger a device of
-its own, which draws other random values than the schematic's devices,
-and in another order where the geometry differs, so each layout deals the
-samples' values to other fingers. Each estimate has a standard error of
-10 %; over 800 samples the schematic's is 6.50 mV and the rows engine's
-layout's 6.39 mV (±2.5 %), so layout doesn't change the spread that the
-simulations can see (Monte Carlo sees no gradients; the spec's gradient
-test does).
+spec's 50 samples is 6.39 mV before layout and 6.33 mV after, of the
+same samples, each device's values dealt by its identity
+(ic/ledare/sim/mismatch.py). When ngspice drew them in the netlist's
+order, which extraction lists the fingers in, each layout dealt the
+samples' values to other fingers: 7.31 mV before layout and 6.74 mV
+after (5.54 mV in the rows engine's layout). Each estimate has a
+standard error of 10 %; over 800 of ngspice's samples the schematic's is
+6.50 mV and the rows engine's layout's 6.39 mV (±2.5 %), so layout
+doesn't change the spread that the simulations can see (Monte Carlo sees
+no gradients; the spec's gradient test does).
 
 **Critical nets.** The folding nodes set the second pole, `x` and `p1`
 the mirror's, the inputs the stage's feedback factor, and `out` carries
@@ -1134,8 +1136,8 @@ conditions:
 | Supply current (560 µA) | 543.5 to 557.3 µA | 542.8 to 556.7 µA | ±20 %, at most 616 µA |
 | Area | 3256 µm² | | 4336 µm² |
 | Offset without mismatch | -0.27 to -0.06 mV | -0.27 to -0.07 mV | ±1.65 mV |
-| 3-sigma offset (50 samples) | 7.31 mV | 6.74 mV | 16.5 mV |
-| Mean offset | 0.25 mV | 0.43 mV | 4.0 mV |
+| 3-sigma offset (50 samples; its 95 % bound) | 6.39 mV (7.68) | 6.33 mV (7.60) | 16.5 mV |
+| Mean offset (its 95 % bound) | 0.38 mV (0.89) | 0.38 mV (0.88) | 1.65 mV |
 | Offset per threshold gradient | 0.186 µm | 0.184 µm | 165 µm |
 | Offset per current-factor gradient | 0.199 µV per %/mm | 0.181 µV per %/mm | 1.65 mV per %/mm |
 
@@ -1146,14 +1148,14 @@ layout), the unity-gain frequency 93.4 MHz (92.7 MHz), the phase margin
 same within 0.2 % after layout but for the area (3469 µm²) and the
 offsets from mismatch (below).
 
-The 3-sigma offsets differ after layout because extraction gives every
-finger a device of its own, which draws other random values than the
-schematic's devices, and in Magic's order, which follows the geometry:
-the rows engine's layout gave 5.54 mV and a mean of 0.001 mV over the
-same 50 samples, the picture's 6.74 and 0.43 mV. Over 50 samples each
-3-sigma estimate has a standard error of 10 %, and each mean one of a
-3-sigma estimate's sixth over √50, about 0.3 mV, so the picture's mean
-is 1.4 standard errors from zero; over 800 samples
+The 3-sigma offsets before and after layout are of the same samples,
+each device's values dealt by its identity, so they differ by what the
+layout does, 1 %. When ngspice drew them in Magic's order, which follows
+the geometry, the rows engine's layout gave 5.54 mV and a mean of
+0.001 mV over the same 50 samples, the picture's 6.74 and 0.43 mV. Over
+50 samples each 3-sigma estimate has a standard error of 10 %, and each
+mean one of a 3-sigma estimate's sixth over √50, about 0.3 mV; the spec
+holds their 95 % bounds to the limits. Over 800 of ngspice's samples
 (scratch code, the same conditions) the schematic's and the rows engine's
 layout's are 6.50 and 6.39 mV, ±2.5 %, so layout doesn't change the
 spread.

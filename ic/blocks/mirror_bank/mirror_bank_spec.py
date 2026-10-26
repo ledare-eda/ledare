@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivities,
+    sigma,
     spec,
 )
 
@@ -210,7 +211,7 @@ class MirrorBankSpec(Spec[MirrorBankParameters, MirrorBankRequirements]):
         samples = [self.measure_currents(bench.condition, bench) for bench in values]
         for net, weight in OUTPUTS.values():
             ratios = np.array([s[net] for s in samples]) / reference
-            three_sigma = 3 * float(np.std(ratios, ddof=1)) / weight
+            three_sigma = 3 * sigma(ratios) / weight
             expect(three_sigma, f"ratio_3sigma_{net}").at_most(
                 self.requirements.max_ratio_3sigma
             )
@@ -237,7 +238,7 @@ class MirrorBankSpec(Spec[MirrorBankParameters, MirrorBankRequirements]):
         doesn't model. After layout, the array gives at most 0.027 ppm of
         a ratio's weight per mV/mm (um/V) and 0.061 ppm per %/mm; with each
         transistor's units together, 155 ppm per mV/mm on sky130A and 110
-        on gf180mcuD, half and a third of the limit, and 171 ppm per %/mm
+        on gf180mcuD, 0.44 and 0.31 of the limit, and 171 ppm per %/mm
         (see README.md, "Gradients")."""
         budget = _GRADIENT_SHARE * self.requirements.max_ratio_3sigma
         threshold = budget / process.THRESHOLD_GRADIENT_V_PER_M[self.pdk.name]

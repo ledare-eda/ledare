@@ -302,8 +302,8 @@ Before and after layout, the worst case over each test's conditions:
 | Area | 544 µm² | | 798 µm² |
 | Outputs half a period after a large input | 16.0 mV | 13.0 mV | at least 5 mV |
 | Offset without mismatch | 0 | 0.16 µV | ±1 mV |
-| 3-sigma offset (50 samples) | 11.7 mV | 14.1 mV | 15 mV |
-| Mean offset | 0.35 mV | 0.68 mV | 3 mV |
+| 3-sigma offset (50 samples; its 95 % bound) | 10.85 mV (13.04) | 10.79 mV (12.96) | 15 mV |
+| Mean offset (its 95 % bound) | 0.53 mV (1.39) | 0.53 mV (1.38) | 3 mV |
 | Offset per threshold gradient | 0.396 µm | 0.397 µm | 150 µm |
 | Offset per current-factor gradient | 1.18 µV per %/mm | 1.18 µV per %/mm | 1.5 mV per %/mm |
 
@@ -312,17 +312,19 @@ layout), the bandwidth 600 MHz (529 MHz after layout) and the outputs'
 common mode 2.08 V (0.63 of the supply). The bandwidth falls after layout
 by 12 %, from the wiring's capacitance on the outputs.
 
-The offsets from mismatch differ after layout by sampling, not by what
-layout does to the spread. Monte Carlo sample k has seed k, and ngspice
-draws each device's random values in the netlist's order; the extracted
-netlist has a device per finger, in Magic's order, so any change of the
-geometry deals the same random numbers to other fingers: with the rows
-up to 5 nm further apart, as the gaps found by trial had them, the 3-sigma
-offset after layout was 11.1 mV and the mean 1.24 mV. The 15 conditions'
-means are then one draw: the 3-sigma offset of 14.1 mV puts the standard
-error of a mean of 50 samples at 4.69/√50 = 0.66 mV, so the 0.68 mV after
-layout is about 1.0 of them. Without mismatch, the offset after layout is
-under 1 µV.
+The offsets from mismatch before and after layout are of the same
+samples: each device's random values depend on the sample and the
+device alone, a finger's after layout on which of its device's fingers
+it is (ic/ledare/sim/mismatch.py), so the 0.6 % between them is what the
+layout does, and a change of the geometry that keeps the devices keeps
+the values. When ngspice drew them in the netlist's order, the 3-sigma
+offset was 11.7 mV before layout and 11.1 mV after, and 14.07 mV after a
+15 nm gap change, three draws whose pool is near 12.3 mV. Of 50 samples,
+the 3-sigma offset is known to about 10 %, and the spec holds its 95 %
+upper bound to the limit: 12.96 mV after layout. The 15 conditions'
+means are one draw: the standard error of a mean of 50 samples is
+3.60/√50 = 0.51 mV. Without mismatch, the offset after layout is under
+1 µV.
 
 ## Matching
 

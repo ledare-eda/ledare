@@ -106,9 +106,9 @@ it, to the array.
 * **Offset: at most 1 % of the full scale at 3 sigma** (10.8 mV on
   sky130A, 16.5 mV on gf180mcuD), and a tenth of that without mismatch.
   An offset shifts every sample alike, an offset of the converter. The
-  samples' mean is held to the limit without mismatch plus three times
-  the most spread that the 3-sigma limit allows, over √50, as for the
-  folded cascode.
+  spec holds the 95 % confidence bound of each statistic of the 50
+  samples to its limit, the mean's to the limit without mismatch, as for
+  the folded cascode.
 * **Supply current: the bias current times 1 + `tail_ratio` +
   `source_ratio`, within 20 %**, which checks that the copies of M8 are
   current sources; **and at most 560 µA**, what the folded cascode draws
@@ -259,8 +259,8 @@ Monte Carlo check.
 | Settling, falling step | 30.025 ns | 31.325 ns | 31.375 ns | 50 ns |
 | Supply current, highest | 318.2 µA | 317.4 µA | 317.5 µA | 560 µA; within 20 % of 320 µA |
 | Offset without mismatch | −0.280 mV | −0.280 mV | −0.281 mV | ±0.972 to ±1.188 mV |
-| 3-sigma offset, nominal passives | 8.78 mV | 7.36 mV | 10.2 mV | 10.8 mV |
-| Mean offset, nominal passives | 0.713 mV | 0.301 mV | 0.257 mV | 2.61 mV |
+| 3-sigma offset, nominal passives (its 95 % bound) | 8.61 mV (10.35) | 7.36 mV, ngspice's draws | 8.64 mV (10.38) | 10.8 mV |
+| Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.301 mV, ngspice's draws | 0.29 mV (0.98) | 1.08 mV |
 | Area | 1366 µm² | | 1443 µm² | 3500 µm² |
 
 The lowest native phase margins are at `ll`, sf, 125 °C and 1.98 V;
@@ -270,12 +270,17 @@ and 31.325 ns falling at fs, 125 °C and 1.62 V. The low-output gain remains
 the tightest gain margin. The current falls from the original 439.0 µA maximum schematic
 current to 318.2 µA, 27.5 % less, and the area from 1544 to 1366 µm²,
 11.5 % less (1443 µm² kept clear). GF180's sizing is unchanged. The
-lower extracted mismatch estimate is a result for these 50 samples, not
-evidence that moving the compensation improves device mismatch: device
-assignment and extraction's finger ordering affect the samples. So is
-the higher one of the rows kept clear: 400 samples, in scratch code,
-give 9.32 mV before layout, and 9.53 and 9.38 mV after it, without and
-with the rows kept clear, 12 to 13 % below the limit.
+schematic's and the kept-clear layout's offsets are of the same 50
+samples, each device's values dealt by its identity
+(ic/ledare/sim/mismatch.py), and differ by what the layout does; the
+unkept layout's column is of ngspice's draws, in the netlist's order,
+when extraction's finger ordering moved the samples. These 50 samples
+are low: 400 of ngspice's, in scratch code, gave 9.32 mV before layout,
+and 9.53 and 9.38 mV after it, without and with the rows kept clear,
+12 to 13 % below the limit, where a bound of 50 samples, 1.20 times the
+estimate, would be over it. The 3-sigma offset's bound is 3.9 % within
+its limit after layout because these samples are, so a change that
+deals other values (a device renamed or resized) may fail it.
 
 The known MIM extraction artifact in [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
 matters to this choice. The final extraction adds 33.5817 fF between `n`
@@ -491,8 +496,8 @@ test's conditions:
 | Settling, falling step | 28.1 ns | 29.2 ns | 25.8 ns | 26.9 ns | 50 ns |
 | Supply current, highest | 439.0 µA | 436.4 µA | 521.2 µA | 518.3 µA | 560 µA, and within 20 % of 440 and 500 µA |
 | Offset without mismatch | -0.30 mV | -0.30 mV | 0.23 mV | 0.27 mV | ±0.97 to ±1.19 mV, ±1.49 to ±1.82 mV |
-| 3-sigma offset (50 samples) | 8.78 mV | 9.40 mV | 7.85 mV | 7.91 mV | 10.8 mV, 16.5 mV |
-| Mean offset | 0.72 mV | 0.03 mV | 0.04 mV | 0.14 mV | 2.61 mV, 3.98 mV |
+| 3-sigma offset (50 samples) | 8.78 mV | 9.40 mV | 6.45 mV | 6.38 mV | 10.8 mV, 16.5 mV |
+| Mean offset | 0.72 mV | 0.03 mV | 0.39 mV | 0.36 mV | 1.08 mV, 1.65 mV |
 | Area | 1544 µm² | | 2930 µm² | | 3500 µm² |
 
 On gf180mcuD the parameter files now keep the pair and the mirror clear
@@ -513,11 +518,13 @@ first), and the rising slew rate on gf180mcuD, 3.8 % after layout, with
 the supply current's budget, 7.4 %: they pull against each other (see
 Design). A third to a half of what layout takes off the rising slew
 rate, though (36 % on sky130A, 48 % on gf180mcuD), is `out`'s coupling
-to `ibias` in M7's row, which no current buys back (finding 10). As for
-the other blocks, the 3-sigma offsets differ after layout because
-extraction gives every finger a device of its own, which draws other
-random values than the schematic's devices; each has a standard error of
-10 % over 50 samples.
+to `ibias` in M7's row, which no current buys back (finding 10). On
+gf180mcuD the 3-sigma offsets before and after layout are of the same
+samples, each device's values dealt by its identity, and differ by what
+the layout does, 1 %; their 95 % bounds, 7.75 and 7.67 mV, are 53 %
+within the limit. The original sizing's on sky130A were of ngspice's
+draws, in the netlist's order, which extraction lists the fingers in.
+Each estimate has a standard error of 10 % over 50 samples.
 
 On sky130A the sizes were chosen at 2 pF, the load that the spec drove
 there before it took the stage's 1 pF, and their margins show it. At
@@ -892,8 +899,9 @@ the supplies' 5 to 8 % more. The spec's other figures move by 0.8 % or
 less, and on sky130A their worst over the four passive corners by 0.2 %
 or less, the phase margins by 0.02°, as do the conservative overlap
 check's (see [Results](#results)). The 3-sigma offsets of the spec's 50
-samples differ by sampling: the extracted netlists' devices draw other
-random values where the extraction lists them in another order. On
+samples differed by sampling when ngspice drew them in the netlist's
+order: the extracted netlists' devices drew other random values where the
+extraction listed them in another order. On
 gf180mcuD, where it lists them in the same order, the two layouts'
 offsets agree to 0.01 %; on sky130A, 400 samples (in scratch code, the
 spec's test with more samples) give 9.53 and 9.38 mV after layout, and

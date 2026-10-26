@@ -51,6 +51,11 @@ PLAIN = ("M1 | M2", "M0 | M0", tap("vss"))
 )
 def pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """A differential pair, M1 and M2, of 4 fingers each, and its tail M0."""
+    _pair_devices(pdk, netlist)
+    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+
+
+def _pair_devices(pdk: Pdk, netlist: Netlist) -> None:
     core = pdk.device_class("core")
     for name, d, g in (("M1", "outn", "inp"), ("M2", "outp", "inn")):
         nmos = core.nmos(w=4000, l=500, fingers=4)
@@ -58,7 +63,31 @@ def pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add(
         "M0", core.nmos(w=4000, l=500, fingers=4), d="tail", g="bias", s="vss", b="vss"
     )
-    netlist.add_intents(Symmetric(("M1", "M2")), ParasiticSymmetry())
+
+
+@generator(
+    parameters=NoParameters,
+    ports=[
+        inp("inp"),
+        inp("inn"),
+        out("outn"),
+        out("outp"),
+        bias("bias"),
+        ground("vss"),
+    ],
+)
+def loaded_pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """`pair`, with a resistor of two units from each output to the
+    bias, and a capacitor between the outputs."""
+    _pair_devices(pdk, netlist)
+    resistor = pdk.resistor_class("poly_high").resistor(l=5000, multiplier=2)
+    netlist.add("R1", resistor, a="outn", b="bias", body="vss")
+    netlist.add("R2", resistor, a="outp", b="bias", body="vss")
+    side = pdk.capacitor_class("mim").descriptor.min_width_nm
+    netlist.add(
+        "C1", pdk.capacitor_class("mim").capacitor(w=side, l=side), a="outn", b="outp"
+    )
+    netlist.add_intents(Symmetric(("M1", "M2")), Symmetric(("R1", "R2")))
 
 
 @layout(schematic=pair)
@@ -168,6 +197,75 @@ class ExtractedTest(unittest.TestCase):
         for place in found:
             index = int(place.instance[1:])
             self.assertEqual(place.device, self.fingers[index].name)
+
+    def test_units_are_ranked_by_where_the_fingers_are(self) -> None:
+        """A Monte Carlo sample deals a finger's random values by its rank
+        among its device's fingers, y then x, which a netlist's order
+        doesn't change."""
+        spice = _extracted(self.block, self.cell)
+        extracted = places.extracted(spice, self.cell, self.block.package)
+        found = places.units(spice, self.block.package, self.pdk, extracted)
+        where = {p.instance: (p.y, p.x) for p in extracted}
+        self.assertEqual(len(found), 12)
+        for device in ("M0", "M1", "M2"):
+            ranked = sorted(
+                (u for u in found if u.device == device), key=lambda u: u.index
+            )
+            self.assertEqual([u.index for u in ranked], [0, 1, 2, 3])
+            self.assertEqual(
+                [where[u.instance] for u in ranked],
+                sorted(where[u.instance] for u in ranked),
+            )
+        # With the netlist's devices in another order, they are the same units.
+        lines = spice.splitlines()
+        devices = [line for line in lines if line.startswith("X")]
+        others = [line for line in lines if not line.startswith("X")]
+        shuffled = "\n".join([*others[:-1], *devices[::-1], others[-1]])
+        again = places.units(
+            shuffled,
+            self.block.package,
+            self.pdk,
+            places.extracted(shuffled, self.cell, self.block.package),
+        )
+        self.assertEqual(sorted(again, key=str), sorted(found, key=str))
+
+    def test_a_resistors_and_a_capacitors_units_are_found_by_their_nets(self) -> None:
+        """On SKY130, whose resistors and capacitors vary: each extracted
+        unit by the schematic device on its nets, ranked in the netlist's
+        order."""
+        pdk = pdk_lib.load("sky130A")
+        block = loaded_pair(NoParameters(), pdk)
+        pair_block = _pair(pdk)
+        cell = _drawn(pair_block, pdk, *QUAD)
+        spice = _extracted(pair_block, cell).splitlines()
+        fingers = places.extracted("\n".join(spice), cell, pair_block.package)
+        resistor = "sky130_fd_pr__res_high_po_0p35 l=5"
+        passives = [
+            f"X20 outn.t1 bias.t1 vss.t9 {resistor}",
+            f"X21 bias.t2 outp.t2 vss.t9 {resistor}",
+            f"X22 outn.t3 bias.t3 vss.t9 {resistor}",
+            f"X23 outp.t4 bias.t4 vss.t9 {resistor}",
+            "X24 outp.t5 outn.t5 sky130_fd_pr__cap_mim_m3_1 l=2 w=2",
+        ]
+        text = "\n".join([*spice[:-1], *passives, spice[-1]])
+        found = places.units(text, block.package, pdk, fingers)
+        by_instance = {u.instance: (u.device, u.index) for u in found}
+        self.assertEqual(
+            {u.cell for u in found if u.device == "R1"},
+            {"sky130_fd_pr__res_high_po_0p35"},
+        )
+        self.assertEqual(by_instance["X20"], ("R1", 0))
+        self.assertEqual(by_instance["X22"], ("R1", 1))
+        self.assertEqual(by_instance["X21"], ("R2", 0))
+        self.assertEqual(by_instance["X23"], ("R2", 1))
+        self.assertEqual(by_instance["X24"], ("C1", 0))
+        with self.assertRaisesRegex(places.PlacesError, "R2 has 2 units"):
+            places.units(
+                "\n".join([*spice[:-1], *passives[:3], passives[4], spice[-1]]),
+                block.package,
+                pdk,
+                fingers,
+            )
 
     def test_a_device_in_no_channel(self) -> None:
         spice = _extracted(self.block, self.cell, {3: (10**6, 10**6)})

@@ -32,6 +32,8 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivity,
+    mean,
+    sigma,
     spec,
 )
 
@@ -136,10 +138,10 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
         self, condition: Condition, samples: BenchSamples[PreampBench]
     ) -> None:
         values = np.array([bench.offset() for bench in samples])
-        expect(3 * float(np.std(values, ddof=1)), "offset_3sigma", "V").at_most(
+        expect(3 * sigma(values), "offset_3sigma", "V").at_most(
             self._max_offset_3sigma()
         )
-        expect(abs(float(np.mean(values))), "offset_mean", "V").at_most(
+        expect(abs(mean(values)), "offset_mean", "V").at_most(
             self.requirements.max_mean_offset.volts
         )
 

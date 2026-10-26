@@ -711,6 +711,7 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
+        "//ic/ledare/sim:mismatch",
         "//tools/python:protobuf",
     ],
 )

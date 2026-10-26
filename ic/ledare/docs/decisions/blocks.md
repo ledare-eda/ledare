@@ -509,16 +509,15 @@ the PMOS are, has none of other nets' metal over the pair on gf180mcuD
 and the clock's 1.04 % on sky130A, in the same cells; that needs the
 schematic to say where a parent joins `vdd`, which the StrongARM's
 README weighs. The 3-sigma
-offsets of the specs' 30 to 100 Monte Carlo samples differ between layouts by sampling: the
-extracted netlists' devices draw other random values where the
-extraction lists them in another order (where it lists them in the same
-order, as for the Miller OTA on gf180mcuD, they agree to 0.01 %); with 400 samples, the Miller OTA's
-on sky130A are 9.53 and 9.38 mV after layout, without and with clear,
-where the spec's 50 give 7.36 and 10.2 mV. *Rejected:* adopting clear
+offsets of the specs' 30 to 100 Monte Carlo samples don't rank the
+layouts: clear changes no device, and the samples deal each device's
+values by its identity (netlists_and_simulation.md, "Mismatch is dealt by
+device, ..."), so the layouts' offsets differ by what their wiring does,
+within a small part of the samples' own error. *Rejected:* adopting clear
 wherever the spec passes within its area limit (the StrongARM on
 gf180mcuD took four fifths of that room, for a rule that nothing
 simulates); judging by the
-specs' 3-sigma offsets (they differ by sampling, as above); a keep-out
+specs' 3-sigma offsets (they don't rank the layouts, as above); a keep-out
 on the comparators' inputs alone, of the clock (an aggressor is intent
 of its own, for another proposal; clear keeps every other net off, and
 the clock couples to both inputs alike, as mirror images, so it moves
