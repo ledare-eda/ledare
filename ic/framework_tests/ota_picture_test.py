@@ -325,7 +325,8 @@ class OtaPictureTest(unittest.TestCase):
     def test_drawn_on_the_native_rows_alone(self) -> None:
         # Neither the rows engine nor a plan draws any of it; the routing
         # replays from its Python, states every order that the lowering
-        # needs, and leaves the native rows as placed.
+        # needs, and leaves the native rows as it placed them again, as far
+        # apart as it needs (their gaps are auto), shape for shape.
         for name in PDKS:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
@@ -355,7 +356,10 @@ class OtaPictureTest(unittest.TestCase):
                     self.assertEqual(result.completed, ())
                     cell = target.finish()
                     self.assertEqual(cell.proto(), ota_layout(p, pdk).proto())
-                self.assertEqual(tuple(target.cell.shapes[: len(before)]), before)
+                self.assertEqual(len(result.native.shapes), len(before))
+                self.assertEqual(
+                    tuple(target.cell.shapes[: len(before)]), result.native.shapes
+                )
                 self.assertEqual(target.plans, ())
                 # The picture states its symmetry as correspondences.
                 self.assertTrue(expansion.graph.correspondences)
@@ -380,7 +384,13 @@ class OtaPictureTest(unittest.TestCase):
                     lower(
                         target, replace(graph, orders=()), native.pins, native.objects
                     )
-                self.assertEqual(tuple(target.cell.shapes), before)
+                # Nothing but the native rows, which the lowering placed
+                # again, further apart, before it found an order missing.
+                rows = target.native_rows
+                assert rows is not None
+                self.assertEqual(len(rows.shapes), len(before))
+                self.assertNotEqual(tuple(rows.shapes), before)
+                self.assertEqual(tuple(target.cell.shapes), rows.shapes)
                 self.assertFalse(target.cell.pins)
 
     def test_reversed_names_draw_the_same(self) -> None:

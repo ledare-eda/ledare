@@ -19,11 +19,12 @@ ground [────────────────────────
 def place_mirror(layout: Layout) -> NativeRows:
     """The M2 M1 M2 row over its tap, which keeps both devices' centroids in
     the middle. M2's fingers must split evenly between its two places. The
-    2 um channel reserves space for the output collector on both PDKs."""
+    gap is auto: the lowering widens it to the output collector's channel,
+    670 nm on gf180mcuD and 470 nm on sky130A at the parameter files'
+    sizes (`Layout.native_rows` gives the rows as drawn)."""
     return layout.place_rows(
         row("M2 M1 M2", name="mirror", sd="down"),
         tap("vss", name="ground"),
-        gaps=[2000],
     )
 
 

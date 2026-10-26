@@ -173,11 +173,13 @@ class DoubleTailPictureTest(unittest.TestCase):
         # turns T (F+21) and U (L+3). On sky130A, the latch's output
         # collectors below its fn and fp gates' accesses, on m1, which their
         # orders against the latch_n row don't prove apart, as they keep the
-        # row's own layers apart; and where the rows leave no room for N's top
-        # below the clkb access and K, draw turns those orders by line, which
-        # contradicted the rows' gaps, to the order left to right that the
-        # picture draws them in too.
-        up, beside = "bottom_to_top", "left_to_right"
+        # row's own layers apart. The rows, whose gaps are auto, as near as
+        # the rules let them, leave no room for N's top below the clkb access
+        # and K, so draw turns those orders by line, which contradict the
+        # rows' gaps, to the order left to right that the picture draws them
+        # in too, which holds; it needs the rows further apart for other
+        # constraints (place_double_tail).
+        beside = "left_to_right"
         access = "latch_p.clkb.gate.access.via"
         access2 = "latch_p.clkb.gate.access.2.via"
         k, l = "wire.K.vdd_top+1-latch_p+4", "wire.L.vdd_top+1-latch_p+4"
@@ -185,39 +187,45 @@ class DoubleTailPictureTest(unittest.TestCase):
         t, u = "wire.F+21.high-low", "wire.L+3.high-low"
         completed: dict[str, list[tuple[str, tuple[str, ...]]]] = {
             "gf180mcuD": [
-                (up, ("via.N.high", access)),
-                (up, ("wire.high.N-N+3", access)),
-                (up, (n, access)),
-                (up, ("via.P.high", access2)),
-                (up, ("wire.high.N+19-P", access2)),
-                (up, (p, access2)),
-                (beside, ("via.O.high", t)),
-                (up, ("via.N.high", k)),
-                (up, ("via.P.high", l)),
-                (beside, (u, "via.Q.high")),
-                (beside, ("via.O.low", t)),
-                (beside, (u, "via.Q.low")),
-                (up, (n, k)),
-                (up, (p, l)),
-            ],
-            "sky130A": [
-                (up, ("latch_n.outp.sd.collect.via1", "latch_n.fn.gate.access.via")),
-                (up, ("latch_n.outn.sd.collect.via0", "latch_n.fp.gate.access.via")),
                 (beside, (access, "via.N.high")),
-                (up, ("wire.high.N-N+3", access)),
-                (up, ("via.N.low", access)),
+                (beside, (access, "wire.high.N-N+3")),
                 (beside, (access, n)),
                 (beside, ("via.P.high", access2)),
-                (up, ("wire.high.N+19-P", access2)),
-                (up, ("via.P.low", access2)),
+                (beside, ("wire.high.N+19-P", access2)),
                 (beside, (p, access2)),
                 (beside, ("via.O.high", t)),
                 (beside, (k, "via.N.high")),
                 (beside, ("via.P.high", l)),
                 (beside, (u, "via.Q.high")),
                 (beside, ("via.O.low", t)),
-                (up, ("via.N.low", k)),
-                (up, ("via.P.low", l)),
+                (beside, (u, "via.Q.low")),
+                (beside, (k, n)),
+                (beside, (p, l)),
+            ],
+            "sky130A": [
+                (
+                    "bottom_to_top",
+                    ("latch_n.outp.sd.collect.via1", "latch_n.fn.gate.access.via"),
+                ),
+                (
+                    "bottom_to_top",
+                    ("latch_n.outn.sd.collect.via0", "latch_n.fp.gate.access.via"),
+                ),
+                (beside, (access, "via.N.high")),
+                (beside, (access, "wire.high.N-N+3")),
+                (beside, (access, "via.N.low")),
+                (beside, (access, n)),
+                (beside, ("via.P.high", access2)),
+                (beside, ("wire.high.N+19-P", access2)),
+                (beside, ("via.P.low", access2)),
+                (beside, (p, access2)),
+                (beside, ("via.O.high", t)),
+                (beside, (k, "via.N.high")),
+                (beside, ("via.P.high", l)),
+                (beside, (u, "via.Q.high")),
+                (beside, ("via.O.low", t)),
+                (beside, (k, "via.N.low")),
+                (beside, ("via.P.low", l)),
                 (beside, (u, "via.Q.low")),
                 (beside, (k, n)),
                 (beside, (p, l)),

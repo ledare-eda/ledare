@@ -39,9 +39,12 @@ symmetry, and every edit that the edit tools accept.
 ## Construction and support boundary
 
 Six native rows of the common-centroid array, each with a native dummy finger
-at each end, stand between four `vss` tap rows. The stated gaps are 840 nm
-between a row and its tap row and 2060 nm between the rows of a pair on
-GF180, and 600 and 1520 nm on SKY130; width and length changes keep them.
+at each end, stand between four `vss` tap rows. Their gaps are `auto`,
+which the lowering widens to the room that the picture needs: at the
+base, 355 nm between an outer row and its tap row and 610 nm between the
+rows of an outer pair on GF180 (the middle pair's 280 and 510 nm), and
+510 and 710 nm on SKY130 (270 and 500 nm); each size derives its own.
+The layout stated 840 and 2060 nm, and 600 and 1520 nm, before.
 
 The picture is drawn for four reference fingers (`unit.fingers *
 unit.multiplier * reference_units == 4`), one a place, so that each unit
@@ -70,17 +73,18 @@ unequal gate-metal coverage, and of equal per-finger coupling, as
 `known_mismatches` lists ([README](../README.md#matching)).
 
 Nominal wiring capacitances, from the LVS-verified extractions, measured on
-2026-10-24 with the repository's pinned tools:
+2026-10-25 with the repository's pinned tools, at the derived gaps (at the
+gaps stated before, on 2026-10-24, in parentheses):
 
 | Wiring | GF180 | SKY130 |
 |---|---:|---:|
-| C(ibias, outa / outb), fF | 1.067 / 1.057 | 1.647 / 1.634 |
-| C(vss, outa / outb), fF | 1.008 / 1.021 | 1.906 / 1.920 |
-| C(outa, outb), fF | 1.623 | 1.549 |
-| Sum C(outputs, ibias), fF | 5.467 | 8.760 |
-| C(ibias, vss), fF | 91.566 | 109.180 |
-| C(outc, vss), fF | 7.600 | 8.255 |
-| C(outd, vss), fF | 8.211 | 9.262 |
+| C(ibias, outa / outb), fF | 1.406 / 1.398 (1.067 / 1.057) | 2.038 / 2.022 (1.647 / 1.634) |
+| C(vss, outa / outb), fF | 0.625 / 0.633 (1.008 / 1.021) | 1.497 / 1.510 (1.906 / 1.920) |
+| C(outa, outb), fF | 1.628 (1.623) | 1.562 (1.549) |
+| Sum C(outputs, ibias), fF | 6.693 (5.467) | 10.530 (8.760) |
+| C(ibias, vss), fF | 96.014 (91.566) | 107.337 (109.180) |
+| C(outc, vss), fF | 6.168 (7.600) | 7.349 (8.255) |
+| C(outd, vss), fF | 6.452 (8.211) | 8.235 (9.262) |
 
 These sum the extracted SPICE `C` elements between two nets, grouping
 resistive subnodes such as `outb.n2` back into `outb`, and exclude intrinsic
@@ -93,22 +97,32 @@ through DRC, LVS, extraction and the whole spec, on demand. Base is the
 parameter files' bank, a 4 × 8 µm unit in two fingers and two reference
 units; each other point changes only the named field. Only the base is
 checked by `bazel test //...`, so the others are sweep points, not qualified
-variants, and their results below are those of the last run, on 2026-10-24.
+variants, and their results below are those of the last run, on 2026-10-26,
+with the gaps `auto` and the array's symmetry top to bottom stated (the
+base's from its own tests). Each derives gaps that read the same from the
+top as from the bottom: without that statement, the 3.6 µm units on GF180
+derived the middle pair 35 nm off the array's middle, and common centroid
+failed.
 
-All five GF180 points passed every expectation before and after layout. On
-SKY130, base, both widths and the 8.8 µm length passed every expectation. The
+All five GF180 points pass every expectation before and after layout. On
+SKY130, base, both widths and the 8.8 µm length pass every expectation. The
 7.2 µm length is a boundary: its schematic's `outa` spread exceeds 3 % at
 three matching conditions, up to 3.16 %. Its post-layout expectations pass
-(`outa` 2.97 %), but that doesn't make a point whose schematic fails pass,
-and no limit or sample population changes to accept it.
+(`outb` 2.90 %, the nearest its limit of any point after layout), but that
+doesn't make a point whose schematic fails pass, and no limit or sample
+population changes to accept it.
 
 | Point | GF180 area (µm²) | SKY130 area (µm²) | Last sweep |
 |---|---:|---:|---|
-| Base | 2094.75 | 1757.01 | Passes on both PDKs |
-| Unit width 3.6 µm | 2032.16 | 1672.84 | Passes on both PDKs |
-| Unit width 4.4 µm | 2181.07 | 1841.18 | Passes on both PDKs |
-| Unit length 7.2 µm | 1908.38 | 1596.69 | Passes on GF180; SKY130's schematic Monte Carlo fails |
-| Unit length 8.8 µm | 2281.12 | 1917.33 | Passes on both PDKs |
+| Base | 1554.52 | 1500.29 | Passes on both PDKs |
+| Unit width 3.6 µm | 1522.14 | 1348.79 | Passes on both PDKs |
+| Unit width 4.4 µm | 1619.26 | 1517.13 | Passes on both PDKs |
+| Unit length 7.2 µm | 1416.21 | 1363.40 | Passes on GF180; SKY130's schematic Monte Carlo fails |
+| Unit length 8.8 µm | 1692.82 | 1637.19 | Passes on both PDKs |
+
+With the gaps stated before, the areas were 2094.75, 2032.16, 2181.07,
+1908.38 and 2281.12 µm² on GF180 and 1757.01, 1672.84, 1841.18, 1596.69 and
+1917.33 µm² on SKY130.
 
 Every point passed DRC and LVS, and met the wiring-drop requirement, with the
 three geometric and one coupling shortfall above. The Monte Carlo spreads use

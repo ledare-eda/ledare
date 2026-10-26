@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ic.blocks.inverter.inverter import inverter
 from ic.blocks.inverter.inverter_pb2 import InverterParameters
-from ic.ledare.layout.layout import Layout, layout, row, tap
+from ic.ledare.layout.layout import Gap, Layout, at_least, auto, layout, row, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 
 # The gates strap on m1 to one via between the rows, from which a steps
@@ -38,14 +38,16 @@ bottom                ↓                      ↓
 """
 
 
-# The rows' least gaps, top to bottom, on each PDK. On gf180mcuD the PMOS
-# stands 180 nm below its tap, 20 nm more than the rules ask. In a wide
-# NMOS, the drain's via, which y's column pulls up, pushes the gates' via
-# up (by 20 nm at 4.95 times the parameters' widths), and with it the
+# The rows' gaps, top to bottom, auto but on gf180mcuD, where the PMOS
+# stands at least 180 nm below its tap, 20 nm more than the rules ask,
+# which the buffer needs and no lowering of the inverter derives: in a
+# wide NMOS, the drain's via, which y's column pulls up, pushes the gates'
+# via up (by 20 nm at 4.95 times the parameters' widths), and with it the
 # bottom of a's pin; the 20 nm keep the buffer's stages' pins overlapping
 # for a second stage up to 4.95 times as wide as the first
-# (decisions/blocks.md, "Inverter"), rather than 4.9.
-_GAPS = {"gf180mcuD": [180, 0, 0], "sky130A": [0, 0, 0]}
+# (decisions/blocks.md, "Inverter"), rather than 4.9. Elsewhere the routing
+# fits as near as the rules let the rows be.
+_GAPS: dict[str, list[Gap]] = {"gf180mcuD": [at_least(180), auto, auto]}
 
 
 @layout(schematic=inverter)
@@ -57,7 +59,7 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
         row("MP", name="pmos", sd="up"),
         row("MN", name="nmos", sd="down"),
         tap("vss", name="vss"),
-        gaps=_GAPS[layout.pdk.name],
+        gaps=_GAPS.get(layout.pdk.name, ()),
     )
     layout.abut("left", "right")
     draw(layout, expand(parse(ROUTING), native, name="inverter"), native)

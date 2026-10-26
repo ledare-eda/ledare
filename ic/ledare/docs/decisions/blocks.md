@@ -903,7 +903,7 @@ comparator without an application requirement.
 
 **The double tail's layout is its picture, whose outputs each pass under
 their own side's clock riser on both crossing lines.** `double_tail_layout.py`
-places the two stages' rows with explicit gaps and routes them from three
+places the two stages' rows, their gaps `auto`, and routes them from three
 pictures: the latch stage and the input stage stacked (`LATCH`, `INPUT`),
 and the outputs' `m4` crossing drawn over the latch's lines `high` and `low`
 (`FEEDBACK`). outp crosses on `low` to its gates' spine and outn on `high`;
@@ -978,12 +978,10 @@ qualification README); no test reruns that. Its own sizes, which
 `BUILD.bazel` states once for those tests, are the parameter files', but
 on SKY130 with the switches in one 3 µm finger, at which it was qualified;
 its check test runs DRC and LVS at the parameter file's two fingers too,
-as a size variant. With two, its outputs' capacitances to ground differ by
-27.0 aF, 1.07 of the symmetry test's tolerance: the second finger adds
-about 4 aF to that difference in both layouts (from 22.7 aF here, and
-from 14.9 to 19.0 aF in the pictures, which now stand at 0.76 of the
-tolerance), for a reason not established; it follows the NMOS row's
-height, not the number of fingers (the qualification README).
+as a size variant. With two, its outputs' capacitances to ground differ
+by 0.95 of the symmetry test's tolerance, too thin a margin to make them
+its sizes (the second finger adds about 4 aF to that difference in both
+layouts, for a reason not established: the qualification README).
 *Rejected:* removing it (no block would show authored routing on rows whose
 routes depend on the sizes); checking it at its nominal sizes alone (they
 reach one side of each route, and the notch that the lowering fills beside
@@ -1033,25 +1031,31 @@ the energy and area limits still.
 ## OTA
 
 **The OTA and the fast OTA draw one picture, its m3 trunk the output, at
-stated gaps.** `ota_layout.py` places the rows with `Layout.place_rows`,
-each turned as stated, at least 600, 1000, 1200 and 600 nm apart top to
-bottom, and routes them from one picture; `ota_fast` draws the same
-generator at its sizes. The output's pin is on the m3 column that joins
+the gaps that it needs.** `ota_layout.py` places the rows with
+`Layout.place_rows`, each turned as stated, their gaps `auto`, which the
+lowering widens to the room that the picture needs, and routes them from
+one picture; `ota_fast` draws the same generator at its sizes, and
+derives its own gaps. The output's pin is on the m3 column that joins
 the load's `out` collector to the pair's, the mirror image of `x`'s, so
 it adds no metal. The picture's other outputs, an m3 branch from the
 trunk's foot and its lift to m4, passed the same spec, but each adds a
 run to `out` that `x` has no image of, and buys only another place for
-the pin, which no parent asks for. A gap sweep through the
-unchanged spec, DRC, LVS and matching chose the gaps: the next tighter
-it screened doesn't fit the picture on SKY130. `routing_gaps_nm` sets
-others for a sweep, which native placement validates; the low-offset
-OTA's layout refuses it. Sizes that the picture can't draw fail with the
-picture's or the rows' error, which the layout golden records.
+the pin, which no parent asks for. Sizes that the picture can't draw
+fail with the picture's or the rows' error, which the layout golden
+records.
 *Rejected:* keeping the rows engine's layout, or the branch outputs, as
 alternatives (a layout that a better one replaces goes; the double
 tail's crossing shows an overlay over labels); relaxing area or
-electrical limits; gaps chosen per PDK without qualification; falling
-back to the rows engine for sizes the picture can't draw.
+electrical limits; falling back to the rows engine for sizes the picture
+can't draw; the gaps that a sweep of eight through the spec had chosen,
+600, 1000, 1200 and 600 nm, the tightest that fit on both PDKs, stated
+(the derived gaps take 18 and 17 % from the cell's area on GF180MCU and
+SKY130, and the spec passes); `routing_gaps_nm`, the parameter by which
+that sweep varied them, kept as lower bounds (`at_least`) for sweeps of
+wider gaps: wider gaps bought nothing that the spec rewards, as the
+sweep's eight passed alike, and a variant below the derived gaps would
+draw the same cell as the others under its name, so the parameter went
+with its sweep.
 
 **The OTA's pins are where its picture exports them, for now.** Its pins
 are pieces of the picture's routing: `out`'s m3 trunk between the load
@@ -1260,21 +1264,23 @@ draws one turning, and a parameter that only refuses its other values
 gives a sweep nothing to compare).
 
 **The mirror bank's layout is its picture.** `mirror_bank_layout.py`
-places the six rows between four tap rows, with explicit gaps, and routes
-them from one picture (`ROUTING`): each row's gates, sources and drains
-collected on `m2` and fed to six `m3` columns right of the array, `ibias`
-between two `vss` shields, then `vss`, `outc` and `outd`; the facing rows'
-sources joined on `m1`; `outa` and `outb` crossing between the middle
-rows. It draws the construction of the authored Python layout that it
-replaced, on the same placement, with its pins on the same layers, in a
-cell 0.7 % narrower on gf180mcuD and the same on sky130A, and passes
-DRC, LVS, the matching and symmetry tests and the unchanged spec before
-and after layout on both PDKs, with the same shortfalls; no margin is
-more than 0.2 points smaller than the authored layout's (!147). The
-authored Python and the rows engine's layout,
-kept for comparisons, are gone, with the column-spacing study that drew
-the latter.
-*Rejected:* keeping the authored Python as the layout (the same
+places the six rows between four tap rows, their gaps `auto`, and routes
+them from one picture (`ROUTING`), which states the array's symmetry top
+to bottom (`mirror_y`), so that the derived gaps keep the members'
+centroids together (without it, 3.6 µm units on GF180MCU derived the
+middle pair 35 nm off the array's middle, failing common centroid):
+each row's gates, sources and drains collected on `m2` and fed to six `m3`
+columns right of the array, `ibias` between two `vss` shields, then `vss`,
+`outc` and `outd`; the facing rows' sources joined on `m1`; `outa` and
+`outb` crossing between the middle rows. It draws the construction of the
+authored Python layout that it replaced, on the same placement, with its
+pins on the same layers, in a cell 0.7 % narrower on gf180mcuD and the
+same on sky130A, and passes DRC, LVS, the matching and symmetry tests and
+the unchanged spec before and after layout on both PDKs, with the same
+shortfalls; no margin is more than 0.2 points smaller than the authored
+layout's (!147). The authored Python and the rows engine's layout, kept
+for comparisons, are gone, with the column-spacing study that drew the
+latter. *Rejected:* keeping the authored Python as the layout (the same
 construction in some 300 lines that neither the edit tools nor explain
 read, against a picture of 37 lines that both do); keeping either as an
 alternative ("A block is its schematic, bench and spec, and its layout

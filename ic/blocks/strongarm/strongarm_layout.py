@@ -185,11 +185,17 @@ _SPACED_GATES = {"gf180mcuD": 100, "sky130A": 0}
 def place_strongarm(layout: Layout) -> NativeRows:
     """The plain pair's rows, with explicit channel gaps, the gates' channel
     as tall as TECHNIQUES needs, which both pictures state."""
-    # Native-envelope gaps, top to bottom, about the least that the picture
-    # fits in (200 to 300 nm less doesn't): none above the PMOS row, whose
-    # tracks are over it; the gates' channel; the internal nodes, the
-    # latch's drains and the clock's jog; the tail's clock and, below it,
-    # the inputs' jogs, 600 nm of it; none for the tail's straps.
+    # Native-envelope gaps, top to bottom, found by trial with the orders
+    # that draw completes at them: none above the PMOS row, whose tracks are
+    # over it; the gates' channel; the internal nodes, the latch's drains
+    # and the clock's jog; the tail's clock and, below it, the inputs' jogs,
+    # 600 nm of it; none for the tail's straps. Pinned, not auto, for now:
+    # auto derives gaps 0.95 and 1.77 um lower in all, but there the
+    # lowering puts the clock's column T, its own image, 0.6 um left of the
+    # axis on gf180mcuD, as Ledare holds on the axis no point that is its
+    # own image, and the clock couples 0.16 fF more to outn than to outp,
+    # which the symmetry test and the spec fail. A follow-up that fixes
+    # that (branch t3/self-mirror-axis) adopts auto here.
     gaps = {
         "gf180mcuD": (0, 1500, 1200, 1200, 0),
         "sky130A": (0, 1300, 1300, 1200, 0),

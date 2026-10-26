@@ -1,14 +1,16 @@
 # Qualification
 
-The double tail has two layouts of the same rows: `double_tail_layout`,
-in `double_tail_layout.py`, routed from the block's three routing
-pictures, which is the block's layout, and `double_tail_authored_layout`,
+The double tail has two layouts of the same rows, each at the gaps that
+its own routing needs: `double_tail_layout`, in `double_tail_layout.py`,
+routed from the block's three routing pictures, which is the block's
+layout, and `double_tail_authored_layout`,
 in `double_tail_authored_layout.py`, the authored construction that the
 pictures were drawn from, kept beside them as the authored routing API's
 example of routes that depend on the parameters (see the block's
 [README](../README.md#layout)). Both place the stages' rows with
-`Layout.place_rows`, with explicit gaps between their envelopes, and use
-no automatic routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail
+`Layout.place_rows`, their gaps `auto`, which each layout's lowering
+widens to the room that its own routing needs, and use no automatic
+routing. SKY130 uses a 7 µm PMOS latch with a 28 µm tail
 and switches in two 1.5 µm fingers; GF180 sizes and every spec limit are
 as they were set.
 
@@ -23,43 +25,64 @@ matching test, with the same nine (GF180) and eleven (SKY130) geometric
 shortfalls and four unchecked drops, as a clocked comparator has no DC
 operating point. With the switches in two fingers, the parameter file's,
 the pictures pass all of it too, with ten shortfalls on SKY130; the
-authored construction fails the symmetry test (below), and keeps the
-one-finger switches as its own sizes. After layout, the worst over each
-test's conditions:
+authored construction failed the symmetry test there at the gaps that the
+rows stated before they were `auto` (below), and keeps the one-finger
+switches as its own sizes. After layout, the worst over each test's
+conditions, at the gaps that each layout derives: the pictures' at the
+parameter files' sizes from the block's own tests, the rest from the
+block's sweep (`double_tail_sweep`, its `--layout` the authored
+construction's for its columns), on 2026-10-25:
 
 | Post-layout | GF180, pictures | GF180, authored | SKY130, pictures | SKY130, pictures, one switch finger | SKY130, authored, one switch finger |
 |---|---:|---:|---:|---:|---:|
-| Width x height (µm) | 14.41 x 19.64 | 14.81 x 19.64 | 9.16 x 18.95 | 9.16 x 20.45 | 9.16 x 20.45 |
-| Area (µm², limit 339 / 279) | 283.0 | 290.9 | 173.6 | 187.3 | 187.3 |
-| Worst decision (ps, limit 1500 / 500) | 586.7 | 586.4 | 473.0 | 495.4 | 494.8 |
-| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.774 | 2.775 | 1.180 | 1.216 | 1.214 |
-| Kickback (µV, limit 1000) | 169.9 | 169.6 | 410.8 | 411.6 | 411.1 |
-| Residual (µV, limit 1000) | 2.6 | 1.1 | 76.2 | 75.2 | 74.0 |
-| `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.967 | 2.967 | 1.589 | 1.588 | 1.588 |
-| Offset without mismatch (mV, limit 1) | 0.579 | 0.782 | 0.088 | 0.074 | 0.074 |
-| Offset, 3 sigma (mV, limit 30) | 19.0 | 19.3 | 26.3 | 26.6 | 26.6 |
-| Mean offset magnitude (mV, limit 5) | 2.51 | 2.44 | 1.10 | 1.12 | 1.12 |
+| Width x height (µm) | 14.41 x 14.245 | 14.81 x 14.21 | 9.16 x 15.135 | 9.16 x 16.635 | 9.16 x 16.57 |
+| Area (µm², limit 339 / 279) | 205.3 | 210.4 | 138.6 | 152.4 | 151.8 |
+| Worst decision (ps, limit 1500 / 500) | 586.4 | 585.9 | 471.6 | 494.1 | 493.5 |
+| Supply and clock energy (pJ, limit 3.69 / 1.2625) | 2.761 | 2.759 | 1.180 | 1.215 | 1.214 |
+| Kickback (µV, limit 1000) | 166.9 | 166.5 | 408.9 | 409.7 | 409.6 |
+| Residual (µV, limit 1000) | 1.2 | 1.2 | 76.8 | 73.4 | 74.1 |
+| `fn`, `fp` after the reset (V, at least 2.82 / 1.539) | 2.966 | 2.966 | 1.589 | 1.588 | 1.589 |
+| Offset without mismatch (mV, limit 1) | 0.583 | 0.582 | 0.087 | 0.074 | 0.074 |
+| Offset, 3 sigma (mV, limit 30) | 18.3 | 15.5 | 22.3 | 24.8 | 23.6 |
+| Mean offset magnitude (mV, limit 5) | 0.76 | 2.61 | 2.60 | 1.04 | 1.00 |
 | Threshold-gradient sensitivity (µm, limit 300) | 6.93 | 6.93 | 4.02 | 4.06 | 4.06 |
-| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.62 | 9.60 | 0.92 | 1.18 | 1.17 |
-| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0183 | 0.0183 | 0.0150 | 0.0143 | 0.0143 |
-| `clkb` to `outn` / `outp` (fF) | 0.1675 / 0.1657 | 0.1677 / 0.1654 | 0.2621 / 0.2615 | 0.2527 / 0.2521 | 0.2511 / 0.2497 |
-| `outp` to `outn` (fF) | 0.538 | 0.533 | 0.710 | 0.725 | 0.727 |
+| Current-factor sensitivity (µV per %/mm, limit 3000) | 9.52 | 9.49 | 0.92 | 1.17 | 1.17 |
+| Weighted input coupling (fC, limit 0.077 / 0.118) | 0.0227 | 0.0227 | 0.0163 | 0.0151 | 0.0152 |
+| `clkb` to `outn` / `outp` (fF) | 0.2276 / 0.2226 | 0.2335 / 0.2232 | 0.3461 / 0.3413 | 0.3280 / 0.3232 | 0.3353 / 0.3274 |
+| `outp` to `outn` (fF) | 0.509 | 0.503 | 0.689 | 0.705 | 0.700 |
 
-SKY130's tightest margins are its precharge, 3.2 % inside, and its
-decision time, 27.0 ps inside its 500 ps limit, both at ss, -40 °C, 0.9
+At the gaps that the rows stated before, 1450, 2060, 840, 1450, 840 and
+840 nm on GF180 and 1060, 1520, 600, 1060, 600 and 600 nm on SKY130, the
+cells were 3.8 to 5.4 µm taller (283.0, 290.9, 173.6, 187.3 and
+187.3 µm²) and decided in 586.7, 586.4, 473.0, 495.4 and 494.8 ps; the
+other figures moved by little but for the Monte Carlo estimates, whose
+samples the new extractions deal to other fingers (3 sigma 19.0, 19.3,
+26.3, 26.6 and 26.6 mV), and the clock's coupling to the outputs, which
+the nearer rows raise by about a third, and not alike on both sides: the
+two outputs' couplings to `clkb`, 1.8, 2.3, 0.6, 0.6 and 1.4 aF apart
+before, are 5.0, 10.3, 4.8, 4.8 and 7.9 aF apart, the authored
+construction's on GF180 0.84 of the symmetry test's tolerance (0.01 fF
+and 1 % of the larger), its worst pair there, which passes.
+
+SKY130's tightest margins are its precharge, 3.3 % inside, and its
+decision time, 28.4 ps inside its 500 ps limit, both at ss, -40 °C, 0.9
 of the supply and a common mode of 0.8 of it. With the switches in one
-finger, the decision time was 4.6 ps inside with the pictures and 5.2 ps
-with the authored construction, at a common mode of half the supply. The
+finger, the decision time is 5.9 ps inside with the pictures and 6.5 ps
+with the authored construction. The
 pictures' crossing's ends at nothing cost 0.5 ps of it (494.9 ps without
 them), and pass the symmetry test, which `clkb`'s coupling to the outputs
 failed without them (0.249 against 0.236 fF): see the README's "The
-picture's crossing". The authored construction's figures are those of
-`main` before the pictures became the block's layout, which left what it
-draws as it was.
+picture's crossing".
 
-With the switches in two fingers, the authored construction's outputs
-couple 1.526 (`outp`) and 1.499 fF (`outn`) to ground, 27.0 aF apart,
-1.07 of the symmetry test's tolerance (0.01 fF and 1 % of the larger).
+With the switches in two fingers, at the gaps stated before, the
+authored construction's outputs coupled 1.526 (`outp`) and 1.499 fF
+(`outn`) to ground, 27.0 aF apart, 1.07 of the symmetry test's tolerance
+(0.01 fF and 1 % of the larger). At the gaps that it derives, 1.437 and
+1.414 fF, 23.2 aF apart, 0.95 of the tolerance: it passes the symmetry
+test and the whole spec there (the same sweep: 470.4 ps, 1.179 pJ,
+24.0 mV at 3 sigma, in 9.16 x 15.07 µm), by a margin too thin to make
+the parameter file's sizes its own. The figures below are at the gaps
+stated before.
 The second finger adds about 4 aF to that difference in both layouts, and
 takes a quarter of the pictures' margin; the authored construction's
 difference stays about 8 aF more than the pictures' (each of its outputs'

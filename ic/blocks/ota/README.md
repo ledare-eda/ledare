@@ -101,20 +101,24 @@ the pair's and the load's rows clear of other nets' metal
 cell. `bazel run //ic/blocks/ota:ota_picture_explain` shows what each
 element of the picture expands to, on both PDKs.
 
-The rows' envelopes are at least 600, 1000, 1200 and 600 nm apart, top
-to bottom (`GAPS_NM`); `routing_gaps_nm` sets four others, for a sweep.
-`sweeps/routing_gaps_gf180mcuD.textproto` compares eight, all of which
-pass the spec, DRC, LVS and matching on gf180mcuD; the default is the
-tightest of them that fits the picture on sky130A too, where the next,
-500, 800, 1000 and 500 nm, doesn't. The low-offset OTA's layout refuses
-the parameter.
+The rows' gaps are `auto` (`place_ota`): placed as near as the rules let
+them, the lowering widens them to the room that the picture needs, top
+to bottom 160, 545, 240 and 160 nm on gf180mcuD and 65, 835, 370 and
+65 nm on sky130A. The gaps that a sweep through the spec had chosen
+before, 600, 1000, 1200 and 600 nm, the tightest of eight that fitted
+the picture on both PDKs, made the cell 2.30 and 2.07 µm taller; the
+parameter that the sweep varied, `routing_gaps_nm`, went with it (see
+"The OTA and the fast OTA draw one picture" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)).
 
-The cell is 31.46 × 12.50 µm (393 µm²) on gf180mcuD and 27.97 × 11.95 µm
-(334 µm²) on sky130A. It passes DRC and LVS, the matching test with the
+The cell is 31.46 × 10.205 µm (321 µm²) on gf180mcuD and 27.97 × 9.885 µm
+(276 µm²) on sky130A. It passes DRC and LVS, the matching test with the
 shortfalls that [Matching](#matching) lists, and the symmetry test, whose
-70 parasitics all match their mirror images'. `x` has 7.71 fF of wiring
-on gf180mcuD and 10.7 fF on sky130A, `out` 2.29 and 3.76 fF, and each
-input 4.88 and 6.66 fF. Ledare's size variants of the OTA and of
+70 parasitics all match their mirror images'. `x` has 7.86 fF of wiring
+on gf180mcuD and 11.3 fF on sky130A, `out` 2.32 and 3.80 fF, and each
+input 5.07 and 6.70 fF: the rows nearer each other add more beside the
+columns than the shorter columns take, up to 5 % (7.71, 10.7, 2.29, 3.76,
+4.88 and 6.66 fF at the gaps before). Ledare's size variants of the OTA and of
 `ota_fast` (`//ic/framework_tests:ota_size_variants_golden` and
 `:ota_fast_size_variants_golden`) show which other sizes the picture
 draws: 12 of the 18 of each. An odd number of bias fingers can't be
@@ -127,18 +131,20 @@ Before and after layout, the worst case over each test's conditions:
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
 | DC gain | 43.35 dB | 43.35 dB | 51.16 dB | 51.16 dB | 40 dB, 45 dB |
-| Unity-gain frequency of the loop (1 pF) | 15.73 MHz | 15.46 MHz | 12.52 MHz | 12.39 MHz | 10 MHz |
+| Unity-gain frequency of the loop (1 pF) | 15.73 MHz | 15.45 MHz | 12.52 MHz | 12.38 MHz | 10 MHz |
 | Phase margin of the loop | 80.6° | 80.1° | 81.6° | 81.1° | 60° |
 | Supply current (target 30 µA) | 27.05 µA | 27.02 µA | 29.59 µA | 29.59 µA | ±20 % |
 | Supply current, highest | 28.68 µA | 28.66 µA | 30.08 µA | 30.09 µA | 33 µA |
 | Offset without mismatch | 3.31 mV | 3.34 mV | -1.70 mV | -1.69 mV | ±5 mV |
 | Output range | 0.553 to 1.390 V | 0.551 to 1.387 V | 1.140 to 2.687 V | 1.137 to 2.683 V | 0.4 to 0.7 of the supply |
-| 3-sigma offset (50 samples) | 6.84 mV | 5.95 mV | 5.40 mV | 4.55 mV | 10 mV |
-| Area | 334 µm² | | 393 µm² | | 415 µm², 538 µm² |
+| 3-sigma offset (50 samples) | 6.84 mV | 6.79 mV | 5.40 mV | 5.55 mV | 10 mV |
+| Area | 276 µm² | | 321 µm² | | 415 µm², 538 µm² |
 
 The 3-sigma offsets differ after layout because extraction gives every
 finger a device of its own, which draw other random values than the
-schematic's devices; layout doesn't change the spread.
+schematic's devices; layout doesn't change the spread. At the gaps
+before, whose extraction dealt them to other fingers, they were 5.95 and
+4.55 mV.
 
 Extraction gives `x` its wiring resistance too, though Magic's resistance
 extraction (`extresist`) doesn't count the fingers on it as driving it: it
@@ -261,8 +267,10 @@ whose capacitance the spec sees: `out`, which adds to the 100 fF; `inn`,
 which the follower joins to `out`; and `x`, the mirror's node, whose pole
 sets the phase margin. `x`'s column runs only between the load's and the
 pair's drains, and each port's pin is a short piece of the routing, not
-a column over the cell's height. The cell is 21.62 × 12.00 µm (259 µm²)
-on gf180mcuD and 16.21 × 11.45 µm (186 µm²) on sky130A, and passes DRC,
+a column over the cell's height. Its rows' gaps, which it derives at
+its own sizes, are 160, 515, 380 and 160 nm on gf180mcuD and 65, 695,
+370 and 65 nm on sky130A. The cell is 21.62 × 9.815 µm (212 µm²) on
+gf180mcuD and 16.21 × 9.245 µm (150 µm²) on sky130A, and passes DRC,
 LVS, the matching test, with the shortfalls that [Matching](#matching)
 lists, and the symmetry test.
 
@@ -273,12 +281,12 @@ The critique, on both PDKs:
   devices: `M1 | M2` puts each transistor on one side, so a gradient
   across the axis is an offset. The offset is relaxed, so that is right
   for this target.
-* Critical nets: `out` has 1.25 fF of wiring on gf180mcuD and 1.91 fF on
-  sky130A, and `inn` 1.27 and 1.41 fF, against 100 fF of load and the
+* Critical nets: `out` has 1.24 fF of wiring on gf180mcuD and 1.90 fF on
+  sky130A, and `inn` 1.35 and 1.45 fF, against 100 fF of load and the
   devices' own capacitance, about 20 and 12 fF on `out` and M2's gate on
-  `inn`; `x` has 2.27 and 2.86 fF. Layout costs the worst unity-gain
-  frequency of the follower's loop 3.9 % (gf180mcuD) and 4.5 % (sky130A),
-  and its phase margin 1.1° and 1.5°.
+  `inn`; `x` has 2.23 and 2.86 fF. Layout costs the worst unity-gain
+  frequency of the follower's loop 4.3 % (gf180mcuD) and 4.6 % (sky130A),
+  and its phase margin 1.2° and 1.5°.
 * Aggressors: there is no clock; `out` couples to `inn` 0.22 fF on
   gf180mcuD and 0.34 fF on sky130A, which a follower joins to it anyway.
 * Current: the tail carries nine times the bias current, up to 28 µA on
@@ -295,16 +303,20 @@ Before and after layout, the worst case over each test's conditions:
 | | sky130A | post-layout | gf180mcuD | post-layout | Limit |
 |---|---|---|---|---|---|
 | DC gain | 31.51 dB | 31.52 dB | 35.35 dB | 35.35 dB | 30 dB |
-| Unity-gain frequency of the loop (100 fF) | 250.2 MHz | 239.0 MHz | 218.4 MHz | 209.7 MHz | 219 MHz, 194 MHz |
-| Phase margin of the loop | 79.6° | 78.1° | 75.4° | 74.3° | 60° |
+| Unity-gain frequency of the loop (100 fF) | 250.2 MHz | 238.7 MHz | 218.4 MHz | 209.0 MHz | 219 MHz, 194 MHz |
+| Phase margin of the loop | 79.6° | 78.1° | 75.4° | 74.2° | 60° |
 | Supply current, highest | 28.27 µA | 28.27 µA | 31.09 µA | 31.09 µA | 33 µA |
 | Offset without mismatch | 7.16 mV | 7.20 mV | -12.99 mV | -12.99 mV | ±15 mV |
 | Output range | 0.459 to 1.505 V | 0.457 to 1.502 V | 1.145 to 2.883 V | 1.145 to 2.882 V | 0.4 to 0.7 of the supply |
-| 3-sigma offset (50 samples) | 23.8 mV | 21.1 mV | 16.3 mV | 15.6 mV | 30 mV |
-| Area | 186 µm² | | 259 µm² | | 230 µm², 356 µm² |
+| 3-sigma offset (50 samples) | 23.8 mV | 23.5 mV | 16.3 mV | 16.4 mV | 30 mV |
+| Area | 150 µm² | | 212 µm² | | 230 µm², 356 µm² |
 
-The unity-gain frequency has 9.1 % (sky130A) and 8.1 % (gf180mcuD) of
+The unity-gain frequency has 9.0 % (sky130A) and 7.7 % (gf180mcuD) of
 margin after layout, and the offset without mismatch on gf180mcuD 13 %.
+At the gaps that the base OTA stated before, in a cell 2.2 µm taller,
+the unity-gain frequency was 239.0 and 209.7 MHz after layout, the phase
+margin on gf180mcuD 74.3°, and the 3-sigma offset, from other fingers'
+draws, 21.1 and 15.6 mV.
 On sky130A the tail carries 6 to 15 % less than nine times the bias
 current, as its drain is low: the supply current, which includes the
 3 µA of bias, is 25.8 to 28.3 µA.

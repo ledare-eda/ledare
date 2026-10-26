@@ -43,22 +43,26 @@ layout (the worst case over each test's conditions):
 
 | | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
 |---|---|---|---|---|
-| Current ratio (target 2) | 2.060 | 2.060 | 2.081 | 2.081 |
+| Current ratio (target 2) | 2.060 | 2.059 | 2.081 | 2.081 |
 | Output current at 20 µA in (at most 50.8 µA, 51.1 µA) | 40.6 µA | 40.6 µA | 40.9 µA | 40.9 µA |
-| Area (at most 45.8 µm², 65.5 µm²) | 40.9 µm² | | 51.8 µm² | |
-| 3-sigma ratio spread | 11.7 % | 10.0 % | 8.7 % | 8.5 % |
+| Area (at most 45.8 µm², 65.5 µm²) | 28.4 µm² | | 38.6 µm² | |
+| 3-sigma ratio spread | 11.7 % | 11.3 % | 8.7 % | 9.7 % |
 
 The spread differs after layout although the wiring hardly changes the
 currents: extraction gives every finger a device of its own, which draw
 other random values than the schematic's devices with multipliers (whose
 mismatch the PDK scales by the multiplier), and a standard deviation from
-40 samples is only known to about 11 %.
+40 samples is only known to about 11 %. With the 2 µm channel that the
+layout reserved for the output's collector before its gap was `auto`, in
+a cell 1.53 and 1.33 µm taller, they were 10.0 and 8.5 %: other fingers
+drew the samples' values, and the ratio and the current didn't move.
 
 The [qualification record](qualification/README.md) gives nominal layout and
 parasitic measurements, full-spec sweep instructions, and the tested
 parameter points. Nominal sizes, the tested nearby widths and lengths, and ratio 1 pass on
 both PDKs with the existing matching exceptions. Odd-finger variants add a
-current-direction shortfall; three and four fingers exceed area limits. Passing
+current-direction shortfall; three and four fingers, which exceeded the area
+limits while the layout reserved a 2 µm channel, now pass them. Passing
 DRC/LVS alone does not qualify those variants.
 
 ## Variants
@@ -109,10 +113,12 @@ PDKs, which `known_mismatches` in `BUILD.bazel` lists:
   diffusion lengths below to 29.6 % apart on gf180mcuD and 30.0 % on
   sky130A. But each is a finger 1 µm long beside the 1 µm gap to the
   next, and the cell grows from 9.94 to 12.98 µm wide on gf180mcuD
-  (8.18 to 10.74 µm on sky130A), 31 % in area, past the limits of
-  65.5 µm² and 45.75 µm². So the layout doesn't choose them; a use that
-  gave the mirror more room, or a ratio error that the spec could see
-  (it can't: below), would.
+  (8.18 to 10.74 µm on sky130A), 31 % in area, to 50.4 µm² and
+  37.3 µm², within the limits of 65.5 µm² and 45.75 µm² since the gap
+  below the row is `auto` (with the 2 µm channel reserved before, they
+  were past them). Nothing that the spec measures rewards them (below),
+  so the layout doesn't choose them; a ratio error that the spec could
+  see (it can't: below) would.
 * **Same diffusion lengths.** M2's outer fingers are at the diffusion's
   ends and M1's in its middle, so BSIM4's stress term, 1/(SA + L/2) +
   1/(SB + L/2), averages 0.865 per µm over M2's fingers and 0.433 over
@@ -130,7 +136,7 @@ compares M1's and M2's wiring by moderate's parasitic rule, the same
 drops, at the operating point that the spec names (`operating_point` in
 `current_mirror_spec.py`: 10 µA in and the output at half the supply, as
 `test_mismatch` simulates the mirror). Their sources' mean potentials on
-`vss` are 11.2 µV apart on gf180mcuD and 45.9 µV on sky130A, at about
+`vss` are 9.5 µV apart on gf180mcuD and 50.5 µV on sky130A, at about
 5.1 µA a finger, within a tenth of two units' random offset scaled to
 their fingers (317 and 293 µV; two units are 5.18 and 4.78 mV apart at
 one sigma); their gates' are within it too.

@@ -38,6 +38,7 @@ from ic.ledare.layout.routing.pictures import (
     Symmetry,
     draw,
     expand,
+    mirror_y,
     parse,
 )
 from ic.ledare.layout.routing.pictures.editing import swap_columns
@@ -66,9 +67,10 @@ def placed(name: str) -> NativeRows:
 
 # How many edits the tools accept on the picture, and what they do. The
 # symmetry check finds otherwise after these:
-# - a line inserted in the crossing between r3 and r2 (lines 13 to 26), but
-#   beside its middle line, 19: mirror_y's axis moves half a line, and vias
-#   under the half turns lose their images;
+# - a line inserted anywhere but beside the crossing's middle line, 19
+#   (lines 2 to 18 and 21 to 37): the array's mirror_y's axis moves half a
+#   line, and points lose their images, in the crossing between r3 and r2
+#   the vias under the half turns too;
 # - a column inserted between W and X, or Y and Z: it moves one column of a
 #   named pair and not the other, so the half turns can't place their centre;
 # - a column inserted or deleted between X and Y, right of the ibias
@@ -92,9 +94,9 @@ def placed(name: str) -> NativeRows:
 # other.
 EDITS = """
 ROUTING
-  ROUTING: 96 same, 47 symmetry
+  ROUTING: 74 same, 69 symmetry
     moves and swaps: 12 same, 22 symmetry, 1 changed
-    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 13-18 21-26, move_column 41>(19-24 31-38 43 48-52), swap_columns 29>41 57>67
+    symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 2-18 21-37, move_column 41>(19-24 31-38 43 48-52), swap_columns 29>41 57>67
     changed: swap_columns 74>77 (orders lost 8, gained 12)
     tolerated: insert_lines 7: wire.V.r5-r4 left of wire.C.r5+3-r1+2
     tolerated: insert_lines 10: wire.S.tap3-tap2 left of wire.I.r4+2-tap2+1
@@ -136,15 +138,30 @@ class BankPictureTest(unittest.TestCase):
                 )
 
     def test_completes_orders_on_m2_alone(self) -> None:
-        # In r1 and r5, the output's collector, on the row's edge, below the
-        # ground's, over the row: each of its vias and its bus against the
-        # other's, which the row, on its own layers, doesn't keep a spacing
-        # apart.
+        # Without the array's mirror_y, the middle rows' alone, draw completes
+        # orders in r1 and r5: the output's collector, on the row's edge,
+        # below the ground's, over the row, each of its vias and its bus
+        # against the other's, which the row, on its own layers, doesn't keep
+        # a spacing apart. With it, the images in r4 and r0, whose orders
+        # hold, hold them: draw completes none.
+        middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
-                completed = draw_bank(p, Layout(mirror_bank(p, pdk), pdk)).completed
+                self.assertEqual(
+                    draw_bank(p, Layout(mirror_bank(p, pdk), pdk)).completed, ()
+                )
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                native = place_bank(p, layout)
+                expansion = expand(
+                    parse(ROUTING),
+                    native,
+                    name="bank",
+                    symmetry=middle,
+                    techniques=TECHNIQUES,
+                )
+                completed = draw(layout, expansion, native).completed
                 self.assertEqual({o.layers for o in completed}, {("m2",)})
                 for row, out in (("r1", "outc"), ("r5", "outd")):
                     self.assertIn(
@@ -214,6 +231,33 @@ class BankPictureTest(unittest.TestCase):
             ),
         ):
             drawn.finish()
+
+    def test_derived_gaps_keep_the_array_symmetric(self) -> None:
+        # The picture states the array's symmetry top to bottom (SYMMETRY's
+        # mirror_y), so that the gaps that the lowering derives read the same
+        # from the top as from the bottom, the rows' centroids at the
+        # array's middle, at the qualification's unit widths too: without
+        # it, 3.6 um units on gf180mcuD derived the middle pair 35 nm
+        # nearer one tap row (350 against 280 nm), and the matching test's
+        # common centroid failed.
+        derived = {
+            "gf180mcuD": (400, 610, 400, 280, 750, 280, 400, 610, 400),
+            "sky130A": (270, 710, 270, 270, 500, 270, 270, 710, 270),
+        }
+        for name, gaps in derived.items():
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                p = params(name)
+                p.unit.w.nm = 3600
+                layout = Layout(mirror_bank(p, pdk), pdk)
+                draw_bank(p, layout)
+                native = layout.native_rows
+                assert native is not None
+                found = tuple(
+                    upper.envelope.y0 - lower.envelope.y1
+                    for upper, lower in zip(native.rows, native.rows[1:])
+                )
+                self.assertEqual(found, gaps)
 
     def test_rows_too_near_report_the_room_of_every_channel(self) -> None:
         # The rows as near as the rules let them leave all nine channels

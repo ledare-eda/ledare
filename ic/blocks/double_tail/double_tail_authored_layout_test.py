@@ -1,8 +1,8 @@
 """The double tail's authored construction (double_tail_authored_layout.py)
-places the rows that its pictures route and draws mirror images but for its
-crossing. Its DRC, LVS and parasitic-symmetry check are
-:double_tail_authored_check_test_<pdk>; that it draws the same whatever its
-objects are called is ic/framework_tests's."""
+places the rows that its pictures route, at the gaps that its own routing
+needs, and draws mirror images but for its crossing. Its DRC, LVS and
+parasitic-symmetry check are :double_tail_authored_check_test_<pdk>; that it
+draws the same whatever its objects are called is ic/framework_tests's."""
 
 import unittest
 
@@ -22,8 +22,11 @@ def params(name: str) -> DoubleTailParameters:
 
 class DoubleTailAuthoredLayoutTest(unittest.TestCase):
     def test_places_the_rows_that_the_pictures_route(self) -> None:
-        # Both layouts place their rows with place_double_tail, and draw
-        # nothing on m2 and above but their routing.
+        # Both layouts place their rows with place_double_tail, whose gaps
+        # are auto, so that each lowering widens them to the room that its
+        # own routing needs: the pictures' rows placed at the authored
+        # construction's gaps are its rows. Neither draws anything on m2
+        # and above but its routing.
         for pdk_name in double_tail_parameters.PROCESSES:
             with self.subTest(pdk=pdk_name):
                 pdk = pdks.load(pdk_name)
@@ -33,7 +36,15 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
                 authored = Layout(double_tail(p, pdk), pdk)
                 native = draw_authored(p, authored).native
                 assert picture.native_rows is not None
-                self.assertEqual(native.shapes, picture.native_rows.shapes)
+                rows = picture.native_rows.rows
+                gaps = [
+                    upper.envelope.y0 - lower.envelope.y1
+                    for upper, lower in zip(native.rows, native.rows[1:])
+                ]
+                again = Layout(double_tail(p, pdk), pdk).place_rows(
+                    *(row.declaration for row in rows), gaps=gaps
+                )
+                self.assertEqual(native.shapes, again.shapes)
                 self.assertFalse(
                     any(s.layer in ("m2", "m3", "m4") for s in native.shapes)
                 )
