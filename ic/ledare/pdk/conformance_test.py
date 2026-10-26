@@ -587,10 +587,17 @@ class ConformanceTest(unittest.TestCase):
     def test_dealt_mismatch_varies_as_the_models_do(self) -> None:
         """The copy of the models, given standard normal values, spreads an
         NMOS pair's and a PMOS pair's currents, a resistance and a
-        capacitance as the PDK's models
-        do with their own draws; resistors and capacitors that don't vary
-        (GF180MCU's) vary neither way."""
+        capacitance as the PDK's models do with their own draws; resistors
+        that don't vary (GF180MCU's) vary neither way; and a capacitor whose
+        mismatch the copy adds, as the models draw none (GF180MCU's), by its
+        coefficient over the square root of its area."""
         runs = _dealt_runs(self.pdk.name)
+        capacitor = self.pdk.capacitor_class("mim").descriptor
+        added = {
+            c.cell: c.added
+            for c in self.pdk.descriptor.simulation.mismatch_cells
+            if c.HasField("added")
+        }
 
         def spread(dealt: bool, name: str) -> float:
             if name == "AB":
@@ -604,6 +611,18 @@ class ConformanceTest(unittest.TestCase):
         for name in ("AB", "CD", "R", "C"):
             dealt, drawn = spread(True, name), spread(False, name)
             with self.subTest(quantity=name):
+                if name == "C" and capacitor.cell in added:
+                    # `_pair_and_passives`'s capacitor is the class's least,
+                    # min_width_nm square.
+                    side_um = capacitor.min_width_nm / 1000
+                    expected = added[capacitor.cell].coefficient_percent_um / 100
+                    expected /= side_um
+                    self.assertEqual(drawn, 0)
+                    self.assertTrue(
+                        0.75 < dealt / expected < 1.33,
+                        f"C: {dealt:.4g} vs {expected:.4g}",
+                    )
+                    continue
                 if drawn == 0:
                     self.assertEqual(dealt, 0)
                     continue

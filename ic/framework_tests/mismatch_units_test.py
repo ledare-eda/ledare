@@ -57,7 +57,8 @@ def _identities(layout: LayoutGenerator[P], p: P) -> tuple[set[str], set[str]]:
     cell = layout(p, pdk)
     fingers = places.drawn(cell, schematic.package)
     parameters = {
-        c.cell: list(c.parameters) for c in pdk.descriptor.simulation.mismatch_cells
+        c.cell: [*c.parameters, *([c.added.parameter] if c.HasField("added") else [])]
+        for c in pdk.descriptor.simulation.mismatch_cells
     }
     after = {
         mismatch.unit(f"DUT/{u.device}", u.index, parameter)

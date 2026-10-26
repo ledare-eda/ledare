@@ -7,7 +7,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ic.ledare.pdk.mismatch_models import MismatchModelsError, copy, transform
+from ic.ledare.pdk import pdk_pb2
+from ic.ledare.pdk.mismatch_models import (
+    Added,
+    MismatchModelsError,
+    copy,
+    main,
+    transform,
+)
 
 # As SKY130 declares a MOSFET: its parameters on the .param line after the
 # .subckt line, and the mismatch in each bin's model card.
@@ -38,6 +45,20 @@ _GF180 = """\
 m0 d g s b cell delvto='mis_vth*sw_stat_mismatch' mulu0='1-mis_k*sw_stat_mismatch'
 .ends cell
 """
+
+# As GF180MCU defines its MIM capacitor: a value that varies with the die
+# alone, and a `par` that the definition declares and doesn't use.
+_MIM = """\
+.subckt mim 1 2 c_length=l c_width=w dtemp=0 par=1
+.param c_cox='1.99e-3'
+.param c_area='c_length*c_width'
+* .param c_c0='c_cox*c_area'
+.param c_c0='(c_cox*c_area)*(1+mc_die)'
+c_cap 1 2 c=c_c0
+.ends mim
+"""
+
+_ADDED = Added("c_c0", "c_area", "par", 5.27e-8)
 
 
 class TransformTest(unittest.TestCase):
@@ -101,6 +122,56 @@ class TransformTest(unittest.TestCase):
         text, defined = transform(_SKY130, {}, others=["other_quiet"])
         self.assertEqual((text, defined), (_SKY130, {}))
 
+    def test_an_added_mismatch_multiplies_the_value(self) -> None:
+        text, defined = transform(_MIM, {"mim": []}, added={"mim": _ADDED})
+        self.assertEqual(defined, {"mim": set()})
+        self.assertIn(
+            ".subckt mim 1 2 c_length=l c_width=w dtemp=0 par=1 mm_c_c0=0", text
+        )
+        self.assertIn(
+            ".param c_c0='((c_cox*c_area)*(1+mc_die))"
+            "*(1+5.27e-08/sqrt(c_area*par)*mm_c_c0)'",
+            text,
+        )
+        # The comment is as it was.
+        self.assertIn("* .param c_c0='c_cox*c_area'", text)
+
+    def test_an_added_mismatch_needs_its_parameters(self) -> None:
+        """Its value assigned once, its area, and its count of units, which
+        a sample's netlist gives an instance of several."""
+        twice = _MIM.replace("c_cap 1 2", ".param c_c0='2*c_c0'\nc_cap 1 2")
+        for text, error in (
+            (_MIM.replace(".param c_c0=", ".param c_c1="), "on 0 lines"),
+            (twice, "on 2 lines"),
+            (_MIM.replace(" par=1", ""), "doesn't declare par"),
+            (_MIM.replace("c_area=", "c_size="), "doesn't assign c_area"),
+            # A count of units that the definition uses would count them
+            # again beside m.
+            (_MIM.replace("c=c_c0", "c=c_c0 m=par"), "uses par"),
+            # Its value as one expression, which an inline comment isn't.
+            (_MIM.replace("mc_die)'", "mc_die)' $ die"), "more than one expression"),
+            # Should the models draw one too, the two would add up.
+            (
+                _MIM.replace("c_cap 1 2", ".param c_x='agauss(0,1,1)'\nc_cap 1 2"),
+                r"draws mismatch for \['c_x'\]",
+            ),
+        ):
+            with (
+                self.subTest(error=error),
+                self.assertRaisesRegex(MismatchModelsError, error),
+            ):
+                transform(text, {"mim": []}, added={"mim": _ADDED})
+
+    def test_an_added_mismatch_names_its_parameters(self) -> None:
+        with self.assertRaisesRegex(MismatchModelsError, "mim's added mismatch"):
+            Added.of("mim", pdk_pb2.AddedMismatch(parameter="c_c0", area="c_area"), 1)
+        whole = pdk_pb2.AddedMismatch(
+            parameter="c_c0", area="c_area", parallel="par", coefficient_percent_um=5
+        )
+        # In netlists in meters, A in % um is A / 100 um.
+        self.assertAlmostEqual(Added.of("mim", whole, 1).scale, 5e-8)
+        self.assertAlmostEqual(Added.of("mim", whole, 1e-6).scale, 5e-2)
+
     def test_every_listed_cell_and_parameter_is_drawn(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "root"
@@ -120,6 +191,38 @@ class TransformTest(unittest.TestCase):
                 )
             with self.assertRaisesRegex(MismatchModelsError, "draws mis_extra"):
                 copy(root, "pdk", output, {"cell": ["mis_extra", "mis_k", "mis_vth"]})
+
+    def test_the_cell_that_magic_extracts_a_capacitor_as_varies_alike(self) -> None:
+        descriptor = """
+capacitor_classes { name: "mim" cell: "mim" extracted_cell: "mim_extracted" }
+simulation {
+  length_unit_m: 1
+  mismatch_cells {
+    cell: "mim"
+    added { parameter: "c_c0" area: "c_area" parallel: "par" coefficient_percent_um: 5.27 }
+  }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            spice = root / "pdk" / "libs.tech" / "ngspice"
+            spice.mkdir(parents=True)
+            (root / "PDK_ROOT").write_text("")
+            (spice / "models.spice").write_text(
+                _MIM + _MIM.replace("mim", "mim_extracted")
+            )
+            (Path(directory) / "pdk.textproto").write_text(descriptor)
+            output = Path(directory) / "out"
+            main(
+                [
+                    f"--descriptor={directory}/pdk.textproto",
+                    f"--root={root}",
+                    "--variant=pdk",
+                    f"--output={output}",
+                ]
+            )
+            text = (output / "pdk/libs.tech/ngspice/models.spice").read_text()
+            self.assertEqual(text.count("*(1+5.27e-08/sqrt(c_area*par)*mm_c_c0)'"), 2)
 
 
 if __name__ == "__main__":
