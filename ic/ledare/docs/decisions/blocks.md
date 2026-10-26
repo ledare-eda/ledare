@@ -1392,6 +1392,58 @@ reducing second-stage current alone (loses stability or high-capacitance
 bandwidth); treating arbitrary geometry percentages as process bounds;
 adding general passive-corner infrastructure before a second block needs it.
 
+## Folded cascode
+
+**The folded cascode's pairs cross the axis each in the channel of its
+contacts.** Each pair crosses on four `m2` tracks, as the rows engine's
+crossings do: `p1` and `p2`, the mirror's drains, between the mirror and
+the PMOS cascodes; the folding nodes between the lower sink row's tracks
+and the input pair's, where all four of their columns pass; the inputs
+below the input pair. The rows engine crossed all three pairs above the
+top row, which ran the folding nodes' and the inputs' columns up past the
+cascodes and the mirror (its README's finding 1): with each pair in its
+channel, the folding nodes have 21 % less wiring and the inputs 16 % less,
+and the cell is 6.1 % lower, with its supplies wider (below; 8.6 % at
+the least widths). The folding nodes' crossing first stood
+between the substrate's tap and the lower sink row, which all four of
+their columns pass too, but it set that row's ground track four tracks
+further from the tap, and MB1's and MB2's sources' drops on `vss` 267 µV
+apart, past their 262 µV limit (165 µV where it stands, at the least
+widths). *Rejected:* every
+pair above the top row, as the rows engine crossed them (above); the
+folding nodes between the substrate's tap and the lower sink row (above).
+
+**The folded cascode's `ibias` has a strap each side of the axis.** The
+mirror's gates are one contact on the axis, `x`, which its access reaches
+in the channel above the mirror; a strap on the axis would pass over that
+access, which a picture draws only in an overlay (pictures.md, "A run over
+what it doesn't join"). So `ibias`'s pin is two straps, mirror images,
+which join the sinks' gates on the axis on short tracks. *Rejected:* one
+strap on the axis, drawn over x's access in an overlay (a second picture
+to keep aligned with the first, for one pin where a parent can take
+either of two).
+
+**The folded cascode's supplies are as wide as electromigration asks of
+one strap and its vias.** Its parameters state the width of `vdd`'s and
+`vss`'s wires from `m2` up (`supply_width`, `width(...)` in its picture):
+0.90 µm. A parent may join a supply at one strap, which then carries the
+557 µA that the supplies carry at 125 °C, under GF180MCU's 0.67 mA per µm
+(its design manual, section 14.2) from 0.831 µm, and its vias what each
+rail and track collects from both sides of the axis, up to about 280 µA
+where it lands on the tail's supply rail and the upper sinks', which need
+two cuts at each level at 0.18 mA a cut; the width's arrays hold two from
+0.90 µm. Nothing in Ledare checks electromigration (verification.md,
+Deferred), so the width is the block's to state, with its arithmetic in
+the parameter file. The width sizes the tracks that collect the mirror's
+sources and the lower sink row's too, which a statement on nets can't
+leave narrower. *Rejected:* 0.84 µm, the strap's own need (each via where
+the supplies meet one cut at each level, up to 1.6 times the limit); 0.42
+µm, for the current split evenly between the two straps (a parent needn't
+join both); the least width, 0.28 µm, as the rows engine drew them (2.0 mA
+per µm in one strap; a design error that no check finds); taller rails
+(`rail_widths`), which leave a landing one cut at each level where the
+strap's width allows one.
+
 ## Preamplifier
 
 **The preamplifier's outputs cross the axis next to the supply's rail,

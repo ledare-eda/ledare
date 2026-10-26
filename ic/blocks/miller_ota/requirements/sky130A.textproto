@@ -11,7 +11,8 @@
 # file. These are the amplifier's other costs.
 
 # No floorplan gives the stage its room: the room that the folded-cascode
-# OTA takes for the same stage on gf180mcuD (3469 um^2). Here gf180mcuD's
+# OTA took for the same stage on gf180mcuD when this limit was set
+# (3469 um^2, its rows engine's layout). Here gf180mcuD's
 # figure too, for want of one of its own, as for the supply current
 # (SAR_ADC's stage_supply_current); the
 # folded cascode's closest sizes here, for the same load and its narrower

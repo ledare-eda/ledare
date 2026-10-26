@@ -239,6 +239,35 @@ py_test(
     ],
 )
 
+# The folded cascode's picture (ic/blocks/folded_cascode), in four shards,
+# a test class each: the expansion's (the symmetry report and every edit
+# that the edit tools accept, some 23,000 tries), the block's draw (its
+# gaps derived, auto), the relabelled picture's (drawn twice at the
+# block's gaps, stated) and the reversed names' (drawn once, then its
+# graph lowered twice). Enormous: the picture's lowering takes about a
+# minute and deriving its gaps several, and under a heavy load (a load
+# average near 80 on 32 cores) the edits took 735 s and the draws' shards
+# ran past large's 900 s.
+py_test(
+    name = "folded_cascode_picture_test",
+    size = "enormous",
+    srcs = ["folded_cascode_picture_test.py"],
+    shard_count = 4,
+    deps = [
+        "//ic/blocks/folded_cascode",
+        "//ic/blocks/folded_cascode:folded_cascode_parameters",
+        "//ic/blocks/folded_cascode:folded_cascode_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//tools/python:sharded_unittest",
+    ],
+)
+
 # Resizing repairs of the Miller OTA's plan, stated in the plan API, through
 # DRC and LVS.
 py_test(
@@ -569,6 +598,12 @@ picture_explain_test(
     name = "inverter_picture_explain_test",
     layout = "inverter_layout:inverter_layout",
     parameters = "//ic/blocks/inverter:inverter_parameters",
+)
+
+picture_explain_test(
+    name = "folded_cascode_picture_explain_test",
+    layout = "folded_cascode_layout:folded_cascode_layout",
+    parameters = "//ic/blocks/folded_cascode:folded_cascode_parameters",
 )
 
 picture_explain_test(

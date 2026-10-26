@@ -74,3 +74,21 @@ load { w { um: 64 } l { um: 0.5 } fingers: 8 }
 # at tt), but the sinks' 2 um fingers made their rows 76.4 um wide rather
 # than 39.9 um, and the cell 77.2 um.
 bias_current { amperes: 20e-6 }
+# The supplies' straps carry the whole of the amplifier's current to where a
+# parent joins them: up to 557 uA (at ff, 125 C and 1.1 of the supply, after
+# layout) through vss's, the bias current included, 537 uA through vdd's.
+# GF180MCU's design manual (section 14.2) allows 0.67 mA per um of metal
+# width at 125 C, the spec's hottest condition, and 0.18 mA per via. Joined
+# at one strap only, which a parent may do, 557 uA needs 557 / 670 =
+# 0.831 um. And that strap's vias then carry what each rail and track
+# collects from both sides of the axis, up to about 280 uA where it lands
+# on the tail's supply rail (vdd_bot) and the upper sinks' (vss_sink), and
+# 240 uA where the tracks that collect the mirror's sources and the lower
+# sink row's meet it: two cuts at each level, 0.36 mA. Two 0.26 um cuts
+# 0.26 um apart, in pads 0.06 um beyond them, need 0.90 um, which width(...)
+# fills with arrays (2 cuts a level on a rail, 4 between m2 and m3); at
+# 0.84 um each of those vias was one cut, at up to 1.6 times the limit. So
+# 0.90 um, an even number of 5 nm grid steps; at the least width, 0.28 um,
+# the straps would carry 2.0 mA per um, and 1.0 joined at both alike
+# (README.md, finding 6).
+supply_width { um: 0.9 }

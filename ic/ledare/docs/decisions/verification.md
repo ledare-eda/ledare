@@ -754,10 +754,10 @@ at most 0.14 µV, and the low-offset OTA's but its load's sources on SKY130,
 8.5 µV apart within 37.8 µV, as its picture's `vdd` pin is on one side.
 The same coupling finds one of them short where the mirrored pairs give
 a drain's net no image: the folded cascode's load M9, M10, its drains
-0.520 and 0.252 fF per finger to its gates' net `x`. With groups, the test takes seconds on GF180MCU
-and up to about 80 s on SKY130 (2 to 13 s, and 29 to 78 s, for the two
-mirrors on a shared machine), most of it the Monte Carlo, one for each
-unit and current per finger, so it is medium.
+0.482 and 0.154 fF per finger to its gates' net `x`. With groups, the
+test takes seconds on GF180MCU and up to about 80 s on SKY130 (2 to 13 s,
+and 29 to 78 s, for the two mirrors on a shared machine), most of it the
+Monte Carlo, one for each unit and current per finger, so it is medium.
 *Rejected:* a limit in ohms, as the pairs' 1 ohm plus 2 % (a pair's mirror
 images can be wired alike, so that a difference beyond the extraction's
 asymmetry is a layout to fix, but a ratioed group's members can't be:
@@ -930,7 +930,8 @@ numbers, in 1 to 85 ms per layout: the current mirror's diffusion
 lengths 66.5 and 68.1 % apart (GF180MCU, SKY130), the low-offset OTA's
 quads' centroids 0 µm apart and its plain pair's 20.2 and 84.5 µm, the
 mirror bank's bank 29.7 % apart on diffusion lengths, the folded
-cascode's input pair 14.7 % of its gate area under other nets' columns.
+cascode's input pair, in the rows engine's layout that it then had,
+14.7 % of its gate area under other nets' columns.
 Where the proposal left a choice open: no unrelated metal counts other
 nets' metal on every layer at once, as metal over a gate couples to it
 whatever its layer (the probe took the worst layer, which on today's
@@ -1129,10 +1130,11 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
   wires and vias against the foundry's limits, and the pinned PDKs carry
   none: GF180MCU's design manual gives them (section 14.2: 1.0 mA per um
   of thin metal at 110 °C, 0.67 at 125 °C, and 0.28 and 0.18 mA per via),
-  and SKY130's need a source. The folded cascode on gf180mcuD carries
-  about 1.0 mA per um in its 0.28 um supply columns, twice that where a
-  parent joins only one (ic/blocks/folded_cascode, finding 6), against those
-  limits; its specs can't see it, so widths have no reward there. A check
+  and SKY130's need a source. A block's specs can't see a wire or a via
+  too narrow for its current, so a width has no reward there, and a block
+  states its widths from its own arithmetic, as the folded cascode's
+  parameters do (blocks.md, "The folded cascode's supplies are as wide as
+  electromigration asks of one strap and its vias"). A check
   would need the limits in each descriptor, each wire's current at the
   spec's operating point (`Spec.operating_point`) through a resistive
   network of the drawn cell's metal, as Magic's extracted resistors don't

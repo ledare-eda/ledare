@@ -371,14 +371,14 @@ block has:
   both inverters' drains, within its load's only where each stage has a
   fanout of at least 1 + √2, about 2.4 (the buffer's first has 3.0, and
   its second 9.2 on SKY130 and 6.3 on GF180MCU). And an alternative for
-  a use is bounded by what the block it stands in for takes: the Miller
-  OTA by the folded cascode's area and current for the same stage on
-  GF180MCU, and on SKY130, where the folded cascode has no sizes, by the
-  same, for want of its own. *Rejected,* for the stage's load: a load of
-  the alternative's own, 2 pF on both PDKs, as the Miller OTA first had,
-  to leave room for a larger array on sky130A, where the load is 1 pF:
-  its spec then checked a load that the array's spec doesn't hold the
-  array to, and a change of the budget would leave it behind.
+  a use is bounded by what the block it stands in for took when the bound
+  was set: the Miller OTA by the folded cascode's area and current for the
+  same stage on GF180MCU, and on SKY130, where the folded cascode has no
+  sizes, by the same, for want of its own. *Rejected,* for the stage's
+  load: a load of the alternative's own, 2 pF on both PDKs, as the Miller
+  OTA first had, to leave room for a larger array on sky130A, where the
+  load is 1 pF: its spec then checked a load that the array's spec doesn't
+  hold the array to, and a change of the budget would leave it behind.
 * The current that its design is for, as its README or parameter file
   gives it, with 10 % more: the OTAs' 30 µA, at which their README
   compares them, is held to 33 µA, and the preamplifier's 168 µA, the
