@@ -8,7 +8,8 @@ unit { w { um: 4 } l { um: 8 } fingers: 2 }
 reference_units: 2
 reference_current { amperes: 5e-6 }
 steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
-placement: COMMON_CENTROID
-dummies: 1
-turning: PAIRS_FACING
-clear_columns: true
+# vss's wires from m2 up, 0.5 um wide: at each layer's least width (an
+# m2 track 0.14 um wide), the sources' return put M1's and M2's sources
+# 48.7 uV apart, against the symmetry test's 65.4 uV, and at 0.5 um
+# 32.5 uV, for 0.4 % more area (README.md, "Layout findings", 8).
+vss_width { um: 0.5 }

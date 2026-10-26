@@ -183,6 +183,31 @@ py_test(
     ],
 )
 
+# The current DAC's picture (ic/blocks/current_dac). Large: it draws the
+# layout on both PDKs six times each, on gf180mcuD in 27 lowerings, about
+# 3 s, lowers it under other names, and expands the picture again for each
+# edit, move and swap of columns that the edit tools accept, on both PDKs:
+# 133 s at a load average of 19 to 44 on 32 cores, which a medium test's
+# 300 s wouldn't leave room for under a heavy load.
+py_test(
+    name = "current_dac_picture_test",
+    size = "large",
+    srcs = ["current_dac_picture_test.py"],
+    deps = [
+        "//ic/blocks/current_dac",
+        "//ic/blocks/current_dac:current_dac_parameters",
+        "//ic/blocks/current_dac:current_dac_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # Medium: it draws the bank on both PDKs, from its picture, and expands the
 # picture again for each edit, move and swap of columns that the edit tools
 # accept on it, on both PDKs.
@@ -488,6 +513,14 @@ layout_golden_test(
 )
 
 layout_golden_test(
+    name = "current_dac_size_variants_golden",
+    block = "//ic/blocks/current_dac",
+    changes = _SIZE_CHANGES,
+    golden = "golden/current_dac_size_variants_golden.textproto",
+    processes = _PDKS,
+)
+
+layout_golden_test(
     name = "mirror_bank_size_variants_golden",
     block = "//ic/blocks/mirror_bank",
     changes = _SIZE_CHANGES,
@@ -588,6 +621,12 @@ check_arguments_test(
 
 # Each picture layout's explanation on every PDK, as its block's
 # `<block>_picture_explain` binary prints it.
+picture_explain_test(
+    name = "current_dac_picture_explain_test",
+    layout = "current_dac_layout:current_dac_layout",
+    parameters = "//ic/blocks/current_dac:current_dac_parameters",
+)
+
 picture_explain_test(
     name = "current_mirror_picture_explain_test",
     layout = "current_mirror_layout:current_mirror_layout",

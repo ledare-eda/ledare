@@ -1,8 +1,8 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193 reported about Ledare itself (gaps, footguns, error
-messages, ergonomics, tooling and docs), each claim about the code
+!188 to !193 and !206 reported about Ledare itself (gaps, footguns,
+error messages, ergonomics, tooling and docs), each claim about the code
 checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
 names the proposal that holds its design. When one is done, remove it
@@ -19,6 +19,7 @@ An item names the merge requests whose authors raised it:
 | !191 | Monte Carlo dealt by device and checked by a confidence bound |
 | !192 | The folded cascode's picture |
 | !193 | Points held on their axis, and the StrongARM's derived gaps |
+| !206 | The current DAC's picture |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -52,12 +53,12 @@ and functions rather than lines, which move.
   `Corridor`, `Route`): a picture draws one stack of native rows, and
   doesn't route resistors' or capacitors' terminals. Its design,
   [composition.md](composition.md), is agreed (!197) and not built.
-- **The last blocks on the rows engine**, `current_dac`,
-  `resistor_preamp` and `miller_ota`, then deleting the rows engine's
-  routing (routing_pictures.md, "Next", step 9). The Miller OTA (stacks
-  side by side, its compensation's resistor and capacitor) and the
-  resistor-load preamplifier (its resistors) wait on gap 15; the
-  current DAC doesn't.
+- **The last blocks on the rows engine**, `resistor_preamp` and
+  `miller_ota`, then deleting the rows engine's routing
+  (routing_pictures.md, "Next", step 9). The Miller OTA (stacks side by
+  side, its compensation's resistor and capacitor) and the resistor-load
+  preamplifier (its resistors) wait on gap 15; the current DAC, which
+  didn't, draws from a picture since !206.
 - **Dummies at the current mirror's ends: deferred.** Its area limit
   was its reason for none. With `auto` gaps a mirror with a dummy at
   each end fits (50.4 µm² against 65.5 on gf180mcuD, 37.3 against 45.75
@@ -98,6 +99,18 @@ costs:
   own rows, which as a technique that a picture states, judged by the
   symmetry and matching tests, may be worth the evaluation. No author has
   met it yet.
+- **Two shapes of one net at one x that `draw` can't order** (!206;
+  gap 18 in [routing_pictures.md](routing_pictures.md)). Where the proof
+  lacks them apart, `draw` adds only the order that `Expansion.relate`
+  finds from the two objects' extents in the picture, and an access's
+  escape has none (only a collector's escapes take their collector's),
+  nor has the notch that the lowering fills at a gate's access; so
+  `draw` raises, whatever order the picture draws them in. Met in the
+  preamplifier, and again in the current DAC, whose M0 drains, accessed
+  below their rows with the gates accessed above at one x, cost two
+  drafts. *Proposal:* an access's escape and its notch take the access's
+  extent, as a collector's escapes take the collector's, so that `draw`
+  orders them as drawn; or gap 18's own.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -137,19 +150,29 @@ costs:
 
 ## Footguns
 
-- **Columns that move without a word under `auto`** (!189, !193). A
-  change of gaps moves the columns that no constraint fixes, and `draw`
-  may complete an order that the picture leaves open the other way
-  round (which of two shapes stands left). With `auto` gaps the
+- **Columns that move without a word under `auto`** (!189, !193, !206).
+  A change of gaps moves the columns that no constraint fixes, and
+  `draw` may complete an order that the picture leaves open the other
+  way round (which of two shapes stands left). With `auto` gaps the
   StrongARM's clock columns moved from ±0.56 to ±1.12 µm on gf180mcuD
-  and from ±0.63 to ±1.86 µm on sky130A (its README, "The rows'
-  gaps"). Explain lowers nothing (`explain.py`), so it shows no free
-  ranges; a golden shows that a drawing changed, not what moved, and
-  only the framework tests' pins say that. !193 fixed one case, a point
-  that is its own image, which nothing held on its axis. *Proposal:*
-  explain lists the points that no constraint fixes, and the layout
-  golden records the orders that `draw` completes, so that a changed
-  golden says which order changed. The tools under
+  and from ±0.63 to ±1.86 µm on sky130A (its README, "The rows' gaps").
+  Explain lowers nothing (`explain.py`), so it shows no free ranges; a
+  golden shows that a drawing changed, not what moved, and only the
+  framework tests' pins say that. !193 fixed one case, a point that is
+  its own image, which nothing held on its axis. A column drawn beyond a
+  row's bracket is ordered against the row only where nothing stands
+  between them on the row's lines: the current DAC's left `vss` column
+  (U) is ordered against each of its source rows, and its five columns
+  right of them (V, D, A, B and C), past the rows' feeds to V, against
+  none (explain's orders). In a draft with two more `vss` columns over
+  the array, the lowering stood all five over the rows' right dummies,
+  inside their brackets, 2.4 µm narrower than drawn, and `finish`, which
+  checks the rows kept clear, passed: they carry the rows' own nets.
+  *Proposal:* explain lists the points that no constraint fixes, and the
+  layout golden records the orders that `draw` completes, so that a
+  changed golden says which order changed; and a column drawn beyond a
+  row's bracket is ordered against the row on each line that it passes,
+  past the feeds between them. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
 - **A picture's symmetry check passes and the extracted symmetry test
@@ -175,11 +198,13 @@ costs:
 
 ## Usability and ergonomics
 
-- **Nothing helps write a large picture** (!190, !192). The edit tool
-  checks, rules, inserts, deletes, moves and swaps; two authors wrote
-  generators of about 600 lines in scratch code for their pictures.
-  *Proposal:* scaffold a picture's bands and header from the placed
-  rows, and a command that mirrors a region.
+- **Nothing helps write a large picture** (!190, !192, !206). The edit
+  tool checks, rules, inserts, deletes, moves and swaps; three authors
+  wrote generators in scratch code for their pictures, two of about 600
+  lines and one of 340, for the current DAC's 58 lines and its overlay,
+  each draft of the routing a change to the generator. *Proposal:*
+  scaffold a picture's bands and header from the placed rows, and a
+  command that mirrors a region.
 - **A layout's options in a parameter message that other layouts
   share** (!189, !190). `OtaParameters` serves both OTA layouts, so
   removing one layout's fields touched the other's files, and !189 and
@@ -285,6 +310,10 @@ costs:
   tools there were.
 - The strict check of known mismatches caught rules that a port came
   to meet, and the goldens showed that a change moved no layout.
+- The symmetry test's same drops found where a draft of the current DAC
+  ran its reference current through a row's gates' feed, which put M0's
+  gates 95 µV below M2's on sky130A, past the 65 µV limit, as no
+  geometric check could (!206).
 
 ## Refuted
 

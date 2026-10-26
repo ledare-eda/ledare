@@ -1536,11 +1536,20 @@ What a picture can't draw, from the ports and from the plan's statements
     it: `load.outn.gate.access.via (m1, outn) and load.outn.sd.access.escape
     (m1, outn)`), where `draw` finds no order of the picture's between
     the two either. The loads are diodes in their schematic, so their
-    notation is `outn.sd+g`, with only the gate accessed, which draws. It
-    is kin to the notch that gap 5's fix fills between a gate access's pad
-    and a same-net drain strap. *Proposal:* the proof takes two shapes of
-    one net that touch or overlap as one conductor, or the lowering fills
-    between them as it fills that notch.
+    notation is `outn.sd+g`, with only the gate accessed, which draws. The
+    current DAC's M0 drains, accessed below their rows into their pairs'
+    channels with the gates accessed above, at one x, fail alike
+    (`r5.ibias.gate.access.via (m1, ibias) and r5.ibias.sd.access.escape
+    (m1, ibias)`), and collected below their rows instead, against the gate
+    access's notch (`$native_notch:r5.ibias.gate.access:0`); accessed over
+    their rows, toward the gates, they lower (!206). `draw` finds no order
+    because `Expansion.relate` finds no extent for an access's escape, where
+    a collector's escapes take their collector's, nor for a notch. It is kin
+    to the notch that gap 5's fix fills between a gate access's pad and a
+    same-net drain strap. *Proposal:* the proof takes two shapes of one net
+    that touch or overlap as one conductor, or the lowering fills between
+    them as it fills that notch; or an access's escape and its notch take
+    the access's extent, so that `draw` orders them as drawn.
 19. **Row gaps that the routing needs.** A picture is lowered onto rows
     placed at the gaps that the layout states (`Layout.place_rows(...,
     gaps=[...])`), and the lowering never moves a row. Where a channel is
@@ -2063,9 +2072,9 @@ What remains:
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
 9. **Deleting the rows engine's routing,** once the last blocks that it
-   routes (`current_dac`, `resistor_preamp` and `miller_ota`) are
-   ported. The boundary is drawn: native rows, the pictures and authored
-   routing need only the rows' placement
+   routes (`resistor_preamp` and `miller_ota`) are ported; `current_dac`
+   draws from a picture since !206. The boundary is drawn: native rows,
+   the pictures and authored routing need only the rows' placement
    (`//ic/ledare/layout/rows:placement`), so the routing
    (`//ic/ledare/layout/rows`) can go whole, and with it
    `//ic/ledare/layout/rows:boundary_test`, which checks the pictures' and

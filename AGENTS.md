@@ -58,7 +58,7 @@ Read [ic/ledare/docs/layout.md](ic/ledare/docs/layout.md) first. Transistors
 are placed in rows (`Layout.place_rows`) and routed from routing pictures
 ([pictures.md](ic/ledare/docs/pictures.md)), with authored routing
 ([routing.md](ic/ledare/docs/routing.md)) for what a picture can't state;
-the layouts not yet ported (current_dac, miller_ota, resistor_preamp) still
+the layouts not yet ported (miller_ota, resistor_preamp) still
 use the rows engine (`Layout.rows`).
 Blocks of blocks use `Layout.instance` and `Layout.connect`, resistors and
 capacitors `Layout.resistors` and `Layout.capacitor`. The `LayoutError` that

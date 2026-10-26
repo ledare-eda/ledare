@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -30,6 +30,7 @@ py_test(
         ":current_dac_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
@@ -102,14 +103,13 @@ py_test(
     ],
 )
 
-# These are measured limitations of the explicit six-row source array,
-# rather than lower matching intent; see README.md, Layout findings.
+# What the six-row source array falls short of by its places, rather than
+# lower matching intent, and what its drains' wiring does; see README.md,
+# "Layout findings".
 _SOURCE_MISMATCHES = {
-    "dispersion": "each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 103 to 109 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel",
-    "no unrelated metal": "the other source branches' drain columns pass above the central source gates (up to 8.75 % on GF180MCU and 10.3 % on SKY130); these are the source group's own nets, which columns clear admits",
-    "same coupling": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode; capacitance per finger to vss and ibias differs (up to 0.221 fF on GF180MCU and 0.271 fF on SKY130), while their DC wiring drops meet their limits",
+    "dispersion": "each source has the same centroid, but M0, M1 and M4 are centre fingers and M2 and M3 outer fingers; their second moments along x differ by 114 to 115 % of the group's mean squared radius; the spec measures linear gradients, not the quadratic term that equal second moments cancel",
+    "same coupling": "the source drains' routes have comparable lengths but different finger counts and destinations: M1, M2 and M3 feed steering pairs, M4 a fixed switch and M0 its bias diode, each bit's drains leaving the array for a column beside it; capacitance per finger to vss differs (up to 0.809 fF on GF180MCU and 0.788 fF on SKY130), while their DC wiring drops meet their limits",
     "same diffusion lengths": "M0, M1 and M4 occupy centre units, while M2 and M3 occupy outer pairs: end dummies give every gate neighbours but leave the centre units with longer diffusion beyond them (32.6 to 32.7 % difference in the stress metric)",
-    "same metal": "xa, xb, xc and xd have columns through the array: these cover 7 to 13 % of the central members' gates and at most 0.16 % of the outer members'; columns clear keeps digital nets beside the group, but admits the group's own drains",
 }
 
 ledare_block(
@@ -135,5 +135,14 @@ ledare_block(
     deps = [
         ":current_dac_py_pb2",
         "//ic/blocks:process",
+        "//ic/ledare/layout/routing/pictures",
     ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/current_dac:current_dac_picture_explain`.
+picture_explain(
+    name = "current_dac_picture_explain",
+    layout = "current_dac_layout:current_dac_layout",
+    parameters = ":current_dac_parameters",
 )

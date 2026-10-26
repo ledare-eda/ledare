@@ -428,7 +428,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("report", type=Path, help="physical SweepReport textproto")
     parser.add_argument(
-        "--phase", choices=("all", "static", "transitions", "variants"), default="all"
+        "--phase",
+        choices=("all", "static", "transitions", "diagnostics"),
+        default="all",
     )
     parser.add_argument(
         "--variant", default="centroid", help="baseline variant in the report"
@@ -479,22 +481,8 @@ def main() -> None:
             _static(label + ":" + kind, block, condition, reference, need)
     if args.phase in ("all", "transitions"):
         _transitions(label, base, condition, args.updates, need)
-    if args.phase in ("all", "variants"):
-        variant_names = [base.name]
-        if base.name != "digital_columns_inside":
-            variant_names.append("digital_columns_inside")
-        for name in variant_names:
-            if not any(v.name == name for v in report.variants):
-                print("SKIP_VARIANT", name, "not present in report", flush=True)
-                continue
-            variant = (
-                base
-                if name == base.name
-                else _variant(report, report_path.parent, name, pdk)
-            )
-            _diagnostics(
-                report.pdk + ":" + name, variant, condition, args.updates, need
-            )
+    if args.phase in ("all", "diagnostics"):
+        _diagnostics(label, base, condition, args.updates, need)
     print("COMPLETE", label, args.phase, flush=True)
 
 

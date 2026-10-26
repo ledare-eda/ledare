@@ -13,9 +13,8 @@ block's default layout wherever a picture can state its routing; the
 inverter's (`ic/blocks/inverter/inverter_layout.py`) is the example that
 [writing_a_block.md](writing_a_block.md#layout-generator) walks through.
 The automatic rows engine (`layout.rows`), whose routing authored routing
-is to replace, still draws the layouts not yet ported: the current DAC's,
-the Miller OTA's and the resistor-load preamplifier's. A block can mix
-the ways to draw:
+is to replace, still draws the layouts not yet ported: the Miller OTA's
+and the resistor-load preamplifier's. A block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
