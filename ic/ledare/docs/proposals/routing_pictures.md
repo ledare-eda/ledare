@@ -1686,11 +1686,16 @@ What a picture can't draw, from the ports and from the plan's statements
     `layer_space` keeps each pair of layers' space in the Tech
     (`Tech.spaces`, from the low-offset OTA's port, !190), which takes the
     block's draw from 209 to 178 s on a quiet machine. *Proposal,* the
-    rest: skip the tie-break of a variable that its rows fix; lower
-    without the tie-breaks where the proof is to fail and `draw` add
-    orders, measured on the block's draw, 40 lowerings at `auto` and 10 at
-    its gaps stated. And let the checks in other processes read the layout
-    action's drawn cell rather than each draw it again.
+    rest: skip the tie-break of a variable that its rows fix, or break
+    the ties in one lexicographic solve; lower without the tie-breaks
+    where the proof is to fail and `draw` add orders, measured on the
+    block's draw, 40 lowerings at `auto` and 10 at its gaps stated;
+    bucket the clearance check's pairs of shapes by layer, as it compares
+    every pair; count the spacings of the orders that `draw` adds (two
+    vias on one column) in the first estimate of the rows' room, or have
+    the expansion state them, so that the rows are placed once. And let
+    the checks in other processes read the layout action's drawn cell
+    rather than each draw it again.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes
