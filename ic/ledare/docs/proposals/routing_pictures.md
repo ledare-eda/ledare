@@ -1657,11 +1657,11 @@ What a picture can't draw, from the ports and from the plan's statements
     column (ic/blocks/folded_cascode/folded_cascode_layout.py). The
     picture then draws the parameter file's finger counts only, which the
     layout checks before it places the rows (`drawable`), where the rows
-    engine drew any, and it is 309 columns wide. *Proposal:* in a mirrored
-    row, a collector whose labels stand on one side of the axis's column
-    takes that side's contacts of its bundle, so that each side's track
-    collects what the rows engine's does, at any finger count; a picture
-    whose collectors cross the axis keeps the whole bundle.
+    engine drew any. *Proposal:* in a mirrored row, a collector whose
+    labels stand on one side of the axis's column takes that side's
+    contacts of its bundle, so that each side's track collects what the
+    rows engine's does, at any finger count; a picture whose collectors
+    cross the axis keeps the whole bundle.
 21. **A large picture's lowering time.** The folded cascode's picture, 82
     lines by 309 columns over fifteen rows, lowers in about half a minute
     (about 1,260 variables, each broken by a solve of its own, the metric

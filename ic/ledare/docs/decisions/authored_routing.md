@@ -853,6 +853,21 @@ the layout, which splits one layout over two files; wrapping each picture in
 a marker call, which adds ceremony to block code; formatting every string
 constant, which would rewrite pictures that tests write in ASCII on purpose.
 
+**A picture draws a symmetric layout whole, both sides of its axis.** Its
+symmetry declarations (`mirror_x`, `mirror_y`, `half_turn`) pair what is
+drawn: each point whose image is drawn alike becomes a correspondence for the
+lowering, a point that is its own image is held on the axis, and
+`Expansion.asymmetric` lists what isn't alike, which the block's picture test
+in `ic/framework_tests` pins. A picture's size isn't a cost to cut in itself:
+the folded cascode's, 82 lines by 309 columns, is as large as its circuit, and
+what matters is that an agent can write and edit it, which is the tools' work
+(the edit tool, and for a large picture, a generator written for it).
+*Rejected:* drawing one side and generating the other from a declaration,
+which saves columns but not reading, as a reader still needs both sides to
+follow what crosses or stands on the axis (the crossings, the columns on it,
+twins such as the folded cascode's `x` and `out`), and makes a picture no
+easier to write than tools that edit whole pictures.
+
 **A picture's kept form writes each label's arrow against its word, and
 keeps what the picture says.** The formatter and the edit tools model every
 reading that the expansion makes across lines, and share
