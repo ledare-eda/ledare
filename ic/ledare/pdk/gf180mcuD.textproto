@@ -71,7 +71,8 @@ capacitor_classes {
   min_width_nm: 5000
   min_length_nm: 5000
   # As the PDK's xschem symbol writes it. The model's `par` does nothing, and
-  # netgen reports it as a property error.
+  # netgen reports it as a property error: only Monte Carlo samples write it,
+  # to count the units of the mismatch that Ledare adds (mismatch_cells).
   spice { width: "c_width" length: "c_length" }
 }
 
@@ -134,13 +135,30 @@ simulation {
   mosfet_parallel_param: "par"
   # The random parameters of each cell that varies, in its definition,
   # which the copy of the models for Monte Carlo samples takes from each
-  # instance. The resistors and the MIM capacitors have no mismatch: a
-  # resistor's `mis_r` is a parameter of its subcircuit, 0 unless an
-  # instance sets it, and the capacitors vary with the die alone.
+  # instance. The resistors have no mismatch: a resistor's `mis_r` is a
+  # parameter of its subcircuit, 0 unless an instance sets it.
   mismatch_cells { cell: "nfet_03v3" parameters: ["mis_k", "mis_vth"] }
   mismatch_cells { cell: "pfet_03v3" parameters: ["mis_k", "mis_vth"] }
   mismatch_cells { cell: "nfet_06v0" parameters: ["mis_k", "mis_vth"] }
   mismatch_cells { cell: "pfet_06v0" parameters: ["mis_k", "mis_vth"] }
+  # The models vary the MIM capacitors with the die alone
+  # (mc_c_cox_2p0ff), so the copy adds their mismatch. The PDK's electrical
+  # specification gives only "Matching (adjacent capacitors), C = 1 pF: at
+  # most 1 %" (section 6.2, MIM Capacitor, the same for every option),
+  # which Ledare reads as 3 sigma of the two capacitors' difference: a
+  # sigma of 1/3 % / sqrt(2) = 0.236 % for one of 500 um^2, 1 pF at
+  # 2 fF/um^2, so A = 0.236 % x sqrt(500 um^2) = 5.27 % um: pessimistic
+  # if the 1 % is a limit that the capacitors' spread keeps well within
+  # (decisions/netlists_and_simulation.md).
+  mismatch_cells {
+    cell: "cap_mim_2f0fF"
+    added {
+      parameter: "c_c0"
+      area: "c_area"
+      parallel: "par"
+      coefficient_percent_um: 5.27
+    }
+  }
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 25 }

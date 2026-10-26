@@ -124,8 +124,9 @@ models (`<pdk>_mismatch_models`, ic/ledare/pdk/mismatch_models.py) takes
 each as an instance parameter, `mm_<parameter>`: `agauss(mu, alpha, n)`
 becomes `mu + alpha / n` times it. The copy fails to build if a listed cell
 draws otherwise (another parameter, another random function, two draws in
-one assignment), if a listed cell or parameter is drawn nowhere, or if a
-cell that a class names, `extracted_cell` included, draws but isn't listed,
+one assignment), if a listed cell is defined nowhere or a listed parameter
+drawn nowhere, or if a cell that a class names, `extracted_cell` included,
+draws but isn't listed,
 so that a new PDK can't fall back to the netlist's order unnoticed. A
 sample's netlist gives each unit, a MOSFET's finger or one of a resistor's
 or capacitor's multiplier, a standard normal value from a hash of k and its
@@ -150,15 +151,17 @@ solver action runs. Values are written to 12 significant digits, so that
 a machine's last bit of libm doesn't change a request. Each PDK's
 conformance test checks that a sample doesn't depend on ngspice's seed for
 any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor
-and a capacitor as the PDK's models do, and that a device of several
-fingers moves with its fingers written one at a time.
+and a capacitor as the PDK's models do (a capacitor whose mismatch it adds,
+next entry, by its coefficient), and that a device of several fingers
+moves with its fingers written one at a time.
 *Rejected:* sorting the extracted netlist into a canonical order (a finger
 gained or lost moves every later device's draws); `alter` of each
 instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is
 in its model cards' vth0, toxe and voff, which no instance parameter
 reaches, and it names the PDKs' inner instances); a mismatch model of
-Ledare's from Pelgrom coefficients, at the gate and in `m` (it would
-replace the PDKs' models, which sign off the spread); copies of the models
+Ledare's from Pelgrom coefficients, at the gate and in `m`, for cells that
+the models vary (it would replace the PDKs' models, which sign off the
+spread; for one that they don't, see the next entry); copies of the models
 by hand (they drift from the pinned PDK, which the generated copy follows
 or fails on); one value for all of a device's fingers (each finger would
 vary as the whole device, not as its own area); the schematic's devices
@@ -170,6 +173,31 @@ finger's own mismatch, and GF180MCU's models, which widen each instance by
 than its fingers apart); ranking a resistor's or capacitor's units by place (the
 extraction would need their points, and every extracted netlist would
 change); the copy for every request (every simulation would run again).
+
+**A cell whose models draw no mismatch gets one from the PDK's documented
+matching.** GF180MCU's models vary its MIM capacitor with the die alone
+(`mc_c_cox_2p0ff`), which moves a DAC's gain and not its steps, so the
+CDAC's 3-sigma DNL and INL on gf180mcuD were 0 and passed, measuring
+nothing. The descriptor states a Pelgrom coefficient A with its source
+(`MismatchCell.added`), and the copy of the models multiplies the cell's
+value by 1 + A / sqrt(area n) times `mm_<parameter>`, in its definitions
+and in those of the cell that Magic extracts it as; n, the units that an
+instance is, is the definition's unused `par`, which only a Monte Carlo
+sample's netlist writes, as LVS reports it as a property error. The copy
+fails to build if a definition assigns the value otherwise than once, as
+one expression, or uses `par`, and if the models come to draw a mismatch
+of the cell that the descriptor doesn't list, so that the two don't add up
+unnoticed. GF's
+electrical specification gives only that adjacent 1 pF capacitors match
+to at most 1 %; Ledare reads that as 3 sigma of their difference, A =
+5.27 % µm, a 5 µm unit's 1.05 %. *Rejected:* reading it as one sigma (A =
+16 % µm, for a figure in a column of maxima; the CDAC's units would need
+about nine times the area for the same DNL); a coefficient from other
+processes' MIM capacitors (not this PDK's); the instance's width scaled by
+its value (it would scale the sidewall's capacitance and the leakage too,
+and an extracted netlist's widths are Magic's); a capacitor beside each
+instance (a device that neither the schematic nor the extracted netlist
+has).
 
 **Transient integration is selected per analysis.** `Tran(...,
 method="trapezoidal")` is the default, and `method="gear"` chooses Gear;

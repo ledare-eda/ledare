@@ -42,7 +42,18 @@ class _Mismatch:
     ) -> None:
         self.dealer = dealer
         self.parameters = {
-            c.cell.lower(): list(c.parameters) for c in pdk.simulation.mismatch_cells
+            c.cell.lower(): [
+                *c.parameters,
+                *([c.added.parameter] if c.HasField("added") else []),
+            ]
+            for c in pdk.simulation.mismatch_cells
+        }
+        # The parameter that counts an instance's units, by the cell whose
+        # mismatch the copy of the models adds (`MismatchCell.added`).
+        self.parallel = {
+            c.cell.lower(): c.added.parallel
+            for c in pdk.simulation.mismatch_cells
+            if c.HasField("added")
         }
         self.units = units
         # The cells that Magic extracts devices as, by the schematic's.
@@ -62,13 +73,16 @@ class _Mismatch:
     def params(self, cell: str, device: str, indices: Iterable[int]) -> str:
         """The instance parameters of `cell`'s random values for the units
         `indices` of `device`, a path of instances: " mm_vth0={...} ...", or
-        "" for a cell that doesn't vary."""
+        "" for a cell that doesn't vary; and of a cell whose mismatch the
+        copy of the models adds, how many units the instance is."""
         indices = list(indices)
-        return "".join(
+        dealt = "".join(
             f" mm_{parameter}="
             + self.dealer.deal([mismatch.unit(device, i, parameter) for i in indices])
             for parameter in self.parameters.get(cell.lower(), ())
         )
+        parallel = self.parallel.get(cell.lower())
+        return dealt + (f" {parallel}={len(indices)}" if parallel else "")
 
 
 class _Names:

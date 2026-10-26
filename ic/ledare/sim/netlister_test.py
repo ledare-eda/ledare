@@ -582,23 +582,49 @@ class NetlisterTest(unittest.TestCase):
             "X0 y vss cap_mim_2f0_m4m5_noshield c_width=5e-06 c_length=5e-06\n"
             ".ends inverter\n"
         )
-        pdk = pdk_pb2.Pdk()
-        pdk.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
-        pdk.simulation.mismatch_cells.add(cell="cap_mim_2f0fF", parameters=["c0"])
+        pdk = pdk_lib.load("gf180mcuD").descriptor
         dealer = Dealer()
         units = {"inverter": [Unit("X0", "C1", 0, "cap_mim_2f0fF")]}
         spice = netlister.circuit(package, pdk, dealer=dealer, units=units)
-        self.assertIn("c_length=5e-06 mm_c0={ledare_mm_0}\n", spice)
-        self.assertEqual(dealer.draws[0].units, ("dut/C1#0:c0",))
+        # The mismatch that the copy of the models adds, of one unit.
+        self.assertIn("c_length=5e-06 mm_c_c0={ledare_mm_0} par=1\n", spice)
+        self.assertEqual(dealer.draws[0].units, ("dut/C1#0:c_c0",))
         # A unit of a cell that the PDK doesn't list as varying is an error.
-        units = {"inverter": [Unit("X0", "C1", 0, "cap_mim_2f0fF")]}
+        quiet = pdk_pb2.Pdk()
+        quiet.CopyFrom(pdk)
+        varying = [
+            c for c in quiet.simulation.mismatch_cells if not c.HasField("added")
+        ]
+        del quiet.simulation.mismatch_cells[:]
+        quiet.simulation.mismatch_cells.extend(varying)
         with self.assertRaisesRegex(netlister.NetlistError, "doesn't list as varying"):
-            netlister.circuit(
-                package,
-                pdk_lib.load("gf180mcuD").descriptor,
-                dealer=Dealer(),
-                units=units,
-            )
+            netlister.circuit(package, quiet, dealer=Dealer(), units=units)
+
+    def test_an_added_mismatch_counts_the_units(self) -> None:
+        """A schematic's GF180MCU MIM capacitor, whose mismatch the copy of
+        the models adds, is told how many units it is beside its random
+        value, in a Monte Carlo sample's netlist alone, as LVS doesn't know
+        `par`."""
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        del module.netlist.devices[:]
+        pdk = pdk_lib.load("gf180mcuD").descriptor
+        capacitor = circuit_pb2.PdkCapacitor(
+            a="y",
+            b="vss",
+            cell=pdk.capacitor_classes[0].cell,
+            width_nm=5000,
+            length_nm=5000,
+            multiplier=4,
+        )
+        module.netlist.devices.add(name="C", pdk_capacitor=capacitor)
+        dealer = Dealer()
+        spice = netlister.circuit(package, pdk, dealer=dealer)
+        self.assertIn(" m=4 mm_c_c0={ledare_mm_0} par=4\n", spice)
+        self.assertEqual(
+            dealer.draws[0].units, tuple(f"dut/C#{i}:c_c0" for i in range(4))
+        )
+        self.assertNotIn("par=", netlister.circuit(package, pdk))
 
     def test_sources(self) -> None:
         source = circuit_pb2.SourceValue(

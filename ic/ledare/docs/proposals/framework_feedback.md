@@ -77,8 +77,9 @@ costs:
    ([Tooling](#tooling-and-iteration-time)): three authors each spent
    about 2 hours writing their own.
 4. **A Monte Carlo check that measures nothing**
-   ([Footguns](#footguns)): the CDAC's on gf180mcuD passes, and only
-   its README says that it checks nothing.
+   ([Footguns](#footguns)): nothing fails one whose samples don't
+   spread, as the CDAC's on gf180mcuD didn't until its capacitors got a
+   mismatch.
 
 ## Functionality gaps
 
@@ -138,9 +139,13 @@ costs:
   show the rest.
 - **A Monte Carlo check can measure nothing and pass** (!191). GF180's
   models give its resistors and MIM capacitors no mismatch, so the
-  CDAC's 3-sigma DNL and INL on gf180mcuD are 0 and pass; its README
-  says so, and nothing fails it. *Proposal:* a Monte Carlo check fails
-  when its samples don't spread.
+  CDAC's 3-sigma DNL and INL on gf180mcuD were 0 and passed, and only
+  its README said so. Its capacitors now have one, from the PDK's
+  matching figure (decisions/netlists_and_simulation.md), but nothing
+  fails the next such check; GF180's resistors still have none.
+  *Proposal:* a Monte Carlo check fails when its samples don't spread,
+  with a reason in the report (a `Measurement` has none: raise, or add
+  one).
 - **A picture's symmetry check passes and the extracted symmetry test
   fails** (!190): a rail's coupling beside a half-turn crossing, unequal
   via counts on mirrored paths. Each retry costs 3 to 10 minutes.

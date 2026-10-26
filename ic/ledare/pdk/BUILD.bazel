@@ -168,7 +168,10 @@ py_test(
     name = "mismatch_models_test",
     size = "small",
     srcs = ["mismatch_models_test.py"],
-    deps = [":mismatch_models_tool"],
+    deps = [
+        ":mismatch_models_tool",
+        ":pdk_py_pb2",
+    ],
 )
 
 [
