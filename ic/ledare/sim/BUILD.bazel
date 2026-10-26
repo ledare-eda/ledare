@@ -48,10 +48,23 @@ py_library(
 )
 
 py_library(
+    name = "mismatch",
+    srcs = ["mismatch.py"],
+)
+
+py_test(
+    name = "mismatch_test",
+    size = "small",
+    srcs = ["mismatch_test.py"],
+    deps = [":mismatch"],
+)
+
+py_library(
     name = "netlister",
     srcs = ["netlister.py"],
     deps = [
         ":gradient",
+        ":mismatch",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -71,6 +84,7 @@ py_library(
     deps = [
         ":gradient",
         ":kernel_lib",
+        ":mismatch",
         ":netlister",
         ":rawfile",
         ":session_py_pb2",

@@ -121,6 +121,10 @@ class PreparationTest(unittest.TestCase):
         patch(
             "ic.ledare.sim.simulator.pdk_lib.root", return_value=Path("/models")
         ).start()
+        patch(
+            "ic.ledare.sim.simulator.pdk_lib.mismatch_root",
+            return_value=Path("/mismatch_models"),
+        ).start()
 
     def _complete(self, requests: Path, name: str) -> Path:
         directory = self.root / name

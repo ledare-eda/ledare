@@ -86,6 +86,7 @@ class Condition:
             seed=self.sample,
             session_seeds=tuple(range(session * size + 1, (session + 1) * size + 1)),
             gradient=self.gradient,
+            mismatch=self.mismatch,
         )
 
     @property

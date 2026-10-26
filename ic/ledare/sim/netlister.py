@@ -3,6 +3,11 @@
 Every module except the top one becomes a `.subckt`. The top module must be a
 testbench; its devices are written at the top level, and the net of its
 GROUND port becomes SPICE node 0.
+
+For a Monte Carlo sample, each device of a cell that varies gets its random
+values as instance parameters, which a `mismatch.Dealer` deals by the
+device's identity (see ic/ledare/sim/mismatch.py), and a module placed at
+several paths is written once per path, as each has devices of its own.
 """
 
 from __future__ import annotations
@@ -15,11 +20,55 @@ from fractions import Fraction
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import gradient as gradient_lib
+from ic.ledare.sim import mismatch
 from ic.ledare.sim.gradient import Gradient, Place
+from ic.ledare.sim.mismatch import Dealer, Unit
 
 
 class NetlistError(ValueError):
     """A circuit that cannot be written as SPICE."""
+
+
+class _Mismatch:
+    """What a netlist of a Monte Carlo sample deals: the random parameters of
+    each cell that varies, by cell, and the units of the extracted modules,
+    by module."""
+
+    def __init__(
+        self,
+        dealer: Dealer,
+        pdk: pdk_pb2.Pdk,
+        units: Mapping[str, Sequence[Unit]],
+    ) -> None:
+        self.dealer = dealer
+        self.parameters = {
+            c.cell.lower(): list(c.parameters) for c in pdk.simulation.mismatch_cells
+        }
+        self.units = units
+        # The cells that Magic extracts devices as, by the schematic's.
+        self.extracted = {
+            c.extracted_cell.lower(): c.cell.lower()
+            for c in pdk.capacitor_classes
+            if c.extracted_cell
+        }
+
+    def varies(self, cell: str) -> bool:
+        return cell.lower() in self.parameters
+
+    def varies_extracted(self, cell: str) -> bool:
+        """Whether a device that an extracted netlist names `cell` varies."""
+        return self.varies(self.extracted.get(cell.lower(), cell.lower()))
+
+    def params(self, cell: str, device: str, indices: Iterable[int]) -> str:
+        """The instance parameters of `cell`'s random values for the units
+        `indices` of `device`, a path of instances: " mm_vth0={...} ...", or
+        "" for a cell that doesn't vary."""
+        indices = list(indices)
+        return "".join(
+            f" mm_{parameter}="
+            + self.dealer.deal([mismatch.unit(device, i, parameter) for i in indices])
+            for parameter in self.parameters.get(cell.lower(), ())
+        )
 
 
 class _Names:
@@ -233,9 +282,13 @@ def _finger_lines(
     gradient: Gradient,
     net_names: _Names,
     instance_names: _Names,
+    mismatch: _Mismatch | None = None,
+    identity: str = "",
 ) -> list[str]:
     """MOSFET `device` written a finger at a time, `XM1_f0` to `XM1_f<n-1>`,
-    each at one of `places`, shifted by `gradient` (see `gradient.shifted`)."""
+    each at one of `places`, shifted by `gradient` (see `gradient.shifted`);
+    with `mismatch`, each finger with the random values of its unit, by its
+    rank (the device's `identity` is its path of instances)."""
     m = device.mosfet
     count = m.fingers * m.multiplier
     if len(places) != count:
@@ -252,16 +305,17 @@ def _finger_lines(
     for index, place in enumerate(sorted(places, key=lambda p: (p.y, p.x))):
         finger = instance_names.new(f"{name}_f{index}")
         shifted = _shifted(gradient, place, finger, nodes, net_names, instance_names)
-        lines.append(
-            _mosfet_line(
-                finger,
-                " ".join(shifted.nodes),
-                m,
-                pdk,
-                one_finger=True,
-                scale=shifted.scale,
-            )
+        line = _mosfet_line(
+            finger,
+            " ".join(shifted.nodes),
+            m,
+            pdk,
+            one_finger=True,
+            scale=shifted.scale,
         )
+        if mismatch is not None:
+            line += mismatch.params(m.cell, identity, [index])
+        lines.append(line)
         lines += shifted.lines
     return lines
 
@@ -355,15 +409,22 @@ def _module_lines(
     top: bool,
     fingers: Sequence[Place] | None = None,
     gradient: Gradient | None = None,
+    mismatch: _Mismatch | None = None,
+    path: str = "",
 ) -> list[str]:
     """The lines of `module`; with `fingers` and a `gradient`, the places
-    of its MOSFETs' fingers, which it shifts (see `circuit`)."""
+    of its MOSFETs' fingers, which it shifts; with `mismatch`, its devices'
+    random values, by their identities, of which `path` is the module's
+    instance's (see `circuit`)."""
+    prefix = f"{path}/" if path else ""
     if module.WhichOneof("body") == "external_spice":
         if top:
             raise NetlistError("the top module cannot be external SPICE")
         spice = module.external_spice.spice.rstrip()
         if fingers is not None and gradient is not None:
             spice = _shifted_spice(module.name, spice, fingers, gradient)
+        if mismatch is not None:
+            spice = _dealt_spice(module.name, spice, mismatch, prefix)
         return [spice]
     netlist = module.netlist
     _check_case_insensitive(module.name, list(netlist.nets))
@@ -403,6 +464,7 @@ def _module_lines(
         + [spice_name(d, pdk) for d in netlist.devices]
     )
     for device in netlist.devices:
+        identity = prefix + device.name
         if fingers is not None and gradient is not None and device.HasField("mosfet"):
             if pdk is None:
                 raise NetlistError(f"device {device.name} needs a PDK")
@@ -414,9 +476,19 @@ def _module_lines(
                 gradient,
                 net_names,
                 instance_names,
+                mismatch,
+                identity,
             )
-        else:
-            lines.append(_device_line(device, net, pdk))
+            continue
+        line = _device_line(device, net, pdk)
+        kind = devices.kind(device)
+        if mismatch is not None and kind in ("mosfet", "pdk_resistor", "pdk_capacitor"):
+            part = getattr(device, kind)
+            count = (
+                part.fingers * part.multiplier if kind == "mosfet" else part.multiplier
+            )
+            line += mismatch.params(part.cell, identity, range(count))
+        lines.append(line)
     if by_device:
         raise NetlistError(
             f"{module.name} has no MOSFET {', '.join(sorted(by_device))}, which "
@@ -467,6 +539,142 @@ def _shifted_spice(
             "places"
         )
     return "\n".join(lines)
+
+
+def _dealt_spice(module: str, spice: str, mismatch: _Mismatch, prefix: str) -> str:
+    """The SPICE text of an extracted module with each of its units' random
+    values on its line (`Block.units`); `prefix` is the path of the
+    module's instance. A device of a cell that varies that is no unit, a
+    dummy, has none: 0, the models' nominal values."""
+    units = mismatch.units.get(module)
+    lines = spice.splitlines()
+    if units is None:
+        varying = [
+            words[0]
+            for words in (line.split() for line in lines)
+            if words
+            and words[0][0].upper() in "XM"
+            and mismatch.varies_extracted([w for w in words if "=" not in w][-1])
+        ]
+        if varying:
+            raise NetlistError(
+                f"{module} is simulated with mismatch, but without the units of its "
+                f"devices ({', '.join(varying[:3])}, ...), which a Monte Carlo "
+                "sample deals its random values by: they come from the block's "
+                "layout generator (ic/ledare/layout/places.py)"
+            )
+        return spice
+    by_instance = {u.instance: u for u in units}
+    out: list[str] = []
+    for line in lines:
+        words = line.split()
+        found = by_instance.pop(words[0], None) if words else None
+        if found is not None:
+            cell = [w for w in words if "=" not in w][-1].lower()
+            if mismatch.extracted.get(cell, cell) != found.cell.lower():
+                raise NetlistError(
+                    f"{module}: {words[0]} is {cell}, but its unit is of "
+                    f"{found.device}, {found.cell}"
+                )
+            params = mismatch.params(found.cell, prefix + found.device, [found.index])
+            if not params:
+                raise NetlistError(
+                    f"{module}: {words[0]}, a unit of {found.device}, is of "
+                    f"{found.cell}, which the PDK doesn't list as varying"
+                )
+            line += params
+        out.append(line)
+    if by_instance:
+        raise NetlistError(
+            f"{module} has no device {', '.join(sorted(by_instance))}, which have units"
+        )
+    return "\n".join(out)
+
+
+def _varies(
+    module: circuit_pb2.Module,
+    modules: Mapping[str, circuit_pb2.Module],
+    mismatch: _Mismatch,
+) -> bool:
+    """Whether `module`, or a module it places, has devices of a cell that
+    varies; a module of SPICE text may."""
+    if module.WhichOneof("body") != "netlist":
+        return True
+    for device in module.netlist.devices:
+        kind = devices.kind(device)
+        if kind in ("mosfet", "pdk_resistor", "pdk_capacitor") and mismatch.varies(
+            getattr(device, kind).cell
+        ):
+            return True
+    return any(
+        _varies(modules[i.module], modules, mismatch) for i in module.netlist.instances
+    )
+
+
+def _per_instance(
+    package: circuit_pb2.Package, mismatch: _Mismatch
+) -> tuple[circuit_pb2.Package, dict[str, str], dict[str, str]]:
+    """`package` with each module that has devices of a cell that varies
+    written once per path of instances that places it, as each instance
+    deals its own random values: `<module>__DUT_X1` for the module of
+    instance X1 of DUT, but a module placed once keeps its name. And the
+    path of each module's instance ("DUT/X1"; "" for the top), and the
+    module that it is a copy of, by the name it is written as."""
+    modules = {m.name: m for m in package.modules}
+    count: dict[str, int] = defaultdict(int)
+
+    def counted(module: circuit_pb2.Module) -> None:
+        if module.WhichOneof("body") != "netlist":
+            return
+        for instance in module.netlist.instances:
+            count[instance.module] += 1
+            counted(modules[instance.module])
+
+    counted(modules[package.top])
+    written: dict[str, circuit_pb2.Module] = {}
+    paths: dict[str, str] = {}
+    origins: dict[str, str] = {}
+
+    def own(module: circuit_pb2.Module, path: str) -> str:
+        if path and not _varies(module, modules, mismatch):
+            return module.name
+        name = module.name
+        if count[module.name] > 1:
+            if module.WhichOneof("body") != "netlist":
+                raise NetlistError(
+                    f"{module.name}, a module of SPICE text, is placed "
+                    f"{count[module.name]} times, but a Monte Carlo sample deals "
+                    "each instance's random values on its devices' lines"
+                )
+            name = f"{module.name}__{path.replace('/', '_')}"
+            if name in modules:
+                raise NetlistError(
+                    f"{module.name} at {path} would be {name}, a module of the circuit"
+                )
+        copy = circuit_pb2.Module()
+        copy.CopyFrom(module)
+        copy.name = name
+        if copy.WhichOneof("body") == "netlist":
+            for instance in copy.netlist.instances:
+                inner = f"{path}/{instance.name}" if path else instance.name
+                instance.module = own(modules[instance.module], inner)
+        if name in written:
+            raise NetlistError(f"{name} is written twice under mismatch")
+        written[name] = copy
+        paths[name] = path
+        origins[name] = module.name
+        return name
+
+    own(modules[package.top], "")
+    result = circuit_pb2.Package(top=package.top)
+    for module in package.modules:
+        if module.name in written:
+            result.modules.append(written.pop(module.name))
+        elif count[module.name] <= 1 or not _varies(module, modules, mismatch):
+            # A module without devices that vary, or that nothing places.
+            result.modules.append(module)
+    result.modules.extend(written.values())
+    return result, paths, origins
 
 
 def _has_mosfets(
@@ -554,6 +762,8 @@ def circuit(
     pdk: pdk_pb2.Pdk | None,
     gradient: Gradient | None = None,
     places: Mapping[str, Sequence[Place]] | None = None,
+    dealer: Dealer | None = None,
+    units: Mapping[str, Sequence[Unit]] | None = None,
 ) -> str:
     """The SPICE text of a package's circuit: subcircuits, then the top module.
 
@@ -569,10 +779,30 @@ def circuit(
     their fingers are at different places. A module of extracted SPICE has
     a device per finger, which `Place.instance` names, and each is shifted
     on its line.
+
+    With a `dealer`, for a Monte Carlo sample, each device of a cell that
+    varies gets its random values as instance parameters of the deck's,
+    which `dealer` allocates by the device's identity (see
+    ic/ledare/sim/mismatch.py): a schematic module's devices by their paths
+    of instances, each module that has them written once per path; an
+    extracted module's by `units`, by module.
     """
     fingers: dict[str, list[Place]] = {}
     if gradient is not None:
         package, fingers = _placed(package, places or {})
+    mismatch: _Mismatch | None = None
+    paths: dict[str, str] = {}
+    if dealer is not None:
+        if pdk is None:
+            raise NetlistError("a Monte Carlo sample needs a PDK")
+        mismatch = _Mismatch(dealer, pdk, units or {})
+        package, paths, origins = _per_instance(package, mismatch)
+        # A module placed at several paths is written once per path: each
+        # copy has the places of the module's fingers (`_places` in the
+        # simulator gives every block of one module the same).
+        for name, original in origins.items():
+            if name not in fingers and original in fingers:
+                fingers[name] = fingers[original]
     ports = {m.name: [p.name for p in m.ports] for m in package.modules}
     subckts = _subckt_names(package)
     top = next((m for m in package.modules if m.name == package.top), None)
@@ -592,6 +822,8 @@ def circuit(
                     top=False,
                     fingers=fingers.get(module.name),
                     gradient=gradient,
+                    mismatch=mismatch if module.name in paths else None,
+                    path=paths.get(module.name, ""),
                 )
             )
             lines.append("")
@@ -604,6 +836,7 @@ def circuit(
             top=True,
             fingers=fingers.get(top.name),
             gradient=gradient,
+            mismatch=mismatch,
         )
     )
     return "\n".join(lines) + "\n"

@@ -132,6 +132,15 @@ simulation {
   process_params { name: "sw_stat_global" value: "1" }
   # Scales mismatch for parallel devices (m).
   mosfet_parallel_param: "par"
+  # The random parameters of each cell that varies, in its definition,
+  # which the copy of the models for Monte Carlo samples takes from each
+  # instance. The resistors and the MIM capacitors have no mismatch: a
+  # resistor's `mis_r` is a parameter of its subcircuit, 0 unless an
+  # instance sets it, and the capacitors vary with the die alone.
+  mismatch_cells { cell: "nfet_03v3" parameters: ["mis_k", "mis_vth"] }
+  mismatch_cells { cell: "pfet_03v3" parameters: ["mis_k", "mis_vth"] }
+  mismatch_cells { cell: "nfet_06v0" parameters: ["mis_k", "mis_vth"] }
+  mismatch_cells { cell: "pfet_06v0" parameters: ["mis_k", "mis_vth"] }
   # As the PDK's xschem examples recommend.
   spiceinit: "set ngbehavior=hsa"
   nominal_temperature { celsius: 25 }

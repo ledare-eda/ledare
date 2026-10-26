@@ -12,8 +12,9 @@ files load.""",
         "manifest": """The File of the last planning round's merged plan,
 which binds every result to its measurement (the runner's
 `--simulation-manifest`).""",
-        "results": """The directory of each stage's results, a list of
-Files in the order of the stages (the runner's `--simulation-results`).""",
+        "results": """The directories of each stage's results, a list of
+Files in the order of the stages, each stage's other requests' and then its
+Monte Carlo samples' (the runner's `--simulation-results`).""",
     },
 )
 
@@ -139,38 +140,51 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             requests.append(request_dir)
         merged = ctx.actions.declare_file(ctx.label.name + "/stage_%d.binpb" % stage)
         unique = ctx.actions.declare_directory(ctx.label.name + "/requests_%d" % stage)
+
+        # Monte Carlo samples' requests, which simulate with the copy of the
+        # models that deals mismatch by device, in solver actions of their
+        # own, so that the other requests' actions don't depend on it.
+        dealt = ctx.actions.declare_directory(ctx.label.name + "/mismatch_requests_%d" % stage)
         single_cpu_action(
             ctx,
             runner = ctx.attr._merge[DefaultInfo].files_to_run,
-            args = ["--manifest=" + file.path for file in manifests] + ["--requests=" + file.path for file in requests] + ["--output=" + merged.path, "--requests-output=" + unique.path],
+            args = ["--manifest=" + file.path for file in manifests] + ["--requests=" + file.path for file in requests] + ["--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
             inputs = manifests + requests,
-            outputs = [merged, unique],
+            outputs = [merged, unique, dealt],
             timeout = schedule.timeout,
             mnemonic = "LedareMerge",
         )
         previous = merged
         if stage < schedule.stages:
-            result = ctx.actions.declare_directory(ctx.label.name + "/results_%d" % stage)
-            ctx.actions.map_directory(
-                input_directories = {"requests": unique},
-                output_directories = {"results": result},
-                tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run, "timeout": ctx.attr._timeout[DefaultInfo].files_to_run},
-                additional_inputs = {"models": ctx.attr.models[DefaultInfo].files},
-                additional_params = {"model_root": ctx.file.model_root.dirname, "timeout": str(schedule.timeout)},
-                env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
-                resource_set = _resources,
-                mnemonic = "LedareSimulate",
-                implementation = _solve,
-            )
-            results.append(result)
+            mismatch_models = ctx.file.mismatch_models
+            for requests_of, results_name, models, model_root in [
+                (unique, "results_%d", ctx.attr.models[DefaultInfo].files, ctx.file.model_root.dirname),
+                (dealt, "mismatch_results_%d", depset([mismatch_models]), mismatch_models.path),
+            ]:
+                result = ctx.actions.declare_directory(ctx.label.name + "/" + results_name % stage)
+                ctx.actions.map_directory(
+                    input_directories = {"requests": requests_of},
+                    output_directories = {"results": result},
+                    tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run, "timeout": ctx.attr._timeout[DefaultInfo].files_to_run},
+                    additional_inputs = {"models": models},
+                    additional_params = {"model_root": model_root, "timeout": str(schedule.timeout)},
+                    env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+                    resource_set = _resources,
+                    mnemonic = "LedareSimulate",
+                    implementation = _solve,
+                )
+                results.append(result)
     return [
         DefaultInfo(files = depset([previous] + results)),
         SimulationsInfo(manifest = previous, results = results),
     ]
 
-# What both pools have: the PDK's models, and the tools that merge plans,
-# simulate and bound each action's time.
+# What both pools have: the PDK's models, the copy of them that Monte Carlo
+# samples simulate with (ic/ledare/pdk/mismatch_models.py, a directory laid
+# out as the PDK's root), and the tools that merge plans, simulate and bound
+# each action's time.
 _ATTRS = {
+    "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
     "model_root": attr.label(allow_single_file = True, mandatory = True),
     "models": attr.label(mandatory = True),
     "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),

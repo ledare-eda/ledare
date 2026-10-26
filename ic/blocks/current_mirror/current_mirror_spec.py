@@ -19,7 +19,15 @@ from ic.blocks.current_mirror.current_mirror_pb2 import (
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
-from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, spec
+from ic.ledare.spec.spec import (
+    BenchSamples,
+    MonteCarlo,
+    Spec,
+    expect,
+    mean,
+    sigma,
+    spec,
+)
 
 # The input currents at which the tests measure the mirror are conditions
 # of the tests, as their corners and temperatures are: the sweep is
@@ -109,9 +117,9 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParameters, CurrentMirrorRequirements]
                 for bench in samples
             ]
         )
-        three_sigma = 3 * float(np.std(ratios, ddof=1)) / target
+        three_sigma = 3 * sigma(ratios) / target
         required = self.requirements
         expect(three_sigma, "ratio_3sigma").at_most(required.max_ratio_3sigma)
-        expect(float(np.mean(ratios)), "ratio_mean").within_relative(
+        expect(mean(ratios), "ratio_mean").within_relative(
             target, required.max_ratio_error
         )

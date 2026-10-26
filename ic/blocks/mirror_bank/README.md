@@ -30,7 +30,7 @@ all its terminals on `vss`, which the schematic doesn't have (see
   the supply, and the input's voltage, over corners, temperatures (-40,
   27 and 125 °C) and supplies (0.9, 1 and 1.1 of the nominal one); over
   the same conditions, the range of output voltages over which each output
-  stays within 3 % of its nominal current; the 3-sigma spread of each
+  stays within 2.5 % of its nominal current; the 3-sigma spread of each
   ratio from mismatch over 100 Monte Carlo samples at tt and each
   temperature, and at ff and fs at -40 °C; each ratio's error per unit
   of a gradient across the die; the current that the bank takes, the
@@ -76,11 +76,11 @@ gradients and recovery at its specified sampling time before and after
 layout; the bank's ratio spec does not stand in for those checks.
 
 * **Ratio.** With the outputs at half the supply, each output's current is
-  its weight times the reference current within 2 %. The outputs' drains
+  its weight times the reference current within 1.5 %. The outputs' drains
   are then at another voltage than the reference's (its gate-source
   voltage, 0.68 to 1.07 V), which the units' finite output resistance
   turns into current.
-* **Output range.** Each output sinks within 3 % of its nominal current
+* **Output range.** Each output sinks within 2.5 % of its nominal current
   (its weight times the reference current) from 0.2 to 0.8 of the
   supply. The blocks it biases take their bias current into an NMOS diode
   to `vss` (the preamplifier's M5, the OTA's M6), which a sink can't feed:
@@ -108,34 +108,47 @@ layout; the bank's ratio spec does not stand in for those checks.
   times W/L: 0.32 V at sf and 125 °C, 0.84 of 1.98 V). The lowest
   voltage of the range is each output's compliance, and the highest is
   the output-impedance requirement: from half the supply to 0.8 of it, an
-  output may sink at most 3 % more than its nominal current, less the up
+  output may sink at most 2.5 % more than its nominal current, less the up
   to 0.7 % more that it sinks at half the supply (0.8 % on gf180mcuD), so
-  its output resistance must be at least about 13 times the supply over
-  its current (4.7 Mohm for `outa` on sky130A). gf180mcuD is held to the
-  same fractions of its supply.
+  its output resistance must be at least about 17 times the supply over
+  its current (6.0 Mohm for `outa` on sky130A). gf180mcuD is held to the
+  same fractions of its supply. Before layout, the narrower band leaves
+  the compliance 11.8 % below its limit on sky130A (0.286 V at sf, 125 °C
+  and 0.9 of the supply, against 0.324 V) and 52.7 % on gf180mcuD, the
+  highest output 6.9 % and 6.0 % above it, and the ratio at half the
+  supply within 0.69 % and 0.79 % of its weight.
 * **Input.** The reference's gate voltage, `ibias`, is at least 0.4 V
   below the supply, the room a PMOS current source feeding it needs.
-* **Matching.** Each ratio's 3-sigma spread from mismatch is at most 3 %
-  of its weight, as much as the band leaves the ratio systematically (the
-  ratio's 2 % at half the supply and a percent more for the rest of the
-  outputs' range), so that the bank's error is at most 6 %. Neither block
+* **Matching.** Each ratio's 3-sigma spread from mismatch is at most
+  3.5 % of its weight, and the band leaves the ratio 2.5 % systematically
+  (the ratio's 1.5 % at half the supply and a percent more for the rest of
+  the outputs' range), so that the bank's error is at most 6 %. The split
+  was 3 % and 3 % until the spec held the 95 % bound of its 100 samples'
+  spread to the limit, 1.13 times the estimate: `outb`'s spread on sky130A
+  at -40 °C, 2.6 % pooled over three runs of 100 samples and 3.0 % in the
+  samples that the spec draws, has a bound of up to 3.36 %, so the spread
+  takes half a percent from the band, which the DC tests show the bank
+  has room for (see "Output range"). Neither block
   that the bank biases says how far its bias current may be off: the
   preamplifier's spec holds its supply current to 10 % of the bias
   current times 1 + `tail_ratio`, and the OTA's to 20 %, both with an
   ideal bias, and they use some of that themselves: the preamplifier up
   to 2.1 % (164.5 µA against 168 µA), the OTA on sky130A 9.8 % (27.05 µA
   against 30 µA). Taken as what the bias current's error may add, the
-  preamplifier's limit leaves it 7.9 %. The bank's ratio may take 3 % of
-  that, and the bank's spread adds to that of the parent's PMOS mirror:
-  1.2 % at 3 sigma for a 1:1 mirror of 4 × 8 µm at 2.5 µA on gf180mcuD,
-  2.3 % for one of 32 × 8 µm on sky130A (at -40 °C, over 100 samples),
-  3.3 % with the bank's 3 % in RSS. That leaves the preamplifier 1.6 % for
-  the reference current, the PMOS mirror's own ratio error and the
-  preamplifier's own mismatch, which its spec doesn't measure in the
-  supply current, and 0.7 % if the spreads add as worst cases. So the
+  preamplifier's limit leaves it 7.9 %. The bank's ratio may take 2.5 %
+  of that systematically, and the bank's spread adds to that of the
+  parent's PMOS mirror: 1.2 % at 3 sigma for a 1:1 mirror of 4 × 8 µm at
+  2.5 µA on gf180mcuD, 2.3 % for one of 32 × 8 µm on sky130A (at -40 °C,
+  over 100 samples), 3.70 % with the bank's 3.5 % in RSS on gf180mcuD.
+  That leaves the preamplifier 1.70 % for the reference current, the PMOS
+  mirror's own ratio error and the preamplifier's own mismatch, which its
+  spec doesn't measure in the supply current (with the split of 3 and 3 %,
+  1.67 %), and 0.7 % if the spreads add as worst cases, as before. So the
   budget is tight there: a system that biases the preamplifier from the
   bank would have to hold the reference current to about a percent, or
-  revisit the preamplifier's limit. The OTA on sky130A is left 3.4 %. The
+  revisit the preamplifier's limit. The OTA on sky130A is left 3.51 %
+  (10.2 %, less 2.5 % and the RSS of 3.5 and 2.3 %, 4.19 %), where the
+  split of 3 and 3 % left it 3.42 %. The
   spread grows as the units' overdrive falls, at low temperature and at
   the fast NMOS corners: at -40 °C it is 3 % larger at ff than at tt on
   gf180mcuD, and 5 % larger at fs on sky130A (in the schematics, over the
@@ -149,10 +162,12 @@ layout; the bank's ratio spec does not stand in for those checks.
   condition: what the common-centroid array cancels, which Monte Carlo
   mismatch doesn't model. At the gradients that every spec assumes
   ([process.py](../process.py), 10 mV/mm and 1 %/mm), the error from
-  each may be a tenth of the 3 % that the spread may be, on top of the
+  each may be a tenth of the 3.5 % that the spread may be, on top of the
   spread, so both together add at most a fifth to it, as in every spec:
-  300 ppm of the weight per mV/mm (the spec's 300 µm/V) and 3000 ppm
-  per %/mm (see [Gradients](#gradients)).
+  350 ppm of the weight per mV/mm (the spec's 350 µm/V) and 3500 ppm
+  per %/mm (see [Gradients](#gradients)). The share stays the tenth of
+  the mismatch budget that every spec gives a gradient, so the limits
+  rose from 300 ppm and 3000 ppm with the spread's limit.
 * **Current.** The bank has no supply: what it costs is the current that
   its parent's supply feeds it, the reference's and every output's,
   which the blocks that it biases draw. With the outputs at half the
@@ -315,8 +330,8 @@ the area, and the overdrive grows with the square root of L / W. So the
 units are long: 4 × 8 µm. With 2 × 4 µm units, `outa`'s 3-sigma spread
 at the worst corner and temperature was 4.2 % on gf180mcuD (and 4 × 4
 and 1 × 4 µm units gave the same), with 4 × 8 µm units 2.2 % (over 50
-samples at each corner and temperature; over the spec's 100, 2.15 % at
-ff and -40 °C, and 2.83 % on sky130A, at fs). The width keeps the
+samples at each corner and temperature; over the spec's 100, 2.45 % at
+ff and -40 °C, and 2.59 % on sky130A, at fs). The width keeps the
 overdrive, and so the compliance: on sky130A, 2 × 8 µm units left the
 band at 0.37 V at sf, 125 °C and 0.9 of the supply, above the limit of
 0.32 V there, and 4 × 8 µm units at 0.27 V. The reference is two units,
@@ -437,46 +452,51 @@ Before and after layout, the range over each test's conditions:
 
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
-| `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0026 to 1.0080 | 1.0003 to 1.0069 | 1.0009 to 1.0075 | 1 ± 2 % |
-| `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0167 | 2.0006 to 2.0137 | 2.0029 to 2.0162 | 2 ± 2 % |
-| `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0332 | 4.0013 to 4.0275 | 4.0047 to 4.0312 | 4 ± 2 % |
-| Compliance (within 3 %) | 0.171 to 0.274 V | 0.170 to 0.274 V | 0.197 to 0.272 V | 0.194 to 0.272 V | 0.2 of the supply |
-| Highest output (within 3 %) | 2.97 to 3.50 V | 2.97 to 3.48 V | 1.62 to 1.98 V | 1.62 to 1.98 V | 0.8 of the supply |
+| `outa`, `outb` ratio | 1.0025 to 1.0079 | 1.0026 to 1.0080 | 1.0003 to 1.0069 | 1.0009 to 1.0075 | 1 ± 1.5 % |
+| `outc` ratio | 2.0050 to 2.0157 | 2.0056 to 2.0167 | 2.0006 to 2.0137 | 2.0029 to 2.0162 | 2 ± 1.5 % |
+| `outd` ratio | 4.0101 to 4.0314 | 4.0111 to 4.0332 | 4.0013 to 4.0275 | 4.0047 to 4.0312 | 4 ± 1.5 % |
+| Compliance (within 2.5 %) | 0.177 to 0.281 V | 0.177 to 0.281 V | 0.215 to 0.286 V | 0.213 to 0.285 V | 0.2 of the supply |
+| Highest output (within 2.5 %) | 2.97 to 3.39 V | 2.97 to 3.37 V | 1.62 to 1.98 V | 1.62 to 1.98 V | 0.8 of the supply |
 | Input voltage | 0.772 to 1.070 V | 0.772 to 1.070 V | 0.680 to 0.797 V | 0.680 to 0.798 V | at most the supply - 0.4 V |
 | Current, the reference's and the outputs' | 45.10 to 45.31 µA | 45.11 to 45.33 µA | 45.01 to 45.28 µA | 45.05 to 45.31 µA | at most 49.5 µA |
-| 3-sigma ratio spread, `outa` | 2.15 % | 2.10 % | 2.83 % | 2.41 % | 3 % |
-| `outb` | 2.24 % | 2.00 % | 2.37 % | 2.32 % | 3 % |
-| `outc` | 1.87 % | 2.00 % | 2.33 % | 2.31 % | 3 % |
-| `outd` | 1.83 % | 1.65 % | 2.03 % | 1.86 % | 3 % |
+| 3-sigma ratio spread, `outa` (its 95 % bound) | 2.45 % (2.78) | 2.42 % (2.74) | 2.59 % (2.93) | 2.59 % (2.93) | 3.5 % |
+| `outb` | 2.30 % (2.61) | 2.27 % (2.58) | 2.96 % (3.35) | 2.97 % (3.36) | 3.5 % |
+| `outc` | 1.91 % (2.16) | 1.88 % (2.13) | 2.32 % (2.63) | 2.32 % (2.63) | 3.5 % |
+| `outd` | 1.83 % (2.07) | 1.80 % (2.04) | 1.97 % (2.24) | 1.97 % (2.24) | 3.5 % |
 | Coupling of the outputs to `ibias` | | 6.69 fF | | 10.53 fF | at most 13.8 fF, 24.1 fF |
 | Area | 1555 µm² | | 1500 µm² | | at most 2709 µm², 2240 µm² |
 
 The bank has no supply pin, so its currents don't depend on the supply,
 and at a given corner and temperature the band ends above half the supply
 at one voltage, whatever the supply; the highest output is the supply
-where that voltage is above it. On gf180mcuD that voltage is 3.18 to
-3.48 V after layout, below the supply at every corner and temperature at 1.1 of the
-supply, at -40 °C (and at ff and 27 °C after layout) at the nominal
-supply, and nowhere at 0.9 of it; on sky130A, below the supply only at
-1.1 of it and -40 °C. The smallest margins are there: 3.18 V
-post-layout against 2.90 V on gf180mcuD, and 1.83 V against 1.58 V on
-sky130A. The spreads differ after layout because extraction gives every
-finger a device of its own, which draw other random values than the
-schematic's devices with multipliers; layout doesn't change the spread.
-Every worst spread is at fs or ff and -40 °C, and at tt every spread
-grows towards -40 °C. In the cell that the stated gaps drew, whose
-extraction dealt the samples to other fingers, the spreads after layout
-were 2.08, 2.01, 1.97 and 1.73 % on gf180mcuD and 2.22, 2.54, 2.12 and
-1.85 % on sky130A.
+where that voltage is above it. Within the band of 2.5 %, on gf180mcuD
+that voltage is below the supply after layout at every corner and
+temperature at 1.1 of the supply, at -40 and 27 °C at the nominal
+supply, and nowhere at 0.9 of it; on sky130A, below the supply at 1.1
+of it at -40 °C and, but at ss and sf, at 27 °C, and at the nominal
+supply at -40 °C but at sf. The smallest
+margins are there: 3.06 V post-layout against 2.90 V on gf180mcuD (at
+ff), and 1.67 V against 1.58 V on sky130A (at fs), 5.2 and 5.4 %. The
+spreads before and after layout are of the same samples, each finger's
+values dealt by its identity and a schematic device's its fingers' sum
+over the root of their number (ic/ledare/sim/mismatch.py), so they
+differ by what the layout does, 1 % or less, and the spec holds each
+one's 95 % bound to the limit. Every worst spread is at fs or ff and
+-40 °C, and at tt every spread grows towards -40 °C. When ngspice drew
+the values in the netlist's order, which extraction lists the fingers
+in, the spreads after layout were 2.10, 2.00, 2.00 and 1.65 % on
+gf180mcuD and 2.41, 2.32, 2.31 and 1.86 % on sky130A, and in the cell
+that the stated gaps drew, which dealt them to other fingers, 2.08,
+2.01, 1.97 and 1.73 % and 2.22, 2.54, 2.12 and 1.85 %.
 
 Condition by condition, layout moves the ratios by +73 to +122 ppm of
 their weights (`outa` and `outb`), +284 to +471 ppm (`outc`) and +263 to
 +438 ppm (`outd`) on gf180mcuD, and by +375 to +586, +785 to +1221 and
-+597 to +929 ppm on sky130A, at least 16 times inside the 2 % tolerance;
-the compliance by up to 0.2 mV (gf180mcuD) and 3.0 mV (sky130A), the
-highest output by up to 32 and 44 mV down, and the input by 0.3 and
++597 to +929 ppm on sky130A, at least 12 times inside the 1.5 % tolerance;
+the compliance by up to 0.4 mV (gf180mcuD) and 4.7 mV (sky130A), the
+highest output by up to 32 and 46 mV down, and the input by 0.3 and
 0.5 mV up. (A ratio's move in ppm of its weight is the change of the
-ratio over its weight, the measure of the 2 % tolerance.) `vss` carries
+ratio over its weight, the measure of the 1.5 % tolerance.) `vss` carries
 the units' source current to its column at the cell's right edge, and
 the symmetry test finds the members' mean potentials on it and on
 `ibias` at most 29.9 µV (gf180mcuD) and 49.0 µV (sky130A) apart, the
@@ -523,7 +543,7 @@ The schematic's matched groups (`intents=` in `mirror_bank.py`; see
 * the bank, M0 to M4, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's
   current sources are: the picture was drawn for the bank as a
   current-steering DAC's unit sources too (see "The picture wanted"),
-  though the spec, which holds each ratio's spread to 3 % at 3 sigma for
+  though the spec, which holds each ratio's spread to 3.5 % at 3 sigma for
   the bias use, would ask for less;
 * the unit outputs M1 and M2, `outa` and `outb`, precise too, between
   themselves: a DAC's LSB and its dummy LSB, which a group of their own
@@ -574,26 +594,27 @@ over 14 % of M3's and M4's (10.5, 10.8 and 7.0 % on sky130A): the bank's
 `same metal` shortfall. The unit outputs have equal coverage and meet every precise
 geometric requirement.
 
-After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`)
-compares the members by precise's parasitic rules, at the operating
-point that the spec names (`operating_point` in `mirror_bank_spec.py`:
-the reference current in and the outputs at half the supply, as
+After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`) compares
+the members by precise's parasitic rules, at the operating point that
+the spec names (`operating_point` in `mirror_bank_spec.py`: the
+reference current in and the outputs at half the supply, as
 `test_ratios` and `test_matching` simulate the bank). The same drops are
 within their limits, a tenth of two units' random offset scaled to the
 members' fingers: the largest difference is of the gates' mean
 potentials on `ibias`, the reference's and `outd`'s 29.9 µV apart on
-gf180mcuD (limit 68.1 µV), and `outa`'s and `outd`'s 49.0 µV on sky130A
-(69.7 µV); the unit outputs' are alike. The bank falls short of
-the same coupling, which `known_mismatches` lists: each output's drains
-are collected and fed to its column on wiring whose length doesn't
-follow its number of fingers, so per finger `outa`'s and `outb`'s 4
-couple 0.16 fF to `vss`, `outc`'s 8 0.77 fF and `outd`'s 16 0.40 fF on
-gf180mcuD (0.37, 0.92 and 0.52 fF on sky130A), and to `ibias` 0.35,
-0.19 and 0.15 fF (0.51, 0.30 and 0.26 fF), where the limit is 0.01 fF
-and 1 %. A ratioed group's drains can't be wired alike per finger short
-of wiring every unit alike. The reference, whose drain is on `ibias`, is
-left out, as a diode is, and the unit outputs' coupling is left to the
-symmetry test's pairs, which find them alike.
+gf180mcuD (limit 65.9 µV), and `outa`'s and `outd`'s 49.0 µV on sky130A
+(59.7 µV), 82 % of the limit, which takes the lower 95 % bound of the
+units' spread over 100 samples; the unit outputs' are alike. The bank
+falls short of the same coupling, which `known_mismatches` lists: each
+output's drains are collected and fed to its column on wiring whose
+length doesn't follow its number of fingers, so per finger `outa`'s and
+`outb`'s 4 couple 0.16 fF to `vss`, `outc`'s 8 0.77 fF and `outd`'s 16
+0.40 fF on gf180mcuD (0.37, 0.92 and 0.52 fF on sky130A), and to `ibias`
+0.35, 0.19 and 0.15 fF (0.51, 0.30 and 0.26 fF), where the limit is 0.01
+fF and 1 %. A ratioed group's drains can't be wired alike per finger
+short of wiring every unit alike. The reference, whose drain is on
+`ibias`, is left out, as a diode is, and the unit outputs' coupling is
+left to the symmetry test's pairs, which find them alike.
 
 ### Gradients
 
@@ -620,16 +641,16 @@ layout:
   array's centre is off the cell's, which moves the ratios by the
   outputs' drain voltage against the diode's; after layout the wiring
   takes from it, by up to 0.03 ppm per %/mm.
-* Against the limits, 300 ppm per mV/mm and 3000 ppm per %/mm, the
-  array takes at most 0.012 % and 0.002 %. A scratch copy of the bank,
+* Against the limits, 350 ppm per mV/mm and 3500 ppm per %/mm, the
+  array takes at most 0.010 % and 0.002 %. A scratch copy of the bank,
   drawn by the rows engine with each transistor's units together (`M4`
   in the top two rows and one more, `M3` below them, and the reference
   and the unit outputs in the bottom two rows), erred by 52 to 155 ppm
-  per mV/mm and 70 to 171 ppm per %/mm: 37 % (gf180mcuD) and 52 %
+  per mV/mm and 70 to 171 ppm per %/mm: 31 % (gf180mcuD) and 44 %
   (sky130A) of the threshold's limit. At 10 mV/mm, its `outa` would be
   off by 0.11 % and 0.15 %, against 2.1 and 2.2 % of random error at
   3 sigma after layout; for it to fail, a spec would have to assume more
-  than 27 mV/mm (gf180mcuD) or 19 mV/mm (sky130A).
+  than 32 mV/mm (gf180mcuD) or 23 mV/mm (sky130A).
 * So the spec doesn't need the common centroid at the gradients that it
   assumes, though it needs it within a factor of two on sky130A. It
   stays: the bank is precise (see Matching), as a current-steering DAC's

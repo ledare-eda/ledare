@@ -18,6 +18,11 @@ a descriptor, the netlister or the PDK's models broke once:
   instead must shift a finger by what its place says and keep the
   mismatch that it draws, and a device written a finger at a time must be
   the device.
+* Dealt mismatch: Ledare deals each device's random values by its identity
+  (ic/ledare/sim/mismatch.py), into a copy of the models that takes them
+  from each instance. A cell that the descriptor doesn't list would draw
+  from ngspice's sequence again; the copy must vary as the PDK's models
+  do; and a device must vary as its fingers, written one at a time, do.
 
 Run for each PDK: conformance_test.py <pdk name>.
 """
@@ -39,8 +44,10 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
+from ic.ledare.sim import kernel
+from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
-from ic.ledare.sim.simulator import Ac, Op
+from ic.ledare.sim.simulator import Ac, Analysis, Op
 from ic.ledare.spec.conditions import (
     Condition,
     _monte_carlo_conditions,
@@ -253,6 +260,89 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
     return dict(zip(names, map_conditions(lambda name: runs[name](), names)))
 
 
+# How many Monte Carlo samples the test that the dealt mismatch varies as
+# the PDK's models do simulates each way: their spreads then agree within
+# about a quarter (at 95 %, for two samples of 64).
+_DEALT_SAMPLES = 64
+
+
+def _pair_and_passives(
+    condition: Condition, dealt: bool, pdk: pdk_lib.Pdk
+) -> dict[str, float]:
+    """In a Monte Carlo sample, the drain currents of two one-finger NMOS,
+    A and B, and of two PMOS, C and D, and the resistance and capacitance
+    of a resistor and a capacitor, R and C, with the mismatch dealt by
+    Ledare or, without `dealt`, drawn by the PDK's models (ngspice's
+    agauss, in the netlist's order)."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=4 * core.min_width_nm, l=2 * core.min_length_nm)
+    pmos = core.pmos(w=4 * core.min_width_nm, l=2 * core.min_length_nm)
+    pair = _mosfet_bench([("A", nmos), ("B", nmos)], circuit_pb2.NMOS, condition.vdd)
+    pmos_pair = _mosfet_bench(
+        [("C", pmos), ("D", pmos)], circuit_pb2.PMOS, condition.vdd
+    )
+    resistor = pdk.resistor_class("poly_high").resistor(l=units.um(10))
+    capacitor_class = pdk.capacitor_class("mim")
+    side = capacitor_class.descriptor.min_width_nm
+    capacitor = capacitor_class.capacitor(w=side, l=side)
+    simulator = replace(condition._simulator, mismatch=dealt)
+    result = simulator.op(pair)
+    found = {name: abs(result.scalar_i(f"V{name}")) for name in "AB"}
+    result = simulator.op(pmos_pair)
+    found |= {f"P{name}": abs(result.scalar_i(f"V{name}")) for name in "CD"}
+    bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    frequency = 1e6
+    bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
+    bench.add("R", resistor, a="r", b="gnd", body="gnd")
+    bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
+    bench.add("C", capacitor, a="c", b="gnd")
+    block = bench.build("conformance", [ground("gnd")])
+    op, ac = simulator.run(block, [Op(), Ac(frequency, frequency, 1)])
+    found["R"] = 1 / abs(op.scalar_i("VR"))
+    found["C"] = abs(complex(ac.i("VC")[0])) / (2 * math.pi * frequency)
+    return found
+
+
+@cache
+def _dealt_runs(pdk_name: str) -> dict[bool, list[dict[str, float]]]:
+    """`_pair_and_passives` in `_DEALT_SAMPLES` samples, dealt and not."""
+    pdk = pdk_lib.load(pdk_name)
+    samples = _monte_carlo_conditions(_nominal(pdk), _DEALT_SAMPLES)
+    cases = [(dealt, sample) for dealt in (True, False) for sample in samples]
+    measured = map_conditions(lambda c: _pair_and_passives(c[1], c[0], pdk), cases)
+    runs: dict[bool, list[dict[str, float]]] = {True: [], False: []}
+    for (dealt, _), values in zip(cases, measured):
+        runs[dealt].append(values)
+    return runs
+
+
+# How many Monte Carlo samples the test that a device varies as its fingers
+# do simulates: one of SKY130's sessions.
+_FINGER_SAMPLES = 8
+
+
+@cache
+def _finger_runs(
+    pdk_name: str,
+) -> tuple[list[dict[str, float]], list[dict[str, float]]]:
+    """In `_FINGER_SAMPLES` samples, how much the drain currents of the
+    devices of `_placed` that have several fingers, F and M, move from the
+    nominal ones, as fractions: written whole, and a finger at a time,
+    under a threshold gradient of size 0."""
+    pdk = pdk_lib.load(pdk_name)
+    devices = [d for d in _placed(pdk) if d[0] in ("F", "M")]
+    condition = _nominal(pdk)
+    nominal = _drain_currents(condition, devices)
+    split = Gradient("threshold", "nmos", 1.0, 0.0, 0.0)
+    samples = _monte_carlo_conditions(condition, _FINGER_SAMPLES)
+    cases = [(sample, gradient) for gradient in (None, split) for sample in samples]
+    measured = map_conditions(
+        lambda c: _drain_currents(replace(c[0], gradient=c[1]), devices), cases
+    )
+    moved = [{n: m[n] / nominal[n] - 1 for n in m} for m in measured]
+    return moved[: len(samples)], moved[len(samples) :]
+
+
 class ConformanceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
@@ -427,7 +517,8 @@ class ConformanceTest(unittest.TestCase):
         the nominal ones: neither names anything inside the PDK's
         subcircuits, nor the parameter that counts parallel devices for the
         mismatch. (A device of several fingers, split under a gradient,
-        draws a mismatch per finger, and so other values; see decisions/specs.md.)"""
+        draws a mismatch per finger, which moves it alike to first order;
+        see test_a_sample_varies_a_device_as_its_fingers.)"""
         runs = _gradient_runs(self.pdk.name)
         for k in range(_SAMPLES):
             plain = runs[("sample", "none", k)]
@@ -441,6 +532,108 @@ class ConformanceTest(unittest.TestCase):
                             expected[device],
                             delta=1e-9,
                         )
+
+    def test_a_samples_mismatch_is_dealt_by_ledare_alone(self) -> None:
+        """Every cell of the descriptor's classes, each device class's NMOS
+        and PMOS, each resistor's and capacitor's, takes its mismatch from
+        its instance or has none: a sample simulated with another of
+        ngspice's seeds gives the same results, to the bit. (The cells that
+        Magic extracts capacitors as, which only an extracted netlist has,
+        the copy of the models checks draw nothing.)"""
+        pdk = self.pdk
+        (sample,) = _monte_carlo_conditions(_nominal(pdk), 1)
+        ngspice, environment = simulation._ngspice()
+        benches: list[tuple[str, Block, list[Analysis]]] = []
+        for device_class in pdk.descriptor.device_classes:
+            cell = pdk.device_class(device_class.name)
+            size = {"w": 4 * cell.min_width_nm, "l": 2 * cell.min_length_nm}
+            for name, part, polarity in (
+                ("N", cell.nmos(**size), circuit_pb2.NMOS),
+                ("P", cell.pmos(**size), circuit_pb2.PMOS),
+            ):
+                bench = _mosfet_bench([(name, part)], polarity, sample.vdd)
+                benches.append((f"{device_class.name} {name}", bench, [Op()]))
+        for resistor_class in pdk.descriptor.resistor_classes:
+            resistor = pdk.resistor_class(resistor_class.name).resistor(l=units.um(10))
+            bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
+            bench.add("R", resistor, a="r", b="gnd", body="gnd")
+            block = bench.build("conformance", [ground("gnd")])
+            benches.append((resistor_class.name, block, [Op()]))
+        for capacitor_class in pdk.descriptor.capacitor_classes:
+            side = capacitor_class.min_width_nm
+            capacitor = pdk.capacitor_class(capacitor_class.name).capacitor(
+                w=side, l=side
+            )
+            bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
+            bench.add("C", capacitor, a="c", b="gnd")
+            block = bench.build("conformance", [ground("gnd")])
+            benches.append((capacitor_class.name, block, [Ac(1e6, 1e6, 1)]))
+        for name, bench, analyses in benches:
+            request = sample._simulator.request(bench, analyses)
+            other = type(request)()
+            other.CopyFrom(request)
+            other.deck = request.deck.replace("setseed 1\n", "setseed 1001\n")
+            with self.subTest(cell=name):
+                self.assertTrue(simulation.mismatch_models(request))
+                self.assertNotEqual(other.deck, request.deck)
+                first, second = (
+                    kernel.execute(r, pdk_lib.mismatch_root(pdk), ngspice, environment)
+                    for r in (request, other)
+                )
+                self.assertEqual(first.waveforms, second.waveforms)
+
+    def test_dealt_mismatch_varies_as_the_models_do(self) -> None:
+        """The copy of the models, given standard normal values, spreads an
+        NMOS pair's and a PMOS pair's currents, a resistance and a
+        capacitance as the PDK's models
+        do with their own draws; resistors and capacitors that don't vary
+        (GF180MCU's) vary neither way."""
+        runs = _dealt_runs(self.pdk.name)
+
+        def spread(dealt: bool, name: str) -> float:
+            if name == "AB":
+                values = [s["A"] / s["B"] for s in runs[dealt]]
+            elif name == "CD":
+                values = [s["PC"] / s["PD"] for s in runs[dealt]]
+            else:
+                values = [s[name] for s in runs[dealt]]
+            return statistics.stdev(values) / statistics.mean(values)
+
+        for name in ("AB", "CD", "R", "C"):
+            dealt, drawn = spread(True, name), spread(False, name)
+            with self.subTest(quantity=name):
+                if drawn == 0:
+                    self.assertEqual(dealt, 0)
+                    continue
+                self.assertTrue(
+                    0.75 < dealt / drawn < 1.33, f"{name}: {dealt:.4g} vs {drawn:.4g}"
+                )
+
+    def test_a_sample_varies_a_device_as_its_fingers(self) -> None:
+        """A schematic's device of several fingers is one instance, whose
+        random values are its fingers' sum over the square root of their
+        number: written a finger at a time, under a gradient of size 0, each
+        finger with its own, its current moves alike in each sample, so that
+        a sample before and after layout differs by what the layout does.
+        Alike to first order: each finger's mismatch is its own area's,
+        larger than the whole device's, and a model's second order in it
+        (SKY130's voff) moves the fingers' sum otherwise, by 6 % of the
+        spread, rms, over 32 samples, and up to 17 %; and on GF180MCU the
+        models give a device of several fingers 4 % more mismatch than its
+        fingers apart, as they widen each instance by 0.1 um."""
+        whole, split = _finger_runs(self.pdk.name)
+        for name in ("F", "M"):
+            moved = [sample[name] for sample in whole]
+            fingers = [sample[name] for sample in split]
+            spread = math.sqrt(statistics.fmean(m * m for m in moved))
+            apart = math.sqrt(
+                statistics.fmean((a - b) ** 2 for a, b in zip(moved, fingers))
+            )
+            with self.subTest(device=name):
+                self.assertGreater(statistics.correlation(moved, fingers), 0.99)
+                self.assertLess(apart, spread / 8)
 
     def test_passive_multipliers_are_parallel_devices(self) -> None:
         resistor_class = self.pdk.resistor_class("poly_high")

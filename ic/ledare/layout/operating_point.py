@@ -25,8 +25,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-import numpy as np
-
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.layout import mirror, names
 from ic.ledare.parallel import map_conditions
@@ -40,7 +38,7 @@ from ic.ledare.schematic.schematic import (
 )
 from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
-from ic.ledare.spec.spec import Spec
+from ic.ledare.spec.spec import Estimate, Spec, sigma
 
 # Monte Carlo samples of two units: a standard deviation from 100 samples is
 # known to about 7 %.
@@ -200,17 +198,18 @@ def unit_sigma(
     unit: circuit_pb2.Mosfet,
     amperes: float,
     samples: int = SAMPLES,
-) -> float:
+) -> Estimate:
     """The standard deviation, in volts, of the difference of the gate
     voltages of two units, each a finger of `unit`'s cell, finger width and
     length, diode-connected with its source on its bulk and fed `amperes`,
-    over `samples` Monte Carlo samples of mismatch at `condition`."""
+    over `samples` Monte Carlo samples of mismatch at `condition`, with its
+    confidence bounds (`spec.sigma`)."""
     bench = unit_bench(unit, amperes)
     differences = map_conditions(
         lambda sample: unit_difference(sample, bench),
         _monte_carlo_conditions(condition, samples),
     )
-    return float(np.std(differences, ddof=1))
+    return sigma(differences)
 
 
 def unit_bench(unit: circuit_pb2.Mosfet, amperes: float) -> Block:
@@ -250,10 +249,10 @@ def measure(spec: Spec, samples: int = SAMPLES) -> mirror.OperatingPoint | None:
     currents = device_currents(bench, spec.dut, condition)
     spreads: dict[tuple[bytes, float], float] = {}
 
-    def sigma(unit: circuit_pb2.Mosfet, amperes: float) -> float:
+    def lower(unit: circuit_pb2.Mosfet, amperes: float) -> float:
         key = (unit.SerializeToString(deterministic=True), amperes)
         if key not in spreads:
-            spreads[key] = unit_sigma(condition, unit, amperes, samples)
+            spreads[key] = unit_sigma(condition, unit, amperes, samples).lower
         return spreads[key]
 
-    return mirror.OperatingPoint(currents, sigma)
+    return mirror.OperatingPoint(currents, lower)

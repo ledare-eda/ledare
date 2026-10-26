@@ -14,8 +14,6 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-import numpy as np
-
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import calibration_pb2, eda, mirror, operating_point
 from ic.ledare.pdk import pdk as pdk_lib
@@ -32,7 +30,7 @@ from ic.ledare.spec.bench import (
     use,
 )
 from ic.ledare.spec.conditions import nominal
-from ic.ledare.spec.spec import Spec
+from ic.ledare.spec.spec import Spec, sigma
 
 
 def identity(pdk: pdk_lib.Pdk, package: circuit_pb2.Package, spice: str) -> bytes:
@@ -174,16 +172,16 @@ def collect(
         if plan.currents or plan.calibrations:
             raise ValueError("calibration data without an operating point")
         return None
+    # The lower bound of each spread, so that a high draw doesn't loosen
+    # the drops' limit (`mirror.OperatingPoint.unit_sigma`).
     sigmas = {
-        (item.unit.SerializeToString(deterministic=True), item.amperes): float(
-            np.std(
-                [values[index, sample] for sample in range(1, plan.samples + 1)], ddof=1
-            )
-        )
+        (item.unit.SerializeToString(deterministic=True), item.amperes): sigma(
+            [values[index, sample] for sample in range(1, plan.samples + 1)]
+        ).lower
         for index, item in enumerate(plan.calibrations)
     }
 
-    def sigma(unit: circuit_pb2.Mosfet, amperes: float) -> float:
+    def lower(unit: circuit_pb2.Mosfet, amperes: float) -> float:
         return sigmas[unit.SerializeToString(deterministic=True), amperes]
 
     return mirror.OperatingPoint(
@@ -191,7 +189,7 @@ def collect(
             device: dict(terminals.amperes)
             for device, terminals in plan.currents.items()
         },
-        sigma,
+        lower,
     )
 
 

@@ -64,6 +64,19 @@ class DatasheetTest(unittest.TestCase):
         self.assertIn("| delay | delay | 44 ps (≤ 100 ps; pass, 5 conditions) |", text)
         self.assertIn("1.1 V (567 mV to 1.053 V; **FAIL**, 20 conditions)", text)
 
+    def test_a_statistic_of_samples_shows_its_estimate_and_bound(self) -> None:
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        worst = report.expectations[0].worst
+        worst.value = 1.3e-10
+        worst.sampled.estimate = 1.08e-10
+        worst.sampled.samples = 50
+        worst.sampled.confidence = 0.95
+        text = datasheet.render([report])
+        self.assertIn(
+            "| delay | delay | 108 ps, 95% bound 130 ps of 50 samples (≤ 100 ps; ",
+            text,
+        )
+
     def test_post_layout_column(self) -> None:
         schematic = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
         extracted = spec_report_pb2.SpecReport()

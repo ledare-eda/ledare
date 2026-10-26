@@ -33,7 +33,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Generic, TypeVar, cast, get_args, get_origin, overload
 
+import numpy as np
+import numpy.typing as npt
 from google.protobuf.message import Message
+from scipy import special
 
 from ic.ledare import parameters as parameters_lib
 from ic.ledare.circuit import symmetry
@@ -223,7 +226,9 @@ class MonteCarlo:
 
     ``@spec(benches=(MonteCarlo((_bench, Bench.offset.call()), 100),))``
     injects ``BenchSamples[Bench]``. Checks read each prepared bench and
-    combine its domain values. Sample k has seed k; scheduling does not
+    combine its domain values, with `sigma` and `mean` for a statistic.
+    Sample k has seed k, and each device's mismatch in it is dealt by the
+    device's identity (ic/ledare/sim/mismatch.py); scheduling does not
     change the population or the PDK's complete simulator sessions.
     """
 
@@ -384,11 +389,143 @@ def _margins(value: float, limit: spec_report_pb2.Limit) -> tuple[float, float]:
     return margin, margin / ((high - low) / 2 or 1.0)
 
 
+# The confidence at which a statistic of Monte Carlo samples meets its
+# limit: the one-sided bound of every `Estimate` (decisions/specs.md,
+# "A statistic of Monte Carlo samples is checked by its confidence bound").
+CONFIDENCE = 0.95
+
+
+@dataclass(frozen=True)
+class Estimate:
+    """A statistic of a population that `samples` Monte Carlo samples
+    estimate, such as the standard deviation of an offset: its point
+    estimate, and the one-sided bounds below and above it at `confidence`.
+    `expect` checks the bound towards the limit, so that a margin that the
+    samples can't support fails rather than passing by their luck:
+
+        offsets = [bench.offset() for bench in samples]
+        expect(3 * sigma(offsets), "offset_3sigma", "V").at_most(limit)
+        expect(abs(mean(offsets)), "offset_mean", "V").at_most(limit)
+
+    It scales by a number, shifts by one and takes its absolute value as
+    the statistic does, its bounds with it."""
+
+    estimate: float
+    lower: float
+    upper: float
+    samples: int
+    confidence: float = CONFIDENCE
+
+    def _mapped(self, low: float, high: float, estimate: float) -> Estimate:
+        return replace(
+            self, estimate=estimate, lower=min(low, high), upper=max(low, high)
+        )
+
+    def __mul__(self, factor: float) -> Estimate:
+        return self._mapped(
+            self.lower * factor, self.upper * factor, self.estimate * factor
+        )
+
+    def __rmul__(self, factor: float) -> Estimate:
+        return self * factor
+
+    def __truediv__(self, divisor: float) -> Estimate:
+        return self * (1 / divisor)
+
+    def __neg__(self) -> Estimate:
+        return self * -1
+
+    def __add__(self, offset: float) -> Estimate:
+        return self._mapped(
+            self.lower + offset, self.upper + offset, self.estimate + offset
+        )
+
+    def __radd__(self, offset: float) -> Estimate:
+        return self + offset
+
+    def __sub__(self, offset: float) -> Estimate:
+        return self + -offset
+
+    def __abs__(self) -> Estimate:
+        """|x|: an interval about 0 gives 0 to the larger of its ends' sizes
+        (its upper bound holds at the confidence, as each side's does)."""
+        if self.lower >= 0:
+            return self
+        if self.upper <= 0:
+            return -self
+        return replace(
+            self,
+            estimate=abs(self.estimate),
+            lower=0.0,
+            upper=max(-self.lower, self.upper),
+        )
+
+
+def _samples(values: npt.ArrayLike) -> npt.NDArray[np.float64]:
+    array = np.asarray(values, dtype=np.float64)
+    if array.ndim != 1 or array.size < 2:
+        raise ValueError(
+            f"a statistic of samples needs at least two values, got {array.shape}"
+        )
+    return array
+
+
+def sigma(values: npt.ArrayLike) -> Estimate:
+    """The standard deviation of the population that `values`, Monte Carlo
+    samples, sample (ddof 1), with its bounds from the chi-square
+    distribution of n - 1 degrees of freedom: exact for a normal
+    population, as mismatch is to first order."""
+    array = _samples(values)
+    n = array.size
+    s = float(np.std(array, ddof=1))
+    tail = 1 - CONFIDENCE
+    # chdtri(k, p) is the chi-square value that k degrees exceed with
+    # probability p.
+    return Estimate(
+        estimate=s,
+        lower=s * math.sqrt((n - 1) / float(special.chdtri(n - 1, tail))),
+        upper=s * math.sqrt((n - 1) / float(special.chdtri(n - 1, 1 - tail))),
+        samples=n,
+    )
+
+
+def mean(values: npt.ArrayLike) -> Estimate:
+    """The mean of the population that `values`, Monte Carlo samples,
+    sample, with its bounds from Student's t distribution of n - 1 degrees
+    of freedom, the mean plus or minus t s / sqrt(n)."""
+    array = _samples(values)
+    n = array.size
+    m = float(np.mean(array))
+    half = (
+        float(special.stdtrit(n - 1, CONFIDENCE))
+        * float(np.std(array, ddof=1))
+        / math.sqrt(n)
+    )
+    return Estimate(estimate=m, lower=m - half, upper=m + half, samples=n)
+
+
+def _bound(estimate: Estimate, limit: spec_report_pb2.Limit) -> float:
+    """The bound of `estimate` that `limit` is checked against: the upper
+    for an upper limit, the lower for a lower one, and for a range the one
+    nearer its end."""
+    kind = limit.WhichOneof("kind")
+    if kind == "at_least":
+        return estimate.lower
+    if kind == "at_most":
+        return estimate.upper
+    low, high = limit.between.low, limit.between.high
+    return (
+        estimate.lower
+        if estimate.lower - low < high - estimate.upper
+        else estimate.upper
+    )
+
+
 class Expectation:
     """A measured value, waiting for its limit."""
 
-    def __init__(self, value: float, label: str, unit: str) -> None:
-        self._value = float(value)
+    def __init__(self, value: float | Estimate, label: str, unit: str) -> None:
+        self._value = value if isinstance(value, Estimate) else float(value)
         self._label = label
         self._unit = unit
 
@@ -396,19 +533,30 @@ class Expectation:
         recording = _current.get(None)
         if recording is None:
             raise RuntimeError("expect() was called outside of a spec test")
-        margin, relative = _margins(self._value, limit)
+        sampled: spec_report_pb2.Sampled | None = None
+        if isinstance(self._value, Estimate):
+            value = _bound(self._value, limit)
+            sampled = spec_report_pb2.Sampled(
+                estimate=self._value.estimate,
+                samples=self._value.samples,
+                confidence=self._value.confidence,
+            )
+        else:
+            value = self._value
+        margin, relative = _margins(value, limit)
         passed = margin >= 0
         recording.measurements.append(
             spec_report_pb2.Measurement(
                 test=recording.test,
                 label=self._label,
                 condition=recording.condition.proto(),
-                value=self._value,
+                value=value,
                 unit=self._unit,
                 limit=limit,
                 passed=passed,
                 margin=margin,
                 relative_margin=relative,
+                sampled=sampled,
             )
         )
         return passed
@@ -436,12 +584,15 @@ class Expectation:
         return self.between(target - tolerance, target + tolerance)
 
 
-def expect(value: float, label: str, unit: str = "") -> Expectation:
+def expect(value: float | Estimate, label: str, unit: str = "") -> Expectation:
     """Starts an expectation on a measured value. Complete it with a limit:
 
         expect(gain_db, "dc_gain", "dB").at_least(60)
 
     `label` identifies the expectation in reports; keep it stable over time.
+    A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
+    confidence bound towards the limit, which the report records as the
+    value, with the estimate (`Measurement.sampled`).
     """
     return Expectation(value, label, unit)
 

@@ -37,6 +37,8 @@ py_library(
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
+        "@pypi//numpy",
+        "@pypi//scipy",
     ],
 )
 

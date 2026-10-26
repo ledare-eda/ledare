@@ -9,8 +9,8 @@ AGENTS.md before adding one.
 | File | Covers |
 |---|---|
 | [schematics.md](decisions/schematics.md) | The circuit format, schematics, and intents: symmetry, matching and coupling declarations |
-| [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator, and how bench measurements, Monte Carlo and gradient cases run in Bazel |
-| [specs.md](decisions/specs.md) | A use's requirements, what a spec bounds (area, power, delay, offsets under gradients), its operating point, sweeps |
+| [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator, how Monte Carlo samples deal mismatch, and how bench measurements, Monte Carlo and gradient cases run in Bazel |
+| [specs.md](decisions/specs.md) | A use's requirements, what a spec bounds (area, power, delay, offsets under gradients), statistics of Monte Carlo samples, its operating point, sweeps |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | Which PDKs, where they come from, their corners, how the EDA tools are built and run, type checking of scratch code |
 | [layout_library.md](decisions/layout_library.md) | The layout library: cells, layers, passives, hierarchy, pins, composition and supplies, GDS, golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry and matching tests |
@@ -160,13 +160,22 @@ usage: [simulations.md](simulations.md).
 **Results are reproducible, Monte Carlo and extraction included.** A build
 action that isn't deterministic gives other results on another machine or
 after a cache eviction, with nothing changed. So Monte Carlo sample k has
-seed k, extraction writes the same netlist in every run, tools run in UTC,
-and no golden hash depends on the order of drawing or on
-`PYTHONHASHSEED`. Details:
+seed k, and Ledare deals each device's mismatch in it from k and the
+device's identity, not its place in the netlist, so that a layout change
+that keeps a device keeps its values; extraction writes the same netlist
+in every run, tools run in UTC, and no golden hash depends on the order of
+drawing or on `PYTHONHASHSEED`. Details:
 [netlists_and_simulation.md](decisions/netlists_and_simulation.md),
 [verification.md](decisions/verification.md),
 [pdks_and_tools.md](decisions/pdks_and_tools.md),
 [layout_library.md](decisions/layout_library.md).
+
+**A statistic of Monte Carlo samples is checked by its confidence
+bound.** A check reduces samples with `spec.sigma` and `spec.mean`, and
+`expect` holds the one-sided bound at `spec.CONFIDENCE` (95 %, the same in
+every spec) to the limit, not the estimate, so that a margin that the
+samples can't support fails rather than passing by luck. Details:
+[specs.md](decisions/specs.md), "Monte Carlo statistics".
 
 **What a use requires of a block is data, which its spec reads.** The
 conditions and limits of a use (a load, a delay, an area) are a

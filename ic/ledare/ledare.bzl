@@ -883,6 +883,7 @@ def _spec_check(name, block, pdk, size, shard_count, tags, extracted = None, lvs
         lvs = lvs,
         models = "//ic/ledare/pdk:" + pdk + "_simulation",
         model_root = "//ic/ledare/pdk:" + pdk + "_root",
+        mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
         tags = tags + ["manual"],
     )
     arguments = name + "_arguments"
@@ -2211,6 +2212,7 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         runner = ":" + planner,
         models = "//ic/ledare/pdk:" + pdk + "_simulation",
         model_root = "//ic/ledare/pdk:" + pdk + "_root",
+        mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
         tags = ["manual"],
         visibility = private,
     )

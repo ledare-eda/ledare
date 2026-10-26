@@ -252,3 +252,13 @@ def root(pdk: Pdk) -> Path:
     For framework code only: block code must not read files.
     """
     return _runfile(f"{pdk.descriptor.family}/PDK_ROOT").parent
+
+
+def mismatch_root(pdk: Pdk) -> Path:
+    """The directory holding the copy of the PDK's models that Monte Carlo
+    samples simulate with, laid out as `root`: the cells that vary take
+    their mismatch from each instance (ic/ledare/pdk/mismatch_models.py).
+
+    For framework code only: block code must not read files.
+    """
+    return _runfile(f"_main/ic/ledare/pdk/{pdk.name}_mismatch_models/PDK_ROOT").parent

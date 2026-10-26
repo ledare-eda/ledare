@@ -624,8 +624,9 @@ def table(report: sweep_pb2.SweepReport) -> str:
         for row in rows
     ]
     legend = (
-        "Worst value over the spec's conditions: schematic / post-layout. "
-        "'!n': fails at n conditions."
+        "Worst value over the spec's conditions: schematic / post-layout; of a "
+        "statistic of Monte Carlo samples, its one-sided confidence bound, which "
+        "its limit is checked against. '!n': fails at n conditions."
     )
     instances = (
         [

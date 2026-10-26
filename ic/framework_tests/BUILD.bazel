@@ -218,6 +218,29 @@ py_test(
     ],
 )
 
+# That real blocks' Monte Carlo samples deal the same units before and
+# after layout, the buffer's inverters and the preamplifier's quads.
+py_test(
+    name = "mismatch_units_test",
+    size = "small",
+    srcs = ["mismatch_units_test.py"],
+    deps = [
+        "//ic/blocks/buffer",
+        "//ic/blocks/buffer:buffer_parameters",
+        "//ic/blocks/preamp",
+        "//ic/blocks/preamp:preamp_parameters",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:places",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:mismatch",
+        "//ic/ledare/sim:netlister",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The preamplifier's picture (ic/blocks/preamp). Medium: it expands the
 # picture again for each edit, move and swap of columns that the edit tools
 # accept, in 60 to 140 s, past a small test's minute.

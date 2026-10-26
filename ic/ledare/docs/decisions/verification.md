@@ -707,9 +707,12 @@ by sigma * sqrt((1 / n_a + 1 / n_b) / 2) / 10, a tenth of the random
 spread of their gate voltages' difference, where sigma is that of two
 unit fingers, each diode-connected and fed the members' current per
 finger, over 100 Monte Carlo samples of mismatch at the nominal
-condition: an offset a tenth of the random one widens the offset's spread
-by half a percent. The drops compare members that are each other's
-mirror image too. The net that they share is then its own image, whose
+condition, its lower 95 % bound (0.90 times the estimate), so that a high
+draw doesn't loosen the limit (specs.md, "A statistic of Monte Carlo
+samples is checked by its one-sided 95 % confidence bound"): an offset a
+tenth of the random one widens the offset's spread by half a percent. The
+drops compare members that are each other's mirror image too. The net
+that they share is then its own image, whose
 pin the pairs leave out, as it is on one side where a parent connects
 it; so the pairs compare the resistances between the members' terminals
 and other devices' on it, but never the members' drops to the pin, where

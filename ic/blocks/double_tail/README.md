@@ -109,9 +109,15 @@ the double tail is for:
   mismatch and step towards +6 mV, a threshold of zero would read as up to
   a step (0.2 mV) high, and in the Monte Carlo's, which start at -60 mV,
   as up to 1.6 mV high.
-* The 3-sigma offset from mismatch, over 30 Monte Carlo samples at the
+* The 3-sigma offset from mismatch, over 176 Monte Carlo samples at the
   nominal condition and a common mode of 0.6 of the supply, is at most
-  30 mV, and their mean at most 5 mV, the StrongARM's limits. The
+  30 mV, and their mean at most 5 mV, the StrongARM's limits, each held
+  by its 95 % confidence bound. On sky130A the offset is 85 % of the limit
+  (25.6 mV, three runs of 30 samples pooled), where the bound of 30
+  samples, 1.28 times the estimate, failed the limit; of 176, 1.10 times,
+  it passes with a 90 % chance at that spread. The spec's 176 give
+  22.2 mV before layout and 23.6 mV after, whose bound, 25.9 mV, is 14 %
+  within the limit. The
   StrongARM's spec measured its offset at 0.6 of the supply too when these
   sizes were chosen, and now measures it at half the supply, where a DAC's
   top plates hold the inputs (see "Compared with the StrongARM" for both
@@ -167,7 +173,7 @@ coupling (see [Coupling regression](#coupling-regression)) are in
 `requirements/<pdk>.textproto`. How the tests measure stays in the spec:
 the conditions, the outputs' and `fn` and `fp`'s reset within 5 % of the
 supply, the common mode of 0.6 of the supply at which the offset is
-measured, the 30 samples, the coupling's weights, and the gradients'
+measured, the 176 samples, the coupling's weights, and the gradients'
 tenth of the offset budget.
 
 ## Coupling regression
@@ -398,8 +404,8 @@ Before and after layout, the worst over each test's conditions:
 | Outputs at the end of the reset | 0.16 mV | 0.18 mV | 0.72 mV | 1.11 mV | 5 % of the supply |
 | `fn`, `fp` at the end of the reset | 2.967 V | 2.966 V | 1.612 V | 1.589 V | 95 % of the supply |
 | Offset without mismatch | -0.03 mV | 0.58 mV | 0.08 mV | 0.09 mV | ±1 mV |
-| 3-sigma offset (30 samples) | 18.0 mV | 18.3 mV | 25.6 mV | 22.3 mV | 30 mV |
-| Mean offset (magnitude) | 0.29 mV | 0.76 mV | 2.06 mV | 2.60 mV | 5 mV |
+| 3-sigma offset (176 samples; its 95 % bound) | 18.7 mV (20.5) | 19.6 mV (21.5) | 22.2 mV (24.3) | 23.6 mV (25.9) | 30 mV |
+| Mean offset (magnitude; its 95 % bound) | 0.05 mV (0.83) | 0.33 mV (1.15) | 0.04 mV (0.96) | 0.04 mV (1.02) | 5 mV |
 | Offset per threshold gradient | 6.94 µm | 6.93 µm | 3.98 µm | 4.02 µm | 300 µm |
 | Offset per current-factor gradient | 8.49 µV per %/mm | 9.52 µV per %/mm | 0.96 µV per %/mm | 0.92 µV per %/mm | 3 mV per %/mm |
 | Energy per decision | 2.48 pJ | 2.76 pJ | 1.080 pJ | 1.180 pJ | 3.69 pJ, 1.2625 pJ |
@@ -417,7 +423,11 @@ decision and 17 % to gf180mcuD's, from the wiring: the extraction puts
 its 5 fF load, and 2.9 and 3.8 fF on `fn`'s and `fp`'s. With the gaps
 that the layout stated before they were `auto`, in a cell 5.40 and
 3.82 µm taller, it decided in 586.7 and 473.0 ps, and the 3-sigma
-offsets, from other fingers' draws, were 19.0 and 26.3 mV. The
+offsets of 30 of ngspice's samples, drawn in the netlist's order, were
+19.0 and 26.3 mV. The offsets before and after layout are of the same
+samples, each device's values dealt by its identity
+(ic/ledare/sim/mismatch.py), so layout adds what its wiring does: 5 %
+on gf180mcuD and 6 % on sky130A. The
 [qualification](qualification/README.md) gives the authored
 construction's results beside these.
 

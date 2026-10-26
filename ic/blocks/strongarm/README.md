@@ -214,13 +214,14 @@ kickback.
 On gf180mcuD, the sizes chosen with an earlier layout pass with the drawn
 picture: the worst decision takes 695 ps after layout (715 ps with every
 pin over the cell's height), against the 1.5 ns limit, and the 3-sigma
-offset is 18.5 mV before layout and 16.3 mV after. A standard deviation from
-30 samples is within 0.80 to 1.34 times the estimate at 95 % confidence, so
-at that confidence the offset before layout is at most 24.8 mV, within the
-limit. A wider NMOS latch would help at a high common mode (see "Spec"): a
-2 µm one rather than 1 µm has 26.3 rather than 45.2 mV at 0.8 of the supply
-and, before layout, decides in 480 rather than 526 ps at worst at ss and
-125 °C, which a later change should try through layout.
+offset is 17.1 mV before layout and 17.4 mV after, of the same samples,
+each device's values dealt by its identity (ic/ledare/sim/mismatch.py).
+The spec holds the one-sided 95 % bound of 30 samples' standard deviation,
+1.28 times the estimate, to the limit: 21.8 and 22.3 mV, within it. A
+wider NMOS latch would help at a high common mode (see "Spec"): a 2 µm one
+rather than 1 µm has 26.3 rather than 45.2 mV at 0.8 of the supply and,
+before layout, decides in 480 rather than 526 ps at worst at ss and 125
+°C, which a later change should try through layout.
 
 ## Layout
 
@@ -858,10 +859,11 @@ sides, as mirror images, so that the clock's edges move the nodes'
 common mode and not their difference. `vdd` no longer couples to the
 inputs. The decision takes 2 ps longer on sky130A and 6 ps less on
 gf180mcuD, where the internal nodes have 10 % less wiring. The offsets
-from mismatch differ by less than the spec's 30 samples can tell apart
+from mismatch differed by less than the spec's 30 samples can tell apart
 (a standard deviation from 30 samples is within 0.80 to 1.34 times the
-estimate), as the extracted netlists' devices draw other random values;
-the offsets per unit of gradient are the same.
+estimate), as the extracted netlists' devices drew other random values
+when ngspice dealt them in the netlist's order; the offsets per unit of
+gradient are the same.
 
 So clear wins on neither PDK: on sky130A the cell is over its area
 limit, and on gf180mcuD it takes 20 % more area, four fifths of the
@@ -943,9 +945,9 @@ edges (see "Pins" for what that changed).
   tail's network and 13 ps in vss's, and 19 ps at the second, where the
   tail's and vss's resistance saves 48 ps (see "Current"). The decision
   time after layout is 1.56 times the schematic's at the worst condition
-  (398 against 255 ps). The 3-sigma offsets differ by what 30 samples
-  allow: those of the extracted netlist draw other values, one device per
-  finger.
+  (398 against 255 ps). The 3-sigma offsets before and after layout are
+  of the same samples, each device's values dealt by its identity, so
+  they differ by what the layout does.
 * **Aggressors.** The clock's column, over the whole cell, runs on the axis
   between the outputs' pins, 0.675 µm from each on sky130A (0.89 µm on
   gf180mcuD). On sky130A it costs nothing that can be measured: with that
@@ -1452,8 +1454,8 @@ spec draws):
 | | gf180mcuD | post-layout | sky130A | post-layout | Limit |
 |---|---|---|---|---|---|
 | Worst decision time | 526 ps | 667 ps | 255 ps | 374 ps | 1.5 ns, 500 ps |
-| 3-sigma offset | 18.5 mV | 12.2 mV | 10.6 mV | 8.8 mV | 30 mV |
-| Mean offset | 1.08 mV | 0.41 mV | 1.02 mV | 0.07 mV | 5 mV |
+| 3-sigma offset (30 samples; its 95 % bound) | 17.1 mV (21.8) | 17.4 mV (22.3) | 12.4 mV (15.9) | 12.3 mV (15.7) | 30 mV |
+| Mean offset (its 95 % bound) | 0.41 mV (2.17) | 0.47 mV (2.27) | 0.95 mV (2.23) | 0.88 mV (2.15) | 5 mV |
 | Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 200 µV | ±1.5 mV |
 | Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
 | Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.402 pJ | 1.89 pJ, 0.504 pJ |

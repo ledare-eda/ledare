@@ -32,7 +32,9 @@ min_gain: 0.97
 
 # The 3-sigma spread of DNL and INL from the capacitors' mismatch, at most
 # 0.25 LSB. Its origin isn't recorded: it has been this since the block was
-# added, as a constant of its spec.
+# added, as a constant of its spec. GF180MCU's models give MIM capacitors no
+# mismatch, so on gf180mcuD the spread is identically 0, and the test
+# measures nothing here (README.md).
 max_mismatch_3sigma_lsb: 0.25
 
 # No floorplan gives the array room: it is the converter's largest block,

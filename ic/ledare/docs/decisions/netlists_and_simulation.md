@@ -1,7 +1,8 @@
 # Ledare design decisions: netlists and simulation
 
-Netlisting, the simulator, and how bench measurements, Monte Carlo
-populations and gradient cases run in Bazel. The entries under
+Netlisting, the simulator, how Monte Carlo samples deal each device's
+mismatch, and how bench measurements, Monte Carlo populations and gradient
+cases run in Bazel. The entries under
 "Superseded" describe how measurements were scheduled before bench
 measurements declared their solver work; each note says what is gone.
 How a spec uses gradients is in [specs.md](specs.md).
@@ -95,7 +96,67 @@ to run. `.option seed` works but is re-applied by every `mc_source`, so all
 samples of a session would be identical. Running `setseed k` and `mc_source`
 for every sample gives reproducible values that do not depend on which
 session a sample runs in; sessions of several samples (`monte_carlo_session`
-in the PDK descriptor) then only save model loading time.
+in the PDK descriptor) then only save model loading time. The seed still
+draws process variation, which is the die's; mismatch Ledare deals itself
+(next entry).
+
+**Mismatch is dealt by device: a device's random values in sample k depend
+on k and its identity alone.** ngspice draws the models' `agauss` from one
+sequence in the order in which it expands the netlist, and an extracted
+netlist lists its fingers in Magic's order, so a layout change that kept
+every device redealt the whole sample, and its statistics moved by their
+sampling error. So each descriptor lists the cells that vary and their
+random parameters (`Simulation.mismatch_cells`), and a copy of the pinned
+models (`<pdk>_mismatch_models`, ic/ledare/pdk/mismatch_models.py) takes
+each as an instance parameter, `mm_<parameter>`: `agauss(mu, alpha, n)`
+becomes `mu + alpha / n` times it. The copy fails to build if a listed cell
+draws otherwise (another parameter, another random function, two draws in
+one assignment), if a listed cell or parameter is drawn nowhere, or if a
+cell that a class names, `extracted_cell` included, draws but isn't listed,
+so that a new PDK can't fall back to the netlist's order unnoticed. A
+sample's netlist gives each unit, a MOSFET's finger or one of a resistor's
+or capacitor's multiplier, a standard normal value from a hash of k and its
+identity: its device's path of instances from the testbench, its index and
+the parameter (`DUT/X1/M1#3:vth0`, ic/ledare/sim/mismatch.py), set by each
+seed of a session with `alterparam` before `mc_source`. After layout a
+finger's index is its rank among its device's fingers by where it is, y
+then x, as a gradient's netlist writes them, and a resistor's or a
+capacitor's its rank in the netlist, as the netlist gives no place of them
+(`Block.units`, places.py); a unit carries its schematic device's cell. A
+device's units are alike and in parallel, so their order matters to their
+own values only, not to the device's to first order. A schematic device is
+one instance, whose value is its units' sum over the square root of their
+number, which moves it as its units move its fingers, to first order, so
+that the same sample before and after layout differs by what the layout
+does. A module placed at several paths is written once per path; a dummy,
+no unit, takes the models' nominal values. Monte Carlo requests, which
+their deck's second line marks (`simulator.MISMATCH_MODELS`), simulate in
+solver actions of their own, which depend on the copy, so that the others
+don't; a field of `SessionRequest` would change the kernel, which every
+solver action runs. Values are written to 12 significant digits, so that
+a machine's last bit of libm doesn't change a request. Each PDK's
+conformance test checks that a sample doesn't depend on ngspice's seed for
+any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor
+and a capacitor as the PDK's models do, and that a device of several
+fingers moves with its fingers written one at a time.
+*Rejected:* sorting the extracted netlist into a canonical order (a finger
+gained or lost moves every later device's draws); `alter` of each
+instance's `delvto` and `mulu0` with the switch off (SKY130's mismatch is
+in its model cards' vth0, toxe and voff, which no instance parameter
+reaches, and it names the PDKs' inner instances); a mismatch model of
+Ledare's from Pelgrom coefficients, at the gate and in `m` (it would
+replace the PDKs' models, which sign off the spread); copies of the models
+by hand (they drift from the pinned PDK, which the generated copy follows
+or fails on); one value for all of a device's fingers (each finger would
+vary as the whole device, not as its own area); the schematic's devices
+written a finger at a time in every sample, to share each finger's values
+exactly (the netlist would no longer be the schematic's, for a residual of
+4 to 6 % of the spread, rms: the second order of SKY130's voff in each
+finger's own mismatch, and GF180MCU's models, which widen each instance by
+0.1 µm, giving a device of several fingers a few percent more mismatch
+than its fingers apart); ranking a resistor's or capacitor's units by place (the
+extraction would need their points, and every extracted netlist would
+change); the copy for every request (every simulation would run again).
 
 **Transient integration is selected per analysis.** `Tran(...,
 method="trapezoidal")` is the default, and `method="gear"` chooses Gear;

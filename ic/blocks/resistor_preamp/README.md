@@ -94,8 +94,8 @@ has 50 samples. Worst values over those conditions are:
 | Bandwidth | 996.6 MHz | 797.9 MHz | ≥ 732.1 MHz |
 | Output common mode / supply | 0.704–0.778 | 0.702–0.775 | 0.5–0.8 |
 | Supply current | 475.54 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
-| Random offset, three sigma | 12.58 mV | 11.63 mV | ≤ 15 mV |
-| Absolute mean offset | 0.364 mV | 0.250 mV | ≤ 3 mV |
+| Random offset, three sigma (its 95 % bound) | 11.56 mV (13.89) | 11.54 mV (13.87) | ≤ 15 mV |
+| Absolute mean offset (its 95 % bound) | 0.040 mV (0.95) | 0.067 mV (0.96) | ≤ 3 mV |
 | Output after the large-input step | 22.32 mV | 14.51 mV | ≥ 5 mV |
 
 The extracted bandwidth and recovery minima occur at sf, 125 °C, and

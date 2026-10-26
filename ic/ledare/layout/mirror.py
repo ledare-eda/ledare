@@ -580,7 +580,9 @@ class OperatingPoint:
     # The standard deviation, in volts, of the difference of the gate
     # voltages of two units, each a finger of the given MOSFET's cell,
     # finger width and length, diode-connected and carrying the given
-    # amperes.
+    # amperes: the lower 95 % bound of its Monte Carlo samples' estimate
+    # (`spec.sigma`), 0.90 times it of 100 samples, so that a high draw
+    # doesn't loosen the drops' limit.
     unit_sigma: Callable[[circuit_pb2.Mosfet, float], float]
 
 
@@ -628,7 +630,8 @@ class RuleComparison:
     covered: int = 0
     # For the drops: the current per unit finger at which the members were
     # compared, in amperes, and the standard deviation of the difference of
-    # two units' gate voltages there, in volts.
+    # two units' gate voltages there, in volts, its lower 95 % bound
+    # (`OperatingPoint.unit_sigma`).
     finger_current: float = 0.0
     unit_sigma: float = 0.0
 

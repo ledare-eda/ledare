@@ -13,6 +13,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.sim import netlister
 from ic.ledare.sim.gradient import Gradient, Place
+from ic.ledare.sim.mismatch import Dealer, Unit
 
 
 def _runfile(path: str) -> Path:
@@ -455,6 +456,148 @@ class NetlisterTest(unittest.TestCase):
         ):
             netlister.circuit(
                 package, pdk_lib.load("sky130A").descriptor, gradient, places
+            )
+
+    def test_monte_carlo_samples_deal_each_device_by_its_path(self) -> None:
+        """Of a Monte Carlo sample, each device of a cell that varies gets
+        its random values as instance parameters, by its path of instances
+        and its units, and a module placed twice is written once for each,
+        as each instance's devices vary on their own."""
+        package = _inverter()
+        inverter = next(m for m in package.modules if m.name == "inverter")
+        inverter.netlist.devices[0].mosfet.fingers = 2
+        inverter.netlist.devices[0].mosfet.finger_width_nm = 420
+        buffer = circuit_pb2.Module(
+            name="buffer",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=inverter.ports,
+            netlist=circuit_pb2.Netlist(nets=["a", "m", "y", "vdd", "vss"]),
+        )
+        for name, a, y in (("X1", "a", "m"), ("X2", "m", "y")):
+            instance = buffer.netlist.instances.add(name=name, module="inverter")
+            for port, net in (("a", a), ("y", y), ("vdd", "vdd"), ("vss", "vss")):
+                instance.connections.add(port=port, net=net)
+        package.modules.append(buffer)
+        bench = next(m for m in package.modules if m.name == "inverter_tb")
+        bench.netlist.instances[0].module = "buffer"
+        dealer = Dealer()
+        spice = netlister.circuit(
+            package, pdk_lib.load("sky130A").descriptor, dealer=dealer
+        )
+        self.assertIn("XX1 a m vdd vss inverter__dut_X1\n", spice)
+        self.assertIn("XX2 m y vdd vss inverter__dut_X2\n", spice)
+        self.assertIn("Xdut in out vdd 0 buffer\n", spice)
+        self.assertNotIn(".subckt inverter ", spice)
+        self.assertIn(
+            "XMN y a vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 nf=1 m=2 "
+            "ad=0.0588 pd=0.7 as=0.1113 ps=1.37 mult=2 mm_nfactor={ledare_mm_0} "
+            "mm_toxe={ledare_mm_1} mm_voff={ledare_mm_2} mm_vth0={ledare_mm_3}\n",
+            spice,
+        )
+        units = {draw.parameter: draw.units for draw in dealer.draws}
+        self.assertEqual(units["ledare_mm_3"], ("dut/X1/MN#0:vth0", "dut/X1/MN#1:vth0"))
+        self.assertEqual(units["ledare_mm_7"], ("dut/X1/MP#0:vth0",))
+        self.assertEqual(
+            units["ledare_mm_11"], ("dut/X2/MN#0:vth0", "dut/X2/MN#1:vth0")
+        )
+        self.assertEqual(len(dealer.draws), 16)
+
+    def test_a_placed_module_placed_twice_keeps_its_places_per_copy(self) -> None:
+        """Under a gradient and mismatch together, each copy of a module
+        placed twice, written once per path, is shifted by its places."""
+        package = _inverter()
+        bench = next(m for m in package.modules if m.name == "inverter_tb")
+        dut = bench.netlist.instances[0]
+        twin = bench.netlist.instances.add(name="twin", module=dut.module)
+        twin.connections.extend(dut.connections)
+        places = {
+            "inverter": [Place("MN", "nmos", 1e5, 0), Place("MP", "pmos", 1e5, 0)]
+        }
+        gradient = Gradient("threshold", "nmos", 1.0, 0.0, 10.0)
+        spice = netlister.circuit(
+            package,
+            pdk_lib.load("sky130A").descriptor,
+            gradient,
+            places,
+            dealer=Dealer(),
+        )
+        self.assertIn(".subckt inverter__dut a y vdd vss\n", spice)
+        self.assertIn(".subckt inverter__twin a y vdd vss\n", spice)
+        self.assertEqual(
+            spice.count("VXMN_f0_gradient a XMN_f0_gradient_gate DC 0.001"), 2
+        )
+
+    def test_monte_carlo_samples_deal_extracted_devices_by_their_units(self) -> None:
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+        module.external_spice.spice = (
+            ".subckt inverter a y vdd vss\n"
+            "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
+            "X1 vdd.t2 a.t0 y.t1 vdd.t1 sky130_fd_pr__pfet_01v8 w=1.26 l=0.15\n"
+            "X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n"
+            "R0 a a.t0 2.0\n"
+            ".ends inverter\n"
+        )
+        pdk = pdk_lib.load("sky130A").descriptor
+        dealer = Dealer()
+        units = {
+            "inverter": [
+                Unit("X0", "MN", 0, "sky130_fd_pr__nfet_01v8"),
+                Unit("X1", "MP", 0, "sky130_fd_pr__pfet_01v8"),
+            ]
+        }
+        spice = netlister.circuit(package, pdk, dealer=dealer, units=units)
+        self.assertIn(
+            "X0 y a.t1 vss.t0 vss.t3 sky130_fd_pr__nfet_01v8 w=0.42 l=0.15 "
+            "mm_nfactor={ledare_mm_0} mm_toxe={ledare_mm_1} mm_voff={ledare_mm_2} "
+            "mm_vth0={ledare_mm_3}\n",
+            spice,
+        )
+        # A dummy, which is no unit, keeps the models' nominal values.
+        self.assertIn(
+            "X2 vss vss vss vss sky130_fd_pr__nfet_01v8 w=0.42 l=0.15\n", spice
+        )
+        self.assertEqual(dealer.draws[7].units, ("dut/MP#0:vth0",))
+        with self.assertRaisesRegex(netlister.NetlistError, "without the units"):
+            netlister.circuit(package, pdk, dealer=Dealer())
+        units["inverter"].append(Unit("X9", "MN", 1, "sky130_fd_pr__nfet_01v8"))
+        with self.assertRaisesRegex(netlister.NetlistError, "no device X9"):
+            netlister.circuit(package, pdk, dealer=Dealer(), units=units)
+        # A unit's line must be of its cell.
+        units["inverter"][1:] = [Unit("X1", "MP", 0, "sky130_fd_pr__nfet_01v8")]
+        with self.assertRaisesRegex(netlister.NetlistError, "but its unit is of MP"):
+            netlister.circuit(package, pdk, dealer=Dealer(), units=units)
+
+    def test_extracted_cells_take_their_schematic_cells_values(self) -> None:
+        """Magic extracts GF180MCU's MIM capacitor as another cell, whose
+        unit takes the random values of the schematic's cell."""
+        package = _inverter()
+        module = next(m for m in package.modules if m.name == "inverter")
+        module.ClearField("netlist")
+        module.external_spice.subckt = "inverter"
+        module.external_spice.spice = (
+            ".subckt inverter a y vdd vss\n"
+            "X0 y vss cap_mim_2f0_m4m5_noshield c_width=5e-06 c_length=5e-06\n"
+            ".ends inverter\n"
+        )
+        pdk = pdk_pb2.Pdk()
+        pdk.CopyFrom(pdk_lib.load("gf180mcuD").descriptor)
+        pdk.simulation.mismatch_cells.add(cell="cap_mim_2f0fF", parameters=["c0"])
+        dealer = Dealer()
+        units = {"inverter": [Unit("X0", "C1", 0, "cap_mim_2f0fF")]}
+        spice = netlister.circuit(package, pdk, dealer=dealer, units=units)
+        self.assertIn("c_length=5e-06 mm_c0={ledare_mm_0}\n", spice)
+        self.assertEqual(dealer.draws[0].units, ("dut/C1#0:c0",))
+        # A unit of a cell that the PDK doesn't list as varying is an error.
+        units = {"inverter": [Unit("X0", "C1", 0, "cap_mim_2f0fF")]}
+        with self.assertRaisesRegex(netlister.NetlistError, "doesn't list as varying"):
+            netlister.circuit(
+                package,
+                pdk_lib.load("gf180mcuD").descriptor,
+                dealer=Dealer(),
+                units=units,
             )
 
     def test_sources(self) -> None:

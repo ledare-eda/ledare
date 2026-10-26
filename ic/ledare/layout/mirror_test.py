@@ -1306,7 +1306,8 @@ class GroupReportTest(unittest.TestCase):
                 "  M1/M2 (moderate):",
                 "    same drops: falls short in 1 of 2 comparisons; the worst, M1 "
                 "at 100 uV and M2 at 1000 uV on vss, 900 uV apart (limit 433 uV); at "
-                "10 uA per finger, two units 5 mV apart at one sigma; known: the "
+                "10 uA per finger, two units at least 5 mV apart at one sigma (95 %); "
+                "known: the "
                 "output is far from the pin",
             ],
         )
@@ -1338,7 +1339,7 @@ class GroupReportTest(unittest.TestCase):
             pair_drops,
             r"^    same drops: met in 2 comparisons; the nearest its limit, M1 "
             r"at .* uV and M2 at .* uV on (ibias|vss), .* uV apart \(limit 500 uV\); "
-            r"at 10 uA per finger, two units 5 mV apart at one sigma$",
+            r"at 10 uA per finger, two units at least 5 mV apart at one sigma \(95 %\)$",
         )
         self.assertEqual(
             pair_coupling,

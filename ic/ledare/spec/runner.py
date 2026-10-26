@@ -196,7 +196,7 @@ class SpecRun:
                 if not measurement.passed:
                     failures.append(
                         f"[{condition.describe()}] {measurement.label} = "
-                        f"{measurement.value:.6g} {measurement.unit}, "
+                        f"{describe_value(measurement)}, "
                         f"limit {describe_limit(measurement.limit)}"
                     )
             if not measurements and error is None:
@@ -241,6 +241,21 @@ class SpecRun:
                 )
                 suite.addTest(case_class())
         return suite
+
+
+def describe_value(measurement: spec_report_pb2.Measurement) -> str:
+    """A measurement's value with its unit, and of a statistic of samples,
+    that it is a bound and what the estimate is: "0.0169 V (the 95 % bound
+    of 50 samples' estimate 0.01407 V)"."""
+    unit = f" {measurement.unit}" if measurement.unit else ""
+    text = f"{measurement.value:.6g}{unit}"
+    if not measurement.HasField("sampled"):
+        return text
+    sampled = measurement.sampled
+    return (
+        f"{text} (the {sampled.confidence:.0%} bound of {sampled.samples} samples' "
+        f"estimate {sampled.estimate:.6g}{unit})"
+    )
 
 
 def describe_limit(limit: spec_report_pb2.Limit) -> str:
@@ -372,7 +387,7 @@ def _print_summary(report: spec_report_pb2.SpecReport) -> None:
         status = "PASS" if summary.passed else "FAIL"
         print(
             f"  {status} {summary.test}/{summary.label}: worst "
-            f"{worst.value:.6g} {worst.unit} ({describe_limit(worst.limit)}, "
+            f"{describe_value(worst)} ({describe_limit(worst.limit)}, "
             f"margin {worst.relative_margin:+.1%}) over {summary.evaluations} "
             f"conditions"
         )

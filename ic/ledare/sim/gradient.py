@@ -13,14 +13,12 @@ gives each finger of that polarity, for the threshold, a source in series
 with its gate, and for the current factor, an instance multiplier a
 little below or above 1 (see `shifted`). Neither names anything inside a
 PDK's subcircuits, and both leave the mismatch that a finger draws in a
-Monte Carlo sample as it is. But a schematic's MOSFET of several fingers,
-which a netlist under a gradient writes a finger at a time, draws a
-mismatch per finger rather than one for the whole device: of the same
-statistics, but other values, and as ngspice draws them in the order of
-the instances' names, the devices named after its fingers draw other
-values too. So under a gradient such a block's sample k is another
-sample than without one; an extracted netlist's fingers, devices
-already, keep theirs. See ic/ledare/docs/proposals/gradient.md.
+Monte Carlo sample as it is. A schematic's MOSFET of several fingers,
+which a netlist under a gradient writes a finger at a time, takes each
+finger's own random values, whose sum is the whole device's, so it moves
+alike to first order (see ic/ledare/sim/mismatch.py); an extracted
+netlist's fingers, devices already, keep theirs. See
+ic/ledare/docs/proposals/gradient.md.
 """
 
 from __future__ import annotations

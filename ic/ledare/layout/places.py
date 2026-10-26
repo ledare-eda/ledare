@@ -28,7 +28,9 @@ doesn't draw the layout.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+import threading
+from collections import defaultdict
+from collections.abc import Iterator, Sequence
 from typing import TypeVar
 
 from google.protobuf.message import Message
@@ -41,6 +43,7 @@ from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Place, Places, Polarity
+from ic.ledare.sim.mismatch import Unit, Units
 
 P = TypeVar("P", bound=Message)
 
@@ -177,16 +180,129 @@ def extracted(spice: str, cell: Cell, package: circuit_pb2.Package) -> list[Plac
     return places
 
 
+def _devices(
+    package: circuit_pb2.Package,
+) -> Iterator[tuple[str, circuit_pb2.Device]]:
+    """The devices of `package`'s top module and of the modules it places,
+    each with its path of instances ("X1/R1"), as `Place.device` names
+    MOSFETs."""
+    modules = {m.name: m for m in package.modules}
+
+    def walk(
+        module: circuit_pb2.Module, path: str
+    ) -> Iterator[tuple[str, circuit_pb2.Device]]:
+        for device in module.netlist.devices:
+            yield f"{path}{device.name}", device
+        for instance in module.netlist.instances:
+            yield from walk(modules[instance.module], f"{path}{instance.name}/")
+
+    return walk(modules[package.top], "")
+
+
+def _path(flat: str) -> str:
+    """The path of instances of a device that a flat netlist names `flat`
+    (`names.inside`): "X1/X3/R1" for "XX1.XX3.R1"."""
+    *instances, device = flat.split(".")
+    return "/".join([*(i.removeprefix("X") for i in instances), device])
+
+
+def units(
+    spice: str, package: circuit_pb2.Package, pdk: Pdk, places: Sequence[Place]
+) -> list[Unit]:
+    """Which unit of which schematic device of `package` each device of the
+    extracted netlist `spice` of a cell that varies is (see
+    ic/ledare/sim/mismatch.py): a MOSFET's finger by its rank among its
+    device's fingers by its place (`extracted`'s `places`), y then x; a
+    resistor's or a capacitor's unit by its rank among its device's in the
+    netlist, Magic's order, as the netlist gives no place of them. Either
+    rank matters only to the unit's own values: a device's units are
+    alike and in parallel, so another order permutes their values and
+    leaves the device as it was, to first order. Raises a PlacesError if a
+    resistor or a capacitor is of no schematic device, or of several on the
+    same nets, or a device has another number of units than the
+    schematic's."""
+    simulation = pdk.descriptor.simulation
+    varying = {c.cell for c in simulation.mismatch_cells}
+    found: list[Unit] = []
+    fingers: dict[str, list[Place]] = defaultdict(list)
+    for place in places:
+        fingers[place.device].append(place)
+    cells = {
+        path: getattr(d, d.WhichOneof("kind")).cell for path, d in _devices(package)
+    }
+    for device, its in sorted(fingers.items()):
+        if cells[device] not in varying:
+            continue
+        ordered = sorted(its, key=lambda p: (p.y, p.x))
+        found += [
+            Unit(p.instance, device, i, cells[device]) for i, p in enumerate(ordered)
+        ]
+    extracted_cells = {
+        c.extracted_cell: c.cell
+        for c in pdk.descriptor.capacitor_classes
+        if c.extracted_cell
+    }
+    mosfets = names.mosfet_cells(package)
+    passives: dict[str, list[str]] = defaultdict(list)
+    problems: list[str] = []
+    for device, candidates in names.matched(spice, package, extracted_cells):
+        if device.cell in mosfets or device.cell not in varying:
+            continue
+        if len(candidates) != 1:
+            problems.append(
+                f"{device.name} ({device.describe()}) can be any of "
+                f"{', '.join(sorted(c.name for c in candidates))}, which a Monte "
+                "Carlo sample can't tell apart"
+            )
+            continue
+        passives[_path(candidates[0].name)].append(device.name)
+    for path, device in _devices(package):
+        kind = device.WhichOneof("kind")
+        if kind not in ("pdk_resistor", "pdk_capacitor"):
+            continue
+        part = getattr(device, kind)
+        if part.cell not in varying:
+            continue
+        instances = passives.pop(path, [])
+        if len(instances) != part.multiplier:
+            problems.append(
+                f"{path} has {part.multiplier} units in the schematic, but "
+                f"{len(instances)} in the extracted netlist"
+            )
+            continue
+        found += [Unit(name, path, i, part.cell) for i, name in enumerate(instances)]
+    problems += [
+        f"{', '.join(i)} of {path}: no such schematic device"
+        for path, i in passives.items()
+    ]
+    if problems:
+        raise PlacesError(package.top, problems)
+    return found
+
+
 def attach(dut: Block, layout: LayoutGenerator[P], parameters: P, pdk: Pdk) -> Block:
     """`dut` with the places of its fingers, found when a simulation first
     asks for them: from the cell that `layout` draws from `parameters` for
     `pdk`, and after layout, from the extracted netlist that `dut` is
-    (`extracted.block`) too."""
+    (`extracted.block`) too; and an extracted `dut` with its units, which
+    a Monte Carlo sample deals its mismatch by (see
+    ic/ledare/sim/mismatch.py). The cell is drawn once, for both."""
+    lock = threading.Lock()
+    cells: list[tuple[Cell, circuit_pb2.Package]] = []
+
+    def draw() -> tuple[Cell, circuit_pb2.Package]:
+        with lock:
+            if not cells:
+                cells.append(
+                    (layout(parameters, pdk), layout.schematic(parameters, pdk).package)
+                )
+            return cells[0]
+
+    is_extracted = dut.module.WhichOneof("body") == "external_spice"
 
     def find() -> Sequence[Place]:
-        cell = layout(parameters, pdk)
-        package = layout.schematic(parameters, pdk).package
-        if dut.module.WhichOneof("body") == "external_spice":
+        cell, package = draw()
+        if is_extracted:
             return extracted(dut.module.external_spice.spice, cell, package)
         if dut.name != package.top:
             raise ValueError(
@@ -194,4 +310,13 @@ def attach(dut: Block, layout: LayoutGenerator[P], parameters: P, pdk: Pdk) -> B
             )
         return drawn(cell, package)
 
-    return dataclasses.replace(dut, places=Places(find))
+    def find_units() -> Sequence[Unit]:
+        _, package = draw()
+        spice = dut.module.external_spice.spice
+        return units(spice, package, pdk, found())
+
+    found = Places(find)
+
+    return dataclasses.replace(
+        dut, places=found, units=Units(find_units) if is_extracted else None
+    )

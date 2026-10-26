@@ -44,6 +44,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, netlister, rawfile, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
+from ic.ledare.sim.mismatch import Dealer, Unit
 
 _NGSPICE = "_main/tools/ngspice/ngspice"
 _SOURCE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -276,6 +277,21 @@ class _Simulator:
     # A gradient across the blocks with places, which shifts their fingers
     # (see ic/ledare/sim/gradient.py).
     gradient: Gradient | None = None
+    # For Monte Carlo samples with mismatch: deal each device's random values
+    # by its identity, with the copy of the models that takes them from each
+    # instance (see ic/ledare/sim/mismatch.py), rather than let ngspice draw
+    # them in the netlist's order.
+    mismatch: bool = False
+
+    @property
+    def _dealt(self) -> bool:
+        return self.mismatch and self.seed > 0 and self.pdk is not None
+
+    def _root(self) -> Path:
+        assert self.pdk is not None
+        if self._dealt:
+            return pdk_lib.mismatch_root(self.pdk)
+        return pdk_lib.root(self.pdk)
 
     def deck(
         self,
@@ -289,8 +305,10 @@ class _Simulator:
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
         lines = [f"* ledare testbench {bench.name}"]
+        if self._dealt:
+            lines.append(MISMATCH_MODELS)
         if self.pdk is not None:
-            root = pdk_lib.root(self.pdk)
+            root = self._root()
             simulation = self.pdk.descriptor.simulation
             for include in simulation.includes:
                 lines.append(f'.include "{root / include}"')
@@ -304,22 +322,38 @@ class _Simulator:
         for name, value in self.params:
             lines.append(f".param {name}={value}")
         lines.append(f".temp {_number(self.temperature_c)}")
-        lines.append("")
         descriptor = self.pdk.descriptor if self.pdk is not None else None
         places = _places(bench) if self.gradient is not None else None
-        lines.append(
-            netlister.circuit(bench.package, descriptor, self.gradient, places)
+        dealer = Dealer() if self._dealt else None
+        circuit = netlister.circuit(
+            bench.package,
+            descriptor,
+            self.gradient,
+            places,
+            dealer,
+            _units(bench) if dealer is not None else None,
         )
+        # Each device's random values, which each seed sets (below).
+        for draw in dealer.draws if dealer is not None else ():
+            lines.append(f".param {draw.parameter}=0")
+        lines.append("")
+        lines.append(circuit)
         lines.append(".control")
         lines.append("set filetype=binary")
         save = "save " + " ".join(_saved(bench, probes))
         # ngspice seeds its random numbers from its process ID at startup, so
         # the values drawn while loading the deck are not reproducible. Each
         # seed draws its own with setseed and mc_source instead. (A
-        # ".option seed" would be re-applied by every mc_source.)
+        # ".option seed" would be re-applied by every mc_source.) Mismatch
+        # is the deck's own: each seed sets every device's values, which
+        # mc_source reads the circuit with.
         for seed in self._seeds:
             if seed:
                 lines.append(f"setseed {seed}")
+                for draw in dealer.draws if dealer is not None else ():
+                    lines.append(
+                        f"alterparam {draw.parameter}={_number(draw.value(seed))}"
+                    )
                 lines.append("mc_source")
             # After mc_source too, which re-reads the circuit.
             lines.append(save)
@@ -385,7 +419,7 @@ class _Simulator:
             raise SimulationError("a simulation needs at least one analysis")
         deck = self.deck(bench, analyses, Path(kernel.OUTPUT), probes)
         if self.pdk is not None:
-            deck = deck.replace(str(pdk_lib.root(self.pdk)), kernel.MODELS)
+            deck = deck.replace(str(self._root()), kernel.MODELS)
         return session_pb2.SessionRequest(
             deck=deck,
             spiceinit=self.pdk.descriptor.simulation.spiceinit if self.pdk else (),
@@ -404,7 +438,7 @@ class _Simulator:
         ngspice, environment = _ngspice()
         result = kernel.execute(
             self.request(bench, analyses, probes),
-            pdk_lib.root(self.pdk) if self.pdk else Path("."),
+            self._root() if self.pdk else Path("."),
             ngspice,
             environment,
         )
@@ -518,6 +552,38 @@ def _places(bench: Block) -> dict[str, tuple[Place, ...]]:
             "the places of its fingers: they come from a block's layout "
             "generator, before and after layout"
         )
+    return found
+
+
+# The second line of the deck of a Monte Carlo sample whose mismatch is
+# dealt by device: its @LEDARE_MODELS@ is the copy of the PDK's models that
+# takes each device's values from its instance
+# (ic/ledare/pdk/mismatch_models.py), not the PDK's own. A line of the deck
+# rather than a field of SessionRequest, as the kernel, which every solver
+# action runs, would change with the proto, and every simulation run again.
+MISMATCH_MODELS = "* ledare: the models deal mismatch by device"
+
+
+def mismatch_models(request: session_pb2.SessionRequest) -> bool:
+    """Whether `request` simulates with the copy of the models that takes
+    each device's mismatch from its instance (`MISMATCH_MODELS`)."""
+    return request.deck.split("\n", 2)[1:2] == [MISMATCH_MODELS]
+
+
+def _units(bench: Block) -> dict[str, tuple[Unit, ...]]:
+    """The units of the extracted blocks in `bench` (`Block.units`), by
+    module, for a Monte Carlo sample, which deals each device's random
+    values by its unit."""
+    found: dict[str, tuple[Unit, ...]] = {}
+
+    def walk(block: Block) -> None:
+        if block.units is not None:
+            found[block.name] = block.units()
+            return
+        for inner in block.blocks.values():
+            walk(inner)
+
+    walk(bench)
     return found
 
 
