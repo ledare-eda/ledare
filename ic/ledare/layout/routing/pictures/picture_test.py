@@ -629,6 +629,26 @@ class ErrorTest(unittest.TestCase):
                 self.assert_error(column.format(name), f"line 3, column 1: .*{why}")
         self.assert_error("L1 [ a.sd ^ --*  ]", "reads as the number of a line")
 
+    def test_nothing_is_drawn_in_the_margin(self) -> None:
+        # The longest line name, lower, puts the margin's edge at column 7:
+        # what is drawn left of it would be lost, on an unnamed line, a
+        # named one after its name, and the header, from its first column.
+        margin = "in the margin, left of column 7, which the longest line name, lower"
+        for text, message in (
+            ("lower   *\n  |     |\nx       *\n", "line 2, column 3: '|' is drawn"),
+            # Lines count from the first below the header.
+            ("        A\nlower   *\n  |     |\n", "line 2, column 3: '|' is drawn"),
+            ("lower   *\n        |\nx @a ^--*\n", "line 3, column 3: '@a ^' is drawn"),
+            ("  A     B\nlower   *--*--*\n", "the header draws 'A'"),
+            ("A       B\nlower   *--*--*\n", "the header draws 'A'"),
+        ):
+            with self.subTest(text=text):
+                self.assert_error(text, re.escape(f"{message} {margin}"))
+        # A word at a line's start is its name, refused as one.
+        self.assert_error(
+            "lower   *\n@a  ━━━━*\n", "line 2, column 1: '@a' can't name a line"
+        )
+
 
 class RailTest(unittest.TestCase):
     def assert_kept(self, text: str) -> None:

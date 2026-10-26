@@ -78,7 +78,7 @@ def _solve(template_ctx, *, input_directories, output_directories, tools, additi
                 "--model-root=" + additional_params["model_root"],
                 "--timeout=" + additional_params["timeout"],
             ],
-            progress_message = "Simulating " + request.basename,
+            progress_message = "Simulating %{label}: " + request.basename,
         )
 
 def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, schedule):

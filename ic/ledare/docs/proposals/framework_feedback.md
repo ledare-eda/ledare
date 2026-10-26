@@ -179,11 +179,6 @@ costs:
   ±4 %, which such a sigma knows to about 7 %. !191 pins a value that
   its dealing makes deterministic instead. *Proposal:* derive such
   tolerances from n.
-- **A long line name hides what is drawn left of the margin** (!190).
-  The margin is the longest line name plus one (`picture.py`); what is
-  drawn left of it on other lines is dropped silently (`_Grid.char`,
-  `_words`), and a bracket there fails as "] without [" (`_bands`).
-  *Proposal:* refuse a line drawn into the margin, naming it.
 - **A failed lowering leaves the rows widened** (!189): neither `lower`
   nor `draw` restores them. Low impact, as no block goes on after the
   error. *Proposal:* restore the rows on failure.
@@ -229,8 +224,6 @@ costs:
   documents the limit); the power switch's sweep needed a sentinel that
   its layout treats as unset. *Proposal:* a variant's list of fields to
   clear.
-- **`golden_update` takes no target pattern** (!193): it queries every
-  golden under `//ic/...`. *Proposal:* accept a pattern.
 - **The framework tests pin `draw`'s completed orders**, which change
   whenever the gaps' derivation does (!189). Low: they are pinned at
   the blocks' `auto` gaps now. *Proposal:* a command that pins them
@@ -298,9 +291,6 @@ costs:
 - **`lowering.py` is about 2,650 lines**, `_lower` about 1,075 of them
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
-- **A simulation's progress message names only its request's file**
-  (`spec/simulation.bzl`, !191), so a profile can't say which block's
-  simulations cost what. *Proposal:* name the pool in it.
 
 ## Docs
 

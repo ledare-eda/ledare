@@ -973,7 +973,9 @@ or `_`, names one line only, and is neither a number of that kind (`L3`,
 refuses others, so that two elements never share a name by accident and a
 wire's ends read one way. A row's lines but its first can't be named, as a
 name in the margin starts a row, so what is drawn on them counts from the
-row (`pmos+1`).
+row (`pmos+1`). The margin is as wide as the longest name and a space, and
+holds nothing but the names: `parse` refuses anything else drawn in it, on
+any line or the header, which it would otherwise read as blank.
 
 Only the header of the pictures below an overlay names columns, not the
 overlay's own, so that what the picture below draws keeps its names whatever
