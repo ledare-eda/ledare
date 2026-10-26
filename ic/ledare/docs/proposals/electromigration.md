@@ -1,0 +1,984 @@
+# Proposal: an electromigration check
+
+Status: a design that the user has decided
+([Decisions](#decisions)); nothing is built, and nothing is recorded in
+decisions/ yet. A probe in `scratch/` built the network that
+it proposes and measured what the check would find
+([What it would find today](#what-it-would-find-today)).
+
+## Summary
+
+Nothing checks the current in a block's wires and vias against the
+foundry's limits (decisions/verification.md, "Deferred"). So a width
+stated with `width(nets, nm)` has nothing that rewards it
+([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
+a search that narrows a supply to save area meets no check, and the
+folded cascode's supplies are as wide as its parameter file's arithmetic
+says, which nothing verifies. This proposal adds:
+
+- **Hooks that a spec declares, first**: a spec states facts about the
+  circuit and answers two questions, `@operating_point` on any method
+  that builds a DC state of the block, one of them typical, or
+  `@no_operating_point("why")` on the class, and from step 5
+  `@activity` or `@no_activity("why")`; a spec that leaves either
+  unanswered fails when its class is defined. `Spec.operating_point`,
+  the one method that blocks override today, goes, and with it the
+  silent default that a misnamed override falls back to.
+- **An opt-out named for the check**: a target whose spec refuses both
+  hooks lists `no_electromigration_check = "why"` in its BUILD.bazel,
+  and no other target may.
+- **The temperature and the supplies as requirements of each use**: the
+  junction temperature at which its chip runs for its lifetime and the
+  supplies that it runs at, in a `ledare.Electromigration` field of the
+  block's requirements, which the check finds by its type and fails
+  without. The check chooses only the corners: every one that the PDK's
+  models define.
+- **Limits in each PDK descriptor**, as the sources tabulate them: the
+  average current per µm of drawn width of each metal and per cut of
+  each contact and via, a column per temperature. A temperature that no
+  column covers fails, never extrapolated. GF180MCU's come from its
+  design manual (14.2), SKY130's from its standard cells' tech LEF, at
+  90 °C only.
+- **Each wire's current** in every DC state that the spec declares, at
+  the use's temperature and supplies and every corner, split over each
+  net's drawn metal by a resistor network that Ledare builds from the
+  cell's own shapes, at the descriptor's typical, high and low
+  resistances; the current leaves at each pin alone, at either end or
+  its middle, and at every pin joined.
+- **A test per block and PDK**, `:<block>_<pdk>_electromigration`, beside
+  the symmetry and matching tests, which fails on a shortfall that the
+  block doesn't list in `known_overcurrents`, by PDK, net and layer, with
+  the worst ratio it accepts and why.
+- **Then switching blocks**, from a declared activity and a transient,
+  and blocks of blocks, whose children's uses may state no cooler
+  temperature than their parent's.
+
+## Hooks that a spec declares
+
+The symmetry test's drops read the block's DC currents from
+`Spec.operating_point`, a method of the base class that returns `None`
+unless a spec overrides it (decisions/specs.md, "A spec names its
+block's operating point"), and this check would read them too. A spec
+that misnames the method (`operating_points`, `op`) defines a method
+that nothing calls: the drops then go unchecked, failing the symmetry
+test only where a matched group asks for them
+(`mirror.needs_operating_point`), and electromigration would report the
+block as unchecked and pass. Nothing about the name says that a check
+depends on it. Step 1 records the rule that fixes this, as an entry of
+decisions/specs.md that replaces that one, with a few lines in
+decisions.md, as a change anywhere in Ledare could go wrong without it:
+
+> **The hooks that a check reads are declared with a decorator, never
+> found by overriding a method or by a name, and a spec that answers
+> neither way is an error; a block opts out of a check by naming the
+> check, with a reason, in its BUILD.bazel.**
+
+A spec states facts about the circuit, and answers two questions:
+whether it has DC states, `@operating_point` (one or more, one typical)
+or `@no_operating_point("why")`, and, from step 5, whether it switches,
+`@activity` or `@no_activity("why")`. As tests are declared with
+`@spec`:
+
+```python
+@no_activity("steered DC: nothing in it switches between code updates")
+class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
+    @operating_point(typical=True)
+    def midcode(self, condition: Condition) -> Block:
+        """Code 4, both outputs at the middle of the receiver's range."""
+        return self._bench(condition).testbench(4, self._middle(condition))
+
+    @operating_point()
+    def full_scale(self, condition: Condition) -> Block:
+        """Code 7: every unit's current through outp."""
+        return self._bench(condition).testbench(7, self._middle(condition))
+
+    # And code 0, every unit's current through outn, alike.
+
+
+@no_operating_point(
+    "a clocked comparator: no DC state carries its current, which comes "
+    "from its activity"
+)
+class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
+    ...  # From step 5, an @activity method: a period of its use's clock.
+```
+
+- The framework finds the methods by the decorator, whatever their names;
+  a misspelt decorator fails at import, and ty checks a method's
+  signature, `(self, condition: Condition) -> Block`, through the
+  decorator's type.
+- `Spec.__init_subclass__` fails for a spec that leaves either question
+  unanswered, saying what to add; for one that both declares and
+  refuses a hook; and for one with two states or more and none typical.
+  Until step 5 only the first question is asked.
+- The symmetry test's drops use the typical state, held against the
+  random spread at it; electromigration takes, wire by wire, the worst
+  of them all, as wear follows the largest current that a block
+  sustains, not the typical: the current DAC's `outp` carries 4 LSBs at
+  code 4 and 7 at full scale, 20 and 35 µA, its worst `m3` 0.11 and 0.19
+  of its limit on gf180mcuD.
+- A refusal is a fact of the circuit, not an excusal. Refusing an
+  operating point leaves the drops nothing to read, which the symmetry
+  test fails on, for groups that ask for them, unless `known_mismatches`
+  lists them, as today; refusing both hooks leaves electromigration
+  nothing to read, which its test fails on unless the target opts out
+  (below). Both refusals stay, so that the author of a block that is
+  biased and also switches hard, as a charge pump is, can't skip the
+  activity question.
+- `@activity` and `@no_activity("why")` (step 5) are the same scheme for
+  the period of activity that a switching block's currents come from;
+  `activity` is never a method of `Spec`.
+
+Step 1 removes `Spec.operating_point` from the base class, so that
+nothing is left to override, and its readers read the declared states:
+the symmetry test's (`calibration.py`, `check.py`,
+`operating_point.measure`) and the children test's (`children.benches`,
+which checks the blocks that a testbench places). The ten specs that
+override it today (the current mirror's, the mirror bank's, the OTA's
+and the low-offset OTA's, the Miller OTA's, the folded cascode's, the
+preamplifier's and the resistor-load preamplifier's, the current DAC's
+and the power switch's) take `@operating_point`, and the current DAC
+adds full scale both ways, codes 0 and 7. Of the other seven, the
+voltage divider declares its DC bench, through whose resistors current
+flows, and six refuse. As far as their specs, benches and BUILD files
+on main show, today's blocks answer so:
+
+| Specs | DC states | Activity (step 5) | `no_electromigration_check` |
+|---|---|---|---|
+| The ten above, voltage divider | `@operating_point` | `@no_activity`, each with its reason: biased at DC | none |
+| StrongARM, double tail | `@no_operating_point`: a clocked comparator, no DC state carries its current | `@activity`: a period of its use's clock | in steps 2 to 4: "unchecked until step 5 declares its activity" |
+| Inverter, buffer | `@no_operating_point`: CMOS logic, no current at rest but leakage | `@activity`: a rate in its requirements | the same, in steps 2 to 4 |
+| CDAC | `@no_operating_point`: capacitors only, no DC current | `@no_activity`: its plates switch when its parent drives them | "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked" |
+| RC low-pass | `@no_operating_point`: a resistor into an unloaded capacitor, no DC current | `@no_activity`: its current is its driver's signal | "no DC current, and no block places it, so its charging current is unchecked" |
+
+Step 5 removes the comparators' and the logic blocks' entries, which
+their `@activity` makes stale. Ledare's own specs, in its fixtures and
+tests, declare or refuse too (the three tests that override
+`operating_point` today, in ic/ledare/layout's `calibration_test.py`,
+`check_test.py` and `operating_point_test.py`, declare), and so do the
+examples in concepts.md, simulations.md and writing_a_block.md; from
+step 2, a fixture with a layout whose spec refuses, as
+`known_failure_test`'s `mismatched`, lists the opt-out.
+
+*Rejected:* the hook refusals in the block's BUILD file, in
+`ledare_block` (they describe the circuit, which is the spec's; this
+doesn't hold for the check's opt-out, a fact of the use, below);
+keeping the method with a check that some spec overrides it (a
+misnamed override is still a new method); a default refusal (the
+omission that the rule is for); inferring that a block switches from
+its ports with the `CLOCK` role (a charge pump's `UP` and `DN`, and the
+inverter's input, are signal ports, so it would miss the case that the
+activity question is for).
+
+### The opt-out
+
+A target opts out of the check by naming it, with a reason, in its
+BUILD.bazel: `no_electromigration_check = "why"`, an attribute of
+`ledare_block` and `ledare_variant`. The double tail is the precedent:
+its spec names no operating point, a fact of the circuit, and its
+BUILD.bazel lists the drops that it leaves unchecked in
+`known_mismatches` (`_CLOCKED`), the excusal.
+
+- **A plain string, not keyed by PDK.** Whether the check has anything
+  to read depends only on the spec's decorators, which are the same on
+  every PDK. The `known_*` lists are keyed by PDK because they record a
+  layout's shortfalls, and each PDK has its own layout; this entry
+  records none.
+- **The target's, not the spec's**, because excusing the check is a
+  fact of the use: a capacitor array's wires carry what its parent
+  drives, so whether anything checks them depends on where it is placed.
+- **Strict both ways, without simulating.** The electromigration test
+  fails if the spec refuses both hooks (until step 5, its operating
+  point) and the target doesn't list the entry, and if the target lists
+  it while the spec declares a hook, so that it can't go stale, as
+  `known_mismatches` fails on a listed rule that no longer falls short.
+  With the entry, the test reports "unchecked: <reason>". Refusing both
+  hooks doesn't turn the check off by itself: nothing there says that it
+  does.
+
+*Rejected:* the two refusals alone as the opt-out (nothing at the
+refusal says that the check is off); the opt-out alone, without the
+refusals (a spec that declares an operating point but no activity would
+be checked at DC only, and nothing would say that its block doesn't
+switch: a charge pump); an opt-out keyed by PDK (it could only repeat
+one string, or disagree with itself); the opt-out as a spec decorator,
+`@no_electromigration_check` (the spec can't tell one use from
+another).
+
+## The temperature and the supplies
+
+Electromigration is a lifetime at a junction temperature: GF180MCU's
+manual gives each temperature's limit for the same lifetime (T0.1 >
+100,000 hours). Where a chip runs for its lifetime, and at what supply,
+are properties of its use, which two uses of one block may state
+differently, and which neither the framework nor the PDK should decide
+quietly. So both are requirements:
+
+- **A shared message**, beside `NoRequirements` in
+  ic/ledare/parameters.proto, a field of each block's requirements
+  message, which the check finds by its type (below), as the hooks are
+  found by their decorators, not by a name.
+
+  ```proto
+  message Electromigration {
+    // The junction temperature at which the use's chip runs for its
+    // lifetime.
+    Temperature temperature = 1;
+    // The supplies that it runs at, as fractions of the nominal supply
+    // of the spec's device class, as `supplies()` takes them.
+    repeated double supply_scales = 2;
+  }
+  ```
+
+- **Each use states both**, each with a comment that gives its source,
+  as the requirements files' values do; a family of blocks shares them
+  through a `.bzl` constant, as `SAR_ADC` shares the comparator's clock
+  (proposals/block_instances.md, "A use's requirements are data").
+- **The check fails if a use leaves either out**, naming the target,
+  the process and the field. A use whose target lists
+  `no_electromigration_check` states neither; every other use must.
+- **The currents are simulated at the temperature and at each supply,
+  at every corner that the PDK's models define** (the descriptor's
+  `corners`, which `corners()` reads), and the limits are taken at the
+  temperature ([At the use's temperature](#at-the-uses-temperature)).
+  The corners are all that the check chooses: a use can't choose its
+  die's corner, and their list is the PDK's.
+- **The check finds the requirement by its type.** It looks among the
+  top-level fields of the use's requirements message for those whose
+  `message_type.full_name` is `ledare.Electromigration`, never at a
+  field's name, as `_stated_fields` in ic/ledare/layout/layout.py finds
+  a parameters message's `ledare.EdgePin` fields; a field nested inside
+  another message isn't found. Each other case is an error, never a
+  skip, that names the target, the PDK and the field: two such fields;
+  none, on a target that doesn't list `no_electromigration_check`; and
+  one that the use's file doesn't set (`HasField`, so that a stated
+  0 °C stays apart from none stated).
+- **Today's uses** state neither, as no product here states its
+  lifetime or its supply. Step 2 gives them, with comments that say so,
+  125 °C on gf180mcuD, the hottest temperature that any block's spec
+  checks, at which the folded cascode's parameter file reckons its
+  widths, and step 4 90 °C on sky130A, the only temperature that its
+  source covers; and on both, supplies of 0.9, 1.0 and 1.1, the
+  tolerance of `pvt`, at which eight of the ten blocks' specs check that
+  they work. The SAR ADC's blocks take them from `SAR_ADC`.
+
+*Rejected:* a fixed field name (a misspelt one would turn the check off
+without a word); an `electromigration` attribute of `ledare_block` and
+`ledare_variant`, by PDK (it would split a use's requirements between
+two places, away from the requirements files whose comments give each
+value's source); a fixed 125 °C, the hottest temperature that any
+block's spec checks (every use would be held as if its chip ran there
+for life, and none could state another); `pvt`'s 0.9 to 1.1, applied by
+the check (a framework constant that no one names, deciding a parameter
+this important quietly); the union of the supplies at which the block's
+spec tests (each test chooses its own for what it measures, some the
+nominal only, which describe no operating range); the temperature in
+`@operating_point` (it would tie the temperature to the spec rather than
+to the use); a temperature per PDK in its descriptor (it is the use's,
+not the process's).
+
+## The limits
+
+### What the sources give
+
+**GF180MCU.** The design manual's section 14.2, "Electro-migration"
+(google/gf180mcu-pdk,
+`docs/physical_verification/design_manual/drm_14_2.rst` and its tables
+`tables_clear/54_Electro-migration1_150.csv` and `…2_151.csv`), sets the
+limits for "electro-migration life time of T0.1 > 100K Hours at 85 deg C
+junction temperature", T0.1 being the time to 0.1 % cumulative
+failures. Table 14.3, "Maximum Line Current Density per Drawn Width", in
+mA per µm, unidirectional / bi-directional:
+
+| | 85 °C | 110 °C | 125 °C |
+|---|---|---|---|
+| Metal 1 to Top Metal − 1 (gf180mcuD's `m1` to `m4`) | 2.09 / 3.14 | 1 / 1.5 | 0.67 / 1 |
+| MetalTop 11 kÅ (gf180mcuD's `m5`) | 4.5 / 7 | 2.2 / 3 | 1.5 / 2.2 |
+
+Table 14.4, "Maximum Contact/Via Current", mA per contact or via: the
+COMP contact and Via1 to Via5 0.58 / 0.87, 0.28 / 0.42 and 0.18 / 0.28
+at the same temperatures; the POLY2 contact 0.43 / 0.65, 0.21 / 0.3 and
+0.14 / 0.21. "Unidirectional current is defined as the steady value of
+direct current or the time average value of current always pulsed in
+the same direction"; a bi-directional current is "averaged over one
+direction with the higher peak current", the other neglected. Both are
+averages: the manual gives no RMS and no peak limit, and no correction
+of the drawn width. Section 14.2.2 gives a formula, I = I0 [e^(Ea/k
+(1/T − 1/T0))]^(1/n), with I0 at T0 = 110 °C and an "assumed" Ea = 0.7 eV
+and n = 2, "at any other temperatures below 110 deg C". It gives thin
+metal's columns (1.0 mA per µm at 110 °C gives 2.10 at 85 °C and,
+beyond its range, 0.671 at 125 °C), but not the others: a via's 0.28 at
+110 °C gives 0.188 at 125 °C against the table's 0.18, the POLY2
+contact's bi-directional 0.3 gives 0.201 against 0.21 and MetalTop's
+3 gives 2.01 against 2.2, and within its range MetalTop's 85 °C column
+comes to 4.61 / 6.29 against 4.5 / 7. So the tables, not the formula,
+are the source.
+
+**SKY130.** SkyWater publishes no electromigration rules. Its rule
+documentation has one line on it, periphery rule x.4, "Electrical DR
+cover layout guidelines for electromigration", flagged NC, a guideline
+that DRC doesn't check, with no value (google/skywater-pdk,
+`docs/rules/periphery/p018-x_dotdash.csv`), and the pinned PDK's Magic,
+KLayout, netgen and LibreLane files have none. Two sets of figures exist:
+
+| mA per µm, or per cut | `met1`, `met2` | `met3`, `met4` | `met5` | `mcon` | `via` | `via2`, `via3` | `via4` | `li1` | `licon` |
+|---|---|---|---|---|---|---|---|---|---|
+| Standard cells' tech LEF, Tj = 90 °C | 2.8 | 6.8 | 10.17 | 0.36 | 0.29 | 0.48 | 2.49 | none | none |
+| Tim Edwards' estimates, no temperature | 0.65 | 1.5 | 2.3 | none | none | none | none | (unknown) | none |
+
+The LEF figures are `DCCURRENTDENSITY AVERAGE`, commented "Iavg_max at
+Tj = 90oC", in `sky130_fd_sc_hd__nom.tlef`
+(fossi-foundation/skywater-pdk-libs-sky130_fd_sc_hd, commit `9cb2d7cb`,
+which the pinned PDK's `sky130A/.config/nodeinfo.json` names), the same
+in every corner's file of every library (hd, hdll, hs, ms, ls, lp, hvl),
+with `ACCURRENTDENSITY RMS` for the metals (6.1, 14.9, 22.34). They
+first appear in Google's commit "Adding complete technology LEF file"
+(2020), which doesn't say where they come from. Their cuts' unit is in
+conflict: the LEF format gives a cut layer's `DCCURRENTDENSITY` in mA
+per µm² of cut area (LEF/DEF 5.7 Language Reference, "Layer (Cut)"),
+and only the file's comments say "mA per via". Read by the format,
+`mcon`'s 0.36 is 0.010 mA a 0.17 µm cut and `via`'s 0.29 is 0.0065 mA a
+0.15 µm one: a sixtieth of the 0.39 mA that a least-width `met1` may
+carry by the same file, and less than the 0.018 mA that each `via1` of
+the power switch's `vvdd` carries from its drains. The per-via reading
+rests on the comments, on that mismatch, and on GF180MCU's standard
+cells, whose tech LEF writes its vias' `DCCURRENTDENSITY AVERAGE 0.18`,
+the manual's figure per via at 125 °C, not per µm²
+(fossi-foundation/gf180mcu_fd_sc_mcu7t5v0,
+`tech/gf180mcu_5LM_1TM_11K_7t_tech.lef`). Edwards' figures are the
+open_pdks maintainer's, labelled "Electromigration rules (estimated)"
+in his spreadsheet of SKY130's layers. The LEF's are 4.3 times Edwards'
+for `met1` and `met2`, 4.5 for `met3` and `met4` and 4.4 for `met5`,
+the LEF's at 90 °C, Edwards' at none. Per µm² of cross-section,
+`met1`'s 2.8 mA per µm in 0.35 µm is 2.5 times GF180MCU's thin metal at
+the same 90 °C (1.79 mA per µm in 0.55 µm, by 14.2.2, within its range).
+
+### The quantities
+
+- **Average current per µm of drawn width, for each metal; per cut, for
+  each contact and via**, as both sources give them; the width is the
+  wire's at the point. The cuts of a compact array share its current
+  equally, as they are drawn alike, and a network of wires can't say how
+  a pad crowds it.
+- **Unidirectional** for a DC state. A switching block's wire whose
+  current reverses (an output charged and discharged) is held, as
+  GF180's manual says, to the bi-directional limit by the average over
+  the direction with the higher peak.
+- **RMS** only where a source gives it, SKY130's LEF for its metals, and
+  only for switching blocks (step 5). Neither source has a peak limit.
+- **Thick and thin metal by layer**: the descriptor gives each layer its
+  own figure (gf180mcuD's `m5` is MetalTop 11 kÅ, 2.2 times its other
+  metals), and the POLY2 contact its own, as a contact on `poly`.
+- **Layers that no source limits**: GF180MCU's `diff`, `tap`, `poly` and
+  `capm`, and SKY130's those, `li` and its contacts. The network makes
+  diffusion, taps and poly nodes, not wires (below), so the check
+  reports the others' worst values as unchecked (decision 8). `capm_via`
+  is drawn on the GDS layer of the via above the plate (41/0, `via4`, on
+  gf180mcuD; 70/44, `via3`, on sky130A), so the descriptor gives it an
+  entry of its own with that via's figures, whose comment says so; then
+  `DescriptorTest` needs no exception, and `current_limit` no mapping by
+  GDS layer.
+
+### At the use's temperature
+
+The descriptor holds each source's columns as it tabulates them. At a
+stated temperature, the check takes the column of the coolest tabulated
+temperature at or above it, as every column falls with temperature, so
+that a limit for a hotter junction holds at a cooler one; above the
+hottest it fails ("no source covers sky130A at 125 °C"). GF180MCU's
+columns cover uses up to 125 °C. SKY130's LEF has one, at 90 °C, which
+covers a use at 90 °C or cooler and no hotter one: no source of
+SKY130's says how its figures fall with temperature. *Rejected:* 14.2.2
+between columns below 110 °C, where the manual allows it (it would only
+loosen the limit of a use stated between 85 and 110 °C, by a rule that
+the manual's own MetalTop columns don't follow); interpolating between
+columns (the manual gives no rule for it).
+
+### SKY130's source
+
+**Decided: the standard cells' tech LEF, read per cut, at its 90 °C
+only.** Neither set is the foundry's. The LEF's is the only one with
+vias, and vias are where today's layouts come nearest their limits on
+sky130A (the resistor-load preamplifier's and the Miller OTA's worst
+wires are vias, below). The LEF format gives a cut's figure per µm² of
+cut area; the per-cut reading rests on the file's comments, on the
+per-µm² values being a sixtieth of what a least-width `met1` may carry,
+and on GF180MCU's own standard cells' LEF, which writes its manual's
+per-via figure the same way ([What the sources give](#what-the-sources-give)).
+The descriptor's comments record all three, and that the figures' origin
+is undocumented. A use on sky130A states 90 °C, with a comment that it
+is the only temperature that SKY130's source covers, a cooler life than
+the 125 °C at which its spec checks that it works; a hotter use fails
+("no source covers sky130A at 125 °C"). *Rejected:* a 125 °C column
+derived with GF180's Ea and n, × 0.374 (another process's assumed
+constants, beyond the range that its own manual gives them for, below
+110 °C: an extrapolation); Edwards' estimates (conservative, but with no
+vias, so that the check would leave SKY130's cuts unchecked or borrow
+figures, and with no temperature, so that every stated temperature
+would be covered or none); no SKY130 limits until SkyWater publishes
+some (every SKY130 block unchecked). The LEF's metals are 4.3 to 4.5
+times Edwards'; the derived column's would have been 1.6 to 1.7 times.
+
+### In the descriptor
+
+A message of its own, `Pdk.electromigration`, beside `layout`, as no
+layout generator reads it; it is `ElectromigrationRules`, as the
+requirement's message is `ledare.Electromigration`:
+
+```proto
+message ElectromigrationRules {
+  // The limits at each temperature that a source tabulates.
+  repeated CurrentLimits columns = 1;
+  // Metals and cuts of the check's network that no source limits, which
+  // it reports as unchecked: SKY130's li, contact and capm, GF180MCU's
+  // capm.
+  repeated string unlimited = 2;
+  // Resistances, which split a net's current where its metal has loops.
+  repeated LayerResistance resistances = 3;
+}
+
+message CurrentLimits {
+  Temperature temperature = 1;
+  repeated CurrentLimit limits = 2;
+}
+
+message CurrentLimit {
+  string layer = 1;  // a metal (per um of drawn width) or a cut layer
+  string below = 2;  // for a contact: "poly" (GF180's POLY2), or any
+  double unidirectional_ma = 3;
+  double bidirectional_ma = 4;
+  double rms_ma = 5;  // 0 where the source gives none
+}
+
+message LayerResistance {
+  string layer = 1;
+  string below = 2;    // for a contact: "diff", "tap" or "poly", or any
+  string implant = 3;  // for a contact on diffusion or a tap: "nplus",
+                       // "pplus", or either
+  // Per square of a conductor, per cut of a cut layer: typical, and at
+  // the extraction's high and low corners; where a source gives no
+  // bound, the typical, with a comment that says so.
+  double typical_ohms = 4;
+  double high_ohms = 5;
+  double low_ohms = 6;
+}
+```
+
+Each value's comment names its source and table, as the layout rules'
+name their rules. The resistances are those of the pinned PDKs' Magic
+tech files (extract style `ngspice`, its default variant and
+`(hrhc)`/`(hrlc)` and `(lrhc)`/`(lrlc)`). Typical, high and low: on
+gf180mcuD, `m1` to `m4` 0.090, 0.104 and 0.076 Ω per square, `m5` 0.040,
+0.049 and 0.031, a via 4.5, 15 and 4.5 Ω, a contact 6.3 Ω on
+n-diffusion, 5.2 on p-diffusion and 8.0 on poly, 15 at the high corner
+and their typical at the low; on sky130A, `li` 12.8, 17.0 and 10.5 Ω per
+square, `m1` and `m2` 0.125, 0.145 and 0.105, `m3` and `m4` 0.047, 0.056
+and 0.038, an `mcon` 9.3, 23 and 1.6 Ω, a `via1` 4.5, 15 and 2.0, a
+`via2` 3.41, 8.0 and 0.5, a contact 185 Ω on n-diffusion, 585 on
+p-diffusion and 152 on poly at typical. GF180MCU's low variants give
+every contact and via 0 Ω, which reads as no lower bound given, while
+their metals, 76 mΩ per square against 90, look like a real corner; so
+gf180mcuD's descriptor states each cut's `low_ohms` as its typical
+value, with a comment that says what the tech file gives, what it means,
+and that the typical stands in for it. The check takes the worst of the
+three sets with no special case, and a PDK whose files give a low corner
+states it. `Tech` gains `current_limit(layer, temperature_c, below=...)`
+and `resistance(layer, corner, below=..., implant=...)`.
+ic/ledare/layout/tech_test.py checks the descriptors as it checks their
+layout rules: `DescriptorTest`, that a descriptor with any limits has,
+in every column, one for every metal and cut that isn't `unlimited`, and
+that every descriptor has every resistance (so sky130A, which has no
+limits until step 4, passes with its resistances, and every block on it
+is reported as unchecked); `PdkTest.test_rules`, values pinned from the
+sources (GF180MCU's 0.67 and 1.5 mA per µm and 0.18 and 0.14 mA a cut at
+125 °C, 1.0 and 0.28 at 110 °C). *Rejected:* the limits in `LayoutRules`
+(they are no rule that the layout code draws by, and generating a layout
+reads only those); one figure per limit with Ea and n, derated by the
+check (the formula gives only thin metal's columns, and holds only below
+110 °C); only the 125 °C column (a use's temperature chooses a column,
+and the others cost nothing); the resistances read from Magic's tech
+file when the check runs (the test would need the PDK's files, which the
+layout's checks don't, and the format is Magic's).
+
+## The currents
+
+### At the terminals
+
+**In each DC state.** `operating_point.device_currents`
+(ic/ledare/layout/operating_point.py) already gives the current into each
+terminal of each of the block's devices in a testbench, for the symmetry
+test's drops: it simulates it, then holds a copy of each device at its
+terminals' voltages, as ngspice reports currents only of voltage
+sources and both PDKs wrap their MOSFETs in subcircuits. The check runs
+it for every state that the spec declares, at the use's temperature,
+every corner and supply, and takes, wire by wire, the worst. On the
+folded cascode at 125 °C, the worst corner and supply exceed tt and the
+nominal supply by up to 4 % (the tail's 256 to 265 µA and `vss`'s 554
+to 557 µA, at ff and 1.1 of the supply). Each device's current is
+shared equally by its fingers, which `fingers.fingers`
+(ic/ledare/layout/fingers.py) finds in the drawn cell with their source
+and drain; a resistor's by its two ends, whose heads the descriptor's
+`ResistorLayout` names. A capacitor carries none at DC.
+
+**Over a period of activity (step 5).** ngspice reports a MOSFET
+terminal's whole current only through a voltage source:
+`.option savecurrents` saves a BSIM4 device's `id`, its channel current
+without its charge currents (`BSIM4_CD` in ngspice-47's
+src/spicelib/devices/bsim4/b4.c), and `is`, `ig` and `ib` only for
+level-1 MOSFETs (`inp_savecurrents` in src/frontend/inp.c; manual,
+11.1.1), of a device that each PDK's subcircuit names its own way;
+`.probe I(...)` reaches only devices at the top level (manual, 11.6.5).
+So the check simulates a copy of the declared activity's testbench in
+which the block's devices are placed at the top level, each terminal
+through a 0 V source, whose currents the simulator saves as it saves
+every source of a testbench (`_saved` in ic/ledare/sim/simulator.py).
+specs.md rejects ammeters in series with the block's devices for the
+operating point (ideal elements in a manufacturable module, and only the
+testbench's sources' currents are saved); flattened into a testbench,
+the devices are in neither. The activity is the heaviest that the use
+sustains: a comparator clocked without pause at its use's clock.
+*Rejected:* `savecurrents` (above); replaying each device's terminal
+voltages as piecewise-linear sources, the operating point's way extended
+(the charge currents, C dV/dt, would follow the interpolation between
+time points, and the deck would grow with them).
+
+### Over a net's drawn metal
+
+Where a net's metal is a tree from its terminals to its pin, Kirchhoff's
+current law alone decides each wire's current; where it has loops, the
+split depends on the wires' and cuts' resistances. The probe counted the
+loops of each net's metal (arrays of cuts between touching shapes of a
+layer, less those regions, plus the net's pieces): the power switch's
+`vdd` and `vvdd` are trees on both PDKs, but the folded cascode's `vdd`,
+`vss` and `tail` have 3 loops each, its two straps either side of the
+axis joined by rails at several heights. So:
+
+- **A tree, by KCL alone: rejected.** It decides the power switch, but
+  not the folded cascode, whose supplies a parent may join at either
+  strap or both.
+- **A mesh with resistances: yes, at each of the descriptor's sets of
+  them.** Where loops share a current, the resistances' ratios decide its
+  split. Magic's tech files give each layer a typical resistance and the
+  extraction's high and low corners', which move cuts against metal far
+  more than metal against metal: SKY130's `via1` from 4.5 Ω to 15 and
+  2.0, GF180MCU's cuts from 4.5 Ω to 15 (and to 0, no bound, for which
+  the descriptor states the typical), their metals by 16 to 28 %. On the
+  folded cascode they move `vdd`'s `via1` where a strap lands on the
+  bottom rail from 0.165 mA a cut (0.92 of the limit) to 0.138 at the
+  high set and 0.161 at the low (0.77 and 0.89), and the `m1` rail there
+  from 0.49 mA per µm to 0.38 and 0.47 (0.73, 0.56 and 0.70). So the
+  check solves each mesh at all three sets and takes the worst, so that
+  no verdict rests on resistances that the process varies; in a tree
+  they agree.
+- **Built from Ledare's drawn shapes: yes.** Every shape of a cell has
+  its net, layer and rectangle (`Cell.flat`), so the network is the
+  cell's own: each metal rectangle a chain of resistors along its longer
+  side, as wide as its shorter side, with a node wherever a cut, a pin
+  or a touching shape of its net and layer meets it; each compact array
+  of cuts (within the width of the widest conductor that it joins) one
+  resistor, of its cut's resistance over its cuts, whose current they
+  share, and each other cut, as a finger's row of contacts, its own;
+  each contact on a diffusion a node of its own, where an equal share
+  of the diffusion's fingers' current enters, so that the diffusion
+  joins nothing. A sparse LU factorization of each net's network, as the
+  symmetry test's (`mirror._grounded`), gives every resistor's current.
+  It needs no PDK files and no extraction, and names a wire by its
+  layer, width and place in the cell, as the layout code draws it.
+  Against Magic's extracted networks, with the same currents: from the
+  power switch's pins, the mean drop to its fingers agrees within 26 %
+  (1.09 and 0.67 mV against Magic's 0.96 and 0.90 on `vdd` and
+  `vvdd`, gf180mcuD; 1.80 and 1.54 against 1.80 and 1.74, sky130A). With
+  the current out at one finger's terminal instead, which needs no pin
+  (Magic puts a net's node where its label is, which for the folded
+  cascode's two pins the probe can't place), the other fingers'
+  potentials correlate at 0.998 to 1.000, and spread as far within 2 %
+  on the folded cascode's supplies, tail and signal nets and the power
+  switch's `vvdd` (the folded cascode's `vdd`: 0.965 against 0.973 mV,
+  standard deviation), and up to 13 % less on the power switch's `vdd`
+  (0.343 against 0.396 mV on sky130A) and the folded cascode's bias
+  nets, where Magic's network adds the diffusion's resistance between a
+  finger and its contacts, which the shapes' leaves out. The diffusion
+  is no wire that the check holds to a limit; it moves how a finger's
+  current splits between its contacts. For any block, building its
+  networks and giving its fingers their currents at 16 conditions takes
+  under 2 s (1.5 s for the folded cascode's 5,458 shapes), and solving
+  them at every condition and exit under 5 s a set of resistances.
+- **Magic's `extresist`: rejected.** Its resistors are two nodes and a
+  value (`resist` records, `ResPrintExtRes` in Magic's resis/ResPrint.c;
+  `R495 vss.n62 vss 1.1195` in the netlist), without widths, and it
+  merges resistors in series and in parallel and turns triangles into Ys
+  as it builds each network (`ResDoneWithNode`, `ResSeriesCheck`,
+  `ResParallelCheck`, `ResTriangleCheck` in resis/ResMerge.c; the power
+  switch's `vdd` is 114 resistors there), so a resistor is no one wire.
+  Its experimental `geometry` mode, the only one that skips the merging,
+  draws centerlines into a layout window (`ResCreateCenterlines` in
+  resis/ResPrint.c), which Magic run with `-dnull`, as `eda.run_magic`
+  runs it, hasn't; its `fasthenry` mode writes widths, of the merged
+  resistors (`ResPrintFHRects`). Mapping its nodes back to shapes would
+  rely on Magic's undocumented node names again (verification.md, "A
+  net that wire resistance splits has a node with its name"). Another
+  extractor would be another pinned tool with the same mapping to make,
+  for shapes whose nets and widths Ledare has.
+
+### Where the current leaves
+
+A pin stands in for where a parent connects a net, as in the symmetry
+test's drops. But a parent may join a pin anywhere along it (the folded
+cascode's pins are straps over the cell's height) and needn't join every
+pin of a net (its parameter file assumes one strap). So the check takes,
+as decided, the worst of each pin alone, at either end of its shape and
+its middle, and of all pins joined at their middles; a net without a pin
+draws what it is fed. On the folded cascode's `vss` straps: 0.27 mA per
+µm at most with both joined at their middles, 0.52 with one alone joined
+at its middle, 0.62 with one alone joined at an end (0.41, 0.77 and 0.92
+of the limit). *Rejected:* the pin's middle only (a parent joining at an
+end puts the whole current through the strap); every pin joined (the
+folded cascode's arithmetic doesn't assume it); a place stated by the
+block (a child doesn't know its parent; decisions.md, "A child's layout
+never depends on its parent").
+
+## The check
+
+**Its place.** A layout check, made from the drawn cell as the matching
+test is, with simulation as the symmetry test's, beside them:
+`:<block>_<pdk>_electromigration`, which `_layout_checks` in
+ic/ledare/ledare.bzl makes for every block with a layout. It reads the
+drawn cell and the circuit that the layout action wrote
+(`LedareLayoutInfo.cells` and `.circuit`), rather than drawing the
+layout again as the matching test does (363 s for the folded cascode),
+and its DC states are a pool of simulations, cached actions keyed by
+their requests, as `symmetry_simulations` is
+(ic/ledare/spec/simulation.bzl). It isn't a case of the spec: it doesn't
+change what a spec measures, and a block that fails it isn't a known
+post-layout failure.
+
+**What it reports.** An `ElectromigrationReport` (verification.proto):
+for each net that carries current, its largest current; for each layer
+of its metal and each cut layer, the worst current per µm or per cut,
+the limit at the use's temperature and their ratio, the wire's width,
+where it is in the cell (µm), and the state, condition, set of
+resistances and exit at which it is worst; every wire over its limit,
+listed or not; and the layers without a limit, with their worst values.
+The test prints the shortfalls, and a sweep counts them in a column,
+`em`, as `match` counts the matching test's.
+
+**What it costs.** A DC state at one condition is two ngspice sessions:
+0.1 s on gf180mcuD, about 13 s on sky130A, most of it loading the
+models, so 15 conditions cost about 3 minutes of CPU per state on
+sky130A, in parallel and cached until the block's schematic or bench
+changes. The networks and their solutions: under 20 s a block at the
+three sets of resistances (the folded cascode's, in the probe). A
+switching block's transient costs one simulation per corner and supply
+of a few periods.
+
+**Blocks that switch.** As the network is linear, each wire's current
+over the activity's period is the terminals' waveforms weighted by one
+solution per terminal, so each wire's average in each direction and its
+RMS cost one factorization per net, exit and set of resistances. From
+their READMEs' energies at their use's clock (the requirements'
+`clock_period`, 5 ns on gf180mcuD and 2 ns on sky130A), divided by 1.1
+of the supply, at which the double tail's is worst, the comparators'
+supplies carry on average a sixth to a half of the folded cascode's
+current, enough to fail a least-width wire on sky130A against Edwards'
+figures or the LEF's derived to 125 °C:
+
+| Block | Energy per cycle (worst) | Average supply current at its use's rate |
+|---|---|---|
+| StrongARM | 1.51 pJ gf180mcuD, 0.41 pJ sky130A | 83 µA, 104 µA |
+| Double tail | 2.95 pJ at 3.63 V, 1.01 pJ at 1.98 V | 163 µA, 255 µA (in 0.14 µm of `m1`, 0.65 of the LEF at 90 °C, 1.7 times its column derived to 125 °C, 2.8 times Edwards') |
+| Inverter, buffer | the buffer's 1.58 pJ gf180mcuD | their requirements state a load but no rate, which their activity needs |
+| Power switch's `sleep` | 4.43 pJ gf180mcuD, 1.34 pC | 13 µA at a cycle per conversion (10 MS/s): it needs no activity |
+| CDAC | none of its own: its parent drives its plates | 1.74 pF × 3.3 V a conversion at 10 MS/s, 57 µA over every plate |
+
+**Exceptions.** `known_overcurrents = {"gf180mcuD": {"vss": {"via1":
+{"at_most": 2.2, "why": "..."}}}}` in `ledare_block`, by PDK, net and
+layer, with the worst ratio accepted: the test fails on a wire over its
+limit that no entry lists, on a listed net and layer whose worst wire
+exceeds `at_most`, on one that no longer falls short, and on an entry
+that names no net or layer; it isn't tagged manual, so the block's
+other nets stay checked. A second wire of a listed net and layer that
+falls short passes within the bound, and the report names it with its
+place. A target that lists `no_electromigration_check` is reported as
+unchecked, with its reason ([The opt-out](#the-opt-out)).
+
+**Blocks of blocks.** The check takes the flat cell (`Cell.flat`) with
+its instances' nets, and the parent's currents through its children's
+wires; whose shortfall one in a child's shapes is follows the matching
+test's rule (verification.md, "A placed block's groups are measured in
+the parent, ..."): the child's, only where its own test finds it, by as
+much. Of the blocks with a spec, only the buffer places other blocks
+(step 6).
+
+**A child's temperature, decided.** A child's use states a temperature
+(`temperature.celsius`) at least its parent's, and the parent's
+children test (`<name>_<pdk>_children`) fails otherwise, naming both
+targets and both temperatures. A die has one temperature, so a child
+can't run cooler than the block that places it, and every use of a
+block is a target whose suite qualifies it at that use's requirements
+(decisions.md, "Every use of a block depends on a declared target,
+..."): a child target stated cooler would be qualified for a longer
+life than it gets. The remedy is a variant of the child for that use.
+The test checks and doesn't inherit: each use still states its own. A
+child whose target lists `no_electromigration_check` states no
+`ledare.Electromigration` and is exempt, and so is every child of a
+parent whose target lists it; the test reads the entry from the
+child's LedareBlockInfo, which `_children_of` already reads, not from
+the child's spec. Supplies are checked only where a child's `SUPPLY`
+port joins one of the parent's `SUPPLY` ports' nets directly, and
+there the child's `supply_scales` must cover the parent's range, from
+its lowest to its highest; a child on another domain, as on the power
+switch's switched `vvdd`, needn't share its parent's range. Where the
+logic lives:
+
+- `cooler(parent, children)` in ic/ledare/children.py, which `main` runs
+  beside `misplaced`, its problems failing the test as those do;
+- `--child` extended to
+  `<field>|<target>|<module:function>|<path>|<spec>|<requirements path>`;
+- `Child` (ic/ledare/child.py) gains the child's requirements, read
+  through its spec's requirements type;
+- `_children_of` in ic/ledare/ledare.bzl takes each child's `spec`,
+  `requirements_files` and `no_electromigration_check` from its
+  LedareBlockInfo, which gains the last, and `_child_arguments` writes
+  the spec and the requirements file for the PDK, which it puts in the
+  test's runfiles, or an empty requirements path for a child that lists
+  the entry, which `cooler` takes as exempt.
+
+The first pair that it checks is the buffer and its inverters, once step
+5 gives them activities and their entries go; the DAC comparator, which
+places the CDAC, has no spec. The same idea could later hold a child's
+spec to conditions as hot as its parent's, a child whose spec tests at a
+lower maximum temperature than its parent's, which this proposal doesn't
+design. *Rejected:* no check (a parent at 125 °C could place a child
+target checked for 85 °C); the parent's temperature inherited by its
+children (a child target's requirement would no longer say what its own
+suite checks, against the explicit statements above); the check in the
+parent's electromigration test (it reads the drawn cell, where the
+children test already reads every child target, and which targets a
+parent may use is that test's question); supplies checked between every
+child and parent (a child on another domain needn't share its parent's
+range).
+
+## What it would find today
+
+The probe (in `scratch/`, outside git) built the network above from the
+drawn cells of the ten blocks whose specs name an operating point, took
+the currents in it at the temperatures and supplies that steps 2 and 4
+would state, 125 °C on gf180mcuD, at every corner and at 0.9, 1.0 and
+1.1 of the supply, and 90 °C on sky130A, at tt, ff and ss at the
+supply's ends (the current DAC at code 4 and at full scale on either
+output), and solved every net at every exit and at the three sets of
+resistances, GF180MCU's low one with its cuts at their typical values.
+GF180MCU is held to its manual's
+unidirectional 125 °C column, SKY130 to the LEF at 90 °C, with in
+brackets the LEF's column derived to 125 °C, with the currents at
+125 °C, and Edwards' (metals only); a value over 1 is a shortfall.
+
+| Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C [derived 125 °C; Edwards] |
+|---|---|---|
+| Current mirror, OTA, low-offset OTA, mirror bank, current DAC | 0.16 to 0.24 | 0.03 to 0.06 [0.07 to 0.17; 0.08 to 0.28] |
+| Preamplifier | 0.94: `vss`'s one `via1`, 0.169 mA; 0.90 its `m3` strap, 0.28 µm | |
+| Miller OTA (rows engine) | 2.78: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA/µm, joined at an end; 2.32 `vdd`'s `via1`, 0.417 mA; 2.10 with every pin joined: `vss`'s `via1` and `via2` and `out`'s `via2`, 0.377 mA a cut | 0.58: `vss`'s `via1`, 0.168 mA [1.56; 0.81, `vss`'s `m1`, 0.32 µm] |
+| Resistor-load preamplifier (rows engine) | | 1.44: `vdd`'s `via1`, 0.417 mA, one pin joined at an end; 0.89 with every pin joined [3.83; 2.29, `vdd`'s `m1`, 0.14 µm, 1.49 mA/µm] |
+
+The two blocks whose widths are stated, in detail, the folded cascode
+at typical / high / low resistances where they differ:
+
+| | Its widths | At least widths |
+|---|---|---|
+| **Power switch, gf180mcuD** (0.80 mA) | 1.5 µm | |
+| `vdd`'s and `vvdd`'s `m3` columns | 0.534 mA/µm, 0.80 | 2.86, 4.27 |
+| `vdd`'s rail, `m1` | 0.278, 0.41 | 1.10, 1.64 |
+| `vvdd`'s tracks, `m2` | 0.256, 0.38 | 1.37, 2.05 |
+| `vdd`'s landing, `via1` and `via2`, a cut | 0.089 mA, 0.49 (9 cuts) | 0.801, 4.45 (one) |
+| `vvdd`'s `via2` where the column meets a track | 0.044, 0.25 | 0.400, 2.22 |
+| **Power switch, sky130A** (1.06 mA) | 1.5 µm | |
+| `vdd`'s `m3` column | 0.707, 0.10 [0.28; 0.47] | 3.53, 0.52 [1.39; 2.36] |
+| `vdd`'s rail, `m1` | 0.365, 0.13 [0.35; 0.56] | 1.71, 0.61 [1.63; 2.63] |
+| `vvdd`'s tracks, `m2` | 0.342, 0.12 [0.33; 0.53] | 3.66, 1.31 [3.49; 5.63] |
+| `vdd`'s landing, `via1` / `via2` | 0.066 / 0.118, 0.23 / 0.25 [0.61 / 0.66] | 1.06 / 1.06, 3.66 / 2.21 [9.77 / 5.90] |
+| **Folded cascode, gf180mcuD** (557 µA) | 0.90 µm | 0.28 µm |
+| `vss`'s strap, `m3`, one alone | 0.619, 0.92 | 1.99, 2.97 |
+| `vdd`'s strap, `m3` | 0.495 / 0.524 / 0.501, 0.74 / 0.78 / 0.75 | 1.92, 2.86 |
+| `vdd`'s bottom rail, `m1` (0.38 µm, not widened) | 0.492 / 0.378 / 0.470, 0.73 / 0.56 / 0.70 | 0.523 / 0.382 / 0.502, 0.78 / 0.57 / 0.75 |
+| `vdd`'s `via1` where a strap lands on that rail | 0.165 / 0.138 / 0.161 mA, 0.92 / 0.77 / 0.89 (2 cuts) | 0.342 / 0.289 / 0.334, 1.90 / 1.60 / 1.86 (one) |
+| `tail`'s `m3` column (0.28 µm, not widened) | 0.474, 0.71 | |
+| `tail`'s `via2` | 0.133 mA, 0.74 | |
+| `f1`, `f2` (`m3`); `p1`, `p2`, `x`, `out` (`via2`) | 0.63; 0.62 | |
+
+So both blocks pass at their widths, at every set of resistances: the
+folded cascode at 0.92 at worst, its `vss` strap joined at one end and
+its `vdd` landing at typical resistances, the power switch at 0.80 on
+gf180mcuD and 0.25 on sky130A. At least widths both fail by the factors
+that their READMEs' arithmetic gives, which the probe confirms but for
+two vias: the folded cascode's, 0.165 mA a cut at typical resistances
+where its parameter file estimates about 280 µA over two cuts (0.14
+each); and the power switch's `vvdd` at least width, where each track
+meets the column on one cut carrying that track's half, 0.40 mA, where
+its README reads the column's 0.80 mA through one cut. The folded
+cascode's `tail`, at its least width, carries 0.71 of its limit, which
+its parameters don't state. On sky130A at 90 °C, only the resistor-load
+preamplifier falls short; with the column derived to 125 °C, the Miller
+OTA too.
+
+## Steps
+
+1. **Declared hooks**, a small MR of its own, as it changes the existing
+   symmetry test: `@operating_point` (one typical) and
+   `@no_operating_point`, `Spec.__init_subclass__`'s errors,
+   `Spec.operating_point` removed and its readers changed, every spec of
+   ic/blocks and ic/ledare declaring or refusing (above), the current
+   DAC's full-scale states, the symmetry test's drops at the typical
+   state; the rule quoted above recorded in decisions/specs.md,
+   replacing "A spec names its block's operating point", with a few
+   lines in decisions.md.
+2. **The DC check on GF180MCU, at one condition**: each state at tt and
+   the nominal supply, the least that finds today's shortfalls (the
+   other corners and supplies add at most 4 % on the folded cascode, its
+   tail's 256 to 265 µA), and at the use's temperature, so not the
+   symmetry test's nominal operating point at 27 °C, as the limits are
+   taken at the use's temperature and a block's currents change with it.
+   `Pdk.electromigration` with GF180MCU's tabulated limits and both
+   PDKs' resistances, and `tech_test.py`'s checks;
+   `ledare.Electromigration` in the requirements of every block that
+   declares an operating point, at 125 °C and supplies of 0.9, 1.0 and
+   1.1 on gf180mcuD, through `SAR_ADC` for the SAR ADC's blocks; the
+   network, currents and report
+   (`ic/ledare/layout/electromigration.py`), MOSFETs and resistors, at
+   the three sets of resistances; `:<block>_<pdk>_electromigration` with
+   its pool, `known_overcurrents` and `no_electromigration_check`, which
+   the StrongARM's, the double tail's, the inverter's and the buffer's
+   targets list until step 5, and the CDAC's and the RC low-pass's for
+   good (the table above); the Miller OTA's shortfalls
+   listed, as the rows engine, which draws it, has no `width`, until its
+   port to a picture (framework_feedback.md, "In flight"); SKY130
+   reported as unchecked; the decisions in verification.md and specs.md,
+   with a few lines in decisions.md, among them that a check finds its
+   requirement by its type, beside step 1's rule for hooks; and
+   decisions/authored_routing.md's rejection of a width derived from a
+   current, whose reason "the pinned PDKs carry none" it makes stale.
+3. **Every corner and the use's supplies**, and the sweep's `em` column.
+4. **SKY130's limits**: the LEF's, read per cut, at 90 °C; the sky130A
+   uses at 90 °C; and the resistor-load preamplifier's shortfall listed,
+   drawn by the rows engine.
+5. **Blocks that switch**: `@activity` and `@no_activity`, which every
+   spec then declares or refuses, the comparators' and the logic
+   blocks' `@activity` and the others' `@no_activity` (the table above);
+   the comparators' and the logic blocks' `no_electromigration_check`
+   removed, which their activities make stale; the 0 V sources, each
+   wire's average in each direction and RMS over the period; the
+   comparators' activities from their clocks; a rate in the inverter's
+   and the buffer's requirements.
+6. **Blocks of blocks**: the buffer, whose wires carry its stages'
+   currents; and the children test's `cooler`, which checks each
+   child's temperature, and its supplies where they join its parent's.
+
+Later, if a block needs it: the current that charges each net's wiring
+capacitance in a transient, spread over its metal by area (the
+schematic's devices don't draw it).
+
+## Decisions
+
+The user decided these on the proposal; each is recorded in decisions/
+when its step is built.
+
+1. **A spec answers two questions about its circuit**: `@operating_point`
+   (one or more, one typical) or `@no_operating_point("why")`, and from
+   step 5 `@activity` or `@no_activity("why")`; one that leaves either
+   unanswered fails when its class is defined. The hooks are declared
+   with decorators, never found by overriding a method or by a name.
+   Both refusals stay, so that a block that is biased and also switches
+   hard, as a charge pump is, can't skip the activity question.
+   *Rejected:* overriding `Spec.operating_point` (a misnamed override
+   is a new method that nothing calls); the hook refusals in BUILD.bazel
+   (they describe the circuit); dropping the refusals for an opt-out
+   alone (a block checked at DC only, with nothing saying that it
+   doesn't switch); inferring switching from `CLOCK` ports (a charge
+   pump's `UP` and `DN` are signal ports)
+   ([Hooks that a spec declares](#hooks-that-a-spec-declares)).
+2. **A target opts out of the check by naming it, with a reason, in
+   BUILD.bazel**: `no_electromigration_check = "why"` on `ledare_block`
+   and `ledare_variant`, a plain string, which the test requires where
+   the spec refuses both hooks and refuses where it declares one,
+   reporting "unchecked: <reason>". Excusing the check is a fact of the
+   use, and whether the check has anything to read is the same on every
+   PDK. *Rejected:* the two refusals alone as the opt-out (nothing there
+   says that the check is off); an opt-out keyed by PDK (one string
+   repeated, or inconsistent); a spec decorator,
+   `@no_electromigration_check` (the spec can't tell one use from
+   another) ([The opt-out](#the-opt-out)).
+3. **SKY130's source: the standard cells' tech LEF, read per cut, at its
+   90 °C only**, the only set with vias, recorded as of undocumented
+   origin, with the LEF format's per µm² and what the per-cut reading
+   rests on. A use on sky130A states 90 °C, its comment saying that it
+   is the only temperature that SKY130's source covers, and a hotter use
+   fails ("no source covers ..."). *Rejected:* a column derived to
+   125 °C with GF180's Ea and n (an extrapolation); Edwards' estimates
+   (no vias, no temperature) ([SKY130's source](#sky130s-source)).
+4. **The temperature is a requirement of each use**, a
+   `ledare.Electromigration` field of each block's requirements, found
+   by its type, which a family of blocks shares through a `.bzl`
+   constant; today's uses state 125 °C on gf180mcuD and 90 °C on
+   sky130A. It is where the use's chip runs for its lifetime.
+   *Rejected:* a fixed 125 °C in the check; the temperature in the
+   descriptor or in `@operating_point` (it is the use's).
+5. **The supplies are the use's too**, in the same message, as fractions
+   of the nominal supply as `supplies()` takes them, with a comment
+   giving their source, shared like the temperature; a missing range
+   fails, as a missing temperature does. The corners are all that the
+   check chooses: every corner that the PDK's models define, as a use
+   can't choose its die's. *Rejected:* `pvt`'s 0.9 to 1.1 applied by
+   the check (a framework constant that no one names); the union of the
+   supplies at which the spec tests (chosen per test for what each
+   measures, and no operating range)
+   ([The temperature and the supplies](#the-temperature-and-the-supplies)).
+6. **A shortfall fails the block**, unless `known_overcurrents` lists it
+   with why and an `at_most`, as the matching test treats its rules: a
+   wire that wears out is a design error, as the folded cascode's README
+   calls its least-width straps, and a report alone rewards no width.
+   Step 2 lists the Miller OTA's. *Rejected:* a report that fails
+   nothing; entries without a bound (a listed shortfall could grow
+   unseen) ([The check](#the-check)).
+7. **The current leaves at each pin alone, at its ends and middle, and
+   at all pins joined**, as a parent may join a strap anywhere and the
+   folded cascode's arithmetic assumes one strap (its `vss` straps:
+   0.62 mA per µm, against 0.52 at a pin's middle and 0.27 with both
+   joined). *Rejected:* each pin's middle only; every pin joined; a
+   place stated by the block
+   ([Where the current leaves](#where-the-current-leaves)).
+8. **The metals and cuts that no source limits are reported as
+   unchecked**, with their worst values: SKY130's `li`, its contacts
+   and `capm`, GF180MCU's `capm`. *Rejected:* borrowing a neighbour's
+   limit ([The quantities](#the-quantities)).
+9. **The check takes the worst of the descriptor's typical, high and
+   low resistances**, and a corner that a source doesn't bound is data
+   in the descriptor, not a case in the check's code: GF180MCU's tech
+   file gives every cut 0 Ω at its low corner, which reads as no bound,
+   so gf180mcuD's descriptor states each cut's typical value there,
+   with a comment saying so, and a PDK with a real low corner states
+   it. Within those sets the folded cascode's `vdd` landing moves from
+   0.77 to 0.92 of its limit. *Rejected:* the typical set alone (a
+   split that the process varies, SKY130's `via1` from 2.0 to 15 Ω);
+   the tech file's 0 Ω (no bound, and the folded cascode's landing at
+   1.15 of its limit for it); a special case in the check
+   ([Over a net's drawn metal](#over-a-nets-drawn-metal),
+   [In the descriptor](#in-the-descriptor)).
+10. **The check finds `ledare.Electromigration` by its type**, among the
+    top-level fields of the use's requirements message, never by a
+    field's name; two such fields, none on a target that doesn't list
+    `no_electromigration_check`, and one that the use's file doesn't set
+    (`HasField`) are errors that name the target, the PDK and the field.
+    *Rejected:* a fixed field name (a misspelling would turn the check
+    off); an `electromigration` attribute of `ledare_block` and
+    `ledare_variant`, by PDK (a use's requirements in two places, away
+    from the files that comment each value's source) ([The temperature
+    and the supplies](#the-temperature-and-the-supplies)).
+11. **A child's use states at least its parent's temperature**, which
+    the parent's children test checks (`cooler`, beside `misplaced`),
+    naming both targets; a child whose target lists
+    `no_electromigration_check` is exempt, and so is every child of a
+    parent whose target lists it; supplies are checked where a child's
+    supply port joins its parent's supply net directly, the child's
+    range covering the parent's. *Rejected:* no check;
+    inheriting the parent's temperature; checking supplies between every
+    child and parent ([The check](#the-check), "A child's temperature,
+    decided").

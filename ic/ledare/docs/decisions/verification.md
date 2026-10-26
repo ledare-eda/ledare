@@ -1129,22 +1129,14 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 
 ## Deferred
 
-* **Electromigration.** Nothing checks the current density in a block's
-  wires and vias against the foundry's limits, and the pinned PDKs carry
-  none: GF180MCU's design manual gives them (section 14.2: 1.0 mA per um
-  of thin metal at 110 °C, 0.67 at 125 °C, and 0.28 and 0.18 mA per via),
-  and SKY130's need a source. A block's specs can't see a wire or a via
-  too narrow for its current, so a width has no reward there, and a block
-  states its widths from its own arithmetic, as the folded cascode's
-  parameters do (blocks.md, "The folded cascode's supplies are as wide as
-  electromigration asks of one strap and its vias"). A check
-  would need the limits in each descriptor, each wire's current at the
-  spec's operating point (`Spec.operating_point`) through a resistive
-  network of the drawn cell's metal, as Magic's extracted resistors don't
-  carry their widths, a test per block and PDK with its shortfalls listed,
-  and for blocks that switch, average and RMS currents from a transient.
-  Widths came first (proposals/routing_pictures.md, gap 10, done); the
-  check is next in proposals/framework_feedback.md, "In flight".
+* **Electromigration.** Nothing checks the current in a block's wires
+  and vias against the foundry's limits, so a width stated for a current
+  has no reward, and a block states its widths from its own arithmetic,
+  as the folded cascode's parameters do (blocks.md, "The folded
+  cascode's supplies are as wide as electromigration asks of one strap
+  and its vias").
+  [proposals/electromigration.md](../proposals/electromigration.md)
+  designs a check, decided and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").
