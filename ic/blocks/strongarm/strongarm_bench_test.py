@@ -73,7 +73,9 @@ def _spec(pdk_name: str) -> tuple[StrongArmSpec, Condition]:
     places, and the nominal condition."""
     params = strongarm_parameters.parameters(pdk_name)
     pdk = pdk_lib.load(pdk_name)
-    dut = runner.with_places(strongarm(params, pdk), strongarm_layout, params, pdk)
+    block = strongarm(params, pdk)
+    cell = runner.drawn_cell(strongarm_layout, params, pdk)
+    dut = runner.with_places(block, cell, block.package, pdk)
     (condition,) = nominal.resolve(pdk)
     requirements = strongarm_parameters.requirements(pdk_name)
     return StrongArmSpec(dut, pdk, params, requirements=requirements), condition

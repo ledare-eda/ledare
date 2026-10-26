@@ -1,12 +1,15 @@
 """Tests golden_update.py with a stand-in for bazel ($BAZEL) that logs its
-commands, finds two golden tests (none if $EMPTY is set), and fails the
-command that names $FAIL."""
+commands, finds two golden tests (none if $EMPTY is set), fails the
+command that names $FAIL, and builds both tests but the one that $BROKEN
+names, whose layout action fails, printing $STDERR's file, which the
+build's events (--build_event_json_file) say."""
 
 from __future__ import annotations
 
 import contextlib
 import io
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -18,6 +21,21 @@ BAZEL = """#!/bin/sh
 printf '%s\\n' "$*" >> "$LOG"
 case "$*" in *"$FAIL"*) [ -n "$FAIL" ] && exit 3 ;; esac
 [ "$1" = query ] && [ -z "$EMPTY" ] && printf '//ic/a:a_layout_golden\\n//ic/b:b_layout_golden\\n'
+if [ "$1" = build ]; then
+  for argument in "$@"; do
+    case "$argument" in --build_event_json_file=*) events="${argument#*=}" ;; esac
+  done
+  for test in //ic/a:a_layout_golden //ic/b:b_layout_golden; do
+    if [ "$test" = "$BROKEN" ]; then
+      printf '{"id": {"actionCompleted": {"label": "//ic/b:b_gf180mcuD_layout"}}, "action": {"label": "//ic/b:b_gf180mcuD_layout", "type": "LedareLayout", "stderr": {"uri": "file://%s"}}}\\n' "$STDERR" >> "$events"
+      printf '{"id": {"targetCompleted": {"label": "%s"}}, "children": [{"actionCompleted": {"label": "//ic/b:b_gf180mcuD_layout"}}], "completed": {}}\\n' "$test" >> "$events"
+    else
+      printf '{"id": {"targetCompleted": {"label": "%s", "aspect": "ty"}}, "completed": {"success": true}}\\n' "$test" >> "$events"
+      printf '{"id": {"targetCompleted": {"label": "%s"}}, "completed": {"success": true}}\\n' "$test" >> "$events"
+    fi
+  done
+  [ -n "$BROKEN" ] && exit 1
+fi
 exit 0
 """
 
@@ -25,6 +43,10 @@ TESTS = ["//ic/a:a_layout_golden", "//ic/b:b_layout_golden"]
 
 # Sharded tests run unsharded, as `bazel run` refuses them.
 UNSHARDED = "--test_sharding_strategy=disabled"
+
+# The build goes on past a test that fails to build, and writes its events
+# into a file of the tool's, whose path the log shows as <events>.
+BUILD = f"build --keep_going --build_event_json_file=<events> {UNSHARDED}"
 
 
 class GoldenUpdateTest(unittest.TestCase):
@@ -43,6 +65,8 @@ class GoldenUpdateTest(unittest.TestCase):
                     "LOG": str(self.log),
                     "FAIL": "",
                     "EMPTY": "",
+                    "BROKEN": "",
+                    "STDERR": "",
                 },
             )
         )
@@ -53,14 +77,22 @@ class GoldenUpdateTest(unittest.TestCase):
             status = golden_update.main(argv)
         return status, out.getvalue()
 
+    def _log(self) -> list[str]:
+        """The commands run, with the file of the build's events as
+        <events>."""
+        text = self.log.read_text()
+        return re.sub(
+            r"--build_event_json_file=\S+", "--build_event_json_file=<events>", text
+        ).splitlines()
+
     def test_builds_and_updates_every_golden_test(self) -> None:
         status, out = self._main("--local_resources=cpu=4")
         self.assertEqual(status, 0)
         self.assertEqual(
-            self.log.read_text().splitlines(),
+            self._log(),
             [
                 'query attr(tags, "\\blayout_golden\\b", tests(//ic/...))',
-                f"build {UNSHARDED} --local_resources=cpu=4 {' '.join(TESTS)}",
+                f"{BUILD} --local_resources=cpu=4 {' '.join(TESTS)}",
                 f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[0]} -- --update",
                 f"run {UNSHARDED} --local_resources=cpu=4 {TESTS[1]} -- --update",
             ],
@@ -72,10 +104,10 @@ class GoldenUpdateTest(unittest.TestCase):
         status, _ = self._main("//ic/a/...", "--local_resources=cpu=4", "//ic/b:b")
         self.assertEqual(status, 0)
         self.assertEqual(
-            self.log.read_text().splitlines()[:2],
+            self._log()[:2],
             [
                 'query attr(tags, "\\blayout_golden\\b", tests(//ic/a/... + //ic/b:b))',
-                f"build {UNSHARDED} --local_resources=cpu=4 {' '.join(TESTS)}",
+                f"{BUILD} --local_resources=cpu=4 {' '.join(TESTS)}",
             ],
         )
 
@@ -92,29 +124,60 @@ class GoldenUpdateTest(unittest.TestCase):
                 self.log.unlink(missing_ok=True)
                 status, _ = self._main(*argv)
                 self.assertEqual(status, 0)
-                query, build = self.log.read_text().splitlines()[:2]
+                query, build = self._log()[:2]
                 self.assertEqual(
                     query,
                     f'query attr(tags, "\\blayout_golden\\b", tests({expression}))',
                 )
                 options = [a for a in argv if a == "--keep_going"]
-                self.assertEqual(
-                    build, " ".join(["build", UNSHARDED, *options, *TESTS])
-                )
+                self.assertEqual(build, " ".join([BUILD, *options, *TESTS]))
 
     def test_says_where_it_found_no_golden_tests(self) -> None:
         os.environ["EMPTY"] = "1"
         status, out = self._main("//ic/a/...")
         self.assertEqual(status, 1)
         self.assertIn("No golden tests found under //ic/a/...", out)
-        self.assertEqual(len(self.log.read_text().splitlines()), 1)
+        self.assertEqual(len(self._log()), 1)
 
-    def test_stops_at_a_build_that_fails(self) -> None:
+    def test_stops_at_a_build_that_builds_nothing(self) -> None:
         os.environ["FAIL"] = "build"
         status, out = self._main()
         self.assertEqual(status, 3)
-        self.assertIn(f"build {UNSHARDED} {' '.join(TESTS)} failed", out)
-        self.assertEqual(len(self.log.read_text().splitlines()), 2)
+        self.assertIn(f"{UNSHARDED} {' '.join(TESTS)} failed", out)
+        self.assertIn(f"{TESTS[0]}: failed to build: see the build's output", out)
+        self.assertEqual(len(self._log()), 2)
+
+    def test_updates_those_that_built_and_names_those_that_didnt(self) -> None:
+        """A test whose layout action can't draw the layout fails to build:
+        the others are updated, and it is named, with the action's error,
+        and the tool fails."""
+        stderr = self.directory / "stderr"
+        stderr.write_text(
+            "Traceback (most recent call last):\n  ...\n"
+            "ic.ledare.layout.layout.LayoutError: b: no tap\n\n"
+        )
+        os.environ["BROKEN"] = TESTS[1]
+        os.environ["STDERR"] = str(stderr)
+        status, out = self._main()
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            self._log()[1:],
+            [
+                f"{BUILD} {' '.join(TESTS)}",
+                f"run {UNSHARDED} {TESTS[0]} -- --update",
+            ],
+        )
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "Updated the golden files of 1 test:",
+                f"  {TESTS[0]}",
+                "Didn't update the golden files of 1 test, which failed to build:",
+                f"  {TESTS[1]}:",
+                "    //ic/b:b_gf180mcuD_layout (LedareLayout) failed: "
+                "ic.ledare.layout.layout.LayoutError: b: no tap",
+            ],
+        )
 
     def test_stops_at_an_update_that_fails(self) -> None:
         os.environ["FAIL"] = f"run {UNSHARDED} {TESTS[0]}"
@@ -123,7 +186,7 @@ class GoldenUpdateTest(unittest.TestCase):
         self.assertIn(f"run {UNSHARDED} {TESTS[0]} -- --update failed", out)
         self.assertNotIn("Updated", out)
         self.assertEqual(
-            self.log.read_text().splitlines()[2:],
+            self._log()[2:],
             [f"run {UNSHARDED} {TESTS[0]} -- --update"],
         )
 

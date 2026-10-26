@@ -16,7 +16,7 @@ def _spec_arguments_test_impl(ctx):
     runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
     for argument in ctx.attr.arguments:
         flag, _, path = argument.partition("=")
-        if flag in ("--parameters-file", "--requirements-file", "--extracted", "--lvs", "--simulation-manifest", "--simulation-results"):
+        if flag in ("--parameters-file", "--requirements-file", "--cells", "--extracted", "--lvs", "--simulation-manifest", "--simulation-results"):
             asserts.true(env, path.removeprefix("_main/") in runfiles, "%s's runfiles have %s" % (target.label, path))
     return analysistest.end(env)
 

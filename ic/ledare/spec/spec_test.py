@@ -15,6 +15,7 @@ from google.protobuf import text_format
 
 from ic.ledare import requirements, units
 from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout, tap
 from ic.ledare.layout.rows.plan import stack
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
@@ -487,19 +488,48 @@ def _run_counted(tests: list[str]) -> tuple[spec_report_pb2.SpecReport, int]:
     return report, counting.calls
 
 
+def _cells(directory: Path, cell: Cell) -> Path:
+    """`cell` and the cells below it, written as a block's layout action
+    writes them, a binary Library, into `directory`."""
+    path = directory / "cells.binpb"
+    path.write_bytes(cell.library("sky130A").SerializeToString(deterministic=True))
+    return path
+
+
+def _box_cell(name: str, width: int, height: int) -> Cell:
+    """A finished cell named `name` of one rectangle, `width` by `height`
+    nm, unlike anything a layout generator draws."""
+    cell = Cell(name)
+    cell.add("m1", Rect(0, 0, width, height), "a")
+    cell.freeze()
+    return cell
+
+
 class LayoutSizeTest(unittest.TestCase):
-    """Specs measure the layout that the block's layout generator draws."""
+    """Specs measure the layout that the block's layout generator draws: in
+    a spec check, the cells that its layout action drew, which the runner
+    reads; in a sweep, the cell drawn in process."""
 
     def test_size_of_the_drawn_cell(self) -> None:
         pdk = _sky130()
-        size = runner.layout_size(inverter_layout, NoParameters(), pdk)
+        size = runner.layout_size(
+            runner.drawn_cell(inverter_layout, NoParameters(), pdk)
+        )
         assert size is not None
         box = inverter_layout(NoParameters(), pdk).bbox
         self.assertEqual(size(), LayoutSize(box.width / 1e9, box.height / 1e9))
         self.assertAlmostEqual(size().area / _inverter_area(), 1)
 
+    def test_size_of_the_cells_read(self) -> None:
+        pdk = _sky130()
+        drawn = inverter_layout(NoParameters(), pdk)
+        size = runner.layout_size(runner.read_cell(drawn.library(pdk.name)))
+        assert size is not None
+        box = drawn.bbox
+        self.assertEqual(size(), LayoutSize(box.width / 1e9, box.height / 1e9))
+
     def test_without_a_layout_generator(self) -> None:
-        self.assertIsNone(runner.layout_size(None, NoParameters(), _sky130()))
+        self.assertIsNone(runner.layout_size(None))
         dut = inverter(NoParameters(), _sky130())
         area = _AreaSpec(dut, _sky130(), NoParameters())
         with self.assertRaisesRegex(RuntimeError, "has no layout generator"):
@@ -536,8 +566,11 @@ class LayoutSizeTest(unittest.TestCase):
         )
         self.assertEqual(calls, 1)
 
-    def test_runner_measures_the_layout(self) -> None:
-        directory = Path(tempfile.mkdtemp())
+    def _main(self, directory: Path, cells: Cell, *planning: str) -> tuple[int, str]:
+        """The runner's exit code and what it prints, checking
+        `_AreaSpec` on the inverter with `cells` as its layout action's;
+        or with `planning` arguments, planning its simulations, which
+        take the files by their paths."""
         (directory / "parameters.textproto").write_text("")
         printed = io.StringIO()
         with (
@@ -554,30 +587,72 @@ class LayoutSizeTest(unittest.TestCase):
                     f"--parameters-file={directory / 'parameters.textproto'}",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
-                    f"--layout={__name__}:inverter_layout",
+                    f"--cells={_cells(directory, cells)}",
+                    *planning,
                 ]
             )
-        self.assertEqual(code, 0, printed.getvalue())
-        self.assertIn("PASS test_area/area", printed.getvalue())
+        return code, printed.getvalue()
+
+    def _area(self, directory: Path) -> spec_report_pb2.Measurement:
         report = text_format.Parse(
             (directory / "spec_report.textproto").read_text(),
             spec_report_pb2.SpecReport(),
         )
         (area,) = [m for m in report.measurements if m.label == "area"]
-        self.assertAlmostEqual(area.value / _inverter_area(), 1)
+        return area
 
-    def test_runner_checks_what_the_layout_lays_out(self) -> None:
-        with self.assertRaisesRegex(TypeError, "not the block's schematic"):
-            runner.main(
-                [
-                    f"--generator={__name__}:inverter",
-                    f"--spec={__name__}:_AreaSpec",
-                    "--parameters-file=p",
-                    "--pdk=sky130A",
-                    "--block=//test:inverter",
-                    f"--layout={__name__}:resistor_layout",
-                ]
-            )
+    def test_runner_measures_the_layout(self) -> None:
+        directory = Path(tempfile.mkdtemp())
+        code, printed = self._main(
+            directory, inverter_layout(NoParameters(), _sky130())
+        )
+        self.assertEqual(code, 0, printed)
+        self.assertIn("PASS test_area/area", printed)
+        self.assertAlmostEqual(self._area(directory).value / _inverter_area(), 1)
+
+    def test_runner_reads_the_cells_rather_than_drawing(self) -> None:
+        """The area is that of the cells given, not of the layout that the
+        block's layout generator would draw."""
+        directory = Path(tempfile.mkdtemp())
+        name = inverter(NoParameters(), _sky130()).name
+        code, printed = self._main(directory, _box_cell(name, 1000, 2000))
+        self.assertEqual(code, 0, printed)
+        self.assertAlmostEqual(self._area(directory).value, 2e-12)
+
+    def test_planning_reads_the_cells(self) -> None:
+        """Planning the spec's simulations reads the cells by their path, as
+        a planning action's input; it plans nothing for a spec without
+        benches."""
+        directory = Path(tempfile.mkdtemp())
+        requests = directory / "requests"
+        requests.mkdir()
+        name = inverter(NoParameters(), _sky130()).name
+        code, printed = self._main(
+            directory,
+            _box_cell(name, 1000, 2000),
+            "--input-paths",
+            f"--simulation-plan-out={directory / 'plan.binpb'}",
+            f"--simulation-requests-out={requests}",
+        )
+        self.assertEqual(code, 0, printed)
+        self.assertTrue((directory / "plan.binpb").exists())
+        self.assertEqual(list(requests.iterdir()), [])
+
+    def test_runner_checks_whose_cells_it_reads(self) -> None:
+        for planning in ((), ("--input-paths",)):
+            with (
+                self.subTest(planning=planning),
+                self.assertRaisesRegex(
+                    ValueError,
+                    r"has the cells of resistor_\w+, not of the block's "
+                    r"schematic, inverter_\w+",
+                ),
+            ):
+                self._main(
+                    Path(tempfile.mkdtemp()),
+                    _box_cell(resistor(NoParameters(), _sky130()).name, 1000, 1000),
+                    *planning,
+                )
 
 
 class _RequirementsSpec(Spec[NoParameters, Requirements]):
@@ -646,7 +721,10 @@ class RequirementsTest(unittest.TestCase):
                     f"--parameters-file={directory / 'parameters.textproto'}",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
-                    f"--layout={__name__}:inverter_layout",
+                    "--cells="
+                    + str(
+                        _cells(directory, inverter_layout(NoParameters(), _sky130()))
+                    ),
                     *requirements_file,
                 ]
             )

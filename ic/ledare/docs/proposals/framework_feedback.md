@@ -41,11 +41,10 @@ and functions rather than lines, which move.
   reason (decisions/authored_routing.md, "A picture draws a symmetric
   layout whole").
 - **Gap 21, a large picture's lowering time**
-  ([routing_pictures.md](routing_pictures.md)), which holds the design:
-  the lowering's own time is done (!190, !200); the lowerings that
-  `draw` repeats are left, and the checks that draw the layout again,
-  whose design waits on a choice there. What the authors met is under
-  [Tooling](#tooling-and-iteration-time).
+  ([routing_pictures.md](routing_pictures.md)): the lowering's own time
+  (!190, !200) and the checks that drew the layout again (!203) are
+  done; the lowerings that `draw` repeats are left. What the authors met
+  is under [Tooling](#tooling-and-iteration-time).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`): a picture draws one stack of native rows, and
   doesn't route resistors' or capacitors' terminals. Its design,
@@ -227,13 +226,11 @@ costs:
   measured per block, and advice in AGENTS.md.
 - **The lowering's time, and the draws that repeat it** (!189, !190,
   !192). Gap 21 in [routing_pictures.md](routing_pictures.md) holds the
-  measurements and the design; what the authors met and !200 left:
-  `draw` lowers the whole graph again for each pass of orders that it
-  adds (`_completions`: two vias on one column), and places the rows
+  measurements and the design; what the authors met and !200 and !203
+  left: `draw` lowers the whole graph again for each pass of orders that
+  it adds (`_completions`: two vias on one column), and places the rows
   again where their room doesn't fit (`_needs`), 40 lowerings for the
-  folded cascode at `auto`, 10 at its gaps stated; and the golden and
-  matching tests and the spec checks each draw the layout again in their
-  own process, about half a minute each for the folded cascode.
+  folded cascode at `auto`, 10 at its gaps stated.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193). The rows' gaps and places are in
   `Layout.describe()`, and a golden test's `--dump` writes each

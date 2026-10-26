@@ -1,15 +1,20 @@
 """Tests block_golden.py: which sizes of a block's parameters are varied,
 by what path, how each change varies a size, that a variant changes that
 size and nothing else, that a test draws the parameters or, given changes,
-their variants, and that layouts whose fingers aren't the schematic's are
-reported and fail the test."""
+their variants, or reads what layout actions drew, and that layouts whose
+fingers aren't the schematic's are reported and fail the test. That what
+it reads is what it would draw is generate_test's."""
 
 from __future__ import annotations
 
 import contextlib
 import copy
+import dataclasses
 import io
+import re
+import tempfile
 import unittest
+from pathlib import Path
 from typing import cast
 from unittest import mock
 
@@ -167,7 +172,8 @@ class _Schematic:
     without devices."""
 
     package = circuit_pb2.Package(
-        modules=[circuit_pb2.Module(name="x", netlist=circuit_pb2.Netlist())]
+        modules=[circuit_pb2.Module(name="x", netlist=circuit_pb2.Netlist())],
+        top="x",
     )
 
 
@@ -369,6 +375,157 @@ class EntriesTest(unittest.TestCase):
             failed["sky130A input length*2"],
             "^ValueError: .* is not a whole number of nanometers$",
         )
+
+
+def _write(directory: Path, pdk: str, drawn: _Drawn) -> block_golden.Drawn:
+    """What a layout action would write of the stand-in's `drawn` on `pdk`,
+    written into `directory`."""
+    directory.mkdir(parents=True, exist_ok=True)
+    drawing = golden.cell_drawing(drawn.cell, drawn.drawn, drawn.describe())
+    files = block_golden.Drawn(
+        pdk,
+        directory / f"{pdk}_drawing.binpb",
+        directory / f"{pdk}_cells.binpb",
+        directory / f"{pdk}_circuit.binpb",
+    )
+    files.drawing.write_bytes(drawing.SerializeToString(deterministic=True))
+    files.cells.write_bytes(drawn.cell.library(pdk).SerializeToString())
+    files.circuit.write_bytes(drawn.schematic.package.SerializeToString())
+    return files
+
+
+class ReadTest(unittest.TestCase):
+    """A block's own golden test reads what its layout actions drew."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+        self.drawn = [
+            _write(self.directory, "sky130A", _Drawn(Parameters(input=_size(1000)))),
+            _write(
+                self.directory,
+                "gf180mcuD",
+                _Drawn(Parameters(input=_size(2000, multiplier=2))),
+            ),
+        ]
+
+    def test_entries_by_pdk(self) -> None:
+        unrecognised: list[str] = []
+        entries = list(block_golden.read(self.drawn, unrecognised))
+        self.assertEqual([e.name for e in entries], ["sky130A", "gf180mcuD"])
+        drawing = entries[1].drawing
+        assert drawing is not None
+        self.assertEqual(drawing.bbox.x1, 2000)
+        self.assertEqual(drawing.description, "M1 1")
+        # The second draws a channel under no gate, which the stand-in's
+        # schematic hasn't: it is pinned all the same, and reported.
+        self.assertEqual(
+            unrecognised,
+            [
+                "gf180mcuD: x: its fingers aren't the schematic's MOSFETs':\n  x: "
+                "channel at (0, 0)-(0.1, 0.1) um has no gate over it"
+            ],
+        )
+
+    def test_shards(self) -> None:
+        complete = list(block_golden.read(self.drawn))
+        for index in range(2):
+            unrecognised: list[str] = []
+            entries = list(
+                block_golden.read(
+                    self.drawn, unrecognised, shard=golden.Shard(2, index)
+                )
+            )
+            self.assertEqual(entries, complete[index::2])
+            self.assertEqual(len(unrecognised), index)
+
+    def test_the_files_must_be_of_one_layout_action(self) -> None:
+        """The cells must be of the entry's PDK and of the circuit's top
+        module, and the Drawing's cells theirs."""
+        sky130, gf180 = self.drawn
+        other = _Drawn(Parameters(input=_size(3000)))
+        cases = {
+            "the cells are of gf180mcuD": (sky130, {"cells": gf180.cells}),
+            "the cells' top is x, the circuit's y": (
+                sky130,
+                {"circuit": self.directory / "y.binpb"},
+            ),
+            "the Drawing's cells aren't the cells'": (
+                sky130,
+                {"drawing": _write(self.directory / "other", "sky130A", other).drawing},
+            ),
+        }
+        (self.directory / "y.binpb").write_bytes(
+            circuit_pb2.Package(top="y").SerializeToString()
+        )
+        for problem, (drawn, changes) in cases.items():
+            with (
+                self.subTest(problem),
+                self.assertRaisesRegex(
+                    ValueError,
+                    f"^sky130A: the layout action's files disagree: {re.escape(problem)}",
+                ),
+            ):
+                list(block_golden.read([dataclasses.replace(drawn, **changes)]))
+
+    def _main(self, *arguments: str) -> tuple[int, str]:
+        """The test's exit status with `arguments`, and what it printed to
+        stderr."""
+        with (
+            mock.patch.dict("os.environ", {"TEST_UNDECLARED_OUTPUTS_DIR": ""}),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()) as errors,
+            self.assertRaises(SystemExit) as exit,
+        ):
+            block_golden.main(
+                [
+                    "--source=ic/x_layout_golden.textproto",
+                    "--target=//ic:x_layout_golden",
+                    *arguments,
+                ]
+            )
+        return int(exit.exception.code or 0), errors.getvalue()
+
+    def _files(self, drawn: block_golden.Drawn, *flags: str) -> list[str]:
+        """The arguments of `flags` that name `drawn`'s files."""
+        paths = {
+            "--drawing": drawn.drawing,
+            "--cells": drawn.cells,
+            "--circuit": drawn.circuit,
+        }
+        return [f"{flag}={drawn.pdk}={paths[flag]}" for flag in flags]
+
+    def test_main_reads_the_files(self) -> None:
+        """A test of files without a golden file fails, saying how to
+        write it, and `--dump` writes what it read."""
+        flags = ("--drawing", "--cells", "--circuit")
+        dump = self.directory / "dump"
+        arguments = [*self._files(self.drawn[0], *flags), f"--dump={dump}"]
+        self.assertEqual(self._main(*arguments)[0], 1)
+        self.assertEqual([path.name for path in dump.iterdir()], ["sky130A.textproto"])
+
+    def test_main_refuses_files_of_different_pdks(self) -> None:
+        sky130, gf180 = self.drawn
+        arguments = [
+            *self._files(sky130, "--drawing", "--cells"),
+            *self._files(gf180, "--circuit"),
+        ]
+        code, errors = self._main(*arguments)
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "--drawing, --cells and --circuit name a layout action's files on the "
+            "same PDKs, not on sky130A, sky130A and gf180mcuD",
+            errors,
+        )
+
+    def test_main_reads_or_draws_not_both(self) -> None:
+        flags = ("--drawing", "--cells", "--circuit")
+        arguments = [*self._files(self.drawn[0], *flags), "--layout=m:f"]
+        code, errors = self._main(*arguments)
+        self.assertEqual(code, 2)
+        self.assertIn("draw a layout, which --drawing, --cells and", errors)
+        code, errors = self._main()
+        self.assertEqual(code, 2)
+        self.assertIn("give --layout, or --drawing, --cells and --circuit", errors)
 
 
 if __name__ == "__main__":

@@ -1,25 +1,40 @@
 """Golden tests of what a layout generator draws (see golden.py): a
 block's own, `<block>_layout_golden`, which `ledare_block` makes, of the
-layout from the block's parameters on each PDK; and ic/framework_tests's
-size variants, of the layout from variants of those parameters' sizes.
-`layout_golden_test` in ic/ledare/ledare.bzl makes both.
+layout from the block's parameters on each PDK; a layout that a block's
+package keeps beside the block's; and ic/framework_tests's size variants,
+of the layout from variants of those parameters' sizes.
+`_block_golden_test` in ic/ledare/ledare.bzl makes a block's own, and
+`layout_golden_test` the others.
 
     block_golden --layout=module:generator
                  --parameters-file=<pdk>=<rlocation> ...
                  --golden=<rlocation> --source=<path> --target=<label>
                  [--changes=<change> ...] [--update] [--dump=<dir>]
                  [@<rlocation>]
+    block_golden --drawing=<pdk>=<rlocation> --cells=<pdk>=<rlocation>
+                 --circuit=<pdk>=<rlocation> ...
+                 --golden=<rlocation> --source=<path> --target=<label>
+                 [--update] [--dump=<dir>] [@<rlocation>]
 
 The test gets its arguments in a file, one a line, named by its path in
 the runfiles (`@`), which `layout_golden_test` writes from the block's
-LedareBlockInfo, or from the layout and parameter files that it is given.
+LedareBlockInfo and its layouts' LedareLayoutInfo, or from the layout and
+parameter files that it is given.
 
-Without `--changes`, the test draws the layout from the parameters on each
-PDK. With them, it draws instead the variants that those changes make of
-the parameters' `ledare.MosfetSize` fields (also in nested messages and
-repeated fields, but not in maps): each variant changes one field in one
-of these ways, and is named after the field and the change, e.g. "sky130A
-latch_n fingers+1":
+A block's own golden test draws nothing: its layout action
+(`name_<pdk>_layout`, ic/ledare/layout/generate.py) has drawn the layout
+on each PDK and written its Drawing, which gives the entry, and its cells
+and circuit, in which the test recognises the fingers (below). Its entries
+are named after the PDKs, as those that it would draw. A layout that can't
+be drawn fails its layout action, and so the test fails to build, rather
+than pinning the error.
+
+Given a layout generator, the test draws, in its process, the layout from
+the parameters on each PDK. With `--changes`, it draws instead the
+variants that those changes make of the parameters' `ledare.MosfetSize`
+fields (also in nested messages and repeated fields, but not in maps):
+each variant changes one field in one of these ways, and is named after
+the field and the change, e.g. "sky130A latch_n fingers+1":
 
 * `fingers+1`: one more finger, as wide as the others;
 * `fingers*2`: twice the fingers, each half as wide;
@@ -41,8 +56,9 @@ pin nothing. Which changes ic/framework_tests draws, and why, is in "The
 picture layouts' size variants are Ledare's tests, of three changes" in
 ic/ledare/docs/decisions/layout_library.md.
 
-The test also recognises the MOSFET fingers in each layout it draws (see
-fingers.py), the cells of the blocks it places included, and fails if
+The test also recognises the MOSFET fingers in each layout it draws or
+reads (see fingers.py), the cells of the blocks it places included, and
+fails if
 they aren't the schematic's: a channel that is no finger of one device, or
 a device with other than its fingers times its multiplier. So the
 recognition that the checks of matching rely on is tried on every block's
@@ -51,25 +67,30 @@ golden file all the same, and names those layouts without failing, so that
 golden_update goes on to the other files; the test fails until their
 fingers are the schematic's.
 
-Bazel shards draw disjoint round-robin subsets of the ordered entries,
-selecting callbacks before making parameters or drawing layouts. `bazel run`
-has no shard coordinates, so `--update` and `--dump` still draw every entry.
+Bazel shards draw (or read) disjoint round-robin subsets of the ordered
+entries, selecting callbacks before making parameters or drawing layouts.
+`bazel run` has no shard coordinates, so `--update` and `--dump` still draw
+every entry.
 """
 
 from __future__ import annotations
 
+import argparse
 import copy
 import functools
 import importlib
 import sys
 from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters, units
-from ic.ledare.layout import fingers, golden
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import cell_pb2, fingers, golden, golden_pb2
+from ic.ledare.layout.cell import from_library
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parameters_pb2 import MosfetSize
 from ic.ledare.pdk import pdk as pdk_lib
@@ -229,6 +250,65 @@ def entries(
         yield make_entry()
 
 
+@dataclass(frozen=True)
+class Drawn:
+    """What a block's layout action wrote on a PDK, which the block's
+    golden test reads: the layout's Drawing, its cells (a Library) and its
+    circuit (a Package), by their paths. They must agree: the cells of
+    `pdk`, the circuit's top module, and the Drawing's cells; else reading
+    them is an error."""
+
+    pdk: str
+    drawing: Path
+    cells: Path
+    circuit: Path
+
+
+def _read(drawn: Drawn, unrecognised: list[str]) -> golden.Entry:
+    drawing = golden_pb2.Drawing.FromString(drawn.drawing.read_bytes())
+    library = cell_pb2.Library.FromString(drawn.cells.read_bytes())
+    package = circuit_pb2.Package.FromString(drawn.circuit.read_bytes())
+    cell = from_library(library)
+    # The three files must be of one layout action, as the runner and the
+    # matching test check the cells against the schematic: a cheap check.
+    problems = []
+    if library.pdk != drawn.pdk:
+        problems.append(f"the cells are of {library.pdk or 'no PDK'}")
+    if library.top != package.top:
+        problems.append(f"the cells' top is {library.top}, the circuit's {package.top}")
+    if list(drawing.cells) != golden.canonical_cells(library.cells) or (
+        drawing.bbox != cell.bbox.proto()
+    ):
+        problems.append("the Drawing's cells aren't the cells'")
+    if problems:
+        raise ValueError(
+            f"{drawn.pdk}: the layout action's files disagree: "
+            f"{'; '.join(problems)} ({drawn.drawing}, {drawn.cells}, "
+            f"{drawn.circuit})"
+        )
+    try:
+        fingers.fingers(cell, package)
+    except fingers.FingerError as error:
+        unrecognised.append(f"{drawn.pdk}: {error}")
+    return golden.drawn(drawn.pdk, drawing)
+
+
+def read(
+    drawn: Sequence[Drawn],
+    unrecognised: list[str] | None = None,
+    *,
+    shard: golden.Shard = golden.Shard(),
+) -> Iterator[golden.Entry]:
+    """The entries of the layouts that a block's layout actions drew, one
+    per PDK, named after it, in order: each its action's Drawing, read
+    rather than drawn. The fingers of a layout's cells that aren't its
+    circuit's go into `unrecognised`, by entry, as `entries` puts them.
+    Only entries assigned to `shard` are read."""
+    found = [] if unrecognised is None else unrecognised
+    for one in shard.select(drawn):
+        yield _read(one, found)
+
+
 def _runfile(rlocation: str) -> Path:
     files = runfiles.Create()
     located = files.Rlocation(rlocation) if files is not None else None
@@ -237,9 +317,50 @@ def _runfile(rlocation: str) -> Path:
     return Path(located)
 
 
+def _by_pdk(
+    parser: argparse.ArgumentParser, flag: str, values: Sequence[str]
+) -> dict[str, str]:
+    """`values`, each "<pdk>=<rlocation>", by PDK, in order; a PDK given
+    twice is an error."""
+    found: dict[str, str] = {}
+    for value in values:
+        pdk, _, rlocation = value.partition("=")
+        if pdk in found:
+            parser.error(f"{flag} names {pdk} twice")
+        found[pdk] = rlocation
+    return found
+
+
+def _drawn(parser: argparse.ArgumentParser, args: argparse.Namespace) -> list[Drawn]:
+    """What the `--drawing`, `--cells` and `--circuit` arguments name: the
+    three files of each PDK, which each flag must name alike."""
+    drawings = _by_pdk(parser, "--drawing", args.drawing)
+    cells = _by_pdk(parser, "--cells", args.cells)
+    circuits = _by_pdk(parser, "--circuit", args.circuit)
+    if not drawings or set(drawings) != set(cells) or set(drawings) != set(circuits):
+        parser.error(
+            "--drawing, --cells and --circuit name a layout action's files on "
+            f"the same PDKs, not on {', '.join(drawings) or 'none'}, "
+            f"{', '.join(cells) or 'none'} and {', '.join(circuits) or 'none'}"
+        )
+    return [
+        Drawn(
+            pdk,
+            _runfile(drawings[pdk]),
+            _runfile(cells[pdk]),
+            _runfile(circuits[pdk]),
+        )
+        for pdk in drawings
+    ]
+
+
 def main(argv: Sequence[str]) -> None:
     p = golden.parser()
-    p.add_argument("--layout", required=True, help="module:generator")
+    p.add_argument(
+        "--layout",
+        help="module:generator, which the test draws; or, with --drawing, "
+        "--cells and --circuit instead, the files that layout actions wrote",
+    )
     p.add_argument(
         "--parameters-file",
         action="append",
@@ -255,11 +376,34 @@ def main(argv: Sequence[str]) -> None:
         help="draw the variants that this change makes of the parameters' "
         "sizes, in place of the parameters; repeat it for more",
     )
+    for flag, what in (
+        ("--drawing", "Drawing"),
+        ("--cells", "cells, a Library"),
+        ("--circuit", "circuit, a Package"),
+    ):
+        p.add_argument(
+            flag,
+            action="append",
+            default=[],
+            help=f"pdk=rlocation of the {what} that a layout action wrote",
+        )
     # A file of arguments, one a line, named by its path in the runfiles:
     # the test gets all of its own so (`layout_golden_test` in
     # ic/ledare/ledare.bzl), and `bazel run` adds `--update` or `--dump`.
     args = arguments.parse(p, argv)
     shard = golden.Shard.from_env()
+    unrecognised: list[str] = []
+    if args.drawing or args.cells or args.circuit:
+        if args.layout or args.parameters_files or args.changes:
+            p.error(
+                "--layout, --parameters-file and --changes draw a layout, which "
+                "--drawing, --cells and --circuit read from a layout action"
+            )
+        made = read(_drawn(p, args), unrecognised, shard=shard)
+        status = golden.run(args, made, shard=shard)
+        sys.exit(report(status, unrecognised, args.update))
+    if not args.layout:
+        p.error("give --layout, or --drawing, --cells and --circuit")
     module, _, attribute = args.layout.partition(":")
     generator = getattr(importlib.import_module(module), attribute)
     if not isinstance(generator, LayoutGenerator):
@@ -272,7 +416,6 @@ def main(argv: Sequence[str]) -> None:
             generator.schematic.parameters_type,
             rlocation,
         )
-    unrecognised: list[str] = []
     drawn = entries(generator, params, unrecognised, changes=args.changes, shard=shard)
     status = golden.run(args, drawn, shard=shard)
     sys.exit(report(status, unrecognised, args.update))

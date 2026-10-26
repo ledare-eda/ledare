@@ -1,7 +1,7 @@
 """Tests matching.py: for each rule, a picture that passes it and one that
 fails it, drawn with rows where the rows can draw both, and with shapes
 where they can't; blocks placed under a parent's wire, as the cells that
-their own tests draw and as others, of the parent's own code or of another
+their own tests check and as others, of the parent's own code or of another
 block's, which fail; whose code a placed module is; the report's text; and
 `known_mismatches`, both ways."""
 
@@ -659,7 +659,7 @@ class PlacedTest(unittest.TestCase):
         self.cell.freeze()
 
     def test_wire_over_a_block(self) -> None:
-        """X1 and X2, each the cell that its block's own test draws, and the
+        """X1 and X2, each the cell that its block's own test checks, and the
         parent's wire over X1's MA, not its MB: X1's group falls short of
         the same metal and of no unrelated metal in the parent, which it
         meets by itself. Both fall short of four rules in their cell by
@@ -702,7 +702,7 @@ class PlacedTest(unittest.TestCase):
         )
 
     def _beside_another(self) -> tuple[Block, Block, Cell]:
-        """X1, the cell that the child's own test draws, and X2, a moderate
+        """X1, the cell that the child's own test checks, and X2, a moderate
         pair's that no test draws: that pair, and the parent and its
         cell."""
         other = _shapes_pair(self.pdk, "moderate")
@@ -712,11 +712,11 @@ class PlacedTest(unittest.TestCase):
         return other, parent, cell
 
     def test_a_cell_of_the_parents_own_code(self) -> None:
-        """A cell that no test of its own draws, of a module of the parent's
+        """A cell that no test of its own checks, of a module of the parent's
         own code (an array's unit cell): what its group falls short of in its
         cell by itself is the parent's, as no other test reports it, and the
         cell may be placed so. X1, of another block's code, is the cell that
-        its own test draws."""
+        its own test checks."""
         _, parent, cell = self._beside_another()
         theirs = {self.child.name: "made by ic.blocks.pair.pair:pair, the code of //p"}
         report = matching.report(
@@ -765,7 +765,7 @@ class PlacedTest(unittest.TestCase):
             matching.problems(report),
             [
                 "X2, made by ic.blocks.other.other:other, the code of //o, is placed "
-                "as a cell that no test of its own draws, which only a module of "
+                "as a cell that no test of its own checks, which only a module of "
                 "this block's own code may be: place it as a child's target draws "
                 "it, at the child's parameters, with its layout (see the children "
                 "test)"
@@ -774,7 +774,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(
             matching.summary(report).splitlines()[-2:],
             [
-                "  placed as a cell that no test of its own draws: X2, made by",
+                "  placed as a cell that no test of its own checks: X2, made by",
                 "    ic.blocks.other.other:other, the code of //o",
             ],
         )
@@ -792,7 +792,7 @@ class PlacedTest(unittest.TestCase):
         )
 
     def test_as_a_sweep_measures(self) -> None:
-        """A sweep, which knows neither the cells that blocks' own tests draw
+        """A sweep, which knows neither the cells that blocks' own tests check
         nor whose code the modules are, as a variant that changes a child's
         sizes places a cell that no test draws: every shortfall is the
         parent's, and no cell fails the report."""
@@ -817,7 +817,7 @@ class PlacedTest(unittest.TestCase):
         """Inside a cell of the parent's own code, the test looks for cells
         that no test of their own draws, by every path to them: placed
         twice, the parent's cell has two such instances. Inside one that a
-        block's own test draws, that test looks."""
+        block's own test checks, that test looks."""
         other = _shapes_pair(self.pdk, "moderate")
         other_cell = _two(other)
         other_cell.freeze()
@@ -853,7 +853,7 @@ class PlacedTest(unittest.TestCase):
             list(report.untested),
             ["X1/X2, made by o, the code of //o (and 1 more instance)"],
         )
-        # The middle block another's, whose own test draws its cell.
+        # The middle block another's, whose own test checks its cell.
         theirs[middle.name] = "made by m, the code of //m"
         report = matching.report(
             cell, top.package, "gf180mcuD", tested=[middle_cell], foreign=theirs
@@ -933,7 +933,7 @@ class PlacedTest(unittest.TestCase):
         """A block placed in a block placed in the cell is measured against
         the cell of the instance that holds it here: the wire that the
         middle block draws over its X1's MA is that block's shortfall where
-        its own test draws its cell, and this cell's where it doesn't."""
+        its own test checks its cell, and this cell's where it doesn't."""
         middle, middle_cell = _parent("middle", [(self.child, self.cell)] * 2, OVER_MA)
         netlist = Netlist()
         netlist.add("X1", middle)
@@ -1180,7 +1180,7 @@ class MainTest(unittest.TestCase):
         the test."""
         other = f"--other=//ic/ledare/layout:quad|{__name__}:quad|"
         tested = f"--tested={__name__}:quad_layout|<empty>"
-        untested = "is placed as a cell that no test of its own draws"
+        untested = "is placed as a cell that no test of its own checks"
         code, printed = self._run(other, tested)
         self.assertEqual(code, 0, printed)
         self.assertNotIn(untested, printed)
@@ -1199,6 +1199,42 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertNotIn(untested, printed)
         self.assertEqual(self._run(tested)[0], 0)
+
+    def test_the_cells_that_the_layout_action_drew(self) -> None:
+        """With --cells, the test measures the cells that the block's layout
+        action drew, as it measures the layout drawn in process; it reads
+        them rather than drawing the layout, and cells of another module
+        than the layout generator's schematic's are an error."""
+        pdk = pdk_lib.load("gf180mcuD")
+        other = f"--other=//ic/ledare/layout:quad|{__name__}:quad|"
+        tested = f"--tested={__name__}:quad_layout|<empty>"
+
+        def library(cell: Cell) -> bytes:
+            return cell.library(pdk.name).SerializeToString(deterministic=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            cells = Path(directory) / "cells.binpb"
+            cells.write_bytes(library(quads_layout(NoParameters(), pdk)))
+            read = self._run(other, tested, f"--cells={cells}")
+            self.assertEqual(read, self._run(other, tested))
+            self.assertEqual(read[0], 0, read[1])
+            # Cells of the module that place the quad drawn as a plain pair,
+            # which the layout generator doesn't draw: the test measures
+            # them, a cell that no test of its own checks.
+            parent = Cell(quads(NoParameters(), pdk).name)
+            parent.place("X1", _drawn(quad(NoParameters(), pdk), pdk, *PLAIN))
+            parent.freeze()
+            cells.write_bytes(library(parent))
+            code, printed = self._run(other, tested, f"--cells={cells}")
+            self.assertEqual(code, 1)
+            self.assertIn("is placed as a cell that no test of its own checks", printed)
+            cells.write_bytes(library(quad_layout(NoParameters(), pdk)))
+            with self.assertRaisesRegex(
+                ValueError,
+                r"has the cells of quad_\w+, not of the module that "
+                r"quads_layout lays out from these parameters, quads_\w+",
+            ):
+                self._run(f"--cells={cells}")
 
 
 # --- The report and known_mismatches ------------------------------------------

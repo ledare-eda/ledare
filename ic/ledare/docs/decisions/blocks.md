@@ -30,7 +30,7 @@ and a spec (`ledare_block` without `layout`, and its variants with
 it has the checks before layout, its sweep stops before layout, and its
 spec bounds its power, and its area once it has a layout (specs.md); the
 blocks in ic/blocks have layouts, as examples. A block with a layout
-places its children's cells, as their own tests draw them, so each of its
+places its children's cells, as their own tests check them, so each of its
 children has a layout too: its parameters, which every target of it
 reads, fail to build, naming the child and both fixes (a layout for the
 child, or none for the parent), for one without. A layout's
@@ -94,7 +94,7 @@ requirements of its use (`ledare_variant`), as a child, and its
 `name_<pdk>_children` test fails for another block's module at parameters
 that no child has (schematics.md, "A parent names its children's targets,
 ..."), as its matching test does for a cell of another block's code that
-no test of its own draws (verification.md, "A cell placed that another
+no test of its own checks (verification.md, "A cell placed that another
 block's code made ..."). So every cell placed is one whose own spec,
 layout and checks pass at those parameters, before and after layout, and
 its spec holds it to the use's conditions and limits: the buffer's second

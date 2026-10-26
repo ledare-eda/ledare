@@ -37,14 +37,6 @@ _QUAD = {
 
 ledare_block(
     name = "folded_cascode",
-    # The checks that draw the layout in their process, once each (the
-    # spec checks, for the area and the fingers' places, and the layout's
-    # golden and matching tests), are large: deriving the picture's gaps
-    # takes 40 lowerings (README.md, "The picture drawn"), about 25 s on a
-    # quiet machine, and in a `bazel test //...` at a load average of 35 to
-    # 51 on 32 cores the golden, matching and spec checks took 66 to 95 s,
-    # a third of medium's 300 s, which a load near 80 could stretch past.
-    size = "large",
     srcs = [
         "folded_cascode.py",
         "folded_cascode_bench.py",
@@ -99,12 +91,14 @@ ledare_block(
         for process in _PARAMETERS_FILES
     },
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
-    # Planning the spec's simulations draws the layout too, for the
-    # gradient test's places: the first planning round takes 27 s before
-    # layout and after it on a quiet machine. Under load it stretches as
-    # the checks' draws do (above), so it has their 900 s, large's, rather
-    # than the default 300 s. The timeout is the pools' one deadline, so it
-    # bounds the simulations too, which took at most 12 s each.
+    # The pools' one deadline, which bounds each planning round and each
+    # simulation. Planning drew the layout for the gradient test's places,
+    # 27 s on a quiet machine and stretching under load, which set 900 s;
+    # it reads the layout action's cells now, in about 2 s, and the
+    # simulations took at most 12 s each, so the default 300 s would do.
+    # But the deadline is part of every simulation action's command, so
+    # lowering it would simulate the block's 492 requests again for
+    # nothing: it waits for a change that simulates them again anyway.
     simulations = simulation_schedule(timeout = 900),
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [

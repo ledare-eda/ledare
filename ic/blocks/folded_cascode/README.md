@@ -546,8 +546,10 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
   time), where these gaps stated as numbers would cost 10 (7 s), as
   `draw` still completes the orders that the proof wants. So the layout
   takes half a minute to draw, against about a second in the rows
-  engine, and the block's checks that draw it in their process are large
-  (`BUILD.bazel`). The gaps stay `auto`, the normal form: the lowerings
+  engine. Of the block's checks, only its layout action draws it, and the
+  others read what it drew, in about a second each (decisions/specs.md,
+  "Area, power and delay"); its picture tests, explain and sweeps draw it
+  in process. The gaps stay `auto`, the normal form: the lowerings
   that `draw` repeats are the framework's to cut (gap 21), and this
   draw, 40 lowerings, is a measure for that work.
 

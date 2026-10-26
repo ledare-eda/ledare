@@ -4,7 +4,9 @@ across it (see ic/ledare/sim/gradient.py).
 A finger's place is the centre of its channel, from the centre of the
 block's cell. Before layout, the fingers are those that
 ic/ledare/layout/fingers.py recognises in the cell that the block's layout
-generator draws, in process, without PDK files. After layout, every finger
+generator draws: in a spec check, the cells that the block's layout action
+drew, which the check reads; in a sweep, the cell drawn in process,
+without PDK files. After layout, every finger
 is a device of the extracted netlist, which says where Magic found a point
 of its channel (`eda.device_points`); the device's place is that of the
 drawn finger whose channel holds the point, which must be a finger of the
@@ -22,7 +24,7 @@ block does.
 
 A block under test gets its places from `attach`, which finds them when a
 simulation first asks for them, so that a spec whose tests use no gradient
-doesn't draw the layout.
+doesn't draw the layout or build its cell from the cells read.
 """
 
 from __future__ import annotations
@@ -30,22 +32,16 @@ from __future__ import annotations
 import dataclasses
 import threading
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
-from typing import TypeVar
-
-from google.protobuf.message import Message
+from collections.abc import Callable, Iterator, Sequence
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import dummies, eda, fingers, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Finger
-from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Place, Places, Polarity
 from ic.ledare.sim.mismatch import Unit, Units
-
-P = TypeVar("P", bound=Message)
 
 
 class PlacesError(ValueError):
@@ -280,38 +276,46 @@ def units(
     return found
 
 
-def attach(dut: Block, layout: LayoutGenerator[P], parameters: P, pdk: Pdk) -> Block:
+def attach(
+    dut: Block, cell: Callable[[], Cell], package: circuit_pb2.Package, pdk: Pdk
+) -> Block:
     """`dut` with the places of its fingers, found when a simulation first
-    asks for them: from the cell that `layout` draws from `parameters` for
-    `pdk`, and after layout, from the extracted netlist that `dut` is
-    (`extracted.block`) too; and an extracted `dut` with its units, which
-    a Monte Carlo sample deals its mismatch by (see
-    ic/ledare/sim/mismatch.py). The cell is drawn once, for both."""
+    asks for them: from the block's cell, which `cell` gives when it is
+    first called (the cells that the block's layout action drew, read; or
+    the cell that its layout generator draws), whose modules are
+    `package`'s, the schematic's; and after layout, from the extracted
+    netlist that `dut` is (`extracted.block`) too; and an extracted `dut`
+    with its units, which a Monte Carlo sample deals its mismatch by (see
+    ic/ledare/sim/mismatch.py). `cell` is called once, for both. A cell or
+    a `dut` before layout of another module than `package`'s top is an
+    error."""
     lock = threading.Lock()
-    cells: list[tuple[Cell, circuit_pb2.Package]] = []
+    cells: list[Cell] = []
 
-    def draw() -> tuple[Cell, circuit_pb2.Package]:
+    def draw() -> Cell:
         with lock:
             if not cells:
-                cells.append(
-                    (layout(parameters, pdk), layout.schematic(parameters, pdk).package)
-                )
+                made = cell()
+                if made.name != package.top:
+                    raise ValueError(
+                        f"the cell is {made.name}, not the block's module, "
+                        f"{package.top}"
+                    )
+                cells.append(made)
             return cells[0]
 
     is_extracted = dut.module.WhichOneof("body") == "external_spice"
 
     def find() -> Sequence[Place]:
-        cell, package = draw()
         if is_extracted:
-            return extracted(dut.module.external_spice.spice, cell, package)
+            return extracted(dut.module.external_spice.spice, draw(), package)
         if dut.name != package.top:
             raise ValueError(
-                f"{dut.name} isn't the block that {layout.name} lays out, {package.top}"
+                f"{dut.name} isn't the block whose cell this is, {package.top}"
             )
-        return drawn(cell, package)
+        return drawn(draw(), package)
 
     def find_units() -> Sequence[Unit]:
-        _, package = draw()
         spice = dut.module.external_spice.spice
         return units(spice, package, pdk, found())
 

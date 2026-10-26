@@ -315,13 +315,17 @@ py_library(
     name = "block_golden",
     srcs = ["block_golden.py"],
     deps = [
+        ":cell_py_pb2",
+        ":cells",
         ":fingers",
         ":golden",
+        ":golden_py_pb2",
         ":layout",
         "//ic/ledare:arguments",
         "//ic/ledare:parameters",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//tools/python:protobuf",
         "@rules_python//python/runfiles",
@@ -396,9 +400,36 @@ py_library(
     deps = [
         ":dummies",
         ":gds",
+        ":golden",
         ":layout",
         "//ic/ledare:parameters",
         "//ic/ledare/pdk",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The layout action, and that the checks that read what it writes measure
+# what they would draw.
+py_test(
+    name = "generate_test",
+    size = "small",
+    srcs = ["generate_test.py"],
+    deps = [
+        ":block_golden",
+        ":cell_py_pb2",
+        ":cells",
+        ":generate",
+        ":golden",
+        ":golden_py_pb2",
+        ":layout",
+        ":matching",
+        "//ic/ledare:units",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
         "//tools/python:protobuf",
     ],
 )
@@ -706,14 +737,12 @@ py_library(
         ":dummies",
         ":eda",
         ":fingers",
-        ":layout",
         ":names",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/sim:gradient",
         "//ic/ledare/sim:mismatch",
-        "//tools/python:protobuf",
     ],
 )
 
@@ -724,6 +753,7 @@ py_library(
     name = "matching",
     srcs = ["matching.py"],
     deps = [
+        ":cell_py_pb2",
         ":cells",
         ":fingers",
         ":layout",

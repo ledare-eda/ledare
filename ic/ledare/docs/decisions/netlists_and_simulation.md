@@ -265,11 +265,14 @@ LedareBlockInfo, and its planner is the check's own program.** A spec check
 of a block on a process, before layout or after it, is four targets, which
 `_spec_check` in ledare.bzl makes. `<check>_simulations` (`spec_simulations`
 in ic/ledare/spec/simulation.bzl) plans and simulates from the block's
-`name`: its generator, spec, layout generator, label, parameter and
-requirement files on the process, and `simulations` schedule, all from the
-provider. `<check>_arguments` writes the test's arguments, one a line, from
-the provider and the pool, which says how many stages it has, and has the
-files that they name in its runfiles; an argument that is empty or has a
+`name`: its generator, spec, label, parameter and requirement files on the
+process, and `simulations` schedule, all from the provider; and for a block
+with a layout, before layout too, from the cells that its layout action
+drew, `name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md,
+"Area, power and delay"). `<check>_arguments` writes the test's arguments,
+one a line, from the same providers and the pool, which says how many
+stages it has, and has the files that they name in its runfiles; an
+argument that is empty or has a
 line break, which a line can't carry (any character at which Python's
 `str.splitlines()`, with which argparse reads the file, breaks a line:
 `\n`, `\r`, `\v`, `\f`, `\x1c` to `\x1e`, U+0085, U+2028 and U+2029), or

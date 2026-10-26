@@ -306,27 +306,42 @@ the generator that made X1, so the sizes of the blocks inside a block are
 written once, in the schematic, as the sizes of devices are. The layout
 generator is passed explicitly, so a block can have more than one, and the
 dependency is in the code. So a parent with a layout names only children
-with layouts, whose cells their own tests draw; its parameters fail to
+with layouts, whose cells their own tests check; its parameters fail to
 build, naming a child without one and both fixes (blocks.md, "A block is
 its schematic, bench and spec, ..."). *Rejected:* passing the parameters to
 `Layout.instance` again (written twice, and computed parameters computed
 twice); a registry from schematic to layout generators (filled by importing,
 and one layout per block).
 
-**A block's layout is made in the process that needs it, not read from its
-GDS.** In a parent's own checks, every cell of another block's code is one
-that a block's own tests draw, of a module at a child's parameters, whose
-`name_<pdk>_gds` those tests check: the children test holds the
-schematic's modules to the children's parameters (schematics.md, "A parent
-names its children's targets, ..."), and the matching test fails for a
-cell placed that no block's own test draws (verification.md, "A cell
-placed that another block's code made ..."). So only sweeps and tests need
-cells that no target draws: a sweep of the parent varies a child's fields,
-and a test draws a block at other sizes (`buffer_layout_test`); and block
-code doesn't read files. Layout generators are cached like schematic
-generators, so a cell is made once per process. *Rejected:* depending on
-the child's `name_<pdk>_gds` target (none at the sizes of a sweep or a
-test, and file I/O in block code).
+**A placed block's layout is made in the process that places it, not read
+from its GDS.** A parent's layout generator draws the blocks that it
+places with their own generators, and so does its matching test, which
+compares their cells with those placed; a block's own checks read what its
+own layout action drew (specs.md, "Area, power and delay"). In a parent's
+own checks, every cell of another block's code is one that a block's own
+tests check, of a module at a child's parameters, whose `name_<pdk>_gds`
+those tests check: the children test holds the schematic's modules to the
+children's parameters (schematics.md, "A parent names its children's
+targets, ..."), and the matching test fails for a cell placed that no
+block's own test checks (verification.md, "A cell placed that another
+block's code made ..."). So only sweeps and tests need cells that no
+target draws: a sweep of the parent varies a child's fields, and a test
+draws a block at other sizes (`buffer_layout_test`); and block code
+doesn't read files. Layout generators are cached like schematic
+generators, so a cell is made once per process. A parent's matching test
+draws its children's cells rather than reading what their layout actions
+drew: it knows the cells that blocks' own tests check from the
+LedareBlockInfo of every block that the parent depends on, which names
+their layout generators and parameter files, not their layout actions, so
+that depending on a block doesn't build its layout; the actions are
+private to their blocks' packages; and the parent's own layout action
+draws its children so anyway. It costs the draws of the children's
+layouts, a second or two for the DAC comparator's StrongARM. *Rejected:*
+depending on the child's `name_<pdk>_gds` target (none at the sizes of a
+sweep or a test, and file I/O in block code); a parent's matching test
+reading its children's layout actions' cells (each block's `name` would
+have to carry its layout actions, and every use of the block would build
+its layout and fail with it, for a draw of a second or two).
 
 **A module has one layout within a hierarchy.** A GDS has one cell per
 name, so two different cells of one module can't both be in it. A block
@@ -640,13 +655,14 @@ not a check, and tests are for checks).
 So that a change meant to draw the same, such as splitting the rows engine
 into a generator of plans and a library that draws them, or a port, can
 show that it does, golden tests draw their entries (every block's layout
-from its parameters, the picture layouts' size variants, and pictures of
-rows: see the next two decisions, and "The rows engine's golden test" in
-rows.md, for what they pin, and what they don't) and put each in a
-canonical form (`Drawing` in `golden.proto`: the cells, sorted by name,
-each with its shapes sorted by layer, net and rectangle, its placements by
-name and its pins, also those of a cell drawn elsewhere, by net, layer and
-rectangle; what was drawn of each device; the bounding box; and
+from its parameters, which its layout action draws and its golden test
+reads, the picture layouts' size variants, and pictures of rows: see the
+next three decisions, and "The rows engine's golden test" in rows.md, for
+what they pin, and what they don't) and put each in a canonical form
+(`Drawing` in `golden.proto`: the cells, sorted by name, each with its
+shapes sorted by layer, net and rectangle, its placements by name and its
+pins, also those of a cell drawn elsewhere, by net, layer and rectangle;
+what was drawn of each device; the bounding box; and
 `describe()`). A textproto golden file in the test's package has an entry per
 line: the SHA-256 of the Drawing without its description, the numbers of
 shapes, pins and cells, the bounding box in um and the SHA-256 of the
@@ -710,8 +726,8 @@ Drawing as `text_format` prints it, a field per line (a diff shows the
 number that changed, such as `y0: 3765`, without its shape's layer or
 net).
 
-**A block's golden test pins the block's own parameters.** Each block
-with a layout has a golden test, `<block>_layout_golden`, made by
+**A block's golden test pins the block's own parameters.** Each block with
+a layout has a golden test, `<block>_layout_golden`, made by
 `ledare_block` in its package: its layout on every PDK of its parameters,
 with the cells of the blocks it places, an entry per PDK, so that a
 reviewer reads its diff. Every use of a block is to depend on a declared
@@ -720,11 +736,12 @@ matching, symmetry and this golden (proposed in !154), so a size that no
 target declares needn't draw, and what a layout draws at such sizes says
 nothing about the block. It is Ledare's to know (the next decision). A
 layout that a block's package keeps beside its own, the StrongARM's four
-tracks or the double tail's authored construction, has a golden of its
-own at the sizes that the package states for it (`layout_golden_test`
-in `ledare.bzl` makes them all). The test still
-recognises each layout's fingers (verification.md, "Every block's golden
-test recognises its layouts' fingers").
+tracks or the double tail's authored construction, has a golden of its own
+at the sizes that the package states for it, which `layout_golden_test` in
+`ledare.bzl` makes, as `_block_golden_test` makes the block's own (the
+next decision but one). The test still recognises each layout's fingers
+(verification.md, "Every block's golden test recognises its layouts'
+fingers").
 *Rejected:* qualifying a block over a grid of its parameters, as a pcell
 is (the whole suite at every point, for sizes that nothing uses, or a
 grid that claims what only its points show); keeping size variants in
@@ -732,31 +749,53 @@ the blocks' goldens, as they were (up to 86 entries a block, which no
 reviewer reads, which pin no claim about the block, and whose cost took
 up to 16 shards).
 
-**A golden test reads the layout generator and the parameters from the
-block's target.** `layout_golden_test` writes the test's arguments with a
-rule, `<test>_arguments`, which reads the block's layout generator and its
-built parameters on each process from the LedareBlockInfo of its `name`,
-so that a block's golden test, which `ledare_block` makes, and a variant's,
-which `ledare_variant` makes in any package (blocks.md, "A variant is
-made from its block's target, ..."), need nothing but the target. The
-test, a py_test of ic/ledare/layout/block_golden.py, gets `@<its path in
-the runfiles>`, as the checks of a layout do, and `bazel run` adds
-`--update` after it. The tests of size variants in `ic/framework_tests`
-read their blocks' alike, from the blocks' targets; a layout that a
-block's package keeps beside the block's names its layout generator (the
+**A golden test reads what it pins from the block's target, and a block's
+own reads what its layout actions drew.** A block's golden test, which
+`ledare_block` makes, and a variant's, which `ledare_variant` makes in any
+package (blocks.md, "A variant is made from its block's target, ..."),
+draw nothing: the block's layout action on each process
+(`name_<pdk>_layout`) writes the golden test's Drawing of the layout
+beside its GDS, its cells and its circuit (ic/ledare/layout/generate.py),
+as only a layout being drawn knows what it drew of each device and its
+rows' description, and a rule, `<test>_arguments`, writes the test's
+arguments from the layouts' LedareLayoutInfo, each of the block's, on its
+processes in order: the Drawing, which gives the process's entry, and the
+cells and the circuit, in which the test recognises the fingers. So the
+test takes a second however long the layout takes to draw, depends on
+neither the block's code nor a PDK, and a change that draws the same cells
+leaves it cached; a layout that can't be drawn fails its action, and the
+test fails to build rather than pinning the error (specs.md, "Area, power
+and delay"). The other golden tests draw in their process what no layout
+action draws: `layout_golden_test`'s rule reads the block's layout
+generator and its built parameters on each process from the
+LedareBlockInfo of its `name`, so that the tests of size variants in
+`ic/framework_tests` need nothing but the target; a layout that a block's
+package keeps beside the block's names its layout generator (the
 StrongARM's four tracks), and one at sizes that no block's target returns
 names its parameter files too (the double tail's authored construction).
-What is chosen when
-BUILD files load stays there: the test's name, size, shards and tag, the
-golden file, which a glob finds, and the processes, whose PDKs'
-descriptors the test depends on, and which must be the block's.
-*Rejected:* the arguments in the test's `args`, which the macro formats
-from what the block's BUILD file states, as they were (a variant's golden
-would have to name its block's layout generator and files, which only the
-block's BUILD file states); a macro for blocks' goldens and another for
-the other layouts (a test's arguments written two ways); the processes from
-the provider alone (a test's dependencies are chosen when BUILD files
-load).
+Each test, a py_test of ic/ledare/layout/block_golden.py, gets `@<its path
+in the runfiles>`, as the checks of a layout do, and `bazel run` adds
+`--update` after it. What is chosen when BUILD files load stays there: the
+test's name, size, shards and tag, the golden file, which a glob finds,
+and the processes, whose PDKs' descriptors a test that draws depends on,
+and which must be the block's. A block's own golden test has a macro of
+its own (`_block_golden_test`, which `ledare_block` and `ledare_variant`
+call), and `layout_golden_test` makes the others, as they read different
+things: the block's own the files of layout actions that only the macros
+that make them name, and needs neither the block's code nor a PDK; the
+others a layout generator and parameters, with the code and the PDKs that
+draw them. One rule, `_golden_arguments`, writes both's arguments, in two
+modes, so that a test's arguments are still written in one place.
+*Rejected:* a block's own golden test drawing the layout again, as it did
+(half a minute for the folded cascode, after its layout action had drawn
+it); one macro for every golden test, as there was while every golden test
+drew (a block's own would take its layouts' targets, which a package's
+other goldens have none of, and depend on what it doesn't read); the
+arguments in the test's `args`, which the macro formats from what the
+block's BUILD file states, as they were (a variant's golden would have to
+name its block's layout generator and files, which only the block's BUILD
+file states); the processes from the provider alone (a test's dependencies
+are chosen when BUILD files load).
 
 **The picture layouts' size variants are Ledare's tests, of three
 changes.** What a layout draws at sizes that no block declares is a
@@ -836,58 +875,66 @@ test pins its pictures).
 **One tool updates every golden file, finding the tests by their tag.**
 After a change meant to draw something else, `bazel run
 //ic/ledare/layout:golden_update` finds the tests under `//ic` tagged
-`layout_golden` with `bazel query`, builds them at once, and runs each with
-`bazel run <test> -- --update`, which writes its golden file into the
+`layout_golden` with `bazel query`, builds them at once, and runs each
+with `bazel run <test> -- --update`, which writes its golden file into the
 source tree through `BUILD_WORKSPACE_DIRECTORY`; the change is committed
 with its golden files, so that its diff shows which layouts changed. A new
 block's test, which `ledare_block` makes and tags, or a framework test of
-size variants, which `layout_golden_test` tags, is found without a list
-to edit. Running bazel inside `bazel run` works, as `bazel run` runs its
+size variants, which `layout_golden_test` tags, is found without a list to
+edit. Running bazel inside `bazel run` works, as `bazel run` runs its
 binary once the command is done and Bazel's lock is free, and only `bazel
 run` gives a test the source tree to write into. `bazel run` refuses a
 sharded test, and an update needs every entry, so the tool runs each with
-`--test_sharding_strategy=disabled`. Target patterns after `--` narrow
-it to the tests under them (a pattern after `-` takes away, in order, as
+`--test_sharding_strategy=disabled`. Target patterns after `--` narrow it
+to the tests under them (a pattern after `-` takes away, in order, as
 Bazel reads patterns), and the other arguments that start with `-`, such
 as `--local_resources=cpu=4`, are options that go to the inner `bazel
-build` and `bazel run`; `$BAZEL` names the bazel to run, such as
-bazelisk. A golden file
-that can't be parsed, such as one that a merge of two changes to what is
-drawn left conflicts in, fails its test, which says so, and `--update`
-writes it anew, as the merged golden file is what the merged code draws.
-*Rejected:* a script outside Bazel (one more way of running things, which
-would query and run the tests through Bazel all the same); a list of the
-golden tests kept by hand (a new block's test would be missed until someone
-noticed); updating from `bazel test`, or from one test of every file (a
-test can't write into the source tree); a merge driver for golden files
-(each clone would have to set it up, and what it merged would still have
-to be checked against what the merged code draws).
+build` and `bazel run`; `$BAZEL` names the bazel to run, such as bazelisk.
+A golden file that can't be parsed, such as one that a merge of two
+changes to what is drawn left conflicts in, fails its test, which says so,
+and `--update` writes it anew, as the merged golden file is what the
+merged code draws. The build goes on past a test that fails to build
+(`--keep_going`), as a block's own golden test does when its layout action
+can't draw the layout: the tool updates every test that built, then names
+each that didn't with the failed actions that the build's events
+(`--build_event_json_file`) give as its causes, and the last line of what
+each printed (a layout action's error), and fails. *Rejected:* stopping at
+a build that fails, as the tool did while golden tests drew their layouts
+and pinned one that can't be drawn by its error (one block's layout that
+can't be drawn would keep every other golden file from being written); a
+script outside Bazel (one more way of running things, which would query
+and run the tests through Bazel all the same); a list of the golden tests
+kept by hand (a new block's test would be missed until someone noticed);
+updating from `bazel test`, or from one test of every file (a test can't
+write into the source tree); a merge driver for golden files (each clone
+would have to set it up, and what it merged would still have to be checked
+against what the merged code draws).
 
-**Budget a golden test by its entries, and a block's by the time its
-layout takes to draw.** A block's golden, of its parameters only, draws
-its layout once, in its own process, as its matching test and its spec
-checks (for the area and the fingers' places) do, so the three take the
-block's `size` (`ledare_block`; a variant states its own), small unless
-its layout takes long enough to draw that they near small's minute under
-load: the StrongARM's picture derives its gaps in 9 and 18 lowerings,
-1.2 and 1.5 s on a quiet machine (proposals/routing_pictures.md, gap 21),
-and its checks took up to 10 s at a load average of 35 to 51 on 32 cores,
-so they are small, as are those of another layout that it keeps
-(`layout_golden_test`'s and `layout_matching_test`'s `size`) and of the
-block that places it; the folded cascode's picture derives its gaps in 40
-lowerings, about 25 s on a quiet machine, and its checks took 66 to 95 s
-at that load, so they are large. A test of many size variants
-sets its own size and shards (`layout_golden_test`'s `size` and
-`shard_count`), which Bazel spreads its entries over before they are
-drawn. The metric solver keeps its budget, 60 CPU-seconds within 300
-wall-seconds ("Budget metric CPU work separately from scheduling delay"
-in authored_routing.md). *Rejected:* increasing
-every block's timeout or weakening the solver's bound to accommodate a
-larger regression suite; a setting of their own for the golden and the
-matching tests (each block's checks that draw its layout take as long);
-stating the gaps that the lowering derives, to draw in fewer lowerings
-(`auto` is the normal form; decisions.md, "Routing is authored on placed
-terminals, ...").
+**Budget a golden test by its entries, and one that draws by the time its
+layout takes to draw.** A block's golden, matching and spec checks read
+the layout that its layout action drew, so they take a second or so
+whatever the draw takes, which is the layout action's, without a timeout
+(the folded cascode's picture derives its gaps in 40 lowerings, about 25 s
+on a quiet machine, and its checks took about a second after it, where
+they took half a minute each drawing it again). So the block's `size`
+(`ledare_block`; a variant states its own) is small, unless a parent's
+matching test, which draws its children's cells in its process to compare
+them with those placed, takes long enough to near small's minute under
+load. The tests that draw in their process: a layout that a block's
+package keeps (`layout_golden_test`'s and `layout_matching_test`'s
+`size`), small unless its draw nears the minute (the StrongARM's four
+tracks derive their gaps in 9 and 18 lowerings, 1.3 and 1.7 s on a quiet
+machine: proposals/routing_pictures.md, gap 21); and a test of many size
+variants, which sets its own size and shards (`layout_golden_test`'s
+`size` and `shard_count`), which Bazel spreads its entries over before
+they are drawn. The metric solver keeps its budget, 60 CPU-seconds within
+300 wall-seconds ("Budget metric CPU work separately from scheduling
+delay" in authored_routing.md). *Rejected:* increasing every block's
+timeout or weakening the solver's bound to accommodate a larger regression
+suite; a setting of their own for the golden and the matching tests (each
+block's checks that read its layout take as long); stating the gaps that
+the lowering derives, to draw in fewer lowerings (`auto` is the normal
+form; decisions.md, "Routing is authored on placed terminals, ...").
 
 ## Deferred
 

@@ -12,7 +12,7 @@ Usage (see ic/ledare/ledare.bzl):
     runner --generator=module:function --spec=module:Class
            --parameters-file=<rlocation> [--requirements-file=<rlocation>]
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
-           [--layout=module:function]
+           [--cells=<rlocation>]
            [--extracted=<rlocation> --lvs=<rlocation>]
            [--test=method ...]
            [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
@@ -25,17 +25,26 @@ Without --requirements-file, the spec gets its requirements message with
 nothing set, which fails if the message has required fields; a spec that
 requires nothing declares NoRequirements, and reads it empty.
 
-With --layout, the block's layout generator, the spec's tests can measure
-the block's layout (`Spec.layout_size`), which it draws when a test asks.
-With --extracted, the block under test is the netlist extracted from its
-layout instead of its schematic (see ic/ledare/layout/extracted.py), and
---lvs is the binary LvsReport of the layout: if the layout doesn't pass LVS,
-or the report is of another layout, the test fails without simulating.
+With --cells, the cells that the block's layout action drew (a binary
+Library, cell.proto), the spec's tests can measure the block's layout
+(`Spec.layout_size`), and simulate it under a gradient, from its fingers'
+places: the runner parses the cells when it starts and builds the cell from
+them when a test first asks, rather than drawing the layout again, and a
+layout that can't be drawn has failed its layout action, and so this check
+fails to build (decisions/specs.md, "Area, power and delay"). Cells of
+another module than the block's schematic's are an error. A sweep runs a
+spec in process with `run_spec`, which draws its variants' layouts with the
+layout generator. With --extracted, the block under test is the netlist
+extracted from its layout instead of its schematic (see
+ic/ledare/layout/extracted.py), and --lvs is the binary LvsReport of the
+layout: if the layout doesn't pass LVS, or the report is of another layout,
+the test fails without simulating.
 """
 
 from __future__ import annotations
 
 import argparse
+import functools
 import importlib
 import math
 import os
@@ -54,8 +63,9 @@ from python.runfiles import runfiles
 
 from ic.ledare import arguments, parameters, units
 from ic.ledare import requirements as requirements_lib
-from ic.ledare.circuit import canonical
-from ic.ledare.layout import extracted, places, verification_pb2
+from ic.ledare.circuit import canonical, circuit_pb2
+from ic.ledare.layout import cell_pb2, extracted, places, verification_pb2
+from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.parallel import map_conditions
@@ -294,47 +304,72 @@ def summarize(report: spec_report_pb2.SpecReport) -> None:
 
 
 P = TypeVar("P", bound=Message)
+T = TypeVar("T")
+
+
+def _once(make: Callable[[], T]) -> Callable[[], T]:
+    """`make`, called when first asked for, once, also by tests at many
+    conditions at once."""
+    lock = threading.Lock()
+    made: list[T] = []
+
+    def get() -> T:
+        with lock:
+            if not made:
+                made.append(make())
+            return made[0]
+
+    return get
+
+
+def drawn_cell(
+    layout: LayoutGenerator[P], parameters: P, pdk: pdk_lib.Pdk
+) -> Callable[[], Cell]:
+    """The cell that `layout` draws from `parameters`, drawn in process when
+    first asked for, once: a sweep's variant's, which no layout action
+    draws."""
+    return _once(lambda: layout(parameters, pdk))
+
+
+def read_cell(library: cell_pb2.Library) -> Callable[[], Cell]:
+    """The cell that a block's layout action drew, `library`'s top cell,
+    made when first asked for, once."""
+    return _once(lambda: from_library(library))
 
 
 def layout_size(
-    layout: LayoutGenerator[P] | None, parameters: P, pdk: pdk_lib.Pdk
+    cell: Callable[[], Cell] | None,
 ) -> Callable[[], spec_lib.LayoutSize] | None:
-    """How a spec measures the layout that `layout` draws from
-    `parameters`, or None without a layout generator. It draws the layout
-    when a test first asks, once, also for tests at many conditions at once,
-    so that specs that don't measure it don't draw it."""
-    if layout is None:
-        return None
-    generator = layout
-    lock = threading.Lock()
-    drawn: list[spec_lib.LayoutSize] = []
+    """How a spec measures the block's layout, `cell` (`drawn_cell` or
+    `read_cell`), or None without one. It asks for the cell when a test
+    first asks for the size, so that specs that don't measure it don't draw
+    the layout or build its cell."""
+    return None if cell is None else _once(functools.partial(_size, cell))
 
-    def size() -> spec_lib.LayoutSize:
-        with lock:
-            if not drawn:
-                box = generator(parameters, pdk).bbox
-                # In meters as a length's limit is (units.length_m), so
-                # that a cell exactly as wide as its limit meets it.
-                drawn.append(
-                    spec_lib.LayoutSize(
-                        width=units.nm_to_m(box.width),
-                        height=units.nm_to_m(box.height),
-                    )
-                )
-            return drawn[0]
 
-    return size
+def _size(cell: Callable[[], Cell]) -> spec_lib.LayoutSize:
+    """The size of the cell that `cell` gives, in meters as a length's limit
+    is (units.length_m), so that a cell exactly as wide as its limit meets
+    it."""
+    box = cell().bbox
+    return spec_lib.LayoutSize(
+        width=units.nm_to_m(box.width), height=units.nm_to_m(box.height)
+    )
 
 
 def with_places(
-    dut: Block, layout: LayoutGenerator[P] | None, parameters: P, pdk: pdk_lib.Pdk
+    dut: Block,
+    cell: Callable[[], Cell] | None,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
 ) -> Block:
-    """`dut`, with the places of its fingers if the block has a layout
-    generator, `layout`: from the cell that it draws from `parameters`, and if
-    `dut` is the extracted netlist, from the points of its devices there
-    too (see ic/ledare/layout/places.py). They are found when a test first
-    simulates under a gradient."""
-    return dut if layout is None else places.attach(dut, layout, parameters, pdk)
+    """`dut`, with the places of its fingers if the block has a layout,
+    `cell` (`drawn_cell` or `read_cell`), whose modules are `package`'s, the
+    schematic's: from the fingers in the cell, and if `dut` is the
+    extracted netlist, from the points of its devices there too (see
+    ic/ledare/layout/places.py). They are found when a test first simulates
+    under a gradient."""
+    return dut if cell is None else places.attach(dut, cell, package, pdk)
 
 
 def run_spec(
@@ -351,14 +386,20 @@ def run_spec(
     their conditions, recording into `report`, which it returns summarized.
     Failures are in the report rather than raised. `layout` is the block's
     layout generator, if it has one, for tests that measure its layout or
-    simulate it under a gradient (see `with_places`). `requirements` are
+    simulate it under a gradient (see `with_places`), which it draws in
+    process: a sweep's variants have no layout action. `requirements` are
     those of the block's use on `pdk`, as `Spec` takes them."""
+    cell = None
+    package = dut.package
+    if layout is not None:
+        cell = drawn_cell(layout, parameters, pdk)
+        package = layout.schematic(parameters, pdk).package
     run = SpecRun(
         spec_class(
-            with_places(dut, layout, parameters, pdk),
+            with_places(dut, cell, package, pdk),
             pdk,
             parameters,
-            layout_size(layout, parameters, pdk),
+            layout_size(cell),
             requirements=requirements,
         ),
         report,
@@ -432,7 +473,8 @@ def layout_generator(
 ) -> LayoutGenerator[Message]:
     """The layout generator that `reference` ("module:attribute") names,
     after checking that it lays out the block's schematic, `generator`, so
-    that a spec measures the layout of the block that it checks."""
+    that a spec measures the layout of the block that it checks: a sweep's,
+    which draws its variants' layouts."""
     imported = _import(reference)
     if not isinstance(imported, LayoutGenerator):
         raise TypeError(f"{reference} is not a layout generator")
@@ -453,7 +495,7 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--requirements-file")
     parser.add_argument("--pdk", required=True)
     parser.add_argument("--block", required=True)
-    parser.add_argument("--layout")
+    parser.add_argument("--cells")
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
     parser.add_argument("--input-paths", action="store_true")
@@ -484,18 +526,27 @@ def main(argv: Sequence[str]) -> int:
     spec_class = _import(args.spec)
     if not (isinstance(spec_class, type) and issubclass(spec_class, spec_lib.Spec)):
         raise TypeError(f"{args.spec} is not a Spec")
-    layout = layout_generator(args.layout, generator) if args.layout else None
+
+    def input_file(path: str) -> Path:
+        return Path(path) if args.input_paths else _runfile(path)
 
     pdk = pdk_lib.load(args.pdk)
     params = _load_params(generator, args.parameters_file, direct=args.input_paths)
     with phases.phase(f"building the schematic of {args.block} on {pdk.name}"):
         schematic = generator(params, pdk)
+    cell = None
+    if args.cells:
+        library = cell_pb2.Library.FromString(input_file(args.cells).read_bytes())
+        if library.top != schematic.name:
+            raise ValueError(
+                f"{args.cells} has the cells of {library.top}, not of the block's "
+                f"schematic, {schematic.name}"
+            )
+        cell = read_cell(library)
     lvs = None
     if args.extracted:
-        lvs_file = Path(args.lvs) if args.input_paths else _runfile(args.lvs)
-        extracted_file = (
-            Path(args.extracted) if args.input_paths else _runfile(args.extracted)
-        )
+        lvs_file = input_file(args.lvs)
+        extracted_file = input_file(args.extracted)
         lvs = verification_pb2.LvsReport.FromString(lvs_file.read_bytes())
         try:
             dut = extracted.block(schematic, extracted_file.read_text(), lvs)
@@ -533,20 +584,17 @@ def main(argv: Sequence[str]) -> int:
             f"takes {type(params).__name__}"
         )
 
-    def input_file(path: str) -> Path:
-        return Path(path) if args.input_paths else _runfile(path)
-
     requirements = requirements_lib.read(
         spec_class,
         input_file(args.requirements_file) if args.requirements_file else None,
         f"{args.block} on {pdk.name}",
     )
-    dut = with_places(dut, layout, params, pdk)
+    dut = with_places(dut, cell, schematic.package, pdk)
     instance = spec_class(
         dut,
         pdk,
         params,
-        layout_size(layout, params, pdk),
+        layout_size(cell),
         requirements=requirements,
     )
 

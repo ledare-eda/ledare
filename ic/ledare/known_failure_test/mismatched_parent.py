@@ -1,4 +1,4 @@
-"""A block that places the mismatched block as its own test draws it, for
+"""A block that places the mismatched block as its own test checks it, for
 testing that the matching test leaves that block's shortfalls to its own
 test and counts those that the parent's wires add: the wire of `b` runs
 across the middle of both transistors' gates, another net's metal over

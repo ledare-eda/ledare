@@ -2,7 +2,8 @@
 quad, an extracted netlist's devices found in the drawn channels, one
 to one, or the errors that say why not, the dummies that a cell reports,
 which have no places, and a block under test's places
-from its layout generator. Every block's post-layout spec test finds its
+from its cell, drawn or read from what its layout action wrote, asked for
+when first needed. Every block's post-layout spec test finds its
 extracted devices in its drawn cell too (see ic/ledare/spec/runner.py),
 and check_test does on extractions of its own."""
 
@@ -10,10 +11,10 @@ from __future__ import annotations
 
 import unittest
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from ic.ledare.layout import places
-from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.layout import Item, Layout, layout, row, tap
 from ic.ledare.layout.rows.plan import stack
@@ -365,19 +366,54 @@ class DummiesTest(unittest.TestCase):
 
 
 class AttachTest(unittest.TestCase):
-    """A block under test gets its places from its layout generator, when
-    a simulation first asks for them."""
+    """A block under test gets its places from its cell, which it asks for
+    when a simulation first asks for them: the cells that its layout
+    action drew, read, or the cell that its layout generator draws."""
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
 
+    def _cell(self, calls: list[str], made: Cell) -> Callable[[], Cell]:
+        def cell() -> Cell:
+            calls.append(made.name)
+            return made
+
+        return cell
+
     def test_the_places_of_the_drawn_cell(self) -> None:
-        block = places.attach(_pair(self.pdk), plain_pair, NoParameters(), self.pdk)
-        assert block.places is not None
-        self.assertEqual(
-            list(block.places()),
-            places.drawn(plain_pair(NoParameters(), self.pdk), block.package),
+        block = _pair(self.pdk)
+        calls: list[str] = []
+        drawn = plain_pair(NoParameters(), self.pdk)
+        attached = places.attach(
+            block, self._cell(calls, drawn), block.package, self.pdk
         )
+        assert attached.places is not None
+        # Asked for when a simulation first asks for the places, once.
+        self.assertEqual(calls, [])
+        self.assertEqual(list(attached.places()), places.drawn(drawn, block.package))
+        attached.places()
+        self.assertEqual(calls, [drawn.name])
+
+    def test_the_places_of_the_cells_read(self) -> None:
+        """A cell made from what a layout action wrote, its Library, has the
+        drawn cell's places."""
+        block = _pair(self.pdk)
+        drawn = plain_pair(NoParameters(), self.pdk)
+        read = from_library(drawn.library(self.pdk.name))
+        attached = places.attach(block, lambda: read, block.package, self.pdk)
+        assert attached.places is not None
+        self.assertEqual(list(attached.places()), places.drawn(drawn, block.package))
+
+    def test_a_cell_of_another_module(self) -> None:
+        block = _pair(self.pdk)
+        other = Cell("other")
+        other.freeze()
+        attached = places.attach(block, lambda: other, block.package, self.pdk)
+        assert attached.places is not None
+        with self.assertRaisesRegex(
+            ValueError, r"the cell is other, not the block's module, pair_\w+"
+        ):
+            attached.places()
 
     def test_a_block_that_the_layout_generator_doesnt_lay_out(self) -> None:
         netlist = Netlist()
@@ -390,10 +426,16 @@ class AttachTest(unittest.TestCase):
             b="vss",
         )
         other = netlist.build("other", [inp("g"), out("d"), ground("vss")])
-        block = places.attach(other, plain_pair, NoParameters(), self.pdk)
+        pair = _pair(self.pdk)
+        block = places.attach(
+            other,
+            lambda: plain_pair(NoParameters(), self.pdk),
+            pair.package,
+            self.pdk,
+        )
         assert block.places is not None
         with self.assertRaisesRegex(
-            ValueError, r"other_\w+ isn't the block that plain_pair lays out, pair_"
+            ValueError, r"other_\w+ isn't the block whose cell this is, pair_"
         ):
             block.places()
 
