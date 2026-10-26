@@ -34,7 +34,11 @@ them short:
 ## Bazel
 
 - Use the pinned Bazel version from `.bazelversion` (via bazelisk).
-- Use finite timeouts so a stalled build cannot run indefinitely.
+- Use finite timeouts so a stalled build cannot run indefinitely, and have
+  them stop Bazel with SIGINT, as Ctrl-C does: `timeout -k 60 -s INT 3600
+  bazel test ...`. `timeout`'s default, SIGTERM, can crash the Bazel
+  server. To resume a stopped build or test, run the same command again;
+  the cache keeps what finished. A stopped sweep starts over.
 - Trust Bazel's cache; do not force cached tests to rerun.
 - `bazel test //...` builds, type checks (ty) and tests everything.
 
@@ -45,6 +49,8 @@ variant at a time: `bazel run //ic/blocks/<block>:<block>_sweep --
 scratch/<sweep>.textproto` checks many variants at once, through layout,
 DRC, LVS and post-layout simulation, with the spec's own tests and
 conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
+Don't edit a block's sources while a sweep of it runs: it reads some of
+them as it goes, so some later variants would run the edited code.
 
 ## Writing a layout
 

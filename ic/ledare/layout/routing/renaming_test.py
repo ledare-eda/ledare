@@ -92,6 +92,27 @@ class RelabellingTest(unittest.TestCase):
         symmetry = relabelled_symmetry(mirror_x(a="b", A="B", X="O"), names)
         self.assertEqual(symmetry.pairs, {"a": "b", "X": "O", "A": "B"})
 
+    def test_more_lines_than_letters(self) -> None:
+        # 30 named lines, more than the 26 letters that the second of a new
+        # name's two counts down.
+        ladder = "\n     |  |\n".join(f"l{k:02d}  *--*" for k in range(30))
+        names = relabelling(f"\n     A  B\n{ladder}\n")
+        lines = [f"l{k:02d}" for k in range(30)]
+        renamed = [names[line] for line in lines]
+        self.assertEqual(renamed, sorted(renamed, reverse=True))
+        self.assertEqual(len(set(renamed)), 30)
+        self.assertEqual({len(name) for name in renamed}, {3})
+
+    def test_as_many_lines_as_two_letters_name(self) -> None:
+        def ladder(n: int) -> str:
+            rungs = "\n      |  |\n".join(f"l{k:03d}  *--*" for k in range(n))
+            return f"\n      A  B\n{rungs}\n"
+
+        names = relabelling(ladder(442))
+        self.assertEqual((names["l000"], names["l441"]), ("qzxx", "aaxx"))
+        with self.assertRaisesRegex(ValueError, "at most 442 lines, not 443"):
+            relabelling(ladder(443))
+
 
 if __name__ == "__main__":
     unittest.main()

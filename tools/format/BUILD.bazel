@@ -37,4 +37,10 @@ format_multirun(
         "-mode=check",
         "-warnings=all",
     ],
+    # The check's lint warnings, fixed where buildifier can fix them.
+    starlark_fix_args = [
+        "-lint=fix",
+        "-mode=fix",
+        "-warnings=all",
+    ],
 )
