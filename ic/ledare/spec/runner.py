@@ -65,6 +65,7 @@ from ic.ledare.spec import preparation as preparation_lib
 from ic.ledare.spec import preparation_pb2, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
+from tools.python import phases
 from tools.python.sharded_unittest import shard_tests
 
 
@@ -487,7 +488,8 @@ def main(argv: Sequence[str]) -> int:
 
     pdk = pdk_lib.load(args.pdk)
     params = _load_params(generator, args.parameters_file, direct=args.input_paths)
-    schematic = generator(params, pdk)
+    with phases.phase(f"building the schematic of {args.block} on {pdk.name}"):
+        schematic = generator(params, pdk)
     lvs = None
     if args.extracted:
         lvs_file = Path(args.lvs) if args.input_paths else _runfile(args.lvs)
@@ -562,15 +564,17 @@ def main(argv: Sequence[str]) -> int:
             if args.simulation_previous
             else None
         )
-        plan = preparation_lib.plan_batch(
-            catalog,
-            previous,
-            results,
-            Path(args.simulation_requests_out),
-            args.simulation_batch_index,
-            args.simulation_batch_count,
-            args.simulation_stages,
-        )
+        batch = f"{args.simulation_batch_index + 1} of {args.simulation_batch_count}"
+        with phases.phase(f"planning simulations, batch {batch}"):
+            plan = preparation_lib.plan_batch(
+                catalog,
+                previous,
+                results,
+                Path(args.simulation_requests_out),
+                args.simulation_batch_index,
+                args.simulation_batch_count,
+                args.simulation_stages,
+            )
         if args.simulation_final:
             if any(not item.complete for item in plan.invocations) or any(
                 Path(args.simulation_requests_out).iterdir()

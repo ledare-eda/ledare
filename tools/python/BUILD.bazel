@@ -45,15 +45,25 @@ py_test(
     deps = [":sharded_unittest"],
 )
 
+py_library(
+    name = "phases",
+    srcs = ["phases.py"],
+    visibility = ["//visibility:public"],
+)
+
 py_binary(
     name = "timeout",
     srcs = ["timeout.py"],
     visibility = ["//visibility:public"],
+    deps = [":phases"],
 )
 
 py_test(
     name = "timeout_test",
     size = "small",
     srcs = ["timeout_test.py"],
-    deps = [":timeout"],
+    deps = [
+        ":phases",
+        ":timeout",
+    ],
 )

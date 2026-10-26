@@ -412,8 +412,9 @@ class DrawTest(unittest.TestCase):
         # and the tail's drain right of it, so it must stand right of the
         # axis, wherever the tail's drain stands right of it. The lowering
         # says so before its proof could find the two contacts too near,
-        # which the expansion can't tell without the rules' via pitch.
-        for pdk_name in _PDKS:
+        # which the expansion can't tell without the rules' via pitch, and
+        # draw notes where the axis is and the contacts either side.
+        for pdk_name, x in (("gf180mcuD", "0.40"), ("sky130A", "0.215")):
             with self.subTest(pdk=pdk_name):
                 layout, native = _placed(pdk_name, ONE)
                 expansion = expand(
@@ -425,7 +426,13 @@ class DrawTest(unittest.TestCase):
                         "shared.mirror_x.0: mirror_x pair+tail.t.sd.collect.spine "
                         "(L3C22), its own image, about pair.i1.gate.0 (L1C14), "
                         "pair.i2.gate.1 (L1C26) (x): 2 "
-                        "pair+tail.t.sd.collect.spine.x = 0 um"
+                        "pair+tail.t.sd.collect.spine.x = 0 um\n"
+                        "pair+tail.t.sd.collect.spine (L3C22) is its own image under "
+                        "mirror_x, which holds it on its axis, at x 0.00, midway "
+                        "between pair's i1 gate contact 1 of 1 and pair's i2 gate "
+                        "contact 1 of 1; the picture draws it in the gap between "
+                        "pair's t sd contact 2 of 3, at x 0.00, and tail's t sd "
+                        f"contact 1 of 1, at x {x}"
                     ),
                 ):
                     draw(layout, expansion, native)

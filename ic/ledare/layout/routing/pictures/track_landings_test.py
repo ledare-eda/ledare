@@ -232,6 +232,25 @@ vss     [──────────────── @vss ─────�
                 r"past a collector's via, a column lands on a via, •",
             )
 
+    def test_a_column_at_a_labels_end_contact(self) -> None:
+        # L's column from the • at the upper track's left label, its end
+        # contact, rather than through the feed, •━•, that TRACK draws: the
+        # via joins the track alone, which the lowering found as an end that
+        # isn't on m3. With the track's right label too, and without it.
+        at_end = TRACK.replace("•━• tail.sd↓ ━━", "• tail.sd↓ ━━━━", 1)
+        alone = at_end.replace(" tail.sd↓ •━•", "━━━━━━━━━━•━•", 1)
+        for text, spine in (
+            (at_end, "a column from a • between its labels, the collector's spine"),
+            (alone, "the label at the run's other end, which makes this • the "),
+        ):
+            self.assert_refused(
+                text,
+                r"line 2, column 17: a column on m3 meets the • at tail\.sd↓, "
+                r"upper\.tail\.sd\.collect's end contact there, which joins only "
+                rf"its track on m2: draw a run on m2 from it to the column's via "
+                rf"\(•━•\), or {spine}",
+            )
+
     def test_on_a_rail(self) -> None:
         # A rail draws no contact, so its landings are •.
         self.assert_refused(

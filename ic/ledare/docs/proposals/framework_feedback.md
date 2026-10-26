@@ -183,23 +183,6 @@ costs:
   nor `draw` restores them. Low impact, as no block goes on after the
   error. *Proposal:* restore the rows on failure.
 
-## Error messages
-
-- **A via on a native contact** fails as a contradiction of the native
-  `m1` pin window's lower and upper x, without the pad's width against
-  the window's (!188; about 10 minutes to diagnose). *Proposal:* name
-  both widths.
-- **A column rising from the `•` at a collector label's end** fails
-  deep in the lowering ("is not an endpoint on m3; declare a Via for a
-  layer change", !190). *Proposal:* `expand` refuses it at the cell.
-- **A planning action that times out** says only that it exceeded its
-  300 seconds (`tools/python/timeout.py`; the limit is
-  `spec/simulation.bzl`'s, !192), not that the time went into drawing
-  the layout. *Proposal:* report the phase that ran.
-- **An axis point that the contacts contradict** fails as a raw
-  conflict (`2 …spine.x = 0 um`) that doesn't name the contact that puts
-  it off the axis (!193). *Proposal:* `expand` names the contact.
-
 ## Usability and ergonomics
 
 - **Nothing helps write a large picture** (!190, !192). The edit tool

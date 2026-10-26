@@ -470,7 +470,7 @@ def draw(
         if isinstance(drawn, Drawn):
             return drawn
         if not any(native.free):
-            raise drawn.error
+            raise _on_its_axis(replace(expansion, native=native), drawn.error)
         room = drawn.needs()
         if room is None or not room.widens or room.gaps is None:
             # The error's own room, which counts every order that draw
@@ -478,7 +478,8 @@ def draw(
             # could have widened.
             room = drawn.error.room
         if room is None or not room.widens or room.gaps is None:
-            raise drawn.error.whatever_the_gaps()
+            error = drawn.error.whatever_the_gaps()
+            raise _on_its_axis(replace(expansion, native=native), error)
         native = layout._widened(tuple(g.least for g in room.gaps))
     raise PictureError(
         f"the rows were placed again {attempts} times, each further apart, and "
@@ -556,11 +557,12 @@ def _drawn_on(
                     partial(_needs, layout, expansion, native, needed, needing),
                 )
             if turnings == attempts:
-                raise located.noted(
+                noted = located.noted(
                     f"(after {attempts} passes of orders that draw turned left to "
                     "right, as the orders that it added by line contradicted the "
                     "constraints)"
-                ) from None
+                )
+                raise _on_its_axis(checked, noted) from None
             turnings += 1
             completed = [turns.get(i, order) for i, order in enumerate(completed)]
             turned |= {frozenset(order.items) for order in turns.values()}
@@ -713,6 +715,67 @@ def _crowded(expansion: Expansion, lacks: Sequence[Lack], pdk: str) -> None:
             "contacts on two tracks; one via for both (proposals/"
             "routing_pictures.md, gap 8) isn't drawn yet"
         )
+
+
+def _on_its_axis(expansion: Expansion, error: ConstraintError) -> ConstraintError:
+    """``error``, with a note for each point in its conflict that a
+    declaration holds on its axis across x as its own image: where the axis
+    stands, midway between the declaration's two contacts, and the contact,
+    or the gap between two, that the picture draws the point at, with their
+    x, which the conflict reaches only through a chain of its rows."""
+    native, conflict = expansion.native, error.conflict
+    if native is None or conflict is None:
+        return error
+    found = contacts.contacts(native)
+    sources = {
+        n.name: n.source for n in expansion.graph.nodes if isinstance(n, core.Pin)
+    }
+    notes: list[str] = []
+    for row in conflict.rows:
+        # The row names the point twice, its own image, then what it's about.
+        own = len(row.names) > 1 and row.names[0] == row.names[1]
+        point = row.names[0] if own else ""
+        if not point or dict(row.terms) != {point + ".x": 2}:
+            continue
+        # The declaration whose row it is, which its reason names first.
+        held = next(
+            (
+                c
+                for c in expansion.graph.correspondences
+                if row.reason.startswith(c.name + ": ")
+                and c.transform in ("mirror_x", "half_turn")
+                and "x" not in c.free
+            ),
+            None,
+        )
+        about = [sources.get(p, p) for p in held.about] if held else []
+        if held is None or any(p not in found for p in about):
+            continue
+        a, b = (found[p] for p in about)
+        # Midway between the two contacts' windows, as the lowering's.
+        twice = sum(native.pins[p].rect.x0 + native.pins[p].rect.x1 for p in about)
+        note = (
+            f"{expansion.located(point)} is its own image under {held.transform}, "
+            f"which holds it on its axis, at x {contacts.um(twice // 4)}, "
+            f"midway between {a} and {b}"
+        )
+        cell = expansion.where(point)
+        for taken, at, _ in expansion.taken:
+            left, _, right = taken.partition("|")
+            if at != cell or left not in found or (right and right not in found):
+                continue
+            one = found[left]
+            if right:
+                two = found[right]
+                note += (
+                    f"; the picture draws it in the gap between {one}, at x "
+                    f"{contacts.um(one.x)}, and {two}, at x {contacts.um(two.x)}"
+                )
+            else:
+                note += f"; the picture draws it at {one}, at x {contacts.um(one.x)}"
+            break
+        notes.append(note)
+    return error.noted("\n".join(notes)) if notes else error
 
 
 def _completions(
@@ -1482,6 +1545,9 @@ class _Expander:
                     self.points[other.node] = last
                 elif other.label is ends[0].label and other.side == "l":
                     self.points[other.node] = first
+                else:
+                    continue
+                self._meets_end(other.node, collector, labels, other.label)
             for x in labels:
                 mine, row = own[id(x)], rows[id(x)]
                 side_word = "above" if self._side(x.label) == "up" else "below"
@@ -1775,6 +1841,42 @@ class _Expander:
                 f"{label.text}: a collected bundle needs ↑ or ↓ for its escapes",
             )
         return label.arrow
+
+    def _meets_end(
+        self,
+        cell: Cell,
+        collector: Collector,
+        labels: Sequence[_Attached],
+        label: Label,
+    ) -> None:
+        """Refuse a column that meets the via touching a collector's label,
+        its end contact, above that via's top: it joins the track, and
+        nothing above it but where the spine rises at that contact too."""
+        node = self.picture.nodes[cell]
+        via, layer = self.points[cell], collector.layer
+        top = via.top if isinstance(via, Via) else layer
+        higher = [
+            lay
+            for lay in (
+                *(lay for arm, lay in node.arms.items() if arm in "ud"),
+                *node.stacked,
+            )
+            if glyphs.layer_index(lay) > glyphs.layer_index(top)
+        ]
+        if higher:
+            spine = (
+                "a column from a • between its labels, the collector's spine"
+                if len(labels) > 1
+                else "the label at the run's other end, which makes this • the "
+                "collector's spine"
+            )
+            raise _error(
+                cell,
+                f"a column on {max(higher, key=glyphs.layer_index)} meets the • at "
+                f"{_drawn(label)}, {collector.name}'s end contact there, which "
+                f"joins only its track on {layer}: draw a run on {layer} from it "
+                f"to the column's via (•━•), or {spine}",
+            )
 
     def _spine(
         self,

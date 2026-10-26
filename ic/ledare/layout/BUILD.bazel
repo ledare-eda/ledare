@@ -27,6 +27,7 @@ py_library(
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//tools/python:phases",
         "//tools/python:protobuf",
     ],
 )
@@ -844,6 +845,7 @@ py_test(
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
         "//ic/ledare/schematic",
+        "//tools/python:phases",
     ],
 )
 

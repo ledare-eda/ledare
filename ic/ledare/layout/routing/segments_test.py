@@ -888,8 +888,25 @@ class SegmentsTest(unittest.TestCase):
             segments=(),
             exports=(),
         )
-        with self.assertRaisesRegex(ConstraintError, "pin window"):
+        # The via's m1 pad is taller than the pin's window, which says so.
+        with self.assertRaisesRegex(
+            ConstraintError,
+            r"a: native m1 pin window lower y \(the m1 that lands on it, "
+            r"0\.38 um tall, is taller than the window, 0\.23 um\)",
+        ):
             lower(f.layout, graph, f.pins)
+        # Turned on its side, the window is too narrow instead.
+        source = cast(Pin, original.nodes[0]).source
+        pin = f.pins[source].rect
+        turned = Rect(pin.cx - 115, pin.cy - 1000, pin.cx + 115, pin.cy + 1000)
+        f = cases.prepare(pdks.load("gf180mcuD"), "bend")
+        pins = {**f.pins, source: replace(f.pins[source], rect=turned)}
+        with self.assertRaisesRegex(
+            ConstraintError,
+            r"a: native m1 pin window lower x \(the m1 that lands on it, "
+            r"0\.26 um wide, is wider than the window, 0\.23 um\)",
+        ):
+            lower(f.layout, graph, pins)
 
     def test_via_area_is_shared_only_on_incident_segment_layers(self) -> None:
         pdk = pdks.load("gf180mcuD")

@@ -8,8 +8,13 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
+import time
 from collections.abc import Sequence
+from pathlib import Path
 from types import FrameType
+
+from tools.python import phases
 
 
 def run(command: Sequence[str], seconds: float) -> int:
@@ -28,6 +33,19 @@ def run(command: Sequence[str], seconds: float) -> int:
         "JAVA_RUNFILES",
     ):
         environment.pop(name, None)
+    # Where the tool records its phases (phases.py), which a timeout reports.
+    with tempfile.TemporaryDirectory() as directory:
+        recorded = Path(directory) / "phases"
+        environment[phases.ENVIRONMENT] = str(recorded)
+        return _run(command, seconds, environment, recorded)
+
+
+def _run(
+    command: Sequence[str],
+    seconds: float,
+    environment: dict[str, str],
+    recorded: Path,
+) -> int:
     with subprocess.Popen(command, start_new_session=True, env=environment) as process:
 
         def kill() -> None:
@@ -49,10 +67,19 @@ def run(command: Sequence[str], seconds: float) -> int:
                 code = process.wait(timeout=seconds)
                 return code if code >= 0 else 128 - code
             except subprocess.TimeoutExpired:
-                print(
-                    f"Action exceeded its {seconds:g} second timeout", file=sys.stderr
-                )
                 kill()
+                lines = (
+                    recorded.read_text(encoding="utf-8", errors="replace").splitlines()
+                    if recorded.exists()
+                    else []
+                )
+                print(
+                    f"Action exceeded its {seconds:g} second timeout"
+                    + (", in these phases:" if lines else ""),
+                    *phases.report(lines, time.time()),
+                    sep="\n",
+                    file=sys.stderr,
+                )
                 process.wait()
                 return 124
         finally:
