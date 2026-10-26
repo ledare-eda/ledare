@@ -20,6 +20,7 @@ py_library(
         "statements.py",
     ],
     deps = [
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing",
@@ -530,6 +531,22 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# A matched group in rows of unequal shares across a derived gap. Small: it
+# draws empty pictures of up to four rows, on one PDK.
+py_test(
+    name = "mirrored_rows_test",
+    size = "small",
+    srcs = ["mirrored_rows_test.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/schematic",
     ],
 )

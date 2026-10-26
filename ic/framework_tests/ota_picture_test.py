@@ -381,17 +381,21 @@ class OtaPictureTest(unittest.TestCase):
                     parse(ROUTING), native, name="ota", symmetry=[SYMMETRY]
                 ).graph
                 before = tuple(target.cell.shapes)
-                with self.assertRaises(UnspecifiedGeometry):
+                with (
+                    patch.object(
+                        Layout, "_widened", autospec=True, side_effect=Layout._widened
+                    ) as widened,
+                    self.assertRaises(UnspecifiedGeometry),
+                ):
                     lower(
                         target, replace(graph, orders=()), native.pins, native.objects
                     )
-                # Nothing but the native rows, which the lowering placed
-                # again, further apart, before it found an order missing.
-                rows = target.native_rows
-                assert rows is not None
-                self.assertEqual(len(rows.shapes), len(before))
-                self.assertNotEqual(tuple(rows.shapes), before)
-                self.assertEqual(tuple(target.cell.shapes), rows.shapes)
+                # Nothing but the native rows, as they were placed: the
+                # lowering placed them again, further apart, before it found
+                # an order missing, and leaves them as they were given.
+                self.assertTrue(widened.called)
+                self.assertIs(target.native_rows, native)
+                self.assertEqual(tuple(target.cell.shapes), before)
                 self.assertFalse(target.cell.pins)
 
     def test_reversed_names_draw_the_same(self) -> None:

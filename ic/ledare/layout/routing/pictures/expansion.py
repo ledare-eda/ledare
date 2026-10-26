@@ -14,10 +14,12 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
+from fractions import Fraction
 from functools import partial
 from keyword import iskeyword
 from typing import Literal
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing import graph as core
 from ic.ledare.layout.routing.authoring import (
@@ -69,6 +71,7 @@ from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRow, NativeRows
+from ic.ledare.layout.rows.plan import Transistors
 from ic.ledare.layout.techniques import Spaced, Stated, Widened, stated_problem
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]
@@ -431,12 +434,14 @@ def draw(
     First, the picture's statements of techniques are stated to ``layout``
     (``Layout.state``), whose ``finish`` checks them in the drawn cell, and
     its arrows are checked against the schematic's port edges, which raises
-    a PictureError for an exported port whose pin doesn't reach its edge.
-    Then, before each lowering, the picture's left-to-right claims are
-    checked against ``native``'s contacts, which raises a PictureError for a
-    claim that they contradict. A lowering whose constraints contradict
-    raises ConstraintError with their conflict, each element named with
-    where the picture draws it.
+    a PictureError for an exported port whose pin doesn't reach its edge,
+    and its matched groups against the gaps that it derives, which raises
+    one for a group whose centroids they could move apart
+    (``_check_mirrored_rows``). Then, before each lowering, the picture's
+    left-to-right claims are checked against ``native``'s contacts, which
+    raises a PictureError for a claim that they contradict. A lowering
+    whose constraints contradict raises ConstraintError with their
+    conflict, each element named with where the picture draws it.
 
     Where the rows are too near for what the picture draws between them,
     and the layout lets those gaps widen (``place_rows``'s ``auto``,
@@ -460,31 +465,34 @@ def draw(
     if _explaining.get():
         raise Explained(expansion)
     _check_edges(layout, expansion)
+    _check_mirrored_rows(layout, expansion, native)
     if native is not layout.native_rows:
         raise LayoutError(
             f"{layout.schematic.name}: draw's rows aren't the layout's "
             "(layout.native_rows), which a lowering may have placed again, wider"
         )
-    for _ in range(attempts):
-        drawn = _drawn_on(layout, expansion, native, attempts)
-        if isinstance(drawn, Drawn):
-            return drawn
-        if not any(native.free):
-            raise _on_its_axis(replace(expansion, native=native), drawn.error)
-        room = drawn.needs()
-        if room is None or not room.widens or room.gaps is None:
-            # The error's own room, which counts every order that draw
-            # added, so that the error never names free gaps that draw
-            # could have widened.
-            room = drawn.error.room
-        if room is None or not room.widens or room.gaps is None:
-            error = drawn.error.whatever_the_gaps()
-            raise _on_its_axis(replace(expansion, native=native), error)
-        native = layout._widened(tuple(g.least for g in room.gaps))
-    raise PictureError(
-        f"the rows were placed again {attempts} times, each further apart, and "
-        "the picture still needs more room"
-    )
+    # A draw that fails leaves the rows as they were given.
+    with layout._restoring_rows():
+        for _ in range(attempts):
+            drawn = _drawn_on(layout, expansion, native, attempts)
+            if isinstance(drawn, Drawn):
+                return drawn
+            if not any(native.free):
+                raise _on_its_axis(replace(expansion, native=native), drawn.error)
+            room = drawn.needs()
+            if room is None or not room.widens or room.gaps is None:
+                # The error's own room, which counts every order that draw
+                # added, so that the error never names free gaps that draw
+                # could have widened.
+                room = drawn.error.room
+            if room is None or not room.widens or room.gaps is None:
+                error = drawn.error.whatever_the_gaps()
+                raise _on_its_axis(replace(expansion, native=native), error)
+            native = layout._widened(tuple(g.least for g in room.gaps))
+        raise PictureError(
+            f"the rows were placed again {attempts} times, each further apart, "
+            "and the picture still needs more room"
+        )
 
 
 @dataclass(frozen=True)
@@ -877,6 +885,159 @@ _DRAW_TO: dict[glyphs.Side, str] = {
     "left": "track to the picture's leftmost column",
     "right": "track to the picture's rightmost column",
 }
+
+
+def _within(picture: Picture, symmetry: Symmetry) -> tuple[int, int]:
+    """The first and last lines of ``picture`` that ``symmetry`` holds."""
+    if symmetry.within is None:
+        return 0, len(picture.lines) - 1
+    lines: list[int] = []
+    for name in symmetry.within:
+        band = next((b for b in picture.bands if b.name == name), None)
+        if band is not None:
+            lines.extend(band.lines)
+            continue
+        named = [k for k, v in picture.line_names.items() if v == name]
+        if not named:
+            raise PictureError(f"no row or line named {name}")
+        lines.extend(named)
+    return min(lines), max(lines)
+
+
+def _twice_y(picture: Picture, symmetry: Symmetry) -> int:
+    """Twice the line of the axis about which ``symmetry`` turns
+    ``picture`` top to bottom: midway between the first pair of rows that
+    it pairs, else between its first and last lines."""
+    bands = {b.name: b for b in picture.bands}
+    for a, b in symmetry.pairs.items():
+        if a in bands and b in bands:
+            upper, lower = sorted((bands[a], bands[b]), key=lambda band: band.lines[0])
+            return upper.lines[0] + lower.lines[-1]
+    if symmetry.within is None:
+        raise PictureError(
+            f"{symmetry.transform} needs a pair of rows, or within=(first, last)"
+        )
+    first, last = _within(picture, symmetry)
+    return first + last
+
+
+# The groups' rules that keep their members' centroids together across y,
+# which the gaps between their rows can move apart.
+_ACROSS_ROWS = (
+    circuit_pb2.MatchGroup.COMMON_CENTROID,
+    circuit_pb2.MatchGroup.EQUAL_SECOND_MOMENTS,
+)
+
+
+def _gaps_together(
+    picture: Picture, expansion: Expansion, native: NativeRows
+) -> list[list[int]]:
+    """The gaps between ``native``'s rows (by the index of the row above)
+    that move together, as each a declaration's image: a declaration that
+    turns the rows top to bottom (mirror_y, half_turn) and maps points
+    onto each other keeps the gaps that the lowering derives within its
+    lines each other's images, as the mirror bank's does (one that maps
+    nothing keeps nothing). Each gap is in one list; one that no
+    declaration pairs is alone in its own."""
+    names = [r.declaration.name for r in native.rows]
+    bands = {b.name: b for b in picture.bands}
+    rows = {bands[n].lines: i for i, n in enumerate(names) if n in bands}
+    parent = list(range(len(names) - 1))
+
+    def find(gap: int) -> int:
+        while parent[gap] != gap:
+            gap = parent[gap]
+        return gap
+
+    for declared, pairs, _ in expansion.symmetry:
+        if declared.transform not in ("mirror_y", "half_turn") or not pairs:
+            continue
+        twice = _twice_y(picture, declared)
+        first, last = _within(picture, declared)
+        image: dict[int, int] = {}
+        for lines, i in rows.items():
+            if first <= lines[0] and lines[-1] <= last:
+                mirrored = tuple(sorted(twice - line for line in lines))
+                if mirrored in rows:
+                    image[i] = rows[mirrored]
+        # The gap below row g is the image of the one below row g + 1's.
+        for gap in range(len(parent)):
+            upper, lower = image.get(gap), image.get(gap + 1)
+            if upper is not None and lower is not None and upper == lower + 1:
+                parent[find(gap)] = find(lower)
+    together: dict[int, list[int]] = {}
+    for gap in range(len(parent)):
+        together.setdefault(find(gap), []).append(gap)
+    return list(together.values())
+
+
+def _check_mirrored_rows(
+    layout: Layout, expansion: Expansion, native: NativeRows
+) -> None:
+    """Refuse a matched group whose centroids the gaps that the lowering
+    derives could move apart. A gap that widens moves the rows above it
+    against those below, and the members' centroids by each one's share of
+    its places below it: apart, where the shares differ. Gaps that a
+    declaration keeps each other's images (``_gaps_together``) widen
+    together, by the members' shares below them summed, which a member
+    placed alike in each row and its image gives each the same. A
+    declaration over the mirror bank's middle rows alone let the gaps it
+    derived put its middle pair 35 nm off the array's middle at another
+    size."""
+    picture = expansion.picture
+    if picture is None or not any(native.free):
+        return
+    places: list[dict[str, int]] = []
+    for placed in native.rows:
+        declared = placed.declaration
+        counts: dict[str, int] = {}
+        if isinstance(declared, Transistors):
+            for device in (*declared.left, *(declared.right or ())):
+                counts[device] = counts.get(device, 0) + 1
+        places.append(counts)
+    together = _gaps_together(picture, expansion, native)
+    for intent in layout.schematic.module.netlist.intents:
+        if intent.WhichOneof("kind") != "match":
+            continue
+        if not set(intent.match.geometry) & set(_ACROSS_ROWS):
+            continue
+        members = tuple(intent.match.members)
+        totals = {m: sum(p.get(m, 0) for p in places) for m in members}
+        rows = [i for i, p in enumerate(places) if any(p.get(m) for m in members)]
+        if len(rows) < 2 or not all(totals.values()):
+            continue
+
+        def below(gap: int, member: str) -> Fraction:
+            under = sum(places[r].get(member, 0) for r in range(gap + 1, len(places)))
+            return Fraction(under, totals[member])
+
+        moving = sorted(
+            gap
+            for gaps in together
+            # A stated gap holds its images where it is.
+            if all(native.free[g] for g in gaps)
+            and len({sum(below(g, m) for g in gaps) for m in members}) > 1
+            for gap in gaps
+        )
+        if not moving:
+            continue
+        top, bottom = (native.rows[r].declaration.name for r in (rows[0], rows[-1]))
+        listed = ", ".join(
+            f"{native.rows[g].declaration.name} to "
+            f"{native.rows[g + 1].declaration.name}"
+            for g in moving
+        )
+        which = f"gap {listed}" if len(moving) == 1 else f"gaps {listed}"
+        those = "that gap" if len(moving) == 1 else "those gaps"
+        raise PictureError(
+            f"{'/'.join(members)} stand in rows {top} to {bottom} in unequal "
+            f"shares, and the lowering derives the {which}, which could move the "
+            "members' centroids apart, as no declaration pairs each with an image "
+            f"that moves them back: state {those}, or place each member alike in "
+            "each row and its image and declare mirror_y (or half_turn) "
+            f"within=({top!r}, {bottom!r}) over points drawn alike, which keeps "
+            "the gaps that it derives each other's images"
+        )
 
 
 def _check_edges(layout: Layout, expansion: Expansion) -> None:
@@ -3412,34 +3573,10 @@ class _Expander:
         return twice
 
     def _twice_y(self, symmetry: Symmetry) -> int:
-        bands = {b.name: b for b in self.picture.bands}
-        for a, b in symmetry.pairs.items():
-            if a in bands and b in bands:
-                upper, lower = sorted(
-                    (bands[a], bands[b]), key=lambda band: band.lines[0]
-                )
-                return upper.lines[0] + lower.lines[-1]
-        if symmetry.within is None:
-            raise PictureError(
-                f"{symmetry.transform} needs a pair of rows, or within=(first, last)"
-            )
-        first, last = self._within(symmetry)
-        return first + last
+        return _twice_y(self.picture, symmetry)
 
     def _within(self, symmetry: Symmetry) -> tuple[int, int]:
-        if symmetry.within is None:
-            return 0, len(self.picture.lines) - 1
-        lines: list[int] = []
-        for name in symmetry.within:
-            band = next((b for b in self.picture.bands if b.name == name), None)
-            if band is not None:
-                lines.extend(band.lines)
-                continue
-            named = [k for k, v in self.picture.line_names.items() if v == name]
-            if not named:
-                raise PictureError(f"no row or line named {name}")
-            lines.extend(named)
-        return min(lines), max(lines)
+        return _within(self.picture, symmetry)
 
     def _free_net(self, cell: Cell) -> str:
         for run in self.picture.runs_at(cell):

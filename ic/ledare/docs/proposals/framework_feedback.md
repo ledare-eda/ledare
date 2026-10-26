@@ -136,11 +136,6 @@ costs:
   golden says which order changed. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
-- **A partial symmetry declaration lets `auto` move a matched pair off
-  centre** (!189). Declaring only the mirror bank's middle pair let the
-  widening trade 70 nm of height for an off-centre pair; only the
-  matching test at another size caught it. *Proposal:* check that a
-  matched group's rows are under a declaration over the whole array.
 - **A Monte Carlo check can measure nothing and pass** (!191). GF180's
   models give its resistors and MIM capacitors no mismatch, so the
   CDAC's 3-sigma DNL and INL on gf180mcuD are 0 and pass; its README
@@ -161,21 +156,11 @@ costs:
   when it reaches the variant; one variant read 33.73 mV, its rerun
   33.76. AGENTS.md and sweeps.md say so. *Proposal:* have a sweep
   snapshot its sources or warn.
-- **ngspice ignores an unknown instance parameter** (!191), and on a
-  subcircuit without a warning (proposals/gradient.md records `delvto`
-  so); the kernel reads ngspice's log only on failure
-  (`sim/kernel.py`). The conformance test that !191 adds catches it
-  for mismatch parameters only. *Proposal:* the netlister checks each
-  instance parameter that it writes against the subcircuit's or the
-  model's parameters.
 - **A statistical test pinned tighter than its sampling error**
   (!191): `operating_point_test` holds a 100-sample sigma to about
   ±4 %, which such a sigma knows to about 7 %. !191 pins a value that
   its dealing makes deterministic instead. *Proposal:* derive such
   tolerances from n.
-- **A failed lowering leaves the rows widened** (!189): neither `lower`
-  nor `draw` restores them. Low impact, as no block goes on after the
-  error. *Proposal:* restore the rows on failure.
 
 ## Usability and ergonomics
 

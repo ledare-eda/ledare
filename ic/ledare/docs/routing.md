@@ -283,7 +283,11 @@ the pinned gaps held, as its error would give them; where those widen only
 free gaps, the layout places the rows again there, every row's order and x
 kept, and the lowering solves again on them, the routing's pins and objects
 of a row moved with it. So a layout with derived gaps draws what the same
-gaps, stated, draw. The rows' span is the least first, before any other
+gaps, stated, draw. A lowering or a `draw` that fails leaves the rows where
+they were given (`Layout.native_rows`), however often it placed them again,
+so that its caller's rows are the layout's; its error describes the rows
+that it last placed, each gap's "placed" and the obstacles' coordinates,
+which may be wider. The rows' span is the least first, before any other
 objective, then each row is as low as it can be, from the bottom up. Each
 transistor row stays within the latch-up distance of the tap row that
 reaches it nearest. The gaps grow in steps, each the least that the

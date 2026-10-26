@@ -81,6 +81,7 @@ import inspect
 import itertools
 import os
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from types import FrameType
 from typing import Any, Generic, TypeVar, cast, overload
 
@@ -526,8 +527,9 @@ class Layout:
 
         This is the same immutable result returned by place_rows, not a
         reconstruction from routed shapes or automatic rows, until a
-        lowering widens gaps that place_rows was given as at least a value
-        (``at_least``, ``auto``): then the rows placed again, wider.
+        lowering that succeeds widens gaps that place_rows was given as at
+        least a value (``at_least``, ``auto``): then the rows placed again,
+        wider. One that fails leaves them as they were.
         """
         return self._native_rows
 
@@ -788,6 +790,26 @@ class Layout:
         self._descriptions[description] = moved.description
         self._native_rows = moved
         return moved
+
+    @contextmanager
+    def _restoring_rows(self) -> Iterator[None]:
+        """Within, a lowering that fails leaves the native rows where they
+        stood before it, though it placed them again wider (``_widened``),
+        so that its caller's rows are the layout's again. What else it
+        stated stays: a draw's techniques (``state``), which a draw again
+        of the same picture states alike."""
+        native = self._native_rows
+        start, end, description = self._native_at
+        shapes = self.cell.shapes[start:end]
+        described = self._descriptions[description] if native is not None else ""
+        try:
+            yield
+        except BaseException:
+            if native is not None and self._native_rows is not native:
+                self.cell.shapes[start:end] = shapes
+                self._descriptions[description] = described
+                self._native_rows = native
+            raise
 
     def state(self, *statements: Stated) -> None:
         """States techniques of the routing on the native rows
