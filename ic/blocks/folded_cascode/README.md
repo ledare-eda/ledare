@@ -540,18 +540,20 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
 * **Gaps.** The gaps between the rows are `auto`: the lowering derives
   each, the least that the picture draws in, 560, 5985, 650, 540, 2680,
   490, 1165, 280, 5810, 1665, 2795, 910, 560 and 1105 nm from the top. It
-  places the rows again several times to get there: `auto` costs 40
-  lowerings here, the longest a few seconds each, about 25 s in all on a
-  quiet machine (178 s before gap 21 of the proposal cut the lowering's
-  time), where these gaps stated as numbers would cost 10 (7 s), as
-  `draw` still completes the orders that the proof wants. So the layout
-  takes half a minute to draw, against about a second in the rows
-  engine. Of the block's checks, only its layout action draws it, and the
-  others read what it drew, in about a second each (decisions/specs.md,
-  "Area, power and delay"); its picture tests, explain and sweeps draw it
-  in process. The gaps stay `auto`, the normal form: the lowerings
+  places the rows again twice to get there: `auto` costs 19 lowerings
+  here, the longest a few seconds each, about 10 s in all on a quiet
+  machine (178 s before gap 21 of the proposal cut the lowering's time,
+  and 24 s in 40 lowerings before the expansion stated an order against
+  every item that faces another from the line above), where these gaps
+  stated as numbers would cost 10 (5.5 s), as `draw` still completes the
+  orders that the proof wants between diagonal neighbours. So the layout
+  takes about 10 s to draw, against about a second in the rows engine.
+  Of the block's checks, only its layout action draws it, and the others
+  read what it drew, in about a second each (decisions/specs.md, "Area,
+  power and delay"); its picture tests, explain and sweeps draw it in
+  process. The gaps stay `auto`, the normal form: the lowerings
   that `draw` repeats are the framework's to cut (gap 21), and this
-  draw, 40 lowerings, is a measure for that work.
+  draw, 19 lowerings, is a measure for that work.
 
 ### Critique
 
@@ -1059,8 +1061,8 @@ arithmetic.
 The widths cut the supplies' drops to a third: MB1's source stands 1.23 mV
 above `vss`'s pin, 3.61 mV in the rows engine's layout, at the operating
 point. The spec hardly sees them, as before: the supply current is the
-same within 0.1 µA. They cost 2.06 µm of the cell's height (79.93 rather
-than 77.87 µm at the least widths), 40 lowerings to draw rather than 21,
+same within 0.1 µA. They cost 2.11 µm of the cell's height (79.93 rather
+than 77.82 µm at the least widths), 19 lowerings to draw rather than 13,
 and the straps' metal over the quads' and the mirror's gates (see
 Matching).
 

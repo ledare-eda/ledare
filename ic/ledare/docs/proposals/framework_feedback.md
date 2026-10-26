@@ -42,9 +42,12 @@ and functions rather than lines, which move.
   layout whole").
 - **Gap 21, a large picture's lowering time**
   ([routing_pictures.md](routing_pictures.md)): the lowering's own time
-  (!190, !200) and the checks that drew the layout again (!203) are
-  done; the lowerings that `draw` repeats are left. What the authors met
-  is under [Tooling](#tooling-and-iteration-time).
+  (!190, !200), the checks that drew the layout again (!203) and most of
+  the lowerings that `draw` repeated (!205: the expansion orders an item
+  against every item that faces it on the nearest line above, 19
+  lowerings rather than 40 for the folded cascode) are done; the solves
+  that the lowering's queries and tie-breaks still make are left. What
+  the authors met is under [Tooling](#tooling-and-iteration-time).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`): a picture draws one stack of native rows, and
   doesn't route resistors' or capacitors' terminals. Its design,
@@ -83,6 +86,13 @@ costs:
 
 ## Functionality gaps
 
+- **Rows ordered against the vias that their own contacts escape to**
+  (!205; gap 22 in [routing_pictures.md](routing_pictures.md)):
+  unevaluated, but a probe found the current mirror 12 to 13 % and the
+  power switch 20 % lower without those orders, their tracks over their
+  own rows, which as a technique that a picture states, judged by the
+  symmetry and matching tests, may be worth the evaluation. No author has
+  met it yet.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -216,11 +226,12 @@ costs:
   measured per block, and advice in AGENTS.md.
 - **The lowering's time, and the draws that repeat it** (!189, !190,
   !192). Gap 21 in [routing_pictures.md](routing_pictures.md) holds the
-  measurements and the design; what the authors met and !200 and !203
-  left: `draw` lowers the whole graph again for each pass of orders that
-  it adds (`_completions`: two vias on one column), and places the rows
-  again where their room doesn't fit (`_needs`), 40 lowerings for the
-  folded cascode at `auto`, 10 at its gaps stated.
+  measurements and the design; what the authors met and !200, !203 and
+  !205 left: `draw` lowers the whole graph again for each pass of orders
+  that it adds (`_completions`, since !205 mostly between diagonal
+  neighbours), and places the rows again where their room doesn't fit
+  (`_needs`), 19 lowerings for the folded cascode at `auto` (40 before
+  !205), 10 at its gaps stated.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193). The rows' gaps and places are in
   `Layout.describe()`, and a golden test's `--dump` writes each

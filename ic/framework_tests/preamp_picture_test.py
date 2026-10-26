@@ -141,28 +141,24 @@ class PreampPictureTest(unittest.TestCase):
 
     def test_draws(self) -> None:
         # The orders that draw() completes from the lowering's proof, all in
-        # one pass, 20 of them: on m1, each of the upper row's drains on the
+        # one pass, 6 of them: on m1, each of the upper row's drains on the
         # inputs' columns below the load's gate on the other side of that
-        # column, and each of the lower row's gates on the inputs' columns
-        # below that row's drain, the escapes of two contacts at one x that
-        # the rows, on their own layers, keep apart only by a grid; on m2,
-        # the feed from A to the lower row's tail below the tracks and vias
-        # beside it, and that row's tail's vias below F's and R's tracks,
-        # which the rows' room orders only by line; and the crossings' outer
-        # vias left of the steps' columns beside them. All of them, by a
-        # digest of the sorted list, which the failure lists to re-pin.
+        # column, the escapes of two contacts at one x that the rows, on
+        # their own layers, keep apart only by a grid; and on m2 the
+        # crossings' outer vias left of the steps' columns beside them,
+        # diagonal neighbours. The others that it completed when the
+        # expansion ordered an item only below the first item that it found
+        # on the nearest line above it, the lower row's gates below its
+        # drains and its tail's feed and vias below F's and R's tracks, the
+        # expansion states, as it orders an item below every one that faces
+        # it there. All of them, by a digest of the sorted list, which the
+        # failure lists to re-pin.
         among = [
             (
                 "bottom_to_top",
                 ("quad1.outp.sd.access.2.via", "load.outn.gate.access.via"),
                 ("m1",),
             ),
-            (
-                "bottom_to_top",
-                ("quad2.inp.gate.access.via", "quad2.outn.sd.access.via"),
-                ("m1",),
-            ),
-            ("bottom_to_top", ("wire.quad1+4.A-C+2", "via.F.quad1+3"), ("m2",)),
             ("left_to_right", ("via.G.i0", "wire.G+9.i1-i0"), ("m2",)),
         ]
         pdk = pdks.load(PDK)
@@ -181,11 +177,11 @@ class PreampPictureTest(unittest.TestCase):
         # where the proof wants the orders once (BLOCK_GAPS).
         self.assertEqual(lower.call_count, 6)
         orders = [(o.direction, o.items, o.layers) for o in result.completed]
-        self.assertEqual(len(orders), 20)
+        self.assertEqual(len(orders), 6)
         for order in among:
             self.assertIn(order, orders)
         digest, listed = completed_digest(result.completed)
-        self.assertEqual(digest, "b1ffdbb84ab237a5", listed)
+        self.assertEqual(digest, "a313349de2ab6611", listed)
 
     def test_rows_too_near_report_the_room_that_the_picture_needs(self) -> None:
         # The rows pinned as near as the rules let them: the lowering's

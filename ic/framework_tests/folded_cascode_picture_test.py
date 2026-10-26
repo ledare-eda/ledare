@@ -94,16 +94,18 @@ def placed(gaps: Sequence[Gap] = ()) -> tuple[Layout, NativeRows]:
 # mirror_x, or between a crossing's tracks, off its image under its half
 # turn. A column inserted at 301 to 306, right of the tap rows' brackets,
 # leaves the tail row's right bnc via (drainb, F+25) facing ibias's landing
-# on the diode's track (O), which the expansion then orders against it;
-# swapping columns 193 and 216, right of the axis, moves what stood between
-# vss's landing on sink2s (L) and the folding node's via at Z above it, which
-# the expansion no longer orders, as the lines between keep them apart.
+# on the diode's track (O), which the expansion then orders against it.
+# Swapping columns 193 and 216, right of the axis, keeps vss's landing on
+# sink2s (L) ordered below the folding node's via at Z above it, which it
+# faces with every item on that line whatever the swap moves between: when
+# the expansion ordered an item only below the first item that it found on
+# the nearest line above it, the swap lost that order.
 EDITS = """
 ROUTING
   ROUTING: 85 same, 203 symmetry, 6 changed
-    moves and swaps: 74 symmetry, 1 changed
-    symmetry: insert_columns 23-39 43-50 58-69 72-76 89-101 114-129 133-137 150-152 167-180 186-193 199-216 222-226 234 251 261-266 279-300, delete_columns 24 32 33 35 36 42 43 114 115 122 123 125 126 133-136 150 151 171 172 186 187 199 200 207 208 262 279 280 286 287 289-291 297 298, insert_lines 11 12 15 16 48 49 52 53 68 69 72 73, move_column 34>(32 33 36 37) 96>(94 95 98) 101>(103 104) 116>(114 115 118 119) 124>(123 126) 137>(133-136 139 140) 152>(150 151) 170>(172 173) 185>(183 184 187 188) 198>(197 200) 206>(205 208 209) 221>(219 220) 226>(225 228 229) 261>(263) 263>(262) 288>(286 287 290-292) 294>(291-293 296-298), swap_columns 48>50 48>62 48>63 56>57 61>62 61>63 62>63 99>101 106>129 116>124 129>142 156>161 180>193 198>206 221>223 259>260 259>261 259>274 260>261 260>274 265>266 272>274
-    changed: insert_columns 301-306 (orders lost 0, gained 1), swap_columns 193>216 (orders lost 1, gained 0)
+    moves and swaps: 75 symmetry
+    symmetry: insert_columns 23-39 43-50 58-69 72-76 89-101 114-129 133-137 150-152 167-180 186-193 199-216 222-226 234 251 261-266 279-300, delete_columns 24 32 33 35 36 42 43 114 115 122 123 125 126 133-136 150 151 171 172 186 187 199 200 207 208 262 279 280 286 287 289-291 297 298, insert_lines 11 12 15 16 48 49 52 53 68 69 72 73, move_column 34>(32 33 36 37) 96>(94 95 98) 101>(103 104) 116>(114 115 118 119) 124>(123 126) 137>(133-136 139 140) 152>(150 151) 170>(172 173) 185>(183 184 187 188) 198>(197 200) 206>(205 208 209) 221>(219 220) 226>(225 228 229) 261>(263) 263>(262) 288>(286 287 290-292) 294>(291-293 296-298), swap_columns 48>50 48>62 48>63 56>57 61>62 61>63 62>63 99>101 106>129 116>124 129>142 156>161 180>193 193>216 198>206 221>223 259>260 259>261 259>274 260>261 260>274 265>266 272>274
+    changed: insert_columns 301-306 (orders lost 0, gained 1)
     tolerated: insert_lines 4: wire.M.top-gate left of wire.N.vdd_top-sources
     tolerated: insert_lines 56: wire.Z.fc0-tail1+3 left of wire.Z+15.tail1+1-tail2+2
     tolerated: insert_lines 60: wire.H.tail1-tail2 left of wire.K.quad1+1-quad2+1, wire.W.tail1-tail2 left of wire.Y.quad1+1-quad2+2
@@ -182,24 +184,30 @@ class BDrawTest(unittest.TestCase):
             upper.envelope.y0 - lower.envelope.y1
             for upper, lower in zip(rows, rows[1:], strict=False)
         )
-        # Forty lowerings: on the rows as near as the rules let them,
-        # which the routing doesn't fit, and on the rows placed again,
+        # Nineteen lowerings: on the rows as near as the rules let them,
+        # which the routing doesn't fit, and on the rows placed again twice,
         # further apart each time, a lowering where the proof wants orders,
         # which draw adds, and those that contradict the rows' gaps, which
         # it turns, until the room that they need places the rows again;
-        # the last of them, where it draws.
+        # the last of them, where it draws. Forty, the rows placed again
+        # five times, when the expansion ordered an item only below the
+        # first item that it found on the nearest line above it, as the
+        # rows' first room counted the orders for the others only once
+        # draw had added them.
         self.assertEqual(gaps, BLOCK_GAPS)
-        self.assertEqual(self.lowerings, 40)
+        self.assertEqual(self.lowerings, 19)
 
     def test_completes_the_orders_that_the_proof_needs(self) -> None:
         # The orders that draw() completes from the lowering's proof on the
-        # rows where it draws, 106 of them, by a digest of the sorted list,
+        # rows where it draws, 40 of them, by a digest of the sorted list,
         # which the failure lists to re-pin: most keep a track's vias, on
         # m2, from a diagonal neighbour's run, which the picture draws on
-        # another line and in another column.
+        # another line and in another column. It completed 106 when the
+        # expansion ordered an item only below the first item that it found
+        # on the nearest line above it.
         digest, listed = completed_digest(self.result.completed)
-        self.assertEqual(len(self.result.completed), 106)
-        self.assertEqual(digest, "e82ab8b599fb3802", listed)
+        self.assertEqual(len(self.result.completed), 40)
+        self.assertEqual(digest, "126fa579f2a0e0c1", listed)
 
 
 class CRelabelTest(unittest.TestCase):

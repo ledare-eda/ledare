@@ -901,11 +901,12 @@ class _Exempt:
       by a move within the brackets or one past both of them (one that
       crosses a bracket there enters or leaves the row), and by anything
       else where a bracket was passed.
-    - The expansion orders an item against the first item that it faces on
-      the nearest line above. So an item that went along may lose or gain an
-      order with an item on a line where it faces an item it passed; and two
-      items may lose or gain their order where an item that went along
-      faces one of them on a line between theirs, before or after the edit.
+    - The expansion orders an item against every item that it faces on the
+      nearest line above where one does. So an item that went along may lose
+      or gain an order with an item on a line where it faces an item it
+      passed; and two items may lose or gain their order where an item that
+      went along faces one of them on a line between theirs, before or after
+      the edit.
     """
 
     def __init__(

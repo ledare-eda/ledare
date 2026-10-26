@@ -1061,6 +1061,51 @@ tail's two crossings would name its latch's elements differently); counting
 back from a later name (`vdd-3`) where none comes before, whose `-` reads as
 a wire's range.
 
+**A picture's item faces every item that faces it on the nearest line above
+it.** Looking up from each item, layer by layer, the expansion orders it
+below each item that faces it in its columns on the nearest line above it
+where one does. A row ends the scan at its last line, the first that it
+meets: a track below the row faces the row and what stands on that line,
+such as an access at a label or a landing on its rail, and a row below
+another faces, besides that row, which needs no order, what stands on its
+line, such as a landing on its rail. The expansion ordered only the first
+item that its scan found on that line, in the order in which it made them,
+an arbitrary choice among what the picture draws above the item, and `draw`
+added the others' orders where the proof lacked them apart, from scratch on
+the rows placed again for each try, as derived gaps must draw what they draw
+stated; the rows' first room didn't count them, and the folded cascode's
+gaps took 40 lowerings where they take 19 (proposals/routing_pictures.md,
+gap 21). `draw`'s completion and turning stay for the diagonal neighbours,
+which only the proof can tell come close. An order that the expansion states
+holds whether the proof needs it or not, which can cost room that `draw`
+wouldn't have: a row faces the vias that its own contacts escape to where
+they stand on the nearest line (gap 22), which costs the low-offset OTA's
+channel of its inputs' crossing up to 150 nm; an order against a rail, as
+against a landing on the next tap row's rail, keeps every layer apart; and
+where the expansion orders two tracks through their columns' vias, which
+lack the layer on which the tracks face, the order keeps every layer of the
+vias, and takes in a narrower order between the same vias. At a pinned gap,
+such an order may make a picture fail where `draw` would have added none,
+the error giving the room that it needs ("A lowering that can't hold on
+native rows says what room between them it needs"), which its author states
+or unpins. Drawn both ways at !205, of the picture blocks and their size
+variants, only the low-offset OTA's moved in area or gaps, at most 0.59 %
+and 150 nm, all from its row's orders against its own gates' accesses.
+*Rejected:* an order between two vias that one column joins, on their other
+layers, which gap 21 proposed: 2 of the folded cascode's 106 added orders,
+40 lowerings to 34 alone and none fewer with this rule, whose orders prove
+those vias apart; counting the spacings of `draw`'s orders in the rows'
+first room alone, which would widen the rows for orders that the layout at
+those gaps doesn't keep, as the room that counts every added order does, and
+can't foresee the diagonal ones either; the nearest item in each column,
+looking past items that face only some of an item's columns, which is as
+fast but states more orders, as it sees past what stands between (an order
+would depend on a blank column of text, as an accepted move of the power
+switch's column lost one; rows faced more of their own contacts' accesses,
+which made the crossings case's latch infeasible on sky130A at its pinned
+gap; and the folded cascode's bias accesses moved 5.9 µm); ordering every
+pair drawn diagonally apart (below).
+
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof lacks two drawn objects
 apart that no order relates on the layer of the proof's two shapes, it adds the

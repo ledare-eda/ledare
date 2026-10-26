@@ -501,14 +501,14 @@ What the picture draws:
   `finish` checks.
 
 The gaps between the rows are `auto`: the lowering derives them, 1105,
-240, 1105, 300, 2540, 2445, 1715 and 160 nm on gf180mcuD and 1130, 370,
-1130, 305, 1750, 2160, 1760 and 65 nm on sky130A, top to bottom. The
+240, 1105, 300, 2500, 2445, 1715 and 160 nm on gf180mcuD and 1130, 370,
+1130, 305, 1785, 2160, 1760 and 65 nm on sky130A, top to bottom. The
 widest on gf180mcuD are the channels of the inputs' crossing and of the
 pair's upper row's drains, and on sky130A that of the upper row's drains,
-then that of the lower row's drains and the tail, 10 nm wider than the
-crossing's.
-The cell is 27.96 × 31.97 µm (894 µm²) on gf180mcuD and 85.09 × 39.53 µm
-(3364 µm²) on sky130A, and passes DRC, LVS, the matching test, where both
+then the crossing's, 25 nm wider than that of the lower row's drains and
+the tail.
+The cell is 27.96 × 31.93 µm (893 µm²) on gf180mcuD and 85.09 × 39.565 µm
+(3367 µm²) on sky130A, and passes DRC, LVS, the matching test, where both
 quads fall short of precise by their dummies alone, and the symmetry
 test, whose 106 and 444 parasitics all match their mirror images'.
 `bazel run //ic/blocks/ota:ota_low_offset_picture_explain` shows what each
@@ -548,7 +548,7 @@ The critique, on both PDKs:
   output to the reference input (finding 11). `ibias` couples to nothing
   but the bias transistor's own nets and 0.6 and 1.0 fF to the tail.
 * Current: the tail's 20 µA; minimum widths are enough.
-* Area: 894 µm² on gf180mcuD (2.8 times the base OTA's) and 3364 µm² on
+* Area: 893 µm² on gf180mcuD (2.8 times the base OTA's) and 3367 µm² on
   sky130A (twelve times). On gf180mcuD the load's quad, 27.1 µm wide, sets
   the width; the pair's rows are 20.5 µm wide and the bias row 9.5 µm,
   which leaves the corners beside them empty, the substrate taps' `vss`
@@ -556,10 +556,10 @@ The critique, on both PDKs:
   rows and the load's are all 84.7 µm wide, twice the cell's height, and
   only the bias row's corners are empty. The tap rows are
   about 2 µm of height each, the channel of the inputs' crossing 2.5 µm
-  (gf180mcuD) and 1.75 µm (sky130A), and that of the upper row's drains
+  (gf180mcuD) and 1.79 µm (sky130A), and that of the upper row's drains
   2.4 and 2.2 µm. The extracted netlist on sky130A has 13,266 resistors,
-  and drawing the layout takes five lowerings on gf180mcuD and six on
-  sky130A, as they derive the gaps, about 6 and 14 s of CPU.
+  and drawing the layout takes three lowerings on gf180mcuD and four on
+  sky130A, as they derive the gaps, 0.4 and 1.0 s on a quiet machine.
 * Pins: each a piece of the routing, so a parent that joins the OTA
   needs the picture to export its pins where it joins them, as for the
   base OTA.
@@ -597,8 +597,8 @@ operating point's include 0.9 and 1.1 of the supply):
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.581 to 1.537 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |
 | 3-sigma offset (100 samples; its 95 % bound) | 1.44 mV (1.64) | 1.44 mV (1.64) | 2.19 mV (2.48) | 2.18 mV (2.47) | 1.76 mV, 3.22 mV |
-| Area | 3364 µm² | | 894 µm² | | 4420 µm², 1291 µm² |
-| Offset per threshold gradient, worst (µV per mV/mm) | 0.054 µm | 0.058 µm | 0.023 µm | 0.025 µm | 17.6 µm, 32.2 µm |
+| Area | 3367 µm² | | 893 µm² | | 4420 µm², 1291 µm² |
+| Offset per threshold gradient, worst (µV per mV/mm) | 0.054 µm | 0.059 µm | 0.023 µm | 0.025 µm | 17.6 µm, 32.2 µm |
 | Offset per current-factor gradient, worst | 0.038 µV per %/mm | 0.038 µV per %/mm | 0.111 µV per %/mm | 0.112 µV per %/mm | 176, 322 µV per %/mm |
 
 The offset without mismatch moves most at 0.9 of the supply, at fs and
@@ -631,7 +631,7 @@ directions and the polarities (gf180mcuD / sky130A):
 |---|---|---|
 | plain, schematic | 11.8 / 69.6 µm | 14.2 / 41.3 |
 | quads, schematic | 0.023 / 0.054 µm | 0.111 / 0.038 |
-| quads, extracted | 0.025 / 0.058 µm | 0.112 / 0.038 |
+| quads, extracted | 0.025 / 0.059 µm | 0.112 / 0.038 |
 | limit | 32.2 / 17.6 µm | 322 / 176 |
 
 * The plain pair's NMOS part along x is its centroids' distance, 10.08 µm
@@ -728,7 +728,7 @@ tail, and on gf180mcuD its load's on `x` and `out`, so their dummies'
 gates, on `vss` and `vdd`, would need routing that its picture doesn't
 draw either. On sky130A its load's rows end on `vdd`, their bulk, so
 their dummies would be tied where they stand, and the picture draws
-them as it is, but in a cell 12 % larger, 3781 rather than 3364 µm², as
+them as it is, but in a cell 12 % larger, 3784 rather than 3367 µm², as
 the load's rows set its width: two fifths of the room that the area
 limit leaves. The layouts don't choose them: what they buy against their
 area and wiring, a parameter and a sweep after layout would have to
