@@ -35,8 +35,10 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   and the cell's width and area.
 
 For the rows-engine layout, the alternative until it was removed (see
-[Layout](#layout)), the parameter files choose a two-track output
-crossing on gf180mcuD and four tracks on sky130A. [Electrical contract and crossing choice](#electrical-contract-and-crossing-choice)
+[Layout](#layout)), the parameter files chose a two-track output
+crossing on gf180mcuD and four tracks on sky130A, by a field that went
+with it; the picture crosses on three levels on both.
+[Electrical contract and crossing choice](#electrical-contract-and-crossing-choice)
 records the acceptance and evidence. Earlier sizing, pin, quad and clear-column
 experiments below retain their four-track baselines unless they explicitly
 compare crossing styles; the [post-layout summary](#post-layout) describes
@@ -233,8 +235,9 @@ layout, which stayed as the alternative until it was removed, as the
 blocks are to exercise Ledare's API with one layout each and the rows
 engine's routing is to give way to pictures: it drew the quad, the pair
 kept clear, and the pins and the outputs' crossing that the parameters
-choose, all of which the picture refuses but for the parameter files'
-own choices. Its measurements stay below as the record of what those
+chose, by fields that went with it, as the picture draws its own: the
+plain pair, pins at the edges a parent joins, and the outputs crossing on
+three levels. Its measurements stay below as the record of what those
 choices cost; the numerical refinement of its extraction (see
 "Systematic offset and numerical refinement") went with it.
 
@@ -271,7 +274,7 @@ tap vss
 The rows engine draws that picture, but at the final sizes, with every pin
 over the cell's height, it decides in 880 ps at worst on sky130A and fails
 at 5 of the 20 conditions (with the pins at the edges that the parameter
-files choose, 588 ps, too slow at 1: see "The quad, crossing next to it").
+files chose, 588 ps, too slow at 1: see "The quad, crossing next to it").
 Crossing the quad's nets is what costs: the inputs and the internal nodes
 have terminals on both sides of the axis there, and each pair crosses on
 four tracks of its own in the channel above the top row, twelve tracks
@@ -281,7 +284,7 @@ cell; the cell is 14.6 × 26.7 µm, and each output has 8.7 fF of wiring
 say the rest either: dummies, which nets to keep apart (see the findings
 below); the pins at an edge, the schematic and the plan now say (see
 "Pins"), and where the quad's pairs cross, the rows' items (see "The quad,
-crossing next to it", which the parameters offer). The picture drawn bends
+crossing next to it", which the parameters offered). The picture drawn bends
 it to a plain mirrored pair:
 
 ```text
@@ -349,7 +352,7 @@ the cell's bottom edge, and the SAR logic above it its outputs and its
 clock at the top, which the schematic declares on the ports
 (`edge="bottom"`, `edge="top"`). The rows engine draws every pin over the
 cell's height, so that a parent can join it anywhere; three parameters
-choose otherwise: how far the outputs' pins reach (`outputs_reach`:
+chose otherwise: how far the outputs' pins reach (`outputs_reach`:
 `FULL`, or `TOP`, from the NMOS latch's drains, in the channel between
 the pair and the NMOS latch, up to the top edge), how far the inputs'
 (`inputs_reach`: `FULL`, or `BOTTOM`, from the pair's gates down to the
@@ -435,26 +438,28 @@ difference. Its worst parasitics stay the outputs' capacitances to vdd
 and vss, which the crossing makes differ: 0.42 to 0.44 of the tolerance
 on sky130A and 0.47 to 0.49 on gf180mcuD, in every variant.
 
-The parameter files adopt the outputs' pins reaching the top and the
-inputs' the bottom, with one pin per output. The clock's pin spans the
-cell, as its column runs from the tail's gates to the PMOS row's anyway.
+The parameter files adopted the outputs' pins reaching the top and the
+inputs' the bottom, with one pin per output, as the picture's pins reach
+now. The clock's pin spanned the cell, as its column ran from the tail's
+gates to the PMOS row's anyway.
 
 ### Two-track crossing experiment
 
-The layout offers `outputs_crossing: FOUR_TRACKS` or `TWO_TRACKS`, the
-plan's enum, with four tracks when the field is unset. Two tracks put each
-output on one straight `m2` track above the channel's other tracks and
-need no room for steps beside the axis. They save wiring but give the
-outputs different surroundings. The original experiment below used
-unrestricted parasitic symmetry and kept four tracks in both parameter
-files. The subsequent [contract and adoption](#electrical-contract-and-crossing-choice)
-retain the checker's tolerances and choose two tracks on GF180.
+The rows-engine layout offered `outputs_crossing: FOUR_TRACKS` or
+`TWO_TRACKS`, the plan's enum, with four tracks when the field was unset.
+Two tracks put each output on one straight `m2` track above the channel's
+other tracks and need no room for steps beside the axis. They save wiring
+but give the outputs different surroundings. The original experiment
+below used unrestricted parasitic symmetry and kept four tracks in both
+parameter files. The subsequent
+[contract and adoption](#electrical-contract-and-crossing-choice)
+retained the checker's tolerances and chose two tracks on GF180.
 
 The sweep files `experiments/two_track_<pdk>.textproto` compared just
 that choice, keeping device sizes, crossing channel, pin sides, pin
 reach and the input pair's columns unchanged. They ran with the
-rows-engine layout (`--layout=` after the sweep file), and went with it:
-the pictures refuse `outputs_crossing`, a deprecated field.
+rows-engine layout (`--layout=` after the sweep file), and went with it,
+as did the `outputs_crossing` field.
 
 Both choices pass DRC, LVS and every existing spec expectation on
 gf180mcuD, before and after layout, with the same matching shortfalls
@@ -587,7 +592,7 @@ normal validation and golden checks.
 
 StrongARM keeps its five structural `Symmetric` pairs and every matching
 group requirement. Its electrical contract applies to both PDKs and every
-layout variant, independently of `outputs_crossing`:
+layout variant, independently of how the outputs cross:
 
 ```python
 ParasiticSymmetry(
@@ -626,11 +631,11 @@ comparisons instead of 120, SKY130 187 instead of 189; the ten/nine known
 geometric matching shortfalls and three unchecked wiring drops are
 unchanged.
 
-The gf180mcuD parameter file adopts `TWO_TRACKS`: area falls from 257.09 to
-240.66 µm², worst decision time from 695.3 to 653.2 ps, greatest energy
+The gf180mcuD parameter file adopted `TWO_TRACKS`: area fell from 257.09
+to 240.66 µm², worst decision time from 695.3 to 653.2 ps, greatest energy
 from 1.508 to 1.468 pJ, and the largest systematic-offset bracket magnitude
-from 1.05 mV to 350 µV. The sky130A file explicitly keeps `FOUR_TRACKS`:
-two tracks save 2.9 % area but increase worst delay by 0.8 %, energy by
+from 1.05 mV to 350 µV. The sky130A file explicitly kept `FOUR_TRACKS`:
+two tracks saved 2.9 % area but increased worst delay by 0.8 %, energy by
 1.8 %, and the largest offset bracket magnitude from 500 to 875 µV.
 The two-track SKY130 history probe also showed that a ramp's bracket
 does not bound every preceding-input sequence.
@@ -746,9 +751,9 @@ is specific to that DAC and is not a comparator requirement.
 
 ### The quad, crossing next to it
 
-The parameters offer the input pair as the cross-coupled quad of the
+The parameters offered the input pair as the cross-coupled quad of the
 picture wanted (`input_pair: CROSS_COUPLED_QUAD`), below a substrate tap
-row under the NMOS latch, and they choose where its two pairs of nets,
+row under the NMOS latch, and they chose where its two pairs of nets,
 the inputs and its drains, the internal nodes `M1.d` and `M10.d`, cross
 the axis (`quad_crossings`): above the rows, where the rows engine
 crosses every pair (`ABOVE_ROWS`); between the quad's rows
@@ -757,13 +762,13 @@ where `crossing("inp")` and `crossing("M1.d")` items put them (see
 "Where a pair crosses" in
 [layout.md](../../ledare/docs/layout.md#where-a-pair-crosses)). The
 quad needs the pair's fingers to split between its four places, so it
-can be drawn on sky130A, whose pair has eight multipliers, and not on
-gf180mcuD, whose pair has six. The parameter files state the plain pair
-(`input_pair: PLAIN`) and leave `quad_crossings` unset, which a plain
-pair doesn't use (see "Plain pair or quad").
+could be drawn on sky130A, whose pair has eight multipliers, and not on
+gf180mcuD, whose pair has six. The parameter files stated the plain pair
+(`input_pair: PLAIN`) and left `quad_crossings` unset, which a plain
+pair didn't use (see "Plain pair or quad").
 
 A sweep compared them on sky130A with the pins that the parameter files
-choose, through layout and the decision test (the worst decision over
+chose, through layout and the decision test (the worst decision over
 the 20 conditions after layout; each net's capacitance summed from the
 extracted netlist, as in "Pins"; and the rules of its level that the
 input pair falls short of, by the matching test). All pass DRC, LVS and
@@ -803,17 +808,17 @@ pair's centroids coincide, where the plain pair's are 4.64 µm apart, so
 that a gradient across the axis is no offset. What that is worth, the
 spec's gradient test measures (see Gradients): at the gradients that
 the specs assume, the plain pair's offset is 1.6 % of its limit, and the
-parameter files state the plain pair (see "Plain pair or quad").
+parameter files stated the plain pair (see "Plain pair or quad").
 
 ### Keeping columns off the pair
 
-The parameters offer the input pair's rows in a group whose columns are
-clear (`input_pair_columns: CLEAR`; see "Groups and columns kept clear"
+The parameters offered the input pair's rows in a group whose columns
+are clear (`input_pair_columns: CLEAR`; see "Groups and columns kept clear"
 in [layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
 only the pair's own nets' columns, its gates', drains', tail's and the
 substrate's, cross its rows, and the library stands the others beside
 its diffusion, the clock's and the supply's pins among them. The
-parameter files don't choose it (`ANY` is the default, the rows without
+parameter files didn't choose it (`ANY` was the default, the rows without
 a group).
 
 A sweep compared it on each PDK with the parameter files' pair, through
@@ -870,7 +875,7 @@ limit, and on gf180mcuD it takes 20 % more area, four fifths of the
 quarter that the limit leaves above the cell, for a rule that nothing
 simulates (what metal over a gate does to its stress and its interface
 is in no model here, and `vdd` is quiet) and a decision 0.9 % sooner.
-The parameter files leave `input_pair_columns` unset, and the pair's
+The parameter files left `input_pair_columns` unset, and the pair's
 no unrelated metal stays in `known_mismatches`, with these numbers.
 
 Most of the metal that clear keeps off the pair is `vdd`'s pin, which
@@ -1019,9 +1024,9 @@ beside the tail's, and the cell abuts its neighbours, its rails going on to
 its left and right edges (see Standing on the DAC, below). It is the block's
 default layout: the block's DRC, LVS, symmetry, matching and golden tests
 and its spec after layout check it, with `:strongarm_layout_test` (the
-picture's kept form, its pins and rails and the parameters' choices that
-it refuses); the tests of Ledare on it, its symmetry check's report, the
-orders that `draw()` completes and what each accepted edit does, are
+picture's kept form and its pins and rails); the tests of Ledare on it,
+its symmetry check's report, the orders that `draw()` completes and what
+each accepted edit does, are
 `//ic/framework_tests:strongarm_picture_test` and
 `//ic/framework_tests:strongarm_picture_explain_test`. It states the clock
 kept from the outputs, `spacing("clk", ("outp", "outn"), times=2)` (see
@@ -1172,14 +1177,14 @@ The picture's limits, which the rows-engine layout didn't have:
   where the rows engine gave each supply two full-height m3 columns; they
   are its rails' ends at its left and right edges since it stands on the
   DAC (Standing on the DAC);
-- it draws its own pins and crossing, and refuses the rows-engine
-  layout's choices of them, deprecated fields that the parameter files
-  don't set: the outputs' and the inputs' pins' reach (`outputs_reach`,
-  `inputs_reach`), each output's columns as pins (`outputs_pins`) and the
-  crossing (`outputs_crossing`), as it refuses the quad (`input_pair`,
-  `quad_crossings`) and the pair kept clear (`input_pair_columns`), so
-  that a sweep over them fails rather than drawing the same picture for
-  each variant;
+- it draws its own pins and crossing, the plain pair and no columns
+  kept clear: the rows-engine layout's choices of them, the outputs' and
+  the inputs' pins' reach (`outputs_reach`, `inputs_reach`), each
+  output's columns as pins (`outputs_pins`), the crossing
+  (`outputs_crossing`), the quad (`input_pair`, `quad_crossings`) and the
+  pair kept clear (`input_pair_columns`), were fields of the parameters,
+  which went with it, so that a sweep that sets one fails to parse rather
+  than drawing the same picture for each variant;
 - it draws fewer sizes: of the 62 size variants that the block's golden
   test pinned before it pinned the parameters only, it drew 54, where the
   rows engine drew 60, and it draws 24 of the 30 that Ledare's tests pin
@@ -1235,11 +1240,11 @@ and 0.8 aF apart to `vdd`, against 5.8 and 3.3 aF), but cost each output
 0.50 and 0.44 fF, 0.36 and 0.29 fF of it to the other output, decisions
 3.0 and 3.3 % slower, 1.4 and 0.8 % more energy and cells 3.8 and 4.2 %
 larger (two more lines of tracks). The default still crosses on three
-levels. The four tracks' picture has the limits above, and refuses
-`outputs_crossing`, `FOUR_TRACKS` included, as it refuses every
-rows-engine choice. It draws the same sizes as the default, 24 of the 30
-size variants that `//ic/framework_tests:strongarm_four_tracks_size_variants_golden`
-pins; `:strongarm_four_tracks_layout_golden` pins its parameters, and
+levels. The four tracks' picture has the limits above, and is chosen
+as a layout (`--layout=`), as no parameter chooses the crossing. It
+draws the same sizes as the default, 24 of the 30 size variants that
+`//ic/framework_tests:strongarm_four_tracks_size_variants_golden` pins;
+`:strongarm_four_tracks_layout_golden` pins its parameters, and
 `:strongarm_four_tracks_matching_test_<pdk>` and
 `:strongarm_four_tracks_check_test_<pdk>` check it as the block's
 own tests check the default. Since two vias that one column joins have no
@@ -1518,11 +1523,12 @@ sky130A; the rules each group falls short of are those that
 | M7, M8; M9, M10 | minimal | minimal | |
 
 The pair is the plain mirrored pair of the drawn picture, which the
-parameter files state. With the pins that they choose, the quad wanted
-decides in 588 ps on sky130A crossing above the rows, too slow at 1 of
-the 20 conditions (880 ps, too slow at 5, with every pin over the cell's
-height: see Layout), and in 405 ps crossing next to it, which the
-parameters offer, 4.9 % later than the plain pair in twice the area,
+parameter files stated until the field went with the rows-engine layout.
+With the pins that they chose, the quad wanted decided in 588 ps on
+sky130A crossing above the rows, too slow at 1 of the 20 conditions
+(880 ps, too slow at 5, with every pin over the cell's height: see
+Layout), and in 405 ps crossing next to it, which the parameters
+offered, 4.9 % later than the plain pair in twice the area,
 over the area limit, for an offset under the gradients that the specs
 assume that the plain pair keeps to 1.6 % of its limit (see "The quad,
 crossing next to it", Gradients and "Plain pair or quad"). On gf180mcuD
@@ -1552,10 +1558,10 @@ pins reach only from the NMOS latch's drains
 to the top edge (see "Pins"), so their columns no longer cross the pair,
 as they did when every pin spanned the cell, over 16.7 % and 1.67 %; on
 gf180mcuD `vdd`'s columns took the room beside them, nearer the axis.
-The clock's and `vdd`'s pins span the cell. The parameters offer the
-pair kept clear of them (`input_pair_columns: CLEAR`), which meets the
-rule, but the cell is then over its area limit on sky130A, and 20 % larger
-on gf180mcuD for a decision 0.9 % sooner, so the parameter files don't
+The clock's and `vdd`'s pins span the cell. The parameters offered the
+pair kept clear of them (`input_pair_columns: CLEAR`), which met the
+rule, but the cell was then over its area limit on sky130A, and 20 % larger
+on gf180mcuD for a decision 0.9 % sooner, so the parameter files didn't
 choose it. `vdd`'s pin reaching only the top edge, where its rows are,
 would take its metal off the pair in the same cells, but hold every
 parent to joining `vdd` there (see "Keeping columns off the pair").
@@ -1631,8 +1637,8 @@ reads, and the decisions of four samples changed 6 to 108 µV from it.
 Reading later, at a fifth of the supply, the figures were 1.1 and 3.5 %
 short of the decisions', as the latch saturates.
 
-Of the plain pair, as the rows-engine layout draws it, and of the quad
-that the parameters offer (sky130A: on gf180mcuD the pair's six
+Of the plain pair, as the rows-engine layout drew it, and of the quad
+that the parameters offered (sky130A: on gf180mcuD the pair's six
 multipliers can't be split between four places), each polarity's part
 along x, before / after layout; along y every part is under 0.003 µm and
 0.008 µV per %/mm. The default layout's, the picture's, are in
@@ -1669,8 +1675,9 @@ along x, before / after layout; along y every part is under 0.003 µm and
 
 ### Plain pair or quad
 
-The parameter files state the plain pair (`input_pair: PLAIN`), by a
-sweep of the input pair's pictures, which the rows-engine layout drew,
+The parameter files stated the plain pair (`input_pair: PLAIN`, a field
+that went with the rows-engine layout), by a sweep of the input pair's
+pictures, which the rows-engine layout drew,
 through layout and the spec after it,
 the gradient test included (worst over each test's conditions, after
 layout). The kickback, which the spec doesn't measure, is a scratch
@@ -1794,13 +1801,14 @@ Distances between columns and pins are from centre to centre.
    above the cell and the DAC the inputs below it, but another parent may
    want them elsewhere, and only the parent knows. Since then the
    schematic declares where a parent joins each port, and the parameters
-   choose pins that reach only that edge, which the block adopts (see
-   "Pins"): each output has 3.86 rather than 4.78 fF on sky130A, the
-   3.86 fF that cutting the stretches out gave here, and 3.57 rather than
-   4.26 fF on gf180mcuD (3.51 fF with the outputs' pins alone reaching the
-   top, as here); each input 3.11 rather than 4.01 fF on sky130A and 2.48
-   rather than 3.60 fF on gf180mcuD; and the worst decision takes 386 ps
-   on sky130A, as here, and 695 ps on gf180mcuD.
+   chose pins that reach only that edge, which the block adopted, as the
+   picture's pins reach now (see "Pins"): each output had 3.86 rather
+   than 4.78 fF on sky130A, the 3.86 fF that cutting the stretches out
+   gave here, and 3.57 rather than 4.26 fF on gf180mcuD (3.51 fF with the
+   outputs' pins alone reaching the top, as here); each input 3.11 rather
+   than 4.01 fF on sky130A and 2.48 rather than 3.60 fF on gf180mcuD; and
+   the worst decision took 386 ps on sky130A, as here, and 695 ps on
+   gf180mcuD.
 3. **Nets that cross the axis cross above the top row.** In the picture
    wanted, the quad puts the inputs and the internal nodes on both sides
    of the axis, and each pair crosses on four tracks in the channel above
@@ -1819,9 +1827,9 @@ Distances between columns and pins are from centre to centre.
    did best (see decisions/rows.md); here the nets that cross are in the bottom
    rows, and a crossing next to them would keep their columns short.
    Since then a plan states the channel and a `crossing(...)` item places
-   it, and the parameters offer the quad crossing next to it: with the
-   pins at their edges, 405 rather than 588 ps (see "The quad, crossing
-   next to it").
+   it, and the parameters offered the quad crossing next to it, until the
+   rows-engine layout was removed: with the pins at their edges, 405
+   rather than 588 ps (see "The quad, crossing next to it").
 4. **Diffusion is shared only between neighbours of one finger width.**
    The stack of each side, M3, M1 and M0 in series, can be one row,
    sharing the internal node's and the tail's diffusion, but only between

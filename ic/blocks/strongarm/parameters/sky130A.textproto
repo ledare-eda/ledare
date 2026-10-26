@@ -7,18 +7,19 @@
 # the layout drew them then. Post-layout, each output then had about 4.8 fF
 # of wiring, as much as its 5 fF load, so sizes that look fast enough
 # before layout aren't: these were chosen by post-layout sweeps. With the
-# pins reaching the edges where a parent joins them (below), each output
-# has 3.9 fF. The default layout decides in 375 ps at worst after layout,
-# and its 3-sigma offset is 9.7 mV.
+# pins reaching the edges where a parent joins them (see the next
+# paragraph), each output has 3.9 fF. The default layout decides in 375 ps
+# at worst after layout, and its 3-sigma offset is 9.7 mV.
 #
-# The default layout is the routing picture (strongarm_layout.py). The
-# pins, the outputs' crossing, the input pair and its columns below were
-# the choices of the rows-engine layout, the alternative until it was
-# removed, and the figures in their comments are its. Their fields are
-# deprecated, as no layout draws them now, so the lines that set them are
-# comments: the picture draws the plain pair, its own pins, which reach as
-# these chose, and its own crossing, on three levels, and refuses any
-# choice of them (README.md, "The picture's layout").
+# The default layout is the routing picture (strongarm_layout.py). It
+# draws the plain pair, with no columns kept clear of it, and its own pins
+# and crossing: the outputs' pins reach the top edge, where the SAR logic
+# joins them, the inputs' the bottom edge, where the DAC joins them, and
+# the outputs cross on three levels. The rows-engine layout, the
+# alternative until it was removed, chose those by fields of these
+# parameters, which went with it; README.md keeps what each choice
+# measured ("Pins", "Two-track crossing experiment", "Plain pair or quad"
+# and "Keeping columns off the pair").
 
 # Eight multipliers of 2 um rather than two: the pair's current, which
 # discharges the internal nodes and then the outputs, sets the decision
@@ -60,44 +61,6 @@ latch_p { w { um: 1 } l { um: 0.15 } }
 # 125 C, with a common mode of 0.8 of the supply), as 0.5 um did with the
 # earlier sizes.
 reset { w { um: 1 } l { um: 0.15 } }
-# The outputs' pins reach the cell's top edge, where the SAR logic joins
-# them, from the NMOS latch's drains (in the channel between the pair and
-# the NMOS latch), and the inputs' its bottom edge, where the DAC joins
-# them, from the pair's gates, rather than both spanning the cell: the
-# worst decision takes 386 rather than 398 ps, each output has 3.86 rather
-# than 4.78 fF of capacitance and each input 3.11 rather than 4.01 fF, and
-# the cell is 9.9 rather than 12.0 um wide: the internal nodes' columns
-# take x above the inputs' shorter pins, and the tail's and the supplies'
-# columns follow them towards the axis. A second pin on each output's
-# other column costs 2 ps (see README.md, "Pins").
-# outputs_reach: TOP
-# inputs_reach: BOTTOM
-# Keep four tracks: two save 2.9 % area but decide 0.8 % later, use
-# 1.8 % more energy, and increase the greatest systematic-offset bracket
-# magnitude from 500 to 875 uV. Their closer output pins displace the
-# clock from the axis and increase its wiring capacitance. The same
-# electrical contract applies to both (README.md, "Electrical contract
-# and crossing choice").
-# outputs_crossing: FOUR_TRACKS
-# The input pair is a plain mirrored pair rather than the cross-coupled
-# quad that the layout offers: after layout, the quad crossing next to it
-# decides 19 ps later (405 rather than 386 ps), takes 7.5 % more energy a
-# decision and is 2.1 times the area, 321 um^2, over the limit, for an
-# offset under the gradients that the specs assume that the plain pair
-# keeps to 1.6 % of its limit (4.7 um, uV of offset per mV/mm, against
-# 300 um). It kicks back less, 460 rather than 643 uV. The choice would
-# turn only at about 640 mV/mm of threshold gradient or more, with the
-# quad's area allowed (see README.md, "Plain pair or quad").
-# input_pair: PLAIN
-
-# The input pair's columns: any, the rows without a group, as
-# input_pair_columns is unset. Kept clear of the other nets' columns
-# (input_pair_columns: CLEAR), the pair has none over its gates, rather
-# than the clock's and vdd's over 12.5 % of each member's, but the cell is
-# 12.0 x 16.1 um, 194 um^2, over the area limit of 193.75 um^2; it decides
-# in 388 rather than 386 ps (see README.md, "Keeping columns off the
-# pair"). In the picture, the clock's columns run over 2.5 % of each
-# member's, mirror images.
 
 # The inputs' pins stand at the bottom edge where a SAR ADC's DAC meets
 # them, its two arrays' top plates abutting the cell from below (README.md,

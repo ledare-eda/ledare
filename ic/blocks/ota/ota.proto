@@ -24,15 +24,6 @@ message OtaParameters {
   ledare.MatchGroup.Level input_matching = 6 [features.field_presence = LEGACY_REQUIRED];
   // How well the load M3 and M4 must match.
   ledare.MatchGroup.Level load_matching = 7 [features.field_presence = LEGACY_REQUIRED];
-  // Removed with the low-offset OTA's rows-engine layout, whose choices
-  // they were (its picture keeps both quads clear): 8 pair_columns and
-  // 9 load_columns.
-  reserved 8, 9;
-  reserved pair_columns, load_columns;
-  // Removed when the layout's gaps became auto, which the lowering derives
-  // (README.md, "Layout"): 10 routing_gaps_nm, the gaps between the rows,
-  // for a sweep.
-  reserved 10;
 }
 
 // What a use requires of the OTA, the `ota` block and its variant

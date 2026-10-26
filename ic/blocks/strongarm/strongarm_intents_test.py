@@ -1,10 +1,8 @@
-"""The StrongARM's intentional output-load exceptions, on either crossing style."""
+"""The StrongARM's intentional output-load exceptions."""
 
 from __future__ import annotations
 
 import unittest
-
-from google.protobuf import text_format
 
 from ic.blocks.strongarm import strongarm_parameters
 from ic.blocks.strongarm.strongarm import strongarm
@@ -18,17 +16,6 @@ def _params(pdk: str) -> StrongArmParameters:
 
 
 class ElectricalContractTest(unittest.TestCase):
-    def test_contract_does_not_depend_on_crossing_style(self) -> None:
-        for name in strongarm_parameters.PROCESSES:
-            with self.subTest(pdk=name):
-                pdk = pdk_lib.load(name)
-                params = _params(name)
-                text_format.Merge("outputs_crossing: FOUR_TRACKS", params)
-                four = strongarm(params, pdk)
-                text_format.Merge("outputs_crossing: TWO_TRACKS", params)
-                two = strongarm(params, pdk)
-                self.assertEqual(four.package, two.package)
-
     def test_only_named_output_loads_are_exempt(self) -> None:
         for name in strongarm_parameters.PROCESSES:
             block = strongarm(_params(name), pdk_lib.load(name))

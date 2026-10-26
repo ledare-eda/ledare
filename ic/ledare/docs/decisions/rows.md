@@ -1164,8 +1164,9 @@ the assumed-gradient measure (proposals/gradient.md, built in parallel)
 was to measure it; the choice is to be made with both sides measured, so
 the parameter files left the options unset. That measure has since
 been built, the comparators' specs measure their gradients with it, and
-their parameter files state the plain pairs ("The comparators keep their
-plain input pairs", in blocks.md).
+their parameter files stated the plain pairs ("The comparators keep their
+plain input pairs", in blocks.md) until the fields went with the blocks'
+rows-engine layouts.
 *Rejected:* a validation rule refusing straps that pass a crossing near
 the axis, as the groups proposal had it (what the straps touch differs by
 at most 0.22 of the tolerance on SKY130 and 0.38 on GF180MCU, and it would
@@ -1206,11 +1207,11 @@ clear groups; DRC, LVS and extraction check a two-track latch and a
 mixed-style quad with its columns clear on both PDKs. Sixteen new
 golden entries pin the option, without changing an existing entry.
 
-The StrongARM offers `outputs_crossing`, field 12 of its parameters,
-of the plan's enum, leaving its parameter files unchanged. Its
-`experiments/two_track_<pdk>.textproto` sweeps and its README's
-"Two-track crossing experiment" record what the option buys and the
-asymmetries it introduces. The gf180mcuD sweep passes every existing
+The StrongARM offered the option by a parameter of the plan's enum,
+`outputs_crossing`, until the parameter went with the block's rows-engine
+layout, as did the sweeps that compared it. Its README's "Two-track
+crossing experiment" records what the option bought and the asymmetries
+it introduced. The gf180mcuD sweep passes every existing
 spec before and after layout: the worst decision falls from 695.3 to
 653.2 ps, the area from 257.09 to 240.66 µm², and the greatest energy
 from 1.508 to 1.468 pJ. Two of 120 parasitics fail the unchanged

@@ -21,11 +21,6 @@ message DoubleTailParameters {
   ledare.MosfetSize latch_p = 6 [features.field_presence = LEGACY_REQUIRED];
   // The latch stage's PMOS tail M11, clocked by clkb.
   ledare.MosfetSize tail2 = 7 [features.field_presence = LEGACY_REQUIRED];
-
-  // Removed with the rows engine's layout, whose choices they were:
-  // 8 input_pair (a plain pair or a cross-coupled quad) and 9
-  // quad_crossings (where the quad's pairs crossed the axis).
-  reserved 8, 9;
 }
 
 // What a use requires of the double tail: what the SAR ADC states about its

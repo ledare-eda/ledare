@@ -105,15 +105,8 @@ def four_tracks_routing() -> Picture:
 def draw_four_tracks(p: StrongArmParameters, layout: Layout) -> Drawn:
     """Draw the plain pair from the four tracks' picture, to abut its
     neighbours with its inputs' pins where the parameters state, as the
-    three levels' picture does. It chooses the pins as that picture does,
-    and refuses the rows-engine layout's choices (`undrawn`)."""
-    return draw_from_picture(
-        p,
-        layout,
-        four_tracks_routing(),
-        FOUR_TRACKS_SYMMETRY,
-        "the StrongARM drawn with four tracks",
-    )
+    three levels' picture does. It chooses the pins as that picture does."""
+    return draw_from_picture(p, layout, four_tracks_routing(), FOUR_TRACKS_SYMMETRY)
 
 
 @layout(schematic=strongarm)

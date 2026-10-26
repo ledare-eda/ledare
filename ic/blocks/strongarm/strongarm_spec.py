@@ -230,9 +230,10 @@ class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
         figure (`regeneration_offset`). After layout, the plain pair of the
         parameter files gives 6.3 um and 10 uV per %/mm on gf180mcuD,
         4.7 um and 2.1 uV per %/mm on sky130A, a fortieth of the limits or
-        less; the quad that the parameters offer, on sky130A only, 0.09 to
-        0.10 um and 0.24 to 0.26 uV per %/mm, in twice the area (see
-        README.md, "Gradients" and "Plain pair or quad")."""
+        less; the quad that the parameters offered for the rows-engine
+        layout, on sky130A only, 0.09 to 0.10 um and 0.24 to 0.26 uV per
+        %/mm, in twice the area (see README.md, "Gradients" and "Plain pair
+        or quad")."""
         gradient = gradient_sensitivity(
             [self.measure_gradient(bench.condition, bench) for bench in values]
         )

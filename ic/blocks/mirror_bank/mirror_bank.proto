@@ -20,9 +20,6 @@ message MirrorBankParameters {
   // The reference current the bank is sized for, which the spec feeds into
   // ibias.
   ledare.Current reference_current = 4 [features.field_presence = LEGACY_REQUIRED];
-  // Removed with the rows engine's layout, whose choices they were:
-  // 3 dummy_fingers, 5 dummies, 6 turning and 7 ibias_shield.
-  reserved 3, 5 to 7;
 }
 
 // What a use requires of the bank, as the bias of several blocks from one

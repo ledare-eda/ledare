@@ -27,11 +27,13 @@ step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 
 Step 2's `TWO_TRACKS` option is now built, with mixed-style and
 between-row cases through DRC, LVS and extraction on both PDKs, and a
-check of each style from the drawn cell. Of step 4, the StrongARM offers
-`outputs_crossing`, and its README's "Two-track crossing experiment"
-records the sweep and systematic-offset measurements. Step 4 is built:
-the GF180 parameter file adopts two tracks, while SKY130 keeps four.
-The block uses !83's explicit electrical intents, extended with named
+check of each style from the drawn cell. Of step 4, the StrongARM
+offered `outputs_crossing`, and its README's "Two-track crossing
+experiment" records the sweep and systematic-offset measurements. Step 4
+was built: the GF180 parameter file adopted two tracks, while SKY130 kept
+four, until the StrongARM's rows-engine layout was removed and the
+parameter with it; its picture crosses on three levels. The block uses
+!83's explicit electrical intents, extended with named
 capacitance exceptions, to retain all resistance and other capacitance
 equalities while allowing unequal output-to-supply
 capacitances, with its ordinary Spec limits unchanged (see

@@ -2,7 +2,6 @@ edition = "2023";
 
 package ic.blocks.strongarm;
 
-import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
@@ -17,53 +16,11 @@ message StrongArmParameters {
   // The PMOS switches that reset the outputs and internal nodes, M7 to M10.
   ledare.MosfetSize reset = 5 [features.field_presence = LEGACY_REQUIRED];
 
-  // The rows-engine layout's choices, which no layout draws since it was
-  // removed (README.md, "Layout"); the pictures refuse them, set to
-  // anything. How far the outputs' and the inputs' pins reach:
-  ledare.Stack.Port.Reach outputs_reach = 6 [deprecated = true];
-  ledare.Stack.Port.Reach inputs_reach = 7 [deprecated = true];
-  // Which of the outputs' columns are pins, as they cross the axis.
-  ledare.Stack.Crossing.Pins outputs_pins = 8 [deprecated = true];
-  // The input pair as a plain pair or a quad, and where a quad's nets
-  // cross the axis (README.md, "The quad, crossing next to it").
-  InputPair input_pair = 9 [deprecated = true];
-  QuadCrossings quad_crossings = 10 [deprecated = true];
-  // Which nets' columns may cross the input pair's rows (README.md,
-  // "Keeping columns off the pair").
-  ledare.Stack.Group.Columns input_pair_columns = 11 [deprecated = true];
-  // How the outputs cross the axis (README.md, "Electrical contract and
-  // crossing choice").
-  ledare.Stack.Crossing.Style outputs_crossing = 12 [deprecated = true];
   // Where the inputs' pins stand along the bottom edge, for a parent that
   // abuts the cell, as a SAR ADC's DAC does below it (see README.md,
   // "Standing on the DAC"). Unset, the lowering places them, beside the
   // tail's column.
   repeated ledare.EdgePin pins = 13;
-
-  enum InputPair {
-    INPUT_PAIR_UNSPECIFIED = 0;
-    // A mirrored pair in one row, each device's fingers on its side of the
-    // axis, between the NMOS latch and the tail.
-    PLAIN = 1;
-    // A cross-coupled quad: M1 and M2 each in four places, a quarter of its
-    // fingers in each, in two rows between a substrate tap row below the
-    // NMOS latch and the tail, so that their centroids coincide. Its
-    // fingers (fingers x multiplier) must split evenly between four places.
-    CROSS_COUPLED_QUAD = 2;
-  }
-
-  enum QuadCrossings {
-    QUAD_CROSSINGS_UNSPECIFIED = 0;
-    // In the channel above the rows, above the supply's tap row, where the
-    // rows engine crosses every pair that no item places.
-    ABOVE_ROWS = 1;
-    // In the channel between the quad's two rows, next to the gates and
-    // drains that they join.
-    BETWEEN_QUAD_ROWS = 2;
-    // In the channel below the quad, between it and the tail, so that the
-    // quad's two rows stay next to each other.
-    BELOW_QUAD = 3;
-  }
 }
 
 // What a use requires of the StrongARM: what the SAR ADC states about its

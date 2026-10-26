@@ -14,14 +14,15 @@
 # at ss and 125 C takes 480 rather than 526 ps before layout (not tried
 # through layout).
 #
-# The default layout is the routing picture (strongarm_layout.py). The
-# pins, the outputs' crossing, the input pair and its columns below were
-# the choices of the rows-engine layout, the alternative until it was
-# removed, and the figures in their comments are its. Their fields are
-# deprecated, as no layout draws them now, so the lines that set them are
-# comments: the picture draws the plain pair, its own pins, which reach as
-# these chose, and its own crossing, on three levels, and refuses any
-# choice of them (README.md, "The picture's layout").
+# The default layout is the routing picture (strongarm_layout.py). It
+# draws the plain pair, with no columns kept clear of it, and its own pins
+# and crossing: the outputs' pins reach the top edge, where the SAR logic
+# joins them, the inputs' the bottom edge, where the DAC joins them, and
+# the outputs cross on three levels. The rows-engine layout, the
+# alternative until it was removed, chose those by fields of these
+# parameters, which went with it; README.md keeps what each choice
+# measured ("Pins", "Two-track crossing experiment", "Plain pair or quad"
+# and "Keeping columns off the pair").
 
 # A 4 um wide input pair gave a 3-sigma offset of 33.9 mV (spec: 30 mV);
 # twice the width reduces it by about the square root of 2. Multipliers rather
@@ -43,45 +44,6 @@ latch_p { w { um: 2 } l { um: 0.28 } }
 # depended on the one before (post-layout, at 125 C and a common mode of 0.8
 # vdd).
 reset { w { um: 1 } l { um: 0.28 } }
-# The outputs' pins reach the cell's top edge, where the SAR logic joins
-# them, from the NMOS latch's drains (in the channel between the pair and
-# the NMOS latch), and the inputs' its bottom edge, where the DAC joins
-# them, from the pair's gates, rather than both spanning the cell: the
-# worst decision takes 695 rather than 715 ps, each output has 3.57 rather
-# than 4.26 fF of capacitance and each input 2.48 rather than 3.60 fF. A
-# second pin on each output's other column costs 4 ps (see README.md,
-# "Pins").
-# outputs_reach: TOP
-# inputs_reach: BOTTOM
-# Two tracks save 6.4 % area (240.66 rather than 257.09 um^2), decide
-# 6.1 % sooner (653.2 rather than 695.3 ps), and use 1.468 rather than
-# 1.508 pJ at worst. Across the 30 systematic-offset conditions, the
-# greatest bracket magnitude falls from 1.05 mV to 350 uV. The schematic
-# retains all resistance and other capacitance equalities, while the
-# Spec bounds the effect of unequal output-to-supply loads on both
-# crossing styles (README.md, "Electrical contract and crossing choice").
-# outputs_crossing: TWO_TRACKS
-# The input pair is a plain mirrored pair: the cross-coupled quad that the
-# layout offers needs a pair that its four places split, which six
-# multipliers aren't. At eight, after layout, the quad crossing next to it
-# decides 22 to 27 ps later than this pair (717 to 722 rather than
-# 695 ps), takes 20 % more energy a decision and is 363 um^2, over the
-# area limit, for an offset under the gradients that the specs assume
-# that this pair keeps to 2.1 % of its limit (6.3 um, uV of offset per
-# mV/mm, against 300 um). The choice would turn only at about 470 mV/mm
-# of threshold gradient or more (see README.md, "Plain pair or quad").
-# input_pair: PLAIN
-
-# The input pair's columns: any, the rows without a group, as
-# input_pair_columns is unset. Kept clear of the other nets' columns
-# (input_pair_columns: CLEAR), the pair has none over its gates, rather
-# than vdd's over 1.33 % of each member's (2.67 % when the outputs crossed
-# on four tracks, where the rest was measured), and decides in 689 rather
-# than 695 ps, but the cell is 15.7 x 19.7 um, 309 um^2, 20 % larger, four
-# fifths of the quarter that the area limit leaves above the cell, for a
-# rule that nothing simulates (see README.md, "Keeping columns off the
-# pair"). In the picture, the clock's columns run over 8 % of each
-# member's, mirror images.
 
 # The inputs' pins stand at the bottom edge where a SAR ADC's DAC meets
 # them, its two arrays' top plates abutting the cell from below (README.md,
