@@ -950,6 +950,8 @@ preamplifier's gaps are all `auto`: on the rows as near as the rules let
 them, its routing needs 160, 1005, 1205, 790 and 1055 nm, where the order
 between its load and its quad fits neither way, which by line needs 1055
 nm between them, where it draws, in six lowerings rather than two.
+`Drawn.lowerings` counts them, on every placement, and `Drawn.seconds`
+says how long `draw` took.
 
 ## How elements are named
 
@@ -1189,6 +1191,34 @@ faces in an overlay, a via that an overlay draws on the end of a run that
 grows, what a collector faces across the seam between stacked pictures, or
 the order of a channel line's labels that name a row in the other picture:
 write such labels attached.
+
+### Common mistakes
+
+Each of these has cost an author a round trip. The parser refuses most of
+them with the line and column and the fix; the first can also parse as
+something else.
+
+- **A label touches what stands up to a space from it** (see
+  [Labels](#labels)): on its line, a run's end or a via directly beside
+  the label (its word and arrow) or one space off, and a column's end
+  directly above or below its word. A label one space from a run's end
+  collects onto that run, without an error, so one that is to stand alone
+  keeps two spaces from it. A run that ends at nothing can't end beside a
+  label: "◦ touches a label: a run that ends at a label is drawn to it
+  without an end; move one".
+- **Vias never touch** (see [Wires](#wires)): two a line or a column
+  apart are separated by a run if they connect and a space if they don't,
+  also where one is an overlay's: "two vias touch; separate them with a
+  run if they connect, or a space if they don't", or for an overlay's,
+  "the overlay's via touches a via below, ...". Stacked vias are one `•`.
+- **An arrow to the cell's edge stands at the picture's edge** (see
+  [Pins at the cell's edge](#pins-at-the-cells-edge)): on its first or
+  last line, or in its leftmost or rightmost column, with nothing drawn
+  beyond it, a label, a bracket or a rail, in this picture or one stacked
+  or overlaid on it: "↑ isn't on the picture's first line, line 1". On
+  the first or last line, a label's `↑` or `↓` written a space from its
+  word, over or under a column's line, could end the label or the column,
+  and is refused: write it against its word.
 
 ## Reading and editing
 

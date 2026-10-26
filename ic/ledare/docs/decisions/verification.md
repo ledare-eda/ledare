@@ -644,7 +644,11 @@ plus 2 %. A test extracts a mirrored pair and finds no difference, and one
 with a 5 µm wire on one drain and finds it. The test runs for every block
 with a layout, also one that is known to fail post-layout, and passes
 trivially without symmetric or mirrored pairs, or matched groups, which it
-compares too. Sweeps report it too, in column `sym`. The StrongARM drawn
+compares too. Sweeps report it too, in column `sym`. Its report keeps
+every comparison with its limit, passing or not (`comparisons`), rather
+than only the one nearest its limit, which a group's rule keeps: an
+author tuning a layout follows particular pairs (the StrongARM's clock's
+coupling to each output). The StrongARM drawn
 with rows failed it at first: its latch's outputs crossed once, on two
 tracks at different distances from the vdd
 rail, which gave them up to 16 % different capacitances to vdd and to vss

@@ -139,13 +139,17 @@ class TransferCurve:
         Taking the worst absolute error before a central finite difference
         would hide odd gradient sensitivity at a symmetric placement. Monte
         Carlo likewise needs each code's spread before selecting the worst.
+        The INL of codes 0 and 7 is left out: the endpoint line passes
+        through them, so it is 0 in every realization, and its Monte Carlo
+        spread would measure nothing.
         """
+        inner = enumerate(self.inl_lsb[1:-1], start=1)
         return {
             **{
                 f"dnl_{code}_{code + 1}": float(v)
                 for code, v in enumerate(self.dnl_lsb)
             },
-            **{f"inl_{code}": float(v) for code, v in enumerate(self.inl_lsb)},
+            **{f"inl_{code}": float(v) for code, v in inner},
         }
 
 

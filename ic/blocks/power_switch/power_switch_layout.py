@@ -5,7 +5,7 @@ from __future__ import annotations
 from ic.blocks.power_switch.power_switch import power_switch
 from ic.blocks.power_switch.power_switch_pb2 import PowerSwitchParameters
 from ic.ledare import units
-from ic.ledare.layout.layout import Layout, NativeRows, layout, row, tap
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, row, tap
 from ic.ledare.layout.routing.pictures import (
     Expansion,
     Stated,
@@ -48,16 +48,22 @@ _SUBSTRATE_NM = 1000
 _SUBSTRATE_LENGTH_NM = 1500
 
 
-def _nm(p: PowerSwitchParameters, field: str) -> int:
-    """A length of the parameters in nm; 0 where it is unset."""
-    return units.length_nm(getattr(p, field)) if p.HasField(field) else 0
+def _nm(p: PowerSwitchParameters, field: str) -> int | None:
+    """A length of the parameters in nm; None where it is unset, for the
+    least (a sweep clears it: `clear` in ic/ledare/sweep/sweep.proto)."""
+    if not p.HasField(field):
+        return None
+    nm = units.length_nm(getattr(p, field))
+    if nm <= 0:
+        raise LayoutError(f"{field} is {nm} nm; unset, it is the least")
+    return nm
 
 
 def techniques(p: PowerSwitchParameters) -> tuple[Stated, ...]:
     """The width of vdd's and vvdd's wires from m2 up, which the parameters
     state; none, each layer's least, where they don't."""
     wide = _nm(p, "wire_width")
-    return (width(("vdd", "vvdd"), wide),) if wide else ()
+    return (width(("vdd", "vvdd"), wide),) if wide is not None else ()
 
 
 def place_switch(layout: Layout, p: PowerSwitchParameters) -> NativeRows:
@@ -69,7 +75,7 @@ def place_switch(layout: Layout, p: PowerSwitchParameters) -> NativeRows:
         row("MP", name="upper", sd="down"),
         tap("vdd", name="mid"),
         row("MP", name="lower", sd="up"),
-        rail_widths={"mid": rail} if rail else {},
+        rail_widths={"mid": rail} if rail is not None else {},
     )
 
 

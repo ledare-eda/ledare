@@ -9,6 +9,7 @@ each other and could conflict, never coordinates.
 
 from __future__ import annotations
 
+import time
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -364,11 +365,20 @@ def _members(group: Group) -> list[str]:
 class Drawn:
     """A lowered expansion, the orders ``draw`` added to it, and the rows
     that it lowered on: those it was given, or where a lowering that needed
-    more room between them placed them again (``Layout.native_rows``)."""
+    more room between them placed them again (``Layout.native_rows``).
+
+    And what drawing it took, by which a picture's lowering time and a
+    test's timeout are measured, and which no comparison of drawings
+    reads: how many times ``draw`` lowered the graph, on every placement of
+    the rows and for every pass of orders that it added or turned, the
+    lowering that drew included, and the seconds that ``draw`` took, its
+    checks, lowerings and placements together."""
 
     lowered: DrawnGraph
     completed: tuple[SpatialOrder, ...]
     native: NativeRows
+    lowerings: int = field(default=0, compare=False)
+    seconds: float = field(default=0.0, compare=False)
 
 
 class Explained(Exception):
@@ -452,7 +462,9 @@ def draw(
     with those that it added that the failing constraints name (``_needs``),
     a step from which the gaps may grow again; where it first draws, they
     needn't be the least at which it would. Each placement costs a draw, up
-    to ``attempts`` of them."""
+    to ``attempts`` of them. The ``Drawn`` that it returns says how many
+    lowerings it took, and how long."""
+    start = time.perf_counter()
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
     layout.state(*(verdict.statement for verdict in expansion.techniques))
@@ -471,12 +483,16 @@ def draw(
             f"{layout.schematic.name}: draw's rows aren't the layout's "
             "(layout.native_rows), which a lowering may have placed again, wider"
         )
+    lowerings = 0
     # A draw that fails leaves the rows as they were given.
     with layout._restoring_rows():
         for _ in range(attempts):
             drawn = _drawn_on(layout, expansion, native, attempts)
+            lowerings += drawn.lowerings
             if isinstance(drawn, Drawn):
-                return drawn
+                return replace(
+                    drawn, lowerings=lowerings, seconds=time.perf_counter() - start
+                )
             if not any(native.free):
                 raise _on_its_axis(replace(expansion, native=native), drawn.error)
             room = drawn.needs()
@@ -503,6 +519,8 @@ class _Short:
 
     error: ConstraintError
     needs: Callable[[], Room | None]
+    # How many times it lowered the graph on these rows.
+    lowerings: int
 
 
 def _drawn_on(
@@ -511,7 +529,7 @@ def _drawn_on(
     """``draw`` on the rows as ``native`` places them, which it doesn't
     move: completing and turning orders, from scratch; or, where its
     constraints can't hold on them, the error and the room that it needs
-    (``_Short``)."""
+    (``_Short``). Either counts the lowerings that it took on them."""
     graph = expansion.graph
     checked = replace(expansion, native=native)
     _check(checked, graph, layout.pdk.name)
@@ -526,9 +544,10 @@ def _drawn_on(
     # orders that draw had added then.
     turning: ConstraintError | None = None
     before_turns: list[SpatialOrder] = []
-    passes = turnings = 0
+    passes = turnings = lowerings = 0
     while passes < attempts:
         try:
+            lowerings += 1
             lowered = lower(
                 layout,
                 graph,
@@ -537,7 +556,7 @@ def _drawn_on(
                 native.object_layers,
                 widen=False,
             )
-            return Drawn(lowered, tuple(completed), native)
+            return Drawn(lowered, tuple(completed), native, lowerings)
         except ConstraintError as error:
             # A turn whose order left to right the contacts contradict is no
             # way out: leave it, and report the conflict that it was to undo.
@@ -563,6 +582,7 @@ def _drawn_on(
                 return _Short(
                     located,
                     partial(_needs, layout, expansion, native, needed, needing),
+                    lowerings,
                 )
             if turnings == attempts:
                 noted = located.noted(

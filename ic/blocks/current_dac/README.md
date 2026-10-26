@@ -81,7 +81,10 @@ The same spec runs before and after layout, on each supported PDK:
   within 3 % of nominal and code zero within 0.15 nominal LSB: endpoint
   fitting cannot hide a collapsed output range or a shifted baseline.
 * **Random mismatch:** each signed DNL and INL entry's three-sigma
-  spread is at most 0.25 LSB over 100 nominal-PVT realizations. The
+  spread is at most 0.25 LSB over 100 nominal-PVT realizations. The INL
+  of codes zero and seven, which the line passes through, is 0 in every
+  realization, so that its spread would measure nothing, and no test
+  measures it (`TransferCurve.linearity`). The
   eight code operating points share one simulator session and one
   sample realization; eight independent DAC instances would measure
   different arrays at each code. The bench programs all six controls

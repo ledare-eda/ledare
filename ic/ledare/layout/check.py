@@ -228,6 +228,15 @@ def symmetry_report(
                 mirror_value=mismatch.mirror_value,
                 unit=mismatch.unit,
             )
+        for compared in comparison.comparisons:
+            report.comparisons.add(
+                quantity=compared.quantity,
+                mirror=compared.mirror,
+                value=compared.value,
+                mirror_value=compared.mirror_value,
+                unit=compared.unit,
+                limit=compared.limit,
+            )
     why = {
         (group_name(group), rule): text for (group, rule), text in (known or {}).items()
     }
@@ -391,8 +400,9 @@ def _describe_rule(rule: verification_pb2.ParasiticRule) -> str:
 
 def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
     """What `report` says, for people: how many parasitics differ from
-    their mirror images', which, and the nets that weren't compared; and
-    what the matched groups' members fall short of."""
+    their mirror images', which, or where none does, the one nearest its
+    limit, and the nets that weren't compared; and what the matched groups'
+    members fall short of."""
     lines: list[str] = []
     if report.symmetric:
         lines.append(
@@ -409,6 +419,17 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
             f"{m.mirror_value:.4g} {m.unit}"
             for m in report.mismatches
         ]
+        if report.comparisons and not report.mismatches:
+            c = max(
+                report.comparisons,
+                key=lambda c: abs(c.value - c.mirror_value) / c.limit,
+            )
+            lines.append(
+                f"  The nearest its limit, {c.quantity}: {c.value:.4g} {c.unit}, "
+                f"and {c.mirror}: {c.mirror_value:.4g} {c.unit}, "
+                f"{abs(c.value - c.mirror_value):.3g} {c.unit} apart "
+                f"(limit {c.limit:.3g} {c.unit})"
+            )
     elif not report.groups:
         return (
             f"{report.cell} has no symmetric or mirrored pairs, nor matched groups, "

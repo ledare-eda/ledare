@@ -199,6 +199,38 @@ class EstimateTest(unittest.TestCase):
             "1.3 V (the 95% bound of 10 samples' estimate 1 V)",
         )
 
+    def test_a_statistic_of_samples_that_dont_spread_is_refused(self) -> None:
+        """Samples that don't vary, or vary by their rounding only, measure
+        no mismatch: a check of them raises rather than passing."""
+        (condition,) = nominal.resolve(_sky130())
+        recording = record("test_x", condition)
+        for label, statistic, limit in (
+            ("equal", 3 * sigma([0.5] * 20), 1e-3),
+            # About 0 by construction, as a line through two codes leaves
+            # their errors: the limit gives the scale.
+            ("rounding", 3 * sigma([k * 1e-18 for k in range(20)]), 0.25),
+            ("mean", abs(mean([1.0 + 2e-16 * (k % 2) for k in range(20)])), 2.0),
+        ):
+            with (
+                self.subTest(label),
+                self.assertRaisesRegex(
+                    ValueError, f"^{label}: its 20 samples don't spread"
+                ),
+            ):
+                expect(statistic, label).at_most(limit)
+        # A range's ends give the scale too.
+        with self.assertRaisesRegex(ValueError, "^range: its 20 samples"):
+            expect(3 * sigma([k * 1e-18 for k in range(20)]), "range").within(0, 0.25)
+        self.assertEqual(list(recording.measurements), [])
+        # A spread of 2e-8 of its limit, far less than mismatch gives, is
+        # measured.
+        small = 3 * sigma([k * 1e-9 for k in range(20)])
+        self.assertTrue(expect(small, "small").at_most(1.0))
+        # A sample that isn't a number fails the check, as it did.
+        nan = 3 * sigma([math.nan] + [0.5] * 19)
+        self.assertFalse(expect(nan, "nan").at_most(1.0))
+        self.assertEqual(recording.measurements[-1].label, "nan")
+
 
 class _ExampleSpec(Spec[NoParameters, NoRequirements]):
     @spec(corners("ss", "tt", "ff"))

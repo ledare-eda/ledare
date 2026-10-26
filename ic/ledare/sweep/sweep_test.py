@@ -88,6 +88,34 @@ class VariantsTest(unittest.TestCase):
         params = text_format.Parse(variant.parameters, sweep_pb2.Sweep())
         self.assertEqual(list(params.tests), ["z"])
 
+    def test_an_axis_clears_what_the_parts_before_it_set(self) -> None:
+        # Each part clears, then sets, after the parts before it: a variant
+        # that sets the multiplier and an axis that clears it leave it
+        # cleared, also in the base, and an axis that clears the width and
+        # a later one that sets it leave the later's.
+        variants = sweep.variants(
+            _sweep(
+                """
+                variants { name: "m" parameters: "multiplier: 6" }
+                axes { values { name: "x" clear: "multiplier" clear: "w" } }
+                axes { values { name: "y" parameters: "w { nm: 300 }" } }
+                """
+            ),
+            parameters_pb2.MosfetSize,
+        )
+        self.assertEqual(
+            [(v.name, " ".join(v.parameters.split()), list(v.clear)) for v in variants],
+            [("m_x_y", "w { nm: 300 }", ["multiplier", "w"])],
+        )
+        base = parameters.parse(
+            "w { um: 2 } l { um: 0.5 } multiplier: 4", parameters_pb2.MosfetSize
+        )
+        (variant,) = variants
+        params = sweep.merged(base, variant.parameters, "variant m_x_y", variant.clear)
+        assert isinstance(params, parameters_pb2.MosfetSize)
+        self.assertEqual(text_format.MessageToString(params.w), "nm: 300\n")
+        self.assertFalse(params.HasField("multiplier"))
+
     def test_axes_alone_vary_the_block_parameters(self) -> None:
         variants = sweep.variants(
             _sweep('axes { values { name: "a" } values { name: "b" } }'),
@@ -139,6 +167,70 @@ class MergedTest(unittest.TestCase):
     def test_errors_name_the_variant(self) -> None:
         with self.assertRaisesRegex(parameters.ParameterError, "variant x"):
             sweep.merged(self.base, "width: 3", "variant x")
+
+    def test_a_variant_clears_fields_before_its_changes(self) -> None:
+        # What a snippet can't say: the multiplier unset, back to its
+        # default.
+        params = sweep.merged(self.base, "", "test", ["multiplier"])
+        assert isinstance(params, parameters_pb2.MosfetSize)
+        self.assertFalse(params.HasField("multiplier"))
+        self.assertEqual(params.multiplier, 1)
+        self.assertEqual(params.w.um, 2)
+        # A message cleared and set again keeps none of the base's fields,
+        # where merged alone it would; a field in a message, a repeated
+        # field.
+        base = text_format.Parse(
+            'condition { corner: "tt" supply: 1.8 values { name: "x" } }',
+            spec_report_pb2.Measurement(),
+        )
+        cases = (
+            (["condition"], 'condition { corner: "ss" }', 'condition { corner: "ss" }'),
+            (
+                [],
+                'condition { corner: "ss" }',
+                'condition { corner: "ss" supply: 1.8 values { name: "x" } }',
+            ),
+            (
+                ["condition.supply"],
+                "",
+                'condition { corner: "tt" values { name: "x" } }',
+            ),
+            (["condition.values"], "", 'condition { corner: "tt" supply: 1.8 }'),
+        )
+        for clear, changes, expected in cases:
+            with self.subTest(clear=clear, changes=changes):
+                measured = sweep.merged(base, changes, "test", clear)
+                self.assertEqual(
+                    measured,
+                    text_format.Parse(expected, spec_report_pb2.Measurement()),
+                )
+        # A path through a message that the base doesn't set clears nothing.
+        unset = parameters.cleared(parameters_pb2.MosfetSize(), ["l.um"], "test")
+        self.assertFalse(unset.HasField("l"))
+
+    def test_clearing_names_its_field(self) -> None:
+        for paths, message in (
+            (["width"], "variant x: clear 'width': ledare.MosfetSize has no field"),
+            (["w.mm"], "clear 'w.mm': ledare.Length has no field mm"),
+            (["fingers.n"], "clear 'fingers.n': fingers is no field of"),
+            # Cleared and not set again, a required field is missing.
+            (["w"], "variant x: required fields are not set: w"),
+        ):
+            with (
+                self.subTest(paths=paths),
+                self.assertRaisesRegex(parameters.ParameterError, message),
+            ):
+                sweep.merged(self.base, "", "variant x", paths)
+
+
+class WithTestsTest(unittest.TestCase):
+    def test_the_flag_replaces_the_files_tests(self) -> None:
+        file = _sweep('pdk: "sky130A" tests: "test_a" tests: "test_b"')
+        self.assertIs(sweep.with_tests(file, []), file)
+        narrowed = sweep.with_tests(file, ["test_c,test_d", "test_e"])
+        self.assertEqual(list(narrowed.tests), ["test_c", "test_d", "test_e"])
+        self.assertEqual(narrowed.pdk, "sky130A")
+        self.assertEqual(list(file.tests), ["test_a", "test_b"])
 
 
 # The module of another block, whose declared generator makes a stage of a

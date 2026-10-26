@@ -79,13 +79,18 @@ costs:
 3. **Tools to describe a layout and compare reports**
    ([Tooling](#tooling-and-iteration-time)): three authors each spent
    about 2 hours writing their own.
-4. **A Monte Carlo check that measures nothing**
-   ([Footguns](#footguns)): nothing fails one whose samples don't
-   spread, as the CDAC's on gf180mcuD didn't until its capacitors got a
-   mismatch.
 
 ## Functionality gaps
 
+- **GF180's resistors have no mismatch** (!191). A resistor's `mis_r`
+  is a parameter of its subcircuit, 0 unless an instance sets it
+  (`gf180mcuD.textproto`), so Monte Carlo samples on gf180mcuD vary no
+  resistor. A statistic that depends on resistors alone is refused now
+  (decisions/specs.md, "A statistic of samples that don't spread is
+  refused"), but one of MOSFETs and resistors together, such as a
+  resistor-load amplifier's offset, under-reports its spread without a
+  word. *Proposal:* a mismatch added from the PDK's documented matching,
+  as the MIM capacitors' is (`MismatchCell.added`), if it documents one.
 - **Rows ordered against the vias that their own contacts escape to**
   (!205; gap 22 in [routing_pictures.md](routing_pictures.md)):
   unevaluated, but a probe found the current mirror 12 to 13 % and the
@@ -147,15 +152,6 @@ costs:
   golden says which order changed. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
-- **A Monte Carlo check can measure nothing and pass** (!191). GF180's
-  models give its resistors and MIM capacitors no mismatch, so the
-  CDAC's 3-sigma DNL and INL on gf180mcuD were 0 and passed, and only
-  its README said so. Its capacitors now have one, from the PDK's
-  matching figure (decisions/netlists_and_simulation.md), but nothing
-  fails the next such check; GF180's resistors still have none.
-  *Proposal:* a Monte Carlo check fails when its samples don't spread,
-  with a reason in the report (a `Measurement` has none: raise, or add
-  one).
 - **A picture's symmetry check passes and the extracted symmetry test
   fails** (!190): a rail's coupling beside a half-turn crossing, unequal
   via counts on mirrored paths. Each retry costs 3 to 10 minutes.
@@ -197,10 +193,6 @@ costs:
   row's settings split between `tap()` and
   `place_rows(rail_widths=...)`. *Proposal:* let a field be marked
   native-only.
-- **A sweep can't clear an optional field** (!188; `parameters.py`
-  documents the limit); the power switch's sweep needed a sentinel that
-  its layout treats as unset. *Proposal:* a variant's list of fields to
-  clear.
 - **The framework tests pin `draw`'s completed orders**, which change
   whenever the gaps' derivation does (!189). Low: they are pinned at
   the blocks' `auto` gaps now. *Proposal:* a command that pins them
@@ -234,23 +226,21 @@ costs:
   !205), 10 at its gaps stated.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193). The rows' gaps and places are in
-  `Layout.describe()`, and a golden test's `--dump` writes each
-  drawing's box and description, but nothing gives the lowering count
-  or time (`Drawn` keeps neither). The symmetry report keeps only
-  mismatches and a count for mirror pairs, so a passing pair's margin is
-  lost, and there is no diff of spec reports. Three authors each spent
-  about 2 hours on tools of their own. *Proposal:* the lowering's count
-  and time kept on `Drawn`, a `describe` binary over them and the dump,
-  mirror pairs' margins in the symmetry report, and a report diff.
+  `Layout.describe()`, a golden test's `--dump` writes each drawing's
+  box and description, and `Drawn` keeps how many lowerings `draw` took
+  and how long, and the symmetry report every mirror comparison with
+  its limit, but nothing prints them together, and there is no diff of
+  spec or symmetry reports. Three authors each spent about 2 hours on
+  tools of their own. *Proposal:* a `describe` binary over `Drawn` and
+  the dump, and a report diff.
 - **A change to `session.proto` reruns every simulation** (!191): the
   kernel's library depends on its Python proto (`sim/BUILD.bazel`), and
   one field cost about 28 CPU-hours. *Proposal:* narrow the kernel's
   dependencies, and pin them in a test.
-- **A sweep runs every test at every condition unless its file says
-  otherwise** (!188): `Sweep.tests` selects tests, but no flag does,
-  and no sweep narrows the conditions; six variants took 15 to 80
-  minutes. *Proposal:* a `--tests` flag, conditions per sweep, and
-  `tests` more prominent in sweeps.md.
+- **A sweep runs every test at every condition** (!188): `Sweep.tests`
+  and `--tests` select tests, but no sweep narrows the conditions; six
+  variants took 15 to 80 minutes with every test. *Proposal:* conditions
+  per sweep.
 - **Gaps can't be swept** (!193): they are layout code now that the
   OTA's `routing_gaps_nm` is gone, and a sweep varies parameters. Each
   variant took a patched layout, 2 to 3 minutes. *Proposal:* a layout
@@ -280,9 +270,6 @@ costs:
   about 4,600 lines before an area's own file. An opinion; the count
   holds. *Proposal:* AGENTS.md names, for each kind of change, the one
   guide it needs besides concepts.md and decisions.md.
-- **The picture parser's pitfalls have no list** (!192): labels that
-  touch, vias that touch and arrows at the edge each cost a cycle,
-  though each error was clear. *Proposal:* a short list in pictures.md.
 
 ## What works well
 

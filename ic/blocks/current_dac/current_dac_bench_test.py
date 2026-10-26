@@ -105,6 +105,12 @@ class TransferCurveTest(unittest.TestCase):
         self.assertAlmostEqual(curve.linearity()["dnl_3_4"], 6 / 11)
         self.assertAlmostEqual(curve.linearity()["inl_3"], -3 / 11)
         self.assertAlmostEqual(curve.linearity()["inl_4"], 3 / 11)
+        # The endpoint line's own codes, 0 in every realization, aren't
+        # measured.
+        self.assertEqual(
+            [key for key in curve.linearity() if key.startswith("inl_")],
+            [f"inl_{code}" for code in range(1, 7)],
+        )
 
     def test_signed_code_errors_keep_the_odd_part_of_a_gradient(self) -> None:
         """Differentiate each code before selecting its absolute worst value."""

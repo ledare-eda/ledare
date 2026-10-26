@@ -10,13 +10,13 @@ message PowerSwitchParameters {
   // width, split into fingers, and its length.
   ledare.MosfetSize header = 1 [features.field_presence = LEGACY_REQUIRED];
   // How wide the layout draws vdd's and vvdd's wires from m2 up, which
-  // carry the domain's current (width(...) in its picture). Unset or 0,
-  // each layer's least width.
+  // carry the domain's current (width(...) in its picture). Unset, each
+  // layer's least width; set, more than 0.
   ledare.Length wire_width = 2;
   // How tall the layout draws the rail of the taps between the rows, which
   // the sources strap to, and which carries the domain's current to vdd's
-  // column (place_rows's rail_widths). Unset or 0, the least that holds a
-  // via's pad.
+  // column (place_rows's rail_widths). Unset, the least that holds a via's
+  // pad; set, more than 0.
   ledare.Length rail_width = 3;
 }
 

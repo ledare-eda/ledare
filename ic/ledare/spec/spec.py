@@ -523,6 +523,43 @@ def _bound(estimate: Estimate, limit: spec_report_pb2.Limit) -> float:
     )
 
 
+# Bounds that lie closer together than this fraction of their size or the
+# limit's are the rounding of samples that don't vary, about 1e-16 of
+# them: the blocks' checks' bounds stand 0.66 % of their limits from their
+# estimates at the least.
+_UNSPREAD = 1e-12
+
+
+def _check_spread(estimate: Estimate, limit: spec_report_pb2.Limit, label: str) -> None:
+    """Raises for an estimate whose samples don't spread: they measure no
+    mismatch, and a check of them would pass measuring nothing
+    (decisions/specs.md, "A statistic of samples that don't spread is
+    refused"). A bound or a limit that isn't finite is checked as any
+    other, so that a sample that isn't a number fails the check rather
+    than reading as samples that don't spread."""
+    kind = limit.WhichOneof("kind")
+    ends = (
+        (limit.between.low, limit.between.high)
+        if kind == "between"
+        else (getattr(limit, kind),)
+    )
+    values = (estimate.lower, estimate.upper, *ends)
+    if not all(map(math.isfinite, values)):
+        return
+    size = max(map(abs, values))
+    if estimate.upper - estimate.lower > _UNSPREAD * size:
+        return
+    raise ValueError(
+        f"{label}: its {estimate.samples} samples don't spread, so they measure "
+        "no mismatch, and a check of them would pass measuring nothing: the "
+        "models vary none of the devices that it depends on, or how it is "
+        "computed fixes it, as a line through two codes does their errors. "
+        "Give those devices a mismatch, or leave the statistic out "
+        "(decisions/specs.md, \"A statistic of samples that don't spread is "
+        'refused")'
+    )
+
+
 class Expectation:
     """A measured value, waiting for its limit."""
 
@@ -537,6 +574,7 @@ class Expectation:
             raise RuntimeError("expect() was called outside of a spec test")
         sampled: spec_report_pb2.Sampled | None = None
         if isinstance(self._value, Estimate):
+            _check_spread(self._value, limit, self._label)
             value = _bound(self._value, limit)
             sampled = spec_report_pb2.Sampled(
                 estimate=self._value.estimate,
@@ -594,7 +632,8 @@ def expect(value: float | Estimate, label: str, unit: str = "") -> Expectation:
     `label` identifies the expectation in reports; keep it stable over time.
     A statistic of Monte Carlo samples (`sigma`, `mean`) is checked by its
     confidence bound towards the limit, which the report records as the
-    value, with the estimate (`Measurement.sampled`).
+    value, with the estimate (`Measurement.sampled`); one whose samples
+    don't spread raises, as they measure no mismatch.
     """
     return Expectation(value, label, unit)
 

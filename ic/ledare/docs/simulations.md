@@ -120,6 +120,9 @@ statistic does, and `expect` checks its one-sided bound at `CONFIDENCE`, 95 %,
 towards the limit, not the estimate (a standard deviation of 50 samples is
 held to its limit at 1.2 times the estimate). The report gives both
 ([decisions/specs.md](decisions/specs.md), "Monte Carlo statistics").
+`expect` raises for a statistic of samples that don't spread, which
+measure no mismatch: leave out what is the same in every sample, such as
+an endpoint line's errors at its own codes.
 
 Every sample is prepared exactly once and supplied in sample order. Sample k
 has seed k; mismatch defaults to true and process variation to false. Each

@@ -298,6 +298,18 @@ class CompareTest(unittest.TestCase):
         # o1's capacitance with o2's, and resistances: from the drains and
         # the gates to their pins, and from the tail to the sources.
         self.assertEqual(comparison.compared, 4)
+        # Each kept with its limit, the tolerances' of the larger value.
+        self.assertEqual(len(comparison.comparisons), 4)
+        for compared in comparison.comparisons:
+            absolute, relative = (
+                mirror.CAPACITANCE_TOLERANCE
+                if compared.unit == "fF"
+                else mirror.RESISTANCE_TOLERANCE
+            )
+            self.assertAlmostEqual(
+                compared.limit,
+                absolute + relative * max(compared.value, compared.mirror_value),
+            )
 
     def test_exclusion_keeps_other_couplings_substrate_and_resistance(self) -> None:
         block = _pair(
@@ -531,6 +543,29 @@ class ResistancesTest(unittest.TestCase):
 
 
 class SymmetryReportTest(unittest.TestCase):
+    def test_a_passing_pair_keeps_its_margin(self) -> None:
+        """The report keeps every comparison with its limit, and the
+        summary of a layout whose parasitics all match names the one
+        nearest its limit: the capacitances' 0.012 fF of 0.0201, not the
+        drains' resistances' larger 0.5 ohm of 2.01."""
+        pdk = pdk_lib.load("gf180mcuD")
+        pair = _pair(pdk)
+        spice = _netlist(pair, (50, 50.5)).replace("C1 o2 vss 1f", "C1 o2 vss 1.012f")
+        report = check.symmetry_report(pdk, spice, pair.package)
+        self.assertEqual(list(report.mismatches), [])
+        self.assertEqual(len(report.comparisons), report.compared)
+        (capacitance,) = (c for c in report.comparisons if c.unit == "fF")
+        self.assertEqual(capacitance.quantity, "capacitance between o1 and vss")
+        self.assertAlmostEqual(capacitance.value, 1.0)
+        self.assertAlmostEqual(capacitance.mirror_value, 1.012)
+        self.assertAlmostEqual(capacitance.limit, 0.01 + 0.01 * 1.012)
+        self.assertEqual(
+            check.symmetry_summary(report).splitlines()[-1],
+            "  The nearest its limit, capacitance between o1 and vss: 1 fF, and "
+            "capacitance between o2 and vss: 1.012 fF, 0.012 fF apart (limit "
+            "0.0201 fF)",
+        )
+
     def test_nets_without_a_mirror_image(self) -> None:
         """The report and its summary list the nets that the mirrored pairs
         give no mirror image."""

@@ -44,6 +44,13 @@ message Variant {
   // the rest keep the base's values. E.g. "tail { w { um: 4 } }" changes only
   // the tail's width. Empty for the base itself.
   string parameters = 2;
+
+  // Fields of the block's parameters to clear before `parameters` merge
+  // over them, each a path of field names joined by "." (e.g.
+  // "wire_width", "tail.w"): unset, or for a repeated field or a map,
+  // emptied, which a textproto can't say. With axes, a value's clears apply
+  // after the parts before it, as its parameters do.
+  repeated string clear = 3;
 }
 
 // One dimension of a grid of variants.
