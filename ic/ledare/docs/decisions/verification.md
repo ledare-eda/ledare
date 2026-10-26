@@ -1139,8 +1139,9 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
   spec's operating point (`Spec.operating_point`) through a resistive
   network of the drawn cell's metal, as Magic's extracted resistors don't
   carry their widths, a test per block and PDK with its shortfalls listed,
-  and for blocks that switch, average and RMS currents from a transient. It
-  is to be proposed after widths (proposals/routing_pictures.md, gap 10).
+  and for blocks that switch, average and RMS currents from a transient.
+  Widths came first (proposals/routing_pictures.md, gap 10, done); the
+  check is next in proposals/framework_feedback.md, "In flight".
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").
