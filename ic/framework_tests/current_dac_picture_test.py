@@ -1,0 +1,394 @@
+"""Ledare's pictures, routing and lowering on the current DAC's picture,
+its layout (ic/blocks/current_dac/current_dac_layout.py): its rows drawn
+without the rows engine, its symmetry check's report, what explain shows
+of the overlay, the gaps that draw() derives and the orders that it
+completes, the sources' rows kept clear, which expand and finish check,
+that names move nothing, and that it keeps its routing through every edit
+that the edit tools accept.
+
+The block's own layout tests are in ic/blocks/current_dac/current_dac_test.py.
+"""
+
+import re
+import unittest
+from collections.abc import Sequence
+from unittest import mock
+
+from ic.blocks.current_dac import current_dac_layout as dac_layout
+from ic.blocks.current_dac import current_dac_parameters
+from ic.blocks.current_dac.current_dac import current_dac
+from ic.blocks.current_dac.current_dac_layout import (
+    COLUMNS,
+    ROUTING,
+    SYMMETRY,
+    current_dac_layout,
+    draw_current_dac,
+    picture,
+    place_current_dac,
+    techniques,
+)
+from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
+from ic.ledare.layout.routing import lowering
+from ic.ledare.layout.routing.pictures import (
+    Expansion,
+    Picture,
+    Symmetry,
+    draw,
+    expand,
+    overlay,
+    parse,
+)
+from ic.ledare.layout.routing.pictures.testing import (
+    Composition,
+    assert_edits_keep_routing,
+    completed_digest,
+)
+from ic.ledare.layout.routing.renaming import (
+    drawn,
+    fingerprints,
+    relabelled_fingerprints,
+    relabelling,
+)
+from ic.ledare.pdk import pdk as pdks
+
+PDKS = current_dac_parameters.PROCESSES
+
+
+def params(name: str) -> CurrentDacParameters:
+    return current_dac_parameters.parameters(name)
+
+
+def placed(name: str) -> NativeRows:
+    pdk = pdks.load(name)
+    p = params(name)
+    return place_current_dac(p, Layout(current_dac(p, pdk), pdk))
+
+
+def expanded(name: str) -> Expansion:
+    return expand(
+        picture(),
+        placed(name),
+        name="current_dac",
+        symmetry=SYMMETRY,
+        techniques=techniques(params(name)),
+    )
+
+
+# Where the array's columns leave it, which their images under the
+# array's mirror_y don't: vss's column V goes on up to the switches' taps,
+# ibias's (I) down to its pin and the gates' top access ends it, xc's and
+# xa's columns (C, A) go on up to the switches; and the middle channel,
+# which only the upper row's collector of xb and access of xd take, its
+# lower row joining them by stubs.
+ASYMMETRIC = (
+    "via.V.tap3 is drawn unlike its image via.V.tap0",
+    "r5.ibias.gate.access.via is drawn unlike its image r0.ibias.gate.access.via",
+    "via.C.r5+2 is drawn unlike its image via.C.r1+4",
+    "via.A.r5+4 is drawn unlike its image via.A.r1+2",
+    "r3.xb.sd.collect.via0 has no image",
+    "r3.xb.sd.collect.via1 has no image",
+    "via.B.r3+2 has no image",
+    "r3.xd.sd.access.via is drawn unlike its image r3.xd.sd.access.via",
+    "via.D.r3+3 is drawn unlike its image via.D.r3+3",
+)
+
+# What explain lists of where COLUMNS covers ROUTING, on gf180mcuD: ibias's
+# column on the axis over each row's vss track, xc's and xb's collectors,
+# the tap rows' rails, and the accesses of xa and xd on the axis, xd's
+# stub and its label.
+COVERED = (
+    "  L28C77  an m3 run passes over an m2 run, without connecting\n"
+    "  L30C77  an m3 run passes over an m2 run, without connecting\n"
+    "  L32–33C77  an m3 run passes over a via and an m2 run, without connecting\n"
+    "  L36C77  an m3 run passes over the vss rail, without connecting\n"
+    "  L38C77  an m3 run passes over an m2 run, without connecting\n"
+    "  L40–44C77  an m3 run passes over an m2 run, a via, an m1 run, xd.sd and an "
+    "m2 run, without connecting\n"
+    "  L46C77  an m3 run passes over the vss rail, without connecting\n"
+    "  L49–50C77  an m3 run passes over an m2 run and a via, without connecting\n"
+    "  L52C77  an m3 run passes over an m2 run, without connecting\n"
+    "  L54C77  an m3 run passes over an m2 run, without connecting\n"
+)
+
+# By PDK: the lowerings that draw() makes, how many orders it completes,
+# and their digest, which the failure lists to re-pin. On gf180mcuD, vss's
+# wires 0.5 um wide ask the proof for orders that its least width didn't
+# (3 lowerings and 7 orders, as on sky130A), a pass of them a lowering.
+DRAWS = {
+    "gf180mcuD": (27, 37, "12a01eb0605e77ad"),
+    "sky130A": (3, 7, "3aeb9dda31805027"),
+}
+
+# The gaps between the rows' envelopes, top to bottom, where draw() derives
+# them; the array's are their own images top to bottom (SYMMETRY).
+GAPS = {
+    "gf180mcuD": (
+        1765,
+        1015,
+        1765,
+        1015,
+        2425,
+        1610,
+        430,
+        610,
+        430,
+        430,
+        1270,
+        430,
+        430,
+        610,
+        430,
+    ),
+    "sky130A": (
+        1760,
+        1140,
+        1760,
+        1140,
+        2390,
+        1680,
+        310,
+        710,
+        520,
+        520,
+        1340,
+        520,
+        520,
+        710,
+        310,
+    ),
+}
+
+TECHNIQUES = [
+    'clear("tap3", "r5", "r4", "tap2", "r3", "r2", "tap1", "r1", "r0", "tap0"): '
+    "holds: the brackets of tap3, r5, r4, tap2, r3, r2, tap1, r1, r0 and tap0 and "
+    "the lines between them, L26–56C45–109, hold the metal of ibias, vss, xa, xb, "
+    "xc and xd only, the rows' devices' terminals and bulks and their taps' nets",
+    'width("vss", 500): holds: vss\'s wires on each layer from m2 up (m2, m3) '
+    "0.5 um wide, with arrays of cuts where they meet at a via",
+]
+
+# How many edits the tools accept on each picture, and what they do.
+# Inserted or deleted in ROUTING alone, most lines and columns move it
+# against COLUMNS, which overlay() then refuses, as does every edit of
+# COLUMNS alone but one. A line inserted beside tap3's or tap0's rail (27,
+# 56) moves the array's mirror_y's axis off the rails' landings; made alike
+# in both, so does one within the array (28 to 55). Swaps of two columns
+# change the routing, as the picture says they would, trading their
+# orders against what they pass: c's and cn's (G and H, 7>12), b's and
+# bn's (J and K, 17>22), vdd's and vss's left one (N and U, 37>41), and
+# vss's right one and xd's (V and D, 113>116). A line inserted between two
+# columns that then face each other adds an order that only the wires at
+# their ends imply.
+EDITS = """
+ROUTING under COLUMNS
+  ROUTING: 28 same, 2 symmetry, 97 misaligned
+    moves and swaps: 35 misaligned
+    symmetry: insert_lines 27 56
+    tolerated: insert_lines 5: wire.P.L1-top+4 left of wire.Q.top+2-tapc+1
+    tolerated: insert_lines 11: wire.Q.top+2-tapc+2 left of wire.V.tapc-tapb
+    tolerated: insert_lines 12: wire.P.top+3-tapc+3 left of wire.Q.tapc+1-tapb+1
+    tolerated: insert_lines 27: wire.U.tap3-r5 left of wire.V.tap3-r5
+    tolerated: insert_lines 56: wire.I.r0+2-tap0+2 left of wire.V.r0+1-tap0, wire.U.r0+1-tap0 left of wire.I.r0+2-tap0+2
+  COLUMNS: 1 same, 273 misaligned
+    moves and swaps: 1560 misaligned
+  all alike: 69 same, 28 symmetry
+    moves and swaps: 31 same, 4 changed
+    symmetry: insert_lines 28-55
+    changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 113>116 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 13, gained 10)
+    tolerated: insert_lines 28: wire.U.tap3-r5 left of wire.I.g5-r5+1
+    tolerated: insert_lines 29: wire.I.g5-r5+2 left of wire.V.r5-r4
+    tolerated: insert_lines 35: wire.U.r4-tap2 left of wire.I.r5+1-r4+3
+    tolerated: insert_lines 36: wire.U.r4-tap2 left of wire.I.r4+2-tap2+1
+    tolerated: insert_lines 37: wire.I.r4+2-tap2+2 left of wire.V.tap2-r3, wire.U.tap2-r3 left of wire.I.r4+2-tap2+2
+    tolerated: insert_lines 38: wire.U.tap2-r3 left of wire.I.tap2+1-r2+2
+    tolerated: insert_lines 45: wire.I.tap2+1-r2+3 left of wire.V.r2+1-tap1, wire.U.r2+1-tap1 left of wire.I.tap2+1-r2+3
+    tolerated: insert_lines 46: wire.U.r2+1-tap1 left of wire.I.r2+2-tap1+1
+    tolerated: insert_lines 47: wire.I.r2+2-tap1+2 left of wire.V.tap1-r1+1, wire.U.tap1-r1+1 left of wire.I.r2+2-tap1+2
+    tolerated: insert_lines 48: wire.U.tap1-r1+1 left of wire.I.tap1+1-r0
+    tolerated: insert_lines 55: wire.U.r0+1-tap0 left of wire.I.r0-r0+3
+"""
+
+
+class CurrentDacPictureTest(unittest.TestCase):
+    maxDiff = None
+
+    def test_drawn_without_automatic_routing(self) -> None:
+        # Native rows with a dummy at each end of each source row, tied
+        # where the rows end on vss, and authored routing: neither the rows
+        # engine's completion, drawing nor routing draws any of it, and the
+        # native placement draws none of the routing's layers.
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                with (
+                    mock.patch(
+                        "ic.ledare.layout.rows.generating.complete",
+                        side_effect=AssertionError("automatic completion called"),
+                    ),
+                    mock.patch(
+                        "ic.ledare.layout.rows.drawing.draw",
+                        side_effect=AssertionError("automatic drawing called"),
+                    ),
+                    mock.patch(
+                        "ic.ledare.layout.rows.routing.routed",
+                        side_effect=AssertionError("automatic routing called"),
+                    ),
+                ):
+                    drawn = current_dac_layout.draw(params(name), pdks.load(name))
+                native = drawn.native_rows
+                assert native is not None
+                self.assertEqual(sum(d.mosfet.fingers for d in drawn.cell.dummies), 12)
+                self.assertFalse(
+                    any(s.layer in ("m2", "m3", "via1", "via2") for s in native.shapes)
+                )
+
+    def test_asymmetric_report(self) -> None:
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                self.assertEqual(expanded(name).asymmetric, ASYMMETRIC)
+
+    def test_explain_shows_the_overlay_over_the_picture(self) -> None:
+        text = expanded("gf180mcuD").explain()
+        covered = text.split("Where an overlay covers the picture below:\n")[1]
+        covered = covered.split("Elements, by line and column:")[0]
+        self.assertEqual(covered, COVERED)
+
+    def test_draws(self) -> None:
+        for name, (lowerings, count, digest) in DRAWS.items():
+            with self.subTest(pdk=name):
+                pdk = pdks.load(name)
+                p = params(name)
+                layout = Layout(current_dac(p, pdk), pdk)
+                counted = mock.patch(
+                    "ic.ledare.layout.routing.pictures.expansion.lower",
+                    wraps=lowering.lower,
+                )
+                with counted as lower:
+                    result = draw_current_dac(p, layout)
+                self.assertEqual(lower.call_count, lowerings)
+                self.assertEqual(len(result.completed), count)
+                got, listed = completed_digest(result.completed)
+                self.assertEqual(got, digest, listed)
+                native = layout.native_rows
+                assert native is not None
+                rows = native.rows
+                self.assertEqual(
+                    tuple(
+                        upper.envelope.y0 - lower_.envelope.y1
+                        for upper, lower_ in zip(rows, rows[1:])
+                    ),
+                    GAPS[name],
+                )
+
+    def test_states_its_techniques(self) -> None:
+        # expand checks them against the picture: the controls' columns
+        # stand left of the sources' rows, xa to xd's right of them, and
+        # ibias's on the axis is theirs; vss's wires are drawn from m2 up.
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                self.assertEqual(
+                    [str(v) for v in expanded(name).techniques], TECHNIQUES
+                )
+
+    def test_finish_checks_the_rows_kept_clear(self) -> None:
+        # Metal of a control drawn over the sources after the picture.
+        pdk = pdks.load("gf180mcuD")
+        p = params(pdk.name)
+        layout = Layout(current_dac(p, pdk), pdk)
+        draw_current_dac(p, layout)
+        native = layout.native_rows
+        assert native is not None
+        rows = {row.declaration.name: row for row in native.rows}
+        r3 = rows["r3"].active
+        layout.cell.add("m3", Rect(r3.x0 + 1000, r3.y0, r3.x0 + 1280, r3.y1), "a")
+        with self.assertRaisesRegex(LayoutError, re.escape("clear(")):
+            layout.finish()
+
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the picture's graph the same whatever its
+        # objects are called (ic/ledare/layout/routing/renaming.py), with
+        # the techniques that the layout states.
+        for name in PDKS:
+            pdk = pdks.load(name)
+            p = params(name)
+
+            def rows(p: CurrentDacParameters = p) -> tuple[Layout, NativeRows]:
+                layout = Layout(current_dac(p, pdk), pdk)
+                return layout, place_current_dac(p, layout)
+
+            layout, native = rows()
+            expansion = expand(
+                picture(),
+                native,
+                name="current_dac",
+                symmetry=SYMMETRY,
+                techniques=techniques(p),
+            )
+            graph = drawn(layout, expansion, native)
+            with self.subTest(pdk=name):
+                first, renamed = fingerprints(rows, graph)
+                self.assertEqual(renamed, first)
+
+    def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
+        # The pictures' columns and lines relabelled so that their names
+        # sort the other way round, in ROUTING and COLUMNS alike, the
+        # declarations' with them, draw the same layout, with the
+        # techniques that the layout states
+        # (ic/ledare/layout/routing/renaming.py).
+        texts = [ROUTING, COLUMNS]
+        names = relabelling(*texts)
+        for name in PDKS:
+            pdk = pdks.load(name)
+            p = params(name)
+
+            def draws(
+                texts: Sequence[str],
+                symmetry: Sequence[Symmetry],
+                p: CurrentDacParameters = p,
+            ) -> str:
+                layout = Layout(current_dac(p, pdk), pdk)
+                native = place_current_dac(p, layout)
+                below, top = texts
+                expansion = expand(
+                    overlay(parse(below), parse(top)),
+                    native,
+                    name="current_dac",
+                    symmetry=symmetry,
+                    techniques=techniques(p),
+                )
+                draw(layout, expansion, native)
+                return layout.cell.fingerprint()
+
+            with self.subTest(pdk=name):
+                first, relabelled = relabelled_fingerprints(
+                    draws, texts, SYMMETRY, names
+                )
+                self.assertEqual(relabelled, first)
+
+    def test_accepted_edits_keep_the_routing(self) -> None:
+        for name in PDKS:
+            with self.subTest(pdk=name):
+                native = placed(name)
+
+                def expanded(
+                    picture: Picture,
+                    symmetry: Sequence[Symmetry],
+                    native: NativeRows = native,
+                ) -> Expansion:
+                    return expand(
+                        picture, native, name="current_dac", symmetry=symmetry
+                    )
+
+                assert_edits_keep_routing(
+                    self,
+                    dac_layout,
+                    [(Composition(("ROUTING",), "COLUMNS"), picture())],
+                    expanded,
+                    symmetry=SYMMETRY,
+                    expected=EDITS,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -61,8 +61,9 @@ max_sampled_error_lsb: 0.05
 # a variant's bias or the PVT supply. DC current is separate.
 max_drive_energy { joules: 16.5e-12 }
 
-# No parent supplies a floorplan: the selected cell's 4058 um^2, rounded
-# up to whole square micrometres, with a quarter more. A regression
-# ceiling, not an area budget inferred from a converter (see
-# ic/blocks/README.md, "Area and power").
+# No parent supplies a floorplan: the rows-engine layout's cell when the
+# limit was set, 4058 um^2, rounded up to whole square micrometres,
+# with a quarter more; the routing picture's, the default since, takes
+# 3164 um^2. A regression ceiling, not an area budget inferred from a
+# converter (see ic/blocks/README.md, "Area and power").
 max_area { square_meters: 5072.5e-12 }

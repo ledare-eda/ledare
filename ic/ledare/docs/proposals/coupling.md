@@ -1596,16 +1596,17 @@ coupling query are built in step 1; column shields are built in step 2.
 ### The standalone DAC's coupling evidence
 
 The merged [current-steering DAC](../../../blocks/current_dac/README.md#6-keeping-digital-columns-outside-costs-area-and-drive-energy)
-compares clear and inside digital columns on the same circuit. Keeping
-the six control columns outside the source group costs 14.7 % area on
-GF180MCU and 17.9 % on SKY130, and reduces their direct wiring coupling
-to `ibias` by factors of 161 and 170. At nominal PVT, a 4→3 update with
-100 Ω control drivers and a 100 Ω receiver costs about 0.396 pJ and
-0.091 pJ more driver energy, respectively. These are costs of a manual
-use of the existing group keep-out, not a general routing rule.
+compared clear and inside digital columns on the same circuit while the
+rows engine drew it; its picture keeps them outside. Keeping the six
+control columns outside the source group cost 14.7 % area on GF180MCU
+and 17.9 % on SKY130, and reduced their direct wiring coupling to `ibias`
+by factors of 161 and 170. At nominal PVT, a 4→3 update with 100 Ω
+control drivers and a 100 Ω receiver cost about 0.396 pJ and 0.091 pJ
+more driver energy, respectively. These were costs of a manual use of the
+existing group keep-out, not a general routing rule.
 
-An unverified diagnostic removes only the six extracted control-to-bias
-capacitors in each PDK's inside layout. Its 20 ns current error falls by
+An unverified diagnostic removed only the six extracted control-to-bias
+capacitors in each PDK's inside layout. Its 20 ns current error fell by
 factors of 103 on GF180MCU and 69 on SKY130, identifying that wiring
 coupling as the main cause of the slow residual. Intrinsic MOS
 capacitances and all other wiring remain. The
@@ -1618,7 +1619,7 @@ The README retains the complete nominal tables and the Gear/20 ps
 measurement conditions. Its 20 ns readout diagnoses the trade-off; the
 500 ns allowance is the standalone DAC's chosen coarse-trim example
 budget. The chosen layout passes its full electrical acceptance, while
-the alternative routing's transient characterization is nominal only;
+the alternative routing's transient characterization was nominal only;
 the physical sweeps select area and linear gradients. The DAC does not
 instantiate `mirror_bank`, so its budget cannot simply replace the
 bank's regression ceilings. That still needs an application mapping of

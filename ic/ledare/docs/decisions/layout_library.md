@@ -843,17 +843,19 @@ steps, which only widths 2/3 as wide give, and which changed nothing that
 the goldens showed; widths 3/2 as wide and twice the multiplier caught
 nothing that the three don't.
 
-The set's layouts are the OTA's and `ota_fast`'s, the mirror bank's, the
-StrongARM's picture and its four tracks, and the double tail's picture
-and its authored construction, at the sizes that its package states for
-it; the authored construction's DRC and LVS at the variants that take its
-routes' other sides are framework tests too. The mirror bank refuses both
-changes of the fingers, and twice the length draws it, its shield
-included. The current mirror and the inverter are sized by `Length`s and
-numbers, so the changes have nothing to vary, and a test of size variants
-of parameters without `MosfetSize` fields fails, as it would pin nothing;
-the mirror's declared variants pin its other sizes. The voltage divider's
-layout is authored, of resistors only. The folded cascode's picture has
+The set's layouts are the OTA's and `ota_fast`'s, the low-offset OTA's,
+the mirror bank's, the preamplifier's, the StrongARM's picture and its
+four tracks, the double tail's picture and its authored construction, at
+the sizes that its package states for it, and the current DAC's; the
+authored construction's DRC and LVS at the variants that take its routes'
+other sides are framework tests too. The mirror bank refuses both changes
+of the fingers, and twice the length draws it, its shield included; so
+does the current DAC, of its units and its switches. The current mirror
+and the inverter are sized by `Length`s and numbers, so the changes have
+nothing to vary, and a test of size variants of parameters without
+`MosfetSize` fields fails, as it would pin nothing; the mirror's declared
+variants pin its other sizes. The voltage divider's layout is authored, of
+resistors only. The folded cascode's picture has
 none: it refuses other finger counts than its parameter file's
 (proposals/routing_pictures.md, gap 20), which leaves twice the length,
 and of that, a probe found the input pair's, the sinks' and the mirror's

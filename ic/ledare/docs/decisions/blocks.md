@@ -1240,11 +1240,15 @@ bit on SKY130, including a mismatch sample. Sharing the model load cuts
 SKY130's nominal transfer from 64.7 to 7.5 seconds. Gradient finite
 differences operate on the signed entries before taking a worst
 direction; differentiating a maximum
-absolute error could hide its response. The layout uses existing rows,
-end dummies and a group whose columns may be clear. It offers a grouped
-source placement beside its hand-written common centroid, so sweeps can
-measure both without changing the circuit. Precise matching intent stays
-precise, with geometric and parasitic shortfalls named individually.
+absolute error could hide its response. The layout is a routing picture
+of its hand-written common centroid, with end dummies and the sources'
+rows kept clear of other nets' metal. The rows engine's layout offered a
+grouped source placement and other alternatives beside it, which sweeps
+measured without changing the circuit; their fields went with it, as a
+parameter that no layout draws does ("A parameter that no layout of the
+block draws is deleted from its proto", above), their results in its
+README. Precise matching intent stays precise, with geometric and
+parasitic shortfalls named individually.
 Groups steps 6 to 8, their claims, named helpers and dummy rows, follow
 from this block's evidence; this block does not implement them.
 *Rejected:* a complete DAC with decoder and receiver (their design would
@@ -1259,6 +1263,40 @@ and one correlated mismatch sample (eight times the SKY130 startup cost);
 declaring the switched LSB symmetric with the fixed dummy (their roles
 in the circuit differ); building gated pattern APIs before this second
 array can test their design.
+
+**The current DAC's picture crosses its sources' gates with vss's tracks
+alone, within the matching test's 1 %, and feeds M0 up ibias's column on
+the axis.** Each source row's sources are collected on one m2 track over
+the row, fed at both ends to vss's columns beside the array, so that
+every finger of every member has the same metal over its gate, which the
+rows engine's columns of the bits' drains through the array fell short
+of. The bits' drains leave each pair's channel, off the gates, for
+columns beside the array. ibias's column stands on the axis, over the
+middle drains' contacts, and lands on every row's gates there and on
+M0's drains, each accessed over its row, so that the reference current
+reaches M0 up that column and crosses no row's gates' access; on sky130A
+its edges cross the middle members' gates, over at most 0.156 % of their
+area. vss's pin is its column beside the middle rows, between whose
+halves the sources' current divides. Its wires are as wide as the
+parameters state (`vss_width`), 0.5 µm on both PDKs: at each layer's
+least width, the sources' drops on gf180mcuD came nearer the symmetry
+test's limits than the rows engine's layout's did, and the static DNL
+and INL rose past that layout's; on sky130A the width takes the drops
+well within their limits (its README's finding 8). *Rejected:* ibias's
+column beside the array, each row's gates fed to it, M0's drains
+strapped to its gates (the reference current crossed the top and bottom
+rows' feeds, past the same drops' limit on sky130A); M0's drains
+strapped to its gates on the axis (the reference current then crossed
+the top and bottom rows' gates' accesses and straps, whose drop moved
+those rows' gates of M0 and M3 enough to show in the nominal DNL); M0's
+drains accessed in their pairs' channels (the lowering can't prove a
+drain's escape there apart from the notch of the gates' access above its
+row, at one x, which no order of the picture relates:
+routing_pictures.md, gap 18); vss's pin on the bottom tap row's rail
+(the sources' 45 µA along its `m1` put them about six times as far above
+it as the rows engine's layout did); vss's wires at each layer's least
+width on gf180mcuD (a ninth of the lowerings, for the drops and static
+error above).
 
 ## Mirror bank
 

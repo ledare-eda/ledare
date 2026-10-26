@@ -1,15 +1,17 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed, not built. The user agreed to this design and to the
-decisions in section 6 (!197). Each MR that builds a step records its
+Status: agreed; step 8, `current_dac`'s picture, is built (!206), and
+the rest isn't. The user agreed to this design and to the decisions in
+section 6 (!197). Each MR that builds a step records its
 decisions in decisions/ then. This is gap 15 of
 [routing_pictures.md](routing_pictures.md) ("Blocks beside blocks"), and
 replaces that proposal's "Composition (paper)".
 
-Three blocks are still laid out by the rows engine (`Layout.rows`):
-`current_dac`, `resistor_preamp` and `miller_ota`. Once they draw from
-pictures, the rows engine's routing can be deleted (routing_pictures.md,
-"Next", step 9). `current_dac` needs nothing new. The Miller OTA places
+Two blocks are still laid out by the rows engine (`Layout.rows`):
+`resistor_preamp` and `miller_ota`. Once they draw from pictures, the rows
+engine's routing can be deleted (routing_pictures.md, "Next", step 9).
+`current_dac`, the third when this was agreed, draws from a picture since
+step 8, which needed nothing new. The Miller OTA places
 stacks of rows side by side, with its compensation's resistor and
 capacitor beside them, and the resistor-load preamplifier places its
 loads above its rows; a picture draws one stack of native rows and
@@ -537,13 +539,14 @@ that entry, as AGENTS.md says.
    the rules at their new heights. It changes the gap entry above again.
    *Evidence:* the fixtures' gaps derived and pinned by their tests; every
    one-frame golden unchanged.
-7. **The Miller OTA's pictures**, one per PDK as above, the alternatives
-   that decision 7 drops deprecated. *Evidence:* goldens, renders, DRC,
-   LVS, the symmetry and matching tests and the whole spec after layout on
-   both PDKs, with sky130A's passive corners and the overlap check
-   (`sky130_passive_sweep`, `sky130_overlap_sensitivity`); README tables
-   measured again.
+7. **The Miller OTA's pictures**, one per PDK as above, with the fields
+   of the alternatives that decision 7 drops removed from its proto.
+   *Evidence:* goldens, renders, DRC, LVS, the symmetry and matching tests
+   and the whole spec after layout on both PDKs, with sky130A's passive
+   corners and the overlap check (`sky130_passive_sweep`,
+   `sky130_overlap_sensitivity`); README tables measured again.
 8. **`current_dac`'s picture**, independent of the rest. *Evidence:* as 7.
+   **Done** (!206): its README gives the evidence.
 9. **Deleting the rows engine's routing**: `//ic/ledare/layout/rows:rows`
    and `:boundary_test`; `//ic/ledare/layout:frames` and
    `:connections`, whose `frames.check` and `connections.check` check its
@@ -602,13 +605,13 @@ The user agreed to these on !197.
 6. **Symmetry across frames waits for a block that needs it**, designed as
    section 1 says. *Rejected:* building it now, untried.
 7. **Each port draws one layout, and drops the block's other layout
-   alternatives**, which it deprecates and refuses when set, as the
-   StrongARM's port did (`_DEPRECATED` in strongarm_layout.py), so that a
-   sweep over one fails rather than drawing the same picture for each
-   variant. Few variants: each alternative kept is another picture to
-   draw, test and keep, and the sweeps' comparisons stay in the READMEs.
-   *Rejected:* a picture for each alternative that the rows engine draws;
-   ignoring a dropped field. So:
+   alternatives**, whose fields it removes (decisions/blocks.md, "A
+   parameter that no layout of the block draws is deleted from its
+   proto"), so that a sweep or a parameter file that names one fails to
+   parse rather than drawing the same picture for each variant. Few
+   variants: each alternative kept is another picture to draw, test and
+   keep, and the sweeps' comparisons stay in the READMEs. *Rejected:* a
+   picture for each alternative that the rows engine draws. So:
    - the Miller OTA drops `second_stage`, as decision 5; `source_rows`,
      `driver_rows`, `source_bottom_tap` and `frame_alignment`, each picture
      drawing gf180mcuD's file's values (2, 1, true, top); and `ANY` of
@@ -628,11 +631,11 @@ The user agreed to these on !197.
      places (`pins`); and the bias sweep's `replica_bias: false` and
      `tail_rows: 1`, its picture drawing the selected circuit's rows, the
      comparison staying in the README.
-   - `current_dac` drops its layout sweeps' `placement: GROUPED`,
-     `dummies: 0`, `clear_columns: false` and `turning: SOURCES_TO_TAPS`
-     and `OPEN`, its picture drawing the parameter files' choices (common
-     centroid, a dummy at each end, columns clear, pairs facing), the
-     sweeps' results staying in its README.
+   - `current_dac` drops `placement`, `dummies`, `turning` and
+     `clear_columns`, which its layout sweeps varied (`GROUPED`, `0`,
+     `SOURCES_TO_TAPS` and `OPEN`, `false`), its picture drawing the
+     parameter files' choices (common centroid, a dummy at each end, pairs
+     facing, columns clear), the sweeps' results staying in its README.
 
 Dummies are left as they are: the preamplifier's rows keep theirs, which
 native placement draws, and no row gains any.

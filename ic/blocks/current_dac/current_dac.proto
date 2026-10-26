@@ -12,24 +12,13 @@ message CurrentDacParameters {
   int32 reference_units = 2 [default = 2];
   ledare.MosfetSize steering = 3 [features.field_presence = LEGACY_REQUIRED];
   ledare.Current reference_current = 4 [features.field_presence = LEGACY_REQUIRED];
-  Placement placement = 5 [default = COMMON_CENTROID];
-  int32 dummies = 6 [default = 1];
-  Turning turning = 7 [default = PAIRS_FACING];
-  // Keep the digital controls, which enter from below the array, beside
-  // its diffusion. The array's own bias and drain nets remain inside.
-  bool clear_columns = 8 [default = true];
 
-  enum Placement {
-    PLACEMENT_UNSPECIFIED = 0;
-    COMMON_CENTROID = 1;
-    GROUPED = 2;
-  }
-  enum Turning {
-    TURNING_UNSPECIFIED = 0;
-    OPEN = 1;
-    PAIRS_FACING = 2;
-    SOURCES_TO_TAPS = 3;
-  }
+  // How wide the layout draws vss's wires from m2 up (`width(...)` in its
+  // picture): the tracks over the source rows that collect their sources,
+  // and the columns beside the array that they feed, whose drops are most
+  // of the nominal static error (README.md, "Layout findings", 4) and
+  // set the sources' drops apart. Unset, each layer's least width.
+  ledare.Length vss_width = 5;
 }
 
 // What a use requires of the DAC, a coarse current trim whose code the

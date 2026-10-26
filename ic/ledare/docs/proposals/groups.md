@@ -978,9 +978,11 @@ add these implementation and test requirements to the remaining steps:
   against its schematic fingers times multiplier, retaining the weighted
   ratios; the DAC's M0 to M4 are 1 : 1 : 2 : 4 : 1, with 4 : 4 : 8 : 16 : 4
   channels at the selected sizes. Measure channel-area weighted centroids
-  along both axes, rather than centroids of row labels. Include the
-  grouped control as a negative case, and a deliberately missing or
-  misweighted member. Whether the claim stores unit counts remains an
+  along both axes, rather than centroids of row labels. Include a
+  grouped placement as a negative case, as the DAC's rows-engine layout
+  offered until its picture replaced it (its README's finding 7), and a
+  deliberately missing or misweighted member. Whether the claim stores
+  unit counts remains an
   API question; the checker must establish them either way.
 - **Step 7, compatible diffusion neighbours.** A dealing that cancels
   first moments can still isolate active fingers inside a row. The DAC's

@@ -9,7 +9,10 @@ reference_current { amperes: 5e-6 }
 # Separate steering from current-setting: one switch per binary weight,
 # its width scaled with the current so the on-state drops are alike.
 steering { w { um: 4 } l { um: 0.5 } fingers: 2 }
-placement: COMMON_CENTROID
-dummies: 1
-turning: PAIRS_FACING
-clear_columns: true
+# vss's wires from m2 up, 0.5 um wide: at each layer's least width (an
+# m2 track 0.28 um wide), the sources' return put M1's and M2's sources
+# 24.5 uV apart, against the symmetry test's 72.2 uV, and the worst DNL
+# and INL over PVT at 0.00043 and 0.00027 LSB, past the rows-engine
+# layout's 0.00036 and 0.00022; at 0.5 um, 15.1 uV, 0.00027 and
+# 0.00016 LSB, for 0.5 % more area (README.md, "Layout findings", 8).
+vss_width { um: 0.5 }

@@ -6,8 +6,9 @@ double tail, the folded cascode and the mirror bank, whose specs read
 the gradients that they assume from one statement, `ic/blocks/process.py`;
 the comparators find their offset from where their regeneration starts.
 The later [current-steering DAC](../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
-also bounds signed DNL/INL sensitivities, comparing its common centroid
-with grouped sources. Its results supplement the historical tables below.
+also bounds signed DNL/INL sensitivities; its rows-engine layout compared
+its common centroid with grouped sources, which its picture no longer
+draws. Its results supplement the historical tables below.
 The current API declares measurements with `Gradients(...)` and reduces
 their prepared results with `gradient_sensitivity` or
 `gradient_sensitivities`; the original callback API, `per_gradient`, has

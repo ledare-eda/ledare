@@ -1,18 +1,34 @@
-"""The source array measured from its drawn channels, on both PDKs."""
+"""The DAC's layout on both PDKs: the source array measured from its drawn
+channels, a pin of each port, the picture kept formatted, no m3 over the
+sources but ibias's, and other finger counts refused.
+
+What the layout draws is pinned by the block's layout golden. The tests of
+Ledare that use the DAC's picture are in ic/framework_tests.
+"""
 
 from __future__ import annotations
 
+import textwrap
 import unittest
 from collections import Counter
 
 from ic.blocks.current_dac import current_dac_parameters
 from ic.blocks.current_dac.current_dac import SOURCES, current_dac
-from ic.blocks.current_dac.current_dac_layout import current_dac_layout
+from ic.blocks.current_dac.current_dac_layout import (
+    COLUMNS,
+    ROUTING,
+    current_dac_layout,
+    place_current_dac,
+)
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
 from ic.ledare.layout.fingers import Finger, fingers
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdk_lib
 
 _PDKS = current_dac_parameters.PROCESSES
+_SOURCE_ROWS = ("r5", "r4", "r3", "r2", "r1", "r0")
 
 
 def _params(name: str) -> CurrentDacParameters:
@@ -20,7 +36,7 @@ def _params(name: str) -> CurrentDacParameters:
 
 
 def _centroid(found: list[Finger]) -> tuple[float, float]:
-    """Channel-area weighted centre in nm, independently of the row plan."""
+    """Channel-area weighted centre in nm, independently of the rows."""
     area = sum(f.channel.area for f in found)
     return (
         sum(f.channel.area * (f.channel.x0 + f.channel.x1) / 2 for f in found) / area,
@@ -32,105 +48,157 @@ class SourceArrayTest(unittest.TestCase):
     def test_source_centroids_fingers_and_end_dummies(self) -> None:
         """A centroid is a property of the shapes, not just the name grid.
 
-        The grouped control deliberately separates first moments along y.
-        Both pictures retain the circuit's finger counts and have exactly
-        the requested dummy at both ends of every source row.
+        The picture keeps the circuit's finger counts, a common centroid in
+        both directions, and a dummy at both ends of every source row.
         """
         for name in _PDKS:
-            pdk = pdk_lib.load(name)
-            for placement in (
-                CurrentDacParameters.COMMON_CENTROID,
-                CurrentDacParameters.GROUPED,
-            ):
-                for dummies in (0, 1):
-                    with self.subTest(name=name, placement=placement, dummies=dummies):
-                        params = _params(name)
-                        params.placement = placement
-                        params.dummies = dummies
-                        block = current_dac(params, pdk)
-                        drawn = current_dac_layout.draw(params, pdk)
-                        found = fingers(drawn.cell, block.package)
-                        devices = {
-                            device.name: device.mosfet
-                            for device in block.module.netlist.devices
+            with self.subTest(name=name):
+                pdk = pdk_lib.load(name)
+                params = _params(name)
+                block = current_dac(params, pdk)
+                drawn = current_dac_layout.draw(params, pdk)
+                found = fingers(drawn.cell, block.package)
+                devices = {
+                    device.name: device.mosfet
+                    for device in block.module.netlist.devices
+                }
+                self.assertEqual(
+                    Counter(f.device for f in found if not f.dummy),
+                    Counter(
+                        {
+                            device: mos.fingers * mos.multiplier
+                            for device, mos in devices.items()
                         }
-                        self.assertEqual(
-                            Counter(f.device for f in found if not f.dummy),
-                            Counter(
-                                {
-                                    device: mos.fingers * mos.multiplier
-                                    for device, mos in devices.items()
-                                }
+                    ),
+                )
+                unit = params.unit.fingers * params.unit.multiplier
+                reference = unit * params.reference_units
+                self.assertEqual(
+                    {
+                        source: sum(f.device == source for f in found)
+                        for source in SOURCES
+                    },
+                    dict(
+                        zip(
+                            SOURCES,
+                            (
+                                reference,
+                                reference,
+                                2 * reference,
+                                4 * reference,
+                                reference,
                             ),
+                            strict=True,
                         )
-                        unit = params.unit.fingers * params.unit.multiplier
-                        reference = unit * params.reference_units
-                        self.assertEqual(
-                            {
-                                source: sum(f.device == source for f in found)
-                                for source in SOURCES
-                            },
-                            dict(
-                                zip(
-                                    SOURCES,
-                                    (
-                                        reference,
-                                        reference,
-                                        2 * reference,
-                                        4 * reference,
-                                        reference,
-                                    ),
-                                    strict=True,
-                                )
-                            ),
-                        )
-                        sources = [f for f in found if f.device in SOURCES]
-                        centres = {
-                            source: _centroid(
-                                [f for f in sources if f.device == source]
-                            )
-                            for source in SOURCES
-                        }
-                        xs, ys = zip(*centres.values(), strict=True)
-                        self.assertLessEqual(max(xs) - min(xs), 1)
-                        if placement == CurrentDacParameters.COMMON_CENTROID:
-                            # Precise matching's 0.014 um centroid bound.
-                            self.assertLessEqual(max(ys) - min(ys), 14)
-                        else:
-                            self.assertGreater(max(ys) - min(ys), 1000)
+                    ),
+                )
+                sources = [f for f in found if f.device in SOURCES]
+                centres = {
+                    source: _centroid([f for f in sources if f.device == source])
+                    for source in SOURCES
+                }
+                xs, ys = zip(*centres.values(), strict=True)
+                self.assertLessEqual(max(xs) - min(xs), 1)
+                # Precise matching's 0.014 um centroid bound.
+                self.assertLessEqual(max(ys) - min(ys), 14)
 
-                        dummy_fingers = [f for f in found if f.dummy]
-                        self.assertEqual(len(dummy_fingers), 12 * dummies)
-                        self.assertEqual(
-                            sum(
-                                d.mosfet.fingers * d.mosfet.multiplier
-                                for d in drawn.cell.dummies
-                            ),
-                            12 * dummies,
-                        )
-                        for dummy in drawn.cell.dummies:
-                            mos = dummy.mosfet
-                            self.assertEqual((mos.d, mos.g, mos.s, mos.b), ("vss",) * 4)
-                            self.assertEqual(
-                                (mos.finger_width_nm, mos.length_nm),
-                                (
-                                    devices["M0"].finger_width_nm,
-                                    devices["M0"].length_nm,
-                                ),
-                            )
-                        rows = {f.channel.cy for f in sources}
-                        self.assertEqual(len(rows), 6)
-                        for y in rows:
-                            active = [
-                                f.channel.cx for f in sources if f.channel.cy == y
-                            ]
-                            ends = sorted(
-                                f.channel.cx for f in dummy_fingers if f.channel.cy == y
-                            )
-                            self.assertEqual(len(ends), 2 * dummies)
-                            if dummies:
-                                self.assertLess(ends[0], min(active))
-                                self.assertGreater(ends[1], max(active))
+                dummy_fingers = [f for f in found if f.dummy]
+                self.assertEqual(len(dummy_fingers), 12)
+                self.assertEqual(
+                    sum(
+                        d.mosfet.fingers * d.mosfet.multiplier
+                        for d in drawn.cell.dummies
+                    ),
+                    12,
+                )
+                for dummy in drawn.cell.dummies:
+                    mos = dummy.mosfet
+                    self.assertEqual((mos.d, mos.g, mos.s, mos.b), ("vss",) * 4)
+                    self.assertEqual(
+                        (mos.finger_width_nm, mos.length_nm),
+                        (devices["M0"].finger_width_nm, devices["M0"].length_nm),
+                    )
+                rows = {f.channel.cy for f in sources}
+                self.assertEqual(len(rows), 6)
+                for y in rows:
+                    active = [f.channel.cx for f in sources if f.channel.cy == y]
+                    ends = sorted(
+                        f.channel.cx for f in dummy_fingers if f.channel.cy == y
+                    )
+                    self.assertEqual(len(ends), 2)
+                    self.assertLess(ends[0], min(active))
+                    self.assertGreater(ends[1], max(active))
+
+
+class LayoutTest(unittest.TestCase):
+    def test_pictures_are_kept_formatted(self) -> None:
+        for text in (ROUTING, COLUMNS):
+            source = textwrap.dedent(text).strip("\n") + "\n"
+            self.assertEqual(parse(text).formatted(), source)
+
+    def test_a_pin_of_each_port(self) -> None:
+        # The controls', vdd's and ibias's pins are their columns down to
+        # the bottom edge, the outputs' theirs up to the top edge, and vss's
+        # its right column's length beside the middle of the source rows.
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                drawn = current_dac_layout.draw(_params(name), pdk_lib.load(name))
+                self.assertEqual(
+                    {(pin.net, pin.layer) for pin in drawn.cell.pins},
+                    {
+                        *(
+                            (net, "m3")
+                            for net in ("a", "an", "b", "bn", "c", "cn", "vdd")
+                        ),
+                        ("ibias", "m3"),
+                        ("outp", "m3"),
+                        ("outn", "m3"),
+                        ("vss", "m3"),
+                    },
+                )
+
+    def test_only_ibias_has_m3_over_the_sources(self) -> None:
+        # vss's columns and the bits' (xa to xd) stand beside the source
+        # rows, but nothing orders those right of them against the rows
+        # (proposals/framework_feedback.md, "Columns that move without a
+        # word under auto"): a lowering that moved them over the rows' ends
+        # would pass finish's clear, as their nets are the rows' own.
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                drawn = current_dac_layout.draw(_params(name), pdk_lib.load(name))
+                native = drawn.native_rows
+                assert native is not None
+                span = Rect.bounding(
+                    row.active
+                    for row in native.rows
+                    if row.declaration.name in _SOURCE_ROWS
+                )
+                self.assertEqual(
+                    {
+                        s.net
+                        for s in drawn.cell.shapes
+                        if s.layer == "m3" and s.rect.overlaps(span)
+                    },
+                    {"ibias"},
+                )
+
+    def test_refuses_other_finger_counts(self) -> None:
+        # The picture names one contact of each net a place, which the rows
+        # give with one finger a place.
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            for size, field, value, refusal in (
+                ("unit", "fingers", 4, "four reference fingers"),
+                ("unit", "multiplier", 2, "four reference fingers"),
+                ("steering", "fingers", 4, "two fingers of each LSB switch"),
+            ):
+                with self.subTest(pdk=name, size=size, field=field):
+                    p = _params(name)
+                    setattr(getattr(p, size), field, value)
+                    layout = Layout(current_dac(p, pdk), pdk)
+                    with self.assertRaisesRegex(LayoutError, refusal):
+                        place_current_dac(p, layout)
+                    self.assertIsNone(layout.native_rows)
 
 
 if __name__ == "__main__":
