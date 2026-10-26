@@ -1463,8 +1463,11 @@ What a picture can't draw, from the ports and from the plan's statements
     `clear("pair")`, and the StrongARM's picture can't state
     `clear("pair")`, as its clock rises over the pair.
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
-    `Corridor`, `Route`). A picture draws one stack of native rows; see
-    [Composition (paper)](#composition-paper).
+    `Corridor`, `Route`). A picture draws one stack of native rows, and
+    routes no resistor's or capacitor's terminal. *Design, agreed and not
+    built:* [composition.md](composition.md): stacks of rows and passive
+    rows side by side in one picture, the gaps between them derived as
+    gap 19 derives the rows'.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it
@@ -1863,129 +1866,11 @@ proposal (decisions/verification.md, Deferred).
 
 ## Composition (paper)
 
-Can the same notation draw blocks made of blocks, and stacks of rows side by
-side? On paper, yes. What is specific to transistors is small: a band is a
-row, and a label is a row's contacts. A composition picture needs another
-kind of band and another kind of label. Its wiring needs nothing new: runs,
-layers, vias, crossings, ports, columns and symmetry all apply as they are.
-
-### Blocks of blocks: the buffer
-
-The buffer is two inverters side by side, joined on m4 (`buffer_layout.py`).
-As a picture (the order of the inverter's pins is illustrative):
-
-```text
-              X1                          X2
-          ( vss a  y vdd )           ( vss a  y vdd )
-          (  ║  ║  ║  ║  )           (  ║  ║  ║  ║  )
-vdd    ┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•┅┅┅┅ @vdd
-          (  ║  ║  ║  ║  )           (  ║  ║  •┅┅┅┅┅┅┅┅┅ @y
-          (  ║  ║  •┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•  ║  ║  )
-     @a ┅┅┅┅┅┅┅┅•  ║  ║  )           (  ║  ║  ║  ║  )
-vss    ┅┅┅┅┅┅•┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅•┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅ @vss
-```
-
-- **An instance is a box,** `X1 ( ... )`, named above its first line. Several
-  boxes may stand side by side on the same lines, which bands can't. Their
-  left-to-right order is their placement's.
-- **Its pins are labelled by the child's port names** on the box's first
-  line, in the order of the child's pin columns, and drawn as m3 columns.
-  The rows contract makes a block's pins full-height m3 columns. The
-  schematic binds the ports to the parent's nets (X1's `y` is `mid`), so the
-  picture doesn't repeat that.
-- **The parent's wiring is runs over the boxes,** here m4, with a via
-  wherever a track lands on a pin column. Crossings and ports are read as
-  usual.
-
-By hand, the picture expands into what `buffer_layout` writes: the boxes'
-order is `side_by_side(X1, X2)`, and the tracks from the bottom up are
-`connect("vss")`, `connect("a")`, `connect("mid")`, `connect("y")` and
-`connect("vdd")`. `connect` puts each wire at the lowest height clear of what
-is drawn so far, so for the buffer the line order is the call order; in
-general a picture states the order that `connect` only arrives at. Each
-`@net` on a port's track is `connect`'s spanning pin.
-
-This picture says little more than those six calls. A picture pays off where
-`connect` can't express the routing:
-- a net with two tracks;
-- a jog to reach a pin that only reaches one edge;
-- a crossing that has to stay balanced;
-- m5 over m4.
-
-Those need the routing IR, not `connect`. The lowering already takes any pin
-windows and obstacles as shapes (`lower(layout, graph, pins, objects)`), and
-it lands a via on a pin as it does on a tap's rail (`Design.via(at=pin)`).
-So placed instances can be routed by:
-- **pins:** each instance's placed pin shapes, named `X1.a`;
-- **obstacles:** each instance's bounding box, as a row's is.
-
-What's missing:
-1. **The parser:** boxes, several bands on a line, and pin labels.
-2. **Placement:** `side_by_side` and friends returning the placed pins and
-   boxes, as `place_rows` returns `NativeRows`.
-3. **A check** that a box's pin labels are the child's pin columns in order.
-   Only the child's layout knows that order, so `explain` should print it.
-
-### Stacks side by side: the Miller OTA
-
-The Miller OTA's `BESIDE_CORE` layout places three frames beside each other:
-the core stack, the second stage's stack, and the compensation's resistor
-and capacitor. It joins them with `access` and `route`: m2 arms and one m3
-trunk per gap. As a picture, each stack is drawn with row bands as today,
-the stacks side by side. Each gap is columns, and the routes are runs in
-them:
-
-```text
-                                          G              H
-top        [──── vdd ────]      well      [── vdd ──]
-tail       [ ibias.g ↓ •━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━•  ibias.g ↑ ] source_0
-input      [ ...         ]                ║        [ ...        ]
-load       [ y.sd ↓ •━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━• y.g ↓ ] driver_0
-ground     [──── vss ────]      ground    [── vss ──]
-```
-
-(A sketch only: the second stack's row names stand on the right, since the
-left margin belongs to the first.)
-
-What's missing here is placement, not notation:
-- `place_rows` places one stack.
-- A composition of stacks is planned and routed by the rows engine
-  (`layout.plan(Plan(placement=beside(...)))`), which places and routes
-  together.
-
-A picture needs the placement alone: `NativeRows` for every stack of a
-`beside`, with the passive frames' terminals as pins. Then the gap's runs
-expand into the routing IR as the rows' do now. The two stacks can't share
-a row's line, so lines that cross the gap need their own convention: each
-stack's lines are its own, and the gap's tracks are ordered against both.
-That is the one notation question composition raises, and the Miller OTA is
-the case to settle it on.
-
-### What was built: blocks that abut
-
-Blocks of blocks now compose by placement rather than by a picture of
-boxes: a block's pins are where its own layout puts them, at places that
-its parameters may state (`Layout.pins_at`, which the lowering
-fixes), a block drawn to abut its neighbours keeps its other shapes from
-its edges (`Layout.abut`), and the parent moves and mirrors the blocks so
-that their pins meet. `ic/blocks/dac_comparator` composes the StrongARM,
-drawn to abut, on a SAR ADC's two capacitor arrays, its inputs meeting the
-arrays' top plates by abutment (layout.md, "Cells that abut their
-neighbours"). The parent's own wires there (the supplies' rails taken on
-across the arrays) are shapes; boxes in pictures, for a parent that routes
-between its children, remain a proposal. The inverter's picture is the
-first whose supplies' pins are straps: its rails go on to its left and
-right edges, where a parent may abut it (none does yet, and the margins
-cost 0.26 µm of its width on sky130A and 1.26 µm on gf180mcuD), and its
-input's and output's pins reach the top edge that its schematic declares,
-where the buffer joins them with `connect` (ic/blocks/inverter, "Layout").
-
-### What I'd build first
-
-The buffer case, with the routing IR rather than `connect`: boxes in the
-parser, instance pins and boxes from placement, and the box check. It
-exercises the whole path on the smallest composed block. Then the Miller OTA,
-once placing a `beside` of stacks without routing exists.
+Moved to [composition.md](composition.md), which designs gap 15: stacks
+of rows and passive rows beside each other in one picture, with the
+Miller OTA and the resistor-load preamplifier drawn on paper. Blocks of
+blocks compose by placement instead (layout.md, "Cells that abut their
+neighbours"); boxes for instances in a picture remain a sketch there.
 
 ## Open questions
 
