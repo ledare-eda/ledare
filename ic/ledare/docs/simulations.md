@@ -243,3 +243,7 @@ solver directly to validate the kernel and model behavior.
 Standalone preparation gives each solver session a finite 3600-second deadline,
 allowing the existing slow extracted DC sweeps. Tools using `prepare(use(...))`
 can override it with `timeout=...`; Bazel pools use `simulation_schedule(timeout=...)`.
+A spec pool's planning action that exceeds its deadline lists the phases
+that it ran and how long each took (`tools/python/phases.py`): building
+the schematic, planning its batch, and drawing each layout within that;
+the other actions mark no phases.

@@ -869,18 +869,32 @@ def _lower(
             ),
         ):
             at = rows_at.get(base, 0)
+            # Where what lands on the pin is wider than its window, the two
+            # contradict whatever else holds: say both sizes.
+            why = held.get(name, "")
+            if low > high and pad is not None:
+                window, landing, size = (
+                    (terminal.rect.width, pad.width, "wide")
+                    if axis == "x"
+                    else (terminal.rect.height, pad.height, "tall")
+                )
+                why += (
+                    f" (the {terminal.layer} that lands on it, {_um(landing)} um "
+                    f"{size}, is {'wider' if axis == 'x' else 'taller'} than the "
+                    f"window, {_um(window)} um)"
+                )
             constraints.add(
                 base,
                 name + "." + axis,
                 low - at,
-                f"{name}: native {terminal.layer} pin window lower {axis}{held.get(name, '')}",
+                f"{name}: native {terminal.layer} pin window lower {axis}{why}",
                 (name,),
             )
             constraints.add(
                 name + "." + axis,
                 base,
                 at - high,
-                f"{name}: native {terminal.layer} pin window upper {axis}{held.get(name, '')}",
+                f"{name}: native {terminal.layer} pin window upper {axis}{why}",
                 (name,),
             )
     for node, axis, value, reason in _anchors(

@@ -700,13 +700,19 @@ contacts an odd number of grid steps apart, the reflection has no
 solution on the grid, which the lowering refuses, naming the point, rather
 than standing it half a step off as before. A picture whose point on the
 axis lands on contacts that the rows put off it fails as contradictory,
-the correspondence naming the point "its own image". *Rejected:* leaving
-such points to the tie-break (above); a pull toward the axis in the
-objective, as an end at nothing has toward its image (among the
-objective's optima the tie-break still decides); a statement per point
-that it stands on the axis (the declaration already says so); leaving out
-points drawn unlike their image (they still pair, as other points do, and
-the report lists them).
+the correspondence naming the point "its own image", and `draw` notes
+under the conflict where the axis stands across x, midway between the
+declaration's two contacts, and the contact or the gap between two that
+the picture draws the point at, with their x, which the conflict reaches
+only through a chain of rows. *Rejected:* leaving such points to the
+tie-break (above); a pull toward the axis in the objective, as an end at
+nothing has toward its image (among the objective's optima the tie-break
+still decides); a statement per point that it stands on the axis (the
+declaration already says so); leaving out points drawn unlike their image
+(they still pair, as other points do, and the report lists them);
+`expand` refusing such a point before the lowering (whether a via's pad
+in its contact's window keeps it off the axis depends on the rules, which
+`expand` doesn't have, as for contacts too near for a via each).
 
 **A picture states its techniques, which `expand` checks against the picture
 and `finish` against the drawn cell.** `shield(net, by=...)` and `clear(*rows)`,

@@ -136,7 +136,9 @@ feed leaving for one, or a stub. Which contact it is depends on the labels:
 
 A run continuing past that via is a separate wire, a feed. A `◆` on the
 track is none of these and isn't counted among them (see **Landings on a
-track** below).
+track** below). Through a `•`, a column meets a collector at its spine or at
+a feed's via: `expand` refuses one at an end contact touching a label, whose
+via joins the track alone (`•━• net.sd↑` joins it through a feed).
 
 **One track for two rows.** On a channel line, a `↓` label names the row
 above and a `↑` label the row below, so a run between two labels of one
@@ -657,14 +659,18 @@ half_turn(outa="outb", center="P", within=("r3", "r2"),
 Each point whose image is drawn alike becomes a geometric correspondence for
 the lowering, and a point that is its own image, on the axis (at the centre,
 for a half turn), is held there, but for an end at nothing, which only
-another image holds. `Expansion.asymmetric` lists every element that no
-declaration matches, by its name, and why: no image, a different net, drawn
-unlike its image (a via against a bend, other arms, other layers, an arrow
-to another edge, an end at nothing against a via or a bend), or a port
-without an image, named by the wire it exports (by its cell where two ports
-of one text export one wire). Only ports on nets a declaration renames are
-compared. A block's picture test in `ic/framework_tests` pins that list, so
-a new asymmetry is a test failure; explain gives each entry's position.
+another image holds. Where the contacts keep such a point off the axis
+across x, `draw`'s conflict notes where the axis stands, midway between
+the declaration's two contacts, and the contact or the gap between two that
+the picture draws the point at, with their x. `Expansion.asymmetric` lists
+every element that no declaration matches, by its name, and why: no image, a
+different net, drawn unlike its image (a via against a bend, other arms,
+other layers, an arrow to another edge, an end at nothing against a via or a
+bend), or a port without an image, named by the wire it exports (by its cell
+where two ports of one text export one wire). Only ports on nets a
+declaration renames are compared. A block's picture test in
+`ic/framework_tests` pins that list, so a new asymmetry is a test failure;
+explain gives each entry's position.
 
 An element that one declaration matches isn't listed, even where another
 loses it: a point may lose its image under one declaration and keep it under

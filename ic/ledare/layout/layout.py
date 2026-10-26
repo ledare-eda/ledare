@@ -190,6 +190,7 @@ from ic.ledare.layout.techniques import Cleared, Shielded, Spaced, Stated, Widen
 from ic.ledare.parameters_pb2 import EdgePin
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block, Generator, SchematicError
+from tools.python import phases
 
 __all__ = [
     "AtLeast",
@@ -2058,7 +2059,9 @@ class LayoutGenerator(Generic[P]):
         key = (parameters.SerializeToString(deterministic=True), pdk.name)
         cell = self._cache.get(key)
         if cell is None:
-            cell = self.draw(parameters, pdk).cell
+            # A phase of an action, which its timeout reports.
+            with phases.phase(f"drawing the layout of {self.name} on {pdk.name}"):
+                cell = self.draw(parameters, pdk).cell
             self._cache[key] = cell
         return cell
 
