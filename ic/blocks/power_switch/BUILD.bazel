@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
@@ -65,4 +66,19 @@ picture_explain(
     name = "power_switch_picture_explain",
     layout = "power_switch_layout:power_switch_layout",
     parameters = ":power_switch_parameters",
+)
+
+py_test(
+    name = "power_switch_layout_test",
+    size = "small",
+    srcs = ["power_switch_layout_test.py"],
+    deps = [
+        ":power_switch",
+        ":power_switch_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+    ],
 )

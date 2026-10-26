@@ -174,7 +174,8 @@ drawing or on `PYTHONHASHSEED`. Details:
 bound.** A check reduces samples with `spec.sigma` and `spec.mean`, and
 `expect` holds the one-sided bound at `spec.CONFIDENCE` (95 %, the same in
 every spec) to the limit, not the estimate, so that a margin that the
-samples can't support fails rather than passing by luck. Details:
+samples can't support fails rather than passing by luck; a statistic of
+samples that don't spread, which measure no mismatch, raises. Details:
 [specs.md](decisions/specs.md), "Monte Carlo statistics".
 
 **What a use requires of a block is data, which its spec reads.** The

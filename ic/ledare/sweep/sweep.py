@@ -74,8 +74,9 @@ def variants(
     combination's parameters are its parts' parameters, each replacing what
     the ones before it set, as a variant's replace the base's
     (`parameters.overridden`): later axes override earlier ones where they
-    set the same field, a repeated field too. The parts are read as
-    `parameters_type`, the block's parameters message."""
+    set the same field, a repeated field too. A part's clears (`clear`)
+    clear what the parts before it set, and the base's fields. The parts
+    are read as `parameters_type`, the block's parameters message."""
     if not sweep.axes:
         result = list(sweep.variants)
     else:
@@ -86,13 +87,20 @@ def variants(
                 parts = [base, *values]
                 name = "_".join(part.name for part in parts if part.name)
                 combined = parameters_type()
+                clear: list[str] = []
                 for part in parts:
+                    combined = parameters.cleared(
+                        combined, part.clear, f"variant {name}"
+                    )
+                    clear += [path for path in part.clear if path not in clear]
                     combined = parameters.replaced(
                         combined, part.parameters, f"variant {name}"
                     )
                 result.append(
                     sweep_pb2.Variant(
-                        name=name, parameters=text_format.MessageToString(combined)
+                        name=name,
+                        parameters=text_format.MessageToString(combined),
+                        clear=clear,
                     )
                 )
     if not result:
@@ -107,13 +115,34 @@ def variants(
     return result
 
 
-def merged(base: Message, changes: str, source: str) -> Message:
-    """`base` with the fields set in textproto `changes` replaced, recursing
-    into nested messages (`parameters.overridden`), as a ledare_block's
-    `parameters` replace a file's (`parameters.with_values`), but for an
-    empty list: `pins: []` sets no values, so it leaves the base's, where
-    the dict's `"pins": []` empties them."""
-    return parameters.overridden(base, changes, source)
+def with_tests(sweep: sweep_pb2.Sweep, tests: Sequence[str]) -> sweep_pb2.Sweep:
+    """`sweep` running the spec's tests that `tests` name, each a method's
+    name or several joined by ",", in place of the tests that it names
+    (`--tests`); without any, `sweep` as it is. `run` refuses a name that
+    the spec has no test of."""
+    names = [name for entry in tests for name in entry.split(",") if name]
+    if not names:
+        return sweep
+    narrowed = sweep_pb2.Sweep()
+    narrowed.CopyFrom(sweep)
+    narrowed.ClearField("tests")
+    narrowed.tests.extend(names)
+    return narrowed
+
+
+def merged(
+    base: Message, changes: str, source: str, clear: Sequence[str] = ()
+) -> Message:
+    """`base` with the fields that `clear` names cleared
+    (`parameters.cleared`), then those set in textproto `changes` replaced,
+    recursing into nested messages (`parameters.overridden`), as a
+    ledare_block's `parameters` replace a file's (`parameters.with_values`),
+    but for an empty list: `pins: []` sets no values, so it leaves the
+    base's, where the dict's `"pins": []` empties them, and a variant
+    clears them instead."""
+    return parameters.overridden(
+        parameters.cleared(base, clear, source), changes, source
+    )
 
 
 @dataclass(frozen=True)
@@ -225,7 +254,7 @@ def _check_variant(
     spec_class = _spec_class(block)
     path = block.parameters_files[sweep.pdk]
     base = parameters.parse(path.read_text(), generator.parameters_type, str(path))
-    params = merged(base, variant.parameters, f"variant {variant.name}")
+    params = merged(base, variant.parameters, f"variant {variant.name}", variant.clear)
     report.parameters = text_format.MessageToString(params)
     (directory / "parameters.textproto").write_text(report.parameters)
     requirements = requirements_lib.read(
@@ -701,6 +730,13 @@ def main(argv: Sequence[str]) -> int:
         default=4,
         help="simulations each variant runs at once (default: 4)",
     )
+    parser.add_argument(
+        "--tests",
+        action="append",
+        default=[],
+        help="the spec's tests to run, by method name, comma-separated, in "
+        "place of the sweep file's `tests` (default: those, or all)",
+    )
     # From the file of arguments that ledare_block writes from the block's
     # LedareBlockInfo, `@` and its path in the runfiles.
     parser.add_argument("--block", required=True)
@@ -768,7 +804,9 @@ def main(argv: Sequence[str]) -> int:
         others=tuple(args.others),
     )
     sweep_path = _user_path(args.sweep)
-    sweep = text_format.Parse(sweep_path.read_text(), sweep_pb2.Sweep())
+    sweep = with_tests(
+        text_format.Parse(sweep_path.read_text(), sweep_pb2.Sweep()), args.tests
+    )
     if args.out:
         output = _user_path(args.out)
     else:

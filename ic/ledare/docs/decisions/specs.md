@@ -194,8 +194,9 @@ part matters: five hand-picked conditions missed the real worst one, so a
 change predicted to reach 1.28 ns reached 1.34 ns (with the extraction of
 the time); and without LVS, an extraction can look right and be wrong
 (verification.md, "Post-layout results need a layout that passes LVS").
-Variants are textproto merged over the block's parameter file, so a
-sweep states only what changes, and the result is a parameter file to copy;
+Variants are textproto merged over the block's parameter file, after
+the fields that they clear, so a sweep states only what changes, and the
+result is a parameter file to copy;
 every variant keeps the block's requirements (see "What a use requires of
 a block is data"). A variant may change a parent's children's fields; it
 then places a cell that no target declares, which the sweep reports and
@@ -524,6 +525,30 @@ requirements state apart); bootstrap bounds (they need many samples to be
 right in a tail, and the chi-square's are exact for normal samples); an
 allowance in the lenient direction, passing unless the samples show a
 failure (the problem: a thin margin passes by luck).
+
+**A statistic of samples that don't spread is refused.** `expect` raises
+for a statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of
+their size or the limit's, and the report keeps why as the test's error,
+with the measurements that the test made before it. Such samples measure
+no mismatch, and a check of them passes measuring nothing: the CDAC's
+3-sigma DNL and INL on gf180mcuD were 0 and passed while GF180's models
+gave its MIM capacitors no mismatch (netlists_and_simulation.md, "A cell
+whose models draw no mismatch gets one from the PDK's documented
+matching"), and so did the current DAC's 3-sigma INL at codes 0 and 7,
+which its endpoint line passes through, on both PDKs. The tolerance is
+far from both sides: rounding leaves about 1e-16 of the values or the
+limit, and of the blocks' checks, the bound nearest its estimate stood
+0.66 % of its limit from it. A block leaves such a statistic out, as the
+current DAC's linearity does its endpoints, or gives the devices that it
+depends on a mismatch. *Rejected:* a failed measurement with a reason (its
+margin, which sweeps and optimizers read, would be made up, as the bound
+is the estimate and passes, and `Measurement` would need a field that only
+this sets); refusing in `sigma` and `mean`, which also reduce statistics
+that no check holds to a limit (the CDAC's spread at each code, of which
+it checks the worst, its ends 0 by the line through them, and the drops'
+unit sigma in `layout/calibration.py`); a tolerance of the values' size
+alone, which misses rounding about a value that is 0 by construction; a
+warning, which passes.
 
 ## Operating point
 

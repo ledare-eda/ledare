@@ -4,7 +4,7 @@ block's proto, with the values that BUILD states inline merged over them."""
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import TypeVar
 
 from google.protobuf import json_format, text_format
@@ -203,10 +203,49 @@ def overridden(base: M, changes: str, source: str = "changes") -> M:
     base's fields, `pins: []` leaves the base's values, as textproto sets no
     empty list (where ledare_block's dict `{"pins": []}` empties the field;
     see `with_values`), and on a repeated field of messages `pins {}` adds
-    an empty element, which then lacks its required fields."""
+    an empty element, which then lacks its required fields. `cleared` clears
+    fields, as a sweep's variant does before its snippet merges."""
     merged = replaced(base, changes, source)
     check_required(merged, source)
     return merged
+
+
+def cleared(base: M, paths: Sequence[str], source: str = "changes") -> M:
+    """`base` with the fields that `paths` name cleared, each a path of
+    field names joined by "." (`tail.w`): a message or a scalar unset, a
+    repeated field or a map emptied, and everything else as in `base`; a
+    path through a message that `base` doesn't set clears nothing. A path
+    that names no field of `base`'s type is an error naming `source`. The
+    result's required fields aren't checked: a snippet merged over it may
+    set them again (`overridden`)."""
+    result = type(base)()
+    result.CopyFrom(base)
+    for path in paths:
+        names = path.split(".")
+        descriptor = result.DESCRIPTOR
+        assert descriptor is not None
+        for name in names[:-1]:
+            field = descriptor.fields_by_name.get(name)
+            nested = None if field is None or field.is_repeated else field.message_type
+            if nested is None:
+                raise ParameterError(
+                    f"{source}: clear {path!r}: {name} is no field of "
+                    f"{descriptor.full_name} that holds one message"
+                )
+            descriptor = nested
+        if names[-1] not in descriptor.fields_by_name:
+            raise ParameterError(
+                f"{source}: clear {path!r}: {descriptor.full_name} has no field "
+                f"{names[-1]}"
+            )
+        message = result
+        for name in names[:-1]:
+            if not message.HasField(name):
+                break
+            message = getattr(message, name)
+        else:
+            message.ClearField(names[-1])
+    return result
 
 
 def replaced(base: M, changes: str, source: str = "changes") -> M:

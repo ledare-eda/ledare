@@ -111,14 +111,32 @@ class Mismatch:
 
 
 @dataclass(frozen=True)
+class Compared:
+    """A parasitic of the layout compared with its mirror image's, and the
+    most by which the two may differ: the absolute tolerance plus the
+    relative tolerance of the larger."""
+
+    quantity: str
+    mirror: str
+    value: float
+    mirror_value: float
+    unit: str
+    limit: float
+
+
+@dataclass(frozen=True)
 class Comparison:
     """How many parasitics were compared with their mirror images', those
     that differ, and the nets that the mirrored pairs give no mirror image,
-    which weren't compared through them."""
+    which weren't compared through them; and each value compared within a
+    limit, passing or not, with its limit, so that a pair's margin is kept.
+    A net whose resistances between two terminals number differently from
+    its image's has no such comparison, only a mismatch."""
 
     compared: int
     mismatches: list[Mismatch]
     unmirrored: list[str]
+    comparisons: list[Compared] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -422,6 +440,7 @@ def compare(
     flat, through = _mirrors(package)
     known = names.flat_nets(package)
     mismatches: list[Mismatch] = []
+    comparisons: list[Compared] = []
     compared = 0
 
     def check(
@@ -435,7 +454,9 @@ def compare(
         nonlocal compared
         compared += 1
         absolute, relative = tolerance
-        if abs(value - other) > absolute + relative * max(value, other):
+        limit = absolute + relative * max(value, other)
+        comparisons.append(Compared(quantity, mirror, value, other, unit, limit))
+        if abs(value - other) > limit:
             mismatches.append(Mismatch(quantity, mirror, value, other, unit))
 
     def capacitance(pair: frozenset[str]) -> str:
@@ -542,7 +563,7 @@ def compare(
                 "ohm",
                 RESISTANCE_TOLERANCE,
             )
-    return Comparison(compared, mismatches, sorted(flat.unmirrored))
+    return Comparison(compared, mismatches, sorted(flat.unmirrored), comparisons)
 
 
 # The parasitic rules of matched groups, by the name that reports and

@@ -70,6 +70,25 @@ message SymmetryReport {
   // explicitly requested, also in a module without pairs (see
   // ic/ledare/layout/mirror.py), in the schematic's order.
   repeated GroupParasitics groups = 7;
+  // Each value compared with its mirror image's within a limit, passing or
+  // not, in the order compared, so that a passing one's margin, its limit
+  // less the values' difference, is kept. A net whose resistances between
+  // two terminals number differently from its image's has none: it is only
+  // a mismatch.
+  repeated MirrorComparison comparisons = 8;
+}
+
+// A parasitic compared with its mirror image's.
+message MirrorComparison {
+  // As in SymmetryMismatch.
+  string quantity = 1;
+  string mirror = 2;
+  double value = 3;
+  double mirror_value = 4;
+  string unit = 5;
+  // The most by which the two may differ: an absolute tolerance plus a
+  // relative one of the larger (ic/ledare/layout/mirror.py).
+  double limit = 6;
 }
 
 // A matched group's parasitic rules.

@@ -381,6 +381,28 @@ class WidenedTest(unittest.TestCase):
                 stated = _draw(pdk, least)
                 self.assertEqual(layout.cell.fingerprint(), stated.cell.fingerprint())
 
+    def test_drawn_counts_its_lowerings_on_every_placement(self) -> None:
+        # At auto, the rows are lowered on as near as the rules let them,
+        # then placed again at the least gaps, where they draw as those
+        # gaps stated do: in more lowerings than those.
+        pdk = pdks.load("gf180mcuD")
+        counts = []
+        for gaps in ((auto, auto), _LEAST["gf180mcuD"]):
+            layout, native = _placed(pdk, gaps)
+            expansion = expand(
+                _CASE.routing(), native, name="track", symmetry=_CASE.symmetry
+            )
+            with mock.patch.object(
+                expansions, "lower", wraps=expansions.lower
+            ) as lowered:
+                drawn = draw(layout, expansion, native)
+            self.assertEqual(drawn.lowerings, lowered.call_count)
+            self.assertGreater(drawn.seconds, 0)
+            counts.append(drawn.lowerings)
+        derived, stated = counts
+        self.assertGreater(derived, stated)
+        self.assertGreaterEqual(stated, 1)
+
     def test_without_the_needed_orders_room_draw_widens_by_the_errors(self) -> None:
         # Where the room of the orders that draw needs doesn't widen the
         # rows, it widens them by the error's own room, so that the error

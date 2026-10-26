@@ -113,14 +113,23 @@ A sweep file is a textproto of `ledare.Sweep`
   may be empty for the base itself. `pins: []` sets no values, so it
   leaves the base's, where `"pins": []` in a BUILD file's `parameters`
   empties them ([writing_a_block.md](writing_a_block.md#build)).
+* `clear`, in a variant: fields of the parameters to clear before its
+  `parameters` merge, each a path of field names joined by `.`
+  (`"wire_width"`, `"tail.w"`): unset, or for a repeated field or a map,
+  emptied, which a textproto can't say. So `clear: "pins"` empties the
+  pins, and the power switch's wires and rail at their least widths are
+  `variants { name: "least" clear: "wire_width" clear: "rail_width" }`.
 * `axes`: a grid. Every combination of one value from each axis is a
   variant, applied to each of `variants` (or to the base if there are none),
   named by joining the names with `_`. Later axes override earlier ones
   where they set the same field, a repeated field too, as a variant's
-  `parameters` override the base's.
+  `parameters` override the base's, and a value's `clear` clears what the
+  parts before it set, and the base's fields.
 * `tests`: the spec's test methods to run, e.g. `"test_decisions"`; all of
-  them if empty. Leaving out slow tests (e.g. Monte Carlo offsets) makes a
-  first, broad sweep much faster.
+  them if empty, each at every one of its conditions, before and after
+  layout. Name the tests in question: sweeps of six of the power switch's
+  variants took 15 to 80 minutes with all of them. `--tests` names them on the
+  command line instead (see [Running](#running)).
 * `schematic_only: true`: check only the schematics, for quick screening:
   no GDS, DRC, LVS, extraction or post-layout spec tests. A spec that
   measures the layout (`Spec.layout_size`) still draws it, so its area
@@ -150,10 +159,15 @@ axes {
 ## Running
 
 ```sh
-bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--workers N]
+bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] [--jobs N] [--workers N]
 ```
 
 * Paths are relative to where you run `bazel run`.
+* `--tests=test_drop,test_area` runs those of the spec's tests in place of
+  the file's `tests`, so that one file serves a broad sweep and a narrow
+  one; a name that the spec has no test of is an error. Both write to the
+  same directory unless `--out` says otherwise, the later over the
+  earlier.
 * Worker processes check `--jobs` variants at a time, reusing each worker
   for several variants; with `--jobs=1`, each variant gets its own process.
   Each variant simulates `--workers` conditions at a time (default 4).
@@ -177,7 +191,7 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--out DIR] [--jobs N] [--wo
   variants on SKY130, with the Monte Carlo offset test, took 14 minutes,
   eight at a time, before the extraction kept every net's capacitance
   (which made simulating them about twice as slow). Leaving out slow tests
-  (e.g. `tests: "test_decisions"`, without the offset test) makes a first,
+  (e.g. `--tests=test_decisions`, without the offset test) makes a first,
   broad sweep faster. A block with matched groups of MOSFETs also
   simulates, for `sym`, the operating point that its spec names and a
   Monte Carlo of two units for each unit and current per finger of its
