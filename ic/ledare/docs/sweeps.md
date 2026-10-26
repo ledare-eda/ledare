@@ -305,8 +305,23 @@ bazel run //ic/blocks/strongarm:strongarm_layout_golden -- --update
 ## Things to know
 
 * A sweep explores parameters, using the block's current generators and
-  requirements. To try a different layout, change the layout generator
-  (or a copy of it in `scratch/`) and sweep again.
+  requirements. To sweep another of the block's layout generators, name
+  it after the sweep file, as `module:function`:
+
+  ```sh
+  bazel run //ic/blocks/strongarm:strongarm_sweep -- scratch/tail.textproto \
+    --layout=ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout
+  ```
+
+  It must lay out the block's schematic, and be in the block's library,
+  which the sweep imports it from. To try a layout that none of them
+  draws, change a layout generator, or add one to the block's library,
+  and sweep again.
+* A sweep reads some of the block's sources as it goes, through runfiles
+  that link into the source tree: each variant reads its parameter file
+  when it starts, and each worker imports the layout generator at its
+  first variant. Edit them while it runs and some later variants run the
+  edited code, others not; explore an edit in another worktree.
 * Post-layout results need a layout that passes LVS. An exploration that
   skips LVS can be badly misleading: an n-well that wasn't connected to the
   supply once made a StrongARM look 10 % faster than it was. So a variant

@@ -165,8 +165,8 @@ costs:
   each of a sweep's workers imports the layout generator
   (`runner.layout_generator`) and reads its variant's parameter file
   when it reaches the variant; one variant read 33.73 mV, its rerun
-  33.76. *Proposal:* say so in AGENTS.md, and have a sweep snapshot
-  its sources or warn.
+  33.76. AGENTS.md and sweeps.md say so. *Proposal:* have a sweep
+  snapshot its sources or warn.
 - **ngspice ignores an unknown instance parameter** (!191), and on a
   subcircuit without a warning (proposals/gradient.md records `delvto`
   so); the kernel reads ngspice's log only on failure
@@ -204,11 +204,6 @@ costs:
 - **An axis point that the contacts contradict** fails as a raw
   conflict (`2 …spine.x = 0 um`) that doesn't name the contact that puts
   it off the axis (!193). *Proposal:* `expand` names the contact.
-- **More than 26 named lines** fail an assertion that prints only the
-  name (`assert k < 26 and len(name) >= 2, name`) in `relabelling`, the
-  renaming tests' helper (`routing/renaming.py`, !192), and the folded
-  cascode's picture was cut to fit. *Proposal:* lift the limit, or
-  raise an error that names it.
 
 ## Usability and ergonomics
 
@@ -230,10 +225,6 @@ costs:
   row's settings split between `tap()` and
   `place_rows(rail_widths=...)`. *Proposal:* let a field be marked
   native-only.
-- **A sweep can use another layout only through an undocumented flag**
-  (!189): `-- --layout=module:function` overrides the arguments file,
-  but sweeps.md says to edit the generator (pictures.md documents the
-  flag for explain only). *Proposal:* document it in sweeps.md.
 - **A sweep can't clear an optional field** (!188; `parameters.py`
   documents the limit); the power switch's sweep needed a sentinel that
   its layout treats as unset. *Proposal:* a variant's list of fields to
@@ -304,20 +295,12 @@ costs:
 - **The edit tool runs only through Bazel** (!192), so it waits on
   Bazel's lock while tests run. *Proposal:* let `check` and `ruler`
   run without Bazel.
-- **`timeout` stops Bazel with SIGTERM** (!191), which crashed the
-  Bazel server on a run of over an hour; AGENTS.md says only to use
-  finite timeouts. *Proposal:* recommend `timeout -s INT`, and say how
-  to resume a run.
 - **`lowering.py` is about 2,650 lines**, `_lower` about 1,075 of them
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
 - **A simulation's progress message names only its request's file**
   (`spec/simulation.bzl`, !191), so a profile can't say which block's
   simulations cost what. *Proposal:* name the pool in it.
-- **`//:format` doesn't fix what `//:format.check` flags** (!188): the
-  check runs buildifier's lint with every warning, the fix doesn't
-  apply its lint fixes (`tools/format/BUILD.bazel`). *Proposal:* add
-  `-lint=fix` to the fix's arguments.
 
 ## Docs
 

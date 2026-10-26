@@ -116,6 +116,11 @@ def fingerprints(
     return found[0], found[1]
 
 
+# The lines that `relabelling` can rename: two letters, the first from "q"
+# down to "a".
+_LINES = 17 * 26
+
+
 def relabelling(*pictures: str) -> dict[str, str]:
     """New names for the header letters and the line names of ``pictures``,
     which a block composes, so that each kind sorts the other way round:
@@ -133,10 +138,24 @@ def relabelling(*pictures: str) -> dict[str, str]:
     ordered = sorted(letters)
     names = dict(zip(ordered, reversed(ordered), strict=True))
     # An overlay names the line that it draws on as the picture below does,
-    # where that may be a row's.
-    for k, name in enumerate(sorted(lines - rows)):
-        assert k < 26 and len(name) >= 2, name
-        names[name] = ("q" + chr(ord("z") - k)).ljust(len(name), "x")
+    # where that may be a row's. The new names' first two letters count
+    # down from "qz" to "aa", which the rest, x's, doesn't reorder.
+    renamed = sorted(lines - rows)
+    if len(renamed) > _LINES:
+        raise ValueError(
+            f"relabelling renames at most {_LINES} lines, not {len(renamed)}"
+        )
+    for k, name in enumerate(renamed):
+        if len(name) < 2:
+            raise ValueError(
+                f"relabelling can't rename line {name!r}: it renames a line "
+                "with two letters or more, keeping its length"
+            )
+        first, second = divmod(k, 26)
+        new = (chr(ord("q") - first) + chr(ord("z") - second)).ljust(len(name), "x")
+        if new in rows:
+            raise ValueError(f"relabelling would rename line {name!r} as row {new!r}")
+        names[name] = new
     return names
 
 
