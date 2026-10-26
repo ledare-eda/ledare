@@ -30,14 +30,9 @@ and functions rather than lines, which move.
   confidence level, are decided (its decisions and the blocks'
   requirements record them); its re-simulation and the blocks' README
   figures are under way.
-- **An electromigration check.** decisions/verification.md ("Deferred")
-  says to propose it once wires have widths, which !188 added: the
-  limits in each descriptor (GF180's design manual gives them; SKY130's
-  need a source), each wire's current at the spec's operating point
-  through a resistive network of the drawn metal, for blocks that
-  switch average and RMS currents from a transient, and a test per
-  block and PDK. The folded cascode's supplies are as wide as its
-  parameter file's arithmetic says, and nothing checks it.
+- **An electromigration check**: designed in
+  [electromigration.md](electromigration.md), which the user has
+  decided; nothing is built.
 - **Gap 20, a collector of one side of a row's bundle**
   ([routing_pictures.md](routing_pictures.md)). The reason for it is
   the folded cascode's finger counts: its picture draws the parameter
