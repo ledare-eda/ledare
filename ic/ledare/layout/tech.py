@@ -39,6 +39,9 @@ class Tech:
         self._cuts = {cut.name: cut for cut in self.rules.cuts}
         self._rules = {(rule.layer, rule.other): rule for rule in self.rules.rules}
         self.metals: tuple[str, ...] = tuple(self.rules.metals)
+        # The least space between two layers' shapes, by pair, as
+        # spacing.layer_space finds it, kept as long as this Tech.
+        self.spaces: dict[tuple[str, str], int] = {}
 
     @property
     def name(self) -> str:

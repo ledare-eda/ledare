@@ -417,11 +417,9 @@ measures, the preamplifier with its inputs equal, the mirror bank at its
 reference current, the folded cascode with its output where it idles),
 at which every group's drops are within their limits, the folded
 cascode's MB1 and MB2 nearest (199 of 262 µV); the clocked comparators,
-which have none, list their groups' drops as unchecked; and three groups
-fall short of the same coupling, as step 5 measured them: the mirror
-bank's bank, whose outputs' drain wiring doesn't follow their fingers,
-the low-offset OTA's pair, whose drains `x` and `out` the rows
-put at different distances from the tail, and the folded cascode's
+which have none, list their groups' drops as unchecked; and two groups
+fall short of the same coupling: the mirror bank's bank, whose outputs'
+drain wiring doesn't follow their fingers, and the folded cascode's
 mirror M9, M10, with `x` beside one's drain and `out` beside the
 other's. Every symmetry test passes.
 Of the 57 groups and PDKs, the 17 minimal ones meet their level and none
@@ -454,9 +452,8 @@ fails, so that a forgotten one shows, and the benches build the
 testbenches already).
 
 **The blocks offer their precise groups kept clear, and adopt it where it
-costs little.** The StrongARM (`input_pair_columns`), the low-offset OTA
-(`pair_columns`, and `load_columns` for its load's quad) and the Miller
-OTA (`pair_columns` and `load_columns`, its pair's row and its mirror's)
+costs little.** The StrongARM (`input_pair_columns`) and the Miller OTA
+(`pair_columns` and `load_columns`, its pair's row and its mirror's)
 offer their precise groups' rows in a group whose columns are clear, by
 a parameter (`ledare.RowsPlan.Group.Columns`; unset, or `ANY`, draws the
 rows without a group, as before). A sweep of each on each PDK through
@@ -470,10 +467,6 @@ limit is 1 %):
 |---|---|---|---|---|---|
 | StrongARM, sky130A: the pair | 155 → 194 µm², over the limit of 193.75 µm² | passes but for the area; decides in 388 rather than 386 ps, with 0.412 rather than 0.403 pJ | 12.5 % → none | the clock's wiring 4.07 → 7.20 fF, its coupling to each input 0.169 → 0.227 fF | no |
 | StrongARM, gf180mcuD: the pair | 257 → 309 µm², 20 % more (limit 321 µm²) | passes; 689 rather than 695 ps, 1.52 rather than 1.51 pJ | 2.67 % → none | the clock's wiring 3.55 → 6.65 fF, to each input 0.029 → 0.212 fF | no |
-| Low-offset OTA, gf180mcuD: the pair | 1033 µm², the same | the same to 0.1 % | the pair's 8.31 → 1.31 % (its drains over each other's gates) | the inputs' coupling to each other 1.37 → 1.87 fF | yes |
-| Low-offset OTA, gf180mcuD: both quads | 1033 → 1250 µm², 21 % more (limit 1291 µm²) | passes | and the load's 9.33 % → none | the inputs' coupling to each other 6.29 fF | no |
-| Low-offset OTA, sky130A: the pair | 3536 → 3642 µm², 3.0 % more | the same to 0.1 % | the pair's 2.12 → 0.475 % | `ibias`'s wiring 15.4 → 30.5 fF | yes |
-| Low-offset OTA, sky130A: both quads | 3896 µm², 10.2 % more than neither, 7.0 % more than the pair | passes; offset per gradient 4 % more | the pair's 0.413 %, the load's 2.31 → 0.413 % | the inputs' coupling to each other 9.49 → 19.7 fF | no |
 | Miller OTA, gf180mcuD: the pair and the mirror | 2930 µm², the same | 0.8 % or less | 4.5 % and 10 % → none | `out`'s coupling to each input 1.12 → 0.33 fF | yes |
 | Miller OTA, sky130A: the pair and the mirror | 1366 → 1443 µm², 5.6 % more (limit 3500 µm²) | 0.3 % or less, over the passive corners too | 14.1 % and 5.5 % → none | `out`'s coupling to each input 1.02 → 0.37 fF | yes |
 
@@ -486,12 +479,11 @@ model here simulates (the gate's coupling to that metal is in the
 extraction, but stress and the interface's passivation are in no
 model), so it shouldn't take most of the room that the limits leave for
 a search and for the rows engine's changes, nor what the block measures
-against. So the low-offset OTA keeps its pair's quad clear on both PDKs
-and its load's on neither: the load's would take 21 % more area on
-gf180mcuD, and on both PDKs it would stand the inputs' columns beside
-the load, which more than doubles their coupling to each other, from the
-reference buffer's output to its reference input (its finding 11). The
-Miller OTA keeps its pair and its mirror clear on both PDKs: on
+against. A picture states the rows that it keeps clear (`clear`)
+rather than offering a group: the low-offset OTA's keeps both its quads
+clear at no cost, as its pins are pieces of its routing and its inputs
+cross beside its pair, so nothing but each quad's own nets crosses
+them. The Miller OTA keeps its pair and its mirror clear on both PDKs: on
 gf180mcuD the columns kept off fit within the width that its second
 stage's row sets, and on both `out`, which steps by the full scale, no
 longer crosses its first stage. The StrongARM keeps nothing clear. Its
@@ -518,13 +510,12 @@ README weighs. The 3-sigma
 offsets of the specs' 30 to 100 Monte Carlo samples differ between layouts by sampling: the
 extracted netlists' devices draw other random values where the
 extraction lists them in another order (where it lists them in the same
-order, as for the Miller OTA on gf180mcuD and the low-offset OTA's pair
-on both PDKs, they agree to 0.01 %); with 400 samples, the Miller OTA's
+order, as for the Miller OTA on gf180mcuD, they agree to 0.01 %); with 400 samples, the Miller OTA's
 on sky130A are 9.53 and 9.38 mV after layout, without and with clear,
 where the spec's 50 give 7.36 and 10.2 mV. *Rejected:* adopting clear
 wherever the spec passes within its area limit (the StrongARM on
-gf180mcuD and the low-offset OTA's load there take four fifths of that
-room or more, for a rule that nothing simulates); judging by the
+gf180mcuD took four fifths of that room, for a rule that nothing
+simulates); judging by the
 specs' 3-sigma offsets (they differ by sampling, as above); a keep-out
 on the comparators' inputs alone, of the clock (an aggressor is intent
 of its own, for another proposal; clear keeps every other net off, and
@@ -1069,7 +1060,10 @@ tall, on SKY130, and in a follower can't join `inn` to `out` on either,
 as their pins don't overlap in height. `vdd`'s pin, the strap on
 M3's side, also moves the load's drops apart, 24.1 and 30.9 µV on
 GF180MCU and SKY130 rather than 0.06 and 1.55 µV, against limits of 170
-and 215 µV. No block places the OTA. When one does, the OTA's signal
+and 215 µV. The low-offset OTA's picture exports its pins so too
+(`inp`'s and `inn`'s on their outer columns beside the pair), which keeps
+the bias's and the supplies' columns off its quads, so that both are
+kept clear. No block places the OTA. When one does, the OTA's signal
 ports declare the edges where it joins them in `PortSpec.edge`, the
 picture runs their pins there with arrows, short, which `finish` checks,
 and its supplies stay rails and straps. *Rejected:* full-height m3
@@ -1081,6 +1075,29 @@ such columns, has half the wiring on `out` and `inn` with the picture's
 pins, and 2.5 % (GF180MCU) and 3.3 % (SKY130) more worst-case bandwidth
 after layout); edges and arrows now (deciding the interface for a parent
 that does not exist yet).
+
+**The low-offset OTA's picture crosses its inputs above its pair, with an
+`m2` strip of `vss` between the crossing and the well.** Each input has a
+gate on both sides of the axis in both rows of the pair's quad, so the
+inputs cross on four `m2` tracks between the substrate tap and the
+pair's upper row, on a column per input and side standing on that row's
+gates, whose feeds below it reach the lower row's. A four-track
+crossing's middle tracks and steps are images under a half turn, not
+mirror images: next to the substrate tap's rail, with the well beyond
+it, the crossing coupled the inputs to `vdd` 0.43 and 0.49 fF on SKY130,
+13 % apart, which the symmetry test fails, so a strip of `vss` on `m2`
+over that rail stands between, and they couple 0.161 fF each. The upper
+row's gates are accessed on a line of their own below the crossing, so
+that each input's path between its gates takes as many vias as the
+other's. *Rejected:* the crossing above the load, as the rows engine drew
+it (the inputs' columns over the load's gates); the crossing without the
+strip (above); a track of `vss` between the rail and the crossing (as
+symmetric, a track higher); the upper row's gates accessed on the
+crossing's own vias (a line lower, but `inp`'s path between its gates
+then takes four via2s more than `inn`'s, 8 to 14 Ω apart, which the
+symmetry test fails); a picture per PDK (one serves both, the load's
+gates joined by a diode connection rather than a landing, as their
+contacts stand in another order against `x`'s column on each PDK).
 
 **`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of its
 own.** A target for another use is a variant of its block, and a block of

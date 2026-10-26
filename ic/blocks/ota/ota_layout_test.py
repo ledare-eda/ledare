@@ -1,6 +1,5 @@
-"""The OTA's layout: its picture is kept formatted, it draws every finger
-and its ports' pins on the layers that a parent joins, and it refuses the
-low-offset OTA's quads' settings.
+"""The OTA's layout: its picture is kept formatted, and it draws every
+finger and its ports' pins on the layers that a parent joins.
 
 What the layout draws is pinned by the block's layout golden. The tests of
 Ledare that use the OTA's picture are in ic/framework_tests.
@@ -12,7 +11,6 @@ import unittest
 from ic.blocks.ota import ota_parameters
 from ic.blocks.ota.ota_layout import ROUTING, ota_layout
 from ic.blocks.ota.ota_pb2 import OtaParameters
-from ic.ledare.layout.layout import LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
 
@@ -49,29 +47,6 @@ class OtaLayoutTest(unittest.TestCase):
                         ("vss", "m1"),
                     },
                 )
-
-    def test_refuses_the_quads_columns_clear(self) -> None:
-        # The low-offset OTA's settings, which this layout doesn't read:
-        # CLEAR is an error that names the parameter, and ANY draws as unset.
-        pdk = pdks.load("gf180mcuD")
-        p = params(pdk.name)
-        descriptor = p.DESCRIPTOR
-        assert descriptor is not None
-        for field in ("pair_columns", "load_columns"):
-            enum = descriptor.fields_by_name[field].enum_type
-            assert enum is not None
-            with self.subTest(field):
-                any_ = params(pdk.name)
-                setattr(any_, field, enum.values_by_name["ANY"].number)
-                self.assertEqual(
-                    ota_layout(any_, pdk).proto(), ota_layout(p, pdk).proto()
-                )
-                clear = params(pdk.name)
-                setattr(clear, field, enum.values_by_name["CLEAR"].number)
-                with self.assertRaisesRegex(
-                    LayoutError, f"^{field} is CLEAR, which only the low-offset"
-                ):
-                    ota_layout(clear, pdk)
 
 
 if __name__ == "__main__":

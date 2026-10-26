@@ -1408,7 +1408,14 @@ What a picture can't draw, from the ports and from the plan's statements
     picture per PDK (the sky130A one draws on both, 2.4 µm wider on
     gf180mcuD). *Proposal:* none in the notation: block code chooses a text
     per PDK, and explain's comparison of the PDKs says where one means
-    something else on another.
+    something else on another. The low-offset OTA, whose quads' places
+    hold one or two contacts of a net on gf180mcuD and two to four on
+    sky130A, draws one picture on both: collectors, landings and an
+    access per place of the quad's gates hold whatever the sizes. Only
+    its load's gate contacts, at ±6.85 µm on gf180mcuD and one on the axis
+    on sky130A, stand in another order against `x`'s column on each, so
+    its picture joins them with a diode connection (`x.sd+g`), where a
+    landing of the column on their track would need a text per PDK.
 12. **Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
     states orders, not distances. *Proposal:* a declaration, `apart(("clk",),
     ("outp", "outn"), pitches=2)`, that becomes orders with a least distance
@@ -1956,8 +1963,8 @@ What remains:
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
 9. **Deleting the rows engine's routing,** once the last blocks that it
-   routes (`current_dac`, `folded_cascode`, `ota_low_offset`,
-   `resistor_preamp` and `miller_ota`) are ported. The boundary is
+   routes (`current_dac`, `folded_cascode`, `resistor_preamp` and
+   `miller_ota`) are ported. The boundary is
    drawn: native rows, the pictures and authored routing need only the
    rows' placement (`//ic/ledare/layout/rows:placement`), so the routing
    (`//ic/ledare/layout/rows`) can go whole, and with it

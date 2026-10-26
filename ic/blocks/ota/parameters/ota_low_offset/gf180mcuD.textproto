@@ -29,14 +29,3 @@ bias_current { amperes: 10e-6 }
 # cross-coupled quads (see README.md, "Matching").
 input_matching: PRECISE
 load_matching: PRECISE
-# The pair's quad in a group whose columns are clear: only its own nets'
-# columns cross its rows, and ibias's and vdd's stand beside them, within
-# the width that the load's 6 um fingers set, so the cell is the same and
-# the spec's figures are the same to 0.1 %. Other nets' metal over each
-# member's gates falls from 8.31 % to 1.31 %, the other side's drain's,
-# which a quad kept clear still has; the inputs couple 1.87 rather than
-# 1.37 fF to each other (finding 11). The load's quad kept clear too would
-# have nothing over it, rather than 9.33 %, but the cell would be 21 %
-# larger, 1250 um^2, for a rule that nothing simulates, and the inputs
-# would couple 6.29 fF (see README.md, "Keeping columns off the quads").
-pair_columns: CLEAR

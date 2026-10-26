@@ -209,6 +209,14 @@ supply's rail, and the inputs' columns drawn in an overlay over the quad's
 drains on their x. Its [README](../../blocks/preamp/README.md#layout)
 gives its results against the unchanged spec.
 
+The [low-offset OTA](../../blocks/ota/ota_low_offset_layout.py) routes
+its pair's and its load's cross-coupled quads from a picture on both
+PDKs: `x`'s and `out`'s drains on tracks across the axis, which a column
+each lands on, the inputs crossing on four tracks above the pair, under
+an `m2` strip of `vss` that keeps them from the well, and both quads
+kept clear (`clear`). Its [README](../../blocks/ota/README.md#layout-2)
+gives its results against the unchanged spec.
+
 The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
 is this API's small example on passive terminals: `Layout.resistors` places the
 units and their tap, straight M1 wires join them, and its ports' pins are on M1,
