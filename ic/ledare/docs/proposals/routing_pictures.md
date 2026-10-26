@@ -1666,39 +1666,116 @@ What a picture can't draw, from the ports and from the plan's statements
     rows engine's does, at any finger count; a picture whose collectors
     cross the axis keeps the whole bundle.
 21. **A large picture's lowering time.** The folded cascode's picture, 82
-    lines by 309 columns over fifteen rows, lowers in about half a minute
-    (about 1,260 variables, each broken by a solve of its own, the metric
-    solve's tie-breaks), and draws, deriving its gaps (`auto`), in 40
-    lowerings, 178 s on a quiet machine and more under load: it places the
-    rows again several times, each with a full lowering that ends in
-    orders that `draw` adds; at those gaps stated as numbers it still
-    takes 10 lowerings, 44 s, as `draw` completes the orders. The
-    preamplifier draws in 12 s and the StrongARM in 7 s, and the rows
-    engine drew the block in about a second. Every check that draws the
-    layout in its process pays it, once, as the generator caches the cell
-    by parameters and PDK (`LayoutGenerator`): the golden and the matching
-    tests, the spec checks where the area and the fingers' places ask for
-    it, and the planning of the spec's simulations, each in a process of
-    its own, besides the layout action, so the block's checks are enormous
-    (decisions/layout_library.md, "Budget a golden test by its entries,
-    and a block's by the time its layout takes to draw"). Profiled, a third
-    of a lowering was Python in the separation proofs
-    (`spacing.layer_space`, 12 million calls, each formatting a message for
-    a rule that a `TechError` reports missing) and a quarter HiGHS calls,
-    about 2,500, each paying scipy's option checks. **Done,** the first:
-    `layer_space` keeps each pair of layers' space in the Tech
-    (`Tech.spaces`, from the low-offset OTA's port, !190), which takes the
-    block's draw from 209 to 178 s on a quiet machine. *Proposal,* the
-    rest: skip the tie-break of a variable that its rows fix, or break
-    the ties in one lexicographic solve; lower without the tie-breaks
-    where the proof is to fail and `draw` add orders, measured on the
-    block's draw, 40 lowerings at `auto` and 10 at its gaps stated;
-    bucket the clearance check's pairs of shapes by layer, as it compares
-    every pair; count the spacings of the orders that `draw` adds (two
-    vias on one column) in the first estimate of the rows' room, or have
-    the expansion state them, so that the rows are placed once. And let
-    the checks in other processes read the layout action's drawn cell
-    rather than each draw it again.
+    lines by 309 columns over fifteen rows, drew in 40 lowerings deriving
+    its gaps (`auto`), 178 s on a quiet machine, and in 10 at those gaps
+    stated, 44 s, where the rows engine drew the block in about a second.
+    A lowering broke the metric solve's ties with a solve for each of its
+    1,260 variables, proved apart every pair of shapes, and checked its
+    differences for a cycle in as many passes over every edge as it has
+    variables, wherever its orders contradicted. **Done:** the rule-space
+    cache (`Tech.spaces`, !190, 209 to 178 s), and the lowering's own time
+    (!200), every layout the same:
+    * a tie-break that the rows settle isn't solved, and the others are
+      solved over the variables not yet fixed (decisions/authored_routing.md,
+      "The metric solve breaks its ties in the graph's order"): 190 smaller
+      solves for the 1,259 of a full lowering;
+    * the separation proof asks only pairs on facing layers, and only the
+      sides on which the chosen coordinates keep them apart ("A clearance
+      proof is sought only where the chosen coordinates keep the shapes
+      apart"), and its difference closure runs between the classes of
+      variables that equalities tie, 370 for 1,260;
+    * the cycle check stops once its passes repeat, after 11 to 19 of
+      1,260, with the cycle that all of them would lead to
+      ("An infeasible lowering reports a conflict, ...");
+    * the accesses' bounds don't prove a landing clear of metal outside
+      its lane, which bounds nothing, and building the constraints looks
+      up what it found by scanning the graph.
+
+    The picture blocks' draws, through `LayoutGenerator.draw`, back to
+    back on a quiet machine of 32 cores, at a load average that fell from
+    5.3 to 1.7 during main's and was 1.6 to 1.7 during !200's:
+
+    | Block | PDK | Lowerings | main | !200 |
+    |---|---|---|---|---|
+    | folded cascode, `auto` | gf180mcuD | 40 | 182.1 s | 24.6 s |
+    | folded cascode, gaps stated | gf180mcuD | 10 | 44.7 s | 6.6 s |
+    | StrongARM | gf180mcuD | 9 | 5.4 s | 1.2 s |
+    | | sky130A | 18 | 6.5 s | 1.5 s |
+    | StrongARM, four tracks | gf180mcuD | 9 | 6.2 s | 1.3 s |
+    | | sky130A | 18 | 7.2 s | 1.7 s |
+    | preamplifier | gf180mcuD | 6 | 5.4 s | 1.0 s |
+    | low-offset OTA | gf180mcuD | 5 | 3.5 s | 0.7 s |
+    | | sky130A | 6 | 8.6 s | 1.5 s |
+    | double tail | gf180mcuD | 8 | 1.8 s | 0.4 s |
+    | | sky130A | 10 | 2.4 s | 0.6 s |
+    | mirror bank | gf180mcuD | 2 | 1.5 s | 0.4 s |
+    | | sky130A | 2 | 1.8 s | 0.5 s |
+    | power switch | gf180mcuD | 2 | 0.5 s | 0.1 s |
+    | | sky130A | 2 | 2.1 s | 0.4 s |
+
+    The OTA, the current mirror and the inverter took 0.3 s or less on
+    both, and the double tail's authored construction 1.0 to 1.2 s, now
+    0.2 to 0.3 s. *Left:*
+    * The lowerings that `draw` repeats: at `auto`, the folded cascode's
+      rows are placed six times, each placement lowered again for each
+      pass of orders that `draw` adds and turns. Stated in the expansion
+      from the start, the 106 orders that it adds give the same layout in
+      2 lowerings and 2.8 s rather than 40 and 26.6 s, back to back; but
+      a rule that states them in the expansion (two vias on one column)
+      may state others and move other blocks' layouts, which the goldens
+      would show. *Proposal,* as before: count the spacings of those
+      orders in the first estimate of the rows' room, or have the
+      expansion state them. Lowering without the tie-breaks where the
+      proof is to fail drew every block's layout the same, but took
+      longer, 43.5 s rather than 29.5 s at a load average of 25: the
+      separations at an untied point ask more of the metric's clearance
+      queries, and a lowering whose proof holds is lowered twice.
+    * The clearance queries and tie-breaks that remain are HiGHS's own
+      solves, about 10 and 4 ms each through scipy: about 1.2 s of the 3
+      s of each of the folded cascode's lowerings that prove their
+      separations.
+    * The checks in other processes that draw the layout again: the
+      golden and matching tests, the spec checks for the area and the
+      fingers' places, and the planning of the spec's simulations, each
+      half a minute for the folded cascode, where its layout action has
+      drawn it already. *Proposal:*
+      * **What the layout action writes:** besides its GDS, its cells (a
+        binary `Library`, cell.proto), the netlist and the circuit, the
+        golden's canonical `Drawing` of the layout (golden.proto,
+        binary), which has what only a drawing in progress knows: what it
+        drew of each device (`Layout.drawn`) and its rows' description
+        (`Layout.describe()`).
+      * **What each check reads:** the block's golden test (and a
+        variant's) each process's `Drawing`, which gives its entry, and
+        the cells and the circuit, in which it recognises the fingers;
+        the matching test the cells, rebuilt by `cell.from_library`, and
+        the schematic, which it generates; the spec checks and the
+        planning of their simulations, as an input of its actions, the
+        cells, for the area (`layout_size`) and the fingers' places
+        (`places.attach`).
+      * **What is still drawn in process, and why:** the layouts that no
+        layout action draws (a layout kept beside the block's, as the
+        StrongARM's four tracks and the double tail's authored
+        construction, whose golden and matching tests draw it; the size
+        variants; Ledare's picture tests; a sweep's variants; explain,
+        which stops a draw in progress); and in a parent's matching test
+        its children's cells, as their own generators draw them, which
+        it compares with those that the parent placed. A block's own
+        layout that can't be drawn fails its layout action, so its golden
+        and matching tests fail to build, where today they fail.
+      * **A choice, the user's:** the spec check before layout and its
+        planning. decisions/specs.md ("Area, power and delay") has the
+        runner draw the layout in the test's process, so that a layout
+        that can't be drawn fails only the tests that measure it. Read
+        from the layout action, such a layout would keep the whole check
+        before layout from building, and its planning: 9 of the 17
+        blocks' specs have no gradient test, whose planning doesn't draw
+        the layout today. *Recommended:* the golden and matching tests,
+        the spec check after layout and its planning, which depend on
+        the layout action already through extraction, read its cells; the
+        check before layout and its planning go on drawing in process, at
+        the 27 s that the folded cascode's first planning round now
+        takes on a quiet machine.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

@@ -121,11 +121,12 @@ _LOW_OFFSET_PARAMETERS_FILES = {
 # cross-coupled quads), with the base's schematic and bench.
 ledare_block(
     name = "ota_low_offset",
-    # Medium: each spec check, the layout golden test and the matching
+    # Small: each spec check, the layout golden test and the matching
     # test draw the layout, which derives its gaps in five or six
-    # lowerings, about 6 s on gf180mcuD and 14 s on sky130A of CPU, and a
-    # loaded machine stretches past a small test's minute.
-    size = "medium",
+    # lowerings, 0.7 s on gf180mcuD and 1.5 s on sky130A on a quiet machine
+    # (gap 21 of ic/ledare/docs/proposals/routing_pictures.md), and they
+    # took 4 to 8 s in a `bazel test //...` at a load average of 35 to 51
+    # on 32 cores.
     srcs = [
         "ota_low_offset_layout.py",
         "ota_low_offset_spec.py",
@@ -187,13 +188,12 @@ parallel_py_test(
 )
 
 # The low-offset OTA's pictures, and the fingers and pins that it draws.
-# Medium: it draws the layout on both PDKs, which derives its gaps in five
-# or six lowerings, about 6 s on gf180mcuD and 14 s on sky130A of CPU. The
-# tests of Ledare on the picture are
-# //ic/framework_tests:ota_low_offset_picture_test.
+# Small: it draws the layout on both PDKs, in 14 s in a `bazel test //...`
+# at a load average of 35 to 51 on 32 cores. The tests of Ledare on the
+# picture are //ic/framework_tests:ota_low_offset_picture_test.
 py_test(
     name = "ota_low_offset_layout_test",
-    size = "medium",
+    size = "small",
     srcs = ["ota_low_offset_layout_test.py"],
     deps = [
         ":ota_low_offset",

@@ -12,6 +12,8 @@ from ic.ledare.layout.routing.metric import (
     ConstraintError,
     IntegerMetric,
     Row,
+    UnspecifiedGeometry,
+    _Settled,
 )
 
 
@@ -224,6 +226,55 @@ class MetricTest(unittest.TestCase):
                 with self.subTest(side=side, extent=bool(extent)):
                     values = IntegerMetric(names, rows).solve(objective, extent)
                     self.assertEqual((s * values[side], s * values["v"]), (edge, via))
+
+    def test_a_variable_that_an_equality_adds_up_to_nothing_isnt_fixed_by_it(
+        self,
+    ) -> None:
+        # The wire length keeps a node between two collinear segments at 0:
+        # -a + 0 z + b = 10 leaves z free whatever a and b are.
+        rows = [Row((("a", -1), ("z", 0), ("b", 1)), 10, 10, "wire length")]
+        settled = _Settled(rows, [])
+        settled.fix("a")
+        settled.fix("b")
+        self.assertFalse(settled.fixes("z"))
+
+    def test_a_tie_break_isnt_skipped_for_a_variable_that_the_wire_length_omits(
+        self,
+    ) -> None:
+        # v0, v2 and v6 are 0 in the objective, so the wire length, once
+        # the others are broken, leaves v0 anywhere from v7 + 4 to 50. Its
+        # tie-break takes its least, 4, rather than where the solver's
+        # point before it left it; without its lower bound, it has none.
+        for bounded in (True, False):
+            c = Constraints(1)
+            for v in ("v1", "v2", "v7"):
+                c.add("$zero", v, 0, f"{v} after the origin")
+            if bounded:
+                c.add("v7", "v0", 4, "v0 after v7")
+            c.add("v6", "v5", 3, "v5 after v6")
+            c.add("v6", "v3", -2, "v3 not far before v6")
+            c.add("v7", "v4", 1, "v4 just after v7")
+            c.add("v4", "v7", -1, "v4 just after v7")
+            c.add("v1", "v6", 5, "v6 after v1")
+            c.add("v0", "$zero", -50, "v0 before 50")
+            c.reflected("v2", "v2", 0, "v2 on the axis")
+            c.objective = {
+                "v0": 0,
+                "v1": 1,
+                "v2": 0,
+                "v3": 1,
+                "v4": 1,
+                "v5": 1,
+                "v6": 0,
+                "v7": -1,
+            }
+            c.ties = ["v5", "v1", "v3", "v7", "v6", "v2", "v0", "v4"]
+            with self.subTest(bounded=bounded):
+                if bounded:
+                    self.assertEqual(c.solve()["v0"], 4)
+                else:
+                    with self.assertRaisesRegex(UnspecifiedGeometry, "for v0$"):
+                        c.solve()
 
 
 if __name__ == "__main__":

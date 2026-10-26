@@ -3,6 +3,7 @@ from (a row's offset, $row.<name>): solved as the origin, and freed again
 to ask how far the rows would have to move (Constraints.freed, lowest)."""
 
 import unittest
+from itertools import product
 
 from ic.ledare.layout.routing.constraints import Constraints
 from ic.ledare.layout.routing.metric import ConstraintError, Room, RowGap
@@ -65,6 +66,30 @@ class ConstraintsTest(unittest.TestCase):
             ConstraintError, "^a about the centre: .* half a grid step off the grid$"
         ):
             Constraints(5).reflected("a", "a", 305, "a about the centre")
+
+    def test_distances_by_tied_classes_are_the_longest_paths(self) -> None:
+        # a = b + 3 ties a and b in one class, c >= a + 2, c <= 10 leads to
+        # the origin and a row's offset is after c: each distance, through
+        # the classes, or into the origin and the row from all of them, is
+        # the longest path from its variable, and again once an order grows.
+        c = Constraints(1)
+        c.add("b", "a", 3, "a = b + 3")
+        c.add("a", "b", -3, "a = b + 3")
+        c.add("a", "c", 2, "c after a")
+        c.add("c", "$zero", -10, "c before 10")
+        c.add("c", "$row.top", 1, "the row after c")
+        names = ("$zero", "$row.top", "a", "b", "c")
+        for grown, (to_c, to_zero) in ((False, (5, -5)), (True, (7, -3))):
+            if grown:
+                c.add("a", "c", 4, "c further after a")
+            self.assertEqual(
+                (c.distance("b", "c"), c.distance("b", "$zero")), (to_c, to_zero)
+            )
+            for before, after in product(names, repeat=2):
+                with self.subTest(grown=grown, before=before, after=after):
+                    self.assertEqual(
+                        c.distance(before, after), c.from_variable(before).get(after)
+                    )
 
     def test_lowest_with_a_reflection_takes_the_last_lowest_first(self) -> None:
         # a + b = 2 c: the solve's sums need the metric solve. The last

@@ -539,6 +539,82 @@ def _certificate(rows: Sequence[Row]) -> tuple[int, ...] | None:
     return next((f for f in (y, tuple(-v for v in y)) if _proves(rows, f)), None)
 
 
+class _Settled:
+    """Which variables a metric solve's rows and the rows that it has fixed
+    so far settle, for its tie-breaks (``IntegerMetric.solve``): those that
+    equalities fix, once all but one of an equality's variables are fixed,
+    the origin first; and, of any other, the lower bound that its
+    differences from fixed variables give."""
+
+    def __init__(self, rows: Sequence[Row], fixed: Sequence[Row]) -> None:
+        # The variables of each equality: a row whose bounds are equal, or
+        # two differences b - a >= d and a - b >= -d.
+        equalities: list[set[str]] = []
+        differences: dict[tuple[str, str], int] = {}
+        # The differences that bound each variable from below: b >= a + d,
+        # as (a, d) by b.
+        self._below: dict[str, list[tuple[str, int]]] = {}
+        for row in (*rows, *fixed):
+            # A row's variables are those whose coefficients don't add up to
+            # nothing: the wire length keeps a node between two collinear
+            # segments at 0, and the row neither fixes it nor bounds it.
+            summed: dict[str, int] = {}
+            for name, k in row.terms:
+                summed[name] = summed.get(name, 0) + k
+            terms = [(n, k) for n, k in summed.items() if k]
+            if row.upper is not None and row.lower == row.upper:
+                equalities.append({n for n, _ in terms})
+            elif row.upper is None and sorted(k for _, k in terms) == [-1, 1]:
+                (b, _), (a, _) = sorted(terms, key=lambda t: -t[1])
+                differences[(b, a)] = row.lower
+                self._below.setdefault(b, []).append((a, row.lower))
+        for (b, a), d in differences.items():
+            if b < a and differences.get((a, b)) == -d:
+                equalities.append({a, b})
+        self._equalities = equalities
+        self._of: dict[str, list[int]] = {}
+        for i, names in enumerate(equalities):
+            for name in names:
+                self._of.setdefault(name, []).append(i)
+        # How many variables of each equality aren't fixed yet.
+        self._open = [len(names) for names in equalities]
+        self._fixed: set[str] = set()
+        for i, names in enumerate(equalities):
+            if len(names) == 1:
+                self.fix(next(iter(names)))
+
+    def fixes(self, name: str) -> bool:
+        return name in self._fixed
+
+    def fix(self, name: str) -> None:
+        """``name`` is fixed, and so is the last open variable of each
+        equality that it closes, in turn."""
+        pending = [name]
+        while pending:
+            found = pending.pop()
+            if found in self._fixed:
+                continue
+            self._fixed.add(found)
+            for i in self._of.get(found, ()):
+                self._open[i] -= 1
+                if self._open[i] == 1:
+                    pending.extend(self._equalities[i] - self._fixed)
+
+    def values(self, values: Mapping[str, int]) -> dict[str, int]:
+        """The fixed variables' ``values``, as a point that meets every row
+        gives them."""
+        return {name: values[name] for name in self._fixed if name in values}
+
+    def least(self, name: str, values: Mapping[str, int]) -> int | None:
+        """The largest lower bound of ``name`` that a difference from a
+        fixed variable gives, by the fixed variables' ``values``, which a
+        point that meets every row gives them; None where none does."""
+        bounds = [
+            values[a] + d for a, d in self._below.get(name, ()) if a in self._fixed
+        ]
+        return max(bounds) if bounds else None
+
+
 class IntegerMetric:
     def __init__(
         self, names: Sequence[str], rows: Sequence[Row], *, grid: int = 1
@@ -584,8 +660,19 @@ class IntegerMetric:
         return min(cpu, wall)
 
     def _optimize(
-        self, objective: Mapping[str, int], fixed: Sequence[Row] = ()
+        self,
+        objective: Mapping[str, int],
+        fixed: Sequence[Row] = (),
+        given: Mapping[str, int] | None = None,
     ) -> dict[str, int] | None:
+        """The values that minimize ``objective`` subject to the rows and
+        ``fixed``; None where it is unbounded. With ``given``, the values of
+        variables that the rows and ``fixed`` fix, which a point that meets
+        them gives, the solve is over the other variables, those stand at
+        them, and the rows that they leave constant are left out: the rows
+        then allow what they allowed of the others, with the same optima, in
+        a smaller solve, as a tie-break late in a large picture's solve has
+        most variables fixed."""
         remaining = self._remaining()
         rows = (*self.rows, *fixed)
         matrix, lower, upper, bounded = (
@@ -600,14 +687,31 @@ class IntegerMetric:
             lower = np.concatenate([lower, extra[1]])
             upper = np.concatenate([upper, extra[2]])
             bounded = np.concatenate([bounded, extra[3]])
+        known = np.zeros(len(self.names), dtype=np.int64)
+        free = np.arange(len(self.names))
+        solved, low, high, within = matrix, lower, upper, bounded
+        if given:
+            held = np.zeros(len(self.names), dtype=bool)
+            for name, value in given.items():
+                held[self._index[name]] = True
+                known[self._index[name]] = value
+            free = np.flatnonzero(~held)
+            columns = matrix.tocsc()
+            shift = columns[:, np.flatnonzero(held)] @ known[held]
+            reduced = columns[:, free].tocsr()
+            live = np.flatnonzero(np.diff(reduced.indptr))
+            solved = reduced[live]
+            low, high = lower[live] - shift[live], upper[live] - shift[live]
+            within = bounded[live]
         constraints = LinearConstraint(
-            matrix.astype(float),
-            lower.astype(float),
-            np.where(bounded, upper.astype(float), np.inf),
+            solved.astype(float),
+            low.astype(float),
+            np.where(within, high.astype(float), np.inf),
         )
+        cost = np.array([objective.get(self.names[i], 0) for i in free], dtype=float)
         result = milp(
-            np.array([objective.get(n, 0) for n in self.names], dtype=float),
-            integrality=np.ones(len(self._index)),
+            cost,
+            integrality=np.ones(len(free)),
             bounds=Bounds(-np.inf, np.inf),
             constraints=constraints,
             options={"time_limit": remaining, "mip_rel_gap": 0.0},
@@ -626,8 +730,8 @@ class IntegerMetric:
             # leave a clearance unproven and have draw() add an order.
             remaining = self._remaining()
             result = milp(
-                np.array([objective.get(n, 0) for n in self.names], dtype=float),
-                integrality=np.ones(len(self._index)),
+                cost,
+                integrality=np.ones(len(free)),
                 bounds=Bounds(-np.inf, np.inf),
                 constraints=constraints,
                 options={
@@ -640,8 +744,8 @@ class IntegerMetric:
                 # Still ambiguous: a feasible set means the query is unbounded.
                 remaining = self._remaining()
                 feasible = milp(
-                    np.zeros(len(self._index)),
-                    integrality=np.ones(len(self._index)),
+                    np.zeros(len(free)),
+                    integrality=np.ones(len(free)),
                     bounds=Bounds(-np.inf, np.inf),
                     constraints=constraints,
                     options={"time_limit": remaining, "presolve": False},
@@ -657,7 +761,8 @@ class IntegerMetric:
             return None
         if result.status != 0 or result.x is None:
             raise LayoutError(f"metric solve did not finish: {result.message}")
-        x = np.rint(result.x).astype(np.int64)
+        x = known.copy()
+        x[free] = np.rint(result.x).astype(np.int64)
         values = {n: int(v) for n, v in zip(self.names, x, strict=True)}
         # Floating solver output is only accepted after exact integer checking.
         got = matrix @ x
@@ -681,12 +786,16 @@ class IntegerMetric:
         return self._bounds[key]
 
     def _again(
-        self, what: str, objective: Mapping[str, int], fixed: Sequence[Row]
+        self,
+        what: str,
+        objective: Mapping[str, int],
+        fixed: Sequence[Row],
+        given: Mapping[str, int] | None = None,
     ) -> dict[str, int] | None:
         """A solve after the first, whose rows, the fixed ones included, the
         point before it met: the solver can't rightly call them infeasible."""
         try:
-            return self._optimize(objective, fixed)
+            return self._optimize(objective, fixed, given)
         except ConstraintError as error:
             raise LayoutError(
                 f"the metric solver called {what} infeasible, though the point "
@@ -706,7 +815,8 @@ class IntegerMetric:
         """The values that minimize ``objective``; among those, ``extent``
         (the cell's, by its edges' variables); then each variable in turn at
         its least, those in ``ties`` first, in their order, and then, unless
-        ``rest`` is False, the rest by name. Where no values meet the rows,
+        ``rest`` is False, the rest by name, each by a solve of its own but
+        where the rows settle it (``_Settled``). Where no values meet the rows,
         raises ConstraintError with a conflict among them (see
         ``conflict``), or, if ``narrow`` is False, without one."""
         try:
@@ -733,17 +843,32 @@ class IntegerMetric:
         # that renaming an object moves nothing. The rest follow by name:
         # the free centres of reflections ($centre.*), which the coordinates
         # of their pairs, broken before them, already fix.
-        known = set(self.names)
-        given = [n for n in dict.fromkeys(ties) if n in known]
-        others = sorted(known - set(given)) if rest else []
+        names = set(self.names)
+        given = [n for n in dict.fromkeys(ties) if n in names]
+        others = sorted(names - set(given)) if rest else []
+        # A tie-break that the rows already settle isn't solved: where they
+        # fix its variable, given those broken before it, or the point is at
+        # a lower bound of it, which is then its least. Either way every
+        # coordinate is what solving it gives, at a solve's cost saved: most
+        # of a large picture's, whose equalities (a via at its pin, a wire's
+        # alignment, a mirror image) fix most coordinates once one is broken.
+        settled = _Settled(self.rows, fixed)
         for name in (*given, *others):
-            if name == "$zero":
+            if name == "$zero" or settled.fixes(name):
                 continue
-            selected = self._again(f"the tie-break for {name}", {name: 1}, fixed)
-            if selected is None:
-                raise UnspecifiedGeometry(f"no lower anchor for {name}")
-            values = selected
+            least = settled.least(name, values)
+            if least is None or least != values[name]:
+                selected = self._again(
+                    f"the tie-break for {name}",
+                    {name: 1},
+                    fixed,
+                    settled.values(values),
+                )
+                if selected is None:
+                    raise UnspecifiedGeometry(f"no lower anchor for {name}")
+                values = selected
             fixed.append(Row(((name, 1),), values[name], values[name], "tie-break"))
+            settled.fix(name)
         return values
 
     def conflict(self) -> Conflict:

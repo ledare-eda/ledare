@@ -157,14 +157,16 @@ py_test(
     ],
 )
 
-# The low-offset OTA's picture (ic/blocks/ota). Large: it draws the layout
-# on both PDKs, each in five or six lowerings, about 6 s on gf180mcuD and
-# 14 s on sky130A of CPU, lowers it four times more on gf180mcuD under
-# other names, and expands the picture again for each edit, move and swap
-# of columns that the edit tools accept, on both PDKs.
+# The low-offset OTA's picture (ic/blocks/ota). Medium: it draws the layout
+# on both PDKs, each in five or six lowerings, 0.7 s on gf180mcuD and 1.5 s
+# on sky130A on a quiet machine (gap 21 of
+# ic/ledare/docs/proposals/routing_pictures.md), lowers it four times more
+# on gf180mcuD under other names, and expands the picture again for each
+# edit, move and swap of columns that the edit tools accept, on both PDKs:
+# 86 s in a `bazel test //...` at a load average of 35 to 51 on 32 cores.
 py_test(
     name = "ota_low_offset_picture_test",
-    size = "large",
+    size = "medium",
     srcs = ["ota_low_offset_picture_test.py"],
     deps = [
         "//ic/blocks/ota:ota_low_offset",
@@ -267,10 +269,11 @@ py_test(
 # that the edit tools accept, some 23,000 tries), the block's draw (its
 # gaps derived, auto), the relabelled picture's (drawn twice at the
 # block's gaps, stated) and the reversed names' (drawn once, then its
-# graph lowered twice). Enormous: the picture's lowering takes about a
-# minute and deriving its gaps several, and under a heavy load (a load
-# average near 80 on 32 cores) the edits took 735 s and the draws' shards
-# ran past large's 900 s.
+# graph lowered twice). Enormous for the edits, which took 735 s under a
+# heavy load (a load average near 80 on 32 cores) and 324 s at one of 35 to
+# 51; the draws' shards took 32 to 68 s there, deriving the gaps in about
+# 25 s on a quiet machine (gap 21 of
+# ic/ledare/docs/proposals/routing_pictures.md).
 py_test(
     name = "folded_cascode_picture_test",
     size = "enormous",
@@ -326,14 +329,12 @@ py_test(
 # draw the pictures on both PDKs, lowering them again for each order that
 # draw() completes and each step that widens the rows' gaps (9 lowerings a
 # drawing on gf180mcuD and 18 on sky130A), and expand each picture again
-# for each edit, on both PDKs. Large: the shards took 48 to 147 s on an
-# idle machine and up to 181 s with three tests at a time beside other
-# builds, three fifths of medium's 300 s (at the gaps stated before, 79 to
-# 100 s in a `bazel test //...` that ran 135 tests, and 171 to 199 s in a
-# heavier one).
+# for each edit, on both PDKs. Medium: the shards took up to 86 s in a
+# `bazel test //...` at a load average of 35 to 51 on 32 cores, under a
+# third of medium's 300 s.
 py_test(
     name = "strongarm_picture_test",
-    size = "large",
+    size = "medium",
     srcs = ["strongarm_picture_test.py"],
     shard_count = 3,
     deps = [
@@ -374,13 +375,12 @@ py_test(
     ],
 )
 
-# The double tail's authored construction (ic/blocks/double_tail). Medium:
-# it lowers the construction three times on each PDK, in 16 to 18 s beside
-# other tests, a third of small's 60 s, which a heavier load could stretch
-# past it.
+# The double tail's authored construction (ic/blocks/double_tail). Small:
+# it lowers the construction three times on each PDK, in 8 s in a `bazel
+# test //...` at a load average of 35 to 51 on 32 cores.
 py_test(
     name = "double_tail_authored_test",
-    size = "medium",
+    size = "small",
     srcs = ["double_tail_authored_test.py"],
     deps = [
         "//ic/blocks/double_tail",
@@ -447,19 +447,15 @@ py_test(
 # block's built parameters, which it reads, with the block's layout
 # generator, from the block's target (its LedareBlockInfo), as the block's
 # own golden does; the StrongARM's four tracks name their layout, and the
-# authored construction its parameters too. The OTAs' and the
-# bank's are small: they took 8, 12 and 14 s beside other tests. The
-# preamplifier's is medium: its gaps are auto, so each variant derives its
-# own, in several lowerings, and one that fails says what can't hold
-# whatever the gaps, a solve narrowed to a conflict, past a small test's
-# minute beside other tests.
-# The StrongARM's two pictures and the double tail's two layouts lower each
-# variant in seconds, 98, 108, 122 and 56 s in all (the double tail's
-# pictures 86 s before their gaps were auto), so they are medium, in two
-# shards each, which a heavier load keeps under medium's 300 s. The
-# low-offset OTA's is large, in four shards: its auto gaps take five or six
-# lowerings a variant, up to a minute on sky130A, whose rows of sixteen
-# fingers double, about 18 minutes in all on a loaded machine.
+# authored construction its parameters too. Each variant derives its gaps
+# (auto), in several lowerings, and one that fails says what can't hold
+# whatever the gaps, a solve narrowed to a conflict. In a `bazel test
+# //...` at a load average of 35 to 51 on 32 cores, the OTAs', the bank's,
+# the preamplifier's and the double tail's took 4 to 24 s a shard, so they
+# are small, the double tail's two layouts in two shards each and the
+# low-offset OTA's in four, as its rows of sixteen fingers double on
+# sky130A. The StrongARM's two pictures took 61 and 86 s, in two shards
+# each, so they are medium.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",
@@ -484,7 +480,6 @@ layout_golden_test(
 
 layout_golden_test(
     name = "ota_low_offset_size_variants_golden",
-    size = "large",
     block = "//ic/blocks/ota:ota_low_offset",
     changes = _SIZE_CHANGES,
     golden = "golden/ota_low_offset_size_variants_golden.textproto",
@@ -502,7 +497,6 @@ layout_golden_test(
 
 layout_golden_test(
     name = "preamp_size_variants_golden",
-    size = "medium",
     block = "//ic/blocks/preamp",
     changes = _SIZE_CHANGES,
     golden = "golden/preamp_size_variants_golden.textproto",
@@ -532,7 +526,6 @@ layout_golden_test(
 
 layout_golden_test(
     name = "double_tail_size_variants_golden",
-    size = "medium",
     block = "//ic/blocks/double_tail",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_size_variants_golden.textproto",
@@ -544,7 +537,6 @@ layout_golden_test(
 # (on sky130A one switch finger).
 layout_golden_test(
     name = "double_tail_authored_size_variants_golden",
-    size = "medium",
     block = "//ic/blocks/double_tail",
     changes = _SIZE_CHANGES,
     golden = "golden/double_tail_authored_size_variants_golden.textproto",

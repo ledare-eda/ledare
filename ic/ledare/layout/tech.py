@@ -42,6 +42,9 @@ class Tech:
         # The least space between two layers' shapes, by pair, as
         # spacing.layer_space finds it, kept as long as this Tech.
         self.spaces: dict[tuple[str, str], int] = {}
+        # Each layer's wide metal rule, its width and space, as wide_space
+        # asks it of millions of pairs of shapes in a large lowering.
+        self._wide: dict[str, tuple[int, int]] = {}
 
     @property
     def name(self) -> str:
@@ -83,9 +86,12 @@ class Tech:
         """The space that other shapes of `layer` keep from one at least
         `width` wide both ways, if that makes it wide metal, which needs
         more than `space`; 0 otherwise."""
-        rule = self.layer(layer)
-        if rule.wide_width_nm and width >= rule.wide_width_nm:
-            return rule.wide_space_nm
+        wide = self._wide.get(layer)
+        if wide is None:
+            rule = self.layer(layer)
+            wide = self._wide[layer] = (rule.wide_width_nm, rule.wide_space_nm)
+        if wide[0] and width >= wide[0]:
+            return wide[1]
         return 0
 
     def area(self, layer: str) -> int:
@@ -152,7 +158,14 @@ class Tech:
 
     def is_conductor(self, layer: str) -> bool:
         """Whether shapes on `layer` carry nets (cuts excluded)."""
-        return any(layer in cut.below or layer == cut.above for cut in self.rules.cuts)
+        return layer in self._conducting
+
+    @functools.cached_property
+    def _conducting(self) -> frozenset[str]:
+        # A set, as a lowering's proof asks it of millions of pairs of shapes.
+        return frozenset(
+            layer for cut in self.rules.cuts for layer in (*cut.below, cut.above)
+        )
 
     def _field(self, layer: str, other: str, field: str, what: str) -> int:
         rule = self._rules.get((layer, other))

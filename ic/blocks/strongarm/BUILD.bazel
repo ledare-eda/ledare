@@ -125,15 +125,13 @@ _PICTURE_SHORTFALLS = {
 
 ledare_block(
     name = "strongarm",
-    # Medium: its golden and matching tests draw the layout in their
-    # process, which since the rows' gaps are auto takes 9 lowerings on
-    # gf180mcuD and 18 on sky130A, about 7 and 9 s of CPU (2 lowerings and
-    # 4 and 5 s at the gaps stated before). The golden test, which draws
-    # both PDKs, took 28 s with three tests at a time and timed out at
-    # small's 60 s in a `bazel test` beside simulations at a load average
-    # of 50 (13 s before), the matching tests up to 47 s. It sizes the spec
-    # checks too, which draw the cell for its area.
-    size = "medium",
+    # Small: its golden and matching tests draw the layout in their
+    # process, which derives its gaps in 9 lowerings on gf180mcuD and 18 on
+    # sky130A, 1.2 and 1.5 s on a quiet machine (gap 21 of
+    # ic/ledare/docs/proposals/routing_pictures.md), and in a `bazel test
+    # //...` at a load average of 35 to 51 on 32 cores the golden test took
+    # 8 s, the matching tests and the spec checks, which draw the cell for
+    # its area, 7 to 10 s.
     srcs = [
         "strongarm.py",
         "strongarm_bench.py",
@@ -301,14 +299,13 @@ _ALTERNATIVES = {
 # :strongarm_<pdk>_symmetry runs) for each alternative layout, on each
 # PDK's parameters, the symmetry check on an extraction that runs after
 # LVS. The picture had a test like this one until it became the default.
-# Medium: drawing the layout, DRC, LVS, the extraction and the check took
-# 9 to 12 s at the rows' gaps stated before, and 29 to 42 s since they are
-# auto, which takes 9 and 18 lowerings, beside simulations at a load
-# average of 50, near small's 60 s.
+# Small: drawing the layout, DRC, LVS, the extraction and the check took 8
+# to 12 s in a `bazel test //...` at a load average of 35 to 51 on 32
+# cores.
 [
     py_test(
         name = "strongarm_" + alternative + "_check_test_" + pdk,
-        size = "medium",
+        size = "small",
         srcs = ["strongarm_alternative_check_test.py"],
         args = [
             pdk,
@@ -343,14 +340,12 @@ _ALTERNATIVES = {
 
 # How well the four tracks' picture's matched groups match, as the block's
 # own :strongarm_<pdk>_matching measures the three levels', with the same
-# shortfalls: below the crossing the two pictures are the same. Medium, as
-# the block's own: it took 9 to 12 s at the rows' gaps stated before, and
-# 17 s with three tests at a time and 40 to 45 s beside simulations since
-# they are auto.
+# shortfalls: below the crossing the two pictures are the same. Small, as
+# the block's own: 8 to 10 s in a `bazel test //...` at a load average of
+# 35 to 51 on 32 cores.
 [
     layout_matching_test(
         name = "strongarm_four_tracks_matching_test_" + pdk,
-        size = "medium",
         block = ":strongarm",
         known_mismatches = {
             group: rules | (_PICTURE_METAL.get(pdk, {}) if group == "M1/M2" else {})
@@ -365,13 +360,11 @@ _ALTERNATIVES = {
 # What the four tracks' picture draws from the parameters, as
 # :strongarm_layout_golden pins the default's: a golden of a layout with
 # ends at nothing. Its size variants are Ledare's tests:
-# //ic/framework_tests:strongarm_four_tracks_size_variants_golden. Medium,
-# as the block's own golden test: it took 32 s with three tests at a time,
-# and timed out at small's 60 s beside simulations (16 s at the rows' gaps
-# stated before).
+# //ic/framework_tests:strongarm_four_tracks_size_variants_golden. Small,
+# as the block's own golden test: 9 s in a `bazel test //...` at a load
+# average of 35 to 51 on 32 cores.
 layout_golden_test(
     name = "strongarm_four_tracks_layout_golden",
-    size = "medium",
     block = ":strongarm",
     golden = "golden/strongarm_four_tracks_layout_golden.textproto",
     layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
@@ -382,15 +375,14 @@ layout_golden_test(
 # that it keeps its clock from its outputs and can't keep its pair clear,
 # and the parameters' choices that it refuses; that the four tracks' draws
 # what the default does but for the crossing. The tests of Ledare on these
-# pictures are //ic/framework_tests:strongarm_picture_test. Medium, in two
+# pictures are //ic/framework_tests:strongarm_picture_test. Small, in two
 # shards, a test class each (the default's and the four tracks'): they draw
 # the pictures on both PDKs, lowering them again for each order that draw()
-# completes; the default's took 25 s and the four tracks' 5 s in a `bazel
-# test //...` that ran 135 tests, and with checks since moved to
-# ic/framework_tests, 43 and 79 s in a heavier one.
+# completes, in up to 19 s in a `bazel test //...` at a load average of 35
+# to 51 on 32 cores.
 py_test(
     name = "strongarm_layout_test",
-    size = "medium",
+    size = "small",
     srcs = ["strongarm_layout_test.py"],
     shard_count = 2,
     deps = [
