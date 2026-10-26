@@ -128,6 +128,29 @@ class LandingTest(unittest.TestCase):
         self.assertIn("vss.landing_beside_straps", orders)
 
 
+class FacingTest(unittest.TestCase):
+    def test_a_row_faces_every_item_on_the_nearest_line_above_it(self) -> None:
+        # Each of the latch's rows has, on the nearest line above it that
+        # faces it, two vias that are each other's mirror images under the
+        # latch's mirror_x, Q's and P's or C's and D's: the expansion orders
+        # the row below both, as it orders an item below every item that
+        # faces it there, whichever of the two it made first. A rule that
+        # ordered the row below one of them alone, the first that its scan
+        # found or the first that it doesn't join, would leave the row's
+        # orders unlike their images.
+        _, _, expanded = _latch()
+        orders = {(o.direction, o.items) for o in expanded.graph.orders}
+        for row, pair in (
+            ("row.pmos", ("via.Q.vdd+3", "via.P.vdd+3")),
+            ("row.nmos", ("via.C.pmos+3", "via.D.pmos+3")),
+            ("row.vdd", ("via.Q.low", "via.P.low")),
+            ("row.vss", ("via.Q.nmos+2", "via.P.nmos+2")),
+        ):
+            for via in pair:
+                with self.subTest(row=row, via=via):
+                    self.assertIn(("bottom_to_top", (row, via)), orders)
+
+
 class ColumnTest(unittest.TestCase):
     def test_two_vias_that_one_column_joins_have_no_order(self) -> None:
         # The column's wire puts one below the other, and joins their m3
@@ -160,19 +183,24 @@ class ColumnTest(unittest.TestCase):
         ordered = {frozenset(o.items) for o in expanded.graph.orders}
         self.assertFalse(ordered & joined)
         # The proof still covers every pair of shapes. Against the vdd tap
-        # row, on its own layers, the lower track keeps only a grid, so its
-        # via's cut and its m2 lack a proof against each landing's, which
-        # draw() adds orders for: but not on m3, which the column joins.
+        # row, on its own layers, the lower track keeps only a grid; each
+        # landing on the row's rail faces the track's via, which its column
+        # joins it to, and the track's wire beside it on that line: the
+        # expansion orders the landing below the wire, on m2, which keeps
+        # the via's cut and pad clear of the landing's too, but not on m3,
+        # which the column joins. draw() completes none. When the expansion
+        # ordered the landing only against the first item that it found on
+        # that line, the via, which it orders against nothing, draw added
+        # the landing's orders below the wire, on m2, and the via, on via2
+        # and m2; no picture here leaves such a pair to draw now, so the
+        # test below gives draw the proof's lack.
+        for landing in ("vdd.landing", "vdd.landing.2"):
+            self.assertIn(
+                ("bottom_to_top", (landing, "wire.L3.A-B"), ("m2",)),
+                [(o.direction, o.items, o.layers) for o in expanded.graph.orders],
+            )
         drawn = draw(layout, expanded, native)
-        self.assertEqual(
-            [(o.items, o.layers) for o in drawn.completed],
-            [
-                (("vdd.landing", "via.A.L3"), ("via2", "m2")),
-                (("vdd.landing", "wire.L3.A-B"), ("m2",)),
-                (("vdd.landing.2", "via.B.L3"), ("via2", "m2")),
-                (("vdd.landing.2", "wire.L3.A-B"), ("m2",)),
-            ],
-        )
+        self.assertEqual(drawn.completed, ())
         at = {n: y for n, _, y in drawn.lowered.points}
         pads = {
             s.layer: s.rect.height
@@ -197,6 +225,36 @@ class ColumnTest(unittest.TestCase):
         # Runs on both of a cut's metals, were two to join the same vias.
         self.assertEqual(
             expansions._completing(layout, "via2", {"m2", "m3"}), ("via2",)
+        )
+
+    def test_draw_completes_their_order_where_the_proof_lacks_them(self) -> None:
+        # Where the proof lacks a landing's cut and that of the via that its
+        # column joins it to apart, draw adds their order by line, on the
+        # cut and the metal that the column doesn't join, and lowers again:
+        # the lowering's proof given here, as the expansion's orders prove
+        # every such pair in the pictures here apart (above).
+        pdk = pdks.load("gf180mcuD")
+        case = CASES["latch"]
+        layout = Layout(case.block(pdk), pdk)
+        native = case.place(layout)
+        expanded = expand(parse(TRACKS), native, name="test")
+        lack = Unproven("lacks", [Lack("vdd.landing", "via2", "via.A.L3", "via2")])
+        lowered = object()
+        calls: list[int] = []
+
+        def lower(*_: object, widen: bool = True) -> object:
+            calls.append(len(calls))
+            if len(calls) == 1:
+                raise lack
+            return lowered
+
+        with patch.object(expansions, "lower", lower):
+            drawn = draw(layout, expanded, native)
+        self.assertEqual(len(calls), 2)
+        self.assertIs(drawn.lowered, lowered)
+        self.assertEqual(
+            [(o.direction, o.items, o.layers) for o in drawn.completed],
+            [("bottom_to_top", ("vdd.landing", "via.A.L3"), ("via2", "m2"))],
         )
 
     def test_draw_completes_an_order_between_two_that_a_track_joins_off_its_layer(
@@ -249,9 +307,10 @@ class TurnTest(unittest.TestCase):
     turns to the order left to right that the picture states too."""
 
     # Two vias drawn on different lines and in different columns, C's below
-    # and left of Q's, and their images under the latch's mirror_x.
-    LOW, HIGH = "via.C.high+2", "via.Q.high"
-    IMAGE_LOW, IMAGE_HIGH = "via.D.high+2", "via.P.high"
+    # and left of Q's, which the expansion doesn't order, and their images
+    # under the latch's mirror_x.
+    LOW, HIGH = "via.C.high+4", "via.Q.high"
+    IMAGE_LOW, IMAGE_HIGH = "via.D.high+4", "via.P.high"
 
     def setUp(self) -> None:
         self.layout, self.native, self.expanded = _latch()
@@ -367,7 +426,7 @@ class TurnTest(unittest.TestCase):
         # passes of added orders, of which there was one.
         pairs = (
             (self.LOW, self.HIGH),
-            ("via.C.high+4", self.HIGH),
+            ("via.C.pmos+3", self.HIGH),
             ("via.A.vss", self.LOW),
         )
         lack = Unproven("lacks", [Lack(a, "m2", b, "m2") for a, b in pairs])

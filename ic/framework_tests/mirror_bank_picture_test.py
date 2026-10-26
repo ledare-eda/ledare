@@ -137,15 +137,20 @@ class BankPictureTest(unittest.TestCase):
                     any(s.layer in ("m2", "m3", "via1", "via2") for s in native.shapes)
                 )
 
-    def test_completes_orders_on_m2_alone(self) -> None:
-        # Without the array's mirror_y, the middle rows' alone, draw completes
-        # orders in r1 and r5: the output's collector, on the row's edge,
-        # below the ground's, over the row, each of its vias and its bus
-        # against the other's, which the row, on its own layers, doesn't keep
-        # a spacing apart. With it, the images in r4 and r0, whose orders
-        # hold, hold them: draw completes none. Drawn at the gaps that the
-        # array's mirror_y derives, stated, as at its auto gaps the middle
-        # rows' alone is refused (test_a_declaration_over_part_of_the_array).
+    def test_states_the_orders_between_its_collectors(self) -> None:
+        # In r1 and r5 the output's collector, on the row's edge, stands
+        # below the ground's, over the row, on the line above it, which the
+        # row, on its own layers, doesn't keep a spacing apart: the
+        # expansion orders the two through their columns' vias, as it
+        # orders an item below every item that faces it on the nearest line
+        # above it. So draw completes none, with the array's mirror_y or
+        # without it, the middle rows' alone. When the expansion ordered
+        # only the first item that it found there, draw completed 17
+        # (gf180mcuD) and 15 (sky130A) without it, on m2, each of the
+        # output's collector's vias and its bus against the ground's. Drawn
+        # at the gaps that the array's mirror_y derives, stated, as at its
+        # auto gaps the middle rows' alone is refused
+        # (test_a_declaration_over_part_of_the_array).
         middle = (mirror_y(r2="r3", within=("r3", "r2")), *SYMMETRY[1:])
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
@@ -172,14 +177,13 @@ class BankPictureTest(unittest.TestCase):
                     symmetry=middle,
                     techniques=TECHNIQUES,
                 )
-                completed = draw(layout, expansion, native).completed
-                self.assertEqual({o.layers for o in completed}, {("m2",)})
-                for row, out in (("r1", "outc"), ("r5", "outd")):
-                    self.assertIn(
-                        (f"{row}.{out}.sd.collect.bus0", f"{row}.vss.sd.collect.bus0"),
-                        [o.items for o in completed],
-                    )
-                self.assertEqual(len(completed), {"gf180mcuD": 17, "sky130A": 15}[name])
+                orders = [(o.direction, o.items) for o in expansion.graph.orders]
+                for output, ground in (
+                    ("via.C.r1+2", "via.V.r1+1"),
+                    ("via.D.r5+1", "via.V.r5"),
+                ):
+                    self.assertIn(("bottom_to_top", (output, ground)), orders)
+                self.assertEqual(draw(layout, expansion, native).completed, ())
 
     def test_a_declaration_over_part_of_the_array(self) -> None:
         # The array's members stand in all six rows, in unequal shares, and

@@ -134,7 +134,7 @@ ledare_block(
         },
         "sky130A": {
             "M1/M2": {"dummies": _PAIR_DUMMIES},
-            "M3/M4": {"dummies": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3781 rather than 3364 um^2, as the load's rows set its width, two fifths of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
+            "M3/M4": {"dummies": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3784 rather than 3367 um^2, as the load's rows set its width, two fifths of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
         },
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",

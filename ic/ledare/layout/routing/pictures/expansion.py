@@ -3133,14 +3133,19 @@ class _Expander:
                         b.left_ref or b.ref,
                         layer,
                     )
-        # Bottom to top: each item and its nearest facing item above, per layer.
-        # A row's active area is the first thing a track below it faces.
+        # Bottom to top: each item and, on each of its layers, every item
+        # that faces it in its columns on the nearest line above it where one
+        # does. A row ends the scan at its last line, the first that the scan
+        # meets: a track below it faces the row and what stands on that line,
+        # such as an access at a label or a landing on its rail; and a row
+        # below it faces, besides the row itself, which needs no order, what
+        # stands on that line.
         everything = obstacle_items + [i for i in items if i.lines[0] == i.lines[1]]
         for x in everything:
             top = x.lines[0]
             for layer in x.layers:
                 for line in range(top - 1, -1, -1):
-                    found = None
+                    found: list[_Item] = []
                     for y in everything:
                         if y is x or not (y.lines[0] <= line <= y.lines[1]):
                             continue
@@ -3154,31 +3159,32 @@ class _Expander:
                             own = p.band_of(y.lines[0])
                             if own is not None and own.name == x.band:
                                 continue
+                        if (x.band is not None and y.band is not None) or (
+                            (
+                                layer in y.layers
+                                or y.band is not None
+                                or x.band is not None
+                            )
+                            and faces(x, y, across=False)
+                        ):
+                            found.append(y)
+                    for y in found:
                         if x.band is not None and y.band is not None:
-                            found = y
-                            break
-                        if (
-                            layer in y.layers
-                            or y.band is not None
-                            or x.band is not None
-                        ) and faces(x, y, across=False):
-                            found = y
-                            break
-                    if found is not None:
-                        if not (x.band is not None and found.band is not None):
-                            low, high = x.ref, found.ref
-                            # Two tracks that both rise to column vias face each
-                            # other there: their m2 is what overlaps.
-                            a, b = self._against(x), self._against(found)
-                            if a is not x.ref and b is not found.ref:
-                                low, high = a, b
-                            if x.band is not None:
-                                low = self._obstacle_for(x, found)
-                                high = self._against(found)
-                            if found.band is not None:
-                                high = self._obstacle_for(found, x)
-                                low = self._against(x)
-                            add("bottom_to_top", low, high, layer)
+                            continue
+                        low, high = x.ref, y.ref
+                        # Two tracks that both rise to column vias face each
+                        # other there: their m2 is what overlaps.
+                        a, b = self._against(x), self._against(y)
+                        if a is not x.ref and b is not y.ref:
+                            low, high = a, b
+                        if x.band is not None:
+                            low = self._obstacle_for(x, y)
+                            high = self._against(y)
+                        if y.band is not None:
+                            high = self._obstacle_for(y, x)
+                            low = self._against(x)
+                        add("bottom_to_top", low, high, layer)
+                    if found:
                         break
         for key, (a, b) in sorted(pairs.items(), key=lambda kv: kv[0]):
             layers = facing.get(key)

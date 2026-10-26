@@ -121,7 +121,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | voltage_divider | 27 / 39 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, before authored routing removed its M3 columns; no use is described. |
 | ota | 276 / 321 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
 | ota_fast | 150 / 212 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
-| ota_low_offset | 3364 / 894 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
+| ota_low_offset | 3367 / 893 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |
 | strongarm | 157 / 261 µm² | 194 / 321 µm², 37.575 / 57.58 µm wide | 0.402 / 1.47 pJ a decision | 0.504 / 1.89 pJ | Width: the array's column. Area and energy: what the rows-engine layout took when the limits were set, before GF180 adopted two tracks; the default is now the routing picture. |
 | buffer | 58 / 96 µm² | 135 / 168 µm² | 425 / 1576 fJ a cycle, driving 100 fF | 648 / 2178 fJ | As the inverter; no use is described. |
 | inverter_x3 | 28 / 46 µm² | 35.5 / 57.9 µm² | 364 / 1297 fJ a cycle, driving 100 fF | 648 / 2178 fJ | The buffer's second stage, a variant of the inverter in the buffer's package: as the inverter, at the buffer's load. |
@@ -190,7 +190,7 @@ engine's, which drew the block until a picture replaced it.
 
 | Block | Picture drawn | Budget, 3 sigma | Limits: threshold; current factor | Drawn | The other picture | The plain picture fails above |
 |---|---|---|---|---|---|---|
-| ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.058 / 0.025 µm; 0.038 / 0.112 µV per %/mm | Plain, in the quads' places, before layout: 69.6 / 11.8 µm; 41.3 / 14.2 µV per %/mm | 2.5 / 27 mV/mm |
+| ota_low_offset | Quads of the pair and the load | 1.76 / 3.22 mV | 17.6 / 32.2 µm; 176 / 322 µV per %/mm | 0.059 / 0.025 µm; 0.038 / 0.112 µV per %/mm | Plain, in the quads' places, before layout: 69.6 / 11.8 µm; 41.3 / 14.2 µV per %/mm | 2.5 / 27 mV/mm |
 | preamp | A quad of the pair, plain loads | - / 15 mV | - / 150 µm; - / 1.5 mV per %/mm | - / 0.397 µm; - / 1.18 µV per %/mm | Plain pair, in the rows engine's layout: - / 4.08 µm; - / 3.89 µV per %/mm | - / 370 mV/mm |
 | strongarm | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.70 / 6.34 µm; 2.05 / 9.52 µV per %/mm | Quad, crossing below it: 0.088 µm; 0.24 µV per %/mm / can't be drawn (six multipliers) | 638 / 473 mV/mm |
 | double_tail | A plain pair | 30 mV | 300 µm; 3 mV per %/mm | 4.02 / 6.93 µm; 0.92 / 9.62 µV per %/mm | Quad, crossing below it, in the rows engine's layout: 0.238 / 1.34 µm; 0.94 / 11.7 µV per %/mm | 746 / 433 mV/mm |

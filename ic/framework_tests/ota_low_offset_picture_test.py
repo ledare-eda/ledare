@@ -107,8 +107,8 @@ COVERED = (
 # their well tap's rail left of vss's on the substrate tap's, which the
 # two rails' rows leave no room to stand above one another.
 DRAWS = {
-    "gf180mcuD": (5, 16, "bf77d42eace8a103"),
-    "sky130A": (6, 18, "c5a32487aa510929"),
+    "gf180mcuD": (3, 2, "62152662e8c47086"),
+    "sky130A": (4, 4, "5b05dfcc6ac691ea"),
 }
 
 # How many edits the tools accept on each picture, and what they do.
@@ -157,15 +157,25 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
 
     def test_draws(self) -> None:
         # On each PDK: on the rows as near as the rules let them, which the
-        # routing doesn't fit; at the least gaps that its constraints need,
-        # where the proof wants the orders that draw completes, the
-        # accesses of the upper row's gates below the crossing's vias on
-        # their columns, a pad and a spacing apart, which need more room;
-        # and from scratch at the gaps that they need, where the proof wants
-        # the orders once more. All of them, by a digest of the sorted
-        # list, which the failure lists to re-pin.
+        # routing doesn't fit; and at the least gaps that its constraints
+        # need, where it draws, the proof wanting a few orders left to
+        # right between the crossing's diagonal neighbours, which draw
+        # completes, and on sky130A between the two tap rows' landings. The
+        # expansion orders the accesses of the upper row's gates below the
+        # crossing's tracks on the line above them, as it orders an item
+        # below every item that faces it on the nearest line above it: when
+        # it ordered only the first that it found there, draw completed the
+        # accesses' orders against the crossing's vias on their columns, a
+        # pad and a spacing apart, on the nearer rows, and placed the rows
+        # once more for the room that they need. All of the completed
+        # orders, by a digest of the sorted list, which the failure lists to
+        # re-pin.
         for name, (lowerings, count, digest) in DRAWS.items():
             with self.subTest(pdk=name):
+                self.assertIn(
+                    ("bottom_to_top", ("pair1.inp.gate.access.via", "wire.i1.E-X+6")),
+                    [(o.direction, o.items) for o in expanded(name).graph.orders],
+                )
                 pdk = pdks.load(name)
                 layout = Layout(ota(params(name), pdk), pdk)
                 counted = mock.patch(
@@ -176,14 +186,6 @@ class OtaLowOffsetPictureTest(unittest.TestCase):
                     result = draw_ota_low_offset(layout)
                 self.assertEqual(lower.call_count, lowerings)
                 self.assertEqual(len(result.completed), count)
-                self.assertIn(
-                    (
-                        "bottom_to_top",
-                        ("pair1.inp.gate.access.via", "via.E.i1"),
-                        ("via2", "m2"),
-                    ),
-                    [(o.direction, o.items, o.layers) for o in result.completed],
-                )
                 got, listed = completed_digest(result.completed)
                 self.assertEqual(got, digest, listed)
 

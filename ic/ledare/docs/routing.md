@@ -222,7 +222,7 @@ routes fifteen rows from one picture on gf180mcuD, its three pairs of
 nets that cross the axis each crossing on four tracks in the channel
 where its contacts are, and its supplies' straps as wide as their current
 asks (`width`). It is the largest picture: its lowering takes a few
-seconds, and deriving its gaps, in 40 lowerings, about half a minute. Its
+seconds, and deriving its gaps, in 19 lowerings, about 10 s. Its
 [README](../../blocks/folded_cascode/README.md#layout) gives its results
 against the unchanged spec.
 

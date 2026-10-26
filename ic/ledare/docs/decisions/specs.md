@@ -247,9 +247,10 @@ saying whose layout it is; in a sweep, a picture that doesn't fit a
 variant's sizes fails the tests that measure it. The gain is in the good
 case, which is the usual one: a layout is drawn once, in its action, not
 again in every check and planning action that measures it, each of
-which took half a minute for the folded cascode, whose picture derives
-its gaps in 40 lowerings. `ic/ledare/layout_size_test` checks that
-`ledare_block` gives the layout's cells to both tests. The
+which took half a minute for the folded cascode, whose picture derived
+its gaps in 40 lowerings then (19 since !205).
+`ic/ledare/layout_size_test` checks that `ledare_block` gives the
+layout's cells to both tests. The
 datasheet and the sweep's table raise a prefix to the power of its unit's
 first symbol, which the prefix belongs to, so that 4.3e-10 m^2 reads
 430 µm^2 and 1e-4 A/V^2 reads 100 µA/V^2.

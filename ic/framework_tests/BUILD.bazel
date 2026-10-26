@@ -271,9 +271,9 @@ py_test(
 # block's gaps, stated) and the reversed names' (drawn once, then its
 # graph lowered twice). Enormous for the edits, which took 735 s under a
 # heavy load (a load average near 80 on 32 cores) and 324 s at one of 35 to
-# 51; the draws' shards took 32 to 68 s there, deriving the gaps in about
-# 25 s on a quiet machine (gap 21 of
-# ic/ledare/docs/proposals/routing_pictures.md).
+# 51; the draws' shards took 32 to 68 s there, when deriving the gaps took
+# about 25 s on a quiet machine. Since !205 deriving them takes about 10 s
+# (gap 21 of ic/ledare/docs/proposals/routing_pictures.md).
 py_test(
     name = "folded_cascode_picture_test",
     size = "enormous",

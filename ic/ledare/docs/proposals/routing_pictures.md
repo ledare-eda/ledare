@@ -739,12 +739,18 @@ example of routes that depend on the parameters (gap 17).
 These rules emerged while matching the authored layouts:
 
 1. **Facing neighbours.** Items that face each other on a line, or from one
-   line to the next, are ordered layer by layer. An item that touches another
-   is the same conductor, so the two get no order. Items on one net still need
-   spacing, for example two vias on a short feed.
+   line to the next, are ordered layer by layer: looking up from an item,
+   every item that faces it in its columns on the nearest line where one
+   does, not only the first that the scan finds (gap 21). An item that
+   touches another is the same conductor, so the two get no order. Items on
+   one net still need spacing, for example two vias on a short feed.
 2. **A row comes first.** Scanning up from a track, a row's active area is the
-   first thing it meets. Things on that row's own lines face the track only
-   through the row.
+   first thing it meets, on the row's last line: the track faces the row,
+   and what stands on that line in its columns, such as a contact's access
+   at a label or a landing on the row's rail, but nothing on the row's other
+   lines or beyond it. Scanning up from a row, the next row ends the scan
+   the same way: the two rows need no order, but the lower faces what stands
+   on the upper's last line, such as a landing on its rail (gap 21).
 3. **Tracks rise to columns.** A horizontal track that rises to an m2/m3 column
    via faces rows, and other tracks that rise too, through that via. Its
    contacts' m1 vias are kept clear of native metal by their access bounds, as
@@ -1691,32 +1697,6 @@ What a picture can't draw, from the ports and from the plan's statements
       its lane, which bounds nothing, and building the constraints looks
       up what it found by scanning the graph.
 
-    The picture blocks' draws, through `LayoutGenerator.draw`, back to
-    back on a quiet machine of 32 cores, at a load average that fell from
-    5.3 to 1.7 during main's and was 1.6 to 1.7 during !200's:
-
-    | Block | PDK | Lowerings | main | !200 |
-    |---|---|---|---|---|
-    | folded cascode, `auto` | gf180mcuD | 40 | 182.1 s | 24.6 s |
-    | folded cascode, gaps stated | gf180mcuD | 10 | 44.7 s | 6.6 s |
-    | StrongARM | gf180mcuD | 9 | 5.4 s | 1.2 s |
-    | | sky130A | 18 | 6.5 s | 1.5 s |
-    | StrongARM, four tracks | gf180mcuD | 9 | 6.2 s | 1.3 s |
-    | | sky130A | 18 | 7.2 s | 1.7 s |
-    | preamplifier | gf180mcuD | 6 | 5.4 s | 1.0 s |
-    | low-offset OTA | gf180mcuD | 5 | 3.5 s | 0.7 s |
-    | | sky130A | 6 | 8.6 s | 1.5 s |
-    | double tail | gf180mcuD | 8 | 1.8 s | 0.4 s |
-    | | sky130A | 10 | 2.4 s | 0.6 s |
-    | mirror bank | gf180mcuD | 2 | 1.5 s | 0.4 s |
-    | | sky130A | 2 | 1.8 s | 0.5 s |
-    | power switch | gf180mcuD | 2 | 0.5 s | 0.1 s |
-    | | sky130A | 2 | 2.1 s | 0.4 s |
-
-    The OTA, the current mirror and the inverter took 0.3 s or less on
-    both, and the double tail's authored construction 1.0 to 1.2 s, now
-    0.2 to 0.3 s.
-
     **Done** too (!203): the checks in other processes no longer draw the
     layout again. The layout action writes, beside its GDS, cells, netlist
     and circuit, the golden test's canonical `Drawing` (golden.proto,
@@ -1748,25 +1728,126 @@ What a picture can't draw, from the ports and from the plan's statements
     other's actions, took 6,403 s of its actions' CPU rather than 7,777 s
     (its planning 1,762 s rather than 2,784 s), and 463 s of wall time
     rather than 495 s, as its critical path is the folded cascode's
-    picture test, which draws in process. *Left:*
-    * The lowerings that `draw` repeats: at `auto`, the folded cascode's
-      rows are placed six times, each placement lowered again for each
-      pass of orders that `draw` adds and turns. Stated in the expansion
-      from the start, the 106 orders that it adds give the same layout in
-      2 lowerings and 2.8 s rather than 40 and 26.6 s, back to back; but
-      a rule that states them in the expansion (two vias on one column)
-      may state others and move other blocks' layouts, which the goldens
-      would show. *Proposal,* as before: count the spacings of those
-      orders in the first estimate of the rows' room, or have the
-      expansion state them. Lowering without the tie-breaks where the
-      proof is to fail drew every block's layout the same, but took
-      longer, 43.5 s rather than 29.5 s at a load average of 25: the
-      separations at an untied point ask more of the metric's clearance
-      queries, and a lowering whose proof holds is lowered twice.
+    picture test, which draws in process.
+
+    **Done** too (!205): the lowerings that `draw` repeated. At `auto`,
+    the folded cascode's rows were placed six times, each placement
+    lowered again for each pass of orders that `draw` added and turned;
+    stated in the expansion from the start, the 106 orders that it added
+    gave the same layout in 2 lowerings rather than 40. The expansion
+    ordered each item below only the first item that its scan found on
+    the nearest line above it; it now orders it below every item that
+    faces it there (decisions/authored_routing.md, "A picture's item
+    faces every item that faces it on the nearest line above it"), so
+    that the rows' first room counts their orders: the folded cascode
+    places its rows three times, in 19 lowerings, and `draw` adds 40
+    orders, 32 of them between diagonal neighbours, which no rule of the
+    expansion can tell from the many that never come close. Of the 106,
+    2 were between two vias that one column joins, the rule that this gap
+    proposed: stated alone they cut 40 lowerings to 34, and with the new
+    rule nothing more, whose orders prove those vias apart. Lowering
+    without the tie-breaks where the proof is to fail drew every block's
+    layout the same, but took longer, 43.5 s rather than 29.5 s at a load
+    average of 25: the separations at an untied point ask more of the
+    metric's clearance queries, and a lowering whose proof holds is
+    lowered twice.
+
+    The picture blocks' draws, through `LayoutGenerator.draw`, back to
+    back on a quiet machine of 32 cores, at a load average that fell from
+    5.3 to 1.7 during main's and was 1.6 to 1.7 during !200's; and !205's
+    twice, back to back with !200's, at 1.4 to 2.9 (the slower of each
+    pair):
+
+    | Block | PDK | Lowerings | main | !200 | Lowerings, !205 | !205 |
+    |---|---|---|---|---|---|---|
+    | folded cascode, `auto` | gf180mcuD | 40 | 182.1 s | 24.6 s | 19 | 10.2 s |
+    | folded cascode, gaps stated | gf180mcuD | 10 | 44.7 s | 6.6 s | 10 | 5.6 s |
+    | StrongARM | gf180mcuD | 9 | 5.4 s | 1.2 s | 9 | 1.1 s |
+    | | sky130A | 18 | 6.5 s | 1.5 s | 18 | 1.6 s |
+    | StrongARM, four tracks | gf180mcuD | 9 | 6.2 s | 1.3 s | 9 | 1.3 s |
+    | | sky130A | 18 | 7.2 s | 1.7 s | 18 | 1.8 s |
+    | preamplifier | gf180mcuD | 6 | 5.4 s | 1.0 s | 6 | 0.9 s |
+    | low-offset OTA | gf180mcuD | 5 | 3.5 s | 0.7 s | 3 | 0.4 s |
+    | | sky130A | 6 | 8.6 s | 1.5 s | 4 | 1.0 s |
+    | double tail | gf180mcuD | 8 | 1.8 s | 0.4 s | 8 | 0.4 s |
+    | | sky130A | 10 | 2.4 s | 0.6 s | 10 | 0.5 s |
+    | mirror bank | gf180mcuD | 2 | 1.5 s | 0.4 s | 2 | 0.3 s |
+    | | sky130A | 2 | 1.8 s | 0.5 s | 2 | 0.4 s |
+    | power switch | gf180mcuD | 2 | 0.5 s | 0.1 s | 2 | 0.1 s |
+    | | sky130A | 2 | 2.1 s | 0.4 s | 2 | 0.4 s |
+
+    The OTA, the current mirror and the inverter took 0.3 s or less on
+    both, and the double tail's authored construction 1.0 to 1.2 s, now
+    0.2 to 0.3 s. Four of the blocks' layouts moved by 35 to 100 nm, each
+    requalified against its unchanged spec (!205's description): the
+    folded cascode's and the preamplifier's within their boxes and gaps,
+    and the low-offset OTA's channel of its inputs' crossing, 40 nm
+    narrower on gf180mcuD and 35 nm wider on sky130A. So did the layout
+    that the folded cascode's README compares at the supplies' least
+    widths, which no suite checks: its gap between vss_tail and the tail
+    350 nm rather than 400, the cell 50 nm lower, in 13 lowerings rather
+    than 21. An order that the expansion states holds whether the proof
+    needs it or not, so it may cost room that `draw` wouldn't have
+    (decisions/authored_routing.md, "A picture's item faces every item
+    that faces it on the nearest line above it", says how). Drawn both
+    with the rule before !205 and with !205's, the picture blocks and
+    their size variants, each `MosfetSize` field of their parameters with
+    one more finger, twice the fingers, 3/2 and 2/3 of the width, twice
+    the length or twice the multiplier, 315 drawings in all (95 more that
+    both refuse alike), moved only the low-offset OTA's in area or gaps,
+    all 30 of its drawings: on gf180mcuD 11 a gap 40 nm narrower and 3 up
+    to 150 nm wider (at most 0.59 % of the area, with twice the input
+    pair's fingers), on sky130A 16 a gap 35 nm wider (at most 0.11 %).
+    Each of its moves comes from three orders of its pair's upper row
+    below its own gates' accesses (gap 22), without which it draws as
+    before !205; the other orders that !205 states which the layouts
+    before it neither stated nor added, a median of 25 a drawing and at
+    most 67, cost these drawings no area or gap, which holds for this
+    corpus and not beyond it. The folded cascode's 26 drawings took 784 s
+    and 980 lowerings before !205, 357 s and 470 with it.
+    *Left:*
     * The clearance queries and tie-breaks that remain are HiGHS's own
       solves, about 10 and 4 ms each through scipy: about 1.2 s of the 3
       s of each of the folded cascode's lowerings that prove their
       separations.
+
+22. **A row's orders against the vias that its own contacts escape to.** A
+    row faces what stands on the nearest line above it, and an item below it
+    faces the row where the row's last line is the nearest above the item:
+    among them the row's own contacts' accesses and collectors. The
+    expansion orders the row against a collector's track that rises to a
+    column through the column's via, which keeps the track off its row,
+    against one that doesn't through its first via, and against an access
+    through its landing, on the row's own layers, which keeps the via's `m1`
+    pad an `m1` spacing off the row's bound, its own contact's metal
+    included, though the contact's escape keeps it clear of the row's other
+    metal already. Which of them it orders depends on what stands nearest:
+    before !205, where its own collector or access was the first item that
+    the scan found (gap 21), and since, wherever it stands on the nearest
+    line, which costs the low-offset OTA's channel of its inputs' crossing
+    up to 150 nm on gf180mcuD and 35 nm on sky130A, the only moves of !205's
+    corpus in area or gaps (gap 21). Not ordering a row against them, a
+    probe of !205 found, on the picture blocks at their own sizes: without
+    the accesses' orders, the double tail 75 nm lower on gf180mcuD, the
+    preamplifier 150 nm lower and the low-offset OTA's gaps as they were
+    before !205; without the collectors' too, the current mirror 12 to 13 %
+    lower (its collector's channel 160 nm rather than 670 on gf180mcuD, 65
+    rather than 470 on sky130A), the power switch 20 % (its two channels 0
+    rather than 1565 and 1675 nm) and the folded cascode 1.85 µm, as each
+    collector's track then lies over its own row. None of these layouts is
+    evaluated: no DRC, LVS, symmetry, matching or spec ran on them. The rows
+    engine keeps its tracks in the channels between its rows
+    (decisions/rows.md), as a picture draws them. A track over matched
+    devices couples to their gates and diffusions and can disturb their
+    matching and symmetry, so a track over its own row is likely a technique
+    that a picture states, for the rows or the tracks that it names
+    (concepts.md, "Where layout is going"), which the symmetry and matching
+    tests judge, rather than a default that moves every picture's tracks; an
+    access's landing on its own contact, which puts nothing of another net
+    between them, is nearer a rule's fix. *Proposal:* none yet; evaluate the
+    accesses alone first, then a statement for tracks over their own rows,
+    each with the blocks' symmetry and matching tests and the spec after
+    layout.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes

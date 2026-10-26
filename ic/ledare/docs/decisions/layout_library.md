@@ -858,7 +858,7 @@ none: it refuses other finger counts than its parameter file's
 (proposals/routing_pictures.md, gap 20), which leaves twice the length,
 and of that, a probe found the input pair's, the sinks' and the mirror's
 contacts moved past the picture's orders, and the tail's bias devices'
-drawn, in half a minute, as each draw of it takes (gap 21). The rows engine's
+drawn, in about 10 s, as each draw of it takes (gap 21). The rows engine's
 blocks have none, as their routing is to be rebuilt on authored routing;
 the rows engine's own golden test pins its pictures.
 *Rejected:* all six changes (twice the entries, for nothing more that the
@@ -914,7 +914,7 @@ against what the merged code draws).
 layout takes to draw.** A block's golden, matching and spec checks read
 the layout that its layout action drew, so they take a second or so
 whatever the draw takes, which is the layout action's, without a timeout
-(the folded cascode's picture derives its gaps in 40 lowerings, about 25 s
+(the folded cascode's picture derives its gaps in 19 lowerings, about 10 s
 on a quiet machine, and its checks took about a second after it, where
 they took half a minute each drawing it again). So the block's `size`
 (`ledare_block`; a variant states its own) is small, unless a parent's
