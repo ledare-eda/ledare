@@ -39,13 +39,12 @@ ledare_block(
     name = "folded_cascode",
     # The checks that draw the layout in their process, once each (the
     # spec checks, for the area and the fingers' places, and the layout's
-    # golden and matching tests), are enormous: deriving the picture's gaps
-    # takes 40 lowerings (README.md, "The picture drawn"), and under a
-    # heavy load (a load average near 80 on 32 cores) one draw ran past
-    # large's 900 s (//ic/framework_tests:folded_cascode_picture_test's
-    # draw shard). Beside other tests at a light load, the golden and
-    # matching tests took 271 s each and the spec checks 239 s and 214 s.
-    size = "enormous",
+    # golden and matching tests), are large: deriving the picture's gaps
+    # takes 40 lowerings (README.md, "The picture drawn"), about 25 s on a
+    # quiet machine, and in a `bazel test //...` at a load average of 35 to
+    # 51 on 32 cores the golden, matching and spec checks took 66 to 95 s,
+    # a third of medium's 300 s, which a load near 80 could stretch past.
+    size = "large",
     srcs = [
         "folded_cascode.py",
         "folded_cascode_bench.py",
@@ -101,12 +100,12 @@ ledare_block(
     },
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     # Planning the spec's simulations draws the layout too, for the
-    # gradient test's places: the first planning round took 271 s before
-    # layout and 233 s after it at a light load, against the default's
-    # 300 s, and a draw takes several times as long under a heavy load
-    # (above). The timeout is the pools' one deadline, so it bounds the
-    # simulations too, which took at most 12 s each.
-    simulations = simulation_schedule(timeout = 1800),
+    # gradient test's places: the first planning round takes 27 s before
+    # layout and after it on a quiet machine. Under load it stretches as
+    # the checks' draws do (above), so it has their 900 s, large's, rather
+    # than the default 300 s. The timeout is the pools' one deadline, so it
+    # bounds the simulations too, which took at most 12 s each.
+    simulations = simulation_schedule(timeout = 900),
     spec = "folded_cascode_spec:FoldedCascodeSpec",
     deps = [
         ":folded_cascode_py_pb2",

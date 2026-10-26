@@ -5,10 +5,17 @@ No topology, layer or obstacle-side search is performed here.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from bisect import bisect_right
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, replace
 from functools import partial
-from itertools import combinations
 
 from ic.ledare.layout import abutment, primitives
 from ic.ledare.layout.cell import Shape
@@ -114,13 +121,14 @@ def _proven(
     constraints: Constraints, low: Expr, high: Expr, gap: int, *, metric: bool = True
 ) -> bool:
     # Most proofs already follow from the cheaper difference-only closure.
-    distance = constraints.from_variable(high.variable).get(low.variable)
-    if distance is not None and distance >= high.offset - low.offset + gap:
+    need = high.offset - low.offset + gap
+    distance = constraints.distance(high.variable, low.variable)
+    if distance is not None and distance >= need:
         return True
     if not metric:
         return False
     distance = constraints.bound(high.variable, low.variable)
-    return distance is not None and distance >= high.offset - low.offset + gap
+    return distance is not None and distance >= need
 
 
 @dataclass(frozen=True)
@@ -167,9 +175,23 @@ def _least(spaced: _Spaced, a: Footprint, b: Footprint) -> _Least | None:
 
 
 def _separated(
-    constraints: Constraints, a: Footprint, b: Footprint, space: int
+    constraints: Constraints,
+    a: Footprint,
+    b: Footprint,
+    space: int,
+    at: tuple[Rect, Rect] | None = None,
 ) -> bool:
+    """Whether ``constraints`` prove ``a`` and ``b`` ``space`` apart, on
+    one side of the other. A proof holds at every point that meets them,
+    so given their rectangles at one, ``at``, as the solve chose it, only
+    the sides on which they are that far apart there are tried: a large
+    picture's lowering asks millions of pairs, most of them apart on one
+    side alone."""
     directions = ((b.x0, a.x1), (a.x0, b.x1), (b.y0, a.y1), (a.y0, b.y1))
+    if at is not None:
+        r, s = at
+        apart = (s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1)
+        directions = tuple(d for d, by in zip(directions, apart) if by >= space)
     # Try every cheap proof before solving for any bound. The previous eager
     # tuple evaluated all four MILPs even when separation was already proved.
     return any(
@@ -227,15 +249,17 @@ def straight_runs(
         else s
         for s in segments
     )
+    # By what a successor shares with the segment before it, in order.
+    starting: dict[tuple[str, int, str, str], list[Segment]] = {}
+    for t in segments:
+        starting.setdefault((t.layer, t.width, t.direction, alias[t.start]), []).append(
+            t
+        )
     successors = {
         s.name: [
             t
-            for t in segments
+            for t in starting.get((s.layer, s.width, s.direction, alias[s.end]), ())
             if s is not t
-            and s.layer == t.layer
-            and s.width == t.width
-            and s.direction == t.direction
-            and alias[s.end] == alias[t.start]
         ]
         for s in segments
     }
@@ -540,13 +564,21 @@ def _lower(
     graph, stated, widened_by = _widths(layout, graph, nets, pins, base_shapes)
     runs = straight_runs(graph.segments, alias)
     tracks = _tracks(landings, runs, alias)
+    rail_names = (
+        {r.rail.name for r in layout.native_rows.rows if r.rail}
+        if layout.native_rows is not None
+        else set()
+    )
     rails = {
         name
         for name, n in nodes.items()
-        if isinstance(n, Pin)
-        and layout.native_rows is not None
-        and n.source in {r.rail.name for r in layout.native_rows.rows if r.rail}
+        if isinstance(n, Pin) and n.source in rail_names
     }
+    # The segments that meet each point, by its alias, in the graph's order.
+    incident: dict[str, list[Segment]] = {}
+    for segment in graph.segments:
+        for end in dict.fromkeys((alias[segment.start], alias[segment.end])):
+            incident.setdefault(end, []).append(segment)
     if graph.widths and layout.native_rows is not None:
         # How tall each rail is, which a conflict between wide wires and a
         # rail says, as the rail's height is native placement's.
@@ -556,15 +588,16 @@ def _lower(
     native_area: set[tuple[str, str]] = set()
     kept = _check_spacings(layout, graph, nets, pins, base_shapes)
     spaced = _spaced(tech, graph.spacings)
+    # What is drawn before the routing, by net and layer.
+    drawn_on: dict[tuple[str, str], list[Shape]] = {}
+    for shape in base_shapes:
+        drawn_on.setdefault((shape.net, shape.layer), []).append(shape)
     for n in graph.nodes:
         if isinstance(n, Pin) and n.native_area:
             terminal = terminals[n.name]
             qualified = any(
-                s.net == terminal.net
-                and s.layer == terminal.layer
-                and s.rect.contains(terminal.rect)
-                and s.rect.area >= tech.area(s.layer)
-                for s in base_shapes
+                s.rect.contains(terminal.rect) and s.rect.area >= tech.area(s.layer)
+                for s in drawn_on.get((terminal.net, terminal.layer), ())
             )
             if not qualified and n.native_area is True:
                 raise LayoutError(
@@ -603,19 +636,14 @@ def _lower(
             landed = set(layers[n.at]) if n.at in terminals else set()
             if n.on is not None:
                 landed.add(n.bottom)  # the track's metal, which meets area
-            landed.update(
-                s.layer
-                for s in graph.segments
-                if alias[n.name] in (alias[s.start], alias[s.end])
-            )
+            landed.update(s.layer for s in incident.get(alias[n.name], ()))
             sized = sized_landings.get(n.name)
             if sized is not None:
                 landed.discard(sized)
             regions = _arrays(
                 tech,
                 n,
-                graph,
-                alias,
+                incident.get(alias[n.name], []),
                 stated,
                 frozenset(continued),
                 terminals,
@@ -755,9 +783,27 @@ def _lower(
     # Area belongs to a continuous straight run, not each authored subdivision.
     # Keep local footprints for order/export references; use the union for
     # physical separation and emission. Equal widths make this union exact.
-    local_segments = {
-        f.owner: f for f in footprints if f.owner in {s.name for s in graph.segments}
-    }
+    segment_names = {s.name for s in graph.segments}
+    local_segments = {f.owner: f for f in footprints if f.owner in segment_names}
+    # The least lengths of runs, by what they depend on: most runs end at
+    # pads like others'.
+    least_lengths: dict[tuple[object, ...], int] = {}
+
+    def least_length(
+        run: Segment, before: Sequence[Shape], after: Sequence[Shape], wide: int
+    ) -> int:
+        key = (
+            run.layer,
+            run.horizontal,
+            wide,
+            tuple(s.rect for s in before if s.layer == run.layer),
+            tuple(s.rect for s in after if s.layer == run.layer),
+        )
+        found = least_lengths.get(key)
+        if found is None:
+            found = least_lengths[key] = _least_length(tech, run, before, after, wide)
+        return found
+
     physical: list[Footprint] = [f for f in footprints if f.owner not in local_segments]
     for run in runs:
         first, last = run[0], run[-1]
@@ -777,7 +823,7 @@ def _lower(
                 for s in run
                 for n in (s.start, s.end)
             )
-            else _least_length(tech, first, caps[before], caps[after], wide),
+            else least_length(first, caps[before], caps[after], wide),
             f"run of {', '.join(s.name for s in run)}: minimum area",
             [s.name for s in run],
         )
@@ -796,24 +842,27 @@ def _lower(
     # A landing's pad on its track's layer is the track's metal: joined to
     # the track's run, to its ends, and, through the run, to the other pads
     # on it, wherever along the track the landing stands.
+    owned: dict[str, list[int]] = {}
+    for i, footprint in enumerate(footprints):
+        owned.setdefault(footprint.owner, []).append(i)
     for name, track in tracks.items():
         if track.run is None:
             continue
-        for i, footprint in enumerate(footprints):
-            if footprint.owner == track.run[0].name:
-                footprints[i] = replace(
-                    footprint, joins=footprint.joins | {alias[name]}
-                )
+        for i in owned.get(track.run[0].name, ()):
+            footprints[i] = replace(
+                footprints[i], joins=footprints[i].joins | {alias[name]}
+            )
     # End pads joined by one selected straight conductor are parts of that
     # conductor, even if their minimum-area metal overlaps. This permission is
     # layer-specific: separate cuts and pads on other layers still need spacing.
+    # The runs that each point ends a segment of, by the run's layer.
+    ending: dict[tuple[str, str], set[str]] = {}
+    for run in runs:
+        for s in run:
+            for end in (s.start, s.end):
+                ending.setdefault((run[0].layer, end), set()).add("$run:" + run[0].name)
     for i, footprint in enumerate(footprints):
-        joins = {
-            "$run:" + run[0].name
-            for run in runs
-            if footprint.layer == run[0].layer
-            and any(footprint.owner in (s.start, s.end) for s in run)
-        }
+        joins = set(ending.get((footprint.layer, footprint.owner), ()))
         landing = landings.get(footprint.owner)
         if landing is not None and landing.on and footprint.layer == landing.bottom:
             track = tracks[landing.name]
@@ -946,6 +995,26 @@ def _lower(
     default_space = max(
         (tech.space(s.layer) for s in graph.segments), default=tech.grid
     )
+    # The space that an order keeps between two of its items' shapes, by
+    # the order's layers and theirs (_order_gap), and the space that each
+    # shape's wide metal keeps (0 for none), by the shape: an order between
+    # two wires asks it of every pair of their shapes.
+    order_gaps: dict[
+        tuple[tuple[str, ...], tuple[str, ...] | None, tuple[str, ...] | None],
+        int | None,
+    ] = {}
+    wide_spaces: dict[int, int] = {}
+
+    def wide_space(f: Footprint) -> int:
+        found = wide_spaces.get(id(f))
+        if found is None:
+            found = wide_spaces[id(f)] = (
+                tech.wide_space(f.layer, _static_width(f))
+                if tech.is_conductor(f.layer)
+                else 0
+            )
+        return found
+
     for i, order in enumerate(graph.orders):
         label = order.label(i)
         if order.direction not in ("left_to_right", "bottom_to_top", "top_to_bottom"):
@@ -981,28 +1050,18 @@ def _lower(
             reason = f"{label}: {a} {word} {b}{on}{sizes}"
             for first in extents[a]:
                 for second in extents[b]:
-                    gap = _order_gap(
-                        tech,
-                        order.layers,
-                        layers_of(first),
-                        layers_of(second),
-                        default_space,
-                    )
+                    key = (order.layers, layers_of(first), layers_of(second))
+                    gap = order_gaps.get(key, -1)
+                    if gap == -1:
+                        gap = order_gaps[key] = _order_gap(
+                            tech, order.layers, key[1], key[2], default_space
+                        )
                     if gap is None:
                         continue
                     if first.layer and first.layer == second.layer:
                         # Wide metal keeps more from the layer's other
                         # shapes (a wire's length is free: by its width).
-                        gap = max(
-                            [
-                                gap,
-                                *(
-                                    tech.wide_space(f.layer, _static_width(f))
-                                    for f in (first, second)
-                                    if tech.is_conductor(f.layer)
-                                ),
-                            ]
-                        )
+                        gap = max(gap, wide_space(first), wide_space(second))
                     why = reason
                     least = _least(spaced, first, second)
                     if least is not None and least.distance > gap:
@@ -1105,6 +1164,11 @@ def _lower(
     ):
         raise LayoutError("native accesses need unique names")
 
+    # What is drawn before the routing, by layer, in its order.
+    drawn_by_layer: dict[str, list[Shape]] = {}
+    for shape in base_shapes:
+        drawn_by_layer.setdefault(shape.layer, []).append(shape)
+
     def bounds(proofs: Constraints) -> tuple[list[_Edge], list[AccessBound]]:
         """The bounds of the accesses' landings by native metal in their
         lanes, but for metal that ``proofs`` already prove them clear of:
@@ -1156,8 +1220,8 @@ def _lower(
                 )
             for n in access.envelope:
                 if (
-                    proofs.from_variable(access.landing + ".y").get(n + ".y") != 0
-                    or proofs.from_variable(n + ".y").get(access.landing + ".y") != 0
+                    proofs.distance(access.landing + ".y", n + ".y") != 0
+                    or proofs.distance(n + ".y", access.landing + ".y") != 0
                 ):
                     raise LayoutError(
                         f"{access.name}: access envelope vias must share the collector track"
@@ -1167,17 +1231,29 @@ def _lower(
             )
             below: list[Shape] = []
             above: list[Shape] = []
-            for shape in base_shapes:
-                if shape.net == terminal.net or shape.layer != terminal.layer:
+            own_pads = [s for s in caps[access.landing] if s.layer == terminal.layer]
+            feet = [
+                (_at(access.landing, access.landing, own, frozenset()), own)
+                for own in own_pads
+            ]
+            for shape in drawn_by_layer.get(terminal.layer, ()):
+                if shape.net == terminal.net:
                     continue
                 r = shape.rect
-                own_pads = [
-                    s for s in caps[access.landing] if s.layer == terminal.layer
-                ]
-                if own_pads and all(
+                # Metal outside the landing's lane needn't be proven clear:
+                # the bound is for what it lands between. As the proof would
+                # first, check the differences, whose cycle is the error.
+                if feet:
+                    proofs.check_differences()
+                if (
+                    r.x1 + default_space <= low_x + landing.x0
+                    or low_x + landing.x1 + default_space <= r.x0
+                ):
+                    continue
+                if feet and all(
                     _separated(
                         proofs,
-                        _at(access.landing, access.landing, own, frozenset()),
+                        foot,
                         _moving(proofs, "native", shape, shape_rows, rows_at),
                         max(
                             tech.space(shape.layer),
@@ -1187,15 +1263,10 @@ def _lower(
                             ),
                         ),
                     )
-                    for own in own_pads
+                    for foot, own in feet
                 ):
                     # An authored relation already selects a safe side. Do not add a
                     # stronger cross-layer envelope margin to that proven clearance.
-                    continue
-                if (
-                    r.x1 + default_space <= low_x + landing.x0
-                    or low_x + landing.x1 + default_space <= r.x0
-                ):
                     continue
                 if r.y1 <= terminal.rect.y0:
                     below.append(shape)
@@ -1248,6 +1319,17 @@ def _lower(
     for edge in access_edges:
         constraints.add(*edge)
     coordinates = constraints.solve()
+    # Each footprint as drawn at the chosen coordinates, once: the fills and
+    # the pairs below ask each of them hundreds of times on a large picture.
+    # By identity, of the footprints in the list, which outlive the cache.
+    drawn_at: dict[int, Shape] = {}
+
+    def at(f: Footprint) -> Shape:
+        shape = drawn_at.get(id(f))
+        if shape is None:
+            shape = drawn_at[id(f)] = f.shape(coordinates)
+        return shape
+
     # A narrow escape can leave two sub-spacing notches between a wide native
     # bar and its via pad. Close only that selected, connected native joint.
     # This is physical normalization, not a detour or a spacing exemption.
@@ -1301,7 +1383,15 @@ def _lower(
     # once its rows stood for their own layers alone, see object_layers).
     for access in graph.accesses:
         footprints += _native_notches(
-            tech, access, terminals, caps, base_shapes, footprints, coordinates, alias
+            tech,
+            access,
+            terminals,
+            caps,
+            base_shapes,
+            footprints,
+            coordinates,
+            alias,
+            at,
         )
     # The same notch can occur between two via pads on one straight run.
     # Fill only their facing-edge gap, within their common transverse extent.
@@ -1364,14 +1454,14 @@ def _lower(
     # the rail and the pad. Fill only that facing gap, within the two's common
     # transverse extent, where no same-net shape covers it already.
     footprints += _native_ends(
-        tech, runs, alias, nodes, terminals, base_shapes, footprints, coordinates
+        tech, runs, alias, nodes, terminals, base_shapes, footprints, coordinates, at
     )
     # Every separation that the proof lacks, so that a caller can supply them
     # all at once (draw() completes a picture's orders so).
     lacks: list[tuple[Lack, str]] = []
     sources = {n.name: n.source for n in graph.nodes if isinstance(n, Pin)}
     held = _held(layout, graph, terminals, sources, footprints, continued)
-    for a, b in combinations(footprints, 2):
+    for a, b in _facing(tech, footprints):
         if a.owner == b.owner or a.joins & b.joins:
             continue
         # What touches a native terminal is joined, through it, to a wire
@@ -1394,7 +1484,7 @@ def _lower(
             )
         ):
             continue
-        lacks += _check_separation(layout, constraints, coordinates, a, b, spaced)
+        lacks += _check_separation(layout, constraints, coordinates, a, b, spaced, at)
     base: list[Footprint] = []
     for shape in base_shapes:
         r = shape.rect
@@ -1405,11 +1495,10 @@ def _lower(
         )
         owner = containing[0][1] if containing else "existing geometry"
         base.append(_fixed(owner, shape))
-    for a in footprints:
-        for b in base:
-            if a.net == b.net:
-                continue
-            lacks += _check_separation(layout, constraints, coordinates, a, b, spaced)
+    for a, b in _facing(tech, footprints, base):
+        if a.net == b.net:
+            continue
+        lacks += _check_separation(layout, constraints, coordinates, a, b, spaced, at)
     if lacks:
         others = len(lacks) - 1
         more = (
@@ -2139,12 +2228,14 @@ def _native_notches(
     footprints: Sequence[Footprint],
     coordinates: Mapping[str, int],
     alias: Mapping[str, str],
+    at: Callable[[Footprint], Shape],
 ) -> list[Footprint]:
     """The fills between the pad of ``access``'s landing, on its native
     layer, and native metal of its net, but for the metal that holds its
     pin, which the pad faces across its lane under the spacing: the facing
     gap, within their common extent across the lane, unless a same-net
-    shape covers it. The proof keeps no spacing between shapes of one net."""
+    shape covers it. The proof keeps no spacing between shapes of one net.
+    ``at`` draws each of ``footprints`` at ``coordinates``."""
     terminal = terminals[access.pin]
     layer, space = terminal.layer, tech.space(terminal.layer)
     pad = Rect.bounding(s.rect for s in caps[access.landing] if s.layer == layer)
@@ -2156,7 +2247,6 @@ def _native_notches(
         if f.layer == layer and alias[access.landing] in f.joins
         for j in f.joins
     )
-    drawn = [f.shape(coordinates) for f in footprints]
     fills: list[Footprint] = []
     for s in base_shapes:
         r = s.rect
@@ -2193,7 +2283,7 @@ def _native_notches(
         rect = fill.shape(coordinates).rect
         if not any(
             t.layer == layer and t.net == terminal.net and t.rect.contains(rect)
-            for t in (*drawn, *base_shapes)
+            for t in (*(at(f) for f in footprints), *base_shapes)
         ):
             fills.append(fill)
     return fills
@@ -2208,11 +2298,13 @@ def _native_ends(
     base_shapes: Sequence[Shape],
     footprints: Sequence[Footprint],
     coordinates: Mapping[str, int],
+    at: Callable[[Footprint], Shape],
 ) -> list[Footprint]:
     """The fills between each via pad on a run that leaves a native pin and
     the native metal that holds the pin, on the run's layer and of the pin's
     net, where their facing gap is under the spacing: the facing gap, within
-    their common transverse extent, unless a same-net shape covers it."""
+    their common transverse extent, unless a same-net shape covers it.
+    ``at`` draws each of ``footprints`` at ``coordinates``."""
     fills: list[Footprint] = []
     for run in runs:
         first = run[0]
@@ -2253,7 +2345,10 @@ def _native_ends(
                 if fill is None:
                     continue
                 rect = fill.shape(coordinates).rect
-                drawn = [f.shape(coordinates) for f in (*footprints, *fills)]
+                drawn = [
+                    *(at(f) for f in footprints),
+                    *(f.shape(coordinates) for f in fills),
+                ]
                 if not any(
                     s.layer == terminal.layer
                     and s.net == terminal.net
@@ -2382,6 +2477,33 @@ def _reach(
     return pulls
 
 
+def _facing(
+    tech: Tech, first: Sequence[Footprint], second: Sequence[Footprint] | None = None
+) -> Iterator[tuple[Footprint, Footprint]]:
+    """The pairs of shapes that ``_check_separation`` keeps apart, in the
+    order that it is asked them in: of ``first`` alone, each with those
+    after it (as ``itertools.combinations`` pairs them); or, given
+    ``second``, each of ``first`` with each of ``second``. Only those on
+    one layer, or on two that the rules keep a space between, which the
+    other pairs don't need: a large picture's lowering has millions of
+    them."""
+    others = first if second is None else second
+    layers = {f.layer for f in (*first, *others)}
+    facing = {
+        layer: [
+            i
+            for i, f in enumerate(others)
+            if f.layer == layer or layer_space(tech, layer, f.layer)
+        ]
+        for layer in layers
+    }
+    for i, a in enumerate(first):
+        found = facing[a.layer]
+        start = bisect_right(found, i) if second is None else 0
+        for j in found[start:]:
+            yield a, others[j]
+
+
 def _check_separation(
     layout: Layout,
     constraints: Constraints,
@@ -2389,39 +2511,35 @@ def _check_separation(
     a: Footprint,
     b: Footprint,
     spaced: _Spaced | None = None,
+    shapes: Callable[[Footprint], Shape] | None = None,
 ) -> list[tuple[Lack, str]]:
     """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
     for two nets that a spacing keeps apart on their layer, by its
-    distance; else what it lacks, with its message."""
+    distance; else what it lacks, with its message. The proof is sought
+    only on the sides on which the two are that far apart at the chosen
+    ``coordinates`` (``_separated``), where ``shapes`` draws each, given
+    for many pairs to draw each footprint once."""
     tech = layout.tech
     gap = layer_space(tech, a.layer, b.layer)
     if a.layer != b.layer and not gap:
         return []
-    sa, sb = a.shape(coordinates), b.shape(coordinates)
+    sa, sb = (
+        (shapes(a), shapes(b))
+        if shapes
+        else (a.shape(coordinates), b.shape(coordinates))
+    )
+    r, s = sa.rect, sb.rect
     if a.layer == b.layer and tech.is_conductor(a.layer):
         gap = max(
             gap,
-            tech.wide_space(a.layer, min(sa.rect.width, sa.rect.height)),
-            tech.wide_space(b.layer, min(sb.rect.width, sb.rect.height)),
+            tech.wide_space(a.layer, min(r.width, r.height)),
+            tech.wide_space(b.layer, min(s.width, s.height)),
         )
     least = _least(spaced or {}, a, b)
     by = ""
     if least is not None and least.distance > gap:
         gap, by = least.distance, f" of {_um(least.distance)} um, by {least.by}"
-    if _separated(constraints, a, b, gap):
-        # A proof through the metric solver rests on its optimum, of which
-        # only the point is checked exactly; a wrong optimum would claim too
-        # much clearance. A sound proof holds at every feasible point, the
-        # chosen coordinates among them.
-        r, s = sa.rect, sb.rect
-        apart = max(s.x0 - r.x1, r.x0 - s.x1, s.y0 - r.y1, r.y0 - s.y1)
-        if apart < gap:
-            found = f"overlap by {-apart} nm" if apart < 0 else f"are {apart} nm apart"
-            raise LayoutError(
-                f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) "
-                f"were proven {gap} nm apart but {found} at the chosen "
-                "coordinates: the metric solver returned a wrong bound"
-            )
+    if _separated(constraints, a, b, gap, (r, s)):
         return []
     message = (
         f"{a.owner} ({a.layer}, {a.net}) and {b.owner} ({b.layer}, {b.net}) lack a proven separation{by}; "
@@ -2599,8 +2717,7 @@ def _named(widths: Sequence[Width], net: str) -> str:
 def _arrays(
     tech: Tech,
     via: Via,
-    graph: Graph,
-    alias: Mapping[str, str],
+    meeting: Sequence[Segment],
     stated: frozenset[str],
     continuing: frozenset[str],
     terminals: Mapping[str, Shape],
@@ -2617,12 +2734,10 @@ def _arrays(
     keeps it one cut, as does a segment of its layer's least width there.
     A wire that continues a rail is as wide as the rail is tall, which it
     states as a segment's width does. A via that no segment of a stated
-    width meets is one cut at every layer, as before widths."""
+    width meets is one cut at every layer, as before widths. ``meeting``
+    are the segments that meet the via's point."""
     if not stated:
         return {}
-    meeting = [
-        s for s in graph.segments if alias[via.name] in (alias[s.start], alias[s.end])
-    ]
     widths = [s.width for s in meeting if s.name in stated]
     if not widths:
         return {}

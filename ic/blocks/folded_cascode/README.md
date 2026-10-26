@@ -541,15 +541,15 @@ of `ibias` (9 pins, where the rows engine drew 8), and routes them so:
   each, the least that the picture draws in, 560, 5985, 650, 540, 2680,
   490, 1165, 280, 5810, 1665, 2795, 910, 560 and 1105 nm from the top. It
   places the rows again several times to get there: `auto` costs 40
-  lowerings here, the longest about half a minute each, 178 s in all on
-  a quiet machine, where these gaps stated as numbers would cost 10
-  (44 s), as `draw` still completes the orders that the proof wants. So
-  the layout takes 3 minutes or more to draw, against about a second in
-  the rows engine, and the block's checks that draw it in their process
-  are enormous (`BUILD.bazel`). The gaps stay `auto`,
-  the normal form: the lowering's time is the framework's to cut (gap 21
-  of the proposal), and this draw, 40 lowerings, is a measure for that
-  work.
+  lowerings here, the longest a few seconds each, about 25 s in all on a
+  quiet machine (178 s before gap 21 of the proposal cut the lowering's
+  time), where these gaps stated as numbers would cost 10 (7 s), as
+  `draw` still completes the orders that the proof wants. So the layout
+  takes half a minute to draw, against about a second in the rows
+  engine, and the block's checks that draw it in their process are large
+  (`BUILD.bazel`). The gaps stay `auto`, the normal form: the lowerings
+  that `draw` repeats are the framework's to cut (gap 21), and this
+  draw, 40 lowerings, is a measure for that work.
 
 ### Critique
 

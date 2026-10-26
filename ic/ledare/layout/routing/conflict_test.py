@@ -8,7 +8,11 @@ from unittest.mock import patch
 
 from scipy.optimize import milp
 
-from ic.ledare.layout.routing.constraints import Constraints
+from ic.ledare.layout.routing.constraints import (
+    Constraints,
+    _period,
+    _positive_cycle,
+)
 from ic.ledare.layout.routing.metric import (
     Conflict,
     ConstraintError,
@@ -30,6 +34,29 @@ def _holds(rows: Sequence[Row], span: range) -> bool:
         ):
             return True
     return False
+
+
+def _bellman_ford(
+    names: Sequence[str],
+    befores: Sequence[int],
+    afters: Sequence[int],
+    distances: Sequence[int],
+) -> tuple[list[int], int] | None:
+    """Bellman-Ford's passes, one per variable, as _positive_cycle reports
+    them, without its early stop."""
+    values = [0] * len(names)
+    parents = [-1] * len(names)
+    last = names.index("$zero")
+    for _ in names:
+        changed = False
+        for k, (b, a, d) in enumerate(zip(befores, afters, distances, strict=True)):
+            if values[a] < values[b] + d:
+                values[a] = values[b] + d
+                parents[a] = k
+                last, changed = a, True
+        if not changed:
+            return None
+    return parents, last
 
 
 class ConflictTest(unittest.TestCase):
@@ -88,6 +115,38 @@ class ConflictTest(unittest.TestCase):
         located = error.located(lambda name: f"{name} (L1C{ord(name) - 96})")
         self.assertIn("  a (L1C1) after the origin: a >= 0.01 um\n", str(located))
         self.assertIn("  b (L1C2) after a (L1C1): b >= a + 0.02 um\n", str(located))
+
+    def test_the_cycle_check_stops_only_where_the_rest_would_change_nothing(
+        self,
+    ) -> None:
+        # Two cycles lead to x, a slow one through s0, by 1 a pass, and a
+        # fast one through f0, by 2: x follows the slow one, by its 50, until
+        # the fast one overtakes it in the 51st pass. The passes repeat from
+        # the start, but the fast one's margin into x changes its sign by
+        # the last pass, so the check mustn't stop until x follows it.
+        names = ["$zero", "s0", "f0", "x", *(f"i{i}" for i in range(200))]
+        index = {n: i for i, n in enumerate(names)}
+        edges = (("s0", "s0", 1), ("f0", "f0", 2), ("s0", "x", 50), ("f0", "x", 0))
+        befores = [index[b] for b, _, _ in edges]
+        afters = [index[a] for _, a, _ in edges]
+        distances = [d for _, _, d in edges]
+        periods: list[int] = []
+
+        def period(
+            history: Sequence[tuple[list[int], list[int], list[int]]],
+            passes: int,
+            p: int,
+        ) -> int:
+            found = _period(history, passes, p)
+            periods.append(found)
+            return found
+
+        with patch("ic.ledare.layout.routing.constraints._period", period):
+            found = _positive_cycle(names, befores, afters, distances)
+        self.assertTrue(any(periods), "the passes didn't stop early")
+        self.assertEqual(found, _bellman_ford(names, befores, afters, distances))
+        assert found is not None
+        self.assertEqual(found[0][index["x"]], 3)
 
     def test_an_alignment_in_a_cycle_shows_as_an_equality(self) -> None:
         c = Constraints(1)

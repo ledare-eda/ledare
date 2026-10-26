@@ -819,7 +819,7 @@ none: it refuses other finger counts than its parameter file's
 (proposals/routing_pictures.md, gap 20), which leaves twice the length,
 and of that, a probe found the input pair's, the sinks' and the mirror's
 contacts moved past the picture's orders, and the tail's bias devices'
-drawn, in minutes, as each draw of it takes (gap 21). The rows engine's
+drawn, in half a minute, as each draw of it takes (gap 21). The rows engine's
 blocks have none, as their routing is to be rebuilt on authored routing;
 the rows engine's own golden test pins its pictures.
 *Rejected:* all six changes (twice the entries, for nothing more that the
@@ -870,12 +870,13 @@ checks (for the area and the fingers' places) do, so the three take the
 block's `size` (`ledare_block`; a variant states its own), small unless
 its layout takes long enough to draw that they near small's minute under
 load: the StrongARM's picture derives its gaps in 9 and 18 lowerings,
-about 7 and 9 s, and its golden timed out beside simulations, so its
-checks are medium, as are those of another layout that it keeps
+1.2 and 1.5 s on a quiet machine (proposals/routing_pictures.md, gap 21),
+and its checks took up to 10 s at a load average of 35 to 51 on 32 cores,
+so they are small, as are those of another layout that it keeps
 (`layout_golden_test`'s and `layout_matching_test`'s `size`) and of the
-block that places it; the folded cascode's picture derives its gaps in
-40 lowerings, 3 minutes or more, and past large's 900 s under a heavy
-load, so its checks are enormous. A test of many size variants
+block that places it; the folded cascode's picture derives its gaps in 40
+lowerings, about 25 s on a quiet machine, and its checks took 66 to 95 s
+at that load, so they are large. A test of many size variants
 sets its own size and shards (`layout_golden_test`'s `size` and
 `shard_count`), which Bazel spreads its entries over before they are
 drawn. The metric solver keeps its budget, 60 CPU-seconds within 300

@@ -221,8 +221,8 @@ The [folded cascode](../../blocks/folded_cascode/folded_cascode_layout.py)
 routes fifteen rows from one picture on gf180mcuD, its three pairs of
 nets that cross the axis each crossing on four tracks in the channel
 where its contacts are, and its supplies' straps as wide as their current
-asks (`width`). It is the largest picture: its lowering takes about
-half a minute, and deriving its gaps about three minutes. Its
+asks (`width`). It is the largest picture: its lowering takes a few
+seconds, and deriving its gaps, in 40 lowerings, about half a minute. Its
 [README](../../blocks/folded_cascode/README.md#layout) gives its results
 against the unchanged spec.
 
@@ -386,9 +386,10 @@ of them that contradict (see [When constraints contradict](#when-constraints-con
 The caller can add an order or edit the chosen path; lowering does not choose a
 detour. A fault of the metric solver raises a plain `LayoutError` instead, which
 asks for no edit: a solve after the first, or a clearance query, called
-infeasible, whose rows a point already found meets, or a proven separation that
-the chosen coordinates don't keep. Failed modeled structure/separation checks
-emit no routing shapes.
+infeasible, whose rows a point already found meets. A separation is sought only
+on the sides on which the chosen coordinates keep the two shapes apart, so that
+a wrong bound can't prove a clearance that the drawn shapes lack. Failed
+modeled structure/separation checks emit no routing shapes.
 
 `group` retains a local construction. `transform` derives a counterpart using
 `mirror_x`, `mirror_y` or `half_turn`, an explicit native attachment map and an
@@ -672,10 +673,11 @@ constraints rather than treating a chosen optimum as an author order.
 The metric solver has a budget of 60 CPU seconds and 300 wall-clock seconds per
 solve object, and checks its result with exact integer arithmetic before
 accepting geometry. Its presolve's verdicts of infeasible and unbounded are
-confirmed by solving again without presolve, and each separation proof is
-checked again at the chosen coordinates. Narrowing an infeasible solve's rows
-to a conflict shares the budget, drops rows only on verdicts without presolve,
-and checks the sum that a linear conflict reports in exact arithmetic.
+confirmed by solving again without presolve, and a separation proof is sought
+only on the sides on which the chosen coordinates keep the two shapes apart,
+where a sound proof holds too. Narrowing an infeasible solve's rows to a
+conflict shares the budget, drops rows only on verdicts without presolve, and
+checks the sum that a linear conflict reports in exact arithmetic.
 
 Straight-run normalization permits collinear splits, branches and intermediate
 vias without independently enforcing minimum area on every syntactic segment.

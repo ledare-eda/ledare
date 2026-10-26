@@ -41,8 +41,10 @@ and functions rather than lines, which move.
   reason (decisions/authored_routing.md, "A picture draws a symmetric
   layout whole").
 - **Gap 21, a large picture's lowering time**
-  ([routing_pictures.md](routing_pictures.md)), which holds the design;
-  the rule-space cache is done (!190). What the authors met is under
+  ([routing_pictures.md](routing_pictures.md)), which holds the design:
+  the lowering's own time is done (!190, !200); the lowerings that
+  `draw` repeats are left, and the checks that draw the layout again,
+  whose design waits on a choice there. What the authors met is under
   [Tooling](#tooling-and-iteration-time).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`): a picture draws one stack of native rows, and
@@ -69,15 +71,13 @@ costs:
 1. **Test timeouts under load** ([Tooling](#tooling-and-iteration-time)),
    which every author hit: up to 137 spurious timeouts in one full run,
    about 3 hours lost by one author.
-2. **The lowering's time** (gap 21; [Tooling](#tooling-and-iteration-time)):
-   minutes per draw of a large picture, which also drives the timeouts.
-3. **Columns that move without a word under `auto`**
+2. **Columns that move without a word under `auto`**
    ([Footguns](#footguns)): it can leave an asymmetric layout that only
    extraction catches.
-4. **Tools to describe a layout and compare reports**
+3. **Tools to describe a layout and compare reports**
    ([Tooling](#tooling-and-iteration-time)): three authors each spent
    about 2 hours writing their own.
-5. **A Monte Carlo check that measures nothing**
+4. **A Monte Carlo check that measures nothing**
    ([Footguns](#footguns)): the CDAC's on gf180mcuD passes, and only
    its README says that it checks nothing.
 
@@ -227,16 +227,13 @@ costs:
   measured per block, and advice in AGENTS.md.
 - **The lowering's time, and the draws that repeat it** (!189, !190,
   !192). Gap 21 in [routing_pictures.md](routing_pictures.md) holds the
-  measurements and the design; what the authors met:
-  `IntegerMetric.solve` breaks ties with a solve per variable, those
-  that equalities fix among them; the clearance check compares every
-  pair of shapes, without bucketing by layer (`lowering.py`); `draw`
-  lowers the whole graph again for each pass of orders that it adds
-  (`_completions`: two vias on one column), and places the rows again
-  where their room doesn't fit (`_needs`), 40 lowerings for the folded
-  cascode at `auto`, 10 at its gaps stated; and the golden and matching
-  tests and the spec checks each draw the layout again in their own
-  process, about 3 minutes each for the folded cascode.
+  measurements and the design; what the authors met and !200 left:
+  `draw` lowers the whole graph again for each pass of orders that it
+  adds (`_completions`: two vias on one column), and places the rows
+  again where their room doesn't fit (`_needs`), 40 lowerings for the
+  folded cascode at `auto`, 10 at its gaps stated; and the golden and
+  matching tests and the spec checks each draw the layout again in their
+  own process, about half a minute each for the folded cascode.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193). The rows' gaps and places are in
   `Layout.describe()`, and a golden test's `--dump` writes each
@@ -266,7 +263,7 @@ costs:
 - **The edit tool runs only through Bazel** (!192), so it waits on
   Bazel's lock while tests run. *Proposal:* let `check` and `ruler`
   run without Bazel.
-- **`lowering.py` is about 2,650 lines**, `_lower` about 1,075 of them
+- **`lowering.py` is about 2,770 lines**, `_lower` about 1,140 of them
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
 

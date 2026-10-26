@@ -1,5 +1,6 @@
 """Metric relations and separation proofs for a chosen routing topology."""
 
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -54,6 +55,8 @@ class Constraints:
         self._edge: dict[tuple[str, str], int] = {}
         self.variables: set[str] = {"$zero"}
         self._paths: dict[str, dict[str, int]] = {}
+        # The variables that equalities tie, for the distances between them.
+        self._tied: _Tied | None = None
         self._differences_checked = False
         self.sums: list[Row] = []
         self.objective: dict[str, int] = {}
@@ -86,6 +89,7 @@ class Constraints:
         else:
             return
         self._paths.clear()
+        self._tied = None
         self._differences_checked = False
 
     def equal(self, a: str, b: str, reason: str, names: Sequence[str] = ()) -> None:
@@ -151,7 +155,7 @@ class Constraints:
         # longest paths are the exact bounds, though the metric solve chose
         # the coordinates (for the cell's edges).
         if self.metric is None or not self.sums:
-            return self.from_variable(before).get(after)
+            return self.distance(before, after)
         if before == after:
             return 0
         try:
@@ -240,20 +244,22 @@ class Constraints:
         if self._differences_checked:
             return
         # First find positive cycles even in an unanchored coordinate component.
-        values = dict.fromkeys(self.variables, 0)
-        parents: dict[str, Edge] = {}
-        last = "$zero"
-        for _ in self.variables:
-            changed = False
-            for e in self.edges:
-                if values[e.after] < values[e.before] + e.distance:
-                    values[e.after] = values[e.before] + e.distance
-                    parents[e.after] = e
-                    last, changed = e.after, True
-            if not changed:
-                break
-        else:
-            raise ConstraintError.of(self._cycle(parents, last))
+        names = list(self.variables)
+        index = {n: i for i, n in enumerate(names)}
+        found = _positive_cycle(
+            names,
+            [index[e.before] for e in self.edges],
+            [index[e.after] for e in self.edges],
+            [e.distance for e in self.edges],
+        )
+        if found is not None:
+            parents, last = found
+            raise ConstraintError.of(
+                self._cycle(
+                    {names[i]: self.edges[k] for i, k in enumerate(parents) if k >= 0},
+                    names[last],
+                )
+            )
         self._differences_checked = True
 
     def _cycle(self, parents: dict[str, Edge], last: str) -> Conflict:
@@ -289,19 +295,222 @@ class Constraints:
         return Conflict(tuple(rows), self.grid, (1,) * len(rows), len(self.edges))
 
     def from_variable(self, start: str) -> dict[str, int]:
+        """The longest paths from ``start`` to each variable that it
+        reaches, by the differences, which ``check_differences`` has found
+        free of positive cycles."""
         self.check_differences()
-        if start not in self._paths:
-            result = {start: 0}
-            for _ in range(len(self.variables) - 1):
-                changed = False
-                for e in self.edges:
-                    if e.before in result and (
-                        e.after not in result
-                        or result[e.after] < result[e.before] + e.distance
-                    ):
-                        result[e.after] = result[e.before] + e.distance
-                        changed = True
-                if not changed:
+        found = self._paths.get(start)
+        if found is None:
+            out: dict[str, dict[str, int]] = {}
+            for e in self.edges:
+                out.setdefault(e.before, {})[e.after] = e.distance
+            found = self._paths[start] = _longest(start, out)
+        return found
+
+    def distance(self, before: str, after: str) -> int | None:
+        """The longest path from ``before`` to ``after`` by the differences,
+        ``from_variable(before).get(after)``, which bounds ``after -
+        before`` from below: by the paths between the classes of variables
+        that equalities tie, each a variable and its offset from it, a few
+        hundred for a thousand variables of a large picture, from the class
+        of ``before``; or, where ``after`` is the origin or a row's offset,
+        which most proofs against placed shapes ask, to its class from all
+        of them at once."""
+        self.check_differences()
+        if self._tied is None:
+            self._tied = _Tied(self.edges)
+        return self._tied.distance(before, after)
+
+
+class _Tied:
+    """The longest paths between the classes of variables that equalities
+    tie, two differences b - a >= d and a - b >= -d: each class a variable
+    of it, its root, and each variable's offset from its root, which it is
+    wherever the differences hold, so that a path between two variables is
+    the path between their roots, less the first's offset and plus the
+    second's. For differences without a positive cycle, which tie each
+    variable to its root by one offset."""
+
+    def __init__(self, edges: Sequence[Edge]) -> None:
+        distances = {(e.before, e.after): e.distance for e in edges}
+        self._parent: dict[str, str] = {}
+        # By how much a variable is above its parent.
+        self._above: dict[str, int] = {}
+        for (a, b), d in distances.items():
+            if a < b and distances.get((b, a)) == -d:
+                # b = a + d: the root of b's class is above a's by as much
+                # as ties them.
+                (p, x), (q, y) = self._root(a), self._root(b)
+                if p != q:
+                    self._parent[q] = p
+                    self._above[q] = x + d - y
+        self._at = {n: self._root(n) for pair in distances for n in pair}
+        self._out: dict[str, dict[str, int]] = {}
+        self._into: dict[str, dict[str, int]] = {}
+        for (a, b), d in distances.items():
+            (p, x), (q, y) = self._at[a], self._at[b]
+            if p == q:
+                continue
+            # b >= a + d, as q + y >= p + x + d.
+            length = x + d - y
+            if self._out.setdefault(p, {}).get(q, length - 1) < length:
+                self._out[p][q] = length
+                self._into.setdefault(q, {})[p] = length
+        self._from: dict[str, dict[str, int]] = {}
+        self._to: dict[str, dict[str, int]] = {}
+
+    def _root(self, name: str) -> tuple[str, int]:
+        """The root of ``name``'s class and its offset from it, each
+        variable on the way there tied to it directly."""
+        path = []
+        while name in self._parent:
+            path.append(name)
+            name = self._parent[name]
+        offset = 0
+        for n in reversed(path):
+            offset += self._above[n]
+            self._parent[n], self._above[n] = name, offset
+        return name, offset
+
+    def distance(self, before: str, after: str) -> int | None:
+        (p, x), (q, y) = (
+            self._at.get(before, (before, 0)),
+            self._at.get(after, (after, 0)),
+        )
+        if after == "$zero" or after.startswith("$row."):
+            to = self._to.get(q)
+            if to is None:
+                to = self._to[q] = _longest(q, self._into)
+            found = to.get(p)
+        else:
+            reached = self._from.get(p)
+            if reached is None:
+                reached = self._from[p] = _longest(p, self._out)
+            found = reached.get(q)
+        return None if found is None else found - x + y
+
+
+def _longest(start: str, edges: Mapping[str, Mapping[str, int]]) -> dict[str, int]:
+    """The longest paths from ``start`` along ``edges``, by the variable
+    that each edge leads from, to the variable and its distance, which
+    have no cycle that adds up to more than nothing: each edge relaxed from
+    a queue of the variables whose paths grew, rather than every edge in
+    each of as many passes as the paths have edges."""
+    found = {start: 0}
+    queue = deque((start,))
+    queued = {start}
+    while queue:
+        before = queue.popleft()
+        queued.discard(before)
+        base = found[before]
+        for after, distance in edges.get(before, {}).items():
+            length = base + distance
+            if found.get(after, length - 1) < length:
+                found[after] = length
+                if after not in queued:
+                    queued.add(after)
+                    queue.append(after)
+    return found
+
+
+# The longest period of the passes that the cycle check recognises.
+_PERIOD = 4
+
+
+def _positive_cycle(
+    names: Sequence[str],
+    befores: Sequence[int],
+    afters: Sequence[int],
+    distances: Sequence[int],
+) -> tuple[list[int], int] | None:
+    """Bellman-Ford's passes over the edges, each from ``befores`` to
+    ``afters`` by its distance, from every variable at 0, by the variables'
+    indices: as many passes as there are ``names``, as a positive cycle
+    takes them all, but where one changes nothing, which returns None; else
+    each variable's parent edge, -1 for none, and the variable that the
+    last pass changed last, as the passes leave them, for the cycle that
+    they lead to (``Constraints._cycle``).
+
+    Where the passes repeat, with a period of up to _PERIOD passes, their
+    values grown by as much each period, the passes after them repeat too
+    until a comparison changes its outcome, and each comparison's margin
+    grows by as much each period: so where none of them would change its
+    outcome by the last pass, the passes stop at the one of the last one's
+    phase, which leaves what the last would. A large picture's lowering
+    whose orders contradict took over a thousand passes over some five
+    thousand edges, half a second, where its passes repeat after about
+    twenty: a pass whose relaxations are those of the pass a period
+    before maps the values as that pass did, by adding to each the value
+    of a variable at its start and a constant, so values grown by as much
+    a period keep growing by as much, and so do the margins."""
+    passes = len(names)
+    edges = list(zip(range(len(befores)), befores, afters, distances))
+    values = [0] * passes
+    parents = [-1] * passes
+    last = names.index("$zero")
+    # Each pass's values as it started, the edges that it relaxed, and each
+    # edge's margin there: by how much it raised its end, or failed to.
+    history: list[tuple[list[int], list[int], list[int]]] = []
+    settled = -1
+    for p in range(passes):
+        start = list(values)
+        relaxed: list[int] = []
+        margins: list[int] = []
+        for k, before, after, distance in edges:
+            margin = values[before] + distance - values[after]
+            margins.append(margin)
+            if margin > 0:
+                values[after] += margin
+                parents[after] = k
+                last = after
+                relaxed.append(k)
+        if not relaxed:
+            return None
+        if p == settled:
+            break
+        history.append((start, relaxed, margins))
+        del history[: -3 * _PERIOD]
+        if settled < 0:
+            period = _period(history, passes, p)
+            if period:
+                settled = p + (passes - 1 - p) % period
+                if settled == p:
                     break
-            self._paths[start] = result
-        return self._paths[start]
+    return parents, last
+
+
+def _period(
+    history: Sequence[tuple[list[int], list[int], list[int]]], passes: int, p: int
+) -> int:
+    """The period with which the last passes of ``history`` repeat, the
+    last of them pass ``p`` of ``passes``, as _positive_cycle takes it: the
+    same edges relaxed in each of three periods, the values at each pass's
+    start grown by as much in the second as in the first, and no margin of
+    the third's that would change its sign by the last pass of its phase;
+    or 0."""
+    for period in range(1, _PERIOD + 1):
+        if len(history) < 3 * period:
+            return 0
+        h = history[-3 * period :]
+        if any(
+            h[i][1] != h[i + period][1] or h[i][1] != h[i + 2 * period][1]
+            for i in range(period)
+        ):
+            continue
+        if any(
+            any(
+                c - b != b - a
+                for a, b, c in zip(h[i][0], h[i + period][0], h[i + 2 * period][0])
+            )
+            for i in range(period)
+        ):
+            continue
+        for i in range(period):
+            # The passes left of this one's phase after the last of its own.
+            left = (passes - 1 - (p - period + 1 + i)) // period
+            now, then = h[i + 2 * period][2], h[i + period][2]
+            if any((m > 0) != (m + left * (m - n) > 0) for m, n in zip(now, then)):
+                break
+        else:
+            return period
+    return 0

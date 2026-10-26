@@ -6,7 +6,7 @@ import unittest
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from itertools import pairwise, product
+from itertools import combinations, pairwise, product
 from typing import cast
 from unittest.mock import patch
 
@@ -33,12 +33,14 @@ from ic.ledare.layout.routing.lowering import (
     Expr,
     Footprint,
     _check_separation,
+    _facing,
     _separated,
     lower,
     straight_runs,
 )
 from ic.ledare.layout.routing.metric import ConstraintError, UnspecifiedGeometry
 from ic.ledare.layout.routing.orders import SpatialOrder, bottom_to_top, left_to_right
+from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -394,10 +396,44 @@ class SegmentsTest(unittest.TestCase):
         ):
             self.assertTrue(_separated(constraints, box("a"), box("b"), 3))
 
-    def test_a_proof_is_checked_at_the_chosen_coordinates(self) -> None:
+    def test_only_shapes_on_facing_layers_are_paired_in_the_proofs_order(
+        self,
+    ) -> None:
+        # The proof keeps apart shapes on one layer, or on two that the
+        # rules space: on gf180mcuD a contact from a tap (CO.8) and poly
+        # from diffusion (PL.5a), and m1 from m2 not at all. The pairs that
+        # it is asked are those, in the order that combinations and the
+        # product of two lists give.
+        tech = Tech(pdks.load("gf180mcuD"))
+        layers = ("m1", "contact", "tap", "via1", "m2", "via1", "poly", "contact")
+        layers += ("diff", "m1", "tap", "m2")
+        zero = Expr("$zero", 0)
+        footprints = [
+            Footprint(f"f{i}", layer, "n", zero, zero, zero, zero)
+            for i, layer in enumerate(layers)
+        ]
+
+        def faces(a: Footprint, b: Footprint) -> bool:
+            return a.layer == b.layer or layer_space(tech, a.layer, b.layer) > 0
+
+        pairs = [p for p in combinations(footprints, 2) if faces(*p)]
+        self.assertEqual(list(_facing(tech, footprints)), pairs)
+        self.assertLess(len(pairs), len(list(combinations(footprints, 2))))
+        self.assertIn((footprints[1], footprints[2]), pairs)  # contact, tap
+        first, second = footprints[:6], footprints[6:]
+        self.assertEqual(
+            list(_facing(tech, first, second)),
+            [p for p in product(first, second) if faces(*p)],
+        )
+
+    def test_a_proof_is_sought_only_where_the_chosen_coordinates_keep_it(
+        self,
+    ) -> None:
         # The metric solver's optimum is a bound that only its point checks
-        # exactly. A wrong one claims clearance that the drawn shapes lack:
-        # the solver's fault, which draw() must not answer with an order.
+        # exactly. A sound proof holds at every point that meets the
+        # constraints, the chosen one among them, so the proof asks only the
+        # sides on which the drawn shapes are apart: a wrong bound there
+        # can't claim a clearance that they lack, as it isn't asked.
         layout = cases.prepare(pdks.load("gf180mcuD"), "dogleg").layout
         constraints = Constraints(layout.tech.grid)
 
@@ -413,18 +449,16 @@ class SegmentsTest(unittest.TestCase):
             )
 
         a, b = box("a"), box("b")
-        for x, wrong in ((0, True), (5000, False)):
+        # Overlapping where they are drawn, apart only to the right.
+        for x, asked in ((0, []), (5000, [("a.x", "b.x")])):
             coordinates = {"a.x": 0, "a.y": 0, "b.x": x, "b.y": 0}
             with (
                 self.subTest(x=x),
-                patch.object(constraints, "bound", return_value=10**6),
+                patch.object(constraints, "bound", return_value=10**6) as bound,
             ):
-                if not wrong:
-                    _check_separation(layout, constraints, coordinates, a, b)
-                    continue
-                with self.assertRaisesRegex(LayoutError, "wrong bound") as caught:
-                    _check_separation(layout, constraints, coordinates, a, b)
-                self.assertNotIsInstance(caught.exception, UnspecifiedGeometry)
+                lacks = _check_separation(layout, constraints, coordinates, a, b)
+                self.assertEqual([call.args for call in bound.call_args_list], asked)
+                self.assertEqual(len(lacks), 0 if asked else 1)
 
     def test_split_each_segment_keeps_bends_branches_and_vias(self) -> None:
         for pdk_name, kind in product(("sky130A", "gf180mcuD"), KINDS):

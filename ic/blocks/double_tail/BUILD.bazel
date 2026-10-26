@@ -166,12 +166,12 @@ picture_explain(
 
 # The pictures' kept form, and a pin of each port, drawn on both PDKs. The
 # tests of Ledare on these pictures are
-# //ic/framework_tests:double_tail_picture_test. Medium: drawing the
-# pictures on both PDKs took 11 s in a `bazel test //...` that ran 135
-# tests and 30 s in a heavier one, half of small's 60 s.
+# //ic/framework_tests:double_tail_picture_test. Small: drawing the
+# pictures on both PDKs took 4 s in a `bazel test //...` at a load average
+# of 35 to 51 on 32 cores.
 py_test(
     name = "double_tail_layout_test",
-    size = "medium",
+    size = "small",
     srcs = ["double_tail_layout_test.py"],
     deps = [
         ":double_tail",
@@ -186,13 +186,12 @@ py_test(
 
 # That the authored construction places the pictures' rows and mirrors its
 # routes; that it draws the same whatever its objects are called is
-# //ic/framework_tests:double_tail_authored_test's. Medium: it lowers the
-# construction twice on each PDK, and the pictures once, in 19 to 22 s
-# beside other tests, a third of small's 60 s, which a heavier load could
-# stretch past it.
+# //ic/framework_tests:double_tail_authored_test's. Small: it lowers the
+# construction twice on each PDK, and the pictures once, in 7 s in a `bazel
+# test //...` at a load average of 35 to 51 on 32 cores.
 py_test(
     name = "double_tail_authored_layout_test",
-    size = "medium",
+    size = "small",
     srcs = ["double_tail_authored_layout_test.py"],
     deps = [
         ":double_tail",

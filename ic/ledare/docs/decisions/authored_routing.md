@@ -260,10 +260,24 @@ double tail's authored one, with every name's order reversed
 (`routing/renaming.py`). No picture block's default layout moved; six of the
 double tail's size variants did, and two of them left a notch that a fill now
 closes ("The lowering fills the notch between a pad and the native metal that
-its run leaves"). *Rejected:* name order (above); a stated preference
+its run leaves"). A tie-break is solved only where the rows leave it open, so
+that every coordinate is what solving it would give: one that equalities fix
+once those before it are broken (a via at its pin, a wire's alignment, a
+mirror image), or that the point already holds at a lower bound from a fixed
+variable, isn't solved, and the others are solved over the variables not yet
+fixed (`_Settled`); the folded cascode's 1,259 tie-breaks a full lowering
+became 190 smaller solves. An equality fixes only a variable whose
+coefficients in it don't add up to 0: the wire length has a node between two
+collinear segments at 0, and counting it there left the node where the
+solver's last point stood, the solver's choice among optima (below).
+*Rejected:* name order (above); a stated preference
 among the optima, such as an output's step nearest the axis, which says what a
 designer wants but is a choice per feature, and may come later; the solver's own
-choice among optima, which depends on its version and its enumeration order.
+choice among optima, which depends on its version and its enumeration order;
+one lexicographic solve (scipy's HiGHS takes one objective, and weights that
+order a thousand variables would lose its integrality checks), or skipping a
+tie-break where the point merely seems least, either of which could break a
+tie otherwise.
 
 **The lowering fills the notch between a pad and the native metal that its run
 leaves.** A run that leaves a native pin and lifts just past the end of the
@@ -317,7 +331,11 @@ each (`via.N.high (L10C47)`), and the report gives what each states in um and
 the sum that shows the contradiction. A constraint that lowering adds needs both, as a report would
 otherwise name it without saying where to look. The difference solve's conflict
 is the cycle that Bellman-Ford's predecessors lead to, which a simple positive
-cycle makes irreducible at no cost. The metric solve's comes from a deletion
+cycle makes irreducible at no cost. The predecessors are those that all its
+passes, one per variable, would leave, as `draw` turns the orders that a
+conflict names and another cycle could draw another layout: the check stops
+once its passes repeat, where the rest would change no predecessor
+(`constraints._positive_cycle`). The metric solve's comes from a deletion
 filter (drop rows, a chunk at a time, keeping each drop where the rest still
 can't hold), from the smallest group of rows sharing variables that can't hold,
 then the rows that an elastic relaxation's duals single out: on the linear
@@ -380,18 +398,22 @@ every solve (rows that don't move would add variables and change no
 layout); room for a lacking proof (an order comes first, and its conflict
 then says the room).
 
-**A clearance proof is checked at the chosen coordinates.** A proof through the
-metric solver rests on its optimum, and only the solver's point is checked
-exactly, which bounds the true minimum from above, not below: a wrong optimum
-would claim clearance that the drawn shapes lack, and only DRC would catch it.
-A sound proof holds at every feasible point, so `_check_separation` also
-requires the two shapes to be the proven space apart at the chosen
-coordinates, and raises a `LayoutError` where they aren't: not
-`UnspecifiedGeometry`, which tells an author to add a relation, where the
-fault is the solver's. The proofs that decide an access lane's envelope come
-before the solve, from exact difference paths, and don't rest on the solver.
-*Rejected:* solving every proof again without presolve (a second solve for
-each of them, where checking the point costs nothing); trusting the solver.
+**A clearance proof is sought only where the chosen coordinates keep the
+shapes apart.** A proof through the metric solver rests on its optimum, and
+only the solver's point is checked exactly, which bounds the true minimum from
+above, not below: a wrong optimum would claim clearance that the drawn shapes
+lack, and only DRC would catch it. A sound proof holds at every feasible point,
+the chosen one among them, so `_check_separation` asks for one only on the
+sides of the other shape on which a shape stands the space apart at the chosen
+coordinates (`_separated`): no proof can claim a clearance that the drawn
+shapes lack, and a large picture's lowering asks far fewer, most pairs being
+apart on one side alone. The proofs that decide an access lane's
+envelope come before the solve, from exact difference paths, and don't rest
+on the solver. *Rejected:* asking every side, and raising a `LayoutError`
+where one was proven but the chosen coordinates kept the shapes the space
+apart on none, as it did (as safe, at the cost of proofs sought on sides that
+can't hold); solving every proof again without presolve (a second solve for
+each of them); trusting the solver.
 
 **Export a native terminal as a port without a wire.** `Design.export` accepts a
 `Terminal` as well as a `Wire`; the port's pin is then the terminal's placed
