@@ -749,13 +749,12 @@ on GF180MCU, as `outd`'s 16 fingers have little more wiring than
 far within the drops' limits: the OTA's load's sources 0.06 and 1.6 µV
 apart on `vdd` (24.1 and 30.9 µV since its pin is a strap on M3's side),
 within 170 and 215 µV, and its input pair's 0.13 and 0.53 µV on the tail; the
-low-offset OTA's, the preamplifier's, the folded cascode's and the mirror
-bank's unit outputs' at most 0.14 µV. The same coupling finds two of
-them short where the mirrored pairs give a drain's net no image: the
-low-offset OTA's input pair, its drains 0.133 and 0.211 fF per finger to
-the tail on GF180MCU (`x`, `out`), 0.123 and 0.594 fF on SKY130, and the
-folded cascode's load M9, M10, its drains 0.520 and 0.252 fF per finger
-to its gates' net `x`. With groups, the test takes seconds on GF180MCU
+preamplifier's, the folded cascode's and the mirror bank's unit outputs'
+at most 0.14 µV, and the low-offset OTA's but its load's sources on SKY130,
+8.5 µV apart within 37.8 µV, as its picture's `vdd` pin is on one side.
+The same coupling finds one of them short where the mirrored pairs give
+a drain's net no image: the folded cascode's load M9, M10, its drains
+0.520 and 0.252 fF per finger to its gates' net `x`. With groups, the test takes seconds on GF180MCU
 and up to about 80 s on SKY130 (2 to 13 s, and 29 to 78 s, for the two
 mirrors on a shared machine), most of it the Monte Carlo, one for each
 unit and current per finger, so it is medium.
@@ -812,9 +811,9 @@ output gives each listed rule's reason. A shortfall of matching is often
 a trade-off that lasts, so the test keeps running, and the block's other
 groups and rules stay checked. The blocks of `ic/blocks` list theirs
 since they declared their groups (see "Blocks declare their groups at the
-levels their targets ask for" in blocks.md): the mirror bank's bank, the
-low-offset OTA's pair and the folded cascode's mirror the same coupling,
-and the clocked comparators their groups' drops, unchecked.
+levels their targets ask for" in blocks.md): the mirror bank's bank and
+the folded cascode's mirror the same coupling, and the clocked
+comparators their groups' drops, unchecked.
 `ic/ledare/known_failure_test`'s `mismatched` block, a
 precise pair whose halves, side by side, couple their drains
 unalike to the source that they share, lists the same coupling with its
@@ -1097,9 +1096,8 @@ one doesn't, or if an entry names no group, a group that isn't checked,
 a rule that isn't measured for its group, or no reason (an empty reason
 would list nothing, and `ledare_block` fails on one first). Unlike
 `known_asymmetries`, the test isn't tagged manual, so a listed group's
-other rules stay checked: the low-offset OTA can list its quads' dummies
-and unrelated metal, and drawn as a plain pair it still fails, on common
-centroid. The entries reach the test as lines of its file of
+other rules stay checked: the low-offset OTA can list its quads'
+dummies, and drawn as a plain pair it still fails, on common centroid. The entries reach the test as lines of its file of
 arguments, `--known=<group>|<rule>|<why>`, which a rule writes from the
 block's LedareBlockInfo, whose `known_mismatches` has them: a line needs
 no quoting, and a reason with a character at which Python's

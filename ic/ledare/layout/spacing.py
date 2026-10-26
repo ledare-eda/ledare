@@ -9,7 +9,19 @@ from ic.ledare.layout.tech import Tech, TechError
 
 def layer_space(tech: Tech, a: str, b: str) -> int:
     """The least space between shapes on layers `a` and `b` of different
-    cells; 0 if the rules give none."""
+    cells; 0 if the rules give none. Kept in `tech.spaces`: a lowering's
+    proof asks it of every pair of shapes, millions on a large block (the
+    low-offset OTA's picture on sky130A), and a pair of layers without a
+    rule raises and catches TechError each time, which took a third of the
+    lowering."""
+    key = (a, b)
+    found = tech.spaces.get(key)
+    if found is None:
+        found = tech.spaces[key] = _layer_space(tech, a, b)
+    return found
+
+
+def _layer_space(tech: Tech, a: str, b: str) -> int:
     if a == b:
         return tech.cut(a).space_nm if tech.is_cut(a) else tech.layer(a).min_space_nm
     spaces = [0]
@@ -64,19 +76,16 @@ def clearance(tech: Tech, left: list[Shape], right: list[Shape]) -> int:
     by_layer: dict[str, list[Obstacle]] = {}
     for o in obstacles_of(tech, right):
         by_layer.setdefault(o.shape.layer, []).append(o)
-    spaces: dict[tuple[str, str], int] = {}
     need = 0
     for o in obstacles_of(tech, left):
         a = o.shape.rect
         for layer, obstacles in by_layer.items():
-            key = (o.shape.layer, layer)
-            if key not in spaces:
-                spaces[key] = layer_space(tech, o.shape.layer, layer)
+            between = layer_space(tech, o.shape.layer, layer)
             same = layer == o.shape.layer
-            if not spaces[key] and not same:
+            if not between and not same:
                 continue
             for other in obstacles:
-                space = max(spaces[key], o.space, other.space) if same else spaces[key]
+                space = max(between, o.space, other.space) if same else between
                 if not space:
                     continue
                 b = other.shape.rect

@@ -157,6 +157,30 @@ py_test(
     ],
 )
 
+# The low-offset OTA's picture (ic/blocks/ota). Large: it draws the layout
+# on both PDKs, each in five or six lowerings, about 6 s on gf180mcuD and
+# 14 s on sky130A of CPU, lowers it four times more on gf180mcuD under
+# other names, and expands the picture again for each edit, move and swap
+# of columns that the edit tools accept, on both PDKs.
+py_test(
+    name = "ota_low_offset_picture_test",
+    size = "large",
+    srcs = ["ota_low_offset_picture_test.py"],
+    deps = [
+        "//ic/blocks/ota:ota_low_offset",
+        "//ic/blocks/ota:ota_low_offset_parameters",
+        "//ic/blocks/ota:ota_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # Medium: it draws the bank on both PDKs, from its picture, and expands the
 # picture again for each edit, move and swap of columns that the edit tools
 # accept on it, on both PDKs.
@@ -377,7 +401,10 @@ py_test(
 # The StrongARM's two pictures and the double tail's two layouts lower each
 # variant in seconds, 98, 108, 122 and 56 s in all (the double tail's
 # pictures 86 s before their gaps were auto), so they are medium, in two
-# shards each, which a heavier load keeps under medium's 300 s.
+# shards each, which a heavier load keeps under medium's 300 s. The
+# low-offset OTA's is large, in four shards: its auto gaps take five or six
+# lowerings a variant, up to a minute on sky130A, whose rows of sixteen
+# fingers double, about 18 minutes in all on a loaded machine.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",
@@ -398,6 +425,16 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/ota_fast_size_variants_golden.textproto",
     processes = _PDKS,
+)
+
+layout_golden_test(
+    name = "ota_low_offset_size_variants_golden",
+    size = "large",
+    block = "//ic/blocks/ota:ota_low_offset",
+    changes = _SIZE_CHANGES,
+    golden = "golden/ota_low_offset_size_variants_golden.textproto",
+    processes = _PDKS,
+    shard_count = 4,
 )
 
 layout_golden_test(
@@ -514,6 +551,12 @@ picture_explain_test(
     name = "ota_picture_explain_test",
     layout = "ota_layout:ota_layout",
     parameters = "//ic/blocks/ota:ota_parameters",
+)
+
+picture_explain_test(
+    name = "ota_low_offset_picture_explain_test",
+    layout = "ota_low_offset_layout:ota_low_offset_layout",
+    parameters = "//ic/blocks/ota:ota_low_offset_parameters",
 )
 
 picture_explain_test(

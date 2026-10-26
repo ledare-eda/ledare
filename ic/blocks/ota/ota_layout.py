@@ -6,9 +6,7 @@ from ic.blocks.ota.ota import ota
 from ic.blocks.ota.ota_pb2 import OtaParameters
 from ic.ledare.layout.layout import (
     Layout,
-    LayoutError,
     NativeRows,
-    columns_from_proto,
     layout,
     row,
     tap,
@@ -71,22 +69,8 @@ def ota_layout(p: OtaParameters, layout: Layout) -> None:
     needs (`place_ota`).
 
     The picture keeps the pair's and the load's rows clear of other nets'
-    metal (`TECHNIQUES`). `pair_columns` and `load_columns` are the
-    low-offset OTA's quads' groups (see README.md, "Keeping columns off
-    the quads"), which this layout doesn't read, so it refuses them set
-    to CLEAR rather than ignore them.
+    metal (`TECHNIQUES`).
     """
-    for name, value in (
-        ("pair_columns", p.pair_columns),
-        ("load_columns", p.load_columns),
-    ):
-        if value and columns_from_proto(value) != "any":
-            raise LayoutError(
-                f"{name} is {columns_from_proto(value).upper()}, which only "
-                "the low-offset OTA's layout reads, for its quads' groups: "
-                "this layout's picture keeps its pair and load clear of "
-                "other nets' metal as it is; leave it unset, or ANY"
-            )
     native = place_ota(layout)
     expansion = expand(
         parse(ROUTING),

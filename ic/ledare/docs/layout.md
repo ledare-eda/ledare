@@ -14,8 +14,8 @@ inverter's (`ic/blocks/inverter/inverter_layout.py`) is the example that
 [writing_a_block.md](writing_a_block.md#layout-generator) walks through.
 The automatic rows engine (`layout.rows`), whose routing authored routing
 is to replace, still draws the layouts not yet ported: the current DAC's,
-the folded cascode's, the Miller OTA's, the low-offset OTA's and the
-resistor-load preamplifier's. A block can mix the ways to draw:
+the folded cascode's, the Miller OTA's and the resistor-load
+preamplifier's. A block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
@@ -1255,12 +1255,14 @@ if p.pair_columns and columns_from_proto(p.pair_columns) == "clear":
     pair = group(name="pair", columns="clear", rows=(pair,))
 ```
 
-The low-offset OTA keeps its pair's quad clear, the Miller OTA its pair
-and mirror; the StrongARM offered its pair kept clear, in its
-rows-engine layout until it was removed, and didn't choose it. Their
-READMEs compare them, and decisions/blocks.md says why each chose as it
-did ("The blocks offer their precise groups kept clear, and adopt it
-where it costs little").
+The Miller OTA keeps its pair and mirror clear, which its README
+compares; the StrongARM offered its pair kept clear, in its rows-engine
+layout until it was removed, and didn't choose it. decisions/blocks.md
+says why each chose as it did ("The blocks offer their precise groups
+kept clear, and adopt it where it costs little"). A routing picture
+states the rows that it keeps clear (`clear`, see
+[pictures.md](pictures.md#techniques)), as the low-offset OTA's does both
+its quads.
 
 ### Shielded columns
 

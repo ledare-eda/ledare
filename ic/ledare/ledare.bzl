@@ -1306,7 +1306,10 @@ def ledare_block(
         or a map can't be named by one target.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
-      size: Size of the prepared-data spec checks (default small).
+      size: Size of the checks that run the block's code in their process
+        (default small): the prepared-data spec checks, and the layout's
+        golden and matching tests, which draw the layout, as the spec checks
+        do where a test measures its area or its fingers' places.
       shard_count: Shards of each spec check (default 1); method/condition cases
         are spread over them, each shard running on one CPU.
       simulations: simulation_schedule(...) options for the shared pool:
@@ -1534,7 +1537,9 @@ def ledare_variant(
         reason is the block's, as each is a claim about its sizes.
       known_asymmetries: As `ledare_block`'s, for the variant.
       known_mismatches: As `ledare_block`'s, for the variant.
-      size: Size of the spec checks (default small).
+      size: Size of the checks that run the block's code in their process
+        (default small): the spec checks, and the layout's golden and
+        matching tests, which draw the layout.
       shard_count: Shards of each spec check (default 1).
       simulations: simulation_schedule(...) options for the spec checks'
         pools, or None for the block's. Stated, they replace the block's
@@ -2146,7 +2151,7 @@ def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parame
         ] + ([parameters] if parameters else []),
     )
 
-def _layout_checks(name, block, pdk, known_asymmetry):
+def _layout_checks(name, block, pdk, known_asymmetry, size):
     """The symmetry and matching tests of a block's layout on `pdk`.
 
     Rules build the symmetry test's simulations and both tests' arguments
@@ -2165,6 +2170,8 @@ def _layout_checks(name, block, pdk, known_asymmetry):
       pdk: The process, one of the block's.
       known_asymmetry: Whether the layout is known to fail the symmetry
         test on `pdk` (`known_asymmetries`), which tags it "manual".
+      size: The matching test's size, the block's (`ledare_block`'s
+        `size`), as it draws the layout in its process.
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -2239,7 +2246,7 @@ def _layout_checks(name, block, pdk, known_asymmetry):
     )
     py_test(
         name = matching,
-        size = "small",
+        size = size,
         main_module = "ic.ledare.layout.matching",
         args = ["@$(rlocationpath :" + matching + "_arguments)"],
         data = [":" + matching + "_arguments"],
@@ -2613,7 +2620,9 @@ def _block_checks(
         its block (`has_layout`), which the variant's parameters and
         requirements check against the block's LedareBlockInfo.
       golden: The golden file's path in the package.
-      size: The spec checks' size.
+      size: The size of the checks that run the block's code in their
+        process: the spec checks, and the layout's golden and matching
+        tests, which draw the layout.
       shard_count: The spec checks' shards.
       known_postlayout_failures: Dict from PDK name to why the block is
         known to fail its spec post-layout there.
@@ -2665,6 +2674,7 @@ def _block_checks(
             block = block,
             pdk = pdk,
             known_asymmetry = pdk in known_asymmetries,
+            size = size,
         )
         if spec:
             _spec_check(
@@ -2687,6 +2697,7 @@ def _block_checks(
             block = block,
             processes = processes,
             golden = golden,
+            size = size,
         )
 
     # Checks variants of the parameters against the spec, which a block
