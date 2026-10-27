@@ -1080,7 +1080,10 @@ layered orders, a swap of two columns can change which of them faces a row
 on every layer. So is one that changes the correspondences or the
 asymmetric report, or that the declarations refuse, and one that adds an
 order which only a wire standing at its ends implies, and so is each
-verdict's count. An edit that fails to expand fails the test. *Rejected:*
+verdict's count. An edit that fails to expand fails the test. A check too
+long for one shard is split by kind of edit (`only`): the edits of lines and
+columns in one test class, the moves and swaps in another, each pinning its
+own summary, so that the two still try every edit. *Rejected:*
 checking edits against the declarations in the tools, which would have to run
 the block's layout code; expanding without the declarations (a line inserted
 in the bank's crossing moves its axis, drops correspondences without a new
@@ -1088,7 +1091,9 @@ entry in the asymmetric report, and changes what the bank draws); lowering
 every edit in the test, which takes minutes per block; failing every edit that
 changes the routing (a swap that changes which column faces a row is the
 picture's meaning); judging an order implied through steps on other layers
-(an order lost on m2 would pass for one on m3).
+(an order lost on m2 would pass for one on m3); splitting a check by ranges
+of positions (a constant's counts would add up only across the shards'
+summaries).
 
 **A move or a swap of columns changes only the moved columns' order against
 what they pass.** What stands in a column, and the labels that touch only

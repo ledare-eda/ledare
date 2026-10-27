@@ -150,7 +150,8 @@ py_test(
 )
 
 # Two modules' pictures, a default's and an alternative's that draws over
-# one of the default's, for testing_test's checks of `imported`.
+# one of the default's, for testing_test's checks of `imported`, and of
+# `only` on the default's.
 py_library(
     name = "edits_fixtures",
     testonly = True,

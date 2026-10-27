@@ -1447,7 +1447,11 @@ column in every picture that reaches it, and a line in the picture
 stacked there and in an overlay whose lines go on across it. Made in one
 picture, such an edit moves it against the other, which composing or
 expanding them refuses (misaligned); made alike, it is checked as any
-other.
+other. A check too long for one shard splits between two test classes,
+each trying one kind of edit and pinning its summary, `only="lines and
+columns"` and `only="moves and swaps"`, which `sharded_unittest` deals to
+shards of their own where the test's `shard_count` gives each class one,
+as in the folded cascode's picture test.
 
 **Errors.** `parse` and `expand` name the first problem and where it is, such
 as `line 6, column 41: m1 ends hidden under m2, so it looks joined to it`, or

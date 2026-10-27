@@ -4,9 +4,9 @@ symmetry check's report, the gaps that the lowering derives and the orders
 that draw() completes, that names move nothing, and that it keeps its
 routing through every edit that the edit tools accept.
 
-Its four classes are dealt to the test's four shards whole, so that the
-edits and each set of draws of the picture, which take minutes, run in a
-shard of their own.
+Its five classes are dealt to the test's five shards whole, so that the
+edits of lines and columns, the moves and swaps of columns, and each set of
+draws of the picture, which take minutes, run in a shard of their own.
 
 The block's own layout tests are in
 ic/blocks/folded_cascode/folded_cascode_layout_test.py.
@@ -41,6 +41,7 @@ from ic.ledare.layout.routing.pictures import (
 )
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
+    Kind,
     assert_edits_keep_routing,
     completed_digest,
 )
@@ -89,10 +90,12 @@ def placed(gaps: Sequence[Gap] = ()) -> tuple[Layout, NativeRows]:
         return layout, place_folded_cascode(layout)
 
 
-# How many edits the tools accept on the picture, and what they do. Most
-# that the symmetry check pins move a column or a line off its image under
-# mirror_x, or between a crossing's tracks, off its image under its half
-# turn. A column inserted at 301 to 306, right of the tap rows' brackets,
+# How many edits the tools accept on the picture, and what they do: EDITS
+# for the edits of lines and columns, MOVES for the moves and swaps of
+# columns, each tried in a shard of its own (AExpansionTest, AMovesTest).
+# Most that the symmetry check pins move a column or a line off its image
+# under mirror_x, or between a crossing's tracks, off its image under its
+# half turn. A column inserted at 301 to 306, right of the tap rows' brackets,
 # leaves the tail row's right bnc via (drainb, F+25) facing ibias's landing
 # on the diode's track (O), which the expansion then orders against it.
 # Swapping columns 193 and 216, right of the axis, keeps vss's landing on
@@ -101,16 +104,39 @@ def placed(gaps: Sequence[Gap] = ()) -> tuple[Layout, NativeRows]:
 # the expansion ordered an item only below the first item that it found on
 # the nearest line above it, the swap lost that order.
 EDITS = """
-ROUTING
+ROUTING (lines and columns only)
   ROUTING: 85 same, 203 symmetry, 6 changed
-    moves and swaps: 75 symmetry
-    symmetry: insert_columns 23-39 43-50 58-69 72-76 89-101 114-129 133-137 150-152 167-180 186-193 199-216 222-226 234 251 261-266 279-300, delete_columns 24 32 33 35 36 42 43 114 115 122 123 125 126 133-136 150 151 171 172 186 187 199 200 207 208 262 279 280 286 287 289-291 297 298, insert_lines 11 12 15 16 48 49 52 53 68 69 72 73, move_column 34>(32 33 36 37) 96>(94 95 98) 101>(103 104) 116>(114 115 118 119) 124>(123 126) 137>(133-136 139 140) 152>(150 151) 170>(172 173) 185>(183 184 187 188) 198>(197 200) 206>(205 208 209) 221>(219 220) 226>(225 228 229) 261>(263) 263>(262) 288>(286 287 290-292) 294>(291-293 296-298), swap_columns 48>50 48>62 48>63 56>57 61>62 61>63 62>63 99>101 106>129 116>124 129>142 156>161 180>193 193>216 198>206 221>223 259>260 259>261 259>274 260>261 260>274 265>266 272>274
+    symmetry: insert_columns 23-39 43-50 58-69 72-76 89-101 114-129 133-137 150-152 167-180 186-193 199-216 222-226 234 251 261-266 279-300, delete_columns 24 32 33 35 36 42 43 114 115 122 123 125 126 133-136 150 151 171 172 186 187 199 200 207 208 262 279 280 286 287 289-291 297 298, insert_lines 11 12 15 16 48 49 52 53 68 69 72 73
     changed: insert_columns 301-306 (orders lost 0, gained 1)
     tolerated: insert_lines 4: wire.M.top-gate left of wire.N.vdd_top-sources
     tolerated: insert_lines 56: wire.Z.fc0-tail1+3 left of wire.Z+15.tail1+1-tail2+2
     tolerated: insert_lines 60: wire.H.tail1-tail2 left of wire.K.quad1+1-quad2+1, wire.W.tail1-tail2 left of wire.Y.quad1+1-quad2+2
     tolerated: insert_lines 74: wire.H.tail2-tail_tap left of wire.K.ic0-bottom
 """
+MOVES = """
+ROUTING (moves and swaps only)
+  ROUTING: 75 symmetry
+    symmetry: move_column 34>(32 33 36 37) 96>(94 95 98) 101>(103 104) 116>(114 115 118 119) 124>(123 126) 137>(133-136 139 140) 152>(150 151) 170>(172 173) 185>(183 184 187 188) 198>(197 200) 206>(205 208 209) 221>(219 220) 226>(225 228 229) 261>(263) 263>(262) 288>(286 287 290-292) 294>(291-293 296-298), swap_columns 48>50 48>62 48>63 56>57 61>62 61>63 62>63 99>101 106>129 116>124 129>142 156>161 180>193 193>216 198>206 221>223 259>260 259>261 259>274 260>261 260>274 265>266 272>274
+"""
+
+
+def edits_keep_routing(test: unittest.TestCase, only: Kind, expected: str) -> None:
+    """The edits of the kind ``only`` that the tools accept keep the
+    routing, but for those that ``expected`` pins."""
+    _, native = placed()
+
+    def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+        return expand(picture, native, name="folded_cascode", symmetry=symmetry)
+
+    assert_edits_keep_routing(
+        test,
+        folded_cascode_layout,
+        [(Composition(("ROUTING",)), routing())],
+        expanded,
+        symmetry=SYMMETRY,
+        expected=expected,
+        only=only,
+    )
 
 
 class AExpansionTest(unittest.TestCase):
@@ -143,20 +169,17 @@ class AExpansionTest(unittest.TestCase):
             ),
         )
 
-    def test_accepted_edits_keep_the_routing(self) -> None:
-        _, native = placed()
+    def test_accepted_edits_of_lines_and_columns_keep_the_routing(self) -> None:
+        edits_keep_routing(self, "lines and columns", EDITS)
 
-        def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
-            return expand(picture, native, name="folded_cascode", symmetry=symmetry)
 
-        assert_edits_keep_routing(
-            self,
-            folded_cascode_layout,
-            [(Composition(("ROUTING",)), routing())],
-            expanded,
-            symmetry=SYMMETRY,
-            expected=EDITS,
-        )
+class AMovesTest(unittest.TestCase):
+    """The moves and swaps of columns, in a shard of their own."""
+
+    maxDiff = None
+
+    def test_accepted_moves_and_swaps_keep_the_routing(self) -> None:
+        edits_keep_routing(self, "moves and swaps", MOVES)
 
 
 class BDrawTest(unittest.TestCase):
