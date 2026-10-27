@@ -59,7 +59,7 @@ class KernelTest(unittest.TestCase):
             capture_output: bool,
             text: bool,
             check: bool,
-            timeout: int,
+            timeout: int | None,
         ) -> subprocess.CompletedProcess[str]:
             self.assertEqual(args[:2], ["ngspice", "-b"])
             self.assertEqual(env["HOME"], str(cwd))
@@ -73,7 +73,11 @@ class KernelTest(unittest.TestCase):
 
         with patch("ic.ledare.sim.kernel.subprocess.run", side_effect=solve):
             result = kernel.execute(
-                request, Path("/models"), "ngspice", {"MODEL_FLAG": "value"}, 17
+                request,
+                Path("/models"),
+                "ngspice",
+                {"MODEL_FLAG": "value"},
+                timeout=17,
             )
         self.assertEqual(result.request_digest, kernel.digest(request))
         self.assertEqual(
@@ -82,13 +86,13 @@ class KernelTest(unittest.TestCase):
         for name in ("../escape.raw", "/absolute.raw"):
             request.outputs[0].name = name
             with self.assertRaisesRegex(kernel.SimulationError, "basenames"):
-                kernel.execute(request, Path("/models"), "ngspice", {})
+                kernel.execute(request, Path("/models"), "ngspice", {}, timeout=17)
 
     def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
-        """A solver action runs the kernel alone, so the kernel bounds
-        ngspice's time: past it, ngspice is killed, and the kernel fails
-        with what ngspice wrote. (The stand-in execs its sleep, as
-        //tools/ngspice's launcher execs ngspice.)"""
+        """Given a deadline, as a sweep gives it (preparation.local), the
+        kernel bounds ngspice's time: past it, ngspice is killed, and the
+        kernel fails with what ngspice wrote. (The stand-in execs its sleep,
+        as //tools/ngspice's launcher execs ngspice.)"""
         request = session_pb2.SessionRequest(
             deck="* deck\n",
             outputs=[
@@ -112,9 +116,9 @@ class KernelTest(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(int(pid.read_text()), 0)
 
-    def test_a_solver_action_gives_the_kernel_its_deadline(self) -> None:
-        """The kernel's --timeout, which a solver action must pass, is the
-        deadline that it gives ngspice."""
+    def test_a_solver_action_gives_ngspice_no_deadline(self) -> None:
+        """A solver action has no deadline of its own: the kernel takes
+        none, and gives ngspice none."""
         request = session_pb2.SessionRequest(deck="* deck\n")
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "request.binpb"
@@ -128,10 +132,10 @@ class KernelTest(unittest.TestCase):
                 "ic.ledare.sim.kernel.execute",
                 return_value=session_pb2.SessionResult(),
             ) as execute:
-                self.assertEqual(kernel.main([*arguments, "--timeout=17"]), 0)
-            self.assertEqual(execute.call_args.args[4], 17)
+                self.assertEqual(kernel.main(arguments), 0)
+            self.assertEqual(execute.call_args.kwargs, {"timeout": None})
             with patch("sys.stderr"), self.assertRaises(SystemExit):
-                kernel.main(arguments)
+                kernel.main([*arguments, "--timeout=17"])
 
 
 if __name__ == "__main__":

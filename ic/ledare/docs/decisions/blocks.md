@@ -346,30 +346,29 @@ shards; and its known failures, with Ledare's defaults.
 No reason is the block's, as each is a claim about sizes (the current
 mirror's "the cell 31 % larger, past its area limit" isn't true of its
 `ratio1`), and a known post-layout failure makes the variant's `name`
-fail to build, as a block's. Its simulations' schedules, which are in the
-provider, are the block's unless it states its own, as they follow the
+fail to build, as a block's. Its simulations' schedule, which is in the
+provider, is the block's unless it states its own, as it follows the
 spec, which it shares. Its targets are a block's fixed set, known before
 its block is analysed: those of a layout, unless it states
 `has_layout = False` of a block without one, and the children test, which
 reads the children from the provider; with `has_layout = False` it takes
-none of a layout's attributes (`known_*`, `symmetry_batch_timeout`,
-`layout_golden`). Its parameters and its requirements, which every target
-of it needs, fail to build, naming the block and the fix, where
-`has_layout` disagrees with the block's provider, either way, so that the
-fact is written twice but never wrong without an error. That is what it
-costs: adding a layout to a block breaks every variant of it, in every
-package, until each drops `has_layout = False`, and removing one breaks
-the others until each states it. They fail so too on a process that the
-block lacks, and for a block without a spec, which nothing can judge and
-which can't be used, also as `name_library`, as a parent's parameters do
-for such a child; both rules check the block alike (`_variant_block`).
-Whether it is in the package of the block whose parameters message it is,
-which decides what it may set (schematics.md, "A variant states its
-parameters as what differs from its block's, ..."), the rule that builds
-its parameters reads from its own label and LedareBlockInfo's `owner`,
-that block's label, which a block states and a variant copies from its
-block; the children test takes no target of the same owner's code for
-another block's.
+none of a layout's attributes (`known_*`, `layout_golden`). Its parameters
+and its requirements, which every target of it needs, fail to build,
+naming the block and the fix, where `has_layout` disagrees with the
+block's provider, either way, so that the fact is written twice but never
+wrong without an error. That is what it costs: adding a layout to a block
+breaks every variant of it, in every package, until each drops `has_layout
+= False`, and removing one breaks the others until each states it. They
+fail so too on a process that the block lacks, and for a block without a
+spec, which nothing can judge and which can't be used, also as
+`name_library`, as a parent's parameters do for such a child; both rules
+check the block alike (`_variant_block`). Whether it is in the package of
+the block whose parameters message it is, which decides what it may set
+(schematics.md, "A variant states its parameters as what differs from its
+block's, ..."), the rule that builds its parameters reads from its own
+label and LedareBlockInfo's `owner`, that block's label, which a block
+states and a variant copies from its block; the children test takes no
+target of the same owner's code for another block's.
 *Rejected:* a rule of its own for a variant's `name` (two rules that
 forward a target and fill in one provider alike); a variant's parameters
 merged over the block's without its children's filled in again (the

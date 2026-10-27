@@ -79,16 +79,13 @@ and functions rather than lines, which move.
 The order that this list suggests, by how often each bites and what it
 costs:
 
-1. **Test timeouts under load** ([Tooling](#tooling-and-iteration-time)),
-   which every author hit: up to 137 spurious timeouts in one full run,
-   about 3 hours lost by one author.
-2. **Columns that move without a word under `auto`**
+1. **Columns that move without a word under `auto`**
    ([Footguns](#footguns)): it can leave an asymmetric layout that only
    extraction catches.
-3. **Tools to describe a layout and compare reports**
+2. **Tools to describe a layout and compare reports**
    ([Tooling](#tooling-and-iteration-time)): three authors each spent
    about 2 hours writing their own.
-4. **Pictures that draw one count of what they name**
+3. **Pictures that draw one count of what they name**
    ([Functionality gaps](#functionality-gaps)): six of the twelve picture
    blocks refuse other counts, so a sweep can't vary them.
 
@@ -380,8 +377,8 @@ costs:
   *Proposal:* `expand` refuses a run whose end is a port and nothing
   else, as it refuses other runs that end at nothing, naming the cell.
 - **After a spec's simulations fail to build, the last report stays in
-  `bazel-testlogs`** (!210). A simulation action that times out fails
-  the post-layout test to build, and its
+  `bazel-testlogs`** (!210). A simulation action that fails makes the
+  post-layout test fail to build, and its
   `test.outputs/spec_report.textproto` is then the last one that passed,
   of the layout before, with nothing to say so; one of this port's
   tables was read from such a report before the failure was seen.
@@ -551,19 +548,6 @@ costs:
 
 ## Tooling and iteration time
 
-- **Test timeouts under a shared machine's load** (all six, and !210).
-  Small tests get 60 s, and simulation actions 300 s
-  (`spec/simulation.bzl`): `resistor_preamp`'s post-layout sessions of 8
-  samples take about 200 s and pass it when the machine is loaded; one
-  timed out for !210 at a load average of about 30 on 32 cores, most of
-  it the same build's other sessions, and passed when run again. A
-  simulation action's timeout shows as its spec's test failing to build,
-  not as a TIMEOUT, its cause (`LedareSimulate`, "ngspice exceeded its
-  300 second timeout") only in the build's output. `.bazelrc` sets no
-  `--local_test_jobs`, and AGENTS.md gives no advice. Golden and
-  matching tests take the block's size since !190. *Proposal:* a default
-  or load-aware `--local_test_jobs`, timeouts measured per block, and
-  advice in AGENTS.md.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's

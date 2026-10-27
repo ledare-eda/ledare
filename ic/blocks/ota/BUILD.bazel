@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "picture_explain")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -144,8 +144,6 @@ ledare_block(
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.textproto",
         "sky130A": "requirements/ota_low_offset/sky130A.textproto",
     },
-    # Some extracted DC sweeps take over 900 s; checks only read their results.
-    simulations = simulation_schedule(timeout = 3600),
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
     deps = [
         ":ota",

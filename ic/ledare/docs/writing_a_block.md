@@ -1107,20 +1107,19 @@ sources.
   with Ledare's defaults: none are its block's, as each reason is a claim
   about sizes that may not hold at the variant's. A known post-layout
   failure makes its `name` fail to build, as a block's. Its simulations'
-  schedules are its block's, unless it states `simulations` or
-  `symmetry_batch_timeout`; `simulations` then replaces the whole
-  schedule, so `simulation_schedule(timeout = 600)` takes Ledare's default
-  stages and planning batches, not the block's.
+  schedule is its block's, unless it states `simulations`, which then
+  replaces the whole schedule, so `simulation_schedule(stages = 2)` takes
+  Ledare's default planning batches, not the block's.
 * **Its block has a spec.** A variant's checks are those of a block with
   a spec, so a variant of one without fails to build, saying so.
 * **Its block's layout.** A block may have only a schematic, a bench and
   a spec, which is useful work, though not silicon-ready. A variant of
   one states `has_layout = False`, as its BUILD file can't read the
   block's, and has only the checks before layout, as the block has, and
-  no `known_*`, `symmetry_batch_timeout` or `layout_golden`. If that
-  disagrees with the block, either way, the variant fails to build,
-  naming the block and the fix: a layout added to a block, or removed,
-  breaks each variant of it, in every package, until it says so.
+  no `known_*` or `layout_golden`. If that disagrees with the block,
+  either way, the variant fails to build, naming the block and the fix: a
+  layout added to a block, or removed, breaks each variant of it, in every
+  package, until it says so.
 
 Each variant runs the whole suite: a size declared twice is simulated
 twice, so declare a size when a parent needs it or its block's owner
@@ -1276,13 +1275,13 @@ load("//ic/ledare:ledare.bzl", "ledare_block", "simulation_schedule")
 ledare_block(
     # Existing block definition...
     name = "amplifier",
-    simulations = simulation_schedule(stages = 1, planning_batches = 8, timeout = 300),
+    simulations = simulation_schedule(stages = 1, planning_batches = 8),
 )
 ```
 
 Simulation requests from every check share one pool before sharding. Distinct
-complete sessions run as independent single-CPU Bazel actions, with a finite
-deadline. Increase `stages` for adaptive bench measurements and
+complete sessions run as independent single-CPU Bazel actions, with no
+deadline of their own. Increase `stages` for adaptive bench measurements and
 `planning_batches` for request preparation concurrency. Sample counts, seeds and
 gradient cases belong to Python declarations and do not depend on scheduling.
 The [simulation guide](simulations.md) covers ordinary, population and adaptive
@@ -1300,8 +1299,7 @@ check opts into multiple shards, its method/condition cases are partitioned
 between them, and each shard writes a partial report in `shard_<n>_of_<count>/`.
 
 Symmetry calibration also uses declared solver actions, through voltage,
-held-device and mismatch stages. `symmetry_batch_timeout` bounds each planning
-action and each solve (default 300 seconds). Standalone sweep binaries execute
+held-device and mismatch stages. Standalone sweep binaries execute
 the same declaration protocol under their explicit worker limits. Generic
 framework calculations use
 `map_conditions` and `parallel_py_test(workers=N)` with a shared nested budget.

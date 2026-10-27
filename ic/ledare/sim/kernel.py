@@ -3,8 +3,9 @@
 Keep this target independent of circuits, benches, specs and waveform analysis:
 changes to their Python code must not invalidate a completed solver action.
 A solver action runs this program alone (ic/ledare/spec/simulation.bzl), so
-it bounds ngspice's time itself, and whatever it depends on is in every
-solver action's key: kernel_closure_test pins that.
+whatever it depends on is in every solver action's key: kernel_closure_test
+pins that. The action gives it no deadline; `execute`'s is for in-process
+callers.
 """
 
 from __future__ import annotations
@@ -72,7 +73,8 @@ def execute(
     model_root: Path,
     ngspice: str,
     environment: Mapping[str, str],
-    timeout: int = 300,
+    *,
+    timeout: int | None,
 ) -> session_pb2.SessionResult:
     if not request.outputs:
         raise SimulationError("a simulation must request at least one output")
@@ -90,10 +92,10 @@ def execute(
         (directory / ".spiceinit").write_text(
             "".join(f"{line}\n" for line in request.spiceinit)
         )
-        # At the deadline, subprocess.run kills the process that it started,
-        # which is ngspice itself, as //tools/ngspice's launcher execs it;
-        # ngspice stays in the kernel's process group, which Bazel kills when
-        # it cancels the action.
+        # At a deadline, which in-process callers give, subprocess.run kills
+        # the process that it started, which is ngspice itself, as
+        # //tools/ngspice's launcher execs it; ngspice stays in the kernel's
+        # process group, which Bazel kills when it cancels the action.
         try:
             completed = subprocess.run(
                 [ngspice, "-b", str(deck)],
@@ -134,8 +136,6 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--request", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--model-root", required=True)
-    # Required: it is the solver action's only deadline.
-    parser.add_argument("--timeout", type=int, required=True)
     args = parser.parse_args(argv)
     files = runfiles.Create()
     ngspice = files.Rlocation("_main/tools/ngspice/ngspice") if files else None
@@ -146,7 +146,7 @@ def main(argv: Sequence[str]) -> int:
         Path(args.model_root),
         ngspice,
         files.EnvVars(),
-        args.timeout,
+        timeout=None,
     )
     Path(args.output).write_bytes(result.SerializeToString(deterministic=True))
     return 0

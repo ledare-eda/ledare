@@ -66,7 +66,6 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
-        "//tools/python:phases",
         "//tools/python:protobuf",
         "//tools/python:sharded_unittest",
         "@rules_python//python/runfiles",

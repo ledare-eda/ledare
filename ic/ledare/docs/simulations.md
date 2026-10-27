@@ -186,7 +186,6 @@ ledare_block(
     simulations = simulation_schedule(
         stages = 4,
         planning_batches = 16,
-        timeout = 300,
     ),
 )
 ```
@@ -195,8 +194,8 @@ ledare_block(
 contract. An insufficient BUILD capacity fails before any solve. The final
 planning round requires all workflows to be complete. `planning_batches`
 partitions preparation and transitions, not solver sessions. Every solve uses
-one CPU and a finite deadline, which the kernel gives ngspice. Stage boundaries
-are barriers.
+one CPU, with no deadline of its own: a command's outer timeout bounds one
+that hangs. Stage boundaries are barriers.
 
 Planning emits binary protobuf requests. Each distinct complete session gets
 one canonical request file and one Bazel action through `map_directory`.
@@ -252,8 +251,6 @@ solver directly to validate the kernel and model behavior.
 
 Standalone preparation gives each solver session a finite 3600-second deadline,
 allowing the existing slow extracted DC sweeps. Tools using `prepare(use(...))`
-can override it with `timeout=...`; Bazel pools use `simulation_schedule(timeout=...)`.
-A spec pool's planning action that exceeds its deadline lists the phases
-that it ran and how long each took (`tools/python/phases.py`): building
-the schematic, planning its batch, and drawing each layout within that;
-the other actions mark no phases.
+can override it with `timeout=...`; Bazel pools' actions have none (see
+decisions/netlists_and_simulation.md, "A simulation pool's actions have no
+deadline of their own").

@@ -55,9 +55,6 @@ def _spec_simulations_test_impl(ctx):
                 asserts.true(env, flag + "=" + result.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, result.short_path))
                 asserts.true(env, result in inputs, "%s's last round reads %s" % (target.label, result.short_path))
 
-    # Each planning and merging action within the schedule's timeout.
-    for action in plans + merges:
-        asserts.true(env, "--seconds=%d" % ctx.attr.seconds in action.argv, "%s plans within %d s" % (target.label, ctx.attr.seconds))
     for plan in plans:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
@@ -77,18 +74,14 @@ def _spec_simulations_test_impl(ctx):
 
 # Tests that `target_under_test`, a pool of simulations (a spec check's
 # `<check>_simulations`, or the symmetry test's), plans in the stages and
-# batches that its block's schedule gives, each action within its
-# timeout, `seconds`, with `arguments` and `files`, a dict from flag to the short
-# path of the file that it names.
+# batches that its block's schedule gives, with `arguments` and `files`, a
+# dict from flag to the short path of the file that it names.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     attrs = {
         "arguments": attr.string_list(mandatory = True),
         "files": attr.string_dict(mandatory = True),
         "planning_batches": attr.int(default = 1),
-        # The schedule's timeout, the seconds of each action (300 by
-        # default).
-        "seconds": attr.int(default = 300),
         "stages": attr.int(default = 1),
     },
 )

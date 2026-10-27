@@ -42,20 +42,20 @@ ledare_block(
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
-    simulations = simulation_schedule(timeout = 240),
+    simulations = simulation_schedule(planning_batches = 2),
     spec = "sized_spec:SizedSpec",
-    symmetry_batch_timeout = 200,
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
     deps = [":sized_py_pb2"],
 )
 
 # In the block's own package, a variant may set any parameter, here the
-# length, which the block doesn't expose, and states its own schedule.
+# length, which the block doesn't expose, and states its own schedule,
+# whose planning batches are then Ledare's default, not the block's.
 ledare_variant(
     name = "sized_long",
     block = ":sized",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
-    simulations = simulation_schedule(timeout = 120),
+    simulations = simulation_schedule(stages = 2),
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
 )
 
@@ -74,16 +74,13 @@ block_info_test(
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_requirements.textproto"},
-    simulations = json.encode(simulation_schedule(timeout = 120)),
+    simulations = json.encode(simulation_schedule(stages = 2)),
     sources = [
         "ic/ledare/variant_test/sized.py",
         "ic/ledare/variant_test/sized_spec.py",
     ],
     spec = "ic.ledare.variant_test.sized_spec:SizedSpec",
-    symmetry_simulations = json.encode(simulation_schedule(
-        timeout = 200,
-        stages = 3,
-    )),
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_long",
 )
 

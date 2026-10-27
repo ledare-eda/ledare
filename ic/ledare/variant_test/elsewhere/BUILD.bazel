@@ -75,7 +75,7 @@ layout_action_test(
 )
 
 # What its `name` returns: the block's code, entry points and binaries, and
-# the schedules that the block states, as the variant states none.
+# the schedule that the block states, as the variant states none.
 block_info_test(
     name = "sized_wide_block_info_test",
     binaries = {
@@ -89,16 +89,13 @@ block_info_test(
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.textproto"},
-    simulations = json.encode(simulation_schedule(timeout = 240)),
+    simulations = json.encode(simulation_schedule(planning_batches = 2)),
     sources = [
         "ic/ledare/variant_test/sized.py",
         "ic/ledare/variant_test/sized_spec.py",
     ],
     spec = "ic.ledare.variant_test.sized_spec:SizedSpec",
-    symmetry_simulations = json.encode(simulation_schedule(
-        timeout = 200,
-        stages = 3,
-    )),
+    symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
 )
 

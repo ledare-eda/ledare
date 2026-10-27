@@ -444,6 +444,7 @@ class _Simulator:
             self._root() if self.pdk else Path("."),
             ngspice,
             environment,
+            timeout=300,
         )
         waveforms = {wave.name: wave.raw for wave in result.waveforms}
         return [

@@ -26,7 +26,6 @@ ledare_block(
     parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.textproto"},
     simulations = simulation_schedule(
-        timeout = 240,
         planning_batches = 2,
         stages = 2,
     ),
@@ -42,7 +41,6 @@ block_info_test(
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto"},
     simulations = json.encode(simulation_schedule(
-        timeout = 240,
         planning_batches = 2,
         stages = 2,
     )),
@@ -69,7 +67,6 @@ spec_simulations_test(
         "--requirements-file": "ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
     },
     planning_batches = 2,
-    seconds = 240,
     stages = 2,
     target_under_test = ":staged_gf180mcuD_simulations",
 )

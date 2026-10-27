@@ -294,19 +294,16 @@ or merging approximately similar analyses (can change numerical semantics).
 the kernel's closure (kernel.py, the code generated from session.proto, the
 protobuf and runfiles libraries that it imports, Python and ngspice), so a
 change to any of it reruns every simulation of every block (about 28
-CPU-hours at !191). The kernel bounds ngspice's time itself, killing it at
-its deadline (ngspice's launcher execs it, so the kernel's child is
-ngspice), and `//ic/ledare/sim:kernel_closure_test` pins the kernel's files
-and its runfiles' repositories, whose names change with an upgrade of
+CPU-hours at !191). `//ic/ledare/sim:kernel_closure_test` pins the kernel's
+files and its runfiles' repositories, whose names change with an upgrade of
 Python or of the protobuf wheel. What the rest of Ledare needs to know
 about a session and the solver doesn't, such as its models, travels in its
 plan (`PreparedSession`, preparation.proto), which merging and readers read
 and no solver action does, so it changes no solver action's key;
 session.proto holds what the kernel reads and writes, and says how.
-*Rejected:* the shared timeout launcher around the kernel, as planning has
-(f484c67b changed it to report other actions' phases, and so reran every
-simulation); a launcher of the solver's own (a second program in every key,
-to do what the kernel's deadline does); a protobuf codec of the kernel's
+*Rejected:* a launcher around the kernel (a second program in every key:
+f484c67b changed the one that planning had to report other actions'
+phases, and so reran every simulation); a protobuf codec of the kernel's
 own, so that neither session.proto nor protobuf is in the closure (a second
 reader of one schema to keep in step; with session.proto holding only the
 kernel's protocol, it would save a rerun only at a protobuf upgrade); a
@@ -315,6 +312,26 @@ toolchains, which bring Python and the protobuf runtime, and it holds rules
 that never reach the key). The pinned names carry the exec platform's, so
 the test runs on Linux x86-64 alone.
 
+**A simulation pool's actions have no deadline of their own.** Planning,
+merging and solver actions run until they finish, and a command's outer
+timeout (AGENTS.md, "Bazel") stops one that hangs, which Bazel's progress
+lines list among the longest-running actions; what finished stays cached. Bazel bounds no build
+action (it drops `timeout` from Starlark's `execution_requirements`, and
+`--modify_execution_info` sets no value), so the deadline was the
+kernel's and a launcher's; on a loaded machine a session that took about
+200 s on a quiet one exceeded its 300 s, and its spec's test failed to
+build with the cause only in the build's output. In-process simulation
+keeps its deadline: `kernel.execute` takes one from each caller,
+`preparation.local` (sweeps' and standalone tools' specs) and `Simulator`
+(a sweep's operating points and other direct simulations).
+*Rejected:* deadlines measured per block (the deadline is in every
+action's key, so changing it reruns the block's simulations, and a heavier
+load still exceeds it); one generous fixed deadline (in every action's key
+too, and the outer timeout already stops a hang); reporting a timed-out
+simulation as a timeout (a build action that fails fails its test to
+build, whatever ends it); writing a result that says so, for the test to
+report (it would cache the failure).
+
 **Prepared-data spec checks share one target per circuit and PDK.** With solver
 sessions in independent build actions, per-method scheduling no longer separates
 expensive computation. The migrated check targets took about 1 to 4 seconds
@@ -322,11 +339,10 @@ each, while splitting methods and conditions repeated Python startup and bench
 catalog construction. Remove `test_schedule` and `spec_test`: each schematic or
 post-layout circuit has one check target, defaulting to one shard and small size.
 Whole-target `shard_count` and `size` remain available for expensive result
-processing; existing simulation-era overrides are removed. Simulation stage,
-planning and solver budgets remain in `simulation_schedule`, including the
-low-offset OTA's longer extracted DC deadline. Method selection uses the runner's
-repeatable `--test` argument after the shared pool is built. This supersedes the
-per-method check scheduling choices under "Superseded" below.
+processing; existing simulation-era overrides are removed. Simulation stages
+and planning batches remain in `simulation_schedule`. Method selection uses the
+runner's repeatable `--test` argument after the shared pool is built. This
+supersedes the per-method check scheduling choices under "Superseded" below.
 *Rejected:* retaining old method targets and timeouts for hypothetical future
 processing costs (adds BUILD/API complexity and repeated work without a measured
 need); removing whole-target sharding (unnecessarily prevents parallelizing
@@ -478,11 +494,9 @@ plan/circuit identity, batch coordinates, session ownership, and complete,
 unique sample coverage before applying the original statistic. Expectations
 inside measurement methods are errors: only checks record expectations.
 Simulation exceptions fail their build action, allowing retries instead of
-caching an error as a successful sample artifact. A hermetic timeout launcher
-bounds each batch, killing its process group on expiry or cancellation;
-Bazel filters `timeout` out of Starlark execution requirements, so declaring
-that key does not bound an action. The launcher waits while the runner does
-the work. Each action reserves one CPU and an estimated 512 MB locally.
+caching an error as a successful sample artifact. No action has a
+deadline of its own (see "A simulation pool's actions have no deadline of
+their own"). Each action reserves one CPU and an estimated 512 MB locally.
 Runfiles carry the hermetic Python/simulator/PDK tools, and parameters,
 extraction and LVS reports are explicit action inputs in the target
 configuration. The executable uses the execution configuration. Post-layout
@@ -509,8 +523,9 @@ respecting simulator sessions (duplicates model loading and simulations).
 > work before checks run" and "Prepared-data spec checks share one target per
 > circuit and PDK": `gradient_test()`, `MeasuredValues` and `symmetry_batches` are
 > gone, and gradient cases are `Gradients(...)` populations
-> in `@spec(benches=...)`. The symmetry calibration's planning action and
-> `symmetry_batch_timeout` remain.
+> in `@spec(benches=...)`. The symmetry calibration's planning action
+> remains; `symmetry_batch_timeout` is gone (see "A simulation pool's
+> actions have no deadline of their own").
 
 **Gradient cases and symmetry calibration use single-CPU Bazel actions.**
 `Gradients("measure")` declares the sixteen cases that `per_gradient` already
@@ -538,9 +553,7 @@ and extraction naming checks remain in force.
 
 `symmetry_batches` (default one; sixteen for blocks previously using eight
 workers) distributes complete simulator sessions across all calibrations.
-Each action uses one worker and CPU, with a finite deadline
-(`symmetry_batch_timeout`, default 300 seconds), its process group's for
-planning and ngspice's for a solve.
+Each action uses one worker and CPU.
 The generic batch executable depends on the framework and PDK, not block
 code; target-configuration inputs and hermetic execution tools are declared.
 The final single-CPU symmetry test validates plan identity, batch ownership,

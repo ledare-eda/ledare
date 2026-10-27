@@ -579,7 +579,9 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(cell=name):
                 self.assertNotEqual(other.deck, request.deck)
                 first, second = (
-                    kernel.execute(r, pdk_lib.mismatch_root(pdk), ngspice, environment)
+                    kernel.execute(
+                        r, pdk_lib.mismatch_root(pdk), ngspice, environment, timeout=300
+                    )
                     for r in (request, other)
                 )
                 self.assertEqual(first.waveforms, second.waveforms)

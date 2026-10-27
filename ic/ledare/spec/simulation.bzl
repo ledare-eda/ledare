@@ -22,22 +22,20 @@ sessions, a list of Files in the order of the stages (the runner's
     },
 )
 
-def simulation_schedule(stages = 1, planning_batches = 1, timeout = 300):
+def simulation_schedule(stages = 1, planning_batches = 1):
     """Allocate workflow depth and preparation concurrency; each solve uses one CPU.
 
     Args:
       stages: Maximum number of result-dependent simulation stages.
       planning_batches: Single-CPU preparation actions per stage.
-      timeout: Finite deadline in seconds for each preparation action, and for
-        each solver action's ngspice.
 
     Returns:
       Scheduling options for ledare_block's shared simulation pools.
     """
-    for name, value in [("stages", stages), ("planning_batches", planning_batches), ("timeout", timeout)]:
+    for name, value in [("stages", stages), ("planning_batches", planning_batches)]:
         if type(value) != "int" or value < 1:
             fail("simulation_schedule.%s must be a positive integer" % name)
-    return struct(stages = stages, planning_batches = planning_batches, timeout = timeout)
+    return struct(stages = stages, planning_batches = planning_batches)
 
 def block_arguments(info, pdk):
     """What names a spec check's block to the runner, from its provider.
@@ -99,9 +97,9 @@ def spec_cells(label, info, pdk, layout):
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
 
-# A solver action runs the kernel alone, which bounds ngspice's time itself:
-# a change to anything in its key (the kernel's closure, which
-# //ic/ledare/sim:kernel_closure_test pins) reruns every simulation.
+# A solver action runs the kernel alone: a change to anything in its key
+# (the kernel's closure, which //ic/ledare/sim:kernel_closure_test pins)
+# reruns every simulation.
 def _solve(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     for request in input_directories["requests"].children:
         output = template_ctx.declare_file(request.basename, directory = output_directories["results"])
@@ -113,7 +111,6 @@ def _solve(template_ctx, *, input_directories, output_directories, tools, additi
                 "--request=" + request.path,
                 "--output=" + output.path,
                 "--model-root=" + additional_params["model_root"],
-                "--timeout=" + additional_params["timeout"],
             ],
             progress_message = "Simulating %{label}: " + request.basename,
         )
@@ -172,7 +169,6 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                 args = planning,
                 inputs = inputs,
                 outputs = [manifest, request_dir],
-                timeout = schedule.timeout,
                 mnemonic = "LedarePlan",
             )
             manifests.append(manifest)
@@ -191,7 +187,6 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
             args = ["--manifest=" + file.path for file in manifests] + ["--requests=" + file.path for file in requests] + ["--output=" + merged.path, "--requests-output=" + unique.path, "--mismatch-requests-output=" + dealt.path],
             inputs = manifests + requests,
             outputs = [merged, unique, dealt],
-            timeout = schedule.timeout,
             mnemonic = "LedareMerge",
         )
         previous = merged
@@ -207,7 +202,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                     output_directories = {"results": result},
                     tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run},
                     additional_inputs = {"models": models},
-                    additional_params = {"model_root": model_root, "timeout": str(schedule.timeout)},
+                    additional_params = {"model_root": model_root},
                     env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
                     resource_set = _resources,
                     mnemonic = "LedareSimulate",
@@ -221,15 +216,13 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
 
 # What both pools have: the PDK's models, the copy of them that Monte Carlo
 # samples simulate with (ic/ledare/pdk/mismatch_models.py, a directory laid
-# out as the PDK's root), and the tools that merge plans, simulate and bound
-# the planning and merging actions' time.
+# out as the PDK's root), and the tools that merge plans and simulate.
 _ATTRS = {
     "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
     "model_root": attr.label(allow_single_file = True, mandatory = True),
     "models": attr.label(mandatory = True),
     "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),
     "_merge": attr.label(default = "//ic/ledare/spec:preparation_merge", executable = True, cfg = "exec"),
-    "_timeout": attr.label(default = "//tools/python:timeout", executable = True, cfg = "exec"),
 }
 
 def _spec_simulations_impl(ctx):
