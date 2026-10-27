@@ -12,8 +12,8 @@ rail, are named contacts as a row's are.
 Rows so placed are one frame (`place`). Several frames (`frame`) stand
 side by side (`place_frames`), each placed as one is, aligned at their top
 rows' tops or their bottom rows' bottoms, each as near the frames before
-it as the rules between their shapes allow, or a pinned distance from the
-one before.
+it as the rules between their shapes allow, but at least the gap stated
+from the one before: pinned, or at least a value, which a lowering widens.
 """
 
 from __future__ import annotations
@@ -422,9 +422,11 @@ class NativeRows:
     are they, left to right, and ``rows`` theirs, frame by frame, each
     frame's from the top down; ``stated`` are each frame's gaps in turn,
     between its rows (``adjacent`` gives each gap's rows), ``frame_gaps``
-    the gaps between the frames, left to right, pinned, in nm, and
-    ``align`` where they are aligned. Where one frame is placed
-    (`place`), ``frames`` and ``frame_gaps`` are empty and ``align`` None.
+    the gaps between the frames as the layout stated them, left to right,
+    pinned (nm) or at least a value (``AtLeast``), and ``frames_free``
+    says which of them a lowering may widen; ``align`` is where they are
+    aligned. Where one frame is placed (`place`), ``frames`` and
+    ``frame_gaps`` are empty and ``align`` None.
     """
 
     rows: tuple[NativeRow, ...]
@@ -444,13 +446,25 @@ class NativeRows:
     plates: Mapping[str, int] = MappingProxyType({})
     object_spaces: Mapping[str, Mapping[str, int]] = MappingProxyType({})
     frames: tuple[NativeFrame, ...] = ()
-    frame_gaps: tuple[int, ...] = ()
+    frame_gaps: tuple[Gap, ...] = ()
     align: Align | None = None
 
     @property
     def free(self) -> tuple[bool, ...]:
         """Which gaps, top to bottom, a lowering may widen."""
         return tuple(isinstance(g, AtLeast) for g in self.stated)
+
+    @property
+    def frames_free(self) -> tuple[bool, ...]:
+        """Which gaps between the frames, left to right, a lowering may
+        widen."""
+        return tuple(isinstance(g, AtLeast) for g in self.frame_gaps)
+
+    @property
+    def any_free(self) -> bool:
+        """Whether a lowering may widen any gap: between rows or between
+        frames."""
+        return any(self.free) or any(self.frames_free)
 
     @property
     def adjacent(self) -> tuple[tuple[int, int], ...]:
@@ -539,10 +553,11 @@ def place_frames(
     *,
     resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
     capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
-    gaps: Sequence[Gap],
+    gaps: Sequence[Gap] = (),
     align: str,
     rail_widths: Mapping[str, int] | None = None,
     at: Sequence[Sequence[int]] | None = None,
+    apart: Sequence[int] | None = None,
 ) -> NativeRows:
     """Place ``frames`` side by side, left to right: each frame's rows as
     `place` places one frame's, about an axis of its own, with its gaps;
@@ -552,12 +567,17 @@ def place_frames(
     frames before it as the rules between their shapes allow, implants and
     wells among them, a passive row's drawing's clearance kept from its
     envelope, and n+ and p+ implants not overlapping (`_clearance`), but
-    ``gaps`` nm at least from the one before, envelope to envelope. A gap
-    between frames is a number of nm, pinned: the routing can't widen it.
-    ``at`` are each frame's gaps between its rows where a lowering places
-    the rows again, wider (`Layout._widened`), the frames' as stated.
-    ``rail_widths`` are as `place` takes them, by tap rows' names, which
-    are unique across the frames, as are all rows' names."""
+    at least the gap stated from the one before, envelope to envelope.
+    ``gaps`` gives one between each two neighbouring frames, as `place`
+    takes a gap between rows: ``auto``, ``at_least(n)``, which a lowering
+    may widen, or a number of nm, pinned; omitted, every one is ``auto``.
+    Where a lowering places the frames again (`Layout._widened`), ``at``
+    are each frame's gaps between its rows, and ``apart`` the least gaps
+    between the frames that it may widen, which the room that it found
+    gives, the pinned as stated; each frame then stands as far from the
+    one before as that or the rules between their shapes at their new
+    heights ask. ``rail_widths`` are as `place` takes them, by tap rows'
+    names, which are unique across the frames, as are all rows' names."""
     try:
         return _place_frames(
             tech,
@@ -569,6 +589,7 @@ def place_frames(
             align=align,
             rail_widths=rail_widths or {},
             at=at,
+            apart=apart,
         )
     except (TechError, mos.MosError) as error:
         raise RowsError(str(error)) from error
@@ -600,6 +621,7 @@ def _place_frames(
     align: str,
     rail_widths: Mapping[str, int],
     at: Sequence[Sequence[int]] | None,
+    apart: Sequence[int] | None,
 ) -> NativeRows:
     """Validate and place frames side by side (see `place_frames`)."""
     if any(not isinstance(f, Frame) for f in frames):
@@ -634,23 +656,22 @@ def _place_frames(
                             f"{drawn[device]!r} and {f.name!r}; a resistor or a "
                             "capacitor is drawn once"
                         )
-    if len(gaps) != len(frames) - 1:
+    # Omitted, every gap is auto: as near as the rules let the frames be,
+    # and as far apart as the routing needs.
+    stated: tuple[Gap, ...] = tuple(gaps) if gaps else (auto,) * (len(frames) - 1)
+    if len(stated) != len(frames) - 1:
         raise RowsError(
             "place_frames needs one gap between each two neighbouring frames, left "
             f"to right: {len(frames) - 1} for {len(frames)} frames, not {len(gaps)}"
         )
-    for (a, b), gap in zip(pairwise(names), gaps, strict=True):
+    for (a, b), gap in zip(pairwise(names), stated, strict=True):
         if isinstance(gap, AtLeast):
-            raise RowsError(
-                f"place_frames: the gap between frames {a!r} and {b!r} is {gap!r}, "
-                "but a gap between frames is pinned, a number of nm, which the "
-                f"routing doesn't widen: state {gap.nm}, or 0 for as near as the "
-                "rules between their shapes allow"
-            )
+            continue
         if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0:
             raise RowsError(
                 f"place_frames: the gap between frames {a!r} and {b!r} is {gap!r}; "
-                "a gap between frames is a nonnegative whole number of nm"
+                "a gap between frames is a nonnegative whole number of nm, pinned, "
+                "or at least one (auto, at_least(n))"
             )
     if align not in ("top", "bottom"):
         raise RowsError(
@@ -666,6 +687,10 @@ def _place_frames(
             )
     if at is not None and len(at) != len(frames):
         raise RowsError("place_frames is placed again with one frame's gaps each")
+    if apart is not None and len(apart) != len(stated):
+        raise RowsError(
+            "place_frames is placed again with one gap between each two frames"
+        )
     placed: list[NativeRows] = []
     for k, f in enumerate(frames):
         placed.append(
@@ -684,7 +709,14 @@ def _place_frames(
                 frame=f.name,
             )
         )
-    pinned = tuple(g for g in gaps if isinstance(g, int))
+    # The least gap between each two frames: as pinned, else as a lowering
+    # widened it where it placed them again, else as stated.
+    least = tuple(
+        g
+        if not isinstance(g, AtLeast)
+        else (max(g.nm, apart[k]) if apart is not None else g.nm)
+        for k, g in enumerate(stated)
+    )
     first = placed[0]
     moved = [first]
     offsets = [0]
@@ -694,17 +726,17 @@ def _place_frames(
             dy = first.rows[-1].envelope.y0 - native.rows[-1].envelope.y0
         else:
             dy = first.rows[0].envelope.y1 - native.rows[0].envelope.y1
-        # The gap stated from the frame before, envelope to envelope, and
-        # as much more as the rules between the shapes of every frame before
-        # and this one's ask.
+        # The least gap from the frame before, envelope to envelope, and as
+        # much more as the rules between the shapes of every frame before and
+        # this one's ask, at the heights where they stand.
         before = _envelope(moved[-1].rows)
-        dx = before.x1 + pinned[k - 1] - _envelope(native.rows).x0
+        dx = before.x1 + least[k - 1] - _envelope(native.rows).x0
         trial = _shifted(native, dx, dy)
         dx = tech.snap_up(dx + _clearance(tech, moved, trial))
         moved.append(_shifted(native, dx, dy))
         offsets.append(dx)
     aligned: Align = "top" if align == "top" else "bottom"
-    return _merged(frames, moved, offsets, pinned, aligned, rail_widths)
+    return _merged(frames, moved, offsets, stated, aligned, rail_widths)
 
 
 def _envelope(rows: Sequence[NativeRow]) -> Rect:
@@ -782,7 +814,7 @@ def _merged(
     frames: Sequence[Frame],
     placed: Sequence[NativeRows],
     offsets: Sequence[int],
-    gaps: tuple[int, ...],
+    gaps: tuple[Gap, ...],
     align: Align,
     rail_widths: Mapping[str, int],
 ) -> NativeRows:

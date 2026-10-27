@@ -304,11 +304,13 @@ geometry (`Layout.place_rows` for transistors and passives,
 `Layout.place_frames` for frames of them side by side), mostly as a
 routing picture that expands into it: its wires, vias, topology, layers and
 local orders. The lowering sizes and places it by the PDK's rules; it never
-chooses a topology, a layer or a detour. It moves rows only apart, where
-the layout states a gap as `auto` (normally, and where it states none) or
-`at_least(n)`, to the room that its constraints need, every row's order and
-its x within its frame kept, a frame moving across as a whole; a gap stated
-as a number is pinned, as every gap between frames is. A construction fails
+chooses a topology, a layer or a detour. It widens only the gaps that the
+layout states, between rows or between frames, as `auto` (normally, and
+where it states none) or `at_least(n)`, to the room that its constraints
+need, every row's order and its x within its frame kept, a frame moving
+across as a whole; a gap stated as a number is pinned, though between
+frames the rules at the rows' new heights set it, which may move a frame
+nearer. A construction fails
 where no gaps fit it, or only gaps that the layout pins, saying what room it
 needs or what can't hold whatever the gaps, for its author to change the
 routing or the gaps. A block's default layout is a picture wherever pictures can

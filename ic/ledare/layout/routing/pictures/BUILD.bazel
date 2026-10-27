@@ -405,33 +405,39 @@ py_library(
 )
 
 # Frames side by side in a picture: the margin's fields, each row's rail,
-# what the expansion makes of the frames' rows, the lowering on them and
-# the room between them in its error, and every edit of frame_cases'
-# pictures. Small: it draws the cases a few times on each PDK and expands
-# every edit of their pictures, in about 9 s, 18 s at a load of 35.
+# what the expansion makes of the frames' rows, the lowering on them, the
+# gaps between them derived and the room between them in its error, and
+# every edit of frame_cases' pictures. Medium: it draws the cases a few
+# times on each PDK and expands every edit of their pictures, in about
+# 25 s at a load of 35 and 50 s at 70, near a small test's 60 s.
 py_test(
     name = "frames_test",
-    size = "small",
+    size = "medium",
     srcs = ["frames_test.py"],
     deps = [
         ":frame_cases",
         ":pictures",
         ":testing",
+        "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
     ],
 )
 
-# DRC and LVS of frame_cases, on each PDK, and each case lowered again
-# under reversed names. Small: drawing and checking the two cases took 4 s,
-# 10 s at a load of 35.
+# DRC and LVS of frame_cases, on each PDK, at the gaps that the lowering
+# derives and at those that composition.md's step 5 pinned, and each case
+# lowered again under reversed names. Medium: drawing and checking the
+# five placements took 17 s at a load of 35, and timed out a small test's
+# 60 s at 70 (52 s for its tests alone).
 [
     py_test(
         name = "frames_check_test_" + pdk,
-        size = "small",
+        size = "medium",
         srcs = ["frames_check_test.py"],
         args = [
             pdk,

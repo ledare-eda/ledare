@@ -1,7 +1,7 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5 (!217)
-and 8 (!206) are built, the rest isn't.
+Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5 (!217),
+6 (!220) and 8 (!206) are built, the rest isn't.
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
@@ -18,10 +18,10 @@ resistors (step 1). The Miller OTA places stacks of rows side by side,
 with its compensation's resistor and capacitor beside them; a picture
 draws one stack of native rows, its passive rows among them (rows of
 resistors since step 1, a capacitor's since step 4), or since step 5
-frames of them side by side, the gaps between frames pinned. In
-short: frames, stacks of rows that may hold passive rows, stand side by
-side, the gaps between them derived as gap 19 derives the rows'; one
-picture draws them all; the routing IR doesn't change.
+frames of them side by side, the gaps between frames derived since step
+6. In short: frames, stacks of rows that may hold passive rows, stand
+side by side, the gaps between them derived as gap 19 derives the rows';
+one picture draws them all; the routing IR doesn't change.
 
 ## 1. Placement
 
@@ -511,10 +511,11 @@ measured otherwise:
 - frames: `NativeRows` for several frames, each row's frame, each frame's
   x offset, the frames' gaps stated and free (`AtLeast`) and their
   alignment; the packing by `spacing.clearance` (`:cells`), as
-  `side_by_side` does. Built in step 5 but for free gaps:
-  `native.place_frames`, `NativeFrame`, `NativeRow.frame`,
-  `NativeRows.adjacent`, the packing with a passive row's clearance and
-  n+ and p+ apart besides.
+  `side_by_side` does. Built in step 5: `native.place_frames`,
+  `NativeFrame`, `NativeRow.frame`, `NativeRows.adjacent`, the packing
+  with a passive row's clearance and n+ and p+ apart besides; and the free
+  gaps in step 6: `NativeRows.frame_gaps` as stated, `frames_free`, and
+  `place_frames`'s `apart`, the least gaps between frames placed again.
 
 **Lowering** (`lowering.py`, with `metric.py` and `layout.py`):
 
@@ -529,10 +530,13 @@ measured otherwise:
   beside `RowGap`; `Layout._widened` (`layout.py`) places the frames
   again, at least those gaps apart, by the rules at their new heights.
   Built in step 5 (`_frames_room`, `FrameGap`), the aligned rows kept
-  rather than tied (tying can come with step 6 or 7), and each row as near
-  its aligned row as it can be;
-  `_widened` places the frames again at their pinned gaps, or as the
-  rules at the new heights ask.
+  rather than tied, and each row as near its aligned row as it can be;
+  in step 6, the gaps between frames freed but the pinned, and
+  `_widened`, as `draw`'s and `lower`'s loops call it, placing the frames
+  again with the room's gaps between them as least values. Tying the
+  aligned rows waits for a layout of frames that states a side edge's pin
+  (decisions/authored_routing.md, "A lowering that can't hold on native
+  rows says what room between them it needs").
 - an object's own space: a passive row's bound keeps other metal of its
   plate's layer its drawing's clearance (a capacitor's `space_nm`), which
   isn't a rule between layers, as `spacing.obstacles_of` gives
@@ -646,7 +650,29 @@ that entry, as AGENTS.md says.
 6. **The free gaps between frames** (`at_least`, `auto`), placed again by
    the rules at their new heights. It changes the gap entry above again.
    *Evidence:* the fixtures' gaps derived and pinned by their tests; every
-   one-frame golden unchanged.
+   one-frame golden unchanged. **Built** (!220): `place_frames` takes
+   `auto` and `at_least(n)` between frames as `place_rows` takes them
+   between rows, every gap `auto` where none are given; the room frees
+   them, each at least as placed, the pinned held; and `Layout._widened`,
+   from `draw`'s and `lower`'s loops, places the frames again with the
+   room's gaps as least values, each frame as far from the one before as
+   they or the rules at the new heights ask, and the lowering solves again
+   there. `frame_cases.py`'s TOP draws its gaps `auto`, BOTTOM
+   `at_least(2500)` between the stages and `at_least(1000)` before the
+   compensation, and a third case, WIDE, draws TOP's picture on a block
+   whose resistor, twelve strips in parallel, is wider than its capacitor:
+   its second stage's lower rows, widened, face the resistor, which the
+   rules keep 650 nm from them on gf180mcuD, where the room found 0, and
+   960 nm on sky130A, where it found 900 (section 1's example). The derived
+   gaps between frames are TOP's 2260 and 1725 nm on gf180mcuD, 1620 and
+   1550 on sky130A; BOTTOM's 2500 and 1655, 2500 and 2180; WIDE's 2260 and
+   650, 1620 and 960. The aligned rows stay kept rather than tied, as no
+   layout of frames states a side edge's pin; and `draw` refuses a matched
+   group whose members stand in unequal shares on both sides of a gap
+   between frames that the lowering may move, deriving it, or as the rules
+   set a pinned one again at new heights (decisions/authored_routing.md,
+   "A gap between native rows is pinned, ..." and "A group in several rows
+   across a derived gap is declared symmetric top to bottom").
 7. **The Miller OTA's pictures**, one per PDK as above, with the fields
    of the alternatives that decision 7 drops removed from its proto.
    *Evidence:* goldens, renders, DRC, LVS, the symmetry and matching tests

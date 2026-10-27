@@ -457,9 +457,15 @@ ground              [──── vss ──────────•───
   move from one frame's columns, or a gap between two, to another's (see
   [Reading and editing](#reading-and-editing)).
 
-`:frames_check_test_<pdk>` checks both of the file's pictures, TOP and
-BOTTOM (aligned at the frames' bottoms, the resistor over the capacitor),
-with DRC and LVS.
+As between rows, the picture states no distances between frames: a gap
+that `place_frames` states `auto` (normally) or `at_least(n)` the lowering
+widens to the room that what the picture draws in it needs, the frames
+placed again by the rules at their new heights
+([routing.md](routing.md#frames-side-by-side)). `:frames_check_test_<pdk>`
+checks the file's cases with DRC and LVS, at the gaps that the lowering
+derives and at gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms,
+the resistor over the capacitor), and WIDE, TOP's picture of a block whose
+resistor is wider than its capacitor.
 
 ## Pins at the cell's edge
 

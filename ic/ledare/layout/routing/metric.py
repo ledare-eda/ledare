@@ -145,7 +145,7 @@ class FrameGap:
     right: str
     placed: int
     least: int
-    # Whether the layout lets a lowering widen it: no gap between frames.
+    # Whether the layout lets a lowering widen it (place_frames's at_least).
     free: bool = False
 
 
@@ -228,7 +228,8 @@ class Room:
             + (", pinned)" if pinned and not g.free else ")")
             for g in rows
         ] + [
-            f"frames {g.left} to {g.right} {g.least} nm (placed {g.placed}, pinned)"
+            f"frames {g.left} to {g.right} {g.least} nm (placed {g.placed}"
+            + (", pinned)" if pinned and not g.free else ")")
             for g in frames
         ]
         if self.gaps is None or not wider:

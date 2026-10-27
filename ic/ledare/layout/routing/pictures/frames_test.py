@@ -1,8 +1,10 @@
 """Frames side by side in a picture (pictures.md, "Frames side by side"):
 one picture of them all, the margin a field per frame, each row's rail its
 own; what the expansion makes of the frames' rows, labels and orders;
-the lowering on frames side by side, every row's x kept within its frame
-and the room between frames in its error; and every edit of the
+the lowering on frames side by side, every row's x kept within its frame,
+the gaps between the frames derived where the layout lets them widen and
+held where it pins them, the frames placed again by the rules at their new
+heights, and the room between frames in its error; and every edit of the
 fixtures' pictures (frame_cases.py)."""
 
 from __future__ import annotations
@@ -11,14 +13,21 @@ import re
 import unittest
 from collections.abc import Sequence
 
+from ic.ledare import units
 from ic.ledare.layout.layout import (
+    Gap,
     Layout,
     LayoutError,
     NativeRows,
+    auto,
+    capacitors,
     clear,
+    frame,
+    resistors,
     row,
     tap,
 )
+from ic.ledare.layout.routing.lowering import room
 from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Expansion,
@@ -32,6 +41,7 @@ from ic.ledare.layout.routing.pictures import (
     parse,
 )
 from ic.ledare.layout.routing.pictures.editing import move_column, swap_columns
+from ic.ledare.layout.routing.pictures.expansion import _check_mirrored_rows
 from ic.ledare.layout.routing.pictures.frame_cases import CASES, two_stages
 from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.sources import Source
@@ -40,7 +50,10 @@ from ic.ledare.layout.routing.pictures.testing import (
     edit_outcomes,
     summary,
 )
+from ic.ledare.layout.rows import native as native_rows
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.schematic.intents import CommonCentroid
+from ic.ledare.schematic.schematic import Netlist, ground, inp, out, supply
 
 _PDKS = ("gf180mcuD", "sky130A")
 
@@ -266,10 +279,10 @@ class RailTest(unittest.TestCase):
 
 # A placement and a picture of the fixtures' frames.
 def _placed(
-    name: str = "top", pdk: str = "gf180mcuD", gaps: Sequence[int] | None = None
+    name: str = "top", pdk: str = "gf180mcuD", gaps: Sequence[Gap] | None = None
 ) -> tuple[Layout, NativeRows]:
     loaded = pdks.load(pdk)
-    layout = Layout(two_stages(loaded), loaded)
+    layout = Layout(CASES[name].block(loaded), loaded)
     if gaps is None:
         return layout, CASES[name].place(layout)
     return layout, frame_cases.PLACES[name](layout, list(gaps))
@@ -280,10 +293,25 @@ def _expanded(
     pdk: str = "gf180mcuD",
     text: str | None = None,
     symmetry: Sequence[Symmetry] = (),
+    native: NativeRows | None = None,
 ) -> Expansion:
-    _, native = _placed(name, pdk)
+    if native is None:
+        _, native = _placed(name, pdk)
     picture = parse(CASES[name].texts[pdk] if text is None else text)
     return expand(picture, native, name=name, symmetry=symmetry)
+
+
+def _gaps(native: NativeRows) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    """The gaps between ``native``'s frames, left to right, and between
+    each frame's rows, frame by frame, as placed."""
+    envelopes = [f.envelope for f in native.frames]
+    return (
+        tuple(b.x0 - a.x1 for a, b in zip(envelopes, envelopes[1:])),
+        tuple(
+            native.rows[u].envelope.y0 - native.rows[v].envelope.y1
+            for u, v in native.adjacent
+        ),
+    )
 
 
 class ExpandTest(unittest.TestCase):
@@ -360,19 +388,69 @@ class ExpandTest(unittest.TestCase):
         self.assertEqual(order.direction, "bottom_to_top")
 
 
+# The gaps between TOP's and BOTTOM's frames and rows, as DERIVED gives
+# them, at composition.md's step 5's pinned gaps between the frames
+# (frame_cases.PINNED), at which they draw as they did: the rules set the
+# first on gf180mcuD, 2260 nm.
+PINNED = {
+    ("top", "gf180mcuD"): ((2260, 2500), (625, 665, 625, 655, 1915, 625, 1200)),
+    ("bottom", "gf180mcuD"): ((2260, 2500), (625, 1720, 625, 625, 1250, 625, 1200)),
+    ("top", "sky130A"): ((2000, 2500), (500, 480, 500, 525, 1550, 500, 1200)),
+    ("bottom", "sky130A"): ((2000, 2500), (500, 1480, 500, 500, 940, 500, 1200)),
+}
+
+# The gaps that the lowering derives between each case's frames, left to
+# right, and between each frame's rows, frame by frame, on each PDK, from
+# the frames placed as near as the rules allow, or BOTTOM's stated least.
+DERIVED = {
+    ("top", "gf180mcuD"): ((2260, 1725), (625, 665, 625, 655, 1915, 625, 1200)),
+    ("bottom", "gf180mcuD"): ((2500, 1655), (625, 1720, 625, 625, 1250, 625, 1200)),
+    ("wide", "gf180mcuD"): ((2260, 650), (625, 665, 625, 655, 1915, 625, 1200)),
+    ("top", "sky130A"): ((1620, 1550), (500, 480, 500, 525, 1550, 500, 1200)),
+    ("bottom", "sky130A"): ((2500, 2180), (500, 1480, 500, 500, 940, 500, 1200)),
+    ("wide", "sky130A"): ((1620, 960), (500, 480, 500, 525, 1550, 500, 1200)),
+}
+
+
+def _frame(native: NativeRows, name: str, dx: int = 0) -> NativeRows:
+    """The frame ``name`` of ``native``, as a placement of its own, moved
+    ``dx`` across."""
+    placed = next(f for f in native.frames if f.name == name)
+    own = NativeRows(
+        tuple(r for r in native.rows if r.frame == name),
+        placed.shapes,
+        {},
+        (),
+        {},
+        {},
+        "",
+        {},
+    )
+    return native_rows._shifted(own, dx, 0)
+
+
 class LowerTest(unittest.TestCase):
     def test_every_rows_x_is_kept_within_its_frame(self) -> None:
-        # The fixtures widen their frames' rows: each frame is placed again,
-        # its rows' x within it as placed, the frames aligned and as far
-        # apart as stated or as the rules ask, and what lands on a row
-        # moves with it.
+        # The fixtures widen their frames' rows and the gaps between them:
+        # each frame is placed again, its rows' x within it as placed, the
+        # frames aligned and as far apart as the lowering derives (DERIVED)
+        # or as the rules ask, the gaps kept as stated, and what lands on a
+        # row moves with it.
         for name in CASES:
             for pdk in _PDKS:
                 with self.subTest(name=name, pdk=pdk):
                     layout, native = _placed(name, pdk)
-                    drawn = draw(layout, _expanded(name, pdk), native)
+                    drawn = draw(layout, _expanded(name, pdk, native=native), native)
                     after = drawn.native
                     self.assertIsNot(after, native)
+                    self.assertEqual(_gaps(after), DERIVED[(name, pdk)])
+                    self.assertEqual(after.frame_gaps, native.frame_gaps)
+                    self.assertEqual(after.frames_free, (True, True))
+                    self.assertIn(
+                        f"gaps between them (nm): {DERIVED[(name, pdk)][0]}, "
+                        f"stated as {native.frame_gaps}",
+                        after.description,
+                    )
                     for before, now in zip(native.rows, after.rows, strict=True):
                         frame = next(f for f in native.frames if f.name == before.frame)
                         moved = next(f for f in after.frames if f.name == now.frame)
@@ -390,13 +468,14 @@ class LowerTest(unittest.TestCase):
                             for u, v in native.adjacent
                         ),
                     )
+                    top = after.align == "top"
                     aligned = {
                         after.rows[
                             [r.declaration.name for r in after.rows].index(
-                                f.rows[0 if name == "top" else -1]
+                                f.rows[0 if top else -1]
                             )
                         ].envelope.y1
-                        if name == "top"
+                        if top
                         else after.rows[
                             [r.declaration.name for r in after.rows].index(f.rows[-1])
                         ].envelope.y0
@@ -407,7 +486,8 @@ class LowerTest(unittest.TestCase):
                     for gap, (a, b) in zip(
                         after.frame_gaps, zip(envelopes, envelopes[1:])
                     ):
-                        self.assertGreaterEqual(b.x0 - a.x1, gap)
+                        least = gap.nm if not isinstance(gap, int) else gap
+                        self.assertGreaterEqual(b.x0 - a.x1, least)
                     # The routing drew its vias on the rows as placed again:
                     # the access to the first stage's input lands on its gate.
                     gate = after.pins[
@@ -429,7 +509,7 @@ class LowerTest(unittest.TestCase):
         # rows' gaps that the routing needs, and says how to state them.
         layout, native = _placed("top", "gf180mcuD", gaps=(2000, 1000))
         with self.assertRaises(ConstraintError) as caught:
-            draw(layout, _expanded("top", "gf180mcuD"), native)
+            draw(layout, _expanded(native=native), native)
         room = caught.exception.room
         assert room is not None and room.gaps is not None
         self.assertTrue(room.framed)
@@ -454,7 +534,7 @@ class LowerTest(unittest.TestCase):
         # Stated so, the frames hold the routing.
         stated = [g.least for g in room.frames]
         layout, native = _placed("top", "gf180mcuD", gaps=stated)
-        draw(layout, _expanded("top", "gf180mcuD"), native)
+        draw(layout, _expanded(native=native), native)
 
     def test_a_frames_rows_are_kept_clear_and_checked_on_their_own(self) -> None:
         # finish finds each frame's rows among its own shapes, its dummies and
@@ -490,8 +570,249 @@ class LowerTest(unittest.TestCase):
             CASES["top"].place(layout)
 
 
+def _matched(
+    align: str,
+    first: Sequence[Gap],
+    gaps: Sequence[Gap],
+    second: Sequence[Gap] = (655, 1915, 625),
+) -> tuple[Layout, NativeRows]:
+    """The fixtures' frames on gf180mcuD, aligned at ``align``, for a block
+    whose input and second-stage NMOS are alike and a common-centroid
+    group: the first frame's gaps between its rows ``first``, the second's
+    ``second`` (pinned where the fixtures derive them), the compensation's
+    pinned, and ``gaps`` between the frames."""
+    loaded = pdks.load("gf180mcuD")
+    core = loaded.device_class("core")
+    netlist = Netlist()
+    for name, make, d, g, s in (
+        ("MP1", core.pmos, "x", "bias", "vdd"),
+        ("MN1", core.nmos, "x", "inp", "vss"),
+        ("MP2", core.pmos, "out", "bias", "vdd"),
+        ("MN2", core.nmos, "out", "x", "vss"),
+    ):
+        device = make(w=units.um(2), l=core.min_length_nm, fingers=2)
+        netlist.add(name, device, d=d, g=g, s=s, b=s)
+    mim = loaded.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
+    netlist.add("CC", mim, a="z", b="out")
+    unit = loaded.resistor_class("poly_high").resistor(l=units.um(4))
+    netlist.add("RZ", unit, a="x", b="z", body="vss")
+    netlist.add_intents(CommonCentroid(("MN1", "MN2")))
+    block = netlist.build(
+        "matched", [supply("vdd"), inp("bias"), inp("inp"), out("out"), ground("vss")]
+    )
+    layout = Layout(block, loaded)
+    top = align == "top"
+    compensation = (
+        (
+            capacitors("CC", name="cc", contacts="left"),
+            resistors("RZ", name="rz", flipped=("RZ",)),
+        )
+        if top
+        else (
+            resistors("RZ", name="rz"),
+            capacitors("CC", name="cc", contacts="left"),
+        )
+    )
+    native = layout.place_frames(
+        frame(
+            "first",
+            tap("vdd", name="power"),
+            row("MP1", name="load", sd="up"),
+            row("MN1", name="input", sd="down"),
+            tap("vss", name="ground"),
+            gaps=first,
+        ),
+        frame(
+            "second",
+            tap("vdd", name="power2"),
+            row("MP2", name="source", sd="up"),
+            row("MN2", name="driver", sd="down"),
+            tap("vss", name="ground2"),
+            gaps=second,
+        ),
+        frame("compensation", *compensation, gaps=(1200,)),
+        gaps=gaps,
+        align="top" if top else "bottom",
+    )
+    return layout, native
+
+
+class FreeGapsTest(unittest.TestCase):
+    def test_frames_are_placed_again_by_the_rules_at_their_new_heights(
+        self,
+    ) -> None:
+        # WIDE's second stage, as placed first, faces only the capacitor,
+        # whose clearance keeps it from the compensation's envelope less
+        # far than the routing needs there; widened, its lower rows face
+        # the wide resistor below the capacitor, which the rules keep
+        # further from them. The frames are placed again by the rules at
+        # those heights, further apart than the room that the lowering
+        # found: a grid step nearer, they would break a rule.
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                layout, native = _placed("wide", pdk)
+                expansion = _expanded("wide", pdk, native=native)
+                found = room(
+                    layout,
+                    expansion.graph,
+                    native.pins,
+                    native.objects,
+                    native.object_layers,
+                    native.object_spaces,
+                )
+                assert found is not None
+                after = draw(layout, expansion, native).native
+                (_, before), _ = _gaps(native)
+                (_, gap), _ = _gaps(after)
+                self.assertLess(found.frames[1].least, gap)
+                self.assertLess(before, gap)
+                tech = layout.tech
+                left = [_frame(after, "first"), _frame(after, "second")]
+                self.assertEqual(
+                    native_rows._clearance(tech, left, _frame(after, "compensation")),
+                    0,
+                )
+                nearer = _frame(after, "compensation", -tech.grid)
+                self.assertGreater(native_rows._clearance(tech, left, nearer), 0)
+
+                def faces(placed: NativeRows) -> bool:
+                    # The second stage's lowest row within the resistor's
+                    # clearance of its envelope, across y.
+                    rows = {r.declaration.name: r for r in placed.rows}
+                    resistor = rows["rz"]
+                    lowest = rows["ground2"].envelope
+                    return lowest.y0 < resistor.envelope.y1 + resistor.clearance
+
+                self.assertFalse(faces(native))
+                self.assertTrue(faces(after))
+
+    def test_a_pinned_gap_between_frames_holds(self) -> None:
+        # Pinned, a gap is the stated least, or what the rules at the
+        # frames' heights ask, while the free ones widen: TOP's stages 2000
+        # nm apart at least, which the wells make 2260 on gf180mcuD, and the
+        # compensation as far as the routing needs. And at composition.md's
+        # step 5's pinned gaps (frame_cases.PINNED), the frames and their
+        # rows draw as they did (PINNED).
+        layout, native = _placed("top", "gf180mcuD", gaps=(2000, auto))
+        self.assertEqual(native.frames_free, (False, True))
+        drawn = draw(layout, _expanded(native=native), native)
+        self.assertEqual(_gaps(drawn.native)[0], (2260, 1725))
+        for (name, pdk), pinned in PINNED.items():
+            with self.subTest(name=name, pdk=pdk):
+                layout, native = _placed(name, pdk, gaps=frame_cases.PINNED)
+                self.assertEqual(native.frames_free, (False, False))
+                drawn = draw(layout, _expanded(name, pdk, native=native), native)
+                self.assertEqual(_gaps(drawn.native), pinned)
+
+    def test_frames_are_placed_again_with_a_gap_between_them_each(self) -> None:
+        # Placed again, every gap between frames has its least, so that
+        # none that the lowering may widen stands nearer than the room
+        # found: refused without them.
+        layout, native = _placed()
+        _, rows = _gaps(native)
+        with self.assertRaisesRegex(
+            LayoutError,
+            "the frames are placed again with 0 gaps between them, where they have 2",
+        ):
+            layout._widened(rows)
+
+    def test_the_error_names_only_the_pinned_gaps_that_need_room(self) -> None:
+        # The second gap pinned too narrow, the first free: the room holds
+        # the pinned gap, so draw can't widen it, and the error names it,
+        # pinned, beside the free one, which it would widen.
+        layout, native = _placed("top", "gf180mcuD", gaps=(auto, 1000))
+        with self.assertRaises(ConstraintError) as caught:
+            draw(layout, _expanded(native=native), native)
+        room = caught.exception.room
+        assert room is not None and room.gaps is not None
+        self.assertFalse(room.widens)
+        self.assertEqual([g.free for g in room.frames], [True, False])
+        message = str(caught.exception)
+        self.assertRegex(
+            message, r"frames second to compensation \d+ nm \(placed 1630, pinned\)"
+        )
+        self.assertNotRegex(
+            message, r"frames first to second \d+ nm \(placed \d+, pinned\)"
+        )
+
+    def test_a_matched_group_across_a_derived_gap_between_frames(self) -> None:
+        # Its members in unequal shares either side of a gap between frames
+        # that the lowering derives, whose widening would move their
+        # centroids apart: refused, as across a derived gap between rows,
+        # here pinned; pinned, with every gap that moves it, the gap between
+        # frames holds them.
+        layout, native = _matched("top", (625, 665, 625), (auto, auto))
+        with self.assertRaisesRegex(
+            PictureError,
+            "MN1/MN2 stand on both sides of the gap between frames first and "
+            "second in unequal shares, and the lowering derives that gap, which "
+            r"could move the members' centroids apart: state as numbers the gaps "
+            r"that move it \(frames first to second\)",
+        ):
+            _check_mirrored_rows(layout, _expanded(native=native), native)
+        layout, native = _matched("top", (625, 665, 625), (2000, auto))
+        _check_mirrored_rows(layout, _expanded(native=native), native)
+
+    def test_a_matched_group_across_a_pinned_gap_that_the_rules_move(
+        self,
+    ) -> None:
+        # Pinned, a gap between frames is what the rules between them ask at
+        # their heights, where that is more than stated: frames aligned at
+        # their bottoms, gaps (0, 0) between them, and the gaps above the
+        # NMOS rows derived. Widened, the second stage's rows put its well
+        # beside the first stage's rows where nothing faced, and the frames
+        # placed again stand 1.4 um nearer, moving MN2 towards MN1, which a
+        # group of the two refuses, naming the gaps that move it.
+        free = (auto, auto, 625)
+        layout, native = _matched("bottom", free, (0, 0), second=free)
+        with self.assertRaisesRegex(
+            PictureError,
+            "MN1/MN2 stand on both sides of the gap between frames first and "
+            "second in unequal shares, and the rules between the frames set that "
+            "pinned gap again at the heights where the lowering places them, "
+            "which could move the members' centroids apart: state as numbers the "
+            r"gaps that move it \(power to load, load to input, power2 to "
+            r"source, source to driver\)",
+        ):
+            _check_mirrored_rows(layout, _expanded("bottom", native=native), native)
+        (before, _), rows = _gaps(native)
+        widened = [*rows[:4], rows[4] + 4000, *rows[5:]]
+        again = layout._widened(widened, [0, 0])
+        (after, _), _ = _gaps(again)
+        self.assertEqual((before, after), (2260, 860))
+
+        def mn2(placed: NativeRows) -> int:
+            driver = next(r for r in placed.rows if r.declaration.name == "driver")
+            return driver.active.x0
+
+        self.assertEqual(mn2(native) - mn2(again), 1400)
+
+    def test_a_gap_between_a_frames_rows_moves_those_away_from_its_aligned_row(
+        self,
+    ) -> None:
+        # The first frame's top gap derived: for frames aligned at their tops
+        # it moves the rows below it, MN1's among them, against the second
+        # frame's, MN2's, which a group of the two refuses; for frames
+        # aligned at their bottoms, it moves the row above it, a tap, which
+        # the check across the rows passes, and the one across the frames
+        # refuses, as the rules may set the pinned gap between them again.
+        # Its bottom gap derived, for frames aligned at their bottoms, moves
+        # MN1 up against MN2, which the check across the rows refuses.
+        for align, first, refused in (
+            ("top", (auto, 665, 625), "derives the gap power to load"),
+            ("bottom", (auto, 665, 625), "set that pinned gap again"),
+            ("bottom", (625, 665, auto), "derives the gap input to ground"),
+        ):
+            with self.subTest(align=align, first=first):
+                layout, native = _matched(align, first, (2000, 2500))
+                expansion = _expanded(align, native=native)
+                with self.assertRaisesRegex(PictureError, refused):
+                    _check_mirrored_rows(layout, expansion, native)
+
+
 # How many edits of each fixture's picture the edit tools take, on each
-# PDK: but for one, every one keeps the routing, as in every other picture.
+# PDK (WIDE draws TOP's): but for one, every one keeps the routing, as in
+# every other picture.
 # Inserting a column between the resistor's bracket and its tap's rail's m1
 # taken on beyond it, in TOP, breaks the rail there, which the tool doesn't
 # grow, as for the chain of terminals_test and a tap row's rail drawn
@@ -524,7 +845,8 @@ BOTTOM
 class EditTest(unittest.TestCase):
     def test_every_accepted_edit_keeps_the_routing(self) -> None:
         for pdk in _PDKS:
-            for name, case in CASES.items():
+            for name in ("top", "bottom"):
+                case = CASES[name]
                 with self.subTest(pdk=pdk, name=name):
                     _, native = _placed(name, pdk)
 
