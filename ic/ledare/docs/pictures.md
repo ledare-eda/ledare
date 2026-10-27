@@ -1500,8 +1500,9 @@ stacked pictures, lines run on through all of them.
   `insert-lines` and `delete-lines`, edit positions across the whole picture.
   `AT` is a number, or for columns a name in the header.
   - Runs, rails and bands across the boundary grow. A rail grows between
-    two of its cells, up to a via landing on it and through the columns
-    across it, so that it shows on both sides of each.
+    two of its cells, up to a via landing on it, through the columns
+    across it, and through its row's bracket where the rail is drawn
+    beyond it, so that it shows on both sides of each.
   - On a line where the boundary falls in a label or between a label and what
     it touches, the columns go in beside the label instead.
   - An edit that would change what the picture says is refused: the runs and

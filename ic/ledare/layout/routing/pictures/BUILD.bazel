@@ -581,6 +581,9 @@ py_test(
     ]
 ]
 
+# Landings on a tap row's rail, within its brackets and beyond them, and
+# every edit of BEYOND. Small: it draws the cases a few times on each PDK
+# and expands every edit of BEYOND, in about 4 s.
 py_test(
     name = "landings_test",
     size = "small",
@@ -588,6 +591,7 @@ py_test(
     deps = [
         ":landing_cases",
         ":pictures",
+        ":testing",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",

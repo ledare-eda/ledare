@@ -99,6 +99,9 @@ def gaps(native: NativeRows) -> list[int]:
 #   moves the named pairs outside it and not those inside, so their centres
 #   disagree; and one inserted between J's via and its label on the line of
 #   the inputs' jogs (126, 127), which moves J's pair off its image;
+# - a column inserted between the rails' arrows and the rows' brackets at
+#   either end (9, 134), across which the rails grow, which moves the
+#   arrows at that end off their images;
 # - every move and swap of columns that the tools accept, each of which
 #   moves a column off its image, with its edge arrow: N or P a place to
 #   either side, column 115 a place right (its image, 27, can't move: the
@@ -132,9 +135,9 @@ def gaps(native: NativeRows) -> list[int]:
 # A's column stands at their ends.
 EDITS = """
 ROUTING under TAIL
-  ROUTING: 25 same, 30 symmetry, 22 misaligned
+  ROUTING: 25 same, 31 symmetry, 23 misaligned
     moves and swaps: 23 symmetry
-    symmetry: insert_columns 96-109 115-127, delete_columns 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    symmetry: insert_columns 96-109 115-127 134, delete_columns 96 97 116, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: insert_lines 4: wire.P.top-upper left of wire.B+1.above-below
     tolerated: insert_lines 14: wire.T.top-pmos+3 left of wire.P.pmos+1-drain
     tolerated: swap_columns 29>35: lost wire.latch+1.A-I+16 below via.A.pmos+1
@@ -143,9 +146,9 @@ ROUTING under TAIL
     tolerated: swap_columns 107>113: lost wire.latch+1.D+2-B below via.B.pmos+1
   TAIL: 1 same, 141 misaligned
     moves and swaps: 64 misaligned
-  all alike: 8 same, 14 symmetry
+  all alike: 8 same, 15 symmetry
     moves and swaps: 23 symmetry
-    symmetry: insert_columns 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    symmetry: insert_columns 9 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(46 49) 95>(94 97) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: swap_columns 29>35: lost wire.latch+1.A-I+16 below via.A.pmos+1
     tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
     tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
@@ -169,9 +172,9 @@ ROUTING under TAIL
 # tolerated here too.
 FOUR_TRACKS_EDITS = """
 FOUR_TRACKS under TAIL
-  FOUR_TRACKS: 23 same, 34 symmetry, 22 misaligned
+  FOUR_TRACKS: 23 same, 35 symmetry, 23 misaligned
     moves and swaps: 25 symmetry
-    symmetry: insert_columns 96-109 115-127, delete_columns 96 97 116, insert_lines 5 6 9 10, move_column 47>(45 46 49) 95>(94 97 98) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    symmetry: insert_columns 96-109 115-127 134, delete_columns 96 97 116, insert_lines 5 6 9 10, move_column 47>(45 46 49) 95>(94 97 98) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: insert_lines 11: wire.C10.L3-low+2 left of wire.G.low-pmos+3
     tolerated: insert_lines 16: wire.T.L1-pmos+3 left of wire.P.pmos+1-drain
     tolerated: swap_columns 29>35: lost wire.latch+1.A-I+16 below via.A.pmos+1
@@ -180,9 +183,9 @@ FOUR_TRACKS under TAIL
     tolerated: swap_columns 107>113: lost wire.latch+1.D+2-B below via.B.pmos+1
   TAIL: 1 same, 141 misaligned
     moves and swaps: 64 misaligned
-  all alike: 8 same, 14 symmetry
+  all alike: 8 same, 15 symmetry
     moves and swaps: 25 symmetry
-    symmetry: insert_columns 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(45 46 49) 95>(94 97 98) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
+    symmetry: insert_columns 9 25-29 43-47, delete_columns 25 43 45 46, move_column 47>(45 46 49) 95>(94 97 98) 115>(117), swap_columns 27>29 29>33 29>35 33>35 50>51 50>54 50>58 51>54 54>58 84>88 84>92 88>91 88>92 91>92 107>109 107>113 109>113 113>115
     tolerated: swap_columns 29>35: lost wire.latch+1.A-I+16 below via.A.pmos+1
     tolerated: swap_columns 50>58: via.G.pmos+5 below via.T.pmos+2
     tolerated: swap_columns 84>92: via.H.pmos+5 below via.T.pmos+2
