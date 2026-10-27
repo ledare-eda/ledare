@@ -28,7 +28,7 @@ Every line of a picture is one of these:
 | Line | Looks like | Means |
 |---|---|---|
 | Header | Only single capital letters, as the first line | Names the columns below each letter, once each. Names are for symmetry declarations, stacking and talking about the picture; they draw nothing. |
-| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row. Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. |
+| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row: of transistors, of taps or of resistors (see [Passive terminals](#passive-terminals)). Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. |
 | Channel line | No brackets | One track level in the channel between the rows above and below it. Lines are ordered top to bottom as drawn. |
 | Named channel line | A name in the margin, no brackets | A channel line that overlays and `within=` can refer to. |
 
@@ -94,7 +94,9 @@ Each layer has one line style in both directions:
 
 ## Labels
 
-A bundle label names contacts of a row: `net.sd` is all of the row's
+A row of resistors has labels of its own, its resistors' terminals (see
+[Passive terminals](#passive-terminals)). A bundle label names contacts of
+a row of transistors: `net.sd` is all of the row's
 source/drain contacts on `net` (a row doesn't tell source from drain), and
 `net.g` all its gate contacts. A net named after a terminal, as the
 schematic names an unnamed internal node (`M1.d`), is written with its dot:
@@ -245,6 +247,63 @@ port's net that disagrees with the conductor's is an error.
   of them.
 - Beside a stub that straps two rows' contacts, a port exports the first
   strap, left to right.
+
+## Passive terminals
+
+A row of resistors (`resistors("R1 | R2", name="loads")` among the rows
+that `place_rows` places, see
+[routing.md](routing.md#native-transistor-rows)) is a band like any
+row's. Its labels are its resistors' terminals, by the schematic's names:
+`R1.a`, `R1.b`. Its last line is its tap's rail, their body, named by its
+net, which takes landings, goes on beyond the row's brackets and to the
+cell's edges, and is a port's pin, as a tap row's rail does (see
+[Landings on a rail](#landings-on-a-rail)). The chain of
+`ic/ledare/layout/routing/pictures/resistor_cases.py`, four unit resistors
+turned alternately, as the voltage divider's are:
+
+```text
+                V                  O
+top             ↑                  ↑
+                ║@vin              ║@out
+chain     [ R0.a•   R1.b ──────────•────────── R2.a    R3.b ──]─•
+          [                                                   ] ┃
+          [ R0.b ── R1.a           R2.b ── R3.a               ] ┃
+          [──────────────── @vss ─────────────────────────────]─•
+```
+
+- **A label of a terminal stands within its row's brackets, and has no
+  arrow:** nothing escapes from a terminal. One at its resistor's top
+  stands on the row's first line; one at its bottom on a line below
+  that, above the rail's, so that what the picture draws at the bottom
+  terminals stands below what it draws at the top ones. Which end is the
+  top, `flipped` says (here R1 and R3 are turned over).
+- **A via that touches a terminal's label lands on the terminal**,
+  anywhere within its metal, as a landing on a rail does: a via from the
+  terminal's metal, `m1` at a resistor's head, to its top layer, whose pad
+  on `m1` the terminal holds. Placement draws each terminal's `m1` as
+  large as a via's pad either way, which a head's own isn't. `R0.a•` is
+  vin's column's foot. `expand` refuses a landing that joins `m1` alone.
+- **A run that touches a terminal's label starts at the terminal**, on
+  its metal: a wire from a pin of the terminal, whose window holds the
+  wire's end. A run between two terminals' labels joins them (`R0.b ──
+  R1.a`), and one on another layer is refused.
+- `expand` refuses a terminal's label that touches nothing, one in a row
+  that isn't a row of resistors, and one of a terminal that the row
+  doesn't draw; and a strap (`vss.sd↓`) to a row of resistors' rail,
+  which is their body's: rows strap to tap rows.
+- What stands outside a row of resistors is ordered against its bound,
+  its resistors' and its tap's conductors, on the row's own layers, above
+  it and below it alike: its terminals' `m1` is near its top, where a tap
+  row's rail stands for the whole row.
+- A mirrored row's halves are mirror images, so a picture that declares
+  `mirror_x` pairs the vias and columns at its terminals as any others.
+  Its pins aren't paired: each is held in its terminal's metal, which is
+  its mirror image's image.
+
+The pair of the same file stands a mirrored row of loads above a pair's
+row, its upper terminals joined on `m1` to a via on the axis, `vdd`'s, and
+its lower ones run out of the row to the outputs' columns.
+`:resistors_check_test_<pdk>` checks both with DRC and LVS.
 
 ## Pins at the cell's edge
 
@@ -972,6 +1031,7 @@ lines it is drawn in:
 | A run's free end | its cell | `end.O+3.pair` |
 | An arrow to the cell's edge | its column (`↑` `↓`) or line (`←` `→`), and the edge | `edge.N.top`, `edge.high.left` |
 | A rail's wire to the cell's edge, or to a landing beyond the row's bracket | its row, and the side, outward from the rail's end | `rail.vss.left`, `rail.vss.left.2` |
+| A landing on a passive terminal, and the pin of what touches its label | its row and its label | `chain.R0.a.landing`, `chain.R0.b.pin` |
 
 A landing on a track is named by its cell, as the picture's other vias
 are, and not after its track, as a rail's landing is after its row
@@ -1211,6 +1271,13 @@ something else.
   also where one is an overlay's: "two vias touch; separate them with a
   run if they connect, or a space if they don't", or for an overlay's,
   "the overlay's via touches a via below, ...". Stacked vias are one `•`.
+- **On a row's line, `m1` beside a word is a rail** (see [Wires](#wires)):
+  `─` beside a bare net's word or a port's (`─@vin─`) makes every `─` on
+  that line the row's rail, named by the word, as a tap row's rail is
+  named, so an `m1` run with a port written in it on a row's line isn't
+  a run: "tail has no rail", or for a row of resistors, its rail on a
+  line other than its last. Write such a port on another layer
+  (`━@vin━•─`), or beside a column.
 - **An arrow to the cell's edge stands at the picture's edge** (see
   [Pins at the cell's edge](#pins-at-the-cells-edge)): on its first or
   last line, or in its leftmost or rightmost column, with nothing drawn

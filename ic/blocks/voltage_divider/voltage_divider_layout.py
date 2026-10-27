@@ -29,10 +29,10 @@ return down to the rail among them, is straight at every size.
 
 The divider keeps this construction as the small example of authored
 routing, beside the double tail's on transistor rows. It is the divider's
-only layout, as routing pictures don't route resistor terminals yet
-(proposals/routing_pictures.md, gap 15); once they do, a picture is to be
-its default, and this construction stays beside it. See "Voltage divider"
-in ic/ledare/docs/decisions/blocks.md.
+only layout until its picture is drawn on a row of resistors, whose
+terminals routing pictures route (proposals/composition.md, step 3); then
+that picture is to be its default, and this construction stays beside it.
+See "Voltage divider" in ic/ledare/docs/decisions/blocks.md.
 """
 
 from __future__ import annotations

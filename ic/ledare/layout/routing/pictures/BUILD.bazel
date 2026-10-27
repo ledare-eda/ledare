@@ -233,6 +233,81 @@ py_library(
     ],
 )
 
+# Resistor rows among native rows, routed from pictures through their
+# terminals' labels: a resistor pair above a pair of transistors, and a
+# chain of resistors in one row.
+py_library(
+    name = "resistor_cases",
+    testonly = True,
+    srcs = ["resistor_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Passive terminals' labels: what they parse as, expand to and draw, what
+# they can't say, the layout's checks of resistor rows, and every edit of
+# the cases' pictures. Small: it draws the two cases a few times on each
+# PDK and expands every edit of their pictures, in about 3 s.
+py_test(
+    name = "terminals_test",
+    size = "small",
+    srcs = ["terminals_test.py"],
+    deps = [
+        ":pictures",
+        ":resistor_cases",
+        ":testing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# DRC and LVS of resistor_cases, on each PDK, and each case lowered again
+# under reversed names. Small: drawing and checking the two cases took 4 s.
+[
+    py_test(
+        name = "resistors_check_test_" + pdk,
+        size = "small",
+        srcs = ["resistors_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "resistors_check_test.py",
+        deps = [
+            ":pictures",
+            ":resistor_cases",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout/routing:renaming",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # Wires of a stated width, with arrays of cuts where they meet, a rail of a
 # stated width and wide metal, drawn from a picture.
 py_library(

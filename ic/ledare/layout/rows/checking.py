@@ -18,6 +18,10 @@ transistor row's bulk that reaches it, outside wells for NMOS and in its
 well for PMOS; and, once the taps are as they must be, every port on a
 transistor or tap of the rows.
 
+Native placement's rows of resistors, which aren't among the rows here,
+are outside wells, as NMOS rows are, and so end a well's run where they
+stand (`native_problems`'s `breaks`).
+
 The taps and bulks are checked only once every row names devices, a
 mirrored row as many on each side, all core MOSFETs of the schematic, a
 row's of one polarity. Then the tap rows' nets are checked first; once
@@ -42,8 +46,16 @@ def native_problems(
     devices: Mapping[str, circuit_pb2.Mosfet],
     ports: Sequence[str],
     global_places: Mapping[str, int] | None = None,
+    breaks: Collection[int] = (),
 ) -> list[Problem]:
-    """Device, orientation, finger, symmetry and body checks before routing."""
+    """Device, orientation, finger, symmetry and body checks before routing.
+
+    ``breaks`` are the rows (by index) above which a row of no transistors
+    or taps stands, between them and the row before: native placement's
+    rows of resistors, which are outside wells, as an NMOS row is, and so
+    end a run of rows in a well, as they are drawn (`stacking`): a well's
+    taps reach only the rows in their well, and a substrate tap the NMOS
+    rows across them."""
     problems: list[Problem] = []
     transistors = [(k, r) for k, r in enumerate(rows) if isinstance(r, Transistors)]
     if not transistors:
@@ -113,7 +125,7 @@ def native_problems(
     problems += _fingers(transistors, devices, global_places)
     problems += _mirrored(transistors, devices, global_places)
     if drawable and transistors:
-        taps = _taps(rows, devices)
+        taps = _taps(rows, devices, breaks)
         problems += taps or _ports(rows, devices, ports)
     return problems
 
@@ -323,11 +335,14 @@ def _differences(a: circuit_pb2.Mosfet, b: circuit_pb2.Mosfet) -> str:
 
 
 def _taps(
-    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
+    rows: Sequence[CellRow],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    breaks: Collection[int] = (),
 ) -> list[Problem]:
     """The problems of the rows' taps and bulks (see the module's
     docstring), for rows whose devices are all core MOSFETs of the
-    schematic, each row's of one polarity."""
+    schematic, each row's of one polarity; a run of rows in a well ends at
+    each of ``breaks`` (see `native_problems`)."""
     # The polarities of the transistors on each bulk net.
     polarities: dict[str, set[int]] = defaultdict(set)
     for row in rows:
@@ -366,17 +381,23 @@ def _taps(
         if not isinstance(row, Taps) or kinds[k] != "ntap":
             continue
         low, high = k, k
-        while low > 0 and wells[low - 1]:
+        while low > 0 and wells[low - 1] and low not in breaks:
             low -= 1
-        while high < len(rows) - 1 and wells[high + 1]:
+        while high < len(rows) - 1 and wells[high + 1] and high + 1 not in breaks:
             high += 1
         if "pmos" not in kinds[low : high + 1]:
+            ended = (
+                ", with no row of resistors between them, which ends a well"
+                if breaks
+                else ""
+            )
             problems.append(
                 Problem(
                     f"rows[{k}]",
                     f"{row.net} is the bulk of PMOS transistors, so these are a "
                     "well's taps, but no PMOS row is in their well",
-                    "put the row next to a PMOS row, or to a well's taps next to one",
+                    "put the row next to a PMOS row, or to a well's taps next to "
+                    f"one{ended}",
                 )
             )
     # Each row's bulk net, once each transistor row's devices share one.
@@ -400,7 +421,7 @@ def _taps(
         bulks.append(first)
     if problems:
         return problems
-    return _bodies(rows, bulks, wells) or _reach(rows, bulks, wells)
+    return _bodies(rows, bulks, wells, breaks) or _reach(rows, bulks, wells, breaks)
 
 
 def _kind(
@@ -428,15 +449,19 @@ def _bulks(polarities: Mapping[str, Collection[int]]) -> str:
 
 
 def _bodies(
-    rows: Sequence[CellRow], bulks: Sequence[str], wells: Sequence[bool]
+    rows: Sequence[CellRow],
+    bulks: Sequence[str],
+    wells: Sequence[bool],
+    breaks: Collection[int] = (),
 ) -> list[Problem]:
     """The rows that don't share their body's bulk net: each run of rows in
-    a well is a body, and so are all the rows outside wells, on the
-    substrate; the first row of each, from the top, gives its net."""
+    a well, which each of ``breaks`` ends, is a body, and so are all the
+    rows outside wells, on the substrate; the first row of each, from the
+    top, gives its net."""
     bodies: list[list[int]] = [[k for k in range(len(rows)) if not wells[k]]]
     for k in range(len(rows)):
         if wells[k]:
-            if k and wells[k - 1]:
+            if k and wells[k - 1] and k not in breaks:
                 bodies[-1].append(k)
             else:
                 bodies.append([k])
@@ -468,11 +493,14 @@ def _bodies(
 
 
 def _reach(
-    rows: Sequence[CellRow], bulks: Sequence[str], wells: Sequence[bool]
+    rows: Sequence[CellRow],
+    bulks: Sequence[str],
+    wells: Sequence[bool],
+    breaks: Collection[int] = (),
 ) -> list[Problem]:
     """The transistor rows that no tap row of their bulk reaches: for NMOS,
     one outside wells with no row in a well between them; for PMOS, one in
-    their well."""
+    their well, which each of ``breaks`` ends."""
     problems: list[Problem] = []
     for k, row in enumerate(rows):
         if not isinstance(row, Transistors):
@@ -481,6 +509,10 @@ def _reach(
             isinstance(other, Taps)
             and other.net == bulks[k]
             and all(wells[m] == wells[k] for m in range(min(j, k) + 1, max(j, k)))
+            and not (
+                wells[k]
+                and any(m in breaks for m in range(min(j, k) + 1, max(j, k) + 1))
+            )
             for j, other in enumerate(rows)
         )
         if reached:
@@ -489,6 +521,8 @@ def _reach(
         if wells[k]:
             wrong = f"no {tap} row reaches these PMOS transistors' bulk in their well"
             valid = f"add {tap} in their well, next to this row or to another in it"
+            if breaks:
+                valid += ", with no row of resistors between them, which ends a well"
         else:
             wrong = (
                 f"no {tap} row reaches these NMOS transistors' bulk without crossing "

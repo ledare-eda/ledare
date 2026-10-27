@@ -94,9 +94,11 @@ class Run:
 
 @dataclass(frozen=True)
 class Label:
-    """A word: a bundle of native contacts, a port, a rail's net or a stub end."""
+    """A word: a bundle of native contacts, a port, a rail's net, a stub end,
+    or a passive device's terminal (``R1.a``, "terminal"), within a passive
+    row's brackets."""
 
-    kind: Literal["bundle", "port", "rail"]
+    kind: Literal["bundle", "port", "rail", "terminal"]
     text: str
     line: int
     start: int
@@ -107,7 +109,18 @@ class Label:
     overlaid: bool = False  # a port drawn in an overlay, over the base picture
 
     @property
+    def device(self) -> tuple[str, str]:
+        """A terminal's device and terminal: ``("R1", "a")`` for ``R1.a``."""
+        device, _, terminal = self.text.rpartition(".")
+        return device, terminal
+
+    @property
     def net(self) -> str:
+        """A bundle's, a port's or a rail's net; "" for a terminal, whose
+        net is its device's terminal's in the schematic, which the label
+        doesn't say: the placed row gives it (`device` names the terminal)."""
+        if self.kind == "terminal":
+            return ""
         if self.kind == "port":
             return self.text[1:]
         if self.kind == "rail":
@@ -328,6 +341,8 @@ class Picture:
 
 _WORD = re.compile(r"@[A-Za-z_]\w*|@|[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*")
 _BUNDLE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.(sd|g)")
+# A passive device's terminal, by the schematic's names: R1.a, CC.b.
+_TERMINAL = re.compile(r"[A-Za-z_]\w*\.(a|b)")
 _NAME = re.compile(r"[A-Za-z_]\w*")
 
 
@@ -606,9 +621,8 @@ class _Reader:
     def _after_label(self, line: int, col: int) -> bool:
         row = self.grid.rows[line]
         before = row[:col].rstrip()
-        return bool(before) and bool(
-            _BUNDLE.search(before.split()[-1] if before.split() else "")
-        )
+        last = before.split()[-1] if before.split() else ""
+        return bool(before) and bool(_BUNDLE.search(last) or _TERMINAL.fullmatch(last))
 
     def _word(self, line: int, start: int, end: int, word: str) -> None:
         row = self.grid.rows[line]
@@ -629,6 +643,9 @@ class _Reader:
                 f"{word} reads as one word: write {word[:-1]}{glyphs.DOWN}, or "
                 f"in ASCII {word[:-1]} {glyphs.ASCII_DOWN}",
             )
+        if _TERMINAL.fullmatch(word):
+            self._terminal(line, start, end, word)
+            return
         if not _BUNDLE.fullmatch(word):
             # A rail's net, decided once runs are known; anything else is an error.
             self.labels.append(Label("rail", word, line, start, end, span=(start, end)))
@@ -669,6 +686,40 @@ class _Reader:
         self.labels.append(
             Label("bundle", word, line, start, end, arrow, diode, (start, span_end))
         )
+
+    def _terminal(self, line: int, start: int, end: int, word: str) -> None:
+        """A passive device's terminal, ``R1.a``: within a row's brackets,
+        whose row is a passive row, which the expansion checks. It has no
+        arrow, as nothing escapes from a terminal: a via that touches it
+        lands on it, and a run that touches it starts at it."""
+        row = self.grid.rows[line]
+        after = row[end + 1 : end + 4]
+        marks = (
+            glyphs.UP,
+            glyphs.DOWN,
+            glyphs.BOTH,
+            glyphs.ASCII_UP,
+            glyphs.ASCII_BOTH,
+        )
+        apart = after[:1] == " " and (
+            after[1:2] in marks
+            or (after[1:2] == glyphs.ASCII_DOWN and after[2:3] in ("", " "))
+        )
+        if after[:1] in marks or apart:
+            raise _error(
+                (line, start),
+                f"{word} names a passive device's terminal, which has no arrow, as "
+                "nothing escapes from it: a via that touches it lands on it, and "
+                "a run that touches it starts at it",
+            )
+        band = self.band_line.get(line)
+        if band is None or not band.left < start <= end < band.right:
+            raise _error(
+                (line, start),
+                f"{word} names a passive device's terminal, which stands within "
+                "its row's brackets, on the row's lines",
+            )
+        self.labels.append(Label("terminal", word, line, start, end, span=(start, end)))
 
     # Glyphs -------------------------------------------------------------
 
@@ -1151,7 +1202,8 @@ class _Reader:
             if band is None or not near & self.rail_cells:
                 raise _error(
                     (label.line, label.start),
-                    f"{label.text!r} is neither net.sd, net.g, @port nor a rail's net",
+                    f"{label.text!r} is neither net.sd, net.g, @port, a rail's net "
+                    "nor a passive terminal (R1.a)",
                 )
             for cell in self.rail_cells:
                 if cell[0] == label.line:

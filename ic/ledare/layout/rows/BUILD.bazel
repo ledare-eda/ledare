@@ -19,8 +19,9 @@ py_proto_library(
 
 # The rows' placement: the format of a plan (plan.py), the rows' own rules
 # (checking), and the stages that place transistor and tap rows without
-# routing them: mirror images, finger groups, each row's shapes, the rows'
-# y, implants and wells, and the taps' reach. Native rows (native.py,
+# routing them, and rows of resistors among them (native.py): mirror
+# images, finger groups, each row's shapes, the rows' y, implants and
+# wells, and the taps' reach. Native rows (native.py,
 # which Layout.place_rows draws with), routing pictures, authored routing,
 # techniques, pinning and abutment use these and nothing else of the
 # package, so that the rows engine's routing (`rows`, below) can be
@@ -398,6 +399,23 @@ py_test(
         "//ic/ledare/layout/routing/pictures:testing",
     ],
     deps = ["@rules_python//python/runfiles"],
+)
+
+# Resistor rows in native placement: their drawing, its place among the
+# rows, and the rows' implants and wells around it.
+py_test(
+    name = "resistor_rows_test",
+    size = "small",
+    srcs = ["resistor_rows_test.py"],
+    deps = [
+        ":placement",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
 )
 
 py_test(

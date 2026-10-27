@@ -75,18 +75,125 @@ reflection an electrical-matching claim; changing solver objectives during a
 package extraction; treating unchanged bounding boxes as equivalent geometry.
 
 **Expose native rows before authored routing, with explicit spacing.**
-`Layout.place_rows` consumes the existing named `row` and `tap` objects, top to
-bottom, with stated transistor orientations. It shares device building, native
+`Layout.place_rows` consumes the existing named `row` and `tap` objects,
+and rows of resistors (`resistors`, below), top to bottom, with stated
+transistor orientations. It shares device building, native
 row validation, implant/well construction and the spacing calculation with
 `Layout.rows`, but never completes a routing plan. Public results resolve the
 original declaration objects and expose real terminal windows, supporting metal,
 active regions, envelopes and named bindings. Layout owns finger/dummy
 registration and preserves schematic pair checks, tap reach, dummy placement and
 normal finish checks. The automatic routing geometry goldens are unchanged.
+A row of resistors is a passive row, the drawing that `Layout.resistors`
+makes of matched resistors, placed among the rows: the passives must move
+with the rows when a lowering places them again ("A gap between native rows
+is pinned, or at least a value, ..."), which `Layout._widened` refuses once
+anything else is drawn before the routing, and their place would otherwise be
+coordinates in block code; as the rows', it is placement's rule. It is
+`resistors("R1 | R2", name="loads", flipped=(...))`, a row string of the
+schematic's resistors, each named once, `|` a mirrored row's axis, and the
+resistors turned over by name, as `Layout.resistors` takes them: one form,
+which the voltage divider's alternate turns need. Its terminals are the
+rows' contacts of a kind of their own (`"terminal"`), their windows the
+terminals' metal, and its tap's rail its `rail`; its resistors' strips are
+`NativeRows.strips`. The rows engine doesn't take one, and its proto doesn't
+hold one.
 *Rejected:* drawing automatic routes merely to recover placement; allowing groups,
 stacks or completed plans while ignoring their routing directives; duplicating
 MOS/tap geometry in the routing package; registering devices from block code via
-private Layout fields.
+private Layout fields; passives as frames of their own only (the
+resistor-load preamplifier's loads stand on its transistors' axis, as its
+schematic pairs them); the rows engine's `PassiveStack`, whose straight
+joins and side accesses are routing statements in placement, which a
+picture draws instead; `flipped=True` for every resistor of a row (a
+second form, and a chain turns every other one); a field of `row(...)`
+or `tap(...)` (the rows engine's plan statements, whose proto round trip
+every field keeps).
+
+**A row of resistors is centred on the axis, a mirrored one's halves
+mirror images, and stacks among the rows by the rules between their shapes
+and its drawing's clearance.** Native placement puts the middle of its
+strips at x = 0, as rows are centred on the axis; a mirrored one's exactly,
+which it refuses where the grid keeps the middle off a grid point, and it
+checks that the halves' strips, heads, contacts and terminals are mirror
+images, so that `Layout._check_pairs` checks the schematic's pairs against
+it as against a row of transistors (and how each pair is turned, "A
+mirrored row of resistors turns each pair by its nets"). It stacks by the
+rules between its shapes and the other row's, every layer that has one,
+the other row's implant and well among them, as far as they reach past
+its diffusion; and
+the other row's shapes, those included, keep the drawing's clearance from
+its bounding box (`passives.Drawing.clearance`, its markers' largest
+space), as `Devices.clearance` asks of other devices: the descriptors give
+no rules between the markers and other layers, which the clearance stands
+for. Two rows of resistors keep the larger clearance between their boxes,
+as the rows engine's passive stacks do. It draws its own implants and
+markers, so the rows' runs of one implant and of one well end at it, their
+implants and wells reaching past their diffusion by their own enclosures
+there, which the clearance keeps from it; wells either side of it keep the
+space of wells. Its bound (`row.<name>`) is the box of its conductors and
+cuts, with their layers, as a row's is its diffusion with its own layers,
+and what a picture draws outside it is ordered against the bound, above it
+and below it alike, its terminals' `m1` near its top, where a tap row's
+rail stands for the whole row. *Rejected:* the rows' implants across it,
+meeting its implant halfway (its implant is the resistors' own: GF180MCU's
+heads' `pplus` and sky130A's strips', which another row's implant can't
+overlap or meet); spaces between its markers and other layers stated in
+the descriptors (rules that no other drawing needs, where the clearance
+holds: `resistor_cases.py`'s fixtures pass DRC on both PDKs with a row of
+resistors above an NMOS row, between a PMOS row in its well and an NMOS
+row, two strips to a resistor, turned over, and alone); placing a pair's
+halves apart by a stated distance (matched resistors stand where their
+markers merge, layout_library.md, "Resistors are drawn in rows with a
+substrate tap").
+
+**A row of resistors is outside wells, so it ends a run of rows in a
+well, for the rows' rules about wells and taps as where they are drawn.**
+Its resistors' body is the substrate, which its own tap ties, as an NMOS
+row's is, and `stacking` ends a well's run at it. So the rows' own rules
+(`checking`) and the latch-up distances (`taps`) see it as a row outside
+wells between the rows either side of it: a well's taps reach only the
+rows in their well, which it ends, a well with its taps needs a PMOS row
+in it, the rows in two wells it parts may have other bulks, and a
+substrate tap reaches NMOS rows across it. Before, those rules saw only
+the rows of transistors and taps, as next to each other across it, and
+took a well tap beyond it for one that reached a PMOS row: `tap("vdd")`,
+the resistors, then the PMOS row, was placed with the PMOS row's well
+apart from its taps', floating, which only LVS would find, and its
+latch-up distance unchecked. *Rejected:* refusing a row of resistors
+between rows in a well (two wells either side of it, each with its taps,
+are a layout that it draws right); drawing one well across it (resistors
+over an n-well, with its net as their body, aren't drawn, layout_library.md,
+"Resistors are drawn in rows with a substrate tap").
+
+**A mirrored row of resistors turns each pair by its nets.** A resistor's
+two ends are either way round in the circuit's symmetry (`symmetry.py`),
+so which end of each of a pair stands at the top, `flipped` says, and
+`Layout.place_rows` checks it against the nets: of a pair that the
+schematic declares symmetric or mirrored, the two resistors' terminals at
+mirrored places, the tops and the bottoms, are on nets that are each
+other's mirror images, where they have one (`symmetry.partial`: under a
+symmetry every net, with mirrored pairs those that the pairs map, a net
+that they leave without one standing anywhere). Its error says which one
+to turn over. *Rejected:* both of a pair turned alike, by the letters a
+and b, as the first build had it (a pair whose schematic writes one the
+other way round passed with vdd facing an output, and the right drawing
+was refused); comparing the drawing's shapes (a turned resistor's shapes
+are the same, its nets aren't).
+
+**A row of resistors' terminals hold a via's pad either way.** Native
+placement draws each terminal's `m1` at least as large as a via's pad on
+it, the cut and its end enclosure, both ways, about its middle, as a tap's
+rail is, so that a via lands on it anywhere within it, its pad within the
+terminal's window. The heads' own `m1` is 230 nm across on both PDKs
+(sky130A's heads' width, gf180mcuD's height), and a via's pad at least
+260 nm: no via could land on a head. *Rejected:* drawing it so in
+`passives.resistors` (every layout that draws resistors would change); a
+via's pad that overhangs its window (the lowering holds a pin's pads
+within its window, as a rail's, and the proof would need the overhang
+apart from what faces it); a via that a short `m1` escape joins to the
+head, as the rows engine's side accesses (a picture's via that touches a
+terminal lands on it).
 
 **A gap between native rows is pinned, or at least a value, which the
 lowering widens to the room that the routing needs; normally `auto`.** A gap
@@ -643,6 +750,33 @@ block's own solve. *Rejected:* a general fixed coordinate in the IR
 numbers that a picture or an agent could place anything with, against
 "Routing is authored on placed terminals": layout names typed objects,
 not coordinates).
+
+**A passive row's labels are its devices' terminals, by the schematic's
+names.** In a row of resistors' band, `R1.a` and `R1.b` are R1's terminals,
+which a via that touches the label lands on, anywhere within the terminal's
+metal, as a landing on a rail does (`Design.via(at=pin)`, the pad held by
+the pin's window), and a run that touches it starts at, on that metal (a
+wire from a pin of the terminal), each with a pin of its own. A label has
+no arrow, as nothing escapes from a terminal; it stands within its row's
+brackets, one at its resistor's top on the row's first line and one at its
+bottom on a line below it and above its rail's, which is the row's last
+line, its tap's rail, their body. So what a picture draws at the bottom
+terminals stands below what it draws at the top ones, as the orders that
+it states say. A passive device has one shape per terminal, and the
+divider's joints join two terminals of one net, which a bundle by net
+would make one label. Rows strap to tap rows' rails only (`vss.sd↓`), not
+to a row of resistors', which is their body's. *Rejected:* labels by net
+with a kind of their own (`n1.r`, a bundle of a net's contacts, where the
+joints join two terminals of one net); the bottom terminals' labels on the
+last line before the rail only, as proposals/composition.md drew them (a
+line inserted there, which the edit tools accept, would make the picture
+wrong); making the edit tools refuse a line inserted between a bottom
+terminal's label and its rail (the tools read one picture's text, which
+doesn't say which rows are rows of resistors, nor which end of a resistor
+is its top, which `flipped` says); a bottom terminal's label on any line
+(a top terminal's run could then be drawn below a bottom one's); a run of
+one cell between two terminals' labels refused (deleting a column, which
+the edit tools accept, makes one).
 
 **A strap is one pin only where its port says so.** A port marked `↕`
 (ASCII `:`) against its word, beside a column of one layer from an arrow

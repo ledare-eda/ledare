@@ -1470,10 +1470,13 @@ What a picture can't draw, from the ports and from the plan's statements
     `clear("pair")`, as its clock rises over the pair.
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
     `Corridor`, `Route`). A picture draws one stack of native rows, and
-    routes no resistor's or capacitor's terminal. *Design, agreed and not
-    built:* [composition.md](composition.md): stacks of rows and passive
-    rows side by side in one picture, the gaps between them derived as
-    gap 19 derives the rows'.
+    routed no resistor's or capacitor's terminal. *Design, agreed:*
+    [composition.md](composition.md): stacks of rows and passive rows side
+    by side in one picture, the gaps between them derived as gap 19
+    derives the rows'. **Step 1 built** (!209): rows of resistors among a
+    stack's rows, whose terminals a picture's labels route (pictures.md,
+    "Passive terminals"); rows of capacitors and stacks side by side are
+    to come.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it

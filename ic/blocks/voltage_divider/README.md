@@ -16,9 +16,10 @@ written as code: the chains follow from the parameters.
   substrate tap's rail below the row. The wires are authored with the
   routing-construction API ([routing.md](../../ledare/docs/routing.md)); the
   ports' pins are on M1, at the units' heads. It is the divider's only
-  layout, as routing pictures don't route resistor terminals yet (gap 15 in
-  [proposals/routing_pictures.md](../../ledare/docs/proposals/routing_pictures.md)),
-  and it stays as the example when they do (`decisions/blocks.md`, "Voltage
+  layout until its picture is drawn on a row of resistors, whose terminals
+  routing pictures route (step 3 of
+  [proposals/composition.md](../../ledare/docs/proposals/composition.md)),
+  and it stays as the example then (`decisions/blocks.md`, "Voltage
   divider"). Post-layout, the ratio is within 0.004 % of its target on
   GF180MCU and 0.001 % on SKY130, and the total resistance 0.01 % (GF180MCU)
   and 0.23 % (SKY130) above the schematic's.

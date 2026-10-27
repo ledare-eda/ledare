@@ -1011,7 +1011,7 @@ class _Rearranging:
             for gap in range(1, reach + 1):
                 kind, old = self.under(cell[0], target + step * gap)
                 word = self._word(old) if old is not None else None
-                if word is not None and (word.kind == "bundle") == node:
+                if word is not None and (word.kind in ("bundle", "terminal")) == node:
                     what = "via" if node else "column"
                     then = "which would then touch it"
                     if not node and any(

@@ -24,6 +24,18 @@ close above the one below as all of these allow:
 * a new well keeps the space of wells from the last one below, as if they
   were on different nets.
 
+A passive row (a `passives.Drawing`, a resistor row of native
+placement) draws its own implants and markers, and stacks among the rows
+by the rules between its shapes and theirs, implants and wells included,
+on every layer that has a rule, as above, and by its drawing's own
+clearance (`passives.Drawing.clearance`), the largest space that its
+markers ask: every other row's shapes, its implant and its well among
+them, keep that from the drawing's bounding box. Two passive rows keep
+the larger of their clearances between their bounding boxes. It ends the
+runs of rows of one implant and of rows in a well, as a row of another
+implant does, so that the rows' implants and wells reach past their
+diffusion only by their own enclosures there.
+
 A row's kind (`mos.Row.kind`) says what it needs: NMOS rows and well taps
 are on n+ implant ("nplus") and the others on p+ ("pplus"), taps'
 diffusion is "tap" and transistors' "diff", and PMOS rows and well taps
@@ -37,15 +49,20 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from ic.ledare.layout import mos
+from ic.ledare.layout import mos, passives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows.planning import in_well
+from ic.ledare.layout.spacing import layer_space
 from ic.ledare.layout.tech import Tech, TechError
+
+# A row as stacking sees it: a row of transistors or taps, or a passive
+# row's drawing.
+Stacked = mos.Row | passives.Drawing
 
 
 def native_offsets(
-    tech: Tech, built: Sequence[mos.Row], gaps: Sequence[int]
+    tech: Tech, built: Sequence[Stacked], gaps: Sequence[int]
 ) -> list[int]:
     """Place native rows bottom up, with minimum gaps between their envelopes.
 
@@ -58,33 +75,28 @@ def native_offsets(
     for i in range(1, len(built)):
         a, b = built[i - 1], built[i]
         gap = gaps[i - 1]
-        # Rules between the two rows' shapes: the space between shapes of
-        # one layer, and the rules between layers.
-        tops = _extremes(a.shapes, max, lambda r: r.y1)
-        bottoms = _extremes(b.shapes, min, lambda r: r.y0)
-        for la, top in tops.items():
-            for lb, bottom in bottoms.items():
-                space = _space(tech, la, lb)
-                if la == lb and space:
-                    # Wide metal, such as a rail of a stated width
-                    # (place_rows's rail_widths), keeps more from the layer's other
-                    # shapes.
-                    space = max(
-                        space, _wide_space(tech, a, la), _wide_space(tech, b, la)
-                    )
-                if space:
-                    gap = max(gap, space - (bottom - b.bottom) - (a.top - top))
-        # Between diffusion of different implants or wells.
-        gap = max(
-            gap,
-            _active_gap(tech, a, b) - (b.active.y0 - b.bottom) - (a.top - a.active.y1),
-        )
-        offset = offsets[-1] + a.top + gap - b.bottom
+        if isinstance(a, mos.Row) and isinstance(b, mos.Row):
+            # Rules between the two rows' shapes: the space between shapes
+            # of one layer, and the rules between layers.
+            gap = max(
+                gap, _rules_gap(tech, a.shapes, a.top, b.shapes, b.bottom, _space)
+            )
+            # Between diffusion of different implants or wells.
+            gap = max(
+                gap,
+                _active_gap(tech, a, b)
+                - (b.active.y0 - b.bottom)
+                - (a.top - a.active.y1),
+            )
+        else:
+            gap = max(gap, _passive_gap(tech, a, b))
+        offset = offsets[-1] + _top(a) + gap - _bottom(b)
         # A new well, apart from the last one below. (Wells on the same net
         # may be nearer on some PDKs; the layer's space is for any two.)
-        wells = [j for j in range(i) if in_well(built[j].kind)]
-        if in_well(b.kind) and not in_well(a.kind) and wells:
+        wells = [j for j in range(i) if _in_well(built[j])]
+        if isinstance(b, mos.Row) and _in_well(b) and not _in_well(a) and wells:
             c = built[wells[-1]]
+            assert isinstance(c, mos.Row)
             top = offsets[wells[-1]] + c.active.y1 + _well_reach(tech, c)
             bottom = top + tech.space("nwell") + _well_reach(tech, b)
             offset = max(offset, bottom - b.active.y0)
@@ -92,15 +104,94 @@ def native_offsets(
     return offsets
 
 
-def _wide_space(tech: Tech, row: mos.Row, layer: str) -> int:
-    """The space that `row`'s wide metal on `layer` keeps from the layer's
-    other shapes, where it has any (`Tech.wide_space`); else 0."""
+def _top(row: Stacked) -> int:
+    """Where a row's envelope ends at the top: a passive row's drawing's."""
+    return row.top if isinstance(row, mos.Row) else row.bbox.y1
+
+
+def _bottom(row: Stacked) -> int:
+    return row.bottom if isinstance(row, mos.Row) else row.bbox.y0
+
+
+def _in_well(row: Stacked) -> bool:
+    """Whether a row is in an n-well; a passive row never is."""
+    return isinstance(row, mos.Row) and in_well(row.kind)
+
+
+def _rules_gap(
+    tech: Tech,
+    lower: Sequence[Shape],
+    lower_top: int,
+    upper: Sequence[Shape],
+    upper_bottom: int,
+    space_of: Callable[[Tech, str, str], int],
+) -> int:
+    """The least gap between rows whose envelopes end at ``lower_top`` and
+    ``upper_bottom`` for the rules between their shapes, ``lower`` and
+    ``upper``, by ``space_of`` between two layers: the space between shapes
+    of one layer, more from wide metal, and the rules between layers."""
+    gap = 0
+    tops = _extremes(lower, max, lambda r: r.y1)
+    bottoms = _extremes(upper, min, lambda r: r.y0)
+    for la, top in tops.items():
+        for lb, bottom in bottoms.items():
+            space = space_of(tech, la, lb)
+            if la == lb and space:
+                # Wide metal, such as a rail of a stated width (place_rows's
+                # rail_widths), keeps more from the layer's other shapes.
+                space = max(
+                    space, _wide_space(tech, lower, la), _wide_space(tech, upper, la)
+                )
+            if space:
+                gap = max(gap, space - (bottom - upper_bottom) - (lower_top - top))
+    return gap
+
+
+def _passive_gap(tech: Tech, a: Stacked, b: Stacked) -> int:
+    """The least gap between row ``a`` and row ``b`` above it, one of them
+    or both passive rows: the rules between their shapes, with a row of
+    transistors' or taps' implant and well as far as they reach past its
+    diffusion (`_reaching`), on every layer that has a rule; and the
+    passive rows' clearances, which the other's shapes keep from their
+    bounding boxes."""
+    lower = _reaching(tech, a) if isinstance(a, mos.Row) else list(a.shapes)
+    upper = _reaching(tech, b) if isinstance(b, mos.Row) else list(b.shapes)
+    a_top, b_bottom = _top(a), _bottom(b)
+    gap = _rules_gap(tech, lower, a_top, upper, b_bottom, layer_space)
+    if isinstance(b, passives.Drawing):
+        gap = max(gap, b.clearance - (a_top - max(s.rect.y1 for s in lower)))
+    if isinstance(a, passives.Drawing):
+        gap = max(gap, a.clearance - (min(s.rect.y0 for s in upper) - b_bottom))
+    return gap
+
+
+def _reaching(tech: Tech, row: mos.Row) -> list[Shape]:
+    """A row's shapes, with its implant and, in a well, its well as far as
+    they reach past its diffusion, as `implants_and_wells` draws them
+    where a passive row ends their runs."""
+    active = row.active
+    below, above = _implant_reach(tech, row)
+    shapes = [
+        *row.shapes,
+        Shape(
+            _implant(row.kind),
+            Rect(active.x0, active.y0 - below, active.x1, active.y1 + above),
+        ),
+    ]
+    if in_well(row.kind):
+        shapes.append(Shape("nwell", active.grown(_well_reach(tech, row))))
+    return shapes
+
+
+def _wide_space(tech: Tech, shapes: Sequence[Shape], layer: str) -> int:
+    """The space that wide metal on `layer` among `shapes` keeps from the
+    layer's other shapes, where there is any (`Tech.wide_space`); else 0."""
     if not tech.is_conductor(layer) or tech.is_cut(layer):
         return 0
     return max(
         (
             tech.wide_space(layer, min(s.rect.width, s.rect.height))
-            for s in row.shapes
+            for s in shapes
             if s.layer == layer
         ),
         default=0,
@@ -181,12 +272,41 @@ def _active_gap(tech: Tech, a: mos.Row, b: mos.Row) -> int:
     return need
 
 
-def implants_and_wells(tech: Tech, placed: Sequence[mos.Row]) -> list[Shape]:
+def implants_and_wells(tech: Tech, placed: Sequence[Stacked]) -> list[Shape]:
     """Implants over each run of rows of one implant, and wells over each
-    run of rows in a well, from edge to edge of the rows."""
+    run of rows in a well, from edge to edge of the rows of transistors and
+    taps, a passive row ending a run: the implants first, then the wells."""
+    rows = [r for r in placed if isinstance(r, mos.Row)]
+    if not rows:
+        return []
+    left = min(r.active.x0 for r in rows)
+    right = max(r.active.x1 for r in rows)
+    # The runs of rows between passive rows, bottom up.
+    segments: list[list[mos.Row]] = [[]]
+    for r in placed:
+        if isinstance(r, mos.Row):
+            segments[-1].append(r)
+        elif segments[-1]:
+            segments.append([])
+    segments = [s for s in segments if s]
+    enclosure = max((_well_reach(tech, r) for r in rows if in_well(r.kind)), default=0)
+    implants = [
+        s for segment in segments for s in _implants(tech, segment, left, right)
+    ]
+    wells = [
+        Shape("nwell", Rect(left - enclosure, bottom, right + enclosure, top))
+        for segment in segments
+        for bottom, top in _well_spans(tech, segment)
+    ]
+    return implants + wells
+
+
+def _implants(
+    tech: Tech, placed: Sequence[mos.Row], left: int, right: int
+) -> list[Shape]:
+    """Implants over each run of `placed`'s rows of one implant, from
+    `left` to `right`, meeting halfway."""
     shapes: list[Shape] = []
-    left = min(r.active.x0 for r in placed)
-    right = max(r.active.x1 for r in placed)
 
     def runs(key: object) -> list[list[int]]:
         assert callable(key)
@@ -216,13 +336,6 @@ def implants_and_wells(tech: Tech, placed: Sequence[mos.Row]) -> list[Shape]:
             top = _boundary(tech, placed[run[-1]], above)
         shapes.append(
             Shape(layer, Rect(left - enclosure, bottom, right + enclosure, top))
-        )
-    enclosure = max(
-        (_well_reach(tech, r) for r in placed if in_well(r.kind)), default=0
-    )
-    for bottom, top in _well_spans(tech, placed):
-        shapes.append(
-            Shape("nwell", Rect(left - enclosure, bottom, right + enclosure, top))
         )
     return shapes
 
