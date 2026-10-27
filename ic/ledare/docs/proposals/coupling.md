@@ -42,12 +42,12 @@ gaps that the stress-test findings hit most often, "Aggressors and
 sensitive nets that the engine isn't told" (7 findings: !33/2, !33/6,
 !34/3, !36/3, !36/4, !36/6, !36/10, and the StrongARM's !33/10, which
 came after that count), and which
-[matching.md](matching.md) and
+[matching.md](done/matching.md) and
 [groups.md](groups.md) leave to a proposal of its own:
 how a block says which of its nets must stay quiet and which switch, how
 the rows keep the two apart or put a grounded wire between them, and how
 each is checked and measured. It builds on the plan of
-[rows_scaffolding.md](rows_scaffolding.md) and its placing of columns
+[rows_scaffolding.md](done/rows_scaffolding.md) and its placing of columns
 (layout.md, ["What the library decides"](../layout.md#what-the-library-decides)),
 on groups.md's keep-outs (its step 10, built by !69,
 `columns="clear"` on a group, and its library's rule 5), and on the port
@@ -1008,7 +1008,7 @@ geometric and electrical equality requirements continue to apply independently.
 
 Matching presets expand to explicit geometric and electrical requirements.
 Their geometric techniques stand in for mismatch effects that the models do
-not all capture (see [matching.md](matching.md)). Wiring coupling has a direct
+not all capture (see [matching.md](done/matching.md)). Wiring coupling has a direct
 extracted measure: the
 extraction gives each capacitance between two nets, and the two-wire
 figures give the columns' share of it from the drawn cell. A level here

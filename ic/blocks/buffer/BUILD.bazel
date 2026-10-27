@@ -100,7 +100,7 @@ ledare_block(
 # The range of second stages over which the stages' pins join
 # (decisions/blocks.md, "Inverter"). Its second stages, at sizes that no
 # target declares, check the layout generator; they aren't uses of the
-# inverter, which would need targets (proposals/block_instances.md, "The
+# inverter, which would need targets (proposals/done/block_instances.md, "The
 # rule"). Small: it draws the buffer six times.
 py_test(
     name = "buffer_layout_test",

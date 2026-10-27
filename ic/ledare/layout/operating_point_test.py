@@ -105,7 +105,7 @@ class UnitSigmaTest(unittest.TestCase):
     def test_the_current_mirrors_unit(self) -> None:
         """Two of the current mirror's units at 5 uA: 5.64 mV apart at one
         sigma over 100 samples on GF180MCU, about 7 mV um over the root of
-        their area, as Pelgrom's law has it (proposals/matching.md measured
+        their area, as Pelgrom's law has it (proposals/done/matching.md measured
         5.2 mV of ngspice's draws, before Monte Carlo samples dealt each
         device's values; ic/ledare/sim/mismatch.py). The samples are the
         same in every run, so the figure is pinned; its lower 95 % bound,

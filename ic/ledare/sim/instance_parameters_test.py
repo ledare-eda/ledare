@@ -1,7 +1,7 @@
 """Every instance parameter that the netlister writes for a PDK's devices is
 one that the device's subcircuit declares in the PDK's models. ngspice
 ignores an unknown parameter on a subcircuit's instance without a word
-(proposals/gradient.md found so for `delvto`), so a descriptor that named
+(proposals/done/gradient.md found so for `delvto`), so a descriptor that named
 one wrongly would simulate the device as if it weren't given. `m`, which
 ngspice takes as the multiplier of any subcircuit's instance, needs no
 declaring. The mismatch parameters (`mm_*`) are declared only in the copy

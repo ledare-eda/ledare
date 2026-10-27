@@ -27,7 +27,7 @@ py_proto_library(
     deps = [":double_tail_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): on the rows engine's layout (since removed), with a dummy at each end of every row the NMOS latch met this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss, and the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): on the rows engine's layout (since removed), with a dummy at each end of every row the NMOS latch met this rule on gf180mcuD, but its row ends on the outputs, which the dummies would load, their gates routed to vss, and the cell was 32 % larger on gf180mcuD (19 % on sky130A); a parameter and a sweep after layout would have to show that worth it"
 
 # The input pair, drawn side by side, its tail between its halves.
 _SIDE_BY_SIDE = "a plain mirrored pair: the quad that the rows engine's layout drew (since removed), its nets crossing next to it, decided 11 % later after layout on gf180mcuD, in twice the area, over the area limit, and on sky130A didn't precharge fn and fp at the slow corners at 0.9 of the supply and decided wrongly at one of them, against an offset under the gradients that the specs assume that the plain pair keeps to 2.3 % of its limit or less (README.md, Plain pair or quad)"

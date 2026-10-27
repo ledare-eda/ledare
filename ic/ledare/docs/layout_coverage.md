@@ -58,7 +58,7 @@ lines until !50, and write them as items now (`"M1 M2 | M1 M2"`,
 row's turning (`row(..., sd="up")`).
 
 **The plan** is the format designed in !28
-([proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)): the rows engine's decisions
+([proposals/done/rows_scaffolding.md](proposals/done/rows_scaffolding.md)): the rows engine's decisions
 as data, a `Plan` with a placement `Stack`, which a block's layout generator can edit before the
 rows are drawn, or write in full. Its types are in
 `ic/ledare/layout/rows/plan.py` (!37), and blocks draw plans from step 1c
@@ -87,12 +87,12 @@ which the StrongARM offers for an experiment without adopting it.
 * MC: Monte Carlo in the spec, random mismatch per device (per finger
   after extraction). It has no gradients.
 * grad: a spec's test under gradients across the die (`Gradients`,
-  proposals/gradient.md), which shifts each finger's threshold or current
+  proposals/done/gradient.md), which shifts each finger's threshold or current
   factor by its place along a direction, before layout at the places of
   the drawn cell and after it at the extracted devices', and bounds the
   offset per unit of gradient. Linear gradients only, at the sizes that
   `ic/blocks/process.py` assumes for every spec. The specs of the blocks
-  that proposals/gradient.md's step 5 lists, whose pairs or arrays are
+  that proposals/done/gradient.md's step 5 lists, whose pairs or arrays are
   drawn to cancel them or plain by choice, have one: the low-offset
   OTA's, the preamplifier's, the StrongARM's and the double tail's (from
   where their regeneration starts), the folded cascode's and the mirror
@@ -114,7 +114,7 @@ which the StrongARM offers for an experiment without adopting it.
   [layout.md](layout.md#checks)). The rule that a row names is in
   brackets. It checks a technique only where a block declares a group,
   as every block whose transistors must match does since
-  proposals/matching.md's step 4, listing what its layout falls short of
+  proposals/done/matching.md's step 4, listing what its layout falls short of
   in `known_mismatches`; groups of resistors and capacitors have no rules
   yet.
 * none: nothing in Ledare checks it, for one of two reasons, or both,
@@ -154,7 +154,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 | Cross-coupled quad | A pair in four places on the diagonals (AB over BA on each side), so that both devices have one centroid and a linear gradient along x or along y changes both alike: the usual layout of a low-offset input pair | Picture: `M1 M2 \| M1 M2` over `M2 M1 \| M2 M1` (`ic/blocks/preamp/preamp_layout.py`, as native rows that its routing picture crosses above the top row; the low-offset OTA's pair and load, !38). In the rows engine, the nets that then cross the axis cross above the top row (`rows/crossing.py`), or, since !56, in the channel where a `crossing("inp")` item stands, between the quad's rows or next to them; the double tail's and the StrongARM's rows-engine layouts offered their pairs so (`input_pair`, `quad_crossings`) until they were removed, and neither adopted them: their specs' gradient tests measure what the quad buys, which at the gradients that the specs assume is microvolts, and their parameter files stated the plain pair, as their pictures draw it (their READMEs' "Plain pair or quad"). The quad's two rows can't face each other, as a net has one track per channel | partly: plan option, library | sym; post (the crossings' cost); MC; match (common centroid, dispersion, compactness: a crossing between the quad's rows spreads them past its 5 µm); the crossing's channel (`finish`, from the drawn cell); grad for what the quad gains (the low-offset OTA's, the preamplifier's, the folded cascode's and the comparators' specs) | !33/3, !36/1, !36/2, !38/3, !38/4, !38/10 |
 | Interdigitation | Two devices' fingers alternated along a row (ABAB), so that a gradient along it changes both nearly alike | Picture: `M1 M2 M1 M2`, or `M1 M2 \| M1 M2` with an axis; fingers split evenly between places (`rows/planning.py`) | yes | DRC, LVS; sym if mirrored; MC; match (interdigitation); grad where a spec measures gradients (the low-offset OTA's, the preamplifier's, the comparators', the folded cascode's and the mirror bank's; not the Miller OTA's, whose pair and load are interdigitated); none for higher-order gradients (not modelled) | !33/3, !34/10 |
 | Unit devices | Ratios made of whole numbers of one unit transistor, so that edges, contacts and junctions scale with the ratio | Schematic: `nmos(w=, l=, fingers=, multiplier=)` of a device class, or `nmos_of` of a `ledare.MosfetSize` (`ic/ledare/pdk/pdk.py`); a device's fingers × multiplier are split evenly between all its places in the picture, in one row or several (the quad's M1 and M2 are in two rows, the mirror bank's M4 in four) | yes | LVS (sizes); MC; post; match (unit devices: every finger of one width and length, which LVS, adding parallel fingers' widths, doesn't check) | !34/10 |
-| Dummies | Unused fingers at the ends of a matched row, so that the end fingers have the neighbours (poly, diffusion, etch) that the inner ones have | Plan: `row(..., dummies=n)` (`Transistors.dummies`, proposals/matching.md's step 6), n fingers of the end finger's width and length at each outer end of a row, sharing its end region: their sources and drains on its net, their gates on the row's bulk, tied where they are if the row ends on its bulk, otherwise routed to it as a gate; a row with dummies is flipped to end on its bulk where it can (`mos.py`, `rows/planning.py`). The layout reports them in its cell, and LVS compares them as devices of the module. The mirror bank chooses them in place of its schematic `MD`, and the current DAC at its source rows' ends; the other blocks don't yet, each for what its `known_mismatches` says they would cost (routed gates, rows turned otherwise, 3.3 to 51 % of the area). They don't reach diffusion ends inside a row (at an axis, beside fingers of another width) | partly: plan option, library | LVS (as devices that the cell reports); `finish` (each row's dummies at its ends, from the drawn cell); match (dummies: a gate beside every matched finger on both sides; compactness lets dummies into a group's array); none for what they do (not modelled: see diffusion length and well proximity below) | !33/8, !34/2, !34/11, !36/8, !38/7 |
+| Dummies | Unused fingers at the ends of a matched row, so that the end fingers have the neighbours (poly, diffusion, etch) that the inner ones have | Plan: `row(..., dummies=n)` (`Transistors.dummies`, proposals/done/matching.md's step 6), n fingers of the end finger's width and length at each outer end of a row, sharing its end region: their sources and drains on its net, their gates on the row's bulk, tied where they are if the row ends on its bulk, otherwise routed to it as a gate; a row with dummies is flipped to end on its bulk where it can (`mos.py`, `rows/planning.py`). The layout reports them in its cell, and LVS compares them as devices of the module. The mirror bank chooses them in place of its schematic `MD`, and the current DAC at its source rows' ends; the other blocks don't yet, each for what its `known_mismatches` says they would cost (routed gates, rows turned otherwise, 3.3 to 51 % of the area). They don't reach diffusion ends inside a row (at an axis, beside fingers of another width) | partly: plan option, library | LVS (as devices that the cell reports); `finish` (each row's dummies at its ends, from the drawn cell); match (dummies: a gate beside every matched finger on both sides; compactness lets dummies into a group's array); none for what they do (not modelled: see diffusion length and well proximity below) | !33/8, !34/2, !34/11, !36/8, !38/7 |
 | Same gate orientation | Matched gates all in one direction, so that orientation-dependent mobility, stress and lithography don't tell them apart | By rule: every gate that rows draw runs along y (`mos.py`) | yes | match (gate direction), for raw shapes and blocks placed turned; none for what it does (not modelled) | |
 | Same current direction | Matched devices conducting the same way, source on the same side, so that source-drain asymmetries (an angled implant's shadow) don't tell them apart | Not stated: each finger group is turned to share diffusion with its neighbours (`rows/planning.py`), and mirroring reverses each finger, so a mirrored pair of one finger each conducts in opposite directions; an even number of fingers per device has as many each way. Plan (!28): flips are left out, as they change with finger counts; its open question `joins=` would state shared diffusion on a row | no: picture, plan option | match (current direction: the same fraction of each member's sources on one side, from the drawn cell); none for what it does (not modelled: the models have no source-drain asymmetry) | !33/8 |
 | Proximity | Matched devices as close together as they can be, so that a gradient between them is small | Picture: neighbouring places in a row, neighbouring rows. One stack of rows per cell, each across it, with a channel of tracks between rows (`rows/stacking.py`): the StrongARM's pair halves are 4.6 µm apart, centroid to centroid, in its drawn picture on SKY130 (6.1 µm on GF180MCU), and 7.1 µm with its NMOS in one row, `M0 M1 M3 \| M4 M2 M0` (!33 README); its quad puts them on one centroid | partly: picture | match (distance, compactness); grad (the comparators' specs measure what their plain pairs' distance costs: 4 to 7 µm, µV of offset per mV/mm); none for higher-order gradients (not modelled) | !33/9, !38/8 |
@@ -164,7 +164,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 | Metal over matched devices | No unrelated metal over matched gates, or the same metal over each, as metal above a channel changes its stress and hydrogen passivation and couples to its gate | Rows: every net in more than one place has an `m3` column joining its tracks, and every port's spans the cell unless its plan's `Port` makes it reach one edge (`rows/routing.py`), so columns cross the transistor rows between. A group whose columns are clear (`group(name="pair", columns="clear", rows=(...))`, proposals/groups.md's step 10, !69) keeps the columns of nets that aren't its own beside its rows' diffusion, pins included (`keep_outs` and `place_columns` in `rows/routing.py`), as the Miller OTA's pair and mirror are kept on both PDKs; its own nets' columns still cross it, and so a member's gates, as a quad's inputs cross each other's. With an axis, columns are at x and -x and cross a mirrored pair alike, but not devices that are each their own image and match each other (the mirror bank's outputs); without one, a common centroid's columns all go right of its middle (!34/6), so its devices' fingers have different metal over them. A routing picture states rows kept clear, `clear("pair")`, of every other net's metal on any layer (pictures.md, "Techniques"), as the OTA's picture layouts do, the low-offset OTA's both its quads, the current DAC's its sources' rows, whose picture also draws no metal over their gates but one `vss` track across each row and, on SKY130, the edges of `ibias`'s column over a sixth of a percent of the middle members', so that its precise group meets the same metal, and the resistor-load preamplifier's its quad, whose inputs' and outputs' columns stand beside it, where the rows engine's crossed 10.6 % of each member's gates. Nothing asks for the same metal over each member | partly: library | the keep-out (`finish`, from the drawn cell: `techniques.uncleared`, and a picture's `clear`, which `expand` checks against the picture too: `techniques.uncleared_rows`); sym (coupling, between mirror images); post (coupling, where the spec measures it); match (same metal, no unrelated metal: which nets' metal crosses which member, a parent's wires over its blocks included); none for stress and passivation (not modelled) | !34/6 |
 | Mechanical stress across the die | Matched devices away from stress (die edges and corners, pads, the package), on a common centroid that cancels a stress gradient | Nothing at a block's level beyond common centroid and orientation (above); where a block is on the die is the chip's | no: out of scope (the chip's floorplan) | none (not modelled) | |
 | Thermal symmetry | Matched devices on one isotherm of the heat sources (output stages, power devices), or about them in common centroid | Nothing knows which devices dissipate; a heat source on a picture's axis is symmetric by construction, one elsewhere isn't | no: intent, out of scope (heat sources in other blocks are the chip's) | none (not modelled: simulations are at one temperature, and no thermal model computes self-heating or coupling) | |
-| What must match, and how well | Tell the layout and its checks which devices form a matched group, of what ratio, and how closely they must match | Schematic: `*minimal_match(members)`, `*moderate_match(members)` or `*precise_match(members)` in `intents=` declares a matched group (`MatchGroup` in `ic/ledare/circuit/circuit.proto`) at a level, minimal, moderate or precise, of parts of one kind and one unit, whose numbers of units state a ratio; validation checks the explicit requirements, kind and unit; requirements on the same members combine additively (`ic/ledare/circuit/validate.py`). The capacitor array's group is precise, the divider's moderate, and every block whose transistors must match declares its groups, its README saying why each has its level (proposals/matching.md's step 4). Pairs: `Symmetric` and `Mirrored` in `intents=`, which a picture with an axis must mirror; `ParasiticSymmetry()` separately requests electrical equality. The rows don't read a group; the matching test and the symmetry test do. A block lists the rules that its layout falls short of on purpose in `known_mismatches`, which both tests read | yes | sym (pairs, and groups' drops and coupling at the spec's operating point); MC (random mismatch, against the spec's limits); match (groups of transistors, against their levels); grad (the offset, or a ratio's error, per unit of a linear gradient, against the spec's limits: the low-offset OTA's, the preamplifier's, the comparators', the folded cascode's and the mirror bank's); none for groups of resistors and capacitors (no rules yet) or gradients beyond linear ones (not modelled) | !34/7, !36/4, !38/10 |
+| What must match, and how well | Tell the layout and its checks which devices form a matched group, of what ratio, and how closely they must match | Schematic: `*minimal_match(members)`, `*moderate_match(members)` or `*precise_match(members)` in `intents=` declares a matched group (`MatchGroup` in `ic/ledare/circuit/circuit.proto`) at a level, minimal, moderate or precise, of parts of one kind and one unit, whose numbers of units state a ratio; validation checks the explicit requirements, kind and unit; requirements on the same members combine additively (`ic/ledare/circuit/validate.py`). The capacitor array's group is precise, the divider's moderate, and every block whose transistors must match declares its groups, its README saying why each has its level (proposals/done/matching.md's step 4). Pairs: `Symmetric` and `Mirrored` in `intents=`, which a picture with an axis must mirror; `ParasiticSymmetry()` separately requests electrical equality. The rows don't read a group; the matching test and the symmetry test do. A block lists the rules that its layout falls short of on purpose in `known_mismatches`, which both tests read | yes | sym (pairs, and groups' drops and coupling at the spec's operating point); MC (random mismatch, against the spec's limits); match (groups of transistors, against their levels); grad (the offset, or a ratio's error, per unit of a linear gradient, against the spec's limits: the low-offset OTA's, the preamplifier's, the comparators', the folded cascode's and the mirror bank's); none for groups of resistors and capacitors (no rules yet) or gradients beyond linear ones (not modelled) | !34/7, !36/4, !38/10 |
 
 ## MOSFETs: building the devices
 
@@ -288,9 +288,9 @@ how far each finger is from its diffusion's and its well's edges, and
 which nets' metal is over it. So it tells a common-centroid layout from a
 plain pair, as `ic/ledare/known_failure_test`'s `mismatched` block shows,
 but only for the groups that a schematic declares, as every block whose
-transistors must match does since proposals/matching.md's step 4. What is
+transistors must match does since proposals/done/matching.md's step 4. What is
 still missing is, for most techniques, a model of what they gain: a
-spec can apply linear gradients across the die since proposals/gradient.md's
+spec can apply linear gradients across the die since proposals/done/gradient.md's
 steps 2 to 5, which show what common centroids and quads gain (the specs
 of the six blocks that its step 5 lists, drawn with them or plain by
 choice, bound it), but the models have no die stress or well proximity,
@@ -381,7 +381,7 @@ The gaps that the 41 findings hit most often, and what each cost there:
   (intent, as !33/5 and !38/9 class it).
 * **Dummies, which only the mirror bank and the current DAC choose**
   (5: !33/8, !34/2, !34/11, !36/8, !38/7). A row states them since
-  proposals/matching.md's step 6 (plan option, library), and the
+  proposals/done/matching.md's step 6 (plan option, library), and the
   matching test checks that the end fingers have a gate beyond them.
   What they are for can't be simulated, as no model sees the
   diffusion's length (SKY130's would, but no transistor gets an SA or
@@ -472,8 +472,8 @@ techniques above:
 ## What the direction still needs
 
 Each is to be proposed on its own, as the plan was
-([proposals/rows_scaffolding.md](proposals/rows_scaffolding.md)) and
-matching was ([proposals/matching.md](proposals/matching.md)):
+([proposals/done/rows_scaffolding.md](proposals/done/rows_scaffolding.md)) and
+matching was ([proposals/done/matching.md](proposals/done/matching.md)):
 
 * **A unit above the row.** Several techniques belong to a group of
   devices rather than to a row or to the cell: a guard ring around a
@@ -499,7 +499,7 @@ matching was ([proposals/matching.md](proposals/matching.md)):
   order of places, which a search would vary place by place, mostly among
   orders that are no common centroid, and nothing says which order is
   which technique: a mirrored pair in one mirrored row is a common
-  centroid only as ABBA BAAB (proposals/matching.md, finding !40/2). A
+  centroid only as ABBA BAAB (proposals/done/matching.md, finding !40/2). A
   choice that names the technique and its parameters (a cross-coupled
   quad of M1 and M2, a dummy at each end) is what a designer chooses
   among, and what a search should; the rows stay the form that people
@@ -512,12 +512,12 @@ matching was ([proposals/matching.md](proposals/matching.md)):
   LVS, extraction and simulation, by a scorecard of each layout's
   measures (size, each net's wiring capacitance, the symmetry test's
   worst ratio) weighted by the spec's sensitivities to each net's
-  parasitics (proposals/rows_scaffolding.md, "Directions";
+  parasitics (proposals/done/rows_scaffolding.md, "Directions";
   proposals/coupling.md, "Checks and measures, from cheap to expensive").
 * **Models of what techniques buy.** SA and SB for each finger in
-  SKY130's netlists (proposals/matching.md, "Not yet at all"), so that a
+  SKY130's netlists (proposals/done/matching.md, "Not yet at all"), so that a
   search sees what dummies gain, not only what they cost. Linear
   gradients across a block are conditions of its spec
-  ([proposals/gradient.md](proposals/gradient.md)); second-order
+  ([proposals/done/gradient.md](proposals/done/gradient.md)); second-order
   profiles, temperature gradients and gradients of resistors and
   capacitors are not yet.

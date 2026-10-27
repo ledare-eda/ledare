@@ -24,7 +24,7 @@ py_proto_library(
     deps = [":folded_cascode_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the picture doesn't draw; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the input pair, the sinks, their diode's group and the mirror would meet this rule, for more width, and the rows that end on bpc and ibias would need their dummies' gates routed to vss, which the picture doesn't draw; only another picture could try that, as this one draws the parameter file's sizes only, and the spec after layout would have to show it worth it"
 
 _METAL = "nothing states the same metal over each member, which the picture gives only by where its columns stand"
 

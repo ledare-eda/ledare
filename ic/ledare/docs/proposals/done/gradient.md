@@ -5,7 +5,7 @@ gradient test: the low-offset OTA, the preamplifier, the StrongARM, the
 double tail, the folded cascode and the mirror bank, whose specs read
 the gradients that they assume from one statement, `ic/blocks/process.py`;
 the comparators find their offset from where their regeneration starts.
-The later [current-steering DAC](../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
+The later [current-steering DAC](../../../../blocks/current_dac/README.md#7-the-two-dimensional-centroid-buys-measured-gradient-headroom)
 also bounds signed DNL/INL sensitivities; its rows-engine layout compared
 its common centroid with grouped sources, which its picture no longer
 draws. Its results supplement the historical tables below.
@@ -20,7 +20,7 @@ their quads among it. Step 1, the fingers recognised in the drawn cell,
 is matching.md's step 2 (`ic/ledare/layout/fingers.py`).
 It takes up the gradient model that
 [matching.md](matching.md#not-yet-at-all) leaves for
-later. The decisions are in [decisions/](../decisions/): "Gradients
+later. The decisions are in [decisions/](../../decisions/): "Gradients
 across a block are conditions of its spec, which measures what changes
 per unit of gradient" and the entries after it in specs.md; "An
 extracted netlist says where each transistor is" in verification.md; and
@@ -80,7 +80,7 @@ built's, are of `main` at e3aa89c, made by a scratch spike that the
   per parameter: each polarity's (x, y) and `worst`, the sum of the
   polarities' lengths. This preserves the original `per_gradient`
   calculation; solver work is now declared before checks run and cached
-  in separate Bazel actions. See [Declared bench measurements](../simulations.md).
+  in separate Bazel actions. See [Declared bench measurements](../../simulations.md).
 - **The low-offset OTA** (step 5) assumes 10 mV/mm of threshold and
   1 %/mm of current factor, and lets the offset from each be a tenth of
   its budget for mismatch, on top of the random offset, so both together
@@ -237,7 +237,7 @@ symmetry test passed the base OTA's plain pair at its sizes as well as
 its quads
 (`ic/blocks/ota/README.md`, finding 10), and a search that varies the
 picture would drop the quads, which cost wiring
-([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
+([concepts.md](../../concepts.md#where-layout-is-going-techniques-stated-not-drawn)).
 The PDKs publish no gradients. But for small gradients the offset is
 approximately linear, so a reference gradient measures a layout's
 offset per unit of gradient and compares layouts without knowing the
@@ -358,17 +358,17 @@ along x and along y, which decide what is left of a quadratic gradient's
 x² and y² terms; it leaves out the xy term, which no quad of two rows
 cancels.
 
-The [DAC's first- and second-moment example](../../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
+The [DAC's first- and second-moment example](../../../../blocks/current_dac/README.md#3-equal-centroids-leave-unequal-second-moments-and-diffusion-extents)
 shows this distinction in a ratioed two-dimensional array: both its
 common centroid and grouped control meet the chosen linear-gradient
 allocation, with much more margin for the centroid, yet the centroid's
 second moments remain unequal. Its
-[internal-diffusion-edge example](../../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
+[internal-diffusion-edge example](../../../../blocks/current_dac/README.md#1-a-centroid-does-not-determine-how-the-fingers-share-diffusion)
 also shows why a first-moment check cannot replace the dummies and
 diffusion-length rules. The gradient tests differentiate each signed
 code error before reducing over codes and direction; differentiating a
 maximum absolute error can hide its response. These findings open
-[groups steps 6 to 8](groups.md#dac-requirements-for-steps-6-to-8),
+[groups steps 6 to 8](../groups.md#dac-requirements-for-steps-6-to-8),
 without adding a second-order gradient or edge/stress model.
 
 ### What Ledare simulates
@@ -789,7 +789,7 @@ The declaration requires sixteen measurement cases, against the 100
 that the low-offset OTA's Monte Carlo test takes. Bazel shares identical
 complete solver sessions across declarations, independently of check
 sharding; the checks themselves run no solver. See
-[Declared bench measurements](../simulations.md) for the execution model.
+[Declared bench measurements](../../simulations.md) for the execution model.
 
 The reference sizes above control finite-difference precision; the
 physical assumptions in `ic/blocks/process.py` control the limits.

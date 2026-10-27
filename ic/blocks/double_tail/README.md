@@ -623,7 +623,7 @@ and compactness counts M0's fingers in the pair's array (its gaps, 3.4 /
 M0, whose narrower fingers share none of it (the rows share diffusion only
 between fingers of one width), so dummies at the row's ends
 (`row(..., dummies=1)`, step 6 of
-[proposals/matching.md](../../ledare/docs/proposals/matching.md)) would
+[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)) would
 leave the inner ends. The layout doesn't choose them: on the rows engine's
 layout, with a dummy at each end of every row, the NMOS latch met the
 dummies rule on gf180mcuD, but its row ends on the outputs, which its

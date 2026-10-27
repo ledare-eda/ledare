@@ -58,7 +58,7 @@ spelling, and multipliers would still need `m`).
 
 **Every instance parameter that the netlister writes is one that its
 subcircuit declares.** ngspice ignores an unknown parameter on a
-subcircuit's instance without a word (`delvto`, proposals/gradient.md), so
+subcircuit's instance without a word (`delvto`, proposals/done/gradient.md), so
 a descriptor that named one wrongly would simulate the device without it.
 `instance_parameters_test` netlists a device of each of a PDK's classes and
 checks each parameter of its line against those that the cell's

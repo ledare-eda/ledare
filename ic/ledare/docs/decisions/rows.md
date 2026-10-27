@@ -77,7 +77,7 @@ a plan with a turning open, naming the row and its line, and `to_proto`
 refuses to store one, as a stored plan is complete. So a block that
 wants a row turned otherwise states it and gets the columns and the
 tracks decided for it, which `with_row` on a completed plan leaves stale
-(proposals/rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
+(proposals/done/rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
 tail row turned up, as layout.md writes it, completes and draws on
 GF180MCU, which `ic/framework_tests/preamp_plan_test` checks). A turning
 stays optional, as the reason that the picture had for leaving it out
@@ -397,7 +397,7 @@ precise group have a gate beside it on both sides, and the only dummies
 were the mirror bank's MD, a schematic device that the picture named at
 its rows' ends, with a parameter that only the layout needs, its gate a
 net that the rows routed and that steered their turning.
-proposals/matching.md's step 6 makes dummies at a row's ends a plan option,
+proposals/done/matching.md's step 6 makes dummies at a row's ends a plan option,
 on which proposals/groups.md's step 8 (rows of dummies around an array)
 builds. A plan's `Transistors(..., dummies=n)` (plan.proto's `uint32
 dummies = 4`, 0 for none) puts n dummy fingers at each outer end of the
@@ -499,7 +499,7 @@ listed in `known_mismatches`. And no block but the mirror bank chooses
 them yet: with a dummy at each end of every row (a scratch probe on the
 blocks' parameters), the current mirror's row, which ends on `vss`, meets
 the dummies rule and brings its diffusion lengths from 68 to 30 % apart
-on SKY130 (−5.8 % to −1.5 % of the ratio, by proposals/matching.md's
+on SKY130 (−5.8 % to −1.5 % of the ratio, by proposals/done/matching.md's
 measure), but its cell is 31 % larger, past its area limit of a quarter
 more; the OTAs', the Miller OTA's, the preamplifier's, the comparators'
 and the folded cascode's rows end on tails, drains and bias nets, so
@@ -1160,7 +1160,7 @@ condition, where above the rows it takes 588 ps, too slow at one of its
 up beside the outputs (4.2 rather than 6.6 fF of wiring on each); the
 plain pair takes 386 ps in half the area. No block adopts the
 quad: what it buys, offset under process gradients, no model had, and
-the assumed-gradient measure (proposals/gradient.md, built in parallel)
+the assumed-gradient measure (proposals/done/gradient.md, built in parallel)
 was to measure it; the choice is to be made with both sides measured, so
 the parameter files left the options unset. That measure has since
 been built, the comparators' specs measure their gradients with it, and
@@ -1252,7 +1252,7 @@ the spec. The experiment initially left its representation open; !83's
 explicit intents and "StrongARM accepts unequal output-to-supply
 capacitances through its electrical contract" in blocks.md now resolve it and
 adopt two tracks on GF180. The one-layout-per-hierarchy part of
-proposals/rows_scaffolding.md's step 4 is now built separately (see
+proposals/done/rows_scaffolding.md's step 4 is now built separately (see
 "A module has one layout within a hierarchy").
 *Rejected:* restoring the old packing of crossing tracks with the
 channel's other tracks (would compare packing and crossing geometry
@@ -1716,7 +1716,7 @@ whatever the others' problems. Each message says what is wrong and what
 would be valid, in the plan's words (a statement as code, a channel by its
 index from the top and the rows beside it, the x of straps that meet), so
 that a block's author can fix it without the engine's code. The rules are
-the design's (proposals/rows_scaffolding.md), and three it didn't list: mirror
+the design's (proposals/done/rows_scaffolding.md), and three it didn't list: mirror
 images have as many fingers per place (`planning` refuses a picture
 otherwise); a row's `sd` and a crossing's `style` and `pins` are within
 their `Literal`s, which only code that ty doesn't check can break, and
@@ -2031,7 +2031,7 @@ library moves beside it; the quad kept clear; and the StrongARM's pair
 kept clear, whose clock's column, on the axis over the tail, and
 supply's pins stand beside it on gf180mcuD (on sky130A, at its earlier
 sizes, they are beside it already). *Rejected:* a keep-out on a row
-(proposals/matching.md's step 7, `Transistors(..., clear=)`):
+(proposals/done/matching.md's step 7, `Transistors(..., clear=)`):
 one keep-out is enough, and a group is where the other techniques of a
 matched group attach (a pattern, dummies around, a ring), as a quad of
 two rows is one group, not two rows each kept clear apart; the span of
@@ -2535,7 +2535,7 @@ half nets routed on each side of the axis apart. That is 852 entries, 21 of
 them errors. Since !56 it also pins `testing`'s quad with its inputs'
 crossing placed in each of its seven channels, and both its pairs between
 its rows in either order, on each PDK: 18 entries more (see "A pair crosses
-the axis in the channel that its plan names"). Since proposals/matching.md's
+the axis in the channel that its plan names"). Since proposals/done/matching.md's
 step 6 it also pins six of the pictures (`INVERTER`, `PAIR`, `MIRROR`,
 `QUAD`, `MIRROR_LOAD` and `TURNED`) with one and with two dummies at each
 end of every row, and the dummies that the rows report with them, which

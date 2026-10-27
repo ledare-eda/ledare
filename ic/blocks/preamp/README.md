@@ -355,7 +355,7 @@ The quad meets common centroid (0 nm apart), dispersion, compactness
 and the same well edges: what it is drawn for. Two of each member's
 eight fingers are at its rows' ends, with no gate beyond them: the
 layout doesn't put the rows' dummies there (`row(..., dummies=1)`, step
-6 of [proposals/matching.md](../../ledare/docs/proposals/matching.md)).
+6 of [proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)).
 With a dummy at each end of every row the quad and the loads would meet
 the dummies rule, but the quad's rows end on `tail` and the tail
 mirror's on `ibias`, so their dummies' gates, on `vss`, would need

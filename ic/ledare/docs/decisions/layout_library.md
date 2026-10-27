@@ -20,7 +20,7 @@ geometric core moves to Rust, whole.** The rows engine's concepts still
 change: twins, lost nets' tracks and their tiers, the four-track crossing
 and one pin per crossing net all came in the last weeks (!21, !25, !27,
 !29, !32), and a split into a generator, a plan format and a library that
-draws any plan is proposed (see [proposals/rows_scaffolding.md](../proposals/rows_scaffolding.md)).
+draws any plan is proposed (see [proposals/done/rows_scaffolding.md](../proposals/done/rows_scaffolding.md)).
 Ported now, it would be ported twice; in Python, a block's author can read
 and step through the code that draws the block; and speed is no reason
 yet, as a block's layout generator takes 2 to 21 ms and a random picture
@@ -120,7 +120,7 @@ Each technique comes with a way to state it; the library's rule that
 draws it; a check, made from the drawn cell, that the layout does it; and
 something that rewards it: a model in simulation, or until there is one,
 intent in the schematic that asks for it, as matched groups' levels ask
-for dummies (proposals/matching.md). A search keeps only what
+for dummies (proposals/done/matching.md). A search keeps only what
 something rewards: on GF180MCU, the low-offset OTA's Monte Carlo passes a
 plain pair as well as its quads, since it has none of the gradients that
 the quads cancel (`ic/blocks/ota/README.md`, finding 10), which its spec

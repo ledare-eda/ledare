@@ -18,7 +18,7 @@ which a netlist under a gradient writes a finger at a time, takes each
 finger's own random values, whose sum is the whole device's, so it moves
 alike to first order (see ic/ledare/sim/mismatch.py); an extracted
 netlist's fingers, devices already, keep theirs. See
-ic/ledare/docs/proposals/gradient.md.
+ic/ledare/docs/proposals/done/gradient.md.
 """
 
 from __future__ import annotations

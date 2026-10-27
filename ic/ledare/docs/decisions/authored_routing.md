@@ -7,7 +7,7 @@ picture's arrow ends a run at the cell's edge" on); and native row
 placement (`Layout.place_rows`, and `Layout.place_frames` for frames of
 rows side by side). See
 [routing.md](../routing.md) and [pictures.md](../pictures.md) for their
-use, and [proposals/routing.md](../proposals/routing.md) and
+use, and [proposals/done/routing.md](../proposals/done/routing.md) and
 [proposals/routing_pictures.md](../proposals/routing_pictures.md) for which
 blocks use them and what remains.
 

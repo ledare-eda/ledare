@@ -919,7 +919,7 @@ Legacy sketch scheduling, pairing proposal generation and whole-block experiment
 workflows remain outside the supported package. Intent assistance and geometric
 inspection now use the public native-placement and lowering results described above.
 The comparator still needs separate default qualification; see
-[proposals/routing.md](proposals/routing.md).
+[proposals/done/routing.md](proposals/done/routing.md).
 
 Native placement is owned by `rows/native.py`, using the same device builders,
 body validation and spacing calculation as automatic rows. It does not run the

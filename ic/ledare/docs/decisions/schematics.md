@@ -310,7 +310,7 @@ Hastings's grades of matching, each here a set of layout techniques that
 asks for everything the one below it does, not a mismatch (see "Symmetry
 and matching" in [concepts.md](../concepts.md); what each level asks of a
 layout, and how it is to be checked, is in
-[proposals/matching.md](../proposals/matching.md)). The level is required
+[proposals/done/matching.md](../proposals/done/matching.md)). The level is required
 (`LEVEL_UNSPECIFIED` is invalid), as a group without one says nothing that
 a check can act on. Circuit validation also rejects unknown numeric level
 values, which proto3 preserves: it names the value and group before a
