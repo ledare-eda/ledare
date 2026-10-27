@@ -941,7 +941,9 @@ def _place(
     if cells or not passive:
         problems = checking.native_problems(cells, devices, (), breaks=breaks)
         if problems:
-            raise PlanError.invalid(Stack(name="native", rows=tuple(cells)), problems)
+            raise PlanError.invalid_native(
+                rows, Stack(name="native", rows=tuple(cells)), problems
+            )
     # The same, bottom up, as the placed rows are: above the row below.
     rising = {len(cells) - k for k in breaks}
     if gaps and len(gaps) != len(rows) - 1:

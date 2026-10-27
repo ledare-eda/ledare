@@ -587,14 +587,14 @@ costs:
   row's settings split between `tap()` and
   `place_rows(rail_widths=...)`. *Proposal:* let a field be marked
   native-only.
-- **The plan in a `LayoutError` leaves out rows of resistors** (!210).
-  An error of native placement prints the rows as a `Stack` plan,
-  numbering them, and the plan has no rows of resistors, which its proto
-  can't hold: in the resistor-load preamplifier's, `rows[0]` is the tap
-  below its loads, not the loads, so the numbers don't match the rows
-  that `place_rows` was given (its size variants' golden, "bias
-  fingers+1", before `drawable` refused it). *Proposal:* print native
-  rows as `place_rows` takes them, resistors included.
+- **`finish` numbers native rows without their passive rows**
+  (`techniques.undummied`, from `Layout.finish`). Where a row's drawn
+  dummies differ from what it states, the message names the row by
+  `Stack.row_name`, among the rows of transistors and taps only, so with a
+  passive row above it its `rows[k]` isn't the one that `place_rows` was
+  given; the row's repr beside it says which. Native placement's own
+  error numbers them as `place_rows` takes them. *Proposal:* the same
+  numbering there.
 - **`lower` takes the native rows as parallel mappings** (!216).
   `pins`, `objects`, `object_layers` and now `object_spaces` are four
   views of `NativeRows` that every caller passes and `renaming.reversing`

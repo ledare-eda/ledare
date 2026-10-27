@@ -1515,14 +1515,19 @@ line `Plan:` and the plan's listing. A path names a statement (`rows[2]`,
 or "" for the plan); one that names none, such as a path into a statement
 (`rows[2].sd`), is printed as it is, without a source, so a problem of part
 of a statement has the statement's path and says in `wrong` which part is
-wrong. `RowsError` moved from `picture` to `plan`, so that the format,
-whose `PlanError` is a `RowsError`, imports no other module of the
-package: `picture` is to be the generator's input, which a stored plan
-doesn't depend on.
+wrong. Native placement's error (`PlanError.invalid_native`) lists its
+rows after a line `Rows:` instead, as `place_rows` takes them, numbers its
+problems' paths among them, and names a problem of them all
+`place_rows(...)`'s: a plan holds no passive rows, so its numbers would
+skip the rows of resistors and capacitors. `RowsError` moved from
+`picture` to `plan`, so that the format, whose `PlanError` is a
+`RowsError`, imports no other module of the package: `picture` is to be
+the generator's input, which a stored plan doesn't depend on.
 *Rejected:* validators that format their own messages (each, in whatever
 language, would need the statements' sources and the plan's listing);
 keeping `RowsError` in `picture`, with `plan` importing it (the format
-would import the generator's input).
+would import the generator's input); for native placement, a plan that
+holds its passive rows (a plan's proto can't hold them).
 
 **The rows engine is split into a generator and a library, which meet at a
 plan.** The generator (`rows/generating.py`, `generate`) makes a plan of a
