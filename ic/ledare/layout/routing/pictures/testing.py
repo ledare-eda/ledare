@@ -31,7 +31,11 @@ drew the same geometry as before (!116).
 may change the graph or the picture's orders, and how many edits, moves and
 swaps each constant takes, with which verdict, is pinned, with those that
 change what the symmetry check finds and those that add an order only a
-wire at its ends implies.
+wire at its ends implies. A block whose check takes long splits it between
+two test classes, which ``tools/python/sharded_unittest.py`` deals to shards
+of their own where the test's ``shard_count`` gives each one, each trying
+one kind of edit (``only``): the edits of lines and columns, or the moves
+and swaps.
 """
 
 from __future__ import annotations
@@ -81,6 +85,9 @@ Extent = tuple[int, int, int, int]
 # The picture of an outcome whose move or swap was made in every constant of
 # the composition alike.
 ALIKE = "all alike"
+# A kind of edit that the check tries: an edit of one line or column, or a
+# move or a swap of columns.
+Kind = Literal["lines and columns", "moves and swaps"]
 
 
 @dataclass(frozen=True)
@@ -243,6 +250,7 @@ def edit_outcomes(
     composition: Composition,
     expand: Expand,
     symmetry: Sequence[Symmetry] = (),
+    only: Kind | None = None,
 ) -> list[Outcome]:
     """What each edit of one line or column that the tools accept on a
     constant of ``composition``, at every position, and each move and swap
@@ -250,7 +258,7 @@ def edit_outcomes(
     constant and in all alike (an edit of a line or a column in each
     constant where it falls, see ``_alike``), does to the expansion that
     ``expand`` gives for the composed picture with the declarations
-    ``symmetry``.
+    ``symmetry``; with ``only``, each edit of that kind alone.
 
     The expansion before the edit is compared with each of its names as the
     expansion after it names the element that the edit moved: most stay the
@@ -272,7 +280,7 @@ def edit_outcomes(
         with ends_unheld():
             plain = expand(whole, ())
     outcomes: list[Outcome] = []
-    for names, operation, at, to, positions in _tries(composition, before):
+    for names, operation, at, to, positions in _tries(composition, before, only):
         edits: dict[str, Edited] = {}
         try:
             for name in names:
@@ -357,10 +365,13 @@ def movable_columns(picture: Picture) -> list[int]:
 _Try = tuple[tuple[str, ...], Operation, int, int | None, Mapping[str, int]]
 
 
-def _tries(composition: Composition, before: _Parsed) -> list[_Try]:
+def _tries(
+    composition: Composition, before: _Parsed, only: Kind | None = None
+) -> list[_Try]:
     """The edits to try: every edit of one line or column, and every move
     and swap of the columns that hold something, in each constant; where
-    the composition has several, each of them in all of them alike."""
+    the composition has several, each of them in all of them alike. With
+    ``only``, those of that kind."""
     tries: list[_Try] = []
     for name in composition.names:
         own = before.own[name]
@@ -379,7 +390,12 @@ def _tries(composition: Composition, before: _Parsed) -> list[_Try]:
     if len(composition.names) > 1:
         tries += _alike(composition, before)
         tries += _moves(composition.names, list(before.own.values()))
-    return tries
+    return [t for t in tries if only in (None, _kind(t[1]))]
+
+
+def _kind(operation: Operation) -> Kind:
+    moves = ("move_column", "swap_columns")
+    return "moves and swaps" if operation in moves else "lines and columns"
 
 
 def _alike(composition: Composition, before: _Parsed) -> list[_Try]:
@@ -445,18 +461,25 @@ def _moves(names: tuple[str, ...], own: Sequence[Picture]) -> list[_Try]:
     return moves
 
 
-def summary(composition: Composition, outcomes: Sequence[Outcome]) -> str:
+def summary(
+    composition: Composition, outcomes: Sequence[Outcome], only: Kind | None = None
+) -> str:
     """What a block's test pins of the outcomes on one composition: for each
     constant, and for all constants alike, how many accepted edits got each
     verdict, and how many moves and swaps did; which change what the
     symmetry check finds, which the tools don't check, and which change the
     graph or the orders, with the first thing each of the last two changes;
-    and which add tolerated orders, of those that the composition takes."""
-    out = [f"{composition}\n"]
+    and which add tolerated orders, of those that the composition takes.
+    With ``only``, the outcomes of that kind of edit alone, as the first
+    line says, and each constant's count is of them."""
+    outcomes = [o for o in outcomes if only in (None, _kind(o.operation))]
+    out = [f"{composition}" + (f" ({only} only)" if only else "") + "\n"]
     for name in (*composition.names, ALIKE):
         own = [o for o in outcomes if o.picture == name]
         moves = [o for o in own if o.to is not None]
         edits = [o for o in own if o.to is None]
+        if only == "moves and swaps":
+            edits, moves = moves, []
         if name != ALIKE or edits or moves:
             out.append(f"  {name}: {_tally(edits) or 'no edit accepted'}\n")
             if moves:
@@ -509,6 +532,7 @@ def assert_edits_keep_routing(
     symmetry: Sequence[Symmetry] | Mapping[Composition, Sequence[Symmetry]] = (),
     expected: str,
     imported: Sequence[ModuleType] = (),
+    only: Kind | None = None,
 ) -> None:
     """Assert that no edit of one line or column, and no move or swap of
     columns, that the tools accept on a picture of ``module`` fails to
@@ -526,7 +550,10 @@ def assert_edits_keep_routing(
     imported picture is edited in its composition as the module's own are.
     ``symmetry`` holds the declarations that the block expands every
     composition with, or, where it expands them with different ones, as
-    two layouts in one module may, each composition's."""
+    two layouts in one module may, each composition's. With ``only``, it
+    tries the edits of that kind alone, and ``expected`` holds their
+    summary, so that two test classes, in shards of their own, can split a
+    long check between them, a kind each."""
     declarations: dict[Composition, Sequence[Symmetry]]
     if isinstance(symmetry, Mapping):
         test.assertEqual(
@@ -561,11 +588,11 @@ def assert_edits_keep_routing(
         with test.subTest(composition=str(composition)):
             test.assertEqual(composition.picture(by_name), drawn)
             outcomes = edit_outcomes(
-                found, composition, expand, declarations[composition]
+                found, composition, expand, declarations[composition], only
             )
             wrong = [o for o in outcomes if o.verdict == "error"]
             test.assertEqual([str(outcome) for outcome in wrong], [])
-        summaries.append(summary(composition, outcomes))
+        summaries.append(summary(composition, outcomes, only))
         pinned += [
             f"{composition}: {o}"
             for o in outcomes

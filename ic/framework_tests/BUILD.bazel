@@ -316,27 +316,26 @@ py_test(
     ],
 )
 
-# The folded cascode's picture (ic/blocks/folded_cascode), in four shards,
-# a test class each: the expansion's (the symmetry report and every edit
-# that the edit tools accept, some 23,000 tries), the block's draw (its
-# gaps derived, auto), the relabelled picture's (drawn twice at the
-# block's gaps, stated) and the reversed names' (drawn once, then its
-# graph lowered twice). Enormous for the edits, which took 735 s under a
-# heavy load (a load average near 80 on 32 cores) and 324 s at one of 35 to
-# 51; the draws' shards took 32 to 68 s there, when deriving the gaps took
-# about 25 s on a quiet machine. Since !205 deriving them takes about 10 s
-# (gap 21 of ic/ledare/docs/proposals/routing_pictures.md). The
-# expansion's shard took 339 s at a load average of 15 to 23, and 226 s
-# once the edit tool kept its parse of the unedited picture for all the
-# edits that the test tries, and the test reused each edit's parse of the
-# edited one. After a change to the pictures library, that shard was 277 s
-# of a full run's critical path of 286 s; the edits of lines and columns
-# are about 60 % of it, the moves and swaps the rest.
+# The folded cascode's picture (ic/blocks/folded_cascode), in five shards,
+# a test class each: the expansion's (the symmetry report, and every edit
+# of a line or a column that the edit tools accept, of 783 tries), the
+# moves' (every move and swap of columns that they accept, of 22,100), the
+# block's draw (its gaps derived, auto), the relabelled picture's (drawn
+# twice at the block's gaps, stated) and the reversed names' (drawn once,
+# then its graph lowered twice). The edits are split by kind as, in one
+# shard, they set the critical path of a full run after a change to the
+# pictures library, 277 s of its 286 s. Run side by side at a load average
+# of 34 to 36 on 32 threads, the unsplit check took 448 s, and its two
+# shards 281 s (the edits of lines and columns) and 178 s (the moves and
+# swaps); at that load the draws' shards took 22 to 25 s. Enormous still:
+# in a full run under a heavier load, when the current DAC's picture test
+# took 387 s rather than its usual 64 to 122 s, the longer shard took
+# 470 s, half of the 900 s that a large test gets.
 py_test(
     name = "folded_cascode_picture_test",
     size = "enormous",
     srcs = ["folded_cascode_picture_test.py"],
-    shard_count = 4,
+    shard_count = 5,
     deps = [
         "//ic/blocks/folded_cascode",
         "//ic/blocks/folded_cascode:folded_cascode_parameters",

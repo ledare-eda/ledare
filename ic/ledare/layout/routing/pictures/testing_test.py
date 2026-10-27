@@ -28,6 +28,7 @@ from ic.ledare.layout.routing.pictures.testing import (
     ALIKE,
     Composition,
     Expand,
+    Kind,
     Outcome,
     assert_edits_keep_routing,
     edit_outcomes,
@@ -212,6 +213,72 @@ class ImportedTest(unittest.TestCase):
             unchanged,
             expected=self.expected(),
             imported=[default],
+        )
+
+
+class OnlyTest(unittest.TestCase):
+    """Two test classes may split a long check between them, each trying
+    one kind of edit (``only``), as the folded cascode's picture test does:
+    here on the default's BASE under its TOP (edits_fixture_default.py)."""
+
+    maxDiff = None
+    composition = Composition(("BASE",), "TOP")
+    sources = (Source("BASE", default.BASE), Source("TOP", default.TOP))
+
+    def test_the_two_kinds_give_every_outcome_once(self) -> None:
+        every = edit_outcomes(self.sources, self.composition, unchanged)
+        lines = edit_outcomes(
+            self.sources, self.composition, unchanged, only="lines and columns"
+        )
+        moves = edit_outcomes(
+            self.sources, self.composition, unchanged, only="moves and swaps"
+        )
+        self.assertTrue(lines and moves)
+        self.assertEqual(lines, [o for o in every if o.to is None])
+        self.assertEqual(moves, [o for o in every if o.to is not None])
+        # The summary of a kind counts that kind's alone, whatever else it
+        # is given.
+        kinds: tuple[tuple[Kind, list[Outcome]], ...] = (
+            ("lines and columns", lines),
+            ("moves and swaps", moves),
+        )
+        for kind, outcomes in kinds:
+            with self.subTest(kind=kind):
+                self.assertEqual(
+                    summary(self.composition, every, kind),
+                    summary(self.composition, outcomes, kind),
+                )
+
+    def test_each_kind_pins_its_own_summary(self) -> None:
+        # The first line says which kind the check tried, and each
+        # constant's count is of that kind: for the moves and swaps, the
+        # count that the whole check's summary gives on its "moves and
+        # swaps:" line.
+        assert_edits_keep_routing(
+            self,
+            default,
+            [(self.composition, default.routing())],
+            unchanged,
+            expected="""
+            BASE under TOP (lines and columns only)
+              BASE: 8 same, 9 misaligned
+              TOP: 9 same, 10 misaligned
+              all alike: 15 same
+            """,
+            only="lines and columns",
+        )
+        assert_edits_keep_routing(
+            self,
+            default,
+            [(self.composition, default.routing())],
+            unchanged,
+            expected="""
+            BASE under TOP (moves and swaps only)
+              BASE: 8 same
+              TOP: 7 misaligned
+              all alike: 9 same, 8 misaligned
+            """,
+            only="moves and swaps",
         )
 
 

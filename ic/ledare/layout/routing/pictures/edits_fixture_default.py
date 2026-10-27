@@ -1,6 +1,7 @@
 """A default layout's pictures, for the edit check's tests of ``imported``
-(testing_test.py, ImportedTest): BASE, with TOP drawn over it, which the
-alternative's file draws over its own picture (edits_fixture_alternative.py).
+(testing_test.py, ImportedTest) and of ``only`` (OnlyTest): BASE, with TOP
+drawn over it, which the alternative's file draws over its own picture
+(edits_fixture_alternative.py).
 """
 
 from ic.ledare.layout.routing.pictures import Picture, overlay, parse
