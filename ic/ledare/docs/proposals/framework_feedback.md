@@ -1,7 +1,7 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !216 and !217 reported about Ledare itself (gaps,
+!188 to !193, !206, !209, !210, !213, !216, !217 and !220 reported about Ledare itself (gaps,
 footguns, error messages, ergonomics, tooling and docs), each claim about
 the code checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
@@ -25,6 +25,7 @@ An item names the merge requests whose authors raised it:
 | !213 | The voltage divider's pictures (composition.md's step 3) |
 | !216 | Capacitor rows among native rows, routed from pictures (composition.md's step 4) |
 | !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
+| !220 | The gaps between frames derived, the frames placed again by the rules at their new heights (composition.md's step 6) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -62,8 +63,8 @@ and functions rather than lines, which move.
   terminals' labels, is built (!209), and so are its step 2, the
   resistor-load preamplifier's picture (!210), its step 3, the
   voltage divider's pictures (!213), its step 4, rows of a capacitor
-  (!216), and its step 5, frames of rows side by side, the gaps between
-  them pinned (!217); the rest isn't.
+  (!216), its step 5, frames of rows side by side (!217), and its step 6,
+  the gaps between them derived (!220); the rest isn't.
 - **The last block on the rows engine**, `miller_ota`, then deleting
   the rows engine's routing (routing_pictures.md, "Next", step 9). The
   Miller OTA (stacks side by side, its compensation's resistor and
@@ -252,20 +253,7 @@ costs:
   measured). *Proposal:* stacking keeps a capacitor's own space on its
   plate's layer, as the lowering and the packing do, and draws one NDMY
   over capacitor rows nearer than its space.
-- **The gaps between frames are pinned** (!217). `place_frames` refuses
-  `auto` and `at_least` between frames, so the Miller OTA's `stage_gap`,
-  a least of 5 µm, can't be stated yet: composition.md's step 6 frees
-  them. The room already frees the frames across, each gap at least as
-  placed, and reports them (`_frames_room`, `FrameGap`), and
-  `Room.widens` counts them, whose `free` is always False. Left:
-  `FrameGap.free` from the stated gaps; `Layout._widened` and `draw`'s
-  loop taking the frames' gaps beside the rows' (both take `room.gaps`,
-  the rows', alone); and placing the frames again with the room's gaps as
-  least values, as far apart as the rules at their new heights ask,
-  which may be more than the room found, so that a lowering may place
-  them again more than once (composition.md, section 1). *Proposal:*
-  composition.md's step 6.
-- **A picture of frames takes no symmetry declarations** (!217). `expand`
+- **A picture of frames takes no symmetry declarations** (!217, !220). `expand`
   refuses them until a declaration's `frame=` confines one to a frame's
   columns (composition.md, section 1); the Miller OTA's core states its
   `mirror_x` and `half_turn` within its frame (section 3). More hangs on
@@ -274,7 +262,15 @@ costs:
   each other's images (`_gaps_together`), which on frames returns each
   gap alone, so a group whose members stand in a frame's rows in unequal
   shares, which a declaration would hold together, is refused whatever
-  the picture draws. *Proposal:* step 7 adds `frame=` to `_correspond`, `_ports`,
+  the picture draws. Since !220 `draw` refuses too a common-centroid or
+  dispersion group in unequal shares on the two sides of a gap between
+  frames that the lowering may move, deriving it or a gap that moves it,
+  which no declaration can pair. Of the
+  Miller OTA's groups, the precise pairs (M1/M2, M3/M4) stand in the
+  core, whose derived gaps step 7's declarations must hold; the bias
+  group (M8, M5, M7) spans the core and the second stage, but is a
+  minimal match, neither, so a derived `stage_gap` passes it (read from
+  `miller_ota.py`). *Proposal:* step 7 adds `frame=` to `_correspond`, `_ports`,
   `_within` and `_about` (composition.md, section 4), and `_gaps_together`
   per frame, its gaps indexed by `NativeRows.adjacent` rather than by the
   row above, as `_check_mirrored_rows` indexes them since !217.
@@ -288,9 +284,26 @@ costs:
   the ground rail's line, "both bottom rails being level", the core's
   ground tap's and the compensation's resistor's: unchecked. BOTTOM's
   compensation ends with its capacitor, and joins its resistor's rail
-  through a column. *Proposal:* step 7 measures it; where they don't
+  through a column; !220 didn't measure it either. *Proposal:* step 7
+  measures it; where they don't
   stand level, a column, as BOTTOM's, or decision 3's deferred alignment
   of named rows (`align=("ground", "ground2")`).
+- **A gap between frames counts from the rows' envelopes, where the rows
+  engine's counted from the frames' boxes** (!220; read from the code,
+  not measured). `place_frames` measures a gap between frames from the
+  left frame's envelope, the box of its rows' envelopes (their diffusion
+  and taps, a passive row's drawing), to the right one's; the rows
+  engine's `Beside` measures `min_gap` from the packed frames' boxes
+  (`composition.py`), which hold their wells and implants. So the Miller
+  OTA's `stage_gap`, 5 µm "to keep the independent second-stage well away
+  from the matched pair", stated as `at_least(5000)` in step 7 would put
+  the two wells nearer each other than the rows engine does, by their
+  reach past their rows on each side. And a frame's envelope is its widest
+  row's: `frame_cases.py`'s WIDE first stands 0 nm from the compensation's
+  envelope, its resistor's box, while the capacitor above the resistor
+  stands 2 µm from the stage. *Proposal:* step 7 finds the least between
+  envelopes that keeps the well's edge where `stage_gap` meant, and says
+  in its proto comment what it measures.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -479,8 +492,47 @@ costs:
   and moves the bottom ones, while the pin's boundary stays at its y, so
   for such a block the room may differ from what placing the frames there
   draws (read from `_frames_room` and `_anchors`; no block states one).
-  *Proposal:* the room keeps the first frame's bottom row where a side
-  edge's pin is stated, its aligned rows tied to it.
+  !220, freeing the gaps between frames, kept the aligned rows too: the
+  room and placement both keep the first frame at x = 0, so only such a
+  pin tells the two apart. The Miller OTA states no pins (its parameters
+  have no `pins`), so step 7 needn't tie them either. *Proposal:* the
+  room keeps the first frame's bottom row where a side edge's pin is
+  stated, its aligned rows tied to it.
+- **A check of what a gap moves was written for one frame** (!220).
+  `_check_mirrored_rows` summed a matched group's places below each gap
+  that the lowering derives, the rows that the gap moves where one frame
+  stands. Where frames aligned at their bottoms stand side by side, a gap
+  between a frame's rows moves the rows above it against the other
+  frames, so for a group in two frames the check refused layouts whose
+  centroids no gap moves and passed ones that it moves, without a word,
+  as no block places such a group; !220 counts the rows away from the
+  aligned row, and its test fails on the old count. Step 7's
+  `_gaps_together` per frame, and any check by gap after it, needs the
+  same side; and which gaps move a gap between frames, a pinned one among
+  them, `_moving_frames` works out apart. *Proposal:* `NativeRows` says
+  which rows each gap moves against the others, and which gaps move each
+  gap between frames, which every check reads.
+- **Nothing says that the rules set a pinned gap between frames, which
+  moves when the frames are placed again** (!220; measured with
+  `native.place_frames` at wider rows, not met in a draw). A pinned gap
+  between frames is the stated least or what the rules between the frames
+  ask at their heights, as its contract says, so placing the frames again
+  may narrow it as well as widen it, a frame beyond it moving nearer:
+  `frame_cases.py`'s BOTTOM at gaps (0, 0), the second stage's middle gap
+  4 µm wider, goes from 2260 to 860 nm between the stages and from 1630 to
+  1430 before the compensation on gf180mcuD, and from 1620 to 620 and from
+  1375 to 1320 on sky130A. That is right: kept at least as placed, a stated
+  gap would draw what the placements tried decided, where a stated gap
+  draws what the same gap derived draws. But the frames' description gives
+  such a gap as placed beside its stated value, without saying that the
+  rules set it, and an error whose routing fit the wider gap says that the
+  pinned gap needs room, though the frames stood far enough apart before;
+  !220's own check of matched groups across frames exempted pinned gaps
+  until its review found that one moved MN2 towards MN1 (decisions/
+  authored_routing.md, "A group in several rows across a derived gap is
+  declared symmetric top to bottom"). *Proposal:* the frames' description,
+  and an error's room that names a pinned gap between frames, say where the
+  rules at the frames' heights set it rather than its stated value.
 - **A picture's symmetry check passes and the extracted symmetry test
   fails** (!190): a rail's coupling beside a half-turn crossing, unequal
   via counts on mirrored paths. Each retry costs 3 to 10 minutes.
@@ -618,7 +670,7 @@ costs:
   stand on), which the layout and the expansion read rather than its
   kind.
 - **Two readers of a picture's rows and rails, and two room solvers**
-  (!217). So that every one-frame picture reads, errs and expands as it
+  (!217, !220). So that every one-frame picture reads, errs and expands as it
   did, and every one-frame layout's room is what it was, `picture.py`
   reads frames' rows and rails by readers of their own (`_frame_bands`,
   `_frame_rails`, `_frame_rail_labels`) beside `_bands` and the rail
@@ -626,9 +678,16 @@ costs:
   beside `_lowest_room`, which solves by differences' least values where
   it can, where the frames' room always runs the metric solve, as its
   objective needs sums. A fix in one reader or solver misses the other.
-  *Proposal:* one reader and one solver, a one-frame picture and layout
-  being one frame, in a change that may move one-frame rooms' tie-breaks
-  and messages, with the goldens and the picture tests as its check.
+  And two widening loops, `lower`'s and `draw`'s, each of which decides
+  whether a gap may widen and calls `Layout._widened`: !220 changed the
+  room's hold in `_frames_room` alone, but had to change the question
+  whether any gap may widen in five places (both loops, `_reported` and
+  `_check_mirrored_rows`), now `NativeRows.any_free`, and the call in
+  both loops. *Proposal:* one
+  reader and one solver, a one-frame picture and layout being one frame,
+  in a change that may move one-frame rooms' tie-breaks and messages,
+  with the goldens and the picture tests as its check; and one widening
+  loop that `lower` and `draw` share.
 - **A picture of frames is wide, and was composed by a script** (!217).
   The fixtures' pictures are 16 and 18 lines by about 125 columns, three
   frames side by side, and composition.md's gf180mcuD Miller drawing about
@@ -661,8 +720,38 @@ costs:
 
 ## Tooling and iteration time
 
+- **Nothing says what set a gap between frames** (!220). The frames'
+  description gives each gap between them as placed and as stated, not
+  which two shapes and which rule set it, so finding a fixture whose gap
+  the rules at the frames' new heights widen took six probes: none of
+  !217's cases does, as the capacitor's clearance (1630 nm on gf180mcuD)
+  keeps the stage from the compensation at every height; one probe placed
+  the frames with wider rows (`native.place_frames(at=...)`) and measured
+  the gaps, another drew TOP's picture over blocks of other sizes, through
+  resistors of 1 to 12 strips and capacitors whose least on GF180MCU is
+  5 by 5 µm, with sky130A's resistors 0.35 µm wide whatever is asked,
+  before WIDE showed it on both PDKs. WIDE's effect rests on a margin: on
+  sky130A its second stage as placed first stops 0.33 µm short of the
+  resistor's clearance by the envelopes that its test compares, about
+  0.2 µm by the implant that the rules see (1.3 µm on gf180mcuD), so a
+  change that grows the stage's first placement by that much leaves the
+  case showing nothing, which its test then reports. *Proposal:* the
+  frames' description names, for each gap between frames, the shapes and
+  the rule that set it, as the room names its constraints, so that a test
+  pins what set a gap rather than a margin.
+- **Ledare's own fixtures have no goldens** (!220). Blocks and the
+  framework tests' size variants have goldens, but nothing pins the
+  drawings of `frame_cases.py`, `capacitor_cases.py` and the other picture
+  fixtures, only the gaps and orders that a test asks for, so a change
+  meant to leave them as they were has nothing to show that it did. !220
+  showed its fixtures at step 5's pinned gaps unchanged by a scratch probe
+  that hashed each case's drawn cell and description at four sets of
+  gaps on both PDKs, run on the old code by checking `ic/` out at the old
+  commit within the worktree, after a temporary commit of the work, and
+  back. *Proposal:* a golden test of Ledare's fixtures' drawings, a golden
+  per case and PDK, which `golden_update` updates as it does the blocks'.
 - **Little describes a drawn layout, and nothing compares two runs'
-  reports** (!189, !191, !193, !210, !213). The rows' gaps and places are
+  reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
   box and description, and `Drawn` keeps how many lowerings `draw` took
   and how long, and the symmetry report every mirror comparison with its
@@ -682,9 +771,14 @@ costs:
   and from a sweep's report, which nests the spec's reports otherwise, by
   a second parser; the 9.6 Ω that failed a draft was found by reading the
   extracted netlist's resistors by hand (see "Where a pin stands on its
-  net" under [Footguns](#footguns)). *Proposal:* a `describe` binary over
-  `Drawn` and the dump, a report diff, and the coupling between mirror
-  images in the symmetry report.
+  net" under [Footguns](#footguns)). Nor does `Drawn` keep each placement
+  of the rows: the room that the lowering found and the gaps that placing
+  the rows or frames again drew, which differ where the rules at the new
+  heights ask more than the room (`frame_cases.py`'s WIDE), so !220's
+  probe wrapped `Layout._widened` to see them. *Proposal:* a `describe`
+  binary over `Drawn`, each placement's room and gaps among it, and the
+  dump, a report diff, and the coupling between mirror images in the
+  symmetry report.
 - **A sweep runs every test at every condition** (!188, !210):
   `Sweep.tests` and `--tests` select tests, but no sweep narrows the
   conditions; six variants took 15 to 80 minutes with every test. Nor
@@ -808,6 +902,18 @@ costs:
 - Both of `frame_cases.py`'s fixtures drew in 3 to 9 lowerings, 0.2 to
   0.6 s, their rows' gaps derived within each frame, and passed DRC and
   LVS on both PDKs on their first check, in about 4 s a PDK (!217).
+- Freeing the gaps between frames took the room nothing new (!220):
+  step 5's already freed each frame across, each gap at least as placed,
+  so the gaps that the layout lets widen are only no longer held; and
+  placing the frames again with the room's gaps as least values drew each
+  fixture after one or two placements, every free gap only growing, so
+  that they can't cycle. Every block's golden, every picture test and the
+  fixtures at step 5's pinned gaps drew as before.
+- `lower` alone, given the orders that `draw` completed, derived the same
+  gaps between rows and frames as `draw` on every fixture (a probe), so
+  the two widening loops agree; and ty caught the one test that compared
+  a gap between frames, an `int | AtLeast` since !220, with an int, when
+  the change was split into commits that each pass (!220).
 - The error's room named the remedy at the first narrow gap (!217): TOP's
   second gap pinned at 1000 nm, too narrow for out's column beside the
   capacitor's plate, failed with "frames second to compensation 1725 nm

@@ -26,7 +26,7 @@ at the level that suits the block:
   terminal bindings for authored routing
   (see ic/ledare/docs/routing.md); `place_frames`, several such frames of
   rows side by side, aligned at their top or bottom rows, the gaps between
-  them pinned; and `state`, the techniques of that
+  them as between rows; and `state`, the techniques of that
   routing (a net's columns shielded, rows kept clear), which `finish`
   checks from the drawn cell.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
@@ -773,7 +773,7 @@ class Layout:
     def place_frames(
         self,
         *frames: Frame,
-        gaps: Sequence[Gap],
+        gaps: Sequence[Gap] = (),
         align: Align,
         rail_widths: Mapping[str, int] | None = None,
     ) -> NativeRows:
@@ -789,18 +789,23 @@ class Layout:
         rows: its axis at x = 0 and its bottom row's diffusion from y = 0.
         Each stands as near the frames before it as the rules between their
         shapes allow, implants and wells among them, a passive row's
-        drawing's clearance kept from its envelope, but ``gaps`` nm at least
-        from the one before, between their envelopes: one gap between each
-        two neighbouring frames, a nonnegative number of nm, pinned, which
-        the routing can't widen. Rows' names are unique across the frames,
-        as a picture names its rows by them; ``rail_widths`` is as
+        drawing's clearance kept from its envelope, but at least the gap
+        stated from the one before, between their envelopes: ``gaps`` gives
+        one between each two neighbouring frames, as `place_rows` takes a
+        gap between rows: ``auto``, as near as the rules allow, which the
+        lowering widens to the room that its constraints need;
+        ``at_least(n)``, nonnegative integer nm, which it widens likewise; or
+        a number of nm, pinned, which the routing can't widen. Omitted,
+        every gap is ``auto``. Rows' names are unique across the frames, as
+        a picture names its rows by them; ``rail_widths`` is as
         `place_rows` takes it. A lowering that widens a frame's gaps
-        between its rows places every frame again, aligned as stated, the
-        gaps between the frames as stated or as far apart as the rules
-        between their shapes at their new heights ask (``native_rows``).
-        The schematic's pairs are checked as `place_rows` checks them, each
-        frame's rows mirrored about its own axis. No routing is generated
-        and no pins exported."""
+        between its rows, or a gap between frames, places every frame
+        again, aligned as stated, each at its new height and as far from
+        the one before as the gap that it found or stated, or as the rules
+        between their shapes there ask (``native_rows``). The schematic's
+        pairs are checked as `place_rows` checks them, each frame's rows
+        mirrored about its own axis. No routing is generated and no pins
+        exported."""
         rows = [r for f in frames if isinstance(f, Frame) for r in f.rows]
         self._check_unplaced(rows)
         try:
@@ -876,14 +881,17 @@ class Layout:
             len(self._columns),
         )
 
-    def _widened(self, gaps: Sequence[int]) -> NativeRows:
+    def _widened(self, gaps: Sequence[int], apart: Sequence[int] = ()) -> NativeRows:
         """The native rows placed again, at ``gaps`` (nm, between their
         envelopes, top to bottom), where a lowering widens the gaps that
         place_rows was given as at least a value: their shapes, implants
         and wells in place of those that place_rows drew, the same in all
-        but where across the rows they stand. Refused once anything else
-        is drawn, before place_rows or after it, which would no longer stand
-        where the rows are."""
+        but where across the rows they stand. Where frames stand side by
+        side, ``gaps`` are each frame's in turn, and ``apart`` the least
+        gaps between the frames, left to right, one for each, of which
+        those that the lowering may widen are kept (``_frames_widened``).
+        Refused once anything else is drawn, before place_rows or after it,
+        which would no longer stand where the rows are."""
         native = self._native_rows
         name = self.schematic.name
         if native is None:
@@ -895,11 +903,14 @@ class Layout:
                 f"{name}: the routing needs the rows further apart, but shapes, "
                 "pins, blocks or passives drawn before the routing would no "
                 "longer stand where the rows are: draw them after it, or pin "
-                "the gaps (place_rows's gaps as numbers)"
+                "the gaps (place_rows's gaps as numbers, or place_frames's and "
+                "its frames')"
             )
+        if apart and not native.frames:
+            raise LayoutError(f"{name}: no frames to place again apart")
         try:
             if native.frames:
-                moved = self._frames_widened(native, gaps)
+                moved = self._frames_widened(native, gaps, apart)
             else:
                 moved = native_rows.place(
                     self.tech,
@@ -921,15 +932,27 @@ class Layout:
         self._native_rows = moved
         return moved
 
-    def _frames_widened(self, native: NativeRows, gaps: Sequence[int]) -> NativeRows:
+    def _frames_widened(
+        self, native: NativeRows, gaps: Sequence[int], apart: Sequence[int]
+    ) -> NativeRows:
         """``native``'s frames placed again, their rows at ``gaps`` (nm,
         between each frame's rows, frame by frame, as ``native.adjacent``
         gives them), each frame's gaps stated as they were, aligned as they
-        were, the gaps between them as stated."""
+        were; the gaps between them that the lowering may widen at least
+        ``apart`` (nm, left to right, one for each, so that none is placed
+        nearer than the room found), the others as stated, each frame as far
+        from the one before as that or the rules between their shapes at
+        their new heights ask."""
         if len(gaps) != len(native.adjacent):
             raise LayoutError(
                 f"{self.schematic.name}: the rows are placed again with "
                 f"{len(gaps)} gaps, where they have {len(native.adjacent)}"
+            )
+        if len(apart) != len(native.frame_gaps):
+            raise LayoutError(
+                f"{self.schematic.name}: the frames are placed again with "
+                f"{len(apart)} gaps between them, where they have "
+                f"{len(native.frame_gaps)}"
             )
         declared = {r.declaration.name: r.declaration for r in native.rows}
         frames: list[Frame] = []
@@ -957,6 +980,7 @@ class Layout:
             align=native.align,
             rail_widths=native.rail_widths,
             at=at,
+            apart=list(apart),
         )
 
     @contextmanager

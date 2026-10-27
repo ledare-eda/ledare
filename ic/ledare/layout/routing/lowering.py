@@ -334,7 +334,11 @@ def lower(
     Where frames of rows stand side by side (``Layout.place_frames``), what
     moves with a row moves across with its frame too, every row's x kept
     within its frame, and the room gives the gaps between the frames
-    beside each frame's rows', which the layout pins.
+    beside each frame's rows'; where it widens only gaps that the layout
+    lets widen, between the frames too, the layout places every frame
+    again, those gaps the least between them, each frame as far from the
+    one before as they or the rules between their shapes at their new
+    heights ask, and the lowering lowers again there.
     """
     _current(layout, pins, objects or {})
     # A lowering that fails leaves the rows as they were given.
@@ -365,17 +369,20 @@ def lower(
                 found = made[0]
                 fit = (
                     _room(*found, native, conflict, hold=True)
-                    if widen and any(native.free)
+                    if widen and native.any_free
                     else None
                 )
                 if fit is None or not fit.widens or fit.gaps is None:
                     failed = ConstraintError.of(
                         conflict, partial(_reported, found, native, conflict)
                     ).with_traceback(error.__traceback__)
-                    if widen and any(native.free):
+                    if widen and native.any_free:
                         failed = failed.whatever_the_gaps()
                     raise failed from None
-                moved = layout._widened(tuple(g.least for g in fit.gaps))
+                moved = layout._widened(
+                    tuple(g.least for g in fit.gaps),
+                    tuple(g.least for g in fit.frames),
+                )
                 pins, objects = _moved(native, moved, pins, objects or {})
         raise LayoutError(
             f"{layout.schematic.name}: the rows were placed again {_WIDENINGS} times, "
@@ -1778,7 +1785,7 @@ def _reported(found: _Made, placed: NativeRows, conflict: Conflict) -> Room | No
     """The room that an error reports: with the gaps that the layout pins
     held, where it lets some widen and that fits; else with every gap
     free, which says what pinned gap to free."""
-    if any(placed.free):
+    if placed.any_free:
         held = _room(*found, placed, conflict, hold=True)
         if held is not None and held.widens:
             return held
@@ -1847,8 +1854,8 @@ def _room(
 
     ``given`` of the relations that ``constraints`` were given come before
     the accesses' ``bounds``, which are made again with the rows free. With
-    ``hold``, the gaps that the layout pins (``NativeRows.free``) stay as
-    they are."""
+    ``hold``, the gaps that the layout pins (``NativeRows.free``, and
+    between frames ``NativeRows.frames_free``) stay as they are."""
     if placed is None or conflict is None or len(placed.rows) < 2:
         return None
     # Where frames stand side by side, x relates them across the frames.
@@ -1942,11 +1949,14 @@ def _frames_room(
     stay where they are, so that the alignment holds; and each frame's
     offset across freed but the first's, each gap between the frames at
     least as wide as placed, which kept them as far apart as the rules
-    between their shapes want, so that, wider, it does too. With ``hold``,
-    the gaps that the layout pins stay as they are, every gap between the
-    frames among them. The least gaps: the frames' span the least, then
-    their width, then each row in turn, from the aligned row on, as near it
-    as it can be, then each frame as far left as it can be."""
+    between their shapes want where they stand: wider, at the heights that
+    the room finds, other shapes may face each other, so the layout places
+    the frames again by the rules there (``Layout._widened``). With
+    ``hold``, the gaps that the layout pins stay as they are, between the
+    frames as between the rows. The least gaps: the frames' span the
+    least, then their width, then each row in turn, from the aligned row
+    on, as near it as it can be, then each frame as far left as it can
+    be."""
     rows = placed.rows
     names = ["$row." + r.declaration.name for r in rows]
     top = placed.align == "top"
@@ -1968,7 +1978,7 @@ def _frames_room(
         freed.add(names[v], names[u], apart, f"{between} at least as far as placed")
         if hold and not loose:
             freed.add(names[u], names[v], -apart, f"{between} as placed, pinned")
-    for a, b in pairwise(placed.frames):
+    for (a, b), loose in zip(pairwise(placed.frames), placed.frames_free, strict=True):
         apart = b.offset - a.offset
         between = f"frame {b.name} right of frame {a.name}"
         freed.add(
@@ -1977,7 +1987,7 @@ def _frames_room(
             apart,
             f"{between} at least as far as placed",
         )
-        if hold:
+        if hold and not loose:
             freed.add(
                 "$frame." + b.name, "$frame." + a.name, -apart, f"{between}, pinned"
             )
@@ -2057,8 +2067,11 @@ def _frames_room(
             - a.envelope.x1
             + (values["$frame." + b.name] - b.offset)
             - (values["$frame." + a.name] - a.offset),
+            loose,
         )
-        for a, b in pairwise(placed.frames)
+        for (a, b), loose in zip(
+            pairwise(placed.frames), placed.frames_free, strict=True
+        )
     )
     return Room(gaps, frames=between, framed=True)
 

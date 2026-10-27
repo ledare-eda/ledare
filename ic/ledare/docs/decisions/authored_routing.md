@@ -32,14 +32,15 @@ explicitly. Lowering sizes and places that construction on already placed
 geometry (`Layout.place_rows` for transistors) by the PDK's rules, and
 checks its modelled clearances: it never chooses a detour, a layer or a
 topology. Placement reserves no routing space beyond its explicit gaps, and
-lowering moves rows only apart, where the layout states a gap as `auto`
-(normally) or `at_least(n)`, to the room that its constraints need, every
-row's order and its x within its frame kept, a frame of rows that stands
-beside others moving across as a whole ("A gap between native rows is
-pinned, or at least a value, ..."); a construction fails where no gaps fit
-it, or only gaps that the layout pins, the gaps between frames among them,
-saying what room it needs, for its author to change the routing or the
-gaps. Reflecting a construction is a
+lowering widens only the gaps that the layout states, between rows or
+between frames, as `auto` (normally) or `at_least(n)`, to the room that
+its constraints need, every row's order and its x within its frame kept, a
+frame moving across as a whole, which a pinned gap between frames, set
+again by the rules at the rows' new heights, may let move nearer ("A gap
+between native rows is pinned, or at least a value, ..."); a construction
+fails where no gaps fit it, or only gaps that the layout pins, saying what
+room it needs, for its author to change the routing or the gaps.
+Reflecting a construction is a
 geometric constraint, not a claim that its parasitics match. Intents may
 help select what to route (`MatchedNets`), optionally, without making
 physical choices. Higher-level helpers, including ones that take hints from
@@ -279,7 +280,7 @@ space).
 
 **Frames of rows stand side by side, each placed as one frame's rows,
 aligned at their top or bottom rows, each as near the frames before it as
-the rules allow, or a pinned distance from the one before.**
+the rules allow, but at least the gap stated from the one before.**
 `Layout.place_frames(*frames, gaps=[...], align=...)` takes `frame(name,
 *rows, gaps=...)`, rows as `place_rows` takes them, and places each frame
 as `place_rows` places its rows, about an axis of its own; rows' names are
@@ -301,16 +302,17 @@ before's envelope, which leaves the rows' implants out, where
 `side_by_side` starts a block at the box of those before it (defensive:
 no frames tried are placed by it, `native._IMPLANTS`). But it stands at
 least the stated gap from the one before, between their envelopes, the
-boxes of their rows'. A gap between frames is a number of nm, pinned, 0 for as near as
-the rules allow; `place_frames` refuses `auto` and `at_least(n)` there,
-saying so, until a lowering can widen them (proposals/composition.md,
-step 6), rather than place them and never widen them, which would draw
-otherwise once it can. `finish` finds each frame's rows among its own
+boxes of their rows', which is stated as a gap between rows is: `auto`
+(normally, and where none are stated), `at_least(n)`, which a lowering
+widens, or a number of nm, pinned ("A gap between native rows is pinned,
+or at least a value, ..."). `finish` finds each frame's rows among its own
 shapes, as their diffusion's bands overlap across frames, and a `clear`
-keeps rows of one frame clear. `frame_cases.py`'s two cases, three frames
-each, aligned at their tops and at their bottoms, pass DRC and LVS on both
-PDKs. *Rejected:* another name than proposals/composition.md's `frame`
-for the declaration, which its section 1 left open: `stack`, `column` and
+keeps rows of one frame clear. `frame_cases.py`'s three cases, three
+frames each, aligned at their tops and at their bottoms, pass DRC and LVS
+on both PDKs, at the gaps that the lowering derives and at the pinned ones
+that proposals/composition.md's step 5 stated. *Rejected:* another name
+than proposals/composition.md's `frame` for the declaration, which its
+section 1 left open: `stack`, `column` and
 `group` are the rows engine's or a picture's already, and `frame` clashes
 with no name that `layout.py` exports, as `capacitor` did in step 4, only
 with the rows engine's `frames.py`, whose frames are the same idea, stacks
@@ -359,19 +361,33 @@ the rows as they stood before it placed them again (`DrawnGraph.native`,
 `layout.native_rows` give them as drawn). Tap rails span native diffusion.
 Where frames of rows stand side by side (`Layout.place_frames`), each
 frame's gaps between its rows are its own, stated and widened so, and the
-layout places every frame again where any widens: each at its new height,
+gaps between the frames are stated alike, every one `auto` where none are
+stated. The lowering frees those that the layout lets widen as it frees
+the rows', each at least as placed, the pinned held, and where any gap
+widens, the layout places every frame again: each at its new height,
 aligned as stated, every row's x within its frame kept, and each frame as
-far from the one before as stated or as the rules between their shapes at
-those heights ask, the frame moving across as a whole. The gaps between
-frames are pinned: a lowering never widens them, and its error says which
-needs room ("A lowering that can't hold on native rows says what room
-between them it needs"); `auto` and `at_least` there are proposals/
-composition.md's step 6. The current mirror and its framework specimen's
-M3 collector validate the public boundary on both PDKs, and the mirror
-bank's rows with a dummy at each end; `frame_cases.py`'s frames, whose
-rows' gaps widen, on both PDKs. *Rejected:* numbers as lower bounds, which
-proposals/routing_pictures.md's gap 19 first proposed; numbers as the
-normal form (an author would find by trial what the lowering derives);
+far from the one before as the gap that the room found (where pinned, as
+stated) or as the rules between their shapes at those heights ask, the
+frame moving across as a whole; the lowering solves again there. A gap
+between rows wider than placed keeps every rule that kept the rows apart;
+one between frames needn't, as which shapes face each other across it
+changes as the frames' rows widen (`frame_cases.py`'s WIDE, whose second
+stage comes to face a wide resistor), so the room's gaps between frames
+are least values for placing the frames again, which may stand further
+apart, and where the routing first fits needn't be the least at which it
+would, as between rows. So too a pinned gap between frames is what the
+rules ask at the frames' heights where that is more than stated, and may
+narrow when they are placed again, a frame beyond it moving nearer, as a
+stated gap draws what the same gap derived draws. Every gap that the
+layout lets widen only grows, each at least as placed, and each placement
+widens one, so the placements can't cycle, and they are bounded (the
+lowering's 8, `draw`'s attempts). The current mirror and its framework
+specimen's M3 collector validate the public boundary on both PDKs, and the
+mirror bank's rows with a dummy at each end; `frame_cases.py`'s frames,
+whose rows' gaps and the gaps between which widen, on both PDKs.
+*Rejected:* numbers as lower bounds, which proposals/routing_pictures.md's
+gap 19 first proposed; numbers as the normal form (an author would find by
+trial what the lowering derives);
 using automatic routing track counts to silently reserve space; the rows'
 offsets as variables of every solve and of the proof, which would hold at
 every gap above the bound rather than at the one drawn; a weighted sum of
@@ -381,7 +397,17 @@ widening before turning (taller where a turn costs nothing); keeping
 tried); the error's room for widening (above); trying gaps by trial (a
 lowering a try, and no least); choosing orientations by topology search;
 adding a joint placement/routing solver before a concrete need (rows'
-order, x and fingers stay placement's).
+order, x and fingers stay placement's); gaps between frames pinned only,
+as proposals/composition.md's step 5 had them (the Miller OTA's
+`stage_gap` is a least, and its author would find the rest by trial);
+keeping the frames at the room's gaps without placing them again (the
+rules between them at their new heights would go unchecked, and WIDE's
+would break); a pinned gap between frames kept at least as placed when the
+frames are placed again (the drawing would depend on the placements
+tried: BOTTOM's stages at (0, 0), the second stage's middle gap 4 µm
+wider, would stand 2260 nm apart derived and 860 nm stated); the rules
+between the frames' shapes as constraints of the room (which shapes they
+hold between depends on the heights that it solves for).
 
 **Adopt authored routing one complete block at a time.** The interleaved current
 mirror owns its native-row/M1/M2 construction and uses it by default. Its
@@ -618,25 +644,31 @@ what moves with a row moves across with its frame, from the frame's offset,
 aligned row, which stays where it is (its top row for frames aligned at
 their tops, else its bottom row), so that the alignment holds, and each
 frame but the first across, each gap between frames at least as placed, as
-placement made it the least that the rules allow; a conflict across x then
-gives a room too. Its least gaps are the frames' span the least, then their
+placement made it the least that the rules allow, or that the layout
+stated; a conflict across x then gives a room too. Where the layout lets
+some gaps widen, the room holds those that it pins, between frames as
+between rows. Its least gaps are the frames' span the least, then their
 width, then each row as near its aligned row as it can be, then each frame
-as far left; it reports the gaps between frames, pinned, beside each frame's
-rows', as `place_frames` and the frames take them. Keeping the aligned rows,
-rather than the first frame's bottom row with the aligned rows tied to it,
-which the frames' room, a metric solve, could state as well, is this step's
-choice: the gaps are the same wherever the rows stand across them, so the
-room differs only where something stands fixed at y = 0, which placing the
-frames again keeps at the first frame's bottom row, such as a side edge's
-stated pin (framework_feedback.md, "With frames aligned at their tops, a pin
-stated on a side edge counts from a row that the room moves"); there it can
-cost a widening more, or a room that misleads, never other geometry, as the
-frames are placed again before the lowering solves. Tying them can come with
-proposals/composition.md's step 6 or 7. The rules between rows enter as the gaps
-as placed, at least, as native placement made them the least that the rules
-allow and wider keeps every rule that keeps rows apart; and as the latch-up
-distance from each transistor row to the tap row that reaches it nearest as
-placed, the one rule that keeps rows together. Of the gaps that hold, the
+as far left; it reports the gaps between frames beside each frame's rows',
+as `place_frames` and the frames take them, saying of each pinned one that
+needs room that it is pinned. Keeping the aligned rows, rather than the
+first frame's bottom row with the aligned rows tied to it, which the frames'
+room, a metric solve, could state as well, is the choice of proposals/
+composition.md's steps 5 and 6: the gaps are the same wherever the rows
+stand across them, and across x the room and placement both keep the first
+frame at x = 0, so the room differs only where something stands fixed at
+y = 0, which placing the frames again keeps at the first frame's bottom
+row, such as a side edge's stated pin (framework_feedback.md, "With frames
+aligned at their tops, a pin stated on a side edge counts from a row that
+the room moves"); there it can cost a widening more, or a room that
+misleads, never other geometry, as the frames are placed again before the
+lowering solves. No layout of frames states such a pin (the Miller OTA's
+states none), so tying them waits for one that does. The rules between
+rows enter as the gaps as placed, at least, as native placement made them
+the least that the rules allow and wider keeps every rule that keeps rows
+apart; and as the latch-up distance from each transistor row to the tap
+row that reaches it nearest as placed, the one rule that keeps rows
+together. Of the gaps that hold, the
 rows' span is the least, then each row from the bottom up. An access's bound by
 native metal in its lane holds unless the relations prove the landing clear
 with the rows free, as a proof that holds where the rows are placed may not
@@ -1058,11 +1090,24 @@ middle, which only the matching test at that size found. `draw` refuses
 it, naming the group, its rows and the gaps: it sums the members' shares
 below each gap and its images under each declaration, which must be equal,
 taking a declaration that pairs points to keep the gaps within its lines
-images, as the mirror bank's full one does. *Rejected:* measuring the
+images, as the mirror bank's full one does. Where frames stand side by
+side, a gap between a frame's rows moves its rows away from its aligned row
+against every other frame's (those below it, for frames aligned at their
+tops, those above it at their bottoms), and a gap between frames moves the
+frames right of it across where the lowering derives it, or any gap that
+moves it, as the rules set a pinned one again at the frames' new heights
+(a gap between frames before it, or between the rows of a frame up to the
+one after it), so `draw` refuses a group whose members stand on its two
+sides in unequal shares, naming those gaps, which no declaration pairs
+(symmetry across frames waits for a block that needs it, proposals/
+composition.md, decision 6). *Rejected:* measuring the
 centroids in each draw (the matching test does at the block's own sizes;
 the check holds at every size that the declarations do); requiring a
 declaration of every group in several rows (members in equal shares, ABBA
-over BAAB, keep their centroids together whatever the gaps); taking any
+over BAAB, keep their centroids together whatever the gaps); exempting a
+pinned gap between frames (the rules set it again where the frames'
+heights change, and a group whose MN2 such a gap moves 1.4 µm towards MN1
+passed); taking any
 declaration over the group's rows (one that pairs nothing, or about
 another middle, or over rows unlike their images, holds nothing).
 

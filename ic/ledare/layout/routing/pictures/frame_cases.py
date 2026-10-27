@@ -13,6 +13,21 @@ Miller OTA's are to be (proposals/composition.md, section 3).
   the stages' ground rails stand level and one run joins them, and the
   resistor's tap's rail on their line; vdd's columns rise from each
   stage's top rail to a track above the compensation.
+- WIDE: TOP's frames and picture, but for a block whose resistor, twelve
+  strips in parallel, is wider than its capacitor, which stands above it:
+  the second stage, as placed first, faces only the capacitor, whose
+  clearance keeps it further from the compensation's envelope than its
+  routing needs; widened, its lower rows reach down to face the resistor,
+  which the rules then keep further from them, so the frames stand
+  further apart than the room that the lowering found (proposals/
+  composition.md, section 1).
+
+The gaps between the frames are the lowering's to derive: TOP's and
+WIDE's are `auto`, BOTTOM's at least 2500 nm between the stages, a least
+that something other than the routing sets, as the Miller OTA's
+`stage_gap` is, and at least 1000 nm before the compensation, which the
+routing widens. `PINNED` gives the gaps that composition.md's step 5
+pinned, at which they draw as they did.
 
 Each stage is a PMOS above an NMOS, each with its tap: the first stage
 from the input, inp, to its output, x, the second from x to out, both
@@ -36,8 +51,10 @@ from dataclasses import dataclass
 from ic.ledare import units
 from ic.ledare.layout.layout import (
     Frame,
+    Gap,
     Layout,
     NativeRows,
+    at_least,
     capacitors,
     frame,
     resistors,
@@ -55,6 +72,18 @@ def two_stages(pdk: pdk_lib.Pdk) -> Block:
     and MP2, twice as wide, from out, MN2's gate on x; and its Miller
     compensation from x to out, a resistor RZ, 4 um long, from x to z,
     and a MIM capacitor CC, 6 by 5 um, from z to out."""
+    return _two_stages(pdk, (6, 5), 1)
+
+
+def wide_resistor(pdk: pdk_lib.Pdk) -> Block:
+    """`two_stages`, but its capacitor 5 by 6 um and its resistor twelve
+    strips in parallel, wider than the capacitor."""
+    return _two_stages(pdk, (5, 6), 12)
+
+
+def _two_stages(pdk: pdk_lib.Pdk, capacitor: tuple[int, int], strips: int) -> Block:
+    """`two_stages`, its capacitor ``capacitor`` um across and up, its
+    resistor ``strips`` strips in parallel."""
     core = pdk.device_class("core")
     least = core.min_length_nm
     netlist = Netlist()
@@ -77,9 +106,10 @@ def two_stages(pdk: pdk_lib.Pdk) -> Block:
     netlist.add(
         "MN2", core.nmos(w=second, l=least, fingers=2), d="out", g="x", s="vss", b="vss"
     )
-    cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
+    across, up = capacitor
+    cap = pdk.capacitor_class("mim").capacitor(w=units.um(across), l=units.um(up))
     netlist.add("CC", cap, a="z", b="out")
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(4))
+    unit = pdk.resistor_class("poly_high").resistor(l=units.um(4), multiplier=strips)
     netlist.add("RZ", unit, a="x", b="z", body="vss")
     return netlist.build(
         "two_stages",
@@ -88,7 +118,7 @@ def two_stages(pdk: pdk_lib.Pdk) -> Block:
 
 
 def _frames(
-    layout: Layout, align: str, gaps: Sequence[int], compensation: Frame
+    layout: Layout, align: str, gaps: Sequence[Gap], compensation: Frame
 ) -> NativeRows:
     return layout.place_frames(
         frame(
@@ -111,11 +141,16 @@ def _frames(
     )
 
 
-# The gaps between the frames, pinned: room for the columns in them.
-GAPS = (2000, 2500)
+# The gaps between the frames, pinned, as composition.md's step 5 stated
+# them: room for the columns in them.
+PINNED = (2000, 2500)
+
+# BOTTOM's gaps between the frames: the stages at least 2.5 um apart, and
+# the compensation at least 1 um from the second stage.
+BOTTOM_GAPS = (at_least(2500), at_least(1000))
 
 
-def _top(layout: Layout, gaps: Sequence[int] = GAPS) -> NativeRows:
+def _top(layout: Layout, gaps: Sequence[Gap] = ()) -> NativeRows:
     # The capacitor over the resistor, turned over, so that its terminal b,
     # z's, faces the capacitor's terminal a.
     return _frames(
@@ -130,7 +165,7 @@ def _top(layout: Layout, gaps: Sequence[int] = GAPS) -> NativeRows:
     )
 
 
-def _bottom(layout: Layout, gaps: Sequence[int] = GAPS) -> NativeRows:
+def _bottom(layout: Layout, gaps: Sequence[Gap] = BOTTOM_GAPS) -> NativeRows:
     # The resistor over the capacitor, upright, its terminal b, z's,
     # facing the capacitor's terminal a.
     return _frames(
@@ -233,11 +268,15 @@ CASES: dict[str, Case] = {
         _bottom,
         {"gf180mcuD": BOTTOM_GF180MCUD, "sky130A": BOTTOM_SKY130A},
     ),
+    "wide": Case(
+        wide_resistor, _top, {"gf180mcuD": TOP_GF180MCUD, "sky130A": TOP_SKY130A}
+    ),
 }
 
 # Each case's placement, with the gaps between its frames given: a test
-# pins them otherwise.
-PLACES: dict[str, Callable[[Layout, Sequence[int]], NativeRows]] = {
+# states them otherwise.
+PLACES: dict[str, Callable[[Layout, Sequence[Gap]], NativeRows]] = {
     "top": _top,
     "bottom": _bottom,
+    "wide": _top,
 }

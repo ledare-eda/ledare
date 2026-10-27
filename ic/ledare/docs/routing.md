@@ -417,7 +417,7 @@ compensation = frame(
     capacitors("CC", name="cc", contacts="left"),
     resistors("RZ", name="rz", flipped=("RZ",)),
 )
-native = layout.place_frames(first, second, compensation, gaps=[2000, 2500], align="top")
+native = layout.place_frames(first, second, compensation, align="top")
 ```
 
 - Each frame's rows are placed as `place_rows` places them, about an axis
@@ -433,23 +433,33 @@ native = layout.place_frames(first, second, compensation, gaps=[2000, 2500], ali
   their shapes allow, as `side_by_side` places blocks (`spacing.clearance`,
   implants and wells among them; a passive row's drawing's clearance kept
   from its envelope, as rows above and below it keep it; n+ and p+
-  implants, which no rule spaces, never overlapping), but at least `gaps`
-  nm from the one before, between their envelopes, the boxes of their
-  rows': one gap between each two neighbouring frames, 0 for as near as
-  the rules allow. A gap between frames is pinned: the routing can't widen
-  it, and `place_frames` refuses `auto` and `at_least` there, which are
-  still to come ([proposals/composition.md](proposals/composition.md),
-  step 6).
+  implants, which no rule spaces, never overlapping), but at least the gap
+  stated from the one before, between their envelopes, the boxes of their
+  rows'. `gaps` gives one between each two neighbouring frames, as
+  `place_rows` takes a gap between rows: `auto`, as near as the rules
+  allow, which the lowering widens to the room that the routing needs;
+  `at_least(n)`, which it widens likewise, for a least that something
+  other than the routing sets, such as a well's edge; or a number of nm,
+  pinned. Omitted, as above, every gap is `auto`.
 - `native.frames` gives each frame as placed: its offset across, its
-  envelope and its extent (`NativeFrame`); `native.frame_gaps` and
-  `native.align` how the layout placed them; and each row's `frame` its
-  frame's name. `native.stated` holds each frame's gaps in turn, and
-  `native.adjacent` each gap's two rows.
-- Where a lowering widens a frame's gaps, the layout places every frame
-  again, each at its new height, aligned as stated, and as far from the
-  one before as stated or as the rules between their shapes there ask.
-  Every row's x within its frame is kept; a frame may move across as a
-  whole, and the routing's pins and objects of its rows move with it.
+  envelope and its extent (`NativeFrame`); `native.frame_gaps` the gaps
+  between them as stated, `native.frames_free` which of them a lowering
+  may widen, and `native.align` how they are aligned; and each row's
+  `frame` its frame's name. `native.stated` holds each frame's gaps in
+  turn, and `native.adjacent` each gap's two rows.
+- Where a lowering widens a gap, between a frame's rows or between frames,
+  the layout places every frame again, each at its new height, aligned as
+  stated, and as far from the one before as the gap that the lowering
+  found (as stated, where it is pinned) or as the rules between their
+  shapes there ask, which may be further: what faces across a gap changes
+  as the frames' rows widen (`frame_cases.py`'s WIDE, whose second stage's
+  lower rows come to face a wide resistor). A pinned gap that the rules
+  made wider than stated may so come out narrower, and a frame beyond it
+  move nearer (on gf180mcuD, BOTTOM's stages at gaps of 0, the second
+  stage's middle gap 4 µm wider, from 2260 to 860 nm apart). Then the
+  lowering solves again there. Every row's x within its frame is kept; a
+  frame may move across as a whole, and the routing's pins and objects of
+  its rows move with it.
 - `finish` checks each frame's rows on their own: their dummies, and the
   rows that a `clear` keeps clear, which are one frame's. The schematic's
   pairs are checked as `place_rows` checks them, each frame's rows
@@ -660,21 +670,23 @@ moves across with its frame too, from its frame's offset
 (`$frame.<name>`), so the room frees each frame's rows but its aligned
 row, its top row for frames aligned at their tops and its bottom row for
 those aligned at their bottoms, which so stay aligned, and each frame but
-the first across, each gap between frames at least as placed. Of the gaps
-that hold, the frames' span is the least, then their width, then each row
-as near its aligned row as it can be, then each frame as far left; a
-conflict along the rows (x) gives a room too, as it may relate frames. The
-gaps between frames are pinned, so the error says which of them needs more
-room, beside each frame's rows' gaps; the fixtures' TOP with its second gap
-pinned at 1000 nm, too narrow for out's column beside the capacitor's
-plate:
+the first across, each gap between frames at least as placed, those that
+the layout pins held where it lets others widen. Of the gaps that hold,
+the frames' span is the least, then their width, then each row as near its
+aligned row as it can be, then each frame as far left; a conflict along
+the rows (x) gives a room too, as it may relate frames. Where a gap
+between frames that the layout pins needs more room, the error says so,
+beside each frame's rows' gaps; the fixtures' TOP with its gaps pinned at
+2000 and 1000 nm, the second too narrow for out's column beside the
+capacitor's plate:
 
 ```text
 More room between the rows and the frames would let them all hold, at the least power to load 625 nm (placed 160), load to input 615 nm (placed 240), input to ground 625 nm (placed 160), power2 to source 655 nm (placed 160), source to driver 1865 nm (placed 240), driver to ground2 625 nm (placed 160) and frames second to compensation 1725 nm (placed 1630, pinned): Layout.place_frames's gaps=[2260, 1725] nm, left to right, and the frames' own, top to bottom: first's gaps=[625, 615, 625]; second's gaps=[655, 1865, 625]; compensation's gaps=[1200] nm.
 ```
 
-Stated so (the rows' gaps may stay `auto`, which `draw` widens), the
-frames hold the routing. Finding the room
+Stated so (the rows' gaps may stay `auto`, which `draw` widens), or
+`auto`, from which the lowering derives 2260 and 1725 nm, the frames hold
+the routing. Finding the room
 is a solve of its own, which runs only once the error's message or its
 `room` is asked for, so that `draw`, which recovers from some conflicts by
 turning orders, doesn't pay for it; where finding it fails, the message

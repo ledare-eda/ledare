@@ -484,9 +484,12 @@ def draw(
     places them at the least gaps at which the picture's own orders hold
     with those that it added that the failing constraints name (``_needs``),
     a step from which the gaps may grow again; where it first draws, they
-    needn't be the least at which it would. Each placement costs a draw, up
-    to ``attempts`` of them. The ``Drawn`` that it returns says how many
-    lowerings it took, and how long."""
+    needn't be the least at which it would. Where frames stand side by side
+    (``place_frames``), the gaps between them widen alike, the layout placing
+    each frame at least the room's gap from the one before, or as far as the
+    rules between their shapes at their new heights ask. Each placement
+    costs a draw, up to ``attempts`` of them. The ``Drawn`` that it returns
+    says how many lowerings it took, and how long."""
     start = time.perf_counter()
     # Even while explaining: a statement that the layout can't hold (a
     # shield that isn't a supply) mustn't be listed as holding.
@@ -516,7 +519,7 @@ def draw(
                 return replace(
                     drawn, lowerings=lowerings, seconds=time.perf_counter() - start
                 )
-            if not any(native.free):
+            if not native.any_free:
                 raise _on_its_axis(replace(expansion, native=native), drawn.error)
             room = drawn.needs()
             if room is None or not room.widens or room.gaps is None:
@@ -527,7 +530,9 @@ def draw(
             if room is None or not room.widens or room.gaps is None:
                 error = drawn.error.whatever_the_gaps()
                 raise _on_its_axis(replace(expansion, native=native), error)
-            native = layout._widened(tuple(g.least for g in room.gaps))
+            native = layout._widened(
+                tuple(g.least for g in room.gaps), tuple(g.least for g in room.frames)
+            )
         raise PictureError(
             f"the rows were placed again {attempts} times, each further apart, "
             "and the picture still needs more room"
@@ -1037,9 +1042,15 @@ def _check_mirrored_rows(
     placed alike in each row and its image gives each the same. A
     declaration over the mirror bank's middle rows alone let the gaps it
     derived put its middle pair 35 nm off the array's middle at another
-    size."""
+    size. Where frames stand side by side, a gap between a frame's rows
+    moves the rows away from its aligned row against every other frame's;
+    and a gap between frames moves the frames right of it across, the
+    members' centroids by each one's share of its places there, which no
+    declaration pairs, where the lowering may widen it or any gap that
+    moves it (``_moving_frames``), as a pinned one is set again by the
+    rules between the frames at their new heights."""
     picture = expansion.picture
-    if picture is None or not any(native.free):
+    if picture is None or not native.any_free:
         return
     places: list[dict[str, int]] = []
     for placed in native.rows:
@@ -1061,25 +1072,44 @@ def _check_mirrored_rows(
         if len(rows) < 2 or not all(totals.values()):
             continue
 
-        def below(gap: int, member: str) -> Fraction:
-            # The rows below the gap, in its frame.
+        def away(gap: int, member: str) -> Fraction:
+            # The member's share of its places in the rows that the gap moves
+            # against the others: those below it, in its frame; where frames
+            # aligned at their bottoms stand side by side, those above it,
+            # which move up against the other frames.
             upper, lower = native.adjacent[gap]
-            under = sum(
+            side = (
+                range(upper + 1)
+                if native.align == "bottom"
+                else range(lower, len(places))
+            )
+            moved = sum(
                 places[r].get(member, 0)
-                for r in range(lower, len(places))
+                for r in side
                 if native.rows[r].frame == native.rows[upper].frame
             )
-            return Fraction(under, totals[member])
+            return Fraction(moved, totals[member])
+
+        def right(gap: int, member: str) -> Fraction:
+            # The rows of the frames right of a gap between frames.
+            after = {f.name for f in native.frames[gap + 1 :]}
+            beyond = sum(
+                places[r].get(member, 0)
+                for r in range(len(places))
+                if native.rows[r].frame in after
+            )
+            return Fraction(beyond, totals[member])
 
         moving = sorted(
             gap
             for gaps in together
             # A stated gap holds its images where it is.
             if all(native.free[g] for g in gaps)
-            and len({sum(below(g, m) for g in gaps) for m in members}) > 1
+            and len({sum(away(g, m) for g in gaps) for m in members}) > 1
             for gap in gaps
         )
         if not moving:
+            _check_across_frames(native, members, right)
             continue
         top, bottom = (native.rows[r].declaration.name for r in (rows[0], rows[-1]))
         listed = ", ".join(
@@ -1098,6 +1128,59 @@ def _check_mirrored_rows(
             f"within=({top!r}, {bottom!r}) over points drawn alike, which keeps "
             "the gaps that it derives each other's images"
         )
+
+
+def _check_across_frames(
+    native: NativeRows,
+    members: Sequence[str],
+    right: Callable[[int, str], Fraction],
+) -> None:
+    """Refuse ``members`` of a matched group in unequal shares (``right``,
+    each one's share of its places right of a gap between frames) on the
+    two sides of a gap between frames that the lowering may move."""
+    for k in range(len(native.frames) - 1):
+        if len({right(k, m) for m in members}) == 1:
+            continue
+        movers = _moving_frames(native, k)
+        if not movers:
+            continue
+        left, after = native.frames[k].name, native.frames[k + 1].name
+        how = (
+            "the lowering derives that gap"
+            if native.frames_free[k]
+            else "the rules between the frames set that pinned gap again at the "
+            "heights where the lowering places them"
+        )
+        raise PictureError(
+            f"{'/'.join(members)} stand on both sides of the gap between frames "
+            f"{left} and {after} in unequal shares, and {how}, which could move the "
+            "members' centroids apart: state as numbers the gaps that move it "
+            f"({', '.join(movers)}), or place each member's share of its places on "
+            "each side of it alike"
+        )
+
+
+def _moving_frames(native: NativeRows, k: int) -> list[str]:
+    """The gaps that a lowering may widen which can move the gap between
+    frames ``k`` and ``k + 1`` across: that gap, where it is free; a gap
+    between frames before it, which moves the frames from there on against
+    those before, whose shapes the rules keep frame ``k + 1`` from too; and
+    a gap between the rows of any frame up to ``k + 1``, which places the
+    frames again at new heights, where the rules between their shapes set
+    the gap again, though it is pinned (``Layout.place_frames``)."""
+    names = [f.name for f in native.frames]
+    found = [
+        f"frames {names[j]} to {names[j + 1]}"
+        for j in range(k + 1)
+        if native.frames_free[j]
+    ]
+    up_to = set(names[: k + 2])
+    found += [
+        f"{native.rows[u].declaration.name} to {native.rows[v].declaration.name}"
+        for (u, v), loose in zip(native.adjacent, native.free, strict=True)
+        if loose and native.rows[u].frame in up_to
+    ]
+    return found
 
 
 def _check_edges(layout: Layout, expansion: Expansion) -> None:

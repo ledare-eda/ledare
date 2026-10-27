@@ -1,5 +1,6 @@
 """Frames side by side, routed from one picture of them all
-(frame_cases.py), pass DRC and LVS on a PDK.
+(frame_cases.py), pass DRC and LVS on a PDK: at the gaps between them that
+the lowering derives, and at those that composition.md's step 5 pinned.
 
 Usage: frames_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>
@@ -19,12 +20,26 @@ from python.runfiles import runfiles
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
-from ic.ledare.layout.routing.pictures.frame_cases import CASES, Case
+from ic.ledare.layout.routing.pictures.frame_cases import CASES, PINNED, PLACES, Case
 from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
+
+
+def _checked() -> dict[str, Case]:
+    """The cases, and TOP and BOTTOM at the gaps that composition.md's step 5
+    pinned."""
+    pinned = {
+        f"{name}_pinned": Case(
+            CASES[name].block,
+            lambda layout, place=PLACES[name]: place(layout, PINNED),
+            CASES[name].texts,
+        )
+        for name in ("top", "bottom")
+    }
+    return CASES | pinned
 
 
 def runfile(name: str) -> Path:
@@ -46,7 +61,7 @@ class FramesCheckTest(unittest.TestCase):
     def test_frames_pass_drc_and_lvs(self) -> None:
         pdk = pdks.load(PDK)
         root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
-        for name, case in CASES.items():
+        for name, case in _checked().items():
             with self.subTest(case=name):
                 block = case.block(pdk)
                 layout = Layout(block, pdk)

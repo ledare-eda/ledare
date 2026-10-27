@@ -1,8 +1,9 @@
 """Frames side by side in native placement (`native.place_frames`): each
 frame's rows placed as `native.place` places one frame's, the frames
 aligned at their top rows' tops or their bottom rows' bottoms, each as
-near the frames before it as the rules between their shapes allow, or a
-pinned distance from the one before."""
+near the frames before it as the rules between their shapes allow, but at
+least the gap stated from the one before, pinned or at least a value; and
+placed again, wider, where a lowering widens their gaps."""
 
 from __future__ import annotations
 
@@ -27,10 +28,11 @@ _Devices = tuple[
 ]
 
 
-def _devices(tech: Tech) -> _Devices:
+def _devices(tech: Tech, wide: bool = False) -> _Devices:
     """A two-stage amplifier's: a first stage of 2 um wide transistors, a
-    second of 4 um wide ones, and a MIM capacitor and a resistor between
-    them."""
+    second of 4 um wide ones, and a MIM capacitor, 6 by 5 um, and a
+    resistor between them; with ``wide``, the capacitor 5 by 6 um and the
+    resistor twelve strips in parallel, wider than it."""
     pdk = tech.pdk
     core = pdk.device_class("core")
     least = core.min_length_nm
@@ -44,9 +46,12 @@ def _devices(tech: Tech) -> _Devices:
         make = core.pmos if kind == "pmos" else core.nmos
         device = make(w=units.um(w), l=least, fingers=2)
         netlist.add(name, device, d=d, g=g, s=s, b=s)
-    cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
+    across, up = (5, 6) if wide else (6, 5)
+    cap = pdk.capacitor_class("mim").capacitor(w=units.um(across), l=units.um(up))
     netlist.add("CC", cap, a="z", b="out")
-    unit = pdk.resistor_class("poly_high").resistor(l=units.um(4))
+    unit = pdk.resistor_class("poly_high").resistor(
+        l=units.um(4), multiplier=12 if wide else 1
+    )
     netlist.add("RZ", unit, a="x", b="z", body="vss")
     block = netlist.build(
         "frames", [supply("vdd"), inp("bias"), inp("inp"), out("out"), ground("vss")]
@@ -85,6 +90,12 @@ def _compensation() -> native.Frame:
         native.capacitors("CC", name="cc", contacts="left"),
         native.resistors("RZ", name="rz", flipped=("RZ",)),
     )
+
+
+def _between(placed: native.NativeRows) -> list[int]:
+    """The gaps between ``placed``'s frames, left to right, as placed."""
+    envelopes = [f.envelope for f in placed.frames]
+    return [b.x0 - a.x1 for a, b in zip(envelopes, envelopes[1:])]
 
 
 def _frames(
@@ -240,6 +251,124 @@ class PlacementTest(unittest.TestCase):
                     "gaps between them (nm): (4000, 3000), stated as (4000, 3000)",
                     placed.description,
                 )
+
+    def test_a_free_gap_stands_at_its_least(self) -> None:
+        # auto as a 0 pinned, as near as the rules allow, and at_least(n) as
+        # n pinned; omitted, every gap is auto. The frames keep the gaps as
+        # stated, and which of them a lowering may widen.
+        for pdk in testing.PDKS:
+            for align in ("top", "bottom"):
+                with self.subTest(pdk=pdk, align=align):
+                    tech = testing.tech(pdk)
+                    pinned = _frames(tech, gaps=(0, 3000), align=align)
+                    free = _frames(
+                        tech, gaps=(native.auto, native.at_least(3000)), align=align
+                    )
+                    omitted = _frames(tech, gaps=(), align=align)
+                    near = _frames(tech, gaps=(0, 0), align=align)
+                    self.assertEqual(
+                        [f.offset for f in free.frames],
+                        [f.offset for f in pinned.frames],
+                    )
+                    self.assertEqual(free.shapes, pinned.shapes)
+                    self.assertEqual(
+                        [f.offset for f in omitted.frames],
+                        [f.offset for f in near.frames],
+                    )
+                    self.assertEqual(
+                        free.frame_gaps, (native.auto, native.at_least(3000))
+                    )
+                    self.assertEqual(omitted.frame_gaps, (native.auto, native.auto))
+                    self.assertEqual(pinned.frame_gaps, (0, 3000))
+                    self.assertEqual(free.frames_free, (True, True))
+                    self.assertEqual(pinned.frames_free, (False, False))
+                    self.assertIn("stated as (auto, at_least(3000))", free.description)
+
+    def test_frames_placed_again_stand_at_least_the_rooms_gaps_apart(self) -> None:
+        # Where a lowering widens a gap between frames, it places them again
+        # with the gaps that it found as least values (apart): each free gap
+        # at least that, or its stated least, and a pinned one as stated,
+        # each frame further where the rules ask more.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                mosfets, resistors, capacitors = _devices(tech)
+                near = _frames(tech, gaps=(0, 0))
+                rules = _between(near)
+
+                def again(gaps: Sequence[native.Gap], apart: list[int]) -> list[int]:
+                    return _between(
+                        native.place_frames(
+                            tech,
+                            [_first(), _second(), _compensation()],
+                            mosfets,
+                            resistors=resistors,
+                            capacitors=capacitors,
+                            gaps=gaps,
+                            align="top",
+                            apart=apart,
+                        )
+                    )
+
+                self.assertEqual(
+                    again((native.auto, native.auto), [5000, 4000]), [5000, 4000]
+                )
+                # A pinned gap stays as stated, whatever the room found.
+                self.assertEqual(again((3000, native.auto), [5000, 4000]), [3000, 4000])
+                # A free gap's own least holds, and the rules', where the room
+                # found less.
+                self.assertEqual(
+                    again((native.at_least(4500), native.auto), [3000, 0]),
+                    [4500, rules[1]],
+                )
+
+    def test_frames_placed_again_keep_the_rules_at_their_new_heights(self) -> None:
+        # A frame's rows placed further apart (at) face other shapes of the
+        # frame beside it: the second stage's lower rows reach down to face
+        # the wide resistor below the capacitor, which keeps them further
+        # than the capacitor keeps its upper rows, so the frames stand
+        # further apart than the gap that the lowering found (apart).
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                mosfets, resistors, capacitors = _devices(tech, wide=True)
+                frames = [_first(), _second(), _compensation()]
+                first = native.place_frames(
+                    tech,
+                    frames,
+                    mosfets,
+                    resistors=resistors,
+                    capacitors=capacitors,
+                    align="top",
+                )
+                gaps = [
+                    first.rows[u].envelope.y0 - first.rows[v].envelope.y1
+                    for u, v in first.adjacent
+                ]
+                taller = [gaps[0:3], [g + 1000 for g in gaps[3:6]], gaps[6:]]
+                again = native.place_frames(
+                    tech,
+                    frames,
+                    mosfets,
+                    resistors=resistors,
+                    capacitors=capacitors,
+                    align="top",
+                    at=taller,
+                    apart=_between(first),
+                )
+                self.assertGreater(_between(again)[1], _between(first)[1])
+
+                def faces(placed: native.NativeRows) -> bool:
+                    # The second stage's lowest row within the resistor's
+                    # clearance of its envelope, across y.
+                    rows = {r.declaration.name: r for r in placed.rows}
+                    resistor, lowest = rows["rz"], rows["ground2"]
+                    return (
+                        lowest.envelope.y0 < resistor.envelope.y1 + resistor.clearance
+                    )
+
+                self.assertFalse(faces(first))
+                self.assertTrue(faces(again))
 
     def test_rows_and_their_gaps_stand_frame_by_frame(self) -> None:
         tech = testing.tech("gf180mcuD")
@@ -433,23 +562,22 @@ class MisuseTest(unittest.TestCase):
                 "left to right: 2 for 3 frames, not 1",
             ),
             (
-                "a free gap",
-                {"gaps": (native.at_least(5000), 0)},
-                r"place_frames: the gap between frames 'first' and 'second' is "
-                r"at_least\(5000\), but a gap between frames is pinned, a number "
-                "of nm, which the routing doesn't widen: state 5000, or 0 for as "
-                "near as the rules between their shapes allow",
-            ),
-            (
-                "auto",
-                {"gaps": (0, native.auto)},
-                "the gap between frames 'second' and 'compensation' is auto, but",
-            ),
-            (
                 "a negative gap",
                 {"gaps": (0, -5)},
                 "the gap between frames 'second' and 'compensation' is -5; a gap "
-                "between frames is a nonnegative whole number of nm",
+                "between frames is a nonnegative whole number of nm, pinned, or at "
+                r"least one \(auto, at_least\(n\)\)",
+            ),
+            (
+                "a gap that isn't a number",
+                {"gaps": (cast(Any, 1.5), native.auto)},
+                "the gap between frames 'first' and 'second' is 1.5; a gap between "
+                "frames is a nonnegative whole number of nm",
+            ),
+            (
+                "placed again apart, with too few gaps",
+                {"gaps": (native.auto, native.auto), "apart": [1000]},
+                "place_frames is placed again with one gap between each two frames",
             ),
             (
                 "no alignment",
