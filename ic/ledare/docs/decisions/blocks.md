@@ -36,8 +36,9 @@ reads, fail to build, naming the child and both fixes (a layout for the
 child, or none for the parent), for one without. A layout's
 routing pictures are in its layout's file. A block that keeps more than
 one layout may give each its own `<block>_<name>_layout.py`, where that
-reads more clearly (the StrongARM's four tracks, the double tail's authored
-construction), with the parts that they share in the default's file,
+reads more clearly (the StrongARM's four tracks, the double tail's and the
+voltage divider's authored constructions), with the parts that they share
+in the default's file,
 which the other imports: they belong to a layout that draws them, the
 default, where a picture module would belong to none. The tests are a file
 per layout file, or one for the block where the alternative's tests are
@@ -72,9 +73,8 @@ can see, and the edit tools and explain read it. Authored routing, the
 `Design` calls that pictures expand into, is a complement for what pictures
 can't state, and two blocks keep constructions of it as examples of the API:
 the double tail, beside its picture, for complex routes that depend on the
-parameters, and the voltage divider, small, on resistor terminals, its only
-layout until its picture is drawn on a row of resistors, whose terminals
-pictures route (proposals/composition.md, step 3). A block that pictures
+parameters, and the voltage divider, beside its pictures, small, on
+resistor terminals, without rows. A block that pictures
 can't draw yet keeps the layout that it has; once they can, a picture
 becomes its default. *Rejected:* authored constructions as the defaults
 wherever they already pass (the language would be proven only on the blocks
@@ -991,7 +991,7 @@ rail on an `m1` extension; the feedback's branches between the latch's gates
 where both minimum areas fit, else from the axis side; a ground joint where
 two rows' straps meet the rail at one x; and reflections about
 corresponding extreme contacts, so that collected drains may have several.
-The voltage divider is the other authored block, without rows. Only the
+The voltage divider keeps the other, without rows. Only the
 first is beyond a picture, which can draw either landing but states one
 for every size (proposals/routing_pictures.md, gap 17): of the 42 size
 variants of each that Ledare's tests pin (layout_library.md, "The picture
@@ -1651,51 +1651,87 @@ would cross the other nets' tracks).
 
 ## Voltage divider
 
-**The voltage divider's layout is its authored construction, kept as the
-small example of authored routing on resistor terminals.**
-`voltage_divider_layout.py` places the units and their tap with
-`Layout.resistors` and joins them with the routing API: a `Design` pin on each
-placed terminal, a straight M1 wire between neighbouring units and one from the
-last unit to the tap's rail, and the first unit's free terminal exported as the
-input's pin. The last unit is upright for every chain length, turning the first
-over when the chain is even, so that the ground return stays a straight wire.
-It is the divider's default and only layout until its picture is drawn on a
-row of resistors, whose terminals routing pictures route
-(proposals/composition.md, step 3). Then that picture is to become the
-divider's default, and this construction is to stay beside it as the
-example of authored routing on passive terminals ("A block's default layout is
-a routing picture wherever pictures can draw it; authored routing is a
-complement, kept as examples"), as the double tail keeps its own on transistor
-rows. Its one choice that depends on the parameters is an orientation, which
-units `flipped` turns over, which keeps every wire straight at every size. The
-parameter files' chain of three takes one side of it, so
-`voltage_divider_units2_2`, a variant with an even chain, runs the whole suite too, for about
-two minutes of action time from a cold cache; the qualification sweep reruns
-the other points on demand.
-*Rejected:* keeping the M3-column construction that it replaced, for
-comparisons ("A block is its schematic, bench and spec, and its layout
-once drawn"); layout cases
-with DRC and LVS checks of the block's own, which that entry rejects too, as a
-declared variant with the spec replaces them; replacing this construction with
-the picture once pictures route passives (no block would show authored routing
-on passive terminals, or without rows); a path around the row for even chains,
-which would need an order and a detour where turning the units differently
-needs neither; the research program's restriction to odd chains.
+**The voltage divider's layout is its picture, a picture of each chain that
+its targets declare; its authored construction stays beside it, the small
+example of authored routing on passive terminals.**
+`voltage_divider_layout.py` places the units in one row of resistors
+(`place_rows`) and routes them from a picture of their chain, `UNITS2_1` for
+the parameter files' 2 + 1 units and `UNITS2_2` for
+`voltage_divider_units2_2`'s 2 + 2, which is the other side of the one
+choice of both layouts that depends on the parameters, which units turn over
+(`turned`): the last unit upright for every chain length, the first turned
+over when the chain is even. A picture names each unit by the schematic's
+name, so each draws one chain, and the layout refuses another by name before
+placement: it draws the chains that its targets' whole suites qualify, and
+another, as a variant at another chain would need, takes a picture of its
+own, stated in the block, rather than a drawing that no target checks. The
+user accepted this restriction (!213); a notation that names no unit, a
+join of neighbouring resistors' facing terminals on `m1` with labels by
+net, is planned in a merge request of its own to lift it, a picture for odd
+chains and one for even (proposals/framework_feedback.md, "A picture draws
+one count of what it names"). `voltage_divider_authored_layout.py` places
+the units with `Layout.resistors` and joins them with the routing API, and
+draws a chain of any length, but only from scratch code, with DRC and LVS
+through `check.py` and no spec after layout: a variant runs its block's
+layout, and a sweep its block's or variant's, so neither can select it. As
+the double tail's, it isn't the block's layout, so its own tests check it at
+both targets' sizes, its layout test, DRC and LVS, and goldens, with no
+matching or symmetry test, as neither checks a group of resistors yet.
+*Rejected:* a picture generated from the parameters (a block's pictures are
+module constants, which the edit tools, the formatter, explain and the
+picture test read, and a generator of them would be the authored
+construction again in another form); a picture for every chain that the
+qualification sweep visited (1 + 1, 1 + 2, 3 + 1, 4 + 3), each another
+picture to draw, test and keep for sizes that no target uses; a parameter
+naming the picture (it would restate the chain that `top_units` and
+`bottom_units` give, and could disagree with them); dropping
+`voltage_divider_units2_2` (no target would take the even side of the
+turning); keeping the authored construction the default ("A block's default
+layout is a routing picture wherever pictures can draw it, ..."); replacing
+it with the picture (no block would show authored routing on passive
+terminals, or without rows); a path around the row for even chains, which
+would need an order and a detour where turning the units differently needs
+neither; the research program's restriction to odd chains; layout cases
+with DRC and LVS checks of the block's own, which a declared variant with
+the spec replaces ("A block is its schematic, bench and spec, and its layout
+once drawn").
 
-**Give the divider native M1 pins.** The ports' pins are on the units' M1
-terminals and joints, not on M3 columns over the cell's height. No block places
-the divider, the current mirror's pins are on M1 and M2 as well, and columns are
-the convention of automatic rows and the imperative `column` helper, which
-authored blocks should not need. The cost is a parent's: its `connect` must find
-a height that every joined pin shares, and its wiring to `vin` and `vss` is
-outside the cell, in series with the chain. At the nominal sizes, the wiring to
-M3 columns moved the ratio by 0.05 % after layout, and with the pins it moves
-it by less than 0.005 %, partly because that wiring moved out.
-*Rejected:* M3 columns drawn with `Layout.column` beside authored M1 joints,
-which keeps the old helper alive in a default layout; M3 columns built from
-routing wires and vias, whose extent to the cell's edges the routing API couldn't
-state then (a boundary now can); deciding the interface for a parent that does
-not exist yet.
+**The divider's pins are m3, which a parent's connect can join.** Its
+default layout is a picture block's now, and a parent must be able to join
+it: `Layout.connect` lands a via stack on each pin, whose pad on the pin's
+layer must fit within the pin's height, 0.38 µm on GF180MCU and 0.32 µm on
+SKY130, which no `m1` run at a unit's head is, 0.23 and 0.14 µm tall, and
+`width` sizes wires from `m2` up only. So `vin`'s and `vss`'s pins are `m3`
+straps (`↕`) from the bottom edge to the top, beside the row, outside its
+brackets, so that no metal of theirs stands over a unit, as the units'
+moderate match asks the same metal over each; `vin`'s is joined by an `m1`
+run from the first unit's free terminal, and `vss`'s by one from the last
+unit's end, the rail fed on `m2` from a via at its end. `out`'s is an `m3`
+column from a via on the joint between the legs to the nearer edge. `m3`
+is the layer of the supplies' straps, which an abutting neighbour's
+continue, and of the pins that other picture blocks draw to their edges.
+The schematic declares no edge for them: the authored construction draws
+the same schematic and keeps its `m1` pins at the units' heads, as the
+example, and `finish` refuses a port whose pins don't reach its declared
+edge. Of those, `connect` joins `vss`'s wire down to the rail on both PDKs
+and `vin`'s head on SKY130, but not GF180MCU's head, nor `out`'s joint on
+either. The straps widen the cell by 0.92 µm on GF180MCU and 0.66 µm on
+SKY130, and the vias between the chain and the `vin` and `vss` pins move
+the ratio after layout, at 2 + 1 by +0.057 % and +0.046 % (the block's
+README, "Layout"); at 2 + 2 the two legs' vias balance.
+*Rejected:* `m1` pins at the units' heads, as the pictures first drew them
+(`connect` joins none); keeping them and documenting that a parent can't
+join them (the default layout of a block that no parent could place);
+`m2` straps and column (one cut fewer in the chain's path, +0.033 % and
++0.022 % at 2 + 1, and the cell 0.14 and 0.05 µm narrower, against the
+straps' layer that an abutting neighbour continues); the straps within the
+row's brackets (no wider, but each then stood over its end unit, as only
+its via, which the lowering puts at the unit's head, places it); the
+tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU, stood in the
+lower leg, 0.14 % of the ratio at 2 + 1); the rail taken on beyond the
+bracket to `vss`'s strap (an edit that the tools accept, a column inserted
+after the bracket, breaks it); edges declared on the ports, which the
+authored construction's pins don't reach.
 
 ## Inverter
 

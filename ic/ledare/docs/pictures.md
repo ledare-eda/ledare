@@ -12,7 +12,7 @@ placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
 examples:
-`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac,resistor_preamp}/*_layout.py`.
+`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac,resistor_preamp,voltage_divider}/*_layout.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -299,6 +299,10 @@ chain     [ R0.a•   R1.b ──────────•──────�
   `mirror_x` pairs the vias and columns at its terminals as any others.
   Its pins aren't paired: each is held in its terminal's metal, which is
   its mirror image's image.
+- Explain lists a row of resistors' terminals among the rows' contacts,
+  left to right, a resistor's two at its x, each with its net and the
+  labels that take it (`chain terminal`, then `-2.10  R0.a (vin)  L3C13
+  R0.a`).
 
 The pair of the same file stands a mirrored row of loads above a pair's
 row, its upper terminals joined on `m1` to a via on the axis, `vdd`'s, and
@@ -308,7 +312,16 @@ resistor-load preamplifier's loads are such a row above its quad
 (`ic/blocks/resistor_preamp/resistor_preamp_layout.py`): their upper
 terminals joined to each other and to `vdd`'s straps at the cell's edges
 by one `m1` run, their lower ones run out to the outputs' pins, and their
-rail landed at its ends and fed on `m2` to `vss`'s straps.
+rail landed at its ends and fed on `m2` to `vss`'s straps. The voltage
+divider's units are such a row alone
+(`ic/blocks/voltage_divider/voltage_divider_layout.py`), a chain like the
+one above but with its last unit upright, and its pins `m3`, which a
+parent's `connect` joins, where it joins no `m1` run at a resistor's head:
+the first unit's free terminal and the last unit's end run on `m1` out of
+the row to straps beside it, and its rail, landed at its end, is fed on
+`m2` to the ground's strap. A picture names each resistor, so it draws one
+number of them: the divider has a picture of each chain that its targets
+declare.
 
 ## Pins at the cell's edge
 
@@ -1282,7 +1295,8 @@ something else.
   named, so an `m1` run with a port written in it on a row's line isn't
   a run: "tail has no rail", or for a row of resistors, its rail on a
   line other than its last. Write such a port on another layer
-  (`━@vin━•─`), or beside a column.
+  (`━@vin━•─`), beside a column, or as a bare `@`, which takes its net
+  from the run and names no rail (`R1.b ─@─ R2.a`).
 - **An arrow to the cell's edge stands at the picture's edge** (see
   [Pins at the cell's edge](#pins-at-the-cells-edge)): on its first or
   last line, or in its leftmost or rightmost column, with nothing drawn

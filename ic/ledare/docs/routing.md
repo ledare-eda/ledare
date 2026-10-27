@@ -226,14 +226,18 @@ seconds, and deriving its gaps, in 19 lowerings, about 10 s. Its
 [README](../../blocks/folded_cascode/README.md#layout) gives its results
 against the unchanged spec.
 
-The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
-is this API's small example on passive terminals: `Layout.resistors` places the
-units and their tap, straight M1 wires join them, and its ports' pins are on M1,
-the input's a terminal exported without a wire. It is the divider's only layout
-until its picture is drawn on a row of resistors (below), which pictures route
-now ([pictures.md](pictures.md#passive-terminals)). Its
-[qualification](../../blocks/voltage_divider/qualification/README.md) gives the
-parameter points swept through the full spec.
+The voltage divider keeps this API's small example on passive terminals
+([voltage_divider_authored_layout.py](../../blocks/voltage_divider/voltage_divider_authored_layout.py))
+beside its pictures, which draw its layout on a row of resistors (below;
+[pictures.md](pictures.md#passive-terminals)): `Layout.resistors` places the
+units and their tap, straight M1 wires join them, the last unit's ground end
+to the tap's rail among them, and its ports' pins are on M1, the input's a
+terminal exported without a wire, of which a parent's `connect` joins only
+those whose height holds its via's pad (the pictures' pins are M3). It
+draws a chain of any length, where each picture draws one, but only from
+scratch code, as no variant or sweep selects another layout than its
+block's. Its [qualification](../../blocks/voltage_divider/qualification/README.md)
+gives its results when it was the divider's layout.
 
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.

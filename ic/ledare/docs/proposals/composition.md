@@ -1,7 +1,7 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; steps 1 (!209), 2 (!210) and 8 (!206) are built, the
-rest isn't.
+Status: agreed; steps 1 (!209), 2 (!210), 3 (!213) and 8 (!206) are
+built, the rest isn't.
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
@@ -555,11 +555,19 @@ that entry, as AGENTS.md says.
    engine's columns over it fell short of, and `known_mismatches` is
    empty; the cell is 6.7 % larger, wider and shorter, and its
    bandwidth after layout 0.7 % lower.
-3. **The divider's picture**, which decisions/blocks.md ("The voltage
-   divider's layout is its authored construction, ...") asks for once
-   pictures route passives, its authored construction kept beside it.
-   *Evidence:* goldens, its spec after layout on both PDKs. Any time after
-   step 1.
+3. **The divider's picture**, its authored construction kept beside it
+   (decisions/blocks.md, "The voltage divider's layout is its picture,
+   ..."). *Evidence:* goldens, its spec after layout on both PDKs. Any time
+   after step 1. **Built** (!213): its README gives the evidence. A picture
+   names each unit, so the divider has a picture of each chain that its
+   targets declare, 2 + 1 and 2 + 2, and refuses another, which the user
+   accepted; a notation that names no unit is to lift it. Its pins are
+   `m3`, which a parent's `connect` joins, `vin`'s and `vss`'s straps
+   beside the row, which widen the cell by 0.92 µm on gf180mcuD and
+   0.66 µm on sky130A; the vias between the chain and those pins move the
+   2 + 1 ratio after layout by +0.0570 % on gf180mcuD and +0.0464 % on
+   sky130A, against the authored construction's +0.0041 % and +0.0011 %,
+   within the 0.1 % limit.
 4. **Capacitor rows**, with the lowering's object's own space (a
    capacitor's plate). *Evidence:* fixtures of a capacitor over a
    resistor, with DRC and LVS on both PDKs; no golden changes.

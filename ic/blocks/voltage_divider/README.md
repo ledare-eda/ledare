@@ -8,21 +8,29 @@ written as code: the chains follow from the parameters.
   group at the moderate level, as resistors that set a ratio are (see
   "Symmetry and matching" in `ic/ledare/docs/concepts.md`).
 * `voltage_divider_bench.py`: measures the ratio and the total resistance.
-* `voltage_divider_layout.py`: the layout, and the small example of authored
-  routing on resistor terminals: the matched unit resistors in one row, in
-  the order of the chain, every other one turned over so that each meets the
-  next at the end they share, where a straight M1 wire joins them, and the
-  last upright so that a straight M1 wire joins its ground end to the
-  substrate tap's rail below the row. The wires are authored with the
-  routing-construction API ([routing.md](../../ledare/docs/routing.md)); the
-  ports' pins are on M1, at the units' heads. It is the divider's only
-  layout until its picture is drawn on a row of resistors, whose terminals
-  routing pictures route (step 3 of
+* `voltage_divider_layout.py`: the layout. The matched unit resistors stand
+  in one row of resistors, in the order of the chain, every other one turned
+  over so that each meets the next at the end they share, and the last
+  upright, its ground end above the substrate tap's rail. A routing picture
+  of the chain ([pictures.md](../../ledare/docs/pictures.md)) joins the
+  terminals that meet by `m1` runs; `UNITS2_1` draws the parameter files'
+  two units above the output and one below, and `UNITS2_2` the two and two
+  of `voltage_divider_units2_2`. The ports' pins are m3, which a parent's
+  `connect` joins. See [Layout](#layout).
+* `voltage_divider_authored_layout.py`: the authored construction, which
+  was the layout until the pictures (step 3 of
   [proposals/composition.md](../../ledare/docs/proposals/composition.md)),
-  and it stays as the example then (`decisions/blocks.md`, "Voltage
-  divider"). Post-layout, the ratio is within 0.004 % of its target on
-  GF180MCU and 0.001 % on SKY130, and the total resistance 0.01 % (GF180MCU)
-  and 0.23 % (SKY130) above the schematic's.
+  kept beside them as Ledare's small example of authored routing on
+  resistor terminals, without rows: `Layout.resistors` places the units
+  and their tap, and straight M1 wires authored with the
+  routing-construction API ([routing.md](../../ledare/docs/routing.md))
+  join them, the last unit's ground end to the rail among them. It draws a
+  chain of any length, but only from scratch code, with DRC and LVS
+  through `ic/ledare/layout/check.py` and no spec after layout: a variant
+  runs its block's layout and a sweep its block's or variant's, so neither
+  can select it. Its pins stay on M1 at the units' heads, of which a
+  parent's `connect` joins `vss`'s on both PDKs and `vin`'s on SKY130 only
+  (`decisions/blocks.md`, "Voltage divider").
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
   PDK's sheet and end resistance. The divider draws its input's voltage
@@ -33,10 +41,10 @@ written as code: the chains follow from the parameters.
   (at 125 °C, 14.7 kΩ), before layout and within 0.4 µA after. Its area
   may be at most a quarter more than the cell's when the limit was set, with
   M3 port columns beside the row, 5.32 × 10.29 µm on SKY130 and
-  6.84 × 7.84 µm on GF180MCU; the cell is now 2.64 × 10.135 µm and
-  4.92 × 7.84 µm. As the divider of a reference, such as the one that
-  `ota_low_offset` buffers, it would draw several times the buffer's
-  30 µA: such a divider needs longer units.
+  6.84 × 7.84 µm on GF180MCU; the cell is now 3.30 × 10.135 µm and
+  5.84 × 7.84 µm, with M3 pins beside the row. As the divider of a
+  reference, such as the one that `ota_low_offset` buffers, it would draw
+  several times the buffer's 30 µA: such a divider needs longer units.
 * `requirements/`: what a use requires on each PDK, which the spec reads:
   the limits on the ratio's error, the current and the area
   (`VoltageDividerRequirements`), with where each comes from. The total
@@ -48,9 +56,88 @@ written as code: the chains follow from the parameters.
 an even chain of 2 + 2 units, which turns the first unit over: the two
 qualified sizes. The
 [qualification record](qualification/README.md) gives the layout's results
-over the full spec at those sizes and at six sweep points of the chain and the
-unit length on both PDKs, which its sweep reruns on demand, and says what the
-M1 pins mean for a parent.
+over the full spec at those sizes and at sweep points of the unit length on
+both PDKs, which its sweep reruns on demand, the authored construction's at
+other chains when it was the layout, and what the pins mean for a parent.
+
+## Layout
+
+A routing picture names the units by the schematic's names, `R0.a` to
+`R3.b`, so it draws one chain: the layout routes the parameter files' chain
+of 2 + 1 units from `UNITS2_1` and `voltage_divider_units2_2`'s 2 + 2 from
+`UNITS2_2`, and refuses another chain by name, before placement. The two
+are the chains of the targets, which the whole suite runs at; another chain
+needs a picture of its own, as no variant or sweep can draw the authored
+construction, which draws any (`decisions/blocks.md`, "The voltage
+divider's layout is its picture, ..."). A notation that names no unit, to
+draw every chain from two pictures, is planned.
+
+```text
+         A         T         O               S
+top      ↑                   ↑               ↑
+         ║@vin↕              ║@out      @vss↕║
+chain    •──[─R0.a    R1.b ──•── R2.a     ]  ║
+         ║  [                             ]  ║
+         ║  [ R0.b ── R1.a       R2.b ────]──•
+         ║  [                             ]  ║
+         ║  [─────── vss ────────────────•]━━•
+         ║                                   ║
+bottom   ↓                                   ↓
+```
+
+The terminals that meet are joined by `m1` runs. The pins are `m3`, as a
+parent's `Layout.connect` lands a via stack on each, whose pad on the pin's
+layer must fit within the pin's height, 0.38 µm on GF180MCU and 0.32 µm on
+SKY130, which no `m1` run at a unit's head is (0.23 and 0.14 µm tall):
+`vin`'s and `vss`'s are straps (`↕`) beside the row, outside its brackets,
+so that they stand over no unit, from the bottom edge to the top, joined by
+`m1` runs from the first unit's free terminal and the last unit's end;
+`out`'s is a column from a via on the joint between the legs to the nearer
+edge, the top here and the bottom, across the rail, at 2 + 2. `vss`'s strap
+is fed on `m2` from a via at the rail's end, as a picture lands on a rail
+with a via. The schematic declares no edge for them, as the authored
+construction, which draws the same schematic, keeps its `m1` pins at the
+heads, which `finish` would refuse for a port with an edge that they don't
+reach. `voltage_divider_layout_test` joins every pin from a parent with
+`connect`, on both PDKs at both chains.
+
+Measured with the repository's pinned PDKs, extractor and simulator, the
+worst over corners and temperatures:
+
+| Measure | GF180 2 + 1 | SKY130 2 + 1 | GF180 2 + 2 | SKY130 2 + 2 |
+|---|---:|---:|---:|---:|
+| Cell, picture (µm) | 5.84 × 7.84 | 3.30 × 10.135 | 7.24 × 7.84 | 3.86 × 10.135 |
+| Cell, authored construction (µm) | 4.92 × 7.84 | 2.64 × 10.135 | 6.32 × 7.84 | 3.20 × 10.135 |
+| Area, picture / authored (µm²) | 45.79 / 38.57 | 33.45 / 26.76 | 56.76 / 49.55 | 39.12 / 32.43 |
+| Ratio error after layout, picture | +0.0570 % | +0.0464 % | +0.0020 % | +0.0009 % |
+| Ratio error after layout, authored construction | +0.0041 % | +0.0011 % | +0.0025 % | +0.0009 % |
+| Total resistance over the schematic's, picture / authored | +0.141 / +0.009 % | +0.318 / +0.228 % | +0.099 / +0.009 % | +0.292 / +0.227 % |
+| Current from `vin` after layout, picture / authored (µA) | 223.7 / 224.0 | 99.2 / 99.3 | 167.9 / 168.0 | 74.2 / 74.3 |
+| Pins, picture (µm): `vin`, `vss`; `out` | 0.28 × 7.84; 0.28 × 0.795 | 0.30 × 10.135; 0.30 × 2.405 | 0.28 × 7.84; 0.28 × 1.465 | 0.30 × 10.135; 0.30 × 1.03 |
+| Shapes, picture / authored | 82 / 49 | 122 / 89 | 97 / 62 | 151 / 116 |
+
+The limit on the ratio's error is 0.1 %. At 2 + 1 the vias between the
+chain and the `vin` and `vss` pins, two cuts each, from `m1` to `m3`, about
+11 Ω each on GF180MCU, move the ratio by +0.057 % and +0.046 %: `vss`'s
+in the lower leg raise it, `vin`'s in the upper lower it by half as much,
+as the upper leg is twice the lower. At 2 + 2, where the legs are alike,
+they balance. With `m2` pins, one cut each, it moved by +0.033 % and
++0.022 % (a draft, not kept: the supplies' straps are `m3`, which an
+abutting neighbour's continue). The authored construction's ratio, where
+the pins are the units' own `m1`, has none of those vias; the joint's
+0.55 Ω on GF180MCU, which its `out` port met at one end, was in its lower
+leg. Where the picture is worse: it draws the targets' two chains only; the
+cell is 0.92 µm (GF180MCU) and 0.66 µm (SKY130) wider, for the straps beside
+the row; the ratio is 14 times (GF180MCU) and 42 times (SKY130) further
+from its target at 2 + 1, at about half the limit, and 2 µm units, a sweep
+point, now fail it
+(qualification/README.md); and it joins the last unit to the rail through
+vias and `m2`, where the authored construction draws one straight `m1`
+wire. With the rail as the ground's pin, as a draft with `m1` pins had it,
+the rail's two vias, 9.6 Ω on GF180MCU, stood in the lower leg, 0.14 % of
+the ratio. The shapes added are the vias, the straps and their `m1` runs,
+and the terminals' `m1`, which a row of resistors draws as large as a via's
+pad.
 
 ## Matching
 
@@ -61,7 +148,7 @@ holds the ratio within 0.1 %. The matching test
 its rules are for transistors so far (see "Checks" in
 [layout.md](../../ledare/docs/layout.md#checks)), and the symmetry test
 reports it as not compared, as its parasitic rules are for MOSFETs. By
-moderate's techniques, the layout draws units of one size, side by side
+moderate's techniques, both layouts draw units of one size, side by side
 in one row, but in the chain's order: the top leg's two units at the
 row's left and the bottom leg's one at its right, so a gradient along
 the row moves the ratio, which the bottom leg's unit between the top

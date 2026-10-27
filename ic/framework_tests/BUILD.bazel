@@ -316,6 +316,30 @@ py_test(
     ],
 )
 
+# The voltage divider's pictures (ic/blocks/voltage_divider), a picture of
+# each chain that its targets declare. Small: each draws in one lowering,
+# in milliseconds, and the edits of two pictures of five lines are a few
+# hundred tries.
+py_test(
+    name = "voltage_divider_picture_test",
+    size = "small",
+    srcs = ["voltage_divider_picture_test.py"],
+    deps = [
+        "//ic/blocks/voltage_divider",
+        "//ic/blocks/voltage_divider:voltage_divider_parameters",
+        "//ic/blocks/voltage_divider:voltage_divider_py_pb2",
+        "//ic/blocks/voltage_divider:voltage_divider_units2_2_parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # The folded cascode's picture (ic/blocks/folded_cascode), in five shards,
 # a test class each: the expansion's (the symmetry report, and every edit
 # of a line or a column that the edit tools accept, of 783 tries), the
@@ -725,6 +749,20 @@ picture_explain_test(
     name = "resistor_preamp_picture_explain_test",
     layout = "resistor_preamp_layout:resistor_preamp_layout",
     parameters = "//ic/blocks/resistor_preamp:resistor_preamp_parameters",
+)
+
+# The divider's pictures, each at the parameters of the target whose chain
+# it draws.
+picture_explain_test(
+    name = "voltage_divider_picture_explain_test",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    parameters = "//ic/blocks/voltage_divider:voltage_divider_parameters",
+)
+
+picture_explain_test(
+    name = "voltage_divider_units2_2_picture_explain_test",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    parameters = "//ic/blocks/voltage_divider:voltage_divider_units2_2_parameters",
 )
 
 picture_explain_test(

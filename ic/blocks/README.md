@@ -118,7 +118,7 @@ entry in the block's `<block>_layout_golden.textproto`) updates it.
 | inverter | 14 / 22 µm² | 30.5 / 38.3 µm² | 46.6 / 181 fJ a cycle, driving 10 fF | 64.8 / 218 fJ | Power: its load, twice its C V², a budget that holds it to a fanout of about 1.05 (sky130A) and 1.2 (gf180mcuD) after layout, 2.6 and 1.6 times its width. Area: what its rows-engine layout took; it is the reference block for checking Ledare, and the buffer's first stage. |
 | current_mirror | 28 / 39 µm² | 45.8 / 65.5 µm² | 40.6 / 40.9 µA out, at 20 µA in | 50.8 / 51.1 µA | Fixed area exploration ceilings; no use gives it a floorplan. It has no supply: what it costs is its output's current, `ratio` times its input's, which the output's load draws from its supply. |
 | rc_lowpass | 696 / 599 µm² | 870 / 749 µm² | 858 / 826 fF at its input | 1.07 / 1.03 pF | What it took. It is passive: what it costs its driver is the capacitance that the driver charges. |
-| voltage_divider | 27 / 39 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, before authored routing removed its M3 columns; no use is described. |
+| voltage_divider | 33 / 46 µm² | 68.4 / 67.0 µm² | 99.6 / 224 µA from `vin` | 124.5 / 280 µA | What it took when the limits were set, with M3 port columns beside its row, as its pictures' pins stand again; no use is described. |
 | ota | 276 / 321 µm² | 415 / 538 µm² | 28.7 / 30.1 µA | 33 µA | Power: the 30 µA that the README gives the three OTAs. Area: what it took. |
 | ota_fast | 150 / 212 µm² | 230 / 356 µm² | 28.3 / 31.1 µA | 33 µA | As the base OTA. |
 | ota_low_offset | 3367 / 893 µm² | 4420 / 1291 µm² | 29.4 / 30.2 µA | 33 µA | As the base OTA; the README weighs the cell's width, but gives it no room. |

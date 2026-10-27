@@ -1,115 +1,140 @@
-"""Layout generator for the resistive voltage divider: authored routing on
-resistor terminals.
+"""The voltage divider's layout: its unit resistors in one row of
+resistors, placed natively (`place_divider`), routed from a picture of its
+chain, UNITS2_1 or UNITS2_2.
 
-This is the small example of the routing-construction API
-(`ic.ledare.layout.routing`; ic/ledare/docs/routing.md) on placed passive
-terminals, without transistor rows. It shows:
+The row, `chain`, holds the units in the order of the chain, R0 at the
+left, above the substrate tap whose rail is their body, each turned over or
+not so that it meets the next at the end they share (`turned`): the last
+unit is upright, its ground end at the bottom, above the rail, and an
+even chain turns the first unit over. In the picture, a terminal's label
+on the row's first line is at its unit's top, and one on a line below the
+spacer at its bottom.
 
-* `Layout.resistors`, which places the matched units side by side, each
-  turned over or not as `flipped` says, above a substrate tap, and whose
-  `terminal` gives each placed terminal's window: "a" and "b" on m1, and
-  "body", the tap's m1 rail;
-* a `Design` with a `pin` for each placed terminal, named by its source,
-  which `lower` binds to that terminal's window;
-* straight m1 `wire`s from terminal to terminal, each running in one
-  direction, and no orders, as nothing crosses anything;
-* `export` of a wire as a port's pin, and of a native terminal, whose placed
-  window is then the pin, without a wire of its own (`vin`). Every pin stays
-  on m1, at the units' heads, rather than on an m3 column over the cell;
-* `finish`, which returns the construction as a `Routing` (kept in
-  `DividerRouting`), and `lower`, which takes its `graph()` with the placed
-  windows, `lower(layout, routing.graph(), pins)`, and sizes and places it on
-  the placed geometry by the PDK's rules, checking its clearances. It
-  chooses no layer, detour or topology: those are the construction's.
+Neighbouring units' terminals that meet are joined by an m1 run between
+their labels. The pins are m3, which a parent's `Layout.connect` can join,
+as its via's pad fits them, where it fits no m1 run at a unit's head:
+`vin`'s and `vss`'s are straps (`↕`) beside the row, outside its brackets
+so that they stand over no unit, from the bottom edge to the top, `vin`'s
+left of it, joined by an m1 run from the first unit's free
+terminal, and `vss`'s right of it, joined by one from the last unit's end
+and fed on m2 from a via at the rail's end; `out`'s is a column from
+a via on the joint between the legs to the nearer edge, the top for 2 + 1
+and the bottom, across the rail, for 2 + 2. The schematic declares no edge
+for them: the authored construction beside this, which draws the same
+schematic, keeps its m1 pins at the heads, which `finish` would refuse
+for a port whose edge they don't reach (decisions/blocks.md, "The
+divider's pins are m3, which a parent's connect can join").
 
-The one choice that depends on the parameters is an orientation: which
-units `flipped` turns over. The last unit is upright for every chain length,
-and an even chain turns the first unit over, so that every wire, the ground
-return down to the rail among them, is straight at every size.
-
-The divider keeps this construction as the small example of authored
-routing, beside the double tail's on transistor rows. It is the divider's
-only layout until its picture is drawn on a row of resistors, whose
-terminals routing pictures route (proposals/composition.md, step 3); then
-that picture is to be its default, and this construction stays beside it.
-See "Voltage divider" in ic/ledare/docs/decisions/blocks.md.
+A picture names the units by the schematic's names, so each draws one
+chain: UNITS2_1 the parameter files' two units above the output and one
+below, and UNITS2_2 the two and two of `voltage_divider_units2_2`, the
+targets' chains. `routing` refuses another by name. The authored
+construction, in voltage_divider_authored_layout.py, draws a chain of any
+length, but no target, variant or sweep can select it: it is Ledare's
+small example of authored routing on passive terminals, which scratch
+code may draw (decisions/blocks.md, "The voltage divider's layout is its
+picture, ...").
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Sequence
 
 from ic.blocks.voltage_divider.voltage_divider import voltage_divider
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ic.ledare.layout.layout import Devices, Layout, LayoutError, layout
-from ic.ledare.layout.routing import Design, DrawnGraph, Routing, lower
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout, resistors
+from ic.ledare.layout.routing.pictures import Drawn, Picture, draw, expand, parse
+
+# Two units above the output and one below, R1 turned over: R0.b and R1.a
+# meet at the bottom (T), R1.b and R2.a at the top, where `out`'s column
+# (O) rises from a via on their joint to the top edge; `vin`'s strap (A)
+# is joined to R0.a, at the top, and `vss`'s (S) to R2.b, at the bottom,
+# and fed on m2 from a via at the rail's end.
+UNITS2_1 = """
+         A         T         O               S
+top      ↑                   ↑               ↑
+         ║@vin↕              ║@out      @vss↕║
+chain    •──[─R0.a    R1.b ──•── R2.a     ]  ║
+         ║  [                             ]  ║
+         ║  [ R0.b ── R1.a       R2.b ────]──•
+         ║  [                             ]  ║
+         ║  [─────── vss ────────────────•]━━•
+         ║                                   ║
+bottom   ↓                                   ↓
+"""
+
+# Two units above the output and two below, R0 and R2 turned over: R0.b
+# and R1.a meet at the top (T), R2.b and R3.a at the top (B), and R1.b
+# and R2.a at the bottom, where `out`'s column (O) falls from a via on
+# their joint, across the rail, to the bottom edge; `vin`'s strap (A) is
+# joined to R0.a, at the bottom, and `vss`'s (S) to R3.b, at the bottom,
+# and fed on m2 from a via at the rail's end.
+UNITS2_2 = """
+         A         T         O         B              S
+top      ↑                                            ↑
+         ║@vin↕                                  @vss↕║
+chain    ║  [ R0.b ── R1.a       R2.b ─── R3.a     ]  ║
+         ║  [                                      ]  ║
+         •──[─R0.a    R1.b ──•── R2.a     R3.b ────]──•
+         ║  [                ║                     ]  ║
+         ║  [─────── vss ────║────────────────────•]━━•
+         ║                   ║@out                    ║
+bottom   ↓                   ↓                        ↓
+"""
 
 
-@dataclass(frozen=True)
-class DividerRouting:
-    """Placed resistors and retained routing for inspection and regression tests."""
-
-    resistors: Devices
-    routing: Routing
-    drawn: DrawnGraph
+def units(p: VoltageDividerParameters) -> list[str]:
+    """The unit resistors in the order of the chain, from vin to vss, as
+    the schematic names them."""
+    return [f"R{k}" for k in range(p.top_units + p.bottom_units)]
 
 
-def draw_divider(p: VoltageDividerParameters, layout: Layout) -> DividerRouting:
-    """The matched unit resistors in one row, in the order of the chain,
-    turned alternately so that each meets the next at the end they share,
-    where a straight M1 wire joins them. The last unit is upright, so that
-    its ground end is at the bottom, beside the substrate tap's rail, which
-    a straight M1 wire joins. Every port's pin is on M1: the input's on the
-    first unit's free terminal, the output's on the wire where the legs
-    meet and the ground's on the wire to the rail."""
-    if p.top_units < 1 or p.bottom_units < 1:
-        raise LayoutError("the divider needs at least one unit in each leg")
-    names = [f"R{k}" for k in range(p.top_units + p.bottom_units)]
-    # Turn every unit whose index has the other parity from the last's.
-    upright = (len(names) - 1) % 2
-    r = layout.resistors(*names, flipped=names[1 - upright :: 2])
-    # The placed terminals by source name ("R0.a", ..., "body"): the m1
-    # windows, each already on its net, that `lower` binds the pins to.
-    pins = {f"{n}.{t}": r.terminal(n, t) for n in names for t in ("a", "b")}
-    pins["body"] = r.terminal(names[-1], "body")
+def turned(names: Sequence[str]) -> tuple[str, ...]:
+    """The units turned over: every other one, so that each meets the next
+    at the end they share, and the last upright, its ground end at the
+    bottom, above the tap's rail; an even chain turns the first."""
+    return tuple(names[len(names) % 2 :: 2])
 
-    d = Design("divider")
-    terminals = {name: d.pin(name, source=name) for name in pins}
-    # The input has nothing to join inside the cell, so its port's pin is
-    # the first unit's free terminal itself.
-    d.export("input_port", "vin", terminals[f"{names[0]}.a"])
-    # Neighbouring units meet at the end they share, both terminals at one
-    # height, so one straight wire joins them, left to right.
-    for i, (left, right) in enumerate(zip(names, names[1:])):
-        joint = d.wire(
-            f"join{i}",
-            terminals[f"{left}.b"],
-            terminals[f"{right}.a"],
-            layer="m1",
-            direction="right",
-        )
-        # The joint between the legs is the output's pin.
-        if right == names[p.top_units]:
-            d.export("output_port", "out", joint)
-    # The last unit is upright, its b end at the bottom, above the tap's
-    # rail: one straight wire down to the rail, which is the ground's pin.
-    ground = d.wire(
-        "body_return",
-        terminals[f"{names[-1]}.b"],
-        terminals["body"],
-        layer="m1",
-        direction="down",
+
+def place_divider(p: VoltageDividerParameters, layout: Layout) -> NativeRows:
+    """The units in one row of resistors, `chain`, in the order of the
+    chain, above their tap."""
+    names = units(p)
+    return layout.place_rows(
+        resistors(" ".join(names), name="chain", flipped=turned(names))
     )
-    d.export("ground_port", "vss", ground)
-    # The construction is complete: lower its graph onto the placed
-    # terminals. A construction that doesn't fit raises a LayoutError for
-    # its author to change, rather than being routed some other way.
-    routing = d.finish()
-    drawn = lower(layout, routing.graph(), pins)
-    return DividerRouting(r, routing, drawn)
+
+
+def routing(p: VoltageDividerParameters) -> Picture:
+    """The picture of the parameters' chain; another chain is refused by
+    name, before placement."""
+    chain = (p.top_units, p.bottom_units)
+    if chain == (2, 1):
+        return parse(UNITS2_1)
+    if chain == (2, 2):
+        return parse(UNITS2_2)
+    raise LayoutError(
+        "the divider's pictures draw the chains of its targets, 2 + 1 units "
+        "(UNITS2_1, the parameter files') and 2 + 2 (UNITS2_2, "
+        f"voltage_divider_units2_2's), but the parameters' is {chain[0]} + "
+        f"{chain[1]}: draw a picture of it, as a picture names each unit. The "
+        "authored construction (voltage_divider_authored_layout) draws any "
+        "chain, but only from scratch code, with DRC and LVS through "
+        "ic/ledare/layout/check.py and no spec after layout: neither a sweep "
+        "nor a variant selects another layout than the block's"
+    )
+
+
+def draw_divider(p: VoltageDividerParameters, layout: Layout) -> Drawn:
+    """Place the row (`place_divider`) and route it from the picture of the
+    parameters' chain (`routing`)."""
+    picture = routing(p)
+    native = place_divider(p, layout)
+    return draw(layout, expand(picture, native, name="voltage_divider"), native)
 
 
 @layout(schematic=voltage_divider)
 def voltage_divider_layout(p: VoltageDividerParameters, layout: Layout) -> None:
-    """Join the unit resistors with authored M1 routing; pins stay on M1."""
+    """The units in one row, each meeting the next at the end they share,
+    routed from the picture of the chain; pins on m3."""
     draw_divider(p, layout)

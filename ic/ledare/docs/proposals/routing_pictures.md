@@ -1195,7 +1195,15 @@ What a picture can't draw, from the ports and from the plan's statements
    engine refused and nothing checks now: the resistor-load
    preamplifier's picture drew its inputs and `ibias` to the bottom edge
    with no edge in its schematic until its review declared
-   `edge="bottom"` (!210; framework_feedback.md, "Footguns").
+   `edge="bottom"` (!210; framework_feedback.md, "Footguns"). A port
+   exports a wire, never a terminal, as `Design.export` may, and a run
+   that ends at a port alone has nothing to hold its end, so a draft of
+   the voltage divider's pictures drew its input's pin as an `m1` run from
+   its first unit's terminal to the cell's edge, which a parent's
+   `connect` can't join, as no `m1` run at a resistor's head holds its
+   via's pad; its pins are `m3` straps now (!213; framework_feedback.md,
+   "A port can't export a terminal", "An `m1` pin can't be widened for
+   `connect`").
 2. **Rails and landings.** The rows engine's tap rails span the cell, past
    its columns, and its supplies' columns land on them anywhere, between
    the row's straps too (the preamplifier's `vss` at ±4.48 µm between
@@ -1232,6 +1240,11 @@ What a picture can't draw, from the ports and from the plan's statements
    beyond the row land on the rail taken on. The inverter's supplies'
    straps land on its rails beyond its taps' ends, without its `m2` feeds
    and the 200 nm gap that they cost on sky130A (ic/blocks/inverter).
+   What lands on a rail is a via: no run of `m1` ends at one, so the
+   voltage divider's last unit, whose end stands just above its row's
+   rail, joins it through vias and `m2`, where its authored construction
+   draws one `m1` wire (!213; framework_feedback.md, "A picture can't join
+   a terminal to its row's rail on `m1`").
 3. **A via under another net's column.** The rows engine runs `m3` columns
    over other nets' `via1`s in the same contact lane (the quad's `b` on the
    axis over the bias and `vdd` vias, the inputs' columns over the outputs'
@@ -1496,8 +1509,10 @@ What a picture can't draw, from the ports and from the plan's statements
     derives the rows'. **Step 1 built** (!209): rows of resistors among a
     stack's rows, whose terminals a picture's labels route (pictures.md,
     "Passive terminals"); **step 2** (!210), the resistor-load
-    preamplifier's picture, its loads such a row above its quad; rows of
-    capacitors and stacks side by side are to come.
+    preamplifier's picture, its loads such a row above its quad; **step
+    3** (!213), the voltage divider's pictures, a row of resistors alone,
+    a picture for each chain that its targets declare, as a picture names
+    each resistor; rows of capacitors and stacks side by side are to come.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it
@@ -2100,7 +2115,12 @@ What remains:
 4. **Agent tests:** read, edit and write. **Done:** see
    [Agent tests](#agent-tests).
 5. **Generative composition:** stamp the mirror bank's pair fragment from
-   Python.
+   Python. A picture draws one count of what it names, devices or the
+   places of a row's fingers, and six picture blocks refuse other counts,
+   among them the voltage divider, a picture for each of its targets'
+   chains (!213); framework_feedback.md, "A picture draws one count of
+   what it names", sketches a join annotation of a row of resistors that
+   would let two pictures draw every chain.
 6. **One block that hasn't been ported yet.** **Done:** the StrongARM; see
    [The StrongARM, ported by an agent](#the-strongarm-ported-by-an-agent).
 7. **The formatter in `bazel run //:format`,** so kept pictures stay formatted

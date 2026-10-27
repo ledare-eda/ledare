@@ -86,7 +86,8 @@ def listing(
 ) -> list[str]:
     """Each row's contacts left to right: x, net and number, and the elements
     that take them (``taken``: a contact's binding name, or a ``gap_key``,
-    with the element's cell and how it's drawn)."""
+    with the element's cell and how it's drawn); a row of resistors'
+    terminals by their labels, with their nets."""
     known = contacts(native)
     by: dict[str, list[tuple[Cell, str]]] = {}
     for key, cell, text in taken:
@@ -122,6 +123,26 @@ def listing(
                 else:
                     line = f"{what:{width}}  {taking}"
                 out.append(f"    {um(round(x)):>7}  {line}".rstrip())
+        # A row of resistors' contacts are its resistors' terminals, by the
+        # labels that name them, left to right, a resistor's two at its x
+        # by name, a before b.
+        terminals = sorted(
+            (c for c in row.contacts if c.kind == "terminal"),
+            key=lambda c: (c.shape.rect.cx, c.name),
+        )
+        if terminals:
+            prefix = row.declaration.name + "."
+            named = [
+                (c.shape.rect.cx, f"{c.name.removeprefix(prefix)} ({c.shape.net})", c)
+                for c in terminals
+            ]
+            width = max(len(what) for _, what, _ in named)
+            out.append(f"  {row.declaration.name} terminal")
+            for x, what, c in named:
+                taking = ", ".join(
+                    f"{at(cl)} {t}" for cl, t in sorted(by.get(c.name, []))
+                )
+                out.append(f"    {um(x):>7}  {what:{width}}  {taking}".rstrip())
     return out
 
 

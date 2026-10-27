@@ -1476,11 +1476,13 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
   block need NDMY over both, and `side_by_side` keeps blocks with it that
   far apart.
 
-See `ic/blocks/rc_lowpass`. `ic/blocks/voltage_divider` joins its resistors
+See `ic/blocks/rc_lowpass`. The authored construction that
+`ic/blocks/voltage_divider` keeps beside its pictures joins such resistors
 with authored routing instead (see [routing.md](routing.md)).
 
-Resistors that stand among a block's rows, or that a picture routes, are a
-row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as
+Resistors that stand among a block's rows, or that a picture routes, as the
+voltage divider's units and the resistor-load preamplifier's loads are, are
+a row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as
 `resistors` draws them, centred on the axis and stacked among the other rows
 by the rules between their shapes and the drawing's clearance, which a
 lowering places again with them; a picture's labels are their terminals

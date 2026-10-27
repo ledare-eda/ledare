@@ -1,6 +1,9 @@
-"""The divider's own rules for its layout, at the sizes that its targets
-declare: the parameter files' chain of three units, and
-`voltage_divider_units2_2`'s even chain, which turns the first unit over."""
+"""The divider's own rules for its layout, its pictures, at the sizes that
+its targets declare: the parameter files' chain of three units (UNITS2_1),
+and `voltage_divider_units2_2`'s even chain (UNITS2_2), which turns the
+first unit over: its m3 pins, which a parent's connect joins; and the
+chains that it refuses. The tests of Ledare on the pictures are
+//ic/framework_tests:voltage_divider_picture_test."""
 
 import unittest
 
@@ -8,13 +11,16 @@ from ic.blocks.voltage_divider import (
     voltage_divider_parameters,
     voltage_divider_units2_2_parameters,
 )
+from ic.blocks.voltage_divider.voltage_divider import voltage_divider
 from ic.blocks.voltage_divider.voltage_divider_layout import (
     draw_divider,
     voltage_divider_layout,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
-from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRow
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
 
 _PDKS = voltage_divider_parameters.PROCESSES
 
@@ -30,8 +36,25 @@ def params(target: str, pdk: str) -> VoltageDividerParameters:
     return _TARGETS[target](pdk)
 
 
+@generator(
+    parameters=VoltageDividerParameters,
+    ports=[inp("vin"), out("out"), ground("vss")],
+)
+def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None:
+    """A block that places one divider, its ports the divider's."""
+    child = voltage_divider(p, pdk)
+    netlist.add("X", child, **{port: port for port in child.pins})
+
+
+def at(row: NativeRow, unit: str, end: str) -> Rect:
+    """The m1 of terminal ``end`` of ``unit`` in ``row``."""
+    contact = row.terminal(unit, end)
+    assert contact is not None
+    return contact.shape.rect
+
+
 class DividerLayoutTest(unittest.TestCase):
-    def test_every_unit_drawn_with_m1_pins(self) -> None:
+    def test_every_unit_drawn_with_m3_pins(self) -> None:
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
@@ -42,50 +65,84 @@ class DividerLayoutTest(unittest.TestCase):
                     self.assertEqual(drawn.drawn, {f"R{i}": 1 for i in range(units)})
                     self.assertEqual(
                         {(pin.net, pin.layer) for pin in drawn.cell.pins},
-                        {("vin", "m1"), ("out", "m1"), ("vss", "m1")},
+                        {("vin", "m3"), ("out", "m3"), ("vss", "m3")},
                     )
-                    self.assertNotIn("m3", {s.layer for s in drawn.cell.shapes})
 
-    def test_pins_are_where_the_construction_puts_them(self) -> None:
-        """The input on the first unit's free head, the output on the joint
-        where the legs meet, ground on the wire to the rail, which the last
-        unit's bottom end meets: the last unit is upright, and the first is
-        turned over, its input at the bottom, if the chain is even."""
+    def test_pins_are_where_the_pictures_export_them(self) -> None:
+        """vin's and vss's straps beside the row, from the bottom edge to
+        the top, vin's left of the first unit and vss's right of the last;
+        out's column from the joint where the legs meet, over the two
+        terminals that it joins, to the nearer edge.
+        The last unit is upright, and the first is turned over, its input
+        at the bottom, if the chain is even."""
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
                 with self.subTest(pdk=pdk_name, target=target):
                     p = params(target, pdk_name)
                     layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
-                    result = draw_divider(p, layout)
-                    shapes = dict(result.drawn.shapes)
-                    pins = {pin.net: pin.rect for pin in layout.cell.pins}
-                    first = result.resistors.terminal("R0", "a").rect
-                    self.assertEqual(pins["vin"], first)
-                    self.assertEqual(pins["out"], shapes[f"join{p.top_units - 1}"].rect)
-                    self.assertEqual(pins["vss"], shapes["body_return"].rect)
+                    draw_divider(p, layout)
+                    cell = layout.finish()
+                    native = layout.native_rows
+                    assert native is not None
+                    (row,) = native.rows
+                    box = cell.bbox
+                    pins = {pin.net: pin.rect for pin in cell.pins}
                     last = f"R{p.top_units + p.bottom_units - 1}"
-                    end = result.resistors.terminal(last, "b").rect
-                    head = result.resistors.terminal(last, "a").rect
-                    rail = result.resistors.terminal(last, "body").rect
-                    self.assertTrue(rail.cy < end.cy < head.cy)
-                    other = result.resistors.terminal("R0", "b").rect
+                    for net in ("vin", "vss"):
+                        self.assertEqual(
+                            (pins[net].y0, pins[net].y1), (box.y0, box.y1), net
+                        )
+                    self.assertLess(pins["vin"].x1, at(row, "R0", "a").x0)
+                    self.assertGreater(pins["vss"].x0, at(row, last, "b").x1)
+                    left = at(row, f"R{p.top_units - 1}", "b")
+                    right = at(row, f"R{p.top_units}", "a")
+                    self.assertTrue(
+                        left.x0 <= pins["out"].x0 < pins["out"].x1 <= right.x1
+                    )
+                    joint_on_top = left.cy > row.active.cy
+                    if joint_on_top:
+                        self.assertEqual(pins["out"].y1, box.y1)
+                    else:
+                        self.assertEqual(pins["out"].y0, box.y0)
+                    end, head = at(row, last, "b"), at(row, last, "a")
+                    assert row.rail is not None
+                    self.assertTrue(row.rail.shape.rect.cy < end.cy < head.cy)
                     even = (p.top_units + p.bottom_units) % 2 == 0
-                    self.assertEqual(first.cy < other.cy, even)
+                    first = at(row, "R0", "a")
+                    self.assertEqual(first.cy < at(row, "R0", "b").cy, even)
+                    self.assertEqual(joint_on_top, not even)
 
-    def test_empty_leg_has_named_error(self) -> None:
+    def test_a_parent_joins_every_pin(self) -> None:
+        # A parent's connect lands a via stack on each pin, whose pad fits
+        # the m3 pins: the straps anywhere along the cell, out's column
+        # within its reach of the edge.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for target in _TARGETS:
-                for leg in ("top_units", "bottom_units"):
-                    with self.subTest(pdk=pdk_name, target=target, leg=leg):
-                        p = params(target, pdk_name)
-                        setattr(p, leg, 0)
-                        layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
-                        with self.assertRaisesRegex(
-                            LayoutError, "at least one unit in each leg"
-                        ):
-                            draw_divider(p, layout)
+                with self.subTest(pdk=pdk_name, target=target):
+                    p = params(target, pdk_name)
+                    enclosing = Layout(parent(p, pdk), pdk)
+                    enclosing.instance("X", voltage_divider_layout)
+                    for net in ("vin", "out", "vss"):
+                        enclosing.connect(net)
+                    enclosing.finish()
+
+    def test_other_chains_are_refused_by_name(self) -> None:
+        # A picture names each unit, so it draws one chain.
+        for pdk_name in _PDKS:
+            pdk = pdks.load(pdk_name)
+            for top, bottom in ((1, 1), (1, 2), (3, 1), (4, 3), (0, 2), (2, 0)):
+                with self.subTest(pdk=pdk_name, chain=(top, bottom)):
+                    p = params("voltage_divider", pdk_name)
+                    p.top_units, p.bottom_units = top, bottom
+                    layout = Layout(voltage_divider_layout.schematic(p, pdk), pdk)
+                    with self.assertRaisesRegex(
+                        LayoutError,
+                        rf"draw the chains of its targets, 2 \+ 1 units .* and "
+                        rf"2 \+ 2 .*, but the parameters' is {top} \+ {bottom}",
+                    ):
+                        draw_divider(p, layout)
 
 
 if __name__ == "__main__":

@@ -1221,18 +1221,20 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   and `place` (by the edges of its `bbox`), in nanometers.
 * `layout.connect(net)` joins the pins of `net` on the placed blocks with a
   horizontal "m4" wire and vias down to the pins, at the lowest height where
-  it keeps clear of other nets (or at `y`; `width` widens it). A block's pins
-  may be on any layer below "m4": the rows' "m3" columns, over the cell's
-  height or reaching the edge where its schematic says that a parent joins
-  them; a picture's runs to an edge, such as the inverter's "m3" input and
-  output pins, from its gates and its PMOS's drain up to the top edge, and
-  its supplies' straps, from edge to edge; or the voltage divider's "m1"
-  terminals. The wire is at a height that every pin it joins reaches: the
-  first inverter's output and the second's input overlap for any second
-  inverter that the inverter draws, up to 4.95 times as wide as the first
-  on gf180mcuD and 5.0 times on sky130A. The wire of
-  a port of the block spans the whole cell and is its pin, so connect ports
-  after placing every block.
+  it keeps clear of other nets (or at `y`; `width` widens it). A block's
+  pins may be on any layer below "m4": the rows' "m3" columns, over the
+  cell's height or reaching the edge where its schematic says that a parent
+  joins them; a picture's runs to an edge, such as the inverter's "m3" input
+  and output pins, from its gates and its PMOS's drain up to the top edge,
+  and its supplies' straps, from edge to edge, as the voltage divider's
+  "vin" and "vss" are. The wire is at a height that every pin it joins
+  reaches: the first inverter's output and the second's input overlap for
+  any second inverter that the inverter draws, up to 4.95 times as wide as
+  the first on gf180mcuD and 5.0 times on sky130A. Each via's pad on a pin
+  must fit within the pin's height, which an "m1" run of the least width,
+  such as one at a resistor's head, doesn't. The wire of a port of the block
+  spans the whole cell and is its pin, so connect ports after placing every
+  block.
 * Blocks can also meet edge to edge, their pins joined by abutment: a
   block whose layout states where it abuts its neighbours
   (`layout.abut(side, ...)`) keeps its shapes from its edges but for its pins and rails there, and

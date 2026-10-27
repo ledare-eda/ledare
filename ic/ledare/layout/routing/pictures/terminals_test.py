@@ -55,6 +55,20 @@ from ic.ledare.schematic.schematic import (
 
 _PDKS = ("gf180mcuD", "sky130A")
 
+# What explain lists of the chain's contacts on gf180mcuD: its terminals,
+# left to right, a resistor's two at its x, a before b, each with its net
+# and the label that takes it.
+CHAIN_CONTACTS = """\
+  chain terminal
+      -2.10  R0.a (vin)      L3C13 R0.a
+      -2.10  R0.b (top1)     L5C13 R0.b
+      -0.70  R1.a (top1)     L5C21 R1.a
+      -0.70  R1.b (out)      L3C21 R1.b
+       0.70  R2.a (out)      L3C48 R2.a
+       0.70  R2.b (bottom1)  L5C36 R2.b
+       2.10  R3.a (bottom1)  L5C44 R3.a
+       2.10  R3.b (vss)      L3C56 R3.b"""
+
 
 def _placed(name: str, pdk_name: str = "gf180mcuD") -> tuple[Layout, NativeRows]:
     pdk = pdks.load(pdk_name)
@@ -139,6 +153,14 @@ class ExpandTest(unittest.TestCase):
         self.assertIn(
             ((2, 16), "• landing on chain's R0.a (vin), m1 to m3"), expansion.notes
         )
+
+    def test_explain_lists_the_terminals_among_the_contacts(self) -> None:
+        # A row of resistors' contacts are its terminals, left to right by
+        # their labels, each with its net and the labels that take it.
+        text = _expanded("chain").explain("gf180mcuD")
+        listing = text.split("\nContacts on gf180mcuD, left to right: ")[1]
+        listing = listing.split("\nClaims that the contacts contradict")[0]
+        self.assertEqual(listing.split("\n", 1)[1], CHAIN_CONTACTS)
 
     def test_what_a_terminal_label_cant_say(self) -> None:
         # The lines of the text, the header first.

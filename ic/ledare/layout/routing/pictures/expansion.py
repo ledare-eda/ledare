@@ -2243,6 +2243,9 @@ class _Expander:
             here = (label.line, label.start)
             layer = contact.shape.layer
             base = self.unique(f"{band.name}.{label.text}")
+            # Explain lists the terminal among its row's contacts, with the
+            # label that takes it.
+            self.taken.append((contact.name, here, label.text))
             if a.node is not None:
                 if a.node in self.points:
                     raise _error(
