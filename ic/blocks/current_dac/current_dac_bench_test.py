@@ -20,6 +20,7 @@ from ic.ledare.sim.simulator import Op
 from ic.ledare.spec.bench import use
 from ic.ledare.spec.conditions import nominal
 from ic.ledare.spec.preparation import prepare
+from tools.python import sharded_unittest
 
 _REFERENCE_A = 5e-6
 
@@ -174,13 +175,12 @@ class BenchTest(unittest.TestCase):
                     },
                 )
 
-    def test_clamps_controls_current_conservation_and_transition_convergence(
-        self,
-    ) -> None:
-        """The physical stimulus, current signs and sampled recovery on both PDKs."""
+    def test_clamps_and_controls(self) -> None:
+        """The outputs at their clamps' voltages and every control at its
+        code's level, on both PDKs."""
         for name in current_dac_parameters.PROCESSES:
             bench = _bench(name)
-            condition, reference = bench.condition, bench.reference
+            condition = bench.condition
             with self.subTest(pdk=name):
                 (point,) = condition._simulator.run(
                     bench.testbench(
@@ -203,6 +203,14 @@ class BenchTest(unittest.TestCase):
                     self.assertAlmostEqual(
                         point.scalar_v(control), condition.vdd if high else 0.0
                     )
+
+    def test_current_is_conserved(self) -> None:
+        """Each output's current rises or falls with the code, and their sum
+        stays the array's, on both PDKs."""
+        for name in current_dac_parameters.PROCESSES:
+            bench = _bench(name)
+            reference = bench.reference
+            with self.subTest(pdk=name):
                 curve = prepare(use(bench, CurrentDacBench.transfer.call())).transfer()
                 self.assertTrue(np.all(np.diff(curve.outp_a) > 0))
                 self.assertTrue(np.all(np.diff(curve.outn_a) < 0))
@@ -210,6 +218,13 @@ class BenchTest(unittest.TestCase):
                 self.assertLess(float(np.ptp(total)), 1e-3 * reference)
                 np.testing.assert_allclose(total, 8 * reference, rtol=0.03)
 
+    def test_every_code_sees_one_realization(self) -> None:
+        """A Monte Carlo sample's transfer sees one realization of M0 at
+        every code, and another sample a different one, on both PDKs."""
+        for name in current_dac_parameters.PROCESSES:
+            bench = _bench(name)
+            condition, reference = bench.condition, bench.reference
+            with self.subTest(pdk=name):
                 # Each code must see the same physical realization of M0.
                 # A second seed must differ, so a disabled mismatch model
                 # cannot make this correlation check pass vacuously.
@@ -234,6 +249,15 @@ class BenchTest(unittest.TestCase):
                     1e-6,
                 )
 
+
+class TransitionTest(unittest.TestCase):
+    def test_transitions_converge(self) -> None:
+        """A code's transition up and down settles to the operating points
+        of its codes, alike at a finer step, on both PDKs."""
+        for name in current_dac_parameters.PROCESSES:
+            bench = _bench(name)
+            condition, reference = bench.condition, bench.reference
+            with self.subTest(pdk=name):
                 coarse = prepare(
                     use(bench, CurrentDacBench.transition.call(3, 4))
                 ).transition(3, 4)
@@ -288,9 +312,18 @@ class BenchTest(unittest.TestCase):
                     delta=0.05 * fine.drive_energy_j,
                 )
 
-                # Sampled recovery converges with a coarser step than the
-                # nanosecond peak and initial band entry. Refine those
-                # measurements in a shorter window.
+
+class EdgeTest(unittest.TestCase):
+    def test_the_edge_converges(self) -> None:
+        """The nanosecond peak and the initial band entry, at two fine steps
+        and with the trapezoidal method, on both PDKs."""
+        for name in current_dac_parameters.PROCESSES:
+            bench = _bench(name)
+            with self.subTest(pdk=name):
+                # The transitions' sampled recovery (TransitionTest)
+                # converges with a coarser step than the nanosecond peak and
+                # initial band entry. Refine those measurements in a shorter
+                # window.
                 peak_coarse = prepare(
                     use(
                         bench,
@@ -349,6 +382,8 @@ class BenchTest(unittest.TestCase):
                     delta=0.02 * trapezoidal.drive_energy_j,
                 )
 
+
+class FiniteReceiverTest(unittest.TestCase):
     def test_finite_receiver_has_no_late_raw_current_excursions(self) -> None:
         """A sampled interpolation must not conceal alternating late errors.
 
@@ -378,4 +413,4 @@ class BenchTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main()

@@ -37,10 +37,21 @@ py_test(
     ],
 )
 
+# The bench's reductions, and its stimulus simulated on both PDKs. One
+# after another, its simulations of the stimulus, a code's transitions
+# and their edge took 194 s at a load average of 30. In four shards, which
+# give the transitions (TransitionTest), the edge (EdgeTest) and the
+# stimulus (BenchTest) one each, and the full-scale transition with a
+# finite receiver (FiniteReceiverTest) the last, they took 60 s, 45 s,
+# 30 s and 1 s at a load average of 3 to 7, and the longest 77 s in a run
+# of `bazel test //...`. Large still: a full run under a heavy load has
+# made a test take four times as long as alone (strongarm_bench_test),
+# which would take the longest near medium's 300 s.
 py_test(
     name = "current_dac_bench_test",
     size = "large",
     srcs = ["current_dac_bench_test.py"],
+    shard_count = 4,
     deps = [
         ":current_dac",
         ":current_dac_parameters",
@@ -50,6 +61,7 @@ py_test(
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
+        "//tools/python:sharded_unittest",
         "@pypi//numpy",
     ],
 )

@@ -104,8 +104,15 @@ py_proto_library(
 [
     parallel_py_test(
         name = "conformance_" + pdk,
-        # SKY130's models take seconds to load in each simulation. These
-        # reserve all twelve CPUs used by the gradient simulations.
+        # Large: SKY130's models take seconds to load in each simulation,
+        # of which the test runs over a hundred. Its twelve workers are as
+        # many as the gradients' simulations, which run at once. On
+        # sky130A it took 117 s at a load average of 3 to 7. Before it
+        # began its Monte Carlo cases with each session's first sample,
+        # its workers mostly waited on one another, two sessions
+        # simulating at a time, and four of its tests simulated one
+        # condition at a time: 484 s at a load average of 30, and 851 s
+        # in a full run, near large's 900 s.
         size = "large",
         srcs = ["conformance_test.py"],
         args = [pdk],
@@ -121,6 +128,7 @@ py_proto_library(
             "//ic/ledare/schematic:parts",
             "//ic/ledare/sim:gradient",
             "//ic/ledare/sim:kernel_lib",
+            "//ic/ledare/sim:session_py_pb2",
             "//ic/ledare/sim:simulator",
             "//ic/ledare/spec",
         ],
