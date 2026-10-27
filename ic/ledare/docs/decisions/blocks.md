@@ -1736,10 +1736,8 @@ straps' layer that an abutting neighbour continues); the straps within the
 row's brackets (no wider, but each then stood over its end unit, as only
 its via, which the lowering puts at the unit's head, places it); the
 tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU, stood in the
-lower leg, 0.14 % of the ratio at 2 + 1); the rail taken on beyond the
-bracket to `vss`'s strap (an edit that the tools accept, a column inserted
-after the bracket, breaks it); edges declared on the ports, which the
-authored construction's pins don't reach.
+lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the ports,
+which the authored construction's pins don't reach.
 
 ## Inverter
 

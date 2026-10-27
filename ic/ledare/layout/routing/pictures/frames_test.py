@@ -811,33 +811,29 @@ class FreeGapsTest(unittest.TestCase):
 
 
 # How many edits of each fixture's picture the edit tools take, on each
-# PDK (WIDE draws TOP's): but for one, every one keeps the routing, as in
-# every other picture.
-# Inserting a column between the resistor's bracket and its tap's rail's m1
-# taken on beyond it, in TOP, breaks the rail there, which the tool doesn't
-# grow, as for the chain of terminals_test and a tap row's rail drawn
-# beyond its bracket. SKY130's BOTTOM draws the capacitor's run over vss's
-# column, where gf180mcuD's crossing shows both, and takes an edit fewer.
+# PDK (WIDE draws TOP's): every one keeps the routing, as in every other
+# picture. SKY130's BOTTOM draws the capacitor's run over vss's column,
+# where gf180mcuD's crossing shows both, and takes an edit fewer.
 EDITS = {
     ("top", "gf180mcuD"): """
 TOP
-  TOP: 132 same, 1 error
-    moves and swaps: 37 same
+  TOP: 135 same
+    moves and swaps: 38 same
 """,
     ("top", "sky130A"): """
 TOP
-  TOP: 132 same, 1 error
-    moves and swaps: 37 same
+  TOP: 135 same
+    moves and swaps: 38 same
 """,
     ("bottom", "gf180mcuD"): """
 BOTTOM
-  BOTTOM: 142 same
-    moves and swaps: 13 same
+  BOTTOM: 150 same
+    moves and swaps: 14 same
 """,
     ("bottom", "sky130A"): """
 BOTTOM
-  BOTTOM: 141 same
-    moves and swaps: 13 same
+  BOTTOM: 149 same
+    moves and swaps: 14 same
 """,
 }
 

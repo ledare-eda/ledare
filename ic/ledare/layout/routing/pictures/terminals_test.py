@@ -425,10 +425,7 @@ class LayoutTest(unittest.TestCase):
 # Deleting the loads' blank line leaves the outputs' columns facing the row
 # on its lines only beside their vias on the lower terminals' line, so the
 # row's order against P's column is against its via there, as a row's blank
-# line holds such an order in any picture. Inserting a column between the
-# chain's bracket and its rail's m1 taken on beyond it breaks the rail
-# there, which the tool doesn't grow, as for a tap row's rail drawn beyond
-# its bracket (landing_cases' BEYOND).
+# line holds such an order in any picture.
 EDITS = {
     "pair": """
 PAIR
@@ -440,7 +437,7 @@ PAIR
 """,
     "chain": """
 CHAIN
-  CHAIN: 68 same, 1 error
+  CHAIN: 70 same
     moves and swaps: 1 same
 """,
     "between": """

@@ -501,31 +501,13 @@ costs:
   `bazel-testlogs`** (!210). A simulation action that fails makes the
   post-layout test fail to build, and its
   `test.outputs/spec_report.textproto` is then the last one that passed,
-  of the layout before, with nothing to say so; one of this port's
-  tables was read from such a report before the failure was seen.
-  *Proposal:* a report names the GDS that it measured, by digest, and
-  whatever reads reports for a README refuses one older than the layout.
-- **An edit that the tools accept can break a rail drawn beyond its
-  row's bracket** (!209). Inserting a column between a row's bracket and
-  the rail's `m1` drawn beyond it leaves a blank there, which `expand`
-  then refuses ("rail beyond its bracket is broken here"): `_across`
-  (`pictures/editing.py`) grows a rail where rail stands on both sides,
-  or a via at its end, and a bracket is neither. `landing_cases.py`'s
-  BEYOND takes two such edits and `resistor_cases.py`'s CHAIN one, which
-  `terminals_test` pins. The resistor-load preamplifier's first picture
-  took its loads' rail on beyond its brackets to `vss`'s straps, which a
-  column inserted after the bracket broke, failing its edits test; it
-  lands on the rail's ends and feeds them on `m2` instead, as the current
-  DAC's taps are fed (!210). The frames' fixture TOP takes one such edit,
-  at its resistor's bracket, which `frames_test` pins (!217). Letting a
-  row's bracket stand on a rail (`_on_rails`), which grows the rail there,
-  drew those edits, but changed what the tools accept elsewhere too: the
-  StrongARM's picture test's summary (30 to 31 edits that change the
-  symmetry, 22 to 23 misaligned), a refusal that `supplies_test` pins,
-  and CHAIN's pinned error, so it went back out of !217. *Proposal:* grow
-  a rail across its row's bracket where it goes on beyond it, in a change
-  of its own that pins those summaries again (see the editing-tool
-  direction, !215's "A picture can't be edited structurally, ...").
+  of the layout before; one of this port's tables was read from such a
+  report before the failure was seen. A post-layout report already names
+  the GDS that it measured, by its LVS report's `gds_sha256`
+  (`SpecReport.lvs`), but nothing compares that with the layout.
+  *Proposal:* whatever reads reports for a README, such as the datasheet
+  (`//ic/ledare/spec:datasheet`), refuses a report whose GDS isn't the
+  one that the layout builds now.
 - **On the line where frames' first rows start, a missing pair makes the
   first field the line's name** (!217). Until a frame has rows, `parse`
   gives a line's pairs of brackets to its non-empty fields in order, and

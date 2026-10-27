@@ -283,12 +283,17 @@ class RailParseTest(unittest.TestCase):
 
     def test_an_edit_keeps_a_rails_arrows(self) -> None:
         kept = RAILS.lstrip("\n")
-        # The rail grows, and its arrows stay its last cells.
-        edited = insert_columns(kept, 12)
-        self.assertEqual(parse(edited).rail_edges, {(7, 8): "left", (7, 47): "right"})
+        # The rail grows, within its row's brackets or across one, between
+        # the bracket and an arrow, and its arrows stay its last cells.
+        for at in (12, 10):
+            edited = insert_columns(kept, at)
+            self.assertEqual(
+                parse(edited).rail_edges, {(7, 8): "left", (7, 47): "right"}
+            )
+        self.assertIn("←─[─", insert_columns(kept, 10))
         # An arrow apart from its rail ends nothing.
-        with self.assertRaisesRegex(PictureError, "← ends no run"):
-            insert_columns(kept, 10)
+        with self.assertRaisesRegex(PictureError, "→ ends no run"):
+            parse(kept.replace("]→", "] →"))
         # Nor can an arrow go.
         with self.assertRaisesRegex(PictureError, "change what the picture says"):
             delete_columns(kept, 9)

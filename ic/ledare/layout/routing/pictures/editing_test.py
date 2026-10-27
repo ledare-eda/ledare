@@ -71,6 +71,14 @@ r   [== vss ==*===*|    ]
                   ||
 """
 
+# B's via lands on the rail taken on beyond its row's right bracket.
+BEYOND_RAIL = """
+          A           B
+x         *           *
+          |           |
+r   [=====*= vss =]===*
+"""
+
 # Edge arrows: A's column goes on to the top edge, B's to the bottom edge,
 # and the run from B's via to the right edge.
 ARROWS = """
@@ -197,6 +205,37 @@ class InsertColumnsTest(unittest.TestCase):
                                |
             """
         self.assertEqual(insert_columns(beside, 19), kept(apart))
+
+    def test_a_rail_grows_across_its_rows_bracket_where_it_goes_on_beyond(
+        self,
+    ) -> None:
+        # Outside the bracket or within it, the rail grows beside the
+        # bracket, as beside a column across it.
+        outside = """
+                      A            B
+            x         *            *
+                      |            |
+            r   [=====*= vss =]====*
+            """
+        within = """
+                      A            B
+            x         *            *
+                      |            |
+            r   [=====*= vss ==]===*
+            """
+        self.assertEqual(insert_columns(BEYOND_RAIL, 20), kept(outside))
+        self.assertEqual(insert_columns(BEYOND_RAIL, 19), kept(within))
+        # Between a via at the rail's end within the bracket and the
+        # bracket, the rail would land the via on its other side too, and a
+        # gap would end the rail at the via: either says something else.
+        ended = """
+                        B   C
+            x           *   *
+                        |   |
+            r   [= vss =*]==*
+            """
+        with self.assertRaisesRegex(PictureError, r"\(where vias land on rails\)"):
+            insert_columns(ended, 14)
 
     def test_a_rails_name_stays_beside_it(self) -> None:
         edited = lines(insert_columns(PICTURE, 15, 2))
@@ -527,6 +566,28 @@ class MoveColumnTest(unittest.TestCase):
             """
         self.assertEqual(move_column(self.LANDING, "A", 8), kept(landed))
         self.assertEqual(move_column(self.ACROSS, "A", 8), kept(across))
+
+    def test_a_rail_goes_on_where_a_column_goes_in_beside_its_bracket(
+        self,
+    ) -> None:
+        # Column 29 holds nothing on the rail's line, and goes in between the
+        # row's bracket and the rail taken on beyond it: the rail goes on
+        # through its new place.
+        free = """
+                      A           B
+            y                           *
+            x         *           *     |
+                      |           |     *
+            r   [=====*= vss =]===*
+            """
+        moved = """
+                      A            B
+            y                  *
+            x         *        |   *
+                      |        *   |
+            r   [=====*= vss =]====*
+            """
+        self.assertEqual(move_column(free, 29, 20), kept(moved))
 
     def test_a_rail_goes_on_where_a_column_goes_in_beside_one_across_it(
         self,

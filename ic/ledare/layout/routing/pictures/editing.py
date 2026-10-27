@@ -494,17 +494,25 @@ def _clear_of_words(picture: Picture, line: int, col: int) -> int:
 
 
 def _on_rails(picture: Picture) -> frozenset[Cell]:
-    """The cells that may stand on a rail: the vias, which land on it, and
-    the columns' cells, which cross it."""
-    return frozenset(picture.nodes) | {
-        cell for run in picture.runs if not run.horizontal for cell in run.cells
-    }
+    """The cells that may stand on a rail: the vias, which land on it, the
+    columns' cells, which cross it, and the rows' brackets, which a rail
+    drawn beyond them goes on through."""
+    return (
+        frozenset(picture.nodes)
+        | {cell for run in picture.runs if not run.horizontal for cell in run.cells}
+        | {
+            (line, col)
+            for band in picture.bands
+            for line in band.lines
+            for col in (band.left, band.right)
+        }
+    )
 
 
 def _reaches_rail(picture: Picture, on: frozenset[Cell], cell: Cell, step: int) -> bool:
     """Whether a rail goes on from ``cell`` along its line, a column at a
-    time in direction ``step``: the cell is rail, or the vias and columns on
-    the rail there lead to rail."""
+    time in direction ``step``: the cell is rail, or the vias, columns and
+    brackets on the rail there lead to rail."""
     while cell in on:
         cell = (cell[0], cell[1] + step)
     return cell in picture.rails
@@ -513,8 +521,8 @@ def _reaches_rail(picture: Picture, on: frozenset[Cell], cell: Cell, step: int) 
 def _across(picture: Picture, on: frozenset[Cell], line: int, col: int) -> str:
     """What fills an inserted column on ``line``: the run or rail crossing
     from column ``col - 1`` to ``col``, else a blank. A rail goes on where it
-    lies to both sides, past the vias and columns on it (``on``), and up to
-    a via landing on its end; not to a column beside its end."""
+    lies to both sides, past the vias, columns and brackets on it (``on``),
+    and up to a via landing on its end; not to a column beside its end."""
     left, right = (line, col - 1), (line, col)
     for run in picture.runs:
         if run.horizontal and _spans(run.cells, run.start, run.end, left, right):
@@ -714,7 +722,7 @@ class _Rearranging:
 
     def _on_rail(self, cell: Cell) -> bool:
         """Whether a via or a column's cell stands on a rail: the rail goes
-        on to both sides, past the vias and columns beside it."""
+        on to both sides, past the vias, columns and brackets beside it."""
         line, col = cell
         p, on = self.picture, self.on_rails
         return _reaches_rail(p, on, (line, col - 1), -1) and _reaches_rail(
@@ -786,10 +794,10 @@ class _Rearranging:
                 return glyphs.HORIZONTAL_GLYPH[run.layer], ("run", run.index)
 
         # A rail goes on as an insertion's does (_across): where it lies to
-        # both sides, past the vias and columns on it, and up to a via
-        # landing on its end.
+        # both sides, past the vias, columns and brackets on it, and up to a
+        # via landing on its end.
         def reaches(cell: Cell, step: int) -> bool:
-            while self.kind(cell)[0] in ("node", "column"):
+            while self.kind(cell)[0] in ("node", "column", "bracket"):
                 cell = (cell[0], cell[1] + step)
             return self.kind(cell)[0] == "rail"
 
@@ -1403,10 +1411,11 @@ def _meaning(
         (lb.text, lb.kind, lb.arrow, lb.diode, at((lb.line, lb.start)))
         for lb in picture.labels
     )
-    # A rail's ends: where it doesn't go on, past the vias landing on it and
-    # the columns across it (which may move along it), to more rail. An end
-    # is the via landing there, else the rail's last cell: a column beside
-    # it isn't on the rail, and a gap beside a column is an end.
+    # A rail's ends: where it doesn't go on, past the vias landing on it, the
+    # columns across it (which may move along it) and its row's brackets, to
+    # more rail. An end is the via landing there, else the rail's last cell:
+    # a column beside it isn't on the rail, and a gap beside a column is an
+    # end.
     on = _on_rails(picture)
     rail_ends: set[tuple[Cell | None, str]] = set()
     for cell, net in picture.rails.items():
