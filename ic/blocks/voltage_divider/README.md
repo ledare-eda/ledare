@@ -25,12 +25,16 @@ written as code: the chains follow from the parameters.
   and their tap, and straight M1 wires authored with the
   routing-construction API ([routing.md](../../ledare/docs/routing.md))
   join them, the last unit's ground end to the rail among them. It draws a
-  chain of any length, but only from scratch code, with DRC and LVS
-  through `ic/ledare/layout/check.py` and no spec after layout: a variant
-  runs its block's layout and a sweep its block's or variant's, so neither
-  can select it. Its pins stay on M1 at the units' heads, of which a
-  parent's `connect` joins `vss`'s on both PDKs and `vin`'s on SKY130 only
-  (`decisions/blocks.md`, "Voltage divider").
+  chain of any length, but no target or variant can select it, as a
+  variant runs its block's layout: scratch code draws it, with DRC and LVS
+  through `ic/ledare/layout/check.py`, and a sweep, through layout and the
+  whole spec, given
+  `--layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout`
+  after its file, one layout for all of the run's variants
+  ([sweeps.md](../../ledare/docs/sweeps.md), "Things to know"). Its pins
+  stay on M1 at the units' heads, of which a parent's `connect` joins
+  `vss`'s on both PDKs and `vin`'s on SKY130 only (`decisions/blocks.md`,
+  "Voltage divider").
 * `voltage_divider_spec.py`: the ratio is within 0.1 % over corners and
   temperatures; the total resistance is within 10 % of the estimate from the
   PDK's sheet and end resistance. The divider draws its input's voltage
@@ -67,10 +71,13 @@ A routing picture names the units by the schematic's names, `R0.a` to
 of 2 + 1 units from `UNITS2_1` and `voltage_divider_units2_2`'s 2 + 2 from
 `UNITS2_2`, and refuses another chain by name, before placement. The two
 are the chains of the targets, which the whole suite runs at; another chain
-needs a picture of its own, as no variant or sweep can draw the authored
-construction, which draws any (`decisions/blocks.md`, "The voltage
-divider's layout is its picture, ..."). A notation that names no unit, to
-draw every chain from two pictures, is planned.
+needs a picture of its own to be a target's, as no variant can select the
+authored construction, which draws any, and only a whole sweep can, with
+`--layout` (`decisions/blocks.md`, "The voltage divider's layout is its
+picture, ..."). A general means of varying a picture's counts, a
+picture-editing tool that the user has deferred, is to lift the restriction
+(`ic/ledare/docs/proposals/framework_feedback.md`, "A picture can't be
+edited structurally, ...").
 
 ```text
          A         T         O               S

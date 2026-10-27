@@ -105,11 +105,12 @@ py_test(
 # The authored construction, kept beside the pictures as Ledare's small
 # example of authored routing on passive terminals, without rows
 # (voltage_divider_authored_layout.py). It isn't the block's layout, so
-# the block's own targets don't check it, and neither a variant nor a
-# sweep can select it: it draws a chain of any length, but only from
-# scratch code. Its tests draw it at the targets' sizes, the parameter
-# files' odd chain
-# and voltage_divider_units2_2's even one, which take the two sides of its
+# the block's own targets don't check it, and no variant can select it: it
+# draws a chain of any length from scratch code, and from a sweep given
+# --layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout
+# after its file, for all of the run's variants. Its tests draw it at the
+# targets' sizes, the parameter files' odd chain and
+# voltage_divider_units2_2's even one, which take the two sides of its
 # one choice that depends on the parameters, which units turn over. Neither
 # a matching nor a symmetry test of its own: the block's report the units'
 # group as not checked, as their rules are for transistors so far.

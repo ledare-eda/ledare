@@ -238,10 +238,12 @@ units and their tap, straight M1 wires join them, the last unit's ground end
 to the tap's rail among them, and its ports' pins are on M1, the input's a
 terminal exported without a wire, of which a parent's `connect` joins only
 those whose height holds its via's pad (the pictures' pins are M3). It
-draws a chain of any length, where each picture draws one, but only from
-scratch code, as no variant or sweep selects another layout than its
-block's. Its [qualification](../../blocks/voltage_divider/qualification/README.md)
-gives its results when it was the divider's layout.
+draws a chain of any length, where each picture draws one, but no variant
+selects it, as a variant runs its block's layout: scratch code draws it,
+and a sweep that names it with `--layout=` after its file, for all of the
+run's variants ([sweeps.md](sweeps.md), "Things to know"). Its
+[qualification](../../blocks/voltage_divider/qualification/README.md) gives
+its results when it was the divider's layout.
 
 `place_rows` takes one flat picture, top to bottom. Each row and tap needs a
 unique name (letters, digits and underscores); transistor rows must state `sd`.

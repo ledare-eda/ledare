@@ -1,13 +1,14 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !216, !217 and !220 reported about Ledare itself (gaps,
-footguns, error messages, ergonomics, tooling and docs), each claim about
-the code checked against `main`, and the work that those merge requests left in
-flight. Each item is small enough for a merge request of its own, or
-names the proposal that holds its design. When one is done, remove it
-here and record any decision in [decisions/](../decisions/); git keeps
-this list's history.
+!188 to !193, !206, !209, !210, !213, !215, !216, !217 and !220 reported
+about Ledare itself (gaps, footguns, error messages, ergonomics, tooling
+and docs), each claim about the code checked against `main`, and the work
+that those merge requests left in flight. Each item is small enough for a
+merge request of its own, or names the proposal that holds its design, or
+says that the user has deferred it. When one is done, remove it here and
+record any decision in [decisions/](../decisions/); git keeps this list's
+history.
 
 An item names the merge requests whose authors raised it:
 
@@ -23,6 +24,7 @@ An item names the merge requests whose authors raised it:
 | !209 | Rows of resistors among native rows, routed from pictures (composition.md's step 1) |
 | !210 | The resistor-load preamplifier's picture (composition.md's step 2) |
 | !213 | The voltage divider's pictures (composition.md's step 3) |
+| !215 | A notation for a chain of resistors of any length, which the user decided against; what building it taught |
 | !216 | Capacitor rows among native rows, routed from pictures (composition.md's step 4) |
 | !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
 | !220 | The gaps between frames derived, the frames placed again by the rules at their new heights (composition.md's step 6) |
@@ -88,9 +90,13 @@ costs:
 2. **Tools to describe a layout and compare reports**
    ([Tooling](#tooling-and-iteration-time)): three authors each spent
    about 2 hours writing their own.
-3. **Pictures that draw one count of what they name**
-   ([Functionality gaps](#functionality-gaps)): six of the twelve picture
-   blocks refuse other counts, so a sweep can't vary them.
+3. **Pictures that a sweep can't vary** ([Functionality
+   gaps](#functionality-gaps)): six of the twelve picture blocks refuse
+   other counts, and crossings' styles and places are fixed. The general
+   remedy, a picture-editing tool, is deferred, and agents edit pictures by
+   hand or with generators meanwhile; gap 20, in flight, would lift the
+   folded cascode's and the resistor-load preamplifier's finger counts in
+   the notation.
 
 ## Functionality gaps
 
@@ -110,22 +116,31 @@ costs:
   own rows, which as a technique that a picture states, judged by the
   symmetry and matching tests, may be worth the evaluation. No author has
   met it yet.
-- **Two shapes of one net at one x that `draw` can't order** (!206;
+- **Two shapes of one net at one x that `draw` can't order** (!206, !215;
   gap 18 in [routing_pictures.md](routing_pictures.md)). Where the proof
-  lacks them apart, `draw` adds only the order that `Expansion.relate`
-  finds from the two objects' extents in the picture, and an access's
-  escape has none (only a collector's escapes take their collector's),
-  nor has the notch that the lowering fills at a gate's access; so
-  `draw` raises, whatever order the picture draws them in. Met in the
-  preamplifier, and again in the current DAC, whose M0 drains, accessed
-  below their rows with the gates accessed above at one x, cost two
-  drafts; and in the resistor-load preamplifier (!210), whose
-  reference drain, joined (`ref.sd↕`) to the replica's source facing it,
-  which a collector takes too, the proof lacks apart from the collector's
-  via on that contact, which a stub to the via replaced. *Proposal:* an
-  access's escape and its notch take the access's extent, as a
-  collector's escapes take the collector's, so that `draw` orders them
-  as drawn; or gap 18's own.
+  lacks them apart, `draw` adds only the order that `Expansion.relate` finds
+  from the two objects' extents in the picture, and an access's escape has
+  none (only a collector's escapes take their collector's), nor has the
+  notch that the lowering fills at a gate's access; so `draw` raises,
+  whatever order the picture draws them in. Met in the preamplifier, and
+  again in the current DAC, whose M0 drains, accessed below their rows with
+  the gates accessed above at one x, cost two drafts; and in the
+  resistor-load preamplifier (!210), whose reference drain, joined
+  (`ref.sd↕`) to the replica's source facing it, which a collector takes
+  too, the proof lacks apart from the collector's via on that contact, which
+  a stub to the via replaced. Where `_completions` adds no order, `draw`
+  re-raises the lowering's `Unproven`, which names the two objects without
+  their cells (gap 18 quotes the three: `tail.ibias.gate.access.via (m1,
+  ibias) and tail.ibias.sd.diode_bus (m1, ibias) lack a proven separation`,
+  `r5.ibias.gate.access.via ... and r5.ibias.sd.access.escape ...`,
+  `replica.ref.sd.collect.via1 ... and reference.ref.sd.join ...`) and asks
+  for "a spatial order between the relevant segments", which a picture can't
+  state against an annotation's strap or an access's escape, which it draws
+  no place for (!215 met it again with the straps of its dropped join, `↔`).
+  *Proposal:* an access's escape and its notch take the access's extent, as
+  a collector's escapes take the collector's, so that `draw` orders them as
+  drawn; or gap 18's own; and `draw` locates both objects of a lack that it
+  can't complete, as it locates a conflict's, saying which has no extent.
 - **Two runs that leave one terminal on one line are kept apart**
   (!210). The resistor-load preamplifier's loads' upper terminals each
   start two `m1` runs, to the other load's and to `vdd`'s strap at the
@@ -149,33 +164,64 @@ costs:
   the rail's pin does in authored routing: a column `│` down from the
   terminal's label to a tee (`┴`) drawn in the rail, which `parse`
   refuses now ("a bend's arms don't meet runs on every side").
-- **A picture draws one count of what it names** (!192, !206, !210,
-  !213). The voltage divider's chain follows from its parameters, and a
-  picture names each unit, so its layout has a picture of each chain that
-  its targets declare, 2 + 1 and 2 + 2, and refuses others by name, where
-  its authored construction draws any; its sweep now varies the units'
-  length only. Five other picture blocks refuse the finger counts that
-  their pictures label place by place (`drawable` in the preamplifier,
-  the folded cascode, the resistor-load preamplifier and the current DAC,
-  and the mirror bank's four reference fingers): six of the twelve, the
-  most common reason why a picture block can't be swept over a size, which
-  the agent-led search of concepts.md, "Where layout is going", needs.
-  Gap 20 is the fingers' remedy. For a chain, a join annotation of a row
-  of resistors (each two neighbours' terminals that face each other on
-  one net strapped on `m1`, as `↕` straps two rows' facing contacts),
-  with labels by net for the terminals that the picture routes on
-  (`vin.t`, `vss.t`) and a port after the annotation exporting its strap
-  on a net (`@out`), would name no unit, so that two pictures, an odd
-  chain's and an even one's, drew every chain, the turning staying the
-  layout's (the first and last units' ends stand on lines that the
-  parity decides, so no one picture serves both). Labels by net were
-  rejected because the joints join two terminals of one net
-  (decisions/authored_routing.md, "A passive row's labels are its
-  devices' terminals"), which the annotation draws without labels.
-  *Proposal:* that annotation and labels by net, which the user, accepting
-  the divider's two pictures on !213, asked for in a merge request of its
-  own; generally, a fragment that the picture repeats per device
-  (routing_pictures.md's "Next", step 5).
+- **A picture can't be edited structurally, so a sweep can't vary its counts
+  or its alternatives** (!190, !192, !206, !210, !213, !215). A picture
+  draws one count of what it names, devices or the places of a row's
+  fingers, and one choice of each structural alternative, as a crossing's
+  style and the channel it stands in, and only a hand edit changes either.
+  Six of the twelve picture blocks refuse other counts by name: `drawable`
+  in the preamplifier, the folded cascode and the resistor-load preamplifier
+  and `_drawable` in the current DAC, the mirror bank's four reference
+  fingers, and the voltage divider, which has a picture of each chain that
+  its targets declare (!213); it is the most common reason why a picture
+  block can't be swept over a size, which the agent-led search of
+  concepts.md, "Where layout is going", needs; gap 20, a collector of one
+  side of a row's bundle ([In flight](#in-flight)), would draw the folded
+  cascode's and the resistor-load preamplifier's quad's fingers at any count
+  in the notation. The rows engine stated a crossing's style as a plan
+  statement that parameters could set (layout.md, "Crossing styles"); a
+  picture draws one, so the StrongARM's crossing on four tracks is a layout
+  of its own (`strongarm_four_tracks_layout.py`), which a sweep selects for
+  all its variants or none ("Only a whole sweep draws another layout that a
+  block keeps, and no variant", whose remedy is the cheaper one there).
+  Authors wrote generators for their pictures in scratch code instead: four
+  of them, two of about 600 lines and two of about 340 (!190, !192, !206,
+  !210), for the current DAC's 58 lines and the resistor-load preamplifier's
+  59, each with its overlay, each draft of the routing a change to the
+  generator; one of 60 lines for the voltage divider's pictures, of five
+  lines then (!213); and for !215's four pictures of ten lines (its dropped
+  branch, 63b2c448), one that placed text at given columns, after four
+  hand-typed drafts were refused. The edit tools insert, delete, move and
+  swap columns but only insert and delete lines, so the resistor-load
+  preamplifier's redraws used them for none: one moved its sources' track
+  from next to the quad's rows to between its outputs' tracks, and its
+  generator kept each side the other's mirror image. Trying a draft meant a
+  scratch binary that places a block's rows at given parameters and draws a
+  picture from a file (!213, !215). !215 drew the divider's every chain with
+  a notation of its own, labels by net and an annotation that strapped
+  neighbouring resistors (`↔`), which the user decided against: it worked
+  unlike the rest of the notation, the picture showing neither the units nor
+  which joints were strapped, which the schematic's nets decided, and it
+  fixed one instance of this gap, where the user prefers a general means
+  (the divider still took four pictures, one for each pair of its legs'
+  parities). *Direction, deferred by the user:* a picture-editing tool, used
+  from code and from the command line, that edits a picture's structure: the
+  edits that keep what it says, as today's tools make, and explicit ones
+  that change it, such as repeating a fragment with its labels renumbered,
+  moving or swapping lines or mirroring a region, or changing a crossing's
+  style or its channel; and with it, scaffolding a picture's bands and
+  header from the placed rows, and drawing a draft on a block's rows at
+  given parameters. A sweep would vary counts and structural alternatives
+  through it, and authors and agents would stop writing generators of their
+  own. Its design must reconcile that with what a block's pictures are,
+  module-level constants that the edit tools, the formatter, explain and the
+  picture tests read, not generated from the parameters
+  (decisions/authored_routing.md, "A block's pictures are module-level
+  constants ..."; decisions/blocks.md, the voltage divider's rejected
+  "picture generated from the parameters"), and with a sweep's varying
+  parameters only (decisions.md, "What a use requires of a block is data,
+  which its spec reads"). Not designed; agents edit pictures by hand or with
+  generators meanwhile, which they manage.
 - **A port can't export a terminal** (!213). `@` exports a wire, where
   `Design.export` takes a terminal too, whose window is then the pin; a
   draft of the voltage divider's pictures drew its input's pin as an `m1`
@@ -398,24 +444,41 @@ costs:
   made another module, whose whole spec ran again. *Proposal:* `draw`
   refuses an arrow that takes a port without an edge to one edge only,
   unless the port is a strap, and asks for the edge in the schematic.
-- **Where a pin stands on its net decides what lies in series, which
-  only the spec after layout shows** (!213). The voltage divider's draft
+- **Where a pin stands on its net decides what lies in series, which only
+  the spec after layout shows** (!213, !215). The voltage divider's draft
   with its tap's rail as `vss`'s pin passed DRC, LVS and the matching and
   symmetry tests, and failed its ratio after layout, 0.14 % off on
-  gf180mcuD: the two vias that join the last unit to the rail, 9.6 Ω,
-  stood between the chain and the pin. The authored construction it
-  replaced had `out`'s port at one end of its joint, so all of the
-  joint's 0.55 Ω stood on the lower leg's side of it, which alone would
-  move the ratio by 0.007 %; its ratio after layout was +0.0041 %, and
-  the first picture's, with `out`'s pin within the joint, −0.0003 %, a
-  difference of 0.0044 % that nothing pointed at. The divider's `m3`
-  pins, which a parent's `connect` needs, put two cuts between the chain
-  and each of `vin`'s and `vss`'s pins, +0.057 % at 2 + 1 on gf180mcuD.
-  The picture shows what joins what, not where current flows from a pin.
-  *Proposal:* the
+  gf180mcuD: the two vias that join the last unit to the rail, 9.6 Ω, stood
+  between the chain and the pin. The authored construction it replaced had
+  `out`'s port at one end of its joint, so all of the joint's 0.55 Ω stood
+  on the lower leg's side of it, which alone would move the ratio by
+  0.007 %; its ratio after layout was +0.0041 %, and the first picture's,
+  with `out`'s pin within the joint, −0.0003 %, a difference of 0.0044 %
+  that nothing pointed at. The divider's `m3` pins, which a parent's
+  `connect` needs, put two cuts between the chain and each of `vin`'s and
+  `vss`'s pins, +0.057 % at 2 + 1 on gf180mcuD. They weigh the more, the
+  smaller the part of the chain that their leg is: !215's pictures (its
+  dropped branch, 63b2c448), which drew every chain with the same `m3` pins,
+  measured +0.1026 % at 3 + 1 on gf180mcuD, past the limit, and its review
+  +0.1146 % at 4 + 1 and +0.1355 % at 5 + 1, each with a bottom leg of one
+  unit, where the authored construction, whose pins have none of those vias,
+  had 0.0036 % at 3 + 1. Its qualification sweep alone showed it; the
+  divider's pictures on `main` draw none of those chains. The picture shows
+  what joins what, not where current flows from a pin. *Proposal:* the
   extraction lists each port's resistance to each device terminal on its
   net, which a block with a ratio or a sense point reads, as the symmetry
   test reads couplings.
+- **A parameter outside its meaning makes another circuit without a word**
+  (!215). The voltage divider's schematic reads `top_units: 0` as one unit
+  (its chain's nets, `range(1, top_units)`, are then none), so a 0 + 2
+  variant's spec fails before layout as if the circuit were wrong:
+  `test_ratio` aims at 2 / (0 + 2) = 1 and measures about 0.667, 33 % off
+  against a limit of 0.1 %, and `test_resistance` estimates two units
+  against three measured, 50 % off against 10 %. Nothing says that the
+  parameter is out of range, the cause, far from where it fails. A
+  parameters message states a field required (`LEGACY_REQUIRED`) but no
+  range. *Proposal:* a range option on a parameter field, checked where a
+  target's or a sweep variant's parameters are built.
 - **`connect` calls one pin shorter than its via's pad "not
   overlapping"** (!213). Where a pin is shorter than the pad of the via
   that `connect` lands on it, its range of heights is empty, and it says
@@ -577,25 +640,32 @@ costs:
 
 ## Usability and ergonomics
 
-- **Nothing helps write a large picture** (!190, !192, !206, !210). The
-  edit tool checks, rules, inserts, deletes, moves and swaps; four
-  authors wrote generators in scratch code for their pictures, two of
-  about 600 lines and two of about 340, for the current DAC's 58 lines
-  and the resistor-load preamplifier's 59, each with its overlay, each
-  draft of the routing a change to the generator. The resistor-load
-  preamplifier's redraws used the edit tools for none of them: one moved
-  a line, its sources' track from next to the quad's rows to between its
-  outputs' tracks, and the tools insert, delete, move and swap columns
-  but only insert and delete lines; and a generator kept each side the
-  other's mirror image by construction. The voltage divider's pictures,
-  of five lines, took one of 60 lines too (!213): drawn by hand, two
-  drafts had a column a cell out of line, which `parse` reported at the
-  via that it left with one layer ("a via joins two layers; this one has
-  one"), and trying a draft meant a scratch binary that places the rows
-  at given parameters and draws a picture from a file. *Proposal:*
-  scaffold a picture's bands and header from the placed rows, a command
-  that mirrors a region, a move and a swap of lines, and one that draws a
-  picture from a file on a block's rows at given parameters.
+- **A misaligned column fails far from its cause** (!213, !215). A column
+  drawn a cell out of line breaks where `parse` or `expand` meets its
+  consequence, not at the misalignment: two hand-drawn drafts of the voltage
+  divider's pictures were refused at the via that the column left with one
+  layer, "a via joins two layers; this one has one" (!213); and a row's
+  bracket out of line gives "chain: brackets move between lines", the line
+  and the cell of its left bracket, but not whether the left or the right
+  one moved, nor the columns where the row's first line has them, which four
+  of !215's hand-typed drafts and fixtures failed with, each found by
+  counting columns. *Proposal:* the bracket's error names the bracket and
+  the column where the row's first line has it, and a via of one layer whose
+  column's line continues a cell to one side says so.
+- **The edit tools refuse an edit that moves one label's word past another's
+  on another line**, though the expansion orders neither (!215). Which
+  elements' columns overlap from one line to another is part of what an edit
+  must keep (`columns_changed`), and a label's word counts as an element, a
+  port's, a terminal's and an annotation's too, which no order of the
+  expansion names. In the voltage divider's `UNITS2_1`, every insertion of a
+  column from column 11 to 20, from just right of `vin`'s strap to just
+  right of `R0.a`'s and `R0.b`'s words, is refused: `@vin↕`, beside the
+  strap, overlaps `R0.a` and `R0.b` below it by one column, and the edit
+  shifts one word and not the others (at columns 19 and 20, `R0.b`'s run
+  moves past it too). *Proposal:* the words of ports, of terminals' labels
+  and of annotations don't face (`Span.faces`), as nothing is ordered
+  against them, keeping a collector's labels, whose columns its track's
+  extent takes.
 - **A column drawn beside a narrower row claims its width** (!210). A
   column drawn outside a row's brackets is ordered against the row, and
   `draw` checks the claim against the placed rows, so it must stand
@@ -791,14 +861,17 @@ costs:
   OTA's `routing_gaps_nm` is gone, and a sweep varies parameters. Each
   variant took a patched layout, 2 to 3 minutes. *Proposal:* a layout
   override per variant, or a target that extracts coupling only.
-- **No sweep or variant draws another layout that a block keeps**
-  (!213). A sweep draws its block's layout generator, and a variant runs
-  its block's, so the voltage divider's authored construction, which
-  draws any chain where its pictures draw two, is reachable from scratch
-  code only, with DRC and LVS through `check.py` and no spec after
-  layout: a sweep of a 3 + 1 variant gives one row, the pictures'
-  refusal. *Proposal:* a sweep option, or a variant's field, naming
-  another of the block's layout generators.
+- **Only a whole sweep draws another layout that a block keeps, and no
+  variant** (!213, !215). A sweep takes `--layout=module:function` after
+  its file (sweeps.md, "Things to know"), a layout generator in the
+  block's library that lays out its schematic, which overrides the
+  block's for every variant of the run, as the StrongARM's README measured
+  its four tracks, and as a sweep of the voltage divider's authored
+  construction at 3 + 1 and 1 + 2 drew and checked it through the whole
+  spec (!215); but the sweep file can't name it, so a qualification
+  record states it beside its command, and a variant, which runs its
+  block's layout, can't select one. *Proposal:* a sweep file's field, or
+  a variant's, naming another of the block's layout generators.
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.

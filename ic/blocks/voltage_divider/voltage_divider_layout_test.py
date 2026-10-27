@@ -129,7 +129,8 @@ class DividerLayoutTest(unittest.TestCase):
                     enclosing.finish()
 
     def test_other_chains_are_refused_by_name(self) -> None:
-        # A picture names each unit, so it draws one chain.
+        # A picture names each unit, so it draws one chain; the error names
+        # the sweep's option that draws the authored construction instead.
         for pdk_name in _PDKS:
             pdk = pdks.load(pdk_name)
             for top, bottom in ((1, 1), (1, 2), (3, 1), (4, 3), (0, 2), (2, 0)):
@@ -140,7 +141,10 @@ class DividerLayoutTest(unittest.TestCase):
                     with self.assertRaisesRegex(
                         LayoutError,
                         rf"draw the chains of its targets, 2 \+ 1 units .* and "
-                        rf"2 \+ 2 .*, but the parameters' is {top} \+ {bottom}",
+                        rf"2 \+ 2 .*, but the parameters' is {top} \+ {bottom}.* a "
+                        r"sweep, for all of its variants, given --layout=ic\.blocks\."
+                        r"voltage_divider\.voltage_divider_authored_layout:"
+                        r"voltage_divider_authored_layout after its file$",
                     ):
                         draw_divider(p, layout)
 
