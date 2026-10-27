@@ -1519,10 +1519,17 @@ wrong. Native placement's error (`PlanError.invalid_native`) lists its
 rows after a line `Rows:` instead, as `place_rows` takes them, numbers its
 problems' paths among them, and names a problem of them all
 `place_rows(...)`'s: a plan holds no passive rows, so its numbers would
-skip the rows of resistors and capacitors. `RowsError` moved from
-`picture` to `plan`, so that the format, whose `PlanError` is a
-`RowsError`, imports no other module of the package: `picture` is to be
-the generator's input, which a stored plan doesn't depend on.
+skip the rows of resistors and capacitors. In `place_frames`, a frame's
+rows are numbered within it, as its `frame(...)` lists them
+(`frames[1].rows[2]`), after a line `Rows of frame('core', ...):`, and a
+problem of them all is the frame's (`frames[1]`), named
+`frame('core', ...)`, so that a path finds the row in the call as written:
+numbered across all the frames, a row would be found by counting the
+frames before its own, and `place_rows(...)` and `Rows:` named no frame.
+`RowsError` moved from `picture` to `plan`, so that the format, whose
+`PlanError` is a `RowsError`, imports no other module of the package:
+`picture` is to be the generator's input, which a stored plan doesn't
+depend on.
 *Rejected:* validators that format their own messages (each, in whatever
 language, would need the statements' sources and the plan's listing);
 keeping `RowsError` in `picture`, with `plan` importing it (the format
