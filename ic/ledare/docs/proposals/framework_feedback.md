@@ -1,7 +1,7 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209 and !210 reported about Ledare itself (gaps,
+!188 to !193, !206, !209, !210 and !213 reported about Ledare itself (gaps,
 footguns, error messages, ergonomics, tooling and docs), each claim about
 the code checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
@@ -22,6 +22,7 @@ An item names the merge requests whose authors raised it:
 | !206 | The current DAC's picture |
 | !209 | Rows of resistors among native rows, routed from pictures (composition.md's step 1) |
 | !210 | The resistor-load preamplifier's picture (composition.md's step 2) |
+| !213 | The voltage divider's pictures (composition.md's step 3) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -57,8 +58,9 @@ and functions rather than lines, which move.
   doesn't route capacitors' terminals. Its design,
   [composition.md](composition.md), is agreed (!197); its step 1, rows of
   resistors among a stack's rows, which a picture routes through their
-  terminals' labels, is built (!209), and so is its step 2, the
-  resistor-load preamplifier's picture (!210); the rest isn't.
+  terminals' labels, is built (!209), and so are its step 2, the
+  resistor-load preamplifier's picture (!210), and its step 3, the
+  voltage divider's pictures (!213); the rest isn't.
 - **The last block on the rows engine**, `miller_ota`, then deleting
   the rows engine's routing (routing_pictures.md, "Next", step 9). The
   Miller OTA (stacks side by side, its compensation's resistor and
@@ -85,6 +87,9 @@ costs:
 3. **Tools to describe a layout and compare reports**
    ([Tooling](#tooling-and-iteration-time)): three authors each spent
    about 2 hours writing their own.
+4. **Pictures that draw one count of what they name**
+   ([Functionality gaps](#functionality-gaps)): six of the twelve picture
+   blocks refuse other counts, so a sweep can't vary them.
 
 ## Functionality gaps
 
@@ -129,6 +134,79 @@ costs:
   one strip a load, can't hold them, and `drawable` refuses fewer than
   two strips a load by name. *Proposal:* runs that start at one
   terminal's label are one conductor there, with no order between them.
+- **A picture can't join a terminal to its row's rail on `m1`** (!213).
+  A run can't end at a rail, and a landing of `m1` alone joins nothing
+  (pictures.md, "Landings on a rail"), so the voltage divider's last
+  unit, whose ground end stands just above its tap's rail, joins it
+  through vias and `m2`, where the authored construction draws one
+  straight `m1` wire to the rail's pin: first a via each end, which with
+  the rail as the ground's pin stood in the chain's path and put the
+  ratio 0.14 % off on gf180mcuD, past its limit, and now an `m1` run to
+  `vss`'s strap, the rail landed at its end and fed on `m2` to the
+  strap. *Proposal:* an `m1`
+  run that ends at a rail, on the rail's line, joins it, as a wire to
+  the rail's pin does in authored routing: a column `│` down from the
+  terminal's label to a tee (`┴`) drawn in the rail, which `parse`
+  refuses now ("a bend's arms don't meet runs on every side").
+- **A picture draws one count of what it names** (!192, !206, !210,
+  !213). The voltage divider's chain follows from its parameters, and a
+  picture names each unit, so its layout has a picture of each chain that
+  its targets declare, 2 + 1 and 2 + 2, and refuses others by name, where
+  its authored construction draws any; its sweep now varies the units'
+  length only. Five other picture blocks refuse the finger counts that
+  their pictures label place by place (`drawable` in the preamplifier,
+  the folded cascode, the resistor-load preamplifier and the current DAC,
+  and the mirror bank's four reference fingers): six of the twelve, the
+  most common reason why a picture block can't be swept over a size, which
+  the agent-led search of concepts.md, "Where layout is going", needs.
+  Gap 20 is the fingers' remedy. For a chain, a join annotation of a row
+  of resistors (each two neighbours' terminals that face each other on
+  one net strapped on `m1`, as `↕` straps two rows' facing contacts),
+  with labels by net for the terminals that the picture routes on
+  (`vin.t`, `vss.t`) and a port after the annotation exporting its strap
+  on a net (`@out`), would name no unit, so that two pictures, an odd
+  chain's and an even one's, drew every chain, the turning staying the
+  layout's (the first and last units' ends stand on lines that the
+  parity decides, so no one picture serves both). Labels by net were
+  rejected because the joints join two terminals of one net
+  (decisions/authored_routing.md, "A passive row's labels are its
+  devices' terminals"), which the annotation draws without labels.
+  *Proposal:* that annotation and labels by net, which the user, accepting
+  the divider's two pictures on !213, asked for in a merge request of its
+  own; generally, a fragment that the picture repeats per device
+  (routing_pictures.md's "Next", step 5).
+- **A port can't export a terminal** (!213). `@` exports a wire, where
+  `Design.export` takes a terminal too, whose window is then the pin; a
+  draft of the voltage divider's pictures drew its input's pin as an `m1`
+  run from the terminal to the cell's left edge, as the run needs
+  something at its other end. Low: a parent's `connect` would join
+  neither, a resistor's head being shorter than its via's pad, and the
+  divider's pins are `m3` straps now. *Proposal:* a port that touches a
+  terminal's label and nothing else
+  exports the terminal (`R0.a @vin`, which `expand` refuses now: "R0.a
+  touches nothing").
+- **A port beside `m1` on a row of resistors' line can't be named**
+  (!213). `─` beside a port's name on a row's line makes the line the
+  row's rail (pictures.md, "Common mistakes"), so a draft of the voltage
+  divider's pictures exported its output, the `m1` run between two
+  terminals, by a bare `@`, which takes its net from the run
+  (`R1.b ─@─ R2.a`): the text doesn't
+  say which port it is, only explain does ("port out, exporting
+  wire.chain.O-O+2"). A row of resistors' rail is always its last line,
+  so no other line of it needs the rule. *Proposal:* on a row of
+  resistors' lines but its last, `─@out─` is a port.
+- **An `m1` pin can't be widened for `connect`** (!213). `connect`
+  lands a via stack on each pin, whose pad on the pin's layer must fit
+  within the pin's height, 0.38 µm on gf180mcuD and 0.32 µm on sky130A,
+  and `width` sizes wires from `m2` up only, so an `m1` run of the least
+  width, as at a resistor's head (0.23 and 0.14 µm), can't be a pin that
+  a parent joins. The voltage divider's pictures took their pins up to
+  `m3` straps beside the row, which widened its cell by 0.92 µm on
+  gf180mcuD and put two cuts between the chain and each of `vin`'s and
+  `vss`'s pins, moving its ratio after layout by +0.057 % at 2 + 1.
+  *Proposal:* `width` of `m1` runs outside a row's contact lanes, as
+  between passive terminals; or `connect` extending an `m1` pin's metal
+  to hold its pad, as the lowering fills a notch.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -219,6 +297,40 @@ costs:
   made another module, whose whole spec ran again. *Proposal:* `draw`
   refuses an arrow that takes a port without an edge to one edge only,
   unless the port is a strap, and asks for the edge in the schematic.
+- **Where a pin stands on its net decides what lies in series, which
+  only the spec after layout shows** (!213). The voltage divider's draft
+  with its tap's rail as `vss`'s pin passed DRC, LVS and the matching and
+  symmetry tests, and failed its ratio after layout, 0.14 % off on
+  gf180mcuD: the two vias that join the last unit to the rail, 9.6 Ω,
+  stood between the chain and the pin. The authored construction it
+  replaced had `out`'s port at one end of its joint, so all of the
+  joint's 0.55 Ω stood on the lower leg's side of it, which alone would
+  move the ratio by 0.007 %; its ratio after layout was +0.0041 %, and
+  the first picture's, with `out`'s pin within the joint, −0.0003 %, a
+  difference of 0.0044 % that nothing pointed at. The divider's `m3`
+  pins, which a parent's `connect` needs, put two cuts between the chain
+  and each of `vin`'s and `vss`'s pins, +0.057 % at 2 + 1 on gf180mcuD.
+  The picture shows what joins what, not where current flows from a pin.
+  *Proposal:* the
+  extraction lists each port's resistance to each device terminal on its
+  net, which a block with a ratio or a sense point reads, as the symmetry
+  test reads couplings.
+- **`connect` calls one pin shorter than its via's pad "not
+  overlapping"** (!213). Where a pin is shorter than the pad of the via
+  that `connect` lands on it, its range of heights is empty, and it says
+  "the pins of out don't overlap vertically, so one wire across can't
+  join them (y = 5.315 to 5.545 um); place the blocks side by side, with
+  pins that reach the same edge", for the one pin of the voltage
+  divider's authored construction's `out`, 0.23 µm of `m1` against a pad
+  of 0.38 µm on gf180mcuD: neither the cause nor the remedy. *Proposal:*
+  name the pin that is shorter than its pad, with both heights.
+- **A run that ends at a port alone expands, and its lowering fails**
+  (!213). `@─R0.a`, a run from a terminal to a port, passes `expand`,
+  and the lowering then raises `no lower anchor for
+  ['end.C14.chain.x']; add a spatial relation to a terminal or placed
+  object`, naming the run's end but not that the port holds nothing.
+  *Proposal:* `expand` refuses a run whose end is a port and nothing
+  else, as it refuses other runs that end at nothing, naming the cell.
 - **After a spec's simulations fail to build, the last report stays in
   `bazel-testlogs`** (!210). A simulation action that times out fails
   the post-layout test to build, and its
@@ -273,16 +385,15 @@ costs:
   a line, its sources' track from next to the quad's rows to between its
   outputs' tracks, and the tools insert, delete, move and swap columns
   but only insert and delete lines; and a generator kept each side the
-  other's mirror image by construction. *Proposal:* scaffold a picture's
-  bands and header from the placed rows, a command that mirrors a
-  region, and a move and a swap of lines.
-- **Explain lists no resistor row's terminals** (!210; left open by
-  !209). Its list of contacts, by which an author orders a picture's
-  labels and columns, gives each transistor row's contacts and their x,
-  but no row of resistors' terminals, whose x (the loads' at ±0.56 µm)
-  the columns beside them stand against; this port printed
-  `NativeRows.rows[...].contacts` in scratch code. *Proposal:* list a
-  row of resistors' terminals as its contacts.
+  other's mirror image by construction. The voltage divider's pictures,
+  of five lines, took one of 60 lines too (!213): drawn by hand, two
+  drafts had a column a cell out of line, which `parse` reported at the
+  via that it left with one layer ("a via joins two layers; this one has
+  one"), and trying a draft meant a scratch binary that places the rows
+  at given parameters and draws a picture from a file. *Proposal:*
+  scaffold a picture's bands and header from the placed rows, a command
+  that mirrors a region, a move and a swap of lines, and one that draws a
+  picture from a file on a block's rows at given parameters.
 - **A column drawn beside a narrower row claims its width** (!210). A
   column drawn outside a row's brackets is ordered against the row, and
   `draw` checks the claim against the placed rows, so it must stand
@@ -340,8 +451,15 @@ costs:
   again after a deliberate change, as `golden_update` does goldens.
 - **The analysis tests pin result paths by hand** (`spec_check_test.bzl`
   and three BUILD files, !191). *Proposal:* generate the expected lists.
-- **The `Composition` test helper takes one overlay**
-  (`pictures/testing.py`, !190). *Proposal:* allow several.
+- **The edits test's helpers take one overlay, and one `expand` for
+  every composition** (`pictures/testing.py`, !190, !213). The voltage
+  divider's two pictures route rows of three and four units, so its
+  test picks the rows from the units that the edited picture labels
+  (`chain_of` in `voltage_divider_picture_test.py`); and as
+  `picture_explain` explains the parameters of one library, each picture
+  drawn at a variant's sizes takes a binary and an explain test of its
+  own. *Proposal:* allow several overlays, and an `expand` per
+  composition, as `symmetry` may be.
 - **A picture doesn't show where `m2` tracks land over a row's narrower
   fingers** (!192), inside the row's outline, as in the folded
   cascode's cascode rows. *Proposal:* explain marks a track that lands
@@ -363,23 +481,29 @@ costs:
   or load-aware `--local_test_jobs`, timeouts measured per block, and
   advice in AGENTS.md.
 - **Little describes a drawn layout, and nothing compares two runs'
-  reports** (!189, !191, !193, !210). The rows' gaps and places are in
-  `Layout.describe()`, a golden test's `--dump` writes each drawing's
+  reports** (!189, !191, !193, !210, !213). The rows' gaps and places are
+  in `Layout.describe()`, a golden test's `--dump` writes each drawing's
   box and description, and `Drawn` keeps how many lowerings `draw` took
   and how long, and the symmetry report every mirror comparison with its
-  limit, but nothing prints them together, and there is no diff of spec
-  or symmetry reports. Three authors each spent about 2 hours on tools
-  of their own, and !210's author five more scripts: a spec report keeps
-  the worst of each expectation, so a range (the outputs' common mode as
-  a fraction of each condition's supply) and a statistic's estimate
-  under its bound came from its every measurement; and no report gives a
-  net's coupling to its own mirror image, the outputs' to each other,
-  which the symmetry test, comparing each net's coupling with its
-  image's, has no row for, so it came from summing the extracted
-  netlist's capacitors by net. The layout that a port replaces was
-  measured again by checking its files out, every report a cache hit.
-  *Proposal:* a `describe` binary over `Drawn` and the dump, a report
-  diff, and the coupling between mirror images in the symmetry report.
+  limit, but nothing prints them together, and there is no diff of spec or
+  symmetry reports. Three authors each spent about 2 hours on tools of
+  their own, and !210's author five more scripts: a spec report keeps the
+  worst of each expectation, so a range (the outputs' common mode as a
+  fraction of each condition's supply) and a statistic's estimate under
+  its bound came from its every measurement; and no report gives a net's
+  coupling to its own mirror image, the outputs' to each other, which the
+  symmetry test, comparing each net's coupling with its image's, has no
+  row for, so it came from summing the extracted netlist's capacitors by
+  net. The layout that a port replaces was measured again by checking its
+  files out, every report a cache hit. The voltage divider's port (!213)
+  wrote two more: its ratio's signed error at each condition came from
+  every measurement, as a report keeps each expectation's worst margin,
+  and from a sweep's report, which nests the spec's reports otherwise, by
+  a second parser; the 9.6 Ω that failed a draft was found by reading the
+  extracted netlist's resistors by hand (see "Where a pin stands on its
+  net" under [Footguns](#footguns)). *Proposal:* a `describe` binary over
+  `Drawn` and the dump, a report diff, and the coupling between mirror
+  images in the symmetry report.
 - **A sweep runs every test at every condition** (!188, !210):
   `Sweep.tests` and `--tests` select tests, but no sweep narrows the
   conditions; six variants took 15 to 80 minutes with every test. Nor
@@ -392,6 +516,14 @@ costs:
   OTA's `routing_gaps_nm` is gone, and a sweep varies parameters. Each
   variant took a patched layout, 2 to 3 minutes. *Proposal:* a layout
   override per variant, or a target that extracts coupling only.
+- **No sweep or variant draws another layout that a block keeps**
+  (!213). A sweep draws its block's layout generator, and a variant runs
+  its block's, so the voltage divider's authored construction, which
+  draws any chain where its pictures draw two, is reachable from scratch
+  code only, with DRC and LVS through `check.py` and no spec after
+  layout: a sweep of a 3 + 1 variant gives one row, the pictures'
+  refusal. *Proposal:* a sweep option, or a variant's field, naming
+  another of the block's layout generators.
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.
@@ -457,6 +589,21 @@ costs:
   (!210).
 - A sweep's figures for the parameter file's variant are the spec's own
   to the last digit, so a README's tables can mix the two (!210).
+- A row of resistors alone went into a block as pictures.md describes it
+  (!213): each of the voltage divider's pictures draws in one lowering,
+  in about 10 ms, completing no order, and passed DRC and LVS on both
+  PDKs on its first draw; its labels' lines are checked against
+  `flipped` before any lowering.
+- A layout kept beside a picture was cheap to keep checked (!213): the
+  double tail's precedent gave the voltage divider's authored
+  construction its shape, `layout_golden_test` with a variant's
+  parameters library pins it at the even chain too, and its goldens,
+  carrying the old hashes, showed that moving it drew the same.
+- Explain's notes say what a bare `@` exports, and its contacts list a
+  row of resistors' terminals since !213, as !210's item
+  "Explain lists no resistor row's terminals", removed here, asked; the
+  same change has `Expansion.where()` locate a terminal's pin, so that
+  an error that names one gives its cell.
 - The symmetry test's same drops found where a draft of the current DAC
   ran its reference current through a row's gates' feed, which put M0's
   gates 95 µV below M2's on sky130A, past the 65 µV limit, as no

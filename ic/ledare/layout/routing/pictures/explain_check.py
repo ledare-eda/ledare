@@ -30,7 +30,8 @@ PARTS = (
     re.compile(r"^ {0,3}1  .*\S", re.MULTILINE),
     re.compile(r"^Elements, by line and column:\n  L\d+C\d+  ", re.MULTILINE),
     re.compile(
-        r"^Contacts on \S+, left to right: .*\n  \S+ (sd|gate)\n ", re.MULTILINE
+        r"^Contacts on \S+, left to right: .*\n  \S+ (sd|gate|terminal)\n ",
+        re.MULTILINE,
     ),
     re.compile(r"^Claims that the contacts contradict: none$", re.MULTILINE),
     re.compile(r"^Symmetry:", re.MULTILINE),

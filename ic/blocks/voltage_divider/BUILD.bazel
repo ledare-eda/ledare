@@ -1,7 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
+load("//ic/ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_variant", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -25,6 +25,7 @@ ledare_block(
     name = "voltage_divider",
     srcs = [
         "voltage_divider.py",
+        "voltage_divider_authored_layout.py",
         "voltage_divider_bench.py",
         "voltage_divider_layout.py",
         "voltage_divider_spec.py",
@@ -40,12 +41,14 @@ ledare_block(
     deps = [
         ":voltage_divider_py_pb2",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
 # An even chain, which turns the first unit over, where the parameter
-# files' chain of three doesn't: the other side of the layout's one choice
-# that depends on the parameters, which units `flipped` turns over. Its
+# files' chain of three doesn't: the other side of the one choice of both
+# layouts that depends on the parameters, which units `flipped` turns over,
+# and a picture of its own (UNITS2_2), as each picture draws one chain. Its
 # whole suite, 15 tests, takes about two minutes of action time from a
 # cold cache; the qualification sweep reruns the other points on demand
 # (qualification/README.md).
@@ -61,7 +64,26 @@ ledare_variant(
     },
 )
 
-# The divider's layout at the sizes that its targets declare.
+# What each element of the routing pictures expands to, for reading them:
+# `bazel run //ic/blocks/voltage_divider:voltage_divider_picture_explain`
+# for the parameter files' chain (UNITS2_1), and
+# `:voltage_divider_units2_2_picture_explain` for the even chain (UNITS2_2).
+picture_explain(
+    name = "voltage_divider_picture_explain",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    parameters = ":voltage_divider_parameters",
+)
+
+picture_explain(
+    name = "voltage_divider_units2_2_picture_explain",
+    layout = "voltage_divider_layout:voltage_divider_layout",
+    parameters = ":voltage_divider_units2_2_parameters",
+)
+
+# The pictures' layout at the sizes that its targets declare, a picture
+# each: where its pins stand, a parent's connect of each, and the chains
+# that it refuses. The tests of Ledare on these pictures are
+# //ic/framework_tests:voltage_divider_picture_test.
 py_test(
     name = "voltage_divider_layout_test",
     size = "small",
@@ -72,7 +94,92 @@ py_test(
         ":voltage_divider_py_pb2",
         ":voltage_divider_units2_2_parameters",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
     ],
+)
+
+# The authored construction, kept beside the pictures as Ledare's small
+# example of authored routing on passive terminals, without rows
+# (voltage_divider_authored_layout.py). It isn't the block's layout, so
+# the block's own targets don't check it, and neither a variant nor a
+# sweep can select it: it draws a chain of any length, but only from
+# scratch code. Its tests draw it at the targets' sizes, the parameter
+# files' odd chain
+# and voltage_divider_units2_2's even one, which take the two sides of its
+# one choice that depends on the parameters, which units turn over. Neither
+# a matching nor a symmetry test of its own: the block's report the units'
+# group as not checked, as their rules are for transistors so far.
+
+# Where it puts its pins, at both sizes, which of them a parent's connect
+# joins, and that a leg without units is refused by name.
+py_test(
+    name = "voltage_divider_authored_layout_test",
+    size = "small",
+    srcs = ["voltage_divider_authored_layout_test.py"],
+    deps = [
+        ":voltage_divider",
+        ":voltage_divider_parameters",
+        ":voltage_divider_py_pb2",
+        ":voltage_divider_units2_2_parameters",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# DRC and LVS at both sizes. Small: each draws in milliseconds, and DRC
+# and LVS of its four resistors take a few seconds.
+[
+    py_test(
+        name = "voltage_divider_authored_check_test_" + pdk,
+        size = "small",
+        srcs = ["voltage_divider_authored_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "voltage_divider_authored_check_test.py",
+        deps = [
+            ":voltage_divider",
+            ":voltage_divider_parameters",
+            ":voltage_divider_units2_2_parameters",
+            "//ic/ledare/layout:cells",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PARAMETERS_FILES
+]
+
+# What it draws at both sizes, as :voltage_divider_layout_golden and
+# :voltage_divider_units2_2_layout_golden pin the pictures'.
+layout_golden_test(
+    name = "voltage_divider_authored_layout_golden",
+    block = ":voltage_divider",
+    layout = "voltage_divider_authored_layout:voltage_divider_authored_layout",
+    parameters = ":voltage_divider_parameters",
+)
+
+layout_golden_test(
+    name = "voltage_divider_units2_2_authored_layout_golden",
+    block = ":voltage_divider",
+    layout = "voltage_divider_authored_layout:voltage_divider_authored_layout",
+    parameters = ":voltage_divider_units2_2_parameters",
 )

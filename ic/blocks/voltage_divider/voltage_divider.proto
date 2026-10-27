@@ -9,6 +9,9 @@ message VoltageDividerParameters {
   ledare.Length unit_length = 1 [features.field_presence = LEGACY_REQUIRED];
   // Unit resistors in series between the input and the output, and between
   // the output and ground. The division ratio is bottom / (top + bottom).
+  // The layout's pictures are drawn for two top units and one bottom unit,
+  // the parameter files', and two and two, `voltage_divider_units2_2`'s, as
+  // a picture names each unit; it refuses other counts by name.
   int32 top_units = 2 [features.field_presence = LEGACY_REQUIRED];
   int32 bottom_units = 3 [features.field_presence = LEGACY_REQUIRED];
 }

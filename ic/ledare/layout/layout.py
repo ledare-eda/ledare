@@ -1442,10 +1442,12 @@ class Layout:
         cell's height, so that blocks side by side can be joined anywhere
         along them, or reaching their cell's top or bottom edge from what
         they join, where their schematic says that a parent joins them; the
-        wire is then at a height that all the pins it joins reach. Blocks
-        with authored routing can have pins of their own shape (the voltage
-        divider's are on "m1", at its resistors' heads), which the wire's
-        height must reach in the same way.
+        wire is then at a height that all the pins it joins reach. Pins of
+        other shapes are joined in the same way where the pad of the via on
+        each, on its layer, fits within its height: not on an "m1" run of
+        the least width (the voltage divider's authored construction's
+        `out`, on its resistors' heads), which a picture's pins on "m3"
+        avoid.
         `width` defaults to the minimum. Connect a port's pins after placing
         every block, so that its wire spans them all.
         """
