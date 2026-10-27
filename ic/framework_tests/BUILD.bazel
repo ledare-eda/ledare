@@ -188,7 +188,11 @@ py_test(
 # 3 s, lowers it under other names, and expands the picture again for each
 # edit, move and swap of columns that the edit tools accept, on both PDKs:
 # 133 s at a load average of 19 to 44 on 32 cores, which a medium test's
-# 300 s wouldn't leave room for under a heavy load.
+# 300 s wouldn't leave room for under a heavy load. Its edits alone, run
+# on their own at a load average of 20 to 29, took 101 s, and 64 s once
+# the edit tool kept its parse of the unedited picture for all the edits
+# that the test tries, and the test reused each edit's parse of the
+# edited one.
 py_test(
     name = "current_dac_picture_test",
     size = "large",
@@ -321,7 +325,13 @@ py_test(
 # heavy load (a load average near 80 on 32 cores) and 324 s at one of 35 to
 # 51; the draws' shards took 32 to 68 s there, when deriving the gaps took
 # about 25 s on a quiet machine. Since !205 deriving them takes about 10 s
-# (gap 21 of ic/ledare/docs/proposals/routing_pictures.md).
+# (gap 21 of ic/ledare/docs/proposals/routing_pictures.md). The
+# expansion's shard took 339 s at a load average of 15 to 23, and 226 s
+# once the edit tool kept its parse of the unedited picture for all the
+# edits that the test tries, and the test reused each edit's parse of the
+# edited one. After a change to the pictures library, that shard was 277 s
+# of a full run's critical path of 286 s; the edits of lines and columns
+# are about 60 % of it, the moves and swaps the rest.
 py_test(
     name = "folded_cascode_picture_test",
     size = "enormous",

@@ -43,7 +43,7 @@ import textwrap
 import unittest
 from bisect import bisect_left, bisect_right
 from collections import Counter
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
 from itertools import accumulate, combinations, pairwise
@@ -119,12 +119,16 @@ class _Parsed:
         composition: Composition,
         sources: Mapping[str, Source],
         known: _Parsed | None = None,
-        changed: Collection[str] = (),
+        parsed: Mapping[str, Picture] | None = None,
     ) -> _Parsed:
-        """Parsed from ``sources``, or, but for ``changed``, ``known``'s."""
+        """Parsed from ``sources``, or ``known``'s but for the pictures that
+        an edit changed, which its check ``parsed``."""
+        parsed = parsed or {}
         own = {
-            name: known.own[name]
-            if known is not None and name not in changed
+            name: parsed[name]
+            if name in parsed
+            else known.own[name]
+            if known is not None
             else sources[name].parsed()
             for name in composition.names
         }
@@ -290,7 +294,12 @@ def edit_outcomes(
             **found,
             **{name: replace(found[name], text=e.text) for name, e in edits.items()},
         }
-        after = _Parsed.of(composition, changed, before, edits.keys())
+        after = _Parsed.of(
+            composition,
+            changed,
+            before,
+            parsed={name: e.picture for name, e in edits.items()},
+        )
         lift = _Lift(composition, before, after, edits)
         refused: PictureError | None = None
         composed = False

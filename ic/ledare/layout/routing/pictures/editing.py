@@ -16,7 +16,7 @@ from __future__ import annotations
 import functools
 import textwrap
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from ic.ledare.layout.routing.pictures import glyphs
@@ -48,15 +48,15 @@ Operation = Literal[
 
 @dataclass(frozen=True)
 class Edited:
-    """An edit's result: the picture's text in its kept form, and ``move``,
-    where the edit put each cell (line, column) of the picture in its kept
-    form, which edits work on, counted from 0 as ``Picture`` counts them, or
-    None for a cell it deleted. An expansion names what a label doesn't draw
-    after the columns and lines it is drawn in, whose header and margin names
-    stay with them, but a column or a line without a name by its distance
-    from one that has (``via.N+3.high``) or by its number (``via.C29.L14``),
-    so ``move`` relates the expansions of the picture before and after the
-    edit.
+    """An edit's result: the picture's text in its kept form, the ``picture``
+    that it parses to, and ``move``, where the edit put each cell (line,
+    column) of the picture in its kept form, which edits work on, counted
+    from 0 as ``Picture`` counts them, or None for a cell it deleted. An
+    expansion names what a label doesn't draw after the columns and lines it
+    is drawn in, whose header and margin names stay with them, but a column
+    or a line without a name by its distance from one that has
+    (``via.N+3.high``) or by its number (``via.C29.L14``), so ``move``
+    relates the expansions of the picture before and after the edit.
 
     A move or a swap of columns also gives ``shift``, where it put each cell
     had nothing gone along with a column (a moved column's own cells stay),
@@ -66,6 +66,7 @@ class Edited:
     moved or passed."""
 
     text: str
+    picture: Picture = field(repr=False, compare=False)
     move: Move
     shift: Move | None = None
     columns: frozenset[int] = frozenset()
@@ -341,7 +342,7 @@ def swap_columns(
 def _move_column(
     text: str, column: int | str, before: int | str, horizontal: str, vertical: str
 ) -> Edited:
-    _, picture = _kept_once(text, horizontal, vertical)
+    _, picture = _kept(text, horizontal, vertical)
     col, to = _column(picture, column), _column(picture, before)
     _check_column(picture, col)
     if to <= picture.margin:
@@ -367,7 +368,7 @@ def _move_column(
 def _swap_columns(
     text: str, a: int | str, b: int | str, horizontal: str, vertical: str
 ) -> Edited:
-    _, picture = _kept_once(text, horizontal, vertical)
+    _, picture = _kept(text, horizontal, vertical)
     x, y = _column(picture, a), _column(picture, b)
     for col in (x, y):
         _check_column(picture, col)
@@ -411,18 +412,14 @@ def edited(
 # Internals ----------------------------------------------------------------
 
 
+@functools.lru_cache(maxsize=8)
 def _kept(text: str, horizontal: str, vertical: str) -> tuple[str, Picture]:
     """The picture in its kept form, and its text, which an edit works on:
     so that the edited text is in its kept form too, and what the edit
-    checks is what it returns."""
+    checks is what it returns. Cached for the many edits that a test may
+    try on one picture, each of which would parse it twice."""
     kept = parse(text, horizontal=horizontal, vertical=vertical).formatted()
     return kept, parse(kept, horizontal=horizontal, vertical=vertical)
-
-
-@functools.lru_cache(maxsize=8)
-def _kept_once(text: str, horizontal: str, vertical: str) -> tuple[str, Picture]:
-    """``_kept``, once for the many moves that may be tried on a picture."""
-    return _kept(text, horizontal, vertical)
 
 
 def _column(picture: Picture, at: int | str) -> int:
@@ -1255,7 +1252,7 @@ def _checked(
         raise PictureError(
             f"that edit would change what the picture says ({reason}); make it by hand"
         )
-    return Edited(text, move, shift, columns[0], passed)
+    return Edited(text, after, move, shift, columns[0], passed)
 
 
 def _order_kept(picture: Picture, move: Move, role: _Role | None = None) -> str | None:
