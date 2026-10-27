@@ -167,7 +167,7 @@ spec_arguments_test(
         "--requirements-file=_main/ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
         "--simulation-manifest=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
         "--simulation-results=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/results_0",
-        "--simulation-results=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
     ],
     target_under_test = ":required_high_gf180mcuD_arguments",
 )

@@ -2,6 +2,23 @@ syntax = "proto3";
 
 package ledare.sim;
 
+// What the kernel reads and writes.
+//
+// To tell the rest of Ledare something about a session that the solver
+// doesn't need, put it in the session's plan, which no solver action reads:
+// add a field to PreparedSession (ic/ledare/spec/preparation.proto), set it
+// in `plan_batch` (ic/ledare/spec/preparation.py) from the `Simulation`, and
+// read it where it is needed, in `merge` or `data_of`. Adding the field
+// reruns planning, not simulations. If it decides what a solver action gets,
+// as `mismatch_models` decides which models, name results and seen requests
+// by it too, as `Results.read` and `seen_mismatch_requests` do, or a result
+// simulated one way will be read for the other.
+//
+// Not here, because every solver action runs the kernel, which imports this
+// file's generated code: a change to these messages, even a field that the
+// kernel ignores, reruns every simulation. (A comment isn't in the generated
+// code.)
+
 // The solver's complete instructions. Paths use the two literal placeholders
 // @LEDARE_MODELS@ and @LEDARE_OUTPUT@, resolved only by the execution kernel.
 message SessionRequest {

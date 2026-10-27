@@ -284,12 +284,17 @@ class _Simulator:
     mismatch: bool = False
 
     @property
-    def _dealt(self) -> bool:
+    def mismatch_models(self) -> bool:
+        """Whether this simulator deals each device's mismatch, and so
+        simulates with the copy of the PDK's models that takes it from each
+        instance (`pdk.mismatch_root`), not with the PDK's own. Its requests
+        don't say so: the plan that holds them does
+        (`PreparedSession.mismatch_models`)."""
         return self.mismatch and self.seed > 0 and self.pdk is not None
 
     def _root(self) -> Path:
         assert self.pdk is not None
-        if self._dealt:
+        if self.mismatch_models:
             return pdk_lib.mismatch_root(self.pdk)
         return pdk_lib.root(self.pdk)
 
@@ -305,8 +310,6 @@ class _Simulator:
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
         lines = [f"* ledare testbench {bench.name}"]
-        if self._dealt:
-            lines.append(MISMATCH_MODELS)
         if self.pdk is not None:
             root = self._root()
             simulation = self.pdk.descriptor.simulation
@@ -324,7 +327,7 @@ class _Simulator:
         lines.append(f".temp {_number(self.temperature_c)}")
         descriptor = self.pdk.descriptor if self.pdk is not None else None
         places = _places(bench) if self.gradient is not None else None
-        dealer = Dealer() if self._dealt else None
+        dealer = Dealer() if self.mismatch_models else None
         circuit = netlister.circuit(
             bench.package,
             descriptor,
@@ -553,21 +556,6 @@ def _places(bench: Block) -> dict[str, tuple[Place, ...]]:
             "generator, before and after layout"
         )
     return found
-
-
-# The second line of the deck of a Monte Carlo sample whose mismatch is
-# dealt by device: its @LEDARE_MODELS@ is the copy of the PDK's models that
-# takes each device's values from its instance
-# (ic/ledare/pdk/mismatch_models.py), not the PDK's own. A line of the deck
-# rather than a field of SessionRequest, as the kernel, which every solver
-# action runs, would change with the proto, and every simulation run again.
-MISMATCH_MODELS = "* ledare: the models deal mismatch by device"
-
-
-def mismatch_models(request: session_pb2.SessionRequest) -> bool:
-    """Whether `request` simulates with the copy of the models that takes
-    each device's mismatch from its instance (`MISMATCH_MODELS`)."""
-    return request.deck.split("\n", 2)[1:2] == [MISMATCH_MODELS]
 
 
 def _units(bench: Block) -> dict[str, tuple[Unit, ...]]:

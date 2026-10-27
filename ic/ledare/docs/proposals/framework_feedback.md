@@ -356,11 +356,12 @@ costs:
   timed out for !210 at a load average of about 30 on 32 cores, most of
   it the same build's other sessions, and passed when run again. A
   simulation action's timeout shows as its spec's test failing to build,
-  not as a TIMEOUT, its cause (`Exit 124`, `LedareSimulate`) only in the
-  build's output. `.bazelrc` sets no `--local_test_jobs`, and AGENTS.md
-  gives no advice. Golden and matching tests take the block's size since
-  !190. *Proposal:* a default or load-aware `--local_test_jobs`,
-  timeouts measured per block, and advice in AGENTS.md.
+  not as a TIMEOUT, its cause (`LedareSimulate`, "ngspice exceeded its
+  300 second timeout") only in the build's output. `.bazelrc` sets no
+  `--local_test_jobs`, and AGENTS.md gives no advice. Golden and
+  matching tests take the block's size since !190. *Proposal:* a default
+  or load-aware `--local_test_jobs`, timeouts measured per block, and
+  advice in AGENTS.md.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210). The rows' gaps and places are in
   `Layout.describe()`, a golden test's `--dump` writes each drawing's
@@ -379,10 +380,6 @@ costs:
   measured again by checking its files out, every report a cache hit.
   *Proposal:* a `describe` binary over `Drawn` and the dump, a report
   diff, and the coupling between mirror images in the symmetry report.
-- **A change to `session.proto` reruns every simulation** (!191): the
-  kernel's library depends on its Python proto (`sim/BUILD.bazel`), and
-  one field cost about 28 CPU-hours. *Proposal:* narrow the kernel's
-  dependencies, and pin them in a test.
 - **A sweep runs every test at every condition** (!188, !210):
   `Sweep.tests` and `--tests` select tests, but no sweep narrows the
   conditions; six variants took 15 to 80 minutes with every test. Nor

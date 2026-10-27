@@ -817,10 +817,11 @@ def _spec_arguments_impl(ctx):
             files.append(file)
     args.append("--simulation-manifest=" + _rlocationpath(ctx, simulations.manifest))
     args += ["--simulation-results=" + _rlocationpath(ctx, result) for result in simulations.results]
+    args += ["--simulation-mismatch-results=" + _rlocationpath(ctx, result) for result in simulations.mismatch_results]
     out = _arguments_file(ctx, args)
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results),
+        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results + simulations.mismatch_results),
     )]
 
 # A spec check's arguments, a file of them, one a line, which the test reads
@@ -2037,10 +2038,13 @@ def _symmetry_arguments_impl(ctx):
     ] + [
         "--simulation-results=" + _rlocationpath(ctx, result)
         for result in simulations.results
+    ] + [
+        "--simulation-mismatch-results=" + _rlocationpath(ctx, result)
+        for result in simulations.mismatch_results
     ] + _known_arguments(info, pdk, "symmetry"))
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results),
+        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results + simulations.mismatch_results),
     )]
 
 # The symmetry test's arguments, a file of them, one a line, which the test

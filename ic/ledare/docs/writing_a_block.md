@@ -1297,9 +1297,10 @@ check opts into multiple shards, its method/condition cases are partitioned
 between them, and each shard writes a partial report in `shard_<n>_of_<count>/`.
 
 Symmetry calibration also uses declared solver actions, through voltage,
-held-device and mismatch stages. `symmetry_batch_timeout` bounds each action
-(default 300 seconds). Standalone sweep binaries execute the same declaration
-protocol under their explicit worker limits. Generic framework calculations use
+held-device and mismatch stages. `symmetry_batch_timeout` bounds each planning
+action and each solve (default 300 seconds). Standalone sweep binaries execute
+the same declaration protocol under their explicit worker limits. Generic
+framework calculations use
 `map_conditions` and `parallel_py_test(workers=N)` with a shared nested budget.
 
 To explore changes to the parameters, sweep them: `:inverter_sweep` checks

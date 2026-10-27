@@ -570,13 +570,13 @@ class ConformanceTest(unittest.TestCase):
             bench.add("C", capacitor, a="c", b="gnd")
             block = bench.build("conformance", [ground("gnd")])
             benches.append((capacitor_class.name, block, [Ac(1e6, 1e6, 1)]))
+        self.assertTrue(sample._simulator.mismatch_models)
         for name, bench, analyses in benches:
             request = sample._simulator.request(bench, analyses)
             other = type(request)()
             other.CopyFrom(request)
             other.deck = request.deck.replace("setseed 1\n", "setseed 1001\n")
             with self.subTest(cell=name):
-                self.assertTrue(simulation.mismatch_models(request))
                 self.assertNotEqual(other.deck, request.deck)
                 first, second = (
                     kernel.execute(r, pdk_lib.mismatch_root(pdk), ngspice, environment)

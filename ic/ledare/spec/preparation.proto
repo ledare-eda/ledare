@@ -12,6 +12,11 @@ message PreparedSession {
   uint32 seed = 2;
   repeated string commands = 3;
   repeated string plot_prefixes = 4;
+  // The session simulates with the copy of the PDK's models that takes each
+  // device's mismatch from its instance (ic/ledare/pdk/mismatch_models.py),
+  // not with the PDK's own. With the digest, it names the session's result:
+  // the request doesn't say which models it simulates with.
+  bool mismatch_models = 5;
 }
 
 message PreparedInvocation {
@@ -25,5 +30,8 @@ message PreparedInvocation {
 message Preparation {
   string identity = 1;
   repeated PreparedInvocation invocations = 2;
+  // The digests of the requests simulated so far, with the PDK's models and
+  // with the copy that deals mismatch (`PreparedSession.mismatch_models`).
   repeated string seen_requests = 3;
+  repeated string seen_mismatch_requests = 4;
 }

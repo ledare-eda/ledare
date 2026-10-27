@@ -3,6 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":tool_files.bzl", "tool_files")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -30,6 +31,27 @@ py_binary(
     data = ["//tools/ngspice"],
     main_module = "ic.ledare.sim.kernel",
     deps = [":kernel_lib"],
+)
+
+# The kernel's files and its runfiles', which every solver action's key
+# holds (kernel_closure_test).
+tool_files(
+    name = "kernel_closure",
+    tool = ":kernel",
+)
+
+# The repositories' names that it pins carry the exec platform's (Python's,
+# and the protobuf wheel's).
+py_test(
+    name = "kernel_closure_test",
+    size = "small",
+    srcs = ["kernel_closure_test.py"],
+    data = [":kernel_closure"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = ["@rules_python//python/runfiles"],
 )
 
 py_test(

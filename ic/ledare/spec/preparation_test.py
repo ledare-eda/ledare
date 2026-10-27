@@ -7,7 +7,7 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,6 +40,19 @@ def _raw(value: float) -> bytes:
         b"No. Variables: 1\nNo. Points: 1\nVariables:\n\t0\tv(value)\tvoltage\nBinary:\n"
         + struct.pack("<d", value)
     )
+
+
+def _result(request: Path) -> bytes:
+    """A result of the request in `request`, whose value is its seed's."""
+    parsed = session_pb2.SessionRequest.FromString(request.read_bytes())
+    result = session_pb2.SessionResult(request_digest=kernel.digest(parsed))
+    for output in parsed.outputs:
+        seed = int(output.name.split("_")[0])
+        result.waveforms.add(
+            name=output.name,
+            raw=kernel.normalize_raw(_raw(float(seed or 1)), output.plot_prefix),
+        )
+    return result.SerializeToString(deterministic=True)
 
 
 def _block() -> Block:
@@ -91,6 +104,38 @@ class AdaptiveBench(ExampleBench):
         return data.state_as(spec_report_pb2.NamedValue).value
 
 
+@dataclass(frozen=True)
+class _SameDeck(Simulation):
+    """A simulation whose request is its bench's at its condition, whichever
+    models it says that it simulates with."""
+
+    dealt: bool = False
+
+    @property
+    def mismatch_models(self) -> bool:
+        return self.dealt
+
+
+class SameDeckBench(ExampleBench):
+    """One request, simulated with the PDK's models and then, in the next
+    stage, with the copy of them that deals mismatch."""
+
+    def _simulation(self, dealt: bool) -> Simulation:
+        return _SameDeck(_block(), self.condition, (Op(),), dealt=dealt)
+
+    def _start(self) -> Step:
+        return Step((self._simulation(False),), spec_report_pb2.NamedValue(value=0))
+
+    def _advance(self, data: MeasurementData) -> Step | Done:
+        if data.state_as(spec_report_pb2.NamedValue).value:
+            return Done(state=spec_report_pb2.NamedValue(value=1))
+        return Step((self._simulation(True),), spec_report_pb2.NamedValue(value=1))
+
+    @measurement(prepare=_start, advance=_advance, max_stages=2)
+    def twice(self, data: MeasurementData) -> float:
+        return data.state_as(spec_report_pb2.NamedValue).value
+
+
 class ExampleSpec(Spec[NoParameters, NoRequirements]):
     def _bench(self, condition: Condition) -> ExampleBench:
         return ExampleBench(condition)
@@ -130,20 +175,26 @@ class PreparationTest(unittest.TestCase):
         directory = self.root / name
         directory.mkdir()
         for path in requests.iterdir():
-            request = session_pb2.SessionRequest.FromString(path.read_bytes())
-            result = session_pb2.SessionResult(request_digest=kernel.digest(request))
-            for output in request.outputs:
-                seed = int(output.name.split("_")[0])
-                result.waveforms.add(
-                    name=output.name,
-                    raw=kernel.normalize_raw(
-                        _raw(float(seed or 1)), output.plot_prefix
-                    ),
-                )
-            (directory / path.name).write_bytes(
-                result.SerializeToString(deterministic=True)
-            )
+            (directory / path.name).write_bytes(_result(path))
         return directory
+
+    def _results(
+        self, plan: preparation_pb2.Preparation, requests: Path, name: str
+    ) -> prep.Results:
+        """The results of `plan`'s requests, in `requests`, where a pool's
+        solver actions write them: those of the sessions that simulate with
+        the PDK's models in `name`, and of those that simulate with the
+        models that deal mismatch in `name`_mismatch."""
+        directories = {False: self.root / name, True: self.root / f"{name}_mismatch"}
+        for directory in directories.values():
+            directory.mkdir()
+        for invocation in plan.invocations:
+            for session in invocation.sessions:
+                path = requests / f"{session.digest}.binpb"
+                (directories[session.mismatch_models] / path.name).write_bytes(
+                    _result(path)
+                )
+        return prep.Results([directories[False]], [directories[True]])
 
     def test_shared_methods_are_planned_without_running_checks_or_readers(self) -> None:
         instance = ExampleSpec(_block(), self.pdk, NoParameters())
@@ -156,10 +207,8 @@ class PreparationTest(unittest.TestCase):
             )
         # Two nominal checks share one session; twelve samples add twelve.
         self.assertEqual(len(list((self.root / "requests").iterdir())), 13)
-        directory = self._complete(self.root / "requests", "results")
-        run = SpecRun(
-            instance, spec_report_pb2.SpecReport(), plan, prep.Results([directory])
-        )
+        results = self._results(plan, self.root / "requests", "results")
+        run = SpecRun(instance, spec_report_pb2.SpecReport(), plan, results)
         self.assertEqual(run.run_test("test_first"), [])
         self.assertEqual(run.run_test("test_second"), [])
         self.assertEqual(run.run_test("test_population"), [])
@@ -273,6 +322,167 @@ class PreparationTest(unittest.TestCase):
         variants = [call(value).key(bench) for value in (True, 1, 1.0, -0.0, 0.0)]
         self.assertEqual(len(set(variants)), 5)
 
+    def test_the_plan_names_the_models_that_merging_routes_each_request_to(
+        self,
+    ) -> None:
+        """A request doesn't say which models it simulates with, its
+        session in the plan does: merging puts a Monte Carlo sample's, whose
+        mismatch is dealt by device, among the requests that simulate with
+        the copy of the models that deals it, and the others among those
+        that simulate with the PDK's."""
+        instance = ExampleSpec(_block(), self.pdk, NoParameters())
+        catalog = prep.Catalog(instance)
+        manifests, requests = [], []
+        for index in range(2):
+            plan = prep.plan_batch(
+                catalog,
+                None,
+                prep.Results(),
+                self.root / f"requests{index}",
+                index,
+                2,
+                1,
+            )
+            manifests.append(self.root / f"plan{index}.binpb")
+            manifests[-1].write_bytes(plan.SerializeToString(deterministic=True))
+            requests.append(self.root / f"requests{index}")
+        merged = prep.merge(
+            manifests, requests, self.root / "pdk", self.root / "mismatch"
+        )
+        sessions = [
+            (invocation.id, session)
+            for invocation in merged.invocations
+            for session in invocation.sessions
+        ]
+        dealt = {s.digest for id, s in sessions if id.startswith("test_population/")}
+        other = {
+            s.digest for id, s in sessions if not id.startswith("test_population/")
+        }
+        self.assertEqual(len(dealt), 12)
+        self.assertEqual(len(other), 1)
+        self.assertEqual(
+            {s.mismatch_models for id, s in sessions},
+            {True, False},
+        )
+        for id, session in sessions:
+            self.assertEqual(
+                session.mismatch_models, id.startswith("test_population/"), id
+            )
+        stems = {path.stem for path in (self.root / "mismatch").iterdir()}
+        self.assertEqual(stems, dealt)
+        self.assertEqual({path.stem for path in (self.root / "pdk").iterdir()}, other)
+        self.assertEqual(set(merged.seen_mismatch_requests), dealt)
+        self.assertEqual(set(merged.seen_requests), other)
+        with self.assertRaisesRegex(ValueError, "needs the models that deal mismatch"):
+            prep.merge(manifests, requests, self.root / "only")
+
+    def test_a_request_simulated_with_both_models_has_a_result_of_each(
+        self,
+    ) -> None:
+        """A request's result is named by its digest and its models: one
+        request that sessions simulate with the PDK's models and with the
+        copy that deals mismatch is simulated with each, in its stage or in
+        a later one, and each session reads its own models' result."""
+        request = session_pb2.SessionRequest(
+            deck="* the same deck\n",
+            outputs=[session_pb2.Output(name="0_0.raw", plot_prefix="operating point")],
+        )
+        digest = kernel.digest(request)
+
+        def stage(
+            name: str,
+            previous: preparation_pb2.Preparation | None,
+            models: dict[str, bool],
+        ) -> preparation_pb2.Preparation:
+            plan = preparation_pb2.Preparation(identity="pool")
+            if previous is not None:
+                plan.seen_requests.extend(previous.seen_requests)
+                plan.seen_mismatch_requests.extend(previous.seen_mismatch_requests)
+            for id, dealt in models.items():
+                plan.invocations.add(id=id).sessions.add(
+                    digest=digest,
+                    commands=["op"],
+                    plot_prefixes=["operating point"],
+                    mismatch_models=dealt,
+                )
+            requests = self.root / f"{name}_requests"
+            requests.mkdir()
+            (requests / f"{digest}.binpb").write_bytes(
+                request.SerializeToString(deterministic=True)
+            )
+            manifest = self.root / f"{name}.binpb"
+            manifest.write_bytes(plan.SerializeToString(deterministic=True))
+            return prep.merge(
+                [manifest],
+                [requests],
+                self.root / f"{name}_pdk",
+                self.root / f"{name}_mismatch",
+            )
+
+        def routed(name: str) -> tuple[list[str], list[str]]:
+            return (
+                [path.stem for path in (self.root / f"{name}_pdk").iterdir()],
+                [path.stem for path in (self.root / f"{name}_mismatch").iterdir()],
+            )
+
+        both = stage("both", None, {"pdk": False, "dealt": True})
+        self.assertEqual(routed("both"), ([digest], [digest]))
+        self.assertEqual(list(both.seen_requests), [digest])
+        self.assertEqual(list(both.seen_mismatch_requests), [digest])
+
+        first = stage("first", None, {"pdk": False})
+        self.assertEqual(routed("first"), ([digest], []))
+        later = stage("later", first, {"pdk": False, "dealt": True})
+        self.assertEqual(routed("later"), ([], [digest]))
+        self.assertEqual(list(later.seen_mismatch_requests), [digest])
+
+        results = {}
+        for dealt, value in ((False, 1.0), (True, 2.0)):
+            directory = self.root / f"results_{dealt}"
+            directory.mkdir()
+            result = session_pb2.SessionResult(request_digest=digest)
+            result.waveforms.add(
+                name="0_0.raw", raw=kernel.normalize_raw(_raw(value), "operating point")
+            )
+            (directory / f"{digest}.binpb").write_bytes(result.SerializeToString())
+            results[dealt] = directory
+        read = prep.Results([results[False]], [results[True]])
+        for invocation, value in zip(both.invocations, (2.0, 1.0)):
+            data = prep.data_of(invocation, read)
+            self.assertEqual(data.sessions[0][0].scalar_v("value"), value)
+        with self.assertRaisesRegex(ValueError, "with the models that deal mismatch"):
+            prep.Results([results[False]]).read(digest, True)
+
+        stray = preparation_pb2.Preparation(identity="pool")
+        manifest = self.root / "stray.binpb"
+        manifest.write_bytes(stray.SerializeToString())
+        with self.assertRaisesRegex(ValueError, "no planned session"):
+            prep.merge(
+                [manifest], [self.root / "both_requests"], self.root / "stray_pdk"
+            )
+
+    def test_a_request_seen_with_one_models_is_planned_again_with_the_other(
+        self,
+    ) -> None:
+        catalog = prep.Catalog.for_bench(
+            use(SameDeckBench(self.condition), getattr(SameDeckBench, "twice").call())
+        )
+        first = prep.plan_batch(
+            catalog, None, prep.Results(), self.root / "first", 0, 1, 2
+        )
+        (path,) = (self.root / "first").iterdir()
+        # As merging records the first stage's request.
+        first.seen_requests.append(path.stem)
+        results = prep.Results([self._complete(self.root / "first", "results")])
+        second = prep.plan_batch(catalog, first, results, self.root / "second", 0, 1, 2)
+        self.assertEqual(
+            [request.stem for request in (self.root / "second").iterdir()],
+            [path.stem],
+        )
+        (session,) = second.invocations[0].sessions
+        self.assertEqual(session.digest, path.stem)
+        self.assertTrue(session.mismatch_models)
+
     def test_identity_rejects_changed_bench_configuration(self) -> None:
         first = prep.Catalog.for_bench(
             use(ExampleBench(self.condition, 1.0), ExampleBench.value.call())
@@ -317,14 +527,14 @@ class PreparationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "coverage"):
             catalog.validate(plan)
         with self.assertRaisesRegex(ValueError, "missing simulation result"):
-            prep.Results().read("missing")
+            prep.Results().read("missing", False)
         directory = self.root / "corrupt"
         directory.mkdir()
         (directory / "wrong.binpb").write_bytes(
             session_pb2.SessionResult(request_digest="another").SerializeToString()
         )
         with self.assertRaisesRegex(ValueError, "identity mismatch"):
-            prep.Results([directory]).read("wrong")
+            prep.Results([directory]).read("wrong", False)
 
     def test_adaptive_transitions_run_once_and_reuse_prior_requests(self) -> None:
         bench = AdaptiveBench(self.condition)
@@ -419,7 +629,7 @@ class PreparationTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=8) as workers:
             read = list(
                 workers.map(
-                    lambda number: results.read(str(number % 20)).request_digest,
+                    lambda number: results.read(str(number % 20), False).request_digest,
                     range(1000),
                 )
             )
@@ -428,10 +638,11 @@ class PreparationTest(unittest.TestCase):
     def test_empty_result_trees_can_be_absent_from_the_runfiles_manifest(self) -> None:
         with patch("ic.ledare.spec.preparation.runfiles.Create") as create:
             create.return_value.Rlocation.side_effect = [None, str(self.root), None]
-            results = prep.Results.from_runfiles(["stage0", "stage1", "stage2"])
+            results = prep.Results.from_runfiles(["stage0", "stage1"], ["stage2"])
         self.assertEqual(results.directories, (self.root,))
+        self.assertEqual(results.mismatch_directories, ())
         with self.assertRaisesRegex(ValueError, "missing simulation result"):
-            results.read("required")
+            results.read("required", False)
 
     def test_local_solver_deadline_allows_existing_slow_sweeps_and_can_be_overridden(
         self,
@@ -472,6 +683,91 @@ class PreparationTest(unittest.TestCase):
                 self.assertEqual(bench.value(), 1)
         with self.assertRaisesRegex(ValueError, "positive integer"):
             prep.local(catalog, self.root / "invalid", timeout=0)
+
+    def test_local_preparation_simulates_each_session_with_its_models(self) -> None:
+        roots: dict[str, Path] = {}
+
+        def execute(
+            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+        ) -> session_pb2.SessionResult:
+            roots[kernel.digest(request)] = root
+            return session_pb2.SessionResult(
+                request_digest=kernel.digest(request),
+                waveforms=[
+                    session_pb2.Waveform(
+                        name=output.name,
+                        raw=kernel.normalize_raw(_raw(1), output.plot_prefix),
+                    )
+                    for output in request.outputs
+                ],
+            )
+
+        catalog = prep.Catalog(
+            ExampleSpec(_block(), self.pdk, NoParameters()),
+            ["test_first", "test_population"],
+        )
+        with (
+            patch("ic.ledare.spec.preparation._ngspice", return_value=("ngspice", {})),
+            patch("ic.ledare.spec.preparation.kernel.execute", side_effect=execute),
+        ):
+            plan, results = prep.local(catalog, self.root / "local")
+        for invocation in plan.invocations:
+            for session in invocation.sessions:
+                self.assertEqual(
+                    roots[session.digest],
+                    Path("/mismatch_models" if session.mismatch_models else "/models"),
+                )
+        self.assertEqual(len(plan.seen_mismatch_requests), 12)
+        self.assertEqual(len(plan.seen_requests), 1)
+        for case in (("test_first", 0), ("test_population", 0)):
+            catalog.bind(case, plan, results)
+
+    def test_local_preparation_over_stages_simulates_once_with_each_models(
+        self,
+    ) -> None:
+        """Over stages, `local` simulates a request that an earlier stage
+        simulated with the same models no more, and one that it simulated
+        with the other models again."""
+        calls: list[tuple[str, Path]] = []
+
+        def execute(
+            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+        ) -> session_pb2.SessionResult:
+            calls.append((kernel.digest(request), root))
+            return session_pb2.SessionResult(
+                request_digest=kernel.digest(request),
+                waveforms=[
+                    session_pb2.Waveform(
+                        name=output.name,
+                        raw=kernel.normalize_raw(_raw(1), output.plot_prefix),
+                    )
+                    for output in request.outputs
+                ],
+            )
+
+        for bench, method, roots in (
+            (AdaptiveBench(self.condition, finish=2), "adaptive", ["/models"]),
+            (SameDeckBench(self.condition), "twice", ["/models", "/mismatch_models"]),
+        ):
+            with self.subTest(method=method):
+                calls.clear()
+                catalog = prep.Catalog.for_bench(
+                    use(bench, getattr(type(bench), method).call())
+                )
+                with (
+                    patch(
+                        "ic.ledare.spec.preparation._ngspice",
+                        return_value=("ngspice", {}),
+                    ),
+                    patch(
+                        "ic.ledare.spec.preparation.kernel.execute",
+                        side_effect=execute,
+                    ),
+                ):
+                    plan, results = prep.local(catalog, self.root / method)
+                self.assertEqual(len({digest for digest, _ in calls}), 1)
+                self.assertEqual([str(root) for _, root in calls], roots)
+                catalog.bind(("bench", 0), plan, results)
 
 
 if __name__ == "__main__":

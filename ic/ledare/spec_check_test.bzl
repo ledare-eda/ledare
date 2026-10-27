@@ -16,7 +16,7 @@ def _spec_arguments_test_impl(ctx):
     runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
     for argument in ctx.attr.arguments:
         flag, _, path = argument.partition("=")
-        if flag in ("--parameters-file", "--requirements-file", "--cells", "--extracted", "--lvs", "--simulation-manifest", "--simulation-results"):
+        if flag in ("--parameters-file", "--requirements-file", "--cells", "--extracted", "--lvs", "--simulation-manifest", "--simulation-results", "--simulation-mismatch-results"):
             asserts.true(env, path.removeprefix("_main/") in runfiles, "%s's runfiles have %s" % (target.label, path))
     return analysistest.end(env)
 
@@ -40,9 +40,20 @@ def _spec_simulations_test_impl(ctx):
     asserts.equals(env, (ctx.attr.stages + 1) * ctx.attr.planning_batches, len(plans))
     asserts.equals(env, ctx.attr.stages + 1, len(merges))
 
-    # Each stage's results, of its other requests and of its Monte Carlo
-    # samples, which simulate with the models that deal mismatch.
-    asserts.equals(env, 2 * ctx.attr.stages, len(target[SimulationsInfo].results))
+    # Each stage's results, of its sessions that simulate with the PDK's
+    # models and of those that simulate with the models that deal mismatch.
+    asserts.equals(env, ctx.attr.stages, len(target[SimulationsInfo].results))
+    asserts.equals(env, ctx.attr.stages, len(target[SimulationsInfo].mismatch_results))
+
+    # The last round's planning reads every stage's results, of the sessions
+    # that simulate with either models, by their flags.
+    info = target[SimulationsInfo]
+    for plan in plans[-ctx.attr.planning_batches:]:
+        inputs = plan.inputs.to_list()
+        for flag, results in (("--simulation-results", info.results), ("--simulation-mismatch-results", info.mismatch_results)):
+            for result in results:
+                asserts.true(env, flag + "=" + result.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, result.short_path))
+                asserts.true(env, result in inputs, "%s's last round reads %s" % (target.label, result.short_path))
 
     # Each planning and merging action within the schedule's timeout.
     for action in plans + merges:

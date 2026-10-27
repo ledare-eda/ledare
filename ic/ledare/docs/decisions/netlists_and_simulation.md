@@ -143,11 +143,14 @@ one instance, whose value is its units' sum over the square root of their
 number, which moves it as its units move its fingers, to first order, so
 that the same sample before and after layout differs by what the layout
 does. A module placed at several paths is written once per path; a dummy,
-no unit, takes the models' nominal values. Monte Carlo requests, which
-their deck's second line marks (`simulator.MISMATCH_MODELS`), simulate in
-solver actions of their own, which depend on the copy, so that the others
-don't; a field of `SessionRequest` would change the kernel, which every
-solver action runs. Values are written to 12 significant digits, so that
+no unit, takes the models' nominal values. Monte Carlo samples simulate
+in solver actions of their own, which depend on the copy, so that the
+others don't. Their sessions' plans name the models
+(`PreparedSession.mismatch_models`), not their requests: the kernel reads
+requests, and only planning, merging and readers need the models. So a
+result is named by its request's digest and its models, and a request that
+sessions simulate with both is simulated with each.
+Values are written to 12 significant digits, so that
 a machine's last bit of libm doesn't change a request. Each PDK's
 conformance test checks that a sample doesn't depend on ngspice's seed for
 any class's cell, that the copy spreads NMOS and PMOS pairs, a resistor
@@ -172,7 +175,11 @@ finger's own mismatch, and GF180MCU's models, which widen each instance by
 0.1 µm, giving a device of several fingers a few percent more mismatch
 than its fingers apart); ranking a resistor's or capacitor's units by place (the
 extraction would need their points, and every extracted netlist would
-change); the copy for every request (every simulation would run again).
+change); the copy for every request (every simulation would run again); a
+line of a Monte Carlo sample's deck that marks its models (what only
+planning reads, in what the solver reads, in a format that one function
+knows); a field of `SessionRequest` for them (a change to session.proto
+reruns every simulation: "A solver action runs the kernel alone").
 
 **A cell whose models draw no mismatch gets one from the PDK's documented
 matching.** GF180MCU's models vary its MIM capacitor with the die alone
@@ -282,6 +289,31 @@ serializing arbitrary domain objects (unnecessary restrictions on bench results)
 independent request pools per shard (duplicates solver work); including full
 framework runfiles in solver actions (defeats caching); splitting seeded sessions
 or merging approximately similar analyses (can change numerical semantics).
+
+**A solver action runs the kernel alone.** Every solver action's key holds
+the kernel's closure (kernel.py, the code generated from session.proto, the
+protobuf and runfiles libraries that it imports, Python and ngspice), so a
+change to any of it reruns every simulation of every block (about 28
+CPU-hours at !191). The kernel bounds ngspice's time itself, killing it at
+its deadline (ngspice's launcher execs it, so the kernel's child is
+ngspice), and `//ic/ledare/sim:kernel_closure_test` pins the kernel's files
+and its runfiles' repositories, whose names change with an upgrade of
+Python or of the protobuf wheel. What the rest of Ledare needs to know
+about a session and the solver doesn't, such as its models, travels in its
+plan (`PreparedSession`, preparation.proto), which merging and readers read
+and no solver action does, so it changes no solver action's key;
+session.proto holds what the kernel reads and writes, and says how.
+*Rejected:* the shared timeout launcher around the kernel, as planning has
+(f484c67b changed it to report other actions' phases, and so reran every
+simulation); a launcher of the solver's own (a second program in every key,
+to do what the kernel's deadline does); a protobuf codec of the kernel's
+own, so that neither session.proto nor protobuf is in the closure (a second
+reader of one schema to keep in step; with session.proto holding only the
+kernel's protocol, it would save a rerun only at a protobuf upgrade); a
+`genquery` of the kernel's `deps()` as the pin (it doesn't follow
+toolchains, which bring Python and the protobuf runtime, and it holds rules
+that never reach the key). The pinned names carry the exec platform's, so
+the test runs on Linux x86-64 alone.
 
 **Prepared-data spec checks share one target per circuit and PDK.** With solver
 sessions in independent build actions, per-method scheduling no longer separates
@@ -506,8 +538,9 @@ and extraction naming checks remain in force.
 
 `symmetry_batches` (default one; sixteen for blocks previously using eight
 workers) distributes complete simulator sessions across all calibrations.
-Each action uses one worker and CPU, with a finite process-group deadline
-(`symmetry_batch_timeout`, default 300 seconds, also used for planning).
+Each action uses one worker and CPU, with a finite deadline
+(`symmetry_batch_timeout`, default 300 seconds), its process group's for
+planning and ngspice's for a solve.
 The generic batch executable depends on the framework and PDK, not block
 code; target-configuration inputs and hermetic execution tools are declared.
 The final single-CPU symmetry test validates plan identity, batch ownership,

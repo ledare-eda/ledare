@@ -15,7 +15,8 @@ Usage (see ic/ledare/ledare.bzl):
            [--cells=<rlocation>]
            [--extracted=<rlocation> --lvs=<rlocation>]
            [--test=method ...]
-           [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
+           [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...
+            --simulation-mismatch-results=<rlocation> ...]
 
 An argument `@<rlocation>` is a file of arguments, one a line, named by its
 path in the runfiles: a spec test gets all but `--test` so, from the file
@@ -503,6 +504,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--simulation-requests-out")
     parser.add_argument("--simulation-previous")
     parser.add_argument("--simulation-results", action="append", default=[])
+    # The results of the sessions that simulate with the models that deal
+    # mismatch by device (`PreparedSession.mismatch_models`).
+    parser.add_argument("--simulation-mismatch-results", action="append", default=[])
     parser.add_argument("--simulation-manifest")
     parser.add_argument("--simulation-batch-index", type=int, default=0)
     parser.add_argument("--simulation-batch-count", type=int, default=1)
@@ -599,9 +603,14 @@ def main(argv: Sequence[str]) -> int:
     )
 
     results = (
-        preparation_lib.Results([Path(path) for path in args.simulation_results])
+        preparation_lib.Results(
+            [Path(path) for path in args.simulation_results],
+            [Path(path) for path in args.simulation_mismatch_results],
+        )
         if args.input_paths
-        else preparation_lib.Results.from_runfiles(args.simulation_results)
+        else preparation_lib.Results.from_runfiles(
+            args.simulation_results, args.simulation_mismatch_results
+        )
     )
     if planning:
         catalog = preparation_lib.Catalog(instance)

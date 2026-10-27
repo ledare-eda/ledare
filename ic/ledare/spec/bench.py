@@ -37,6 +37,13 @@ class Simulation:
     def request(self) -> session_pb2.SessionRequest:
         return self.condition._simulator.request(self.bench, self.analyses, self.probes)
 
+    @property
+    def mismatch_models(self) -> bool:
+        """Whether this simulation simulates its request with the copy of the
+        PDK's models that deals mismatch by device
+        (`_Simulator.mismatch_models`)."""
+        return self.condition._simulator.mismatch_models
+
 
 @dataclass(frozen=True)
 class MeasurementData:

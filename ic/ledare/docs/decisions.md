@@ -151,9 +151,9 @@ data-only objects (too weak for conditions, statistics and functional checks).
 spec names bench factories and typed measurement calls in
 `@spec(benches=...)`; checks receive prepared benches, can't start a
 simulation, and fail on an undeclared call. Bazel runs each distinct
-solver session as an action keyed by its canonical request, so that
-identical requests share one, and editing framework, bench or spec Python
-doesn't invalidate it.
+solver session as an action keyed by its canonical request and the models
+it simulates with, so that identical sessions share one, and editing
+framework, bench or spec Python doesn't invalidate it.
 Details: [netlists_and_simulation.md](decisions/netlists_and_simulation.md);
 usage: [simulations.md](simulations.md).
 

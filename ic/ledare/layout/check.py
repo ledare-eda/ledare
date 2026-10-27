@@ -559,7 +559,9 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         planned = preparation_pb2.Preparation.FromString(
             _runfile(args.simulation_manifest).read_bytes()
         )
-        results = preparation.Results.from_runfiles(args.simulation_results)
+        results = preparation.Results.from_runfiles(
+            args.simulation_results, args.simulation_mismatch_results
+        )
         catalog.validate(planned, complete=True)
         arguments = catalog.bind(("bench", 0), planned, results)
         if arguments:
@@ -615,7 +617,10 @@ def plan_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
         planned = preparation.plan_batch(
             catalog,
             previous,
-            preparation.Results([Path(path) for path in args.simulation_results]),
+            preparation.Results(
+                [Path(path) for path in args.simulation_results],
+                [Path(path) for path in args.simulation_mismatch_results],
+            ),
             Path(args.simulation_requests_out),
             args.simulation_batch_index,
             args.simulation_batch_count,
@@ -670,6 +675,9 @@ def main(argv: Sequence[str]) -> int:
     for command in (symmetry, planning):
         command.add_argument("--simulation-manifest")
         command.add_argument("--simulation-results", action="append", default=[])
+        command.add_argument(
+            "--simulation-mismatch-results", action="append", default=[]
+        )
     symmetry.add_argument("--calibration-plan")
     symmetry.add_argument("--calibration-batch", action="append", default=[])
     symmetry.add_argument(

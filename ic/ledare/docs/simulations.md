@@ -139,7 +139,8 @@ eight seeds, including unused seeds in the final session. Sample counts and
 statistical reductions do not depend on scheduling. Nominal results and
 mismatch samples remain different requests, and mismatch samples simulate in
 solver actions of their own, with the copy of the models that takes each
-device's values from its instance.
+device's values from its instance; their sessions' plans name these models
+(`PreparedSession.mismatch_models`).
 
 `Gradients(declaration)` supplies the sixteen signed cases in the framework's
 stable order. Use `gradient_sensitivity([bench.offset() for bench in benches])`
@@ -194,7 +195,8 @@ ledare_block(
 contract. An insufficient BUILD capacity fails before any solve. The final
 planning round requires all workflows to be complete. `planning_batches`
 partitions preparation and transitions, not solver sessions. Every solve uses
-one CPU and a finite process-group deadline. Stage boundaries are barriers.
+one CPU and a finite deadline, which the kernel gives ngspice. Stage boundaries
+are barriers.
 
 Planning emits binary protobuf requests. Each distinct complete session gets
 one canonical request file and one Bazel action through `map_directory`.
@@ -202,11 +204,16 @@ Identical requests in later stages reference earlier results. Analyses, probes,
 initialization and seed grouping remain part of the request. Partially
 overlapping sweeps and different probe sets are not automatically combined.
 
-Solver actions depend on their request, model files, pinned ngspice and the
-small execution kernel. They do not import framework, bench, spec or waveform
-analysis code. Framework edits that produce identical requests reuse completed
-solver actions. Waveforms are persisted with volatile headers removed. Failed
-or missing analyses fail their action; no error becomes a successful sample.
+Solver actions run the small execution kernel alone, which bounds ngspice's
+time, and depend on their request, model files, pinned ngspice and the kernel.
+They do not import framework, bench, spec or waveform analysis code. Framework
+edits that produce identical requests reuse completed solver actions. A change
+to the kernel's files, which `//ic/ledare/sim:kernel_closure_test` pins,
+reruns every simulation; `ic/ledare/sim/session.proto` says how to pass
+what the solver doesn't need in a session's plan instead. Waveforms are
+persisted with volatile headers removed.
+Failed or missing analyses fail their action; no error becomes a successful
+sample.
 Post-layout spec planning still requires verified extraction.
 
 Each block/PDK has one schematic check target and, with a layout, one
