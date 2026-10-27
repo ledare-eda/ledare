@@ -1578,24 +1578,50 @@ load, gain or recovery requirements; widening the input pair alone to fix
 resistor-dominated offset at the cost of speed; calling a load-length
 sensitivity sweep a foundry resistor-process-corner validation.
 
-**Resistors around transistor rows use `DrawnRows`; this block needs no
-reserved-column extension.** The resistor-load preamp places its loads from
-the rows' bounding box and reported output columns, connects their bodies
-to the reported ground columns, and puts full-height supply columns outside
-both the rows and loads. The tail can occupy multiple rows, stated by the
-block's `tail_rows` parameter, to trade width for height. Output columns
-reach only upwards from the input rows, then extend as one continuous pin
-to the complete cell's top edge; separate adjacent pin records would prevent
-`Layout.connect` from finding a common via location. The input quad is
-a clear-column group; its own crossed input/output columns still cover 10.625%
-of its gates, recorded as a matching shortfall while electrical symmetry
-and MOS-gradient checks remain active. No existing layout or rows-engine
-rule changes for rows-scaffolding step 6.
-*Rejected:* recovering output coordinates by reading finished pins; copying
-rows placement/routing calculations into block code; adding a plan-level
-reservation for `vdd` when placing it outside the reported bounds suffices;
-hiding the quad's remaining metal overlap or treating unsupported resistor
-matching and spatial gradients as passing checks.
+**The resistor-load preamplifier's picture keeps every input's and
+output's column beside its quad, an input's between the outputs'.** Its
+layout is a routing picture of the rows that the rows engine drew for the
+parameter file's circuit, the loads a row of resistors above them
+(proposals/composition.md, step 2 and decision 4). Each side's columns of
+`outp`, `inp`, `outn` and `inn`, from the cell's edge in, stand beside
+the quad and cross the axis above the rows, so that no other net's metal
+than the quad's own stands over it (`clear`) and the input pair meets its
+precise level, where the rows engine's columns over it covered 10.6 % of
+each member's gates with the other's nets. The outputs' coupling to each
+other counts twice in their difference, so an input's column stands
+between their columns, and the tail's track between their tracks above
+each quad row. `vss`'s straps stand over the quad, landing on every tap's
+rail and fed from the loads' rail's ends, and `ibias`'s pin is a column
+on the axis from the replica's drains to the bottom edge. The inputs' and
+`ibias`'s pins reach the bottom edge and the outputs' the top, which the
+schematic declares (`edge="bottom"`, `edge="top"`), as in the SAR ADC the
+capacitor array stands below the preamplifier and the comparator above
+it. The picture draws the parameter file's tail ratio and finger counts,
+and two strips a load or more, which `drawable` refuses otherwise by
+name, as the folded cascode's does: other counts move the replica, the
+reference's drain and the tail rows' tracks against the columns drawn
+beside them, and fail in the lowering. The cell is 6.7 % larger than the
+rows engine's layout, wider by the columns beside the quad, and its
+bandwidth after layout 0.7 % lower, 792.1 against 797.9 MHz at its worst
+condition (its README's "Layout" and "Verification"). *Rejected:* the
+inputs' and outputs' columns over the quad, as the rows engine drew them
+and the preamplifier's picture draws its inputs' (on sky130A an `m3`
+column on a contact covers the edges of the gates beside it, 0.8 % of a
+member's gate area for each of its rows that the column crosses, against
+the precise level's 1 %); the two outputs' columns side by side, and
+their tracks next to each other (3.51 fF between the outputs, against the
+rows engine's 2.36 fF and 1.65 fF as built, and 775.4 MHz after layout);
+`vss`'s strap on the axis and `ibias`'s each side, as composition.md drew
+them (a column more each side); the reference's drain joined to the
+replica's source by a join (`ref.sd↕`), which the lowering's proof can't
+keep apart from the via of the collector that takes that source
+(proposals/routing_pictures.md, gap 18); the lower tail row's gate below
+it, which left `ibias`'s pin 0.99 µm tall, too short for `Layout.connect`
+to find a height for a parent's wire on it; the inputs and `ibias` drawn
+to the bottom edge with no edge in the schematic, as this picture first
+had them, which a parent's author would read as joined anywhere
+(layout_library.md, "Where a parent joins a port is the schematic's, on
+the port, ...").
 
 ## Capacitor array
 

@@ -112,16 +112,14 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
         return use(
             self._bench(condition),
             ResistorPreampBench.checked_recovery.call(
-                *self._recovery_inputs(condition), self.parameters.replica_bias
+                *self._recovery_inputs(condition)
             ),
         )
 
     @spec(pvt, benches=(_recovery,))
     def test_recovery(self, condition: Condition, bench: ResistorPreampBench) -> None:
         period, large, small = self._recovery_inputs(condition)
-        result = bench.checked_recovery(
-            period, large, small, self.parameters.replica_bias
-        )
+        result = bench.checked_recovery(period, large, small)
         expect(result.output, "output_after_large_input", "V").at_least(small)
         for name, (low, high) in result.nodes.items():
             expect(low, name + "_recovery_min", "V").at_least(0)
@@ -171,14 +169,14 @@ class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequiremen
     def _headroom(self, condition: Condition) -> BenchUse[ResistorPreampBench]:
         return use(
             self._bench(condition),
-            ResistorPreampBench.headroom.call(self.parameters.replica_bias),
+            ResistorPreampBench.headroom.call(),
         )
 
     @spec(pvt, benches=(_headroom,))
     def test_bias_headroom(
         self, condition: Condition, bench: ResistorPreampBench
     ) -> None:
-        for name, voltage in bench.headroom(self.parameters.replica_bias).items():
+        for name, voltage in bench.headroom().items():
             expect(voltage, name + "_voltage", "V").between(0, condition.vdd)
 
     @spec()

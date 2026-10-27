@@ -1,96 +1,273 @@
-"""Transistor rows with resistor loads placed from their reported columns."""
+"""The resistor-load preamplifier's layout: its rows, placed natively
+(`place_resistor_preamp`), routed from a picture, ROUTING, with ibias's
+column drawn over it from the replica's drains to the reference's gate,
+COLUMNS.
+
+The rows, top to bottom, are the ones that the rows engine drew for the
+parameter file's circuit (README.md, "Layout"), with the loads as a row of
+their own above them: the loads, `R1 | R2`, a mirrored row of resistors
+on the axis with their substrate tap below them; a substrate tap; the
+input pair as a cross-coupled quad, `M1 M2 | M1 M2` over `M2 M1 | M2 M1`,
+with a tap between its rows; a tap; the replica, `M6 | M7`; the
+reference, `M5 | M5`; a tap; and the tail, `M0 | M0` in two rows with a
+tap between them and one below. Every row of transistors has a dummy at
+each end, as the rows engine drew them.
+
+Each side has a column for each output and each input, all beside the
+quad, so that no other net's metal covers its gates (`clear`): on the
+left, from the edge in, H (outp), E (inp), G (outn) and F (inn), an
+input between the two outputs, whose coupling counts twice in their
+difference. The quad's drains escape up, two of each place, each
+labelled on its own (a stub), joined in pairs on m2 tracks to their
+side's columns in the channel above their row, one output's track each
+side of the track that collects the row's sources, which stands between
+them; its gates escape down, accessed one a place, to tracks to the
+inputs' columns in the channel below. Above the upper tap the sides'
+columns cross the axis, each pair on four m2 tracks, the outputs on o3
+to o0 and the inputs below them on i3 to i0: outn runs from G on o2
+across the axis, steps up just right of it to o3 and goes on to K; outp
+does the same turned half a turn, from H on o0 to M; each runs on the
+other's tracks from its columns towards the axis, ending at nothing (◦).
+The inputs cross alike, inn from F to I and inp from E to J. The
+replica's gates join E and I.
+
+The loads' upper terminals, on vdd, join each other and the vdd straps
+at the edges (V and W) by one m1 run; their lower ones run out on m1 to
+the outputs' pins, G and M, which go on to the top edge, where the
+schematic joins the outputs. The loads' rail, their body, has a via at
+each end, fed on m2 to vss's straps, S and U, which stand over the
+quad and land on every tap's rail. The tail's columns, A and B,
+land (◆) on the tracks that collect the quad's sources, above each of
+its rows, and the tail rows' drains, above the upper one and below the
+lower one, whose gates face each other across the tap between them. The
+replica's drains collect on a track whose spine is ibias's column on the
+axis, X, which joins the reference's and the tail rows' gates on its way
+to the bottom edge; the replica's sources collect on a track below it,
+which the reference's drain joins by a stub on the axis, under X, which
+COLUMNS draws over them. The inputs' pins, F and J, reach the bottom
+edge.
+
+The picture labels each drain of the quad on its own, as no collector
+takes one side of a row's bundle (gap 20 of
+ic/ledare/docs/proposals/routing_pictures.md), and stands the tail's
+columns beside the replica, landing on the tail rows' tracks, and the
+reference's drain on the middle one of the replica's sources: so it draws
+the parameter file's tail ratio, eight, and finger counts, sixteen of
+each input transistor, four a place, two of the reference's and of each
+replica transistor and sixteen of the tail, and two strips a load or
+more, as two m1 runs leave each load's upper terminal; it refuses others
+by name (`drawable`).
+"""
 
 from __future__ import annotations
 
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare.layout.layout import (
-    Item,
     Layout,
-    Rect,
-    group,
+    LayoutError,
+    NativeRows,
     layout,
-    reach_from_proto,
+    resistors,
     row,
     tap,
 )
+from ic.ledare.layout.routing.pictures import (
+    Drawn,
+    Picture,
+    Stated,
+    clear,
+    draw,
+    expand,
+    half_turn,
+    mirror_x,
+    overlay,
+    parse,
+)
+
+ROUTING = """
+                V     H     E     G     F      S                              A                               X                               B                              U      J     M     I     K     W
+top             ↑                 ↑            ↑                                                                                                                             ↑            ↑                 ↑
+                ║@vdd↕            ║@outn       ║@vss↕                                                                                                                   @vss↕║       @outp║            @vdd↕║
+loads           •─────────────────╫────────────╫────────────────────────────────────────────────[────R1.a ───────── R2.a────]────────────────────────────────────────────────╫────────────╫─────────────────•
+                ║                 ║            ║                                                [                           ]                                                ║            ║                 ║
+                ║                 •────────────╫────────────────────────────────────────────────[────R1.b           R2.b────]────────────────────────────────────────────────╫────────────•                 ║
+                ║                 ║            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[•────────── vss ──────────•]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•            ║                 ║
+o3              ║     •━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◦     ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━•     ║
+                ║     ║           ║            ║                                                                 ┃                                                           ║            ║           ║     ║
+o2              ║     ║           •━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ◦━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━•           ║     ║
+                ║     ║           ║            ║                                                                                                                             ║            ║           ║     ║
+o1              ║     ║           •━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◦  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━•           ║     ║
+                ║     ║           ║            ║                                                           ┃                                                                 ║            ║           ║     ║
+o0              ║     •━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛     ◦━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━•     ║
+i3              ║     ║     •━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◦     ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━•     ║     ║
+                ║     ║     ║     ║            ║                                                                 ┃                                                           ║            ║     ║     ║     ║
+i2              ║     ║     ║     ║     •━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛  ◦━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━•     ║     ║     ║     ║
+                ║     ║     ║     ║     ║      ║                                                                                                                             ║      ║     ║     ║     ║     ║
+i1              ║     ║     ║     ║     •━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◦  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━•     ║     ║     ║     ║
+                ║     ║     ║     ║     ║      ║                                                           ┃                                                                 ║      ║     ║     ║     ║     ║
+i0              ║     ║     •━━━━━║━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛     ◦━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━║━━━━━•     ║     ║
+upper           ║     ║     ║     ║     ║   [──•──────────────────────────────────────────────────────────────────────── vss ────────────────────────────────────────────────•──]   ║     ║     ║     ║     ║
+                ║     •━━━━━║━━━━━║━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━•                       •━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━║━━━━━║━━━━━•     ║
+                ║     ║     ║     ║     ║      ║ tail.sd↑ ━━━━━━━━━━━━━━━━━━━━◆━━━━━━━┿━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━━━━┿━━━━━━━◆━━━━━━━━━━━━━━━━━━━━ tail.sd↑ ║      ║     ║     ║     ║     ║
+                ║     ║     ║     •━━━━━║━━━━━━║━━━━━━━━━━━━•━━━━━━━━━•       ║       │           │                       │           │       ║       •━━━━━━━━━•━━━━━━━━━━━━║━━━━━━║━━━━━•     ║     ║     ║
+                ║     ║     ║     ║     ║      ║            │         │       ║       │           │                       │           │       ║       │         │            ║      ║     ║     ║     ║     ║
+quad1           ║     ║     ║     ║     ║   [  ║         outn.sd   outn.sd    ║    outp.sd     outp.sd                 outn.sd     outn.sd    ║    outp.sd   outp.sd         ║  ]   ║     ║     ║     ║     ║
+                ║     ║     ║     ║     ║   [  ║  vss.g↓                      ║                                                               ║                              ║  ]   ║     ║     ║     ║     ║
+                ║     ║     •━━━━━║━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━• inp.g↓    ║                                                               ║    inn.g↓ •━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━║━━━━━•     ║     ║
+                ║     ║     ║     ║     •━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━• inn.g↓                     inp.g↓ •━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━•     ║     ║     ║     ║
+mid             ║     ║     ║     ║     ║   [──•──────────────────────────────║───────────────────────────────────────── vss ─────────────────║──────────────────────────────•──]   ║     ║     ║     ║     ║
+                ║     ║     ║     •━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━•━━━━━━━━━━━•                       •━━━━━━━━━━━•━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━•     ║     ║     ║
+                ║     ║     ║           ║      ║ tail.sd↑ ━━━━━━━━━━━━━━━━━━━━◆━━━━━━━┿━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━┿━━━━━━━━━━━┿━━━━━━━◆━━━━━━━━━━━━━━━━━━━━ tail.sd↑ ║      ║           ║     ║     ║
+                ║     •━━━━━║━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━━•━━━━━━━━━•       ║       │           │                       │           │       ║       •━━━━━━━━━•━━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━║━━━━━•     ║
+                ║           ║           ║      ║            │         │       ║       │           │                       │           │       ║       │         │            ║      ║           ║           ║
+quad2           ║           ║           ║   [  ║         outp.sd   outp.sd    ║    outn.sd     outn.sd                 outp.sd     outp.sd    ║    outn.sd   outn.sd         ║  ]   ║           ║           ║
+                ║           ║           ║   [  ║  vss.g↓                      ║                                                               ║                              ║  ]   ║           ║           ║
+                ║           ║           •━━━━━━║━━━━━━━━━━━━━━━━━━• inn.g↓    ║                                                               ║    inp.g↓ •━━━━━━━━━━━━━━━━━━║━━━━━━•           ║           ║
+                ║           •━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━• inp.g↓                     inn.g↓ •━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━•           ║
+lower           ║           ║           ║   [──•──────────────────────────────║───────────────────────────────────────── vss ─────────────────║──────────────────────────────•──]   ║           ║           ║
+                ║           •━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━• inp.g↑     inn.g↑ •━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━║━━━━━━━━━━━•           ║
+replica         ║                       ║      ║                              ║     [   vss.g↑                                          ]     ║                              ║      ║                       ║
+drains          ║                       ║      ║                              ║          ibias.sd↓ ━━━━━━━━━━━•━━━━━━━━━━━ ibias.sd↓          ║                              ║      ║                       ║
+                ║                       ║      ║                              ║                                                               ║                              ║      ║                       ║
+                ║                       ║      ║                              ║    ref.sd↓ ━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━ ref.sd↓    ║                              ║      ║                       ║
+                ║                       ║      •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━• vss.sd↑ ━━━━━━━━━━━━━━┿━━━━━━━━━━━━━━ vss.sd↑ •━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•      ║                       ║
+                ║                       ║      ║                              ║                               │                               ║                              ║      ║                       ║
+reference       ║                       ║      ║                              ║       [                    ref.sd                     ]       ║                              ║      ║                       ║
+                ║                       ║      ║                              ║                      ibias.g↓ •                               ║                              ║      ║                       ║
+bias            ║                       ║   [──•──────────────────────────────║───────────────────────────────║───────── vss ─────────────────║──────────────────────────────•──]   ║                       ║
+                ║                       ║      ║            tail.sd↑ ━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━ tail.sd↑            ║      ║                       ║
+tail1           ║                       ║    [ ║      vss.sd↑                 ║                               ║                               ║                              ║ ]    ║                       ║
+                ║                       ║      ║                              ║                      ibias.g↓ •                               ║                              ║      ║                       ║
+tails           ║                       ║   [──•──────────────────────────────║───────────────────────────────║───────── vss ─────────────────║──────────────────────────────•──]   ║                       ║
+                ║                       ║      ║                              ║                      ibias.g↑ •                               ║                              ║      ║                       ║
+tail2           ║                       ║    [ ║      vss.sd↓                 ║                               ║                               ║                              ║ ]    ║                       ║
+                ║                       ║      ║            tail.sd↓ ━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━ tail.sd↓            ║      ║                       ║
+base            ║                       ║   [──•──────────────────────────────────────────────────────────────║───────── vss ────────────────────────────────────────────────•──]   ║                       ║
+                ║                       ║@inn  ║                                                              ║@ibias                                                        ║  @inp║                       ║
+bottom          ↓                       ↓      ↓                                                              ↓                                                              ↓      ↓                       ↓
+"""
+
+COLUMNS = """
+                V     H     E     G     F      S                              A                               X                               B                              U      J     M     I     K     W
+drains                                                                                                        •
+                                                                                                              ║
+                                                                                                              ║
+                                                                                                              ║
+                                                                                                              ║
+                                                                                                              ║
+                                                                                                              •
+"""
+
+SYMMETRY = (
+    mirror_x(
+        outn="outp",
+        inn="inp",
+        V="W",
+        H="K",
+        G="M",
+        E="I",
+        F="J",
+        S="U",
+        A="B",
+        center="X",
+    ),
+    half_turn(outn="outp", H="K", G="M", center="X", within=("o3", "o0")),
+    half_turn(inn="inp", E="I", F="J", center="X", within=("i3", "i0")),
+)
+
+# No other net's metal over the quad's rows and the tap between them than
+# theirs (the input pair's precise matching asks for no unrelated metal
+# over its gates).
+TECHNIQUES: tuple[Stated, ...] = (clear("quad1", "mid", "quad2"),)
+
+
+def place_resistor_preamp(layout: Layout) -> NativeRows:
+    """The rows that ROUTING routes, as near as the rules let them: their
+    gaps are auto, which the lowering widens to the room that the picture
+    needs (`Layout.native_rows` gives the rows as drawn)."""
+    return layout.place_rows(
+        resistors("R1 | R2", name="loads"),
+        tap("vss", name="upper"),
+        row("M1 M2 | M1 M2", name="quad1", sd="up", dummies=1),
+        tap("vss", name="mid"),
+        row("M2 M1 | M2 M1", name="quad2", sd="up", dummies=1),
+        tap("vss", name="lower"),
+        row("M6 | M7", name="replica", sd="down", dummies=1),
+        row("M5 | M5", name="reference", sd="up", dummies=1),
+        tap("vss", name="bias"),
+        row("M0 | M0", name="tail1", sd="up", dummies=1),
+        tap("vss", name="tails"),
+        row("M0 | M0", name="tail2", sd="down", dummies=1),
+        tap("vss", name="base"),
+    )
+
+
+def routing() -> Picture:
+    """ROUTING with COLUMNS over it, as draw_resistor_preamp expands it."""
+    return overlay(parse(ROUTING), parse(COLUMNS))
+
+
+def drawable(p: ResistorPreampParameters) -> None:
+    """Refuse parameters that the picture isn't drawn for, before
+    placement: another tail ratio or other finger counts than the parameter
+    file's, and fewer than two strips a load. The picture labels each of
+    the quad's drains on its own, two a place, which four fingers a place
+    give; its tail's columns stand beside the replica and land on the
+    tracks of the tail rows' drains, which these counts make wider than the
+    replica; it joins the reference's one drain to the middle one of the
+    replica's three sources by a stub; and two m1 runs leave each load's
+    upper terminal, which one strip's head is too narrow to hold apart
+    (README.md, "Layout")."""
+    pair = p.input.fingers * p.input.multiplier
+    reference = p.bias.fingers * p.bias.multiplier
+    ratio = p.tail_ratio
+    counts = {
+        "each input transistor": (pair, 16),
+        "the reference (M5)": (reference, 2),
+        "each replica transistor (M6, M7)": (
+            (p.input.fingers // ratio) * p.input.multiplier if ratio > 0 else 0,
+            2,
+        ),
+        "the tail (M0)": (reference * ratio, 16),
+    }
+    wrong = [
+        f"{what} has {got} fingers, the picture {drawn}"
+        for what, (got, drawn) in counts.items()
+        if got != drawn
+    ]
+    if ratio != 8:
+        wrong.insert(0, f"the tail ratio is {ratio}, the picture's 8")
+    if p.load_multiplier < 2:
+        wrong.append(
+            f"each load has {p.load_multiplier} strip, the picture two or more"
+        )
+    if wrong:
+        raise LayoutError(
+            "the resistor-load preamplifier's picture is drawn for the "
+            "parameter file's tail ratio and finger counts, labelling the "
+            "quad's drains place by place, and for two strips a load or "
+            "more: " + "; ".join(wrong)
+        )
+
+
+def draw_resistor_preamp(p: ResistorPreampParameters, layout: Layout) -> Drawn:
+    """Place the rows (`place_resistor_preamp`) and route them from the
+    picture, for the finger counts that it is drawn for (`drawable`)."""
+    drawable(p)
+    native = place_resistor_preamp(layout)
+    expansion = expand(
+        routing(),
+        native,
+        name="resistor_preamp",
+        symmetry=SYMMETRY,
+        techniques=TECHNIQUES,
+    )
+    return draw(layout, expansion, native)
 
 
 @layout(schematic=resistor_preamp)
 def resistor_preamp_layout(p: ResistorPreampParameters, layout: Layout) -> None:
-    if p.tail_rows < 1:
-        raise ValueError("tail_rows must be positive")
-    tail: list[Item] = [row("M5 M0 | M0 M5", dummies=1)]
-    if p.tail_rows > 1:
-        tail = [row("M5 | M5", dummies=1), tap("vss")]
-        for index in range(p.tail_rows):
-            tail.append(row("M0 | M0", dummies=1))
-            if index + 1 < p.tail_rows:
-                tail.append(tap("vss"))
-    core = layout.stack(
-        tap("vss"),
-        group(
-            name="input",
-            columns="clear",
-            rows=(
-                row("M1 M2 | M1 M2", dummies=1),
-                tap("vss"),
-                row("M2 M1 | M2 M1", dummies=1),
-            ),
-        ),
-        tap("vss"),
-        *([row("M6 | M7", dummies=1)] if p.replica_bias else []),
-        *tail,
-        tap("vss"),
-    )
-    if p.HasField("outputs_reach"):
-        reach = reach_from_proto(p.outputs_reach)
-        core = core.port("outp", reach=reach).port("outn", reach=reach)
-    rows = layout.rows(core)
-    tech = layout.tech
-    pitch = layout.column_pitch()
-    resistors = []
-    for name, net in (("R1", "outn"), ("R2", "outp")):
-        segment = next(s for s in rows.reach if s.net == net)
-        (x,) = rows.column(net, segment.part)
-        resistor = layout.resistors(name)
-        if x > 0:
-            resistor.orient(rotation=180, mirror=True)
-        resistor.place(bottom=tech.snap_up(rows.bbox.y1 + resistor.clearance + pitch))
-        terminal = resistor.terminal(name, "b")
-        resistor.move(x - tech.snap_down(terminal.rect.cx), 0)
-        terminal = resistor.terminal(name, "b")
-        y = tech.snap_down(terminal.rect.cy)
-        layout.via(net, x, y, terminal.layer, "m3")
-        layout.wire(net, "m3", (x, rows.bbox.y1), (x, y))
-        resistors.append((name, resistor))
-    # The loads extend above the rows. Continue each output pin to the
-    # complete cell's top edge, where the comparator can join it.
-    top_edge = max(r.bbox.y1 for _, r in resistors)
-    for net in ("outp", "outn"):
-        (original,) = [pin for pin in rows.pins if pin.net == net]
-        rect = original.rect
-        extended = Rect(rect.x0, rect.y0, rect.x1, top_edge)
-        layout.add(original.layer, extended, net)
-        # A parent connects to one continuous pin. The row-plan validator
-        # still checks the original, unmodified DrawnRows pin records.
-        layout.cell.pins.remove(original)
-        layout.pin(net, original.layer, extended)
-    # Both supplies belong to the complete cell. vdd is absent from the
-    # transistor rows, so its columns stand outside their reported bounds.
-    edge = tech.snap_up(max(rows.bbox.x1, *(r.bbox.x1 for _, r in resistors)) + pitch)
-    for x in (-edge, edge):
-        layout.column("vdd", x)
-    top = tech.snap_down(resistors[0][1].terminal("R1", "a").rect.cy)
-    layout.wire("vdd", "m1", (-edge, top), (edge, top))
-    for name, resistor in resistors:
-        supply = resistor.terminal(name, "a")
-        x = -edge if supply.rect.cx < 0 else edge
-        layout.route("vdd", supply, x)
-        body = resistor.terminal(name, "body")
-        layout.route(
-            "vss", body, min(rows.column("vss"), key=lambda x: abs(x - body.rect.cx))
-        )
-    # Continue the rows' substrate column to the resistors' taps.
-    for x in rows.column("vss"):
-        layout.column("vss", x)
+    """The quad and the bias rows in mirror image about a vertical axis, the
+    loads on the axis above them, routed from the picture."""
+    draw_resistor_preamp(p, layout)

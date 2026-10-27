@@ -301,16 +301,17 @@ though not everything that shapes can draw; shapes stay available for the
 rest.
 
 The aim is design led by agents. A block offers its alternatives as
-choices in its parameters, as the resistor-load preamplifier does for how
-far its outputs' pins reach, and a sweep compares them after layout. An
-agent can then explore a block's design space by making those choices,
-sizes and techniques together, perhaps with a solver that writes plans.
-This is how Ledare means to reach automated analog design. ALIGN and
-MAGICAL instead infer constraints from a netlist and leave placement and
-routing to an algorithm, so that a designer's constraints mean something
-only relative to the algorithm's other choices. In BAG, each generator
-places and routes by its own code, a technique that other blocks can't
-choose and that nothing but the spec checks.
+choices in its parameters, as the Miller OTA does for where its second
+stage stands (`second_stage`), and a sweep compares them after layout, as
+its composition sweeps do. An agent can then explore a block's design
+space by making those choices, sizes and techniques together, perhaps
+with a solver that writes plans. This is how Ledare means to reach
+automated analog design. ALIGN and MAGICAL instead infer constraints from
+a netlist and leave placement and routing to an algorithm, so that a
+designer's constraints mean something only relative to the algorithm's
+other choices. In BAG, each generator places and routes by its own code,
+a technique that other blocks can't choose and that nothing but the spec
+checks.
 
 So every technique that the vocabulary gains comes with four things:
 

@@ -13,8 +13,8 @@ block's default layout wherever a picture can state its routing; the
 inverter's (`ic/blocks/inverter/inverter_layout.py`) is the example that
 [writing_a_block.md](writing_a_block.md#layout-generator) walks through.
 The automatic rows engine (`layout.rows`), whose routing authored routing
-is to replace, still draws the layouts not yet ported: the Miller OTA's
-and the resistor-load preamplifier's. A block can mix the ways to draw:
+is to replace, still draws the layout not yet ported, the Miller OTA's. A
+block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
@@ -949,38 +949,27 @@ sweeps try, which a sweep over those sizes shows.
 A block that offers one of the plan's choices in its parameters declares
 the field with the plan's enum, so that a sweep names the choice as a
 stored plan does, and turns it into the plan's choice with
-`style_from_proto`, `pins_from_proto` or `reach_from_proto`. The
-resistor-load preamplifier's (`ic/blocks/resistor_preamp`):
+`style_from_proto`, `pins_from_proto`, `reach_from_proto` or
+`columns_from_proto`. The Miller OTA's (`ic/blocks/miller_ota`), whose
+input pair may keep other nets' columns beside it:
 
 ```proto
 import "ic/ledare/layout/rows/plan.proto";
 
-message ResistorPreampParameters {
+message MillerOtaParameters {
   ...
-  // FULL or TOP within the transistor rows; loads and output pins reach above them.
-  ledare.Stack.Port.Reach outputs_reach = 8;
+  ledare.Stack.Group.Columns pair_columns = 15;
   ...
 }
 ```
 
 ```python
-core = layout.stack(
-    tap("vss"),
-    group(
-        name="input",
-        columns="clear",
-        rows=(
-            row("M1 M2 | M1 M2", dummies=1),
-            tap("vss"),
-            row("M2 M1 | M2 M1", dummies=1),
-        ),
-    ),
-    ...
-)
-if p.HasField("outputs_reach"):
-    reach = reach_from_proto(p.outputs_reach)
-    core = core.port("outp", reach=reach).port("outn", reach=reach)
-rows = layout.rows(core)
+def _kept(columns: int, name: str, item: Item) -> Item:
+    if columns and columns_from_proto(columns) == "clear":
+        return group(name=name, columns="clear", rows=(item,))
+    return item
+
+pair = _kept(p.pair_columns, "pair", row("M1 M2 | M1 M2", sd="down"))
 ```
 
 ### Pins and the edges a parent joins
@@ -1017,14 +1006,14 @@ symmetry: a pin that reaches only the top edge where the schematic says
 that a parent joins the port at the bottom, or declares no edge, is
 refused, naming both; so are a port and its mirror image (`inp` and
 `inn`), or twins, that reach differently, as their pins would no longer be
-mirror images. The resistor-load preamplifier's outputs reaching the
-top, were its schematic to declare no edge for them:
+mirror images. A plan whose port `out` reaches only the top, where the
+schematic declares no edge for `out`, is refused so:
 
 ```text
-resistor_preamp_layout.py:48: Port("outp", reach="top"): outp's pins reach only
-the cell's top edge, but the schematic declares no edge for outp, so a
-parent may join it anywhere along the cell's height; give it reach="full",
-or declare edge="top" on the port in the schematic, if a parent joins it
+amp_layout.py:48: Port("out", reach="top"): out's pins reach only the
+cell's top edge, but the schematic declares no edge for out, so a parent
+may join it anywhere along the cell's height; give it reach="full", or
+declare edge="top" on the port in the schematic, if a parent joins it
 there
 ```
 

@@ -1,24 +1,25 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; steps 1 (!209) and 8 (!206) are built, the rest isn't.
+Status: agreed; steps 1 (!209), 2 (!210) and 8 (!206) are built, the
+rest isn't.
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
 [routing_pictures.md](routing_pictures.md) ("Blocks beside blocks"), and
 replaces that proposal's "Composition (paper)".
 
-Two blocks are still laid out by the rows engine (`Layout.rows`):
-`resistor_preamp` and `miller_ota`. Once they draw from pictures, the
-rows engine's routing can be deleted (routing_pictures.md, "Next", step
-9). `current_dac`, the third when this was agreed, draws from a picture
-since step 8, which needed nothing new. The Miller OTA places stacks of
-rows side by side, with its compensation's resistor and capacitor beside
-them, and the resistor-load preamplifier places its loads above its
-rows; a picture draws one stack of native rows, and routes no
-capacitor's terminal (nor, before step 1, a resistor's). In short:
-frames, stacks of rows that may hold passive rows, stand side by side,
-the gaps between them derived as gap 19 derives the rows'; one picture
-draws them all; the routing IR doesn't change.
+One block is still laid out by the rows engine (`Layout.rows`):
+`miller_ota`. Once it draws from pictures, the rows engine's routing can
+be deleted (routing_pictures.md, "Next", step 9). `current_dac` and
+`resistor_preamp`, the others when this was agreed, draw from pictures
+since steps 8 and 2: the current DAC's needed nothing new, and the
+resistor-load preamplifier's loads, above its rows, are a row of
+resistors (step 1). The Miller OTA places stacks of rows side by side,
+with its compensation's resistor and capacitor beside them; a picture
+draws one stack of native rows, and routes no capacitor's terminal. In
+short: frames, stacks of rows that may hold passive rows, stand side by
+side, the gaps between them derived as gap 19 derives the rows'; one
+picture draws them all; the routing IR doesn't change.
 
 ## 1. Placement
 
@@ -433,6 +434,31 @@ What it draws differently:
 - **`vss`'s strap** rises on the axis between the loads to their tap, and
   `vdd`'s straps outside join their upper heads by `m1` runs, as today.
 
+**Built** (!210, `ic/blocks/resistor_preamp/resistor_preamp_layout.py`,
+its README's "Layout"), as drawn above but where the drawing lowered or
+measured otherwise:
+
+- **Every input's and output's column stands beside the quad**, so that
+  only `vss`'s and the tail's metal stands over it (`clear`): on sky130A
+  an `m3` column on a contact covers the edges of the gates beside it,
+  0.8 % of a member's gate area for each of its rows that the column
+  crosses, against the precise level's 1 %. On each side an input's
+  column stands between the outputs' (H, E, G, F from the edge in), and
+  the tail's track between their tracks above each quad row: drawn side
+  by side, the outputs coupled 3.51 fF to each other, against the rows
+  engine's 2.36, and the bandwidth after layout fell to 775.4 MHz.
+- **`vss`'s straps stand over the quad**, landing on every tap's
+  rail and fed on `m2` from vias at the loads' rail's ends, and
+  **`ibias`'s pin is a column on the axis** from the replica's drains to
+  the bottom edge, rather than `vss` on the axis and `ibias`'s straps
+  each side: a column fewer each side beside the quad.
+- **The loads' upper terminals join each other** as well as `vdd`'s
+  straps, which nothing else joins.
+- **The inputs' and `ibias`'s pins reach the bottom edge** and the
+  outputs' the top, the edges that the schematic declares (`edge=`), where
+  the SAR ADC's capacitor array and comparator stand; the supplies' are
+  straps over the cell's height.
+
 ### What the paper drawings showed
 
 - The frames' own routing needs nothing new: each lowers alone today.
@@ -524,7 +550,11 @@ that entry, as AGENTS.md says.
 2. **The resistor-load preamplifier's picture** (sky130A). *Evidence:*
    its golden and render, DRC, LVS, the symmetry and matching tests, and
    its spec after layout, the README's table measured again; its
-   `known_mismatches` checked.
+   `known_mismatches` checked. **Built** (!210): its README gives the
+   evidence. The input pair meets its precise matching, which the rows
+   engine's columns over it fell short of, and `known_mismatches` is
+   empty; the cell is 6.7 % larger, wider and shorter, and its
+   bandwidth after layout 0.7 % lower.
 3. **The divider's picture**, which decisions/blocks.md ("The voltage
    divider's layout is its authored construction, ...") asks for once
    pictures route passives, its authored construction kept beside it.
@@ -637,9 +667,10 @@ The user agreed to these on !197.
      where the schematic joins the outputs, so concepts.md's example of a
      choice that a block offers in its parameters ("as the resistor-load
      preamplifier does for how far its outputs' pins reach") changes, to
-     one that a picture block keeps, such as the StrongARM's stated pin
-     places (`pins`); and the bias sweep's `replica_bias: false` and
-     `tail_rows: 1`, its picture drawing the selected circuit's rows, the
+     one that a picture block keeps, the StrongARM's stated pin places
+     (`pins`); and `replica_bias` and `tail_rows`, which the bias sweep's
+     `replica_bias: false` and `tail_rows: 1` varied, its picture drawing
+     the selected circuit's rows, the replica and the tail in two, the
      comparison staying in the README.
    - `current_dac` drops `placement`, `dummies`, `turning` and
      `clear_columns`, which its layout sweeps varied (`GROUPED`, `0`,

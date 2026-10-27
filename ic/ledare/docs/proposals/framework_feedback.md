@@ -1,7 +1,7 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206 and !209 reported about Ledare itself (gaps,
+!188 to !193, !206, !209 and !210 reported about Ledare itself (gaps,
 footguns, error messages, ergonomics, tooling and docs), each claim about
 the code checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
@@ -21,6 +21,7 @@ An item names the merge requests whose authors raised it:
 | !193 | Points held on their axis, and the StrongARM's derived gaps |
 | !206 | The current DAC's picture |
 | !209 | Rows of resistors among native rows, routed from pictures (composition.md's step 1) |
+| !210 | The resistor-load preamplifier's picture (composition.md's step 2) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -37,8 +38,9 @@ and functions rather than lines, which move.
   decided; nothing is built.
 - **Gap 20, a collector of one side of a row's bundle**
   ([routing_pictures.md](routing_pictures.md)). The reason for it is
-  the folded cascode's finger counts: its picture draws the parameter
-  file's finger counts only, which `drawable` checks, where the rows
+  the folded cascode's finger counts, and the resistor-load
+  preamplifier's quad's (!210): their pictures draw the parameter
+  files' finger counts only, which `drawable` checks, where the rows
   engine drew any. The picture's size, 82 lines by 309 columns, isn't a
   reason (decisions/authored_routing.md, "A picture draws a symmetric
   layout whole").
@@ -55,14 +57,13 @@ and functions rather than lines, which move.
   doesn't route capacitors' terminals. Its design,
   [composition.md](composition.md), is agreed (!197); its step 1, rows of
   resistors among a stack's rows, which a picture routes through their
-  terminals' labels, is built (!209), the rest not.
-- **The last blocks on the rows engine**, `resistor_preamp` and
-  `miller_ota`, then deleting the rows engine's routing
-  (routing_pictures.md, "Next", step 9). The Miller OTA (stacks side by
-  side, its compensation's resistor and capacitor) waits on gap 15; the
-  resistor-load preamplifier can draw its loads as a row of resistors
-  now, as composition.md's step 2 is to; the current DAC draws from a
-  picture since !206.
+  terminals' labels, is built (!209), and so is its step 2, the
+  resistor-load preamplifier's picture (!210); the rest isn't.
+- **The last block on the rows engine**, `miller_ota`, then deleting
+  the rows engine's routing (routing_pictures.md, "Next", step 9). The
+  Miller OTA (stacks side by side, its compensation's resistor and
+  capacitor) waits on gap 15; the current DAC and the resistor-load
+  preamplifier draw from pictures since !206 and !210.
 - **Dummies at the current mirror's ends: deferred.** Its area limit
   was its reason for none. With `auto` gaps a mirror with a dummy at
   each end fits (50.4 µm² against 65.5 on gf180mcuD, 37.3 against 45.75
@@ -112,9 +113,22 @@ costs:
   `draw` raises, whatever order the picture draws them in. Met in the
   preamplifier, and again in the current DAC, whose M0 drains, accessed
   below their rows with the gates accessed above at one x, cost two
-  drafts. *Proposal:* an access's escape and its notch take the access's
-  extent, as a collector's escapes take the collector's, so that `draw`
-  orders them as drawn; or gap 18's own.
+  drafts; and in the resistor-load preamplifier (!210), whose
+  reference drain, joined (`ref.sd↕`) to the replica's source facing it,
+  which a collector takes too, the proof lacks apart from the collector's
+  via on that contact, which a stub to the via replaced. *Proposal:* an
+  access's escape and its notch take the access's extent, as a
+  collector's escapes take the collector's, so that `draw` orders them
+  as drawn; or gap 18's own.
+- **Two runs that leave one terminal on one line are kept apart**
+  (!210). The resistor-load preamplifier's loads' upper terminals each
+  start two `m1` runs, to the other load's and to `vdd`'s strap at the
+  cell's edge (`R1.a ─── R2.a────]───•`), which the expansion orders
+  left to right as neighbours on the line, `m1`'s spacing apart, both
+  within the terminal's window: a strip's head, 0.18 µm of window with
+  one strip a load, can't hold them, and `drawable` refuses fewer than
+  two strips a load by name. *Proposal:* runs that start at one
+  terminal's label are one conductor there, with no order between them.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -125,16 +139,26 @@ costs:
   makes the cell 2.5 µm wider. *Proposal:* a
   substrate tap row in `place_rows` whatever the rows' polarity, or let
   `_widened` move shapes tied to a row.
-- **Coupling is coarse to control under `auto`** (!193). Derived gaps
-  put metal at its least spacing. The levers are a gap stated
+- **Coupling is coarse to control under `auto`** (!193, !210). Derived
+  gaps put metal at its least spacing. The levers are a gap stated
   `at_least(...)`, a shield, and `spacing(a, b, times=k)`: per pair of
   sets of nets, a whole multiple, on every metal from `m2` up
   (`pictures/statements.py`). Keeping the StrongARM's clock off its
   outputs on gf180mcuD took eight extraction runs, and its latch–pair
   gap stays `at_least(1200)`; each try was a patched layout, as gaps
-  can't be swept (see [Tooling](#tooling-and-iteration-time)).
-  *Proposal:* spacing per layer or per channel, or let the lowering
-  weigh declared sensitive nets when it places what is free.
+  can't be swept (see [Tooling](#tooling-and-iteration-time)). The
+  resistor-load preamplifier's outputs, whose coupling to each other
+  counts twice in their difference, coupled 3.51 fF in its first draft
+  (the rows engine's layout: 2.36), and its bandwidth after layout was
+  2.1 % below what the picture as built gives (775.4 against 792.1 MHz);
+  `spacing(("outn",), ("outp",), times=2)` would hold on the crossing's
+  four tracks too, whose lines alternate the two nets and which the half
+  turn balances, so the picture kept them apart by order instead, an
+  input's column between their columns and the tail's track between
+  their tracks, for 1.65 fF (!210; gap 12 in
+  [routing_pictures.md](routing_pictures.md)). *Proposal:* spacing per
+  layer or per channel, or let the lowering weigh declared sensitive
+  nets when it places what is free.
 - **A width is per net** (`width(nets, nm)`, !192). Widening the
   folded cascode's supplies also widened the two `m2` tracks that
   collect the mirror's and the lower sink row's sources, which needed
@@ -171,7 +195,10 @@ costs:
   none (explain's orders). In a draft with two more `vss` columns over
   the array, the lowering stood all five over the rows' right dummies,
   inside their brackets, 2.4 µm narrower than drawn, and `finish`, which
-  checks the rows kept clear, passed: they carry the rows' own nets.
+  checks the rows kept clear, passed: they carry the rows' own nets. The
+  resistor-load preamplifier's `vss` straps, drawn left of the quad's
+  tracks' ends, stand over the tracks, 1.3 µm in from their ends
+  (!210): `m3` and `m2` share no layer, so nothing orders them.
   *Proposal:* explain lists the points that no constraint fixes, and the
   layout golden records the orders that `draw` completes, so that a
   changed golden says which order changed; and a column drawn beyond a
@@ -179,6 +206,27 @@ costs:
   past the feeds between them. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
+- **A port that declares no edge may be drawn to one edge, without a
+  word** (!210). The rows engine refused a port's pins that reach one
+  edge where the schematic declares none, as a parent may then join the
+  port anywhere along the cell (layout.md, "Pins and the edges a parent
+  joins"); a picture's arrow on such a port is allowed (pictures.md,
+  "Pins at the cell's edge"), and nothing compares the drawn pin with
+  the schematic. The resistor-load preamplifier's picture drew its
+  inputs and `ibias` to the bottom edge with no edge in its schematic
+  until its review asked for `edge="bottom"`, which the current DAC
+  declares on the ports that its picture draws so; declared late, it
+  made another module, whose whole spec ran again. *Proposal:* `draw`
+  refuses an arrow that takes a port without an edge to one edge only,
+  unless the port is a strap, and asks for the edge in the schematic.
+- **After a spec's simulations fail to build, the last report stays in
+  `bazel-testlogs`** (!210). A simulation action that times out fails
+  the post-layout test to build, and its
+  `test.outputs/spec_report.textproto` is then the last one that passed,
+  of the layout before, with nothing to say so; one of this port's
+  tables was read from such a report before the failure was seen.
+  *Proposal:* a report names the GDS that it measured, by digest, and
+  whatever reads reports for a README refuses one older than the layout.
 - **An edit that the tools accept can break a rail drawn beyond its
   row's bracket** (!209). Inserting a column between a row's bracket and
   the rail's `m1` drawn beyond it leaves a blank there, which `expand`
@@ -186,7 +234,11 @@ costs:
   (`pictures/editing.py`) grows a rail where rail stands on both sides,
   or a via at its end, and a bracket is neither. `landing_cases.py`'s
   BEYOND takes two such edits and `resistor_cases.py`'s CHAIN one, which
-  `terminals_test` pins. *Proposal:* grow a rail across its row's
+  `terminals_test` pins. The resistor-load preamplifier's first picture
+  took its loads' rail on beyond its brackets to `vss`'s straps, which a
+  column inserted after the bracket broke, failing its edits test; it
+  lands on the rail's ends and feeds them on `m2` instead, as the current
+  DAC's taps are fed (!210). *Proposal:* grow a rail across its row's
   bracket where it goes on beyond it.
 - **A picture's symmetry check passes and the extracted symmetry test
   fails** (!190): a rail's coupling beside a half-turn crossing, unequal
@@ -211,13 +263,56 @@ costs:
 
 ## Usability and ergonomics
 
-- **Nothing helps write a large picture** (!190, !192, !206). The edit
-  tool checks, rules, inserts, deletes, moves and swaps; three authors
-  wrote generators in scratch code for their pictures, two of about 600
-  lines and one of 340, for the current DAC's 58 lines and its overlay,
-  each draft of the routing a change to the generator. *Proposal:*
-  scaffold a picture's bands and header from the placed rows, and a
-  command that mirrors a region.
+- **Nothing helps write a large picture** (!190, !192, !206, !210). The
+  edit tool checks, rules, inserts, deletes, moves and swaps; four
+  authors wrote generators in scratch code for their pictures, two of
+  about 600 lines and two of about 340, for the current DAC's 58 lines
+  and the resistor-load preamplifier's 59, each with its overlay, each
+  draft of the routing a change to the generator. The resistor-load
+  preamplifier's redraws used the edit tools for none of them: one moved
+  a line, its sources' track from next to the quad's rows to between its
+  outputs' tracks, and the tools insert, delete, move and swap columns
+  but only insert and delete lines; and a generator kept each side the
+  other's mirror image by construction. *Proposal:* scaffold a picture's
+  bands and header from the placed rows, a command that mirrors a
+  region, and a move and a swap of lines.
+- **Explain lists no resistor row's terminals** (!210; left open by
+  !209). Its list of contacts, by which an author orders a picture's
+  labels and columns, gives each transistor row's contacts and their x,
+  but no row of resistors' terminals, whose x (the loads' at ±0.56 µm)
+  the columns beside them stand against; this port printed
+  `NativeRows.rows[...].contacts` in scratch code. *Proposal:* list a
+  row of resistors' terminals as its contacts.
+- **A column drawn beside a narrower row claims its width** (!210). A
+  column drawn outside a row's brackets is ordered against the row, and
+  `draw` checks the claim against the placed rows, so it must stand
+  beyond the row's end at every size, where one drawn within them, of
+  layers that the row lacks, may stand over it or beside it. The
+  resistor-load preamplifier's `vss` straps, drawn first beside its tail
+  rows, failed the bias sweep's longer bias devices, whose tail rows are
+  wider than the quad, until drawn within their brackets. Its tail's
+  columns, drawn beside the replica and landing on the tail rows'
+  tracks, fail wherever the replica grows past those tracks' ends: at
+  twice the pair's length (its size variants' golden) and at a tail
+  ratio of 4, the proto's default (`0 >= 1.905 um`, the replica twice as
+  wide). Its review found that and other ratios failing (2 at the tap
+  between the tail rows, 16 at the replica's sources, which then have no
+  middle contact), which nothing had said, so `drawable` now refuses
+  every tail ratio and finger count but the parameter file's by name.
+  `draw`'s error, or the lowering's conflict, says which claim fails;
+  nothing says it before a size breaks it. *Proposal:* explain notes a
+  column drawn outside a row's brackets that shares no layer with the
+  row.
+- **`Layout.connect` finds no height on a short pin beside its own via**
+  (!210). It tries the lowest height where its wire's via keeps the
+  space from every other shape, or just above another, but none where the
+  via's pad overlaps a via of the pin's own net (`_free_y` in
+  `layout.py`): on the resistor-load preamplifier's first `ibias` pin,
+  0.99 µm from the bottom edge to its gate's access via, the space left
+  below that via was too little and overlapping it no candidate, so
+  `connect("ibias")` found "no room". The layout turned the lower tail
+  row to put its gate above it, a pin of 4.04 µm. *Proposal:* add the
+  heights where the via's pad meets a via of its net to the candidates.
 - **A layout's options in a parameter message that other layouts
   share** (!189, !190). `OtaParameters` serves both OTA layouts, so
   removing one layout's fields touched the other's files, and !189 and
@@ -231,6 +326,14 @@ costs:
   row's settings split between `tap()` and
   `place_rows(rail_widths=...)`. *Proposal:* let a field be marked
   native-only.
+- **The plan in a `LayoutError` leaves out rows of resistors** (!210).
+  An error of native placement prints the rows as a `Stack` plan,
+  numbering them, and the plan has no rows of resistors, which its proto
+  can't hold: in the resistor-load preamplifier's, `rows[0]` is the tap
+  below its loads, not the loads, so the numbers don't match the rows
+  that `place_rows` was given (its size variants' golden, "bias
+  fingers+1", before `drawable` refused it). *Proposal:* print native
+  rows as `place_rows` takes them, resistors included.
 - **The framework tests pin `draw`'s completed orders**, which change
   whenever the gaps' derivation does (!189). Low: they are pinned at
   the blocks' `auto` gaps now. *Proposal:* a command that pins them
@@ -246,14 +349,18 @@ costs:
 
 ## Tooling and iteration time
 
-- **Test timeouts under a shared machine's load** (all six). Small
-  tests get 60 s, and simulation actions 300 s (`spec/simulation.bzl`):
-  `resistor_preamp`'s post-layout sessions of 8 samples take about
-  200 s and pass it when the machine is loaded. `.bazelrc` sets no
-  `--local_test_jobs`, and AGENTS.md gives no advice. Golden and
-  matching tests take the block's size since !190.
-  *Proposal:* a default or load-aware `--local_test_jobs`, timeouts
-  measured per block, and advice in AGENTS.md.
+- **Test timeouts under a shared machine's load** (all six, and !210).
+  Small tests get 60 s, and simulation actions 300 s
+  (`spec/simulation.bzl`): `resistor_preamp`'s post-layout sessions of 8
+  samples take about 200 s and pass it when the machine is loaded; one
+  timed out for !210 at a load average of about 30 on 32 cores, most of
+  it the same build's other sessions, and passed when run again. A
+  simulation action's timeout shows as its spec's test failing to build,
+  not as a TIMEOUT, its cause (`Exit 124`, `LedareSimulate`) only in the
+  build's output. `.bazelrc` sets no `--local_test_jobs`, and AGENTS.md
+  gives no advice. Golden and matching tests take the block's size since
+  !190. *Proposal:* a default or load-aware `--local_test_jobs`,
+  timeouts measured per block, and advice in AGENTS.md.
 - **The lowering's time, and the draws that repeat it** (!189, !190,
   !192). Gap 21 in [routing_pictures.md](routing_pictures.md) holds the
   measurements and the design; what the authors met and !200, !203 and
@@ -263,22 +370,35 @@ costs:
   (`_needs`), 19 lowerings for the folded cascode at `auto` (40 before
   !205), 10 at its gaps stated.
 - **Little describes a drawn layout, and nothing compares two runs'
-  reports** (!189, !191, !193). The rows' gaps and places are in
+  reports** (!189, !191, !193, !210). The rows' gaps and places are in
   `Layout.describe()`, a golden test's `--dump` writes each drawing's
   box and description, and `Drawn` keeps how many lowerings `draw` took
-  and how long, and the symmetry report every mirror comparison with
-  its limit, but nothing prints them together, and there is no diff of
-  spec or symmetry reports. Three authors each spent about 2 hours on
-  tools of their own. *Proposal:* a `describe` binary over `Drawn` and
-  the dump, and a report diff.
+  and how long, and the symmetry report every mirror comparison with its
+  limit, but nothing prints them together, and there is no diff of spec
+  or symmetry reports. Three authors each spent about 2 hours on tools
+  of their own, and !210's author five more scripts: a spec report keeps
+  the worst of each expectation, so a range (the outputs' common mode as
+  a fraction of each condition's supply) and a statistic's estimate
+  under its bound came from its every measurement; and no report gives a
+  net's coupling to its own mirror image, the outputs' to each other,
+  which the symmetry test, comparing each net's coupling with its
+  image's, has no row for, so it came from summing the extracted
+  netlist's capacitors by net. The layout that a port replaces was
+  measured again by checking its files out, every report a cache hit.
+  *Proposal:* a `describe` binary over `Drawn` and the dump, a report
+  diff, and the coupling between mirror images in the symmetry report.
 - **A change to `session.proto` reruns every simulation** (!191): the
   kernel's library depends on its Python proto (`sim/BUILD.bazel`), and
   one field cost about 28 CPU-hours. *Proposal:* narrow the kernel's
   dependencies, and pin them in a test.
-- **A sweep runs every test at every condition** (!188): `Sweep.tests`
-  and `--tests` select tests, but no sweep narrows the conditions; six
-  variants took 15 to 80 minutes with every test. *Proposal:* conditions
-  per sweep.
+- **A sweep runs every test at every condition** (!188, !210):
+  `Sweep.tests` and `--tests` select tests, but no sweep narrows the
+  conditions; six variants took 15 to 80 minutes with every test. Nor
+  does it reuse the simulations that `bazel test` cached: the
+  resistor-load preamplifier's load sweep took 16 minutes for three
+  lengths, three at once, one of them the parameter file's, whose every
+  figure its spec's cached reports already had (!210). *Proposal:*
+  conditions per sweep.
 - **Gaps can't be swept** (!193): they are layout code now that the
   OTA's `routing_gaps_nm` is gone, and a sweep varies parameters. Each
   variant took a patched layout, 2 to 3 minutes. *Proposal:* a layout
@@ -308,6 +428,16 @@ costs:
   about 4,600 lines before an area's own file. An opinion; the count
   holds. *Proposal:* AGENTS.md names, for each kind of change, the one
   guide it needs besides concepts.md and decisions.md.
+- **What a column over a precise pair costs isn't written down where an
+  author would look** (!210). On sky130A an `m3` column of the least
+  width centred on a contact covers the edges of the gates beside it,
+  which a precise pair's 1 % of unrelated metal allows about once
+  (decisions/blocks.md, "The resistor-load preamplifier's picture keeps
+  every input's and output's column beside its quad, ..."), so its
+  picture stood every input's and output's column beside the quad,
+  1.53 µm wider. Its author found that by arithmetic, not from the docs.
+  *Proposal:* pictures.md's `clear` says what a column over a row costs
+  each PDK's precise groups.
 
 ## What works well
 
@@ -323,6 +453,21 @@ costs:
   tools there were.
 - The strict check of known mismatches caught rules that a port came
   to meet, and the goldens showed that a change moved no layout.
+- `draw` fails in about a second, naming each constraint of a conflict
+  by the picture's line and column, and `expand` checks a `clear` before
+  any lowering: each of the resistor-load preamplifier's three failed
+  drafts took one try to fix, and its quad's matching was settled before
+  DRC, LVS or extraction (!210).
+- Building only the extracted netlist (`:<block>_<pdk>_extracted.spice`,
+  seconds after a draw) and summing its coupling by net was the quick
+  loop for comparing drafts, where the spec after layout took 7 to 11
+  minutes; the bandwidth then moved as the outputs' coupling to each
+  other said it would (!210).
+- Rows of resistors (!209) went into a real block's placement and
+  picture as pictures.md describes them, the loads one row on the axis
+  (!210).
+- A sweep's figures for the parameter file's variant are the spec's own
+  to the last digit, so a README's tables can mix the two (!210).
 - The symmetry test's same drops found where a draft of the current DAC
   ran its reference current through a row's gates' feed, which put M0's
   gates 95 µV below M2's on sky130A, past the 65 µV limit, as no

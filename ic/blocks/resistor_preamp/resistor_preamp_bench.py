@@ -18,49 +18,41 @@ class Recovery:
 
 
 class ResistorPreampBench(PreampBench):
-    def _prepare_headroom(self, replica: bool) -> Simulation:
+    def _prepare_headroom(self) -> Simulation:
         return Simulation(
             bench=self.testbench(),
             condition=self.condition,
             analyses=(Op(),),
-            probes=["DUT.tail", *(["DUT.ref"] if replica else [])],
+            probes=["DUT.tail", "DUT.ref"],
         )
 
     @measurement(prepare=_prepare_headroom)
-    def headroom(self, data: MeasurementData, replica: bool) -> dict[str, float]:
+    def headroom(self, data: MeasurementData) -> dict[str, float]:
         op = data.sessions[0][0]
-        nodes = {
+        return {
             "ibias": op.scalar_v("ibias"),
             "tail": op.scalar_v("tail", inside=["DUT"]),
+            "ref": op.scalar_v("ref", inside=["DUT"]),
         }
-        if replica:
-            nodes["ref"] = op.scalar_v("ref", inside=["DUT"])
-        return nodes
 
     def _prepare_checked_recovery(
-        self, period_s: float, large: float, small: float, replica: bool
+        self, period_s: float, large: float, small: float
     ) -> Simulation:
         return replace(
             self._prepare_recovery(period_s, large, small),
-            probes=["DUT.tail", *(["DUT.ref"] if replica else [])],
+            probes=["DUT.tail", "DUT.ref"],
         )
 
     @measurement(prepare=_prepare_checked_recovery)
     def checked_recovery(
-        self,
-        data: MeasurementData,
-        period_s: float,
-        large: float,
-        small: float,
-        replica: bool,
+        self, data: MeasurementData, period_s: float, large: float, small: float
     ) -> Recovery:
         result = data.sessions[0][0]
         nodes = {
             "ibias": np.real(result.v("ibias")),
             "tail": np.real(result.v("tail", inside=["DUT"])),
+            "ref": np.real(result.v("ref", inside=["DUT"])),
         }
-        if replica:
-            nodes["ref"] = np.real(result.v("ref", inside=["DUT"]))
         return Recovery(
             output=PreampBench.recovery.read(self, data, period_s, large, small),
             nodes={
