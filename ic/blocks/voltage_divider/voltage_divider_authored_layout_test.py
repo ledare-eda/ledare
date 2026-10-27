@@ -5,6 +5,7 @@ declare: the parameter files' chain of three units, and
 and which of its m1 pins a parent's connect can join. Its DRC and LVS are
 :voltage_divider_authored_check_test_<pdk>."""
 
+import re
 import unittest
 
 from ic.blocks.voltage_divider import (
@@ -49,8 +50,10 @@ def parent(p: VoltageDividerParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
 # via's pad on m1 must fit within a pin's height, which vss's wire down to
 # the rail gives on both PDKs and vin's unit's head on sky130A, 2.09 um
 # tall, but not gf180mcuD's head, 0.23 um, nor out's joint, an m1 wire of
-# the least width (the pictures' pins are m3, which it joins).
+# the least width (the pictures' pins are m3, which it joins). connect
+# names a pin that it doesn't join, against its via's pad on m1, by PDK.
 _JOINED = {"gf180mcuD": {"vss"}, "sky130A": {"vin", "vss"}}
+_PADS = {"gf180mcuD": "0.38", "sky130A": "0.32"}
 
 
 class DividerAuthoredLayoutTest(unittest.TestCase):
@@ -111,7 +114,9 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                             enclosing.connect(net)
                         else:
                             with self.assertRaisesRegex(
-                                LayoutError, f"the pins of {net} don't overlap"
+                                LayoutError,
+                                f"X's pin of {net} on m1, .* um tall, shorter than "
+                                f"the {re.escape(_PADS[pdk_name])} um pad of the via",
                             ):
                                 enclosing.connect(net)
 
