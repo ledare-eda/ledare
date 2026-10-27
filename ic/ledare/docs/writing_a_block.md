@@ -1232,7 +1232,8 @@ def buffer_layout(p: BufferParameters, layout: Layout) -> None:
   any second inverter that the inverter draws, up to 4.95 times as wide as
   the first on gf180mcuD and 5.0 times on sky130A. Each via's pad on a pin
   must fit within the pin's height, which an "m1" run of the least width,
-  such as one at a resistor's head, doesn't. The wire of a port of the block
+  such as one at a resistor's head, doesn't: connect names such a pin, with
+  its height and the pad's. The wire of a port of the block
   spans the whole cell and is its pin, so connect ports after placing every
   block.
 * Blocks can also meet edge to edge, their pins joined by abutment: a

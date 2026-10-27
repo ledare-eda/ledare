@@ -60,6 +60,17 @@ def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     )
 
 
+@layout(schematic=inverter)
+def stub_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverter, with a second pin of its input: the foot of its
+    column, as tall as the column's layer's least width."""
+    layout.rows(stack("core", rows=(tap("vdd"), "MP", "MN", tap("vss"))))
+    (column,) = [pin for pin in layout.cell.pins if pin.net == "a"]
+    rect = column.rect
+    least = layout.tech.width(column.layer)
+    layout.pin("a", column.layer, Rect(rect.x0, rect.y0, rect.x1, rect.y0 + least))
+
+
 @generator(parameters=units_pb2.Length, ports=_PORTS)
 def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     """Two inverters in a chain, the first 1 um wide and the second `p`."""
@@ -482,6 +493,29 @@ class ConnectTest(unittest.TestCase):
         second.place(bottom=first.bbox.y1 + 1000)
         with self.assertRaisesRegex(LayoutError, "don't overlap vertically"):
             layout.connect("mid")
+
+    def test_names_a_pin_shorter_than_its_vias_pad(self) -> None:
+        """A pin as tall as its layer's least width holds no via's pad to
+        m4, at any height: connect names it, not the pins' overlap. On
+        gf180mcuD, m3's least width is 0.28 um, and via3's pad on it
+        0.38 um."""
+        layout = Layout(chain(units.um(3), self.pdk), self.pdk)
+        first = layout.instance("X1", stub_layout)
+        second = layout.instance("X2", inverter_layout)
+        layout.side_by_side(first, second)
+        column, stub = first.pins("a")
+        tall = layout.tech.width(stub.layer)
+        with self.assertRaisesRegex(
+            LayoutError,
+            re.escape(
+                f"X1's pin of a on {stub.layer}, y = {stub.rect.y0 / 1000:g} to "
+                f"{stub.rect.y1 / 1000:g} um, is {tall / 1000:g} um tall, shorter "
+                "than the "
+            )
+            + r"0\.38 um pad of the via that connect lands on it",
+        ):
+            layout.connect("a")
+        self.assertGreater(column.rect.height, tall)
 
     def test_says_where_pins_that_dont_overlap_run(self) -> None:
         """The second stage raised beside the first, so that its output's

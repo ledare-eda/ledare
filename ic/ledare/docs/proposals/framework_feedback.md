@@ -479,15 +479,6 @@ costs:
   parameters message states a field required (`LEGACY_REQUIRED`) but no
   range. *Proposal:* a range option on a parameter field, checked where a
   target's or a sweep variant's parameters are built.
-- **`connect` calls one pin shorter than its via's pad "not
-  overlapping"** (!213). Where a pin is shorter than the pad of the via
-  that `connect` lands on it, its range of heights is empty, and it says
-  "the pins of out don't overlap vertically, so one wire across can't
-  join them (y = 5.315 to 5.545 um); place the blocks side by side, with
-  pins that reach the same edge", for the one pin of the voltage
-  divider's authored construction's `out`, 0.23 µm of `m1` against a pad
-  of 0.38 µm on gf180mcuD: neither the cause nor the remedy. *Proposal:*
-  name the pin that is shorter than its pad, with both heights.
 - **A run that ends at a port alone expands, and its lowering fails**
   (!213). `@─R0.a`, a run from a terminal to a port, passes `expand`,
   and the lowering then raises `no lower anchor for

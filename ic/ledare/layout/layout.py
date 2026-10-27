@@ -1632,16 +1632,17 @@ class Layout:
         each, on its layer, fits within its height: not on an "m1" run of
         the least width (the voltage divider's authored construction's
         `out`, on its resistors' heads), which a picture's pins on "m3"
-        avoid.
+        avoid, and which connect refuses, naming the pin and both heights.
         `width` defaults to the minimum. Connect a port's pins after placing
         every block, so that its wire spans them all.
         """
-        pins = [
-            pin
+        owned = [
+            (instance.name, port, pin)
             for instance in self.cell.instances
             for port in self._ports_on(instance, net)
             for pin in instance.pins(port)
         ]
+        pins = [pin for _, _, pin in owned]
         if not pins:
             raise LayoutError(f"no placed block has a pin on {net}")
         tech = self.tech
@@ -1679,16 +1680,36 @@ class Layout:
             trunk = Rect(x0, y - wide // 2, x1, y - wide // 2 + wide)
             return [Shape("m4", trunk, net), *vias]
 
-        # The vias' pads on the pins must stay on them.
+        # The vias' pads on the pins must stay on them, which none can on a
+        # pin shorter than its pad: each pin's own via's pad on its layer, at
+        # y = 0 (another pin's via may pass that layer with a larger pad).
         at_zero = shapes(0)
-        low = max(
-            pin.rect.y0 - min(s.rect.y0 for s in at_zero if s.layer == pin.layer)
-            for pin in pins
-        )
-        high = min(
-            pin.rect.y1 - max(s.rect.y1 for s in at_zero if s.layer == pin.layer)
-            for pin in pins
-        )
+        landings: list[tuple[Pin, int, int]] = []
+        for name, port, pin in owned:
+            stack = primitives.via(
+                tech,
+                pin.layer,
+                "m4",
+                tech.snap_down(pin.rect.cx),
+                0,
+                net,
+                landed=(pin.layer, "m4"),
+            )
+            rects = [shape.rect for shape in stack if shape.layer == pin.layer]
+            bottom, top = min(r.y0 for r in rects), max(r.y1 for r in rects)
+            if pin.rect.height < top - bottom:
+                which = port if port == net else f"{port} (on {net})"
+                raise LayoutError(
+                    f"{name}'s pin of {which} on {pin.layer}, y = "
+                    f"{pin.rect.y0 / 1000:g} to {pin.rect.y1 / 1000:g} um, is "
+                    f"{pin.rect.height / 1000:g} um tall, shorter than the "
+                    f"{(top - bottom) / 1000:g} um pad of the via that connect "
+                    "lands on it: give the block a pin at least as tall, such as "
+                    "a column on m3"
+                )
+            landings.append((pin, bottom, top))
+        low = max(pin.rect.y0 - bottom for pin, bottom, _ in landings)
+        high = min(pin.rect.y1 - top for pin, _, top in landings)
         if low > high:
             spans = ", ".join(
                 f"y = {pin.rect.y0 / 1000:g} to {pin.rect.y1 / 1000:g} um"
