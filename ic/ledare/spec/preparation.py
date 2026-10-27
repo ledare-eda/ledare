@@ -19,7 +19,7 @@ from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, rawfile, session_pb2
-from ic.ledare.sim.simulator import Result, _ngspice, mismatch_models
+from ic.ledare.sim.simulator import Result, _ngspice
 from ic.ledare.spec import preparation_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.bench import (
@@ -45,50 +45,70 @@ class _Analysis:
 
 
 class Results:
-    """Bounded lazy access to complete session artifacts."""
+    """Bounded lazy access to complete session artifacts: in `directories`
+    those simulated with the PDK's models, and in `mismatch_directories`
+    those simulated with the copy that deals mismatch by device. A result is
+    named by its request's digest and its models
+    (`PreparedSession.mismatch_models`), as the request doesn't say which."""
 
-    def __init__(self, directories: Sequence[Path] = ()) -> None:
+    def __init__(
+        self,
+        directories: Sequence[Path] = (),
+        mismatch_directories: Sequence[Path] = (),
+    ) -> None:
         self.directories = tuple(directories)
-        self.cache: OrderedDict[str, session_pb2.SessionResult] = OrderedDict()
+        self.mismatch_directories = tuple(mismatch_directories)
+        self.cache: OrderedDict[tuple[str, bool], session_pb2.SessionResult] = (
+            OrderedDict()
+        )
         self.lock = threading.Lock()
 
     @classmethod
-    def from_runfiles(cls, paths: Sequence[str]) -> Results:
+    def from_runfiles(
+        cls, paths: Sequence[str], mismatch_paths: Sequence[str]
+    ) -> Results:
         """Resolve result trees, including empty stages absent from a manifest.
 
         Empty tree artifacts have no manifest entries. Omit unresolved roots;
         read() still requires every result referenced by a measurement.
         """
         files = runfiles.Create()
-        if files is None and paths:
+        if files is None and (paths or mismatch_paths):
             raise FileNotFoundError("simulation results are not in the runfiles")
-        return cls(
-            [
+
+        def resolved(chosen: Sequence[str]) -> list[Path]:
+            return [
                 Path(located)
-                for path in paths
+                for path in chosen
                 if files is not None and (located := files.Rlocation(path)) is not None
             ]
-        )
 
-    def read(self, digest: str) -> session_pb2.SessionResult:
+        return cls(resolved(paths), resolved(mismatch_paths))
+
+    def read(self, digest: str, mismatch_models: bool) -> session_pb2.SessionResult:
         with self.lock:
-            return self._read(digest)
+            return self._read(digest, mismatch_models)
 
-    def _read(self, digest: str) -> session_pb2.SessionResult:
-        if digest in self.cache:
-            self.cache.move_to_end(digest)
-            return self.cache[digest]
-        for directory in self.directories:
+    def _read(self, digest: str, mismatch_models: bool) -> session_pb2.SessionResult:
+        key = (digest, mismatch_models)
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            return self.cache[key]
+        directories = self.mismatch_directories if mismatch_models else self.directories
+        for directory in directories:
             path = directory / (digest + ".binpb")
             if path.is_file():
                 result = session_pb2.SessionResult.FromString(path.read_bytes())
                 if result.request_digest != digest:
                     raise ValueError(f"result identity mismatch for {digest}")
-                self.cache[digest] = result
+                self.cache[key] = result
                 while len(self.cache) > 8:
                     self.cache.popitem(last=False)
                 return result
-        raise ValueError(f"missing simulation result {digest}")
+        raise ValueError(
+            f"missing simulation result {digest}"
+            + (" with the models that deal mismatch" if mismatch_models else "")
+        )
 
 
 def _state(value: preparation_pb2.WorkflowState) -> Message | None:
@@ -111,7 +131,10 @@ def data_of(
 ) -> MeasurementData:
     sessions: list[tuple[Result, ...]] = []
     for session in invocation.sessions:
-        raw = {wave.name: wave.raw for wave in results.read(session.digest).waveforms}
+        raw = {
+            wave.name: wave.raw
+            for wave in results.read(session.digest, session.mismatch_models).waveforms
+        }
         if len(session.commands) != len(session.plot_prefixes):
             raise ValueError("invalid session analysis metadata")
         analyses = []
@@ -326,10 +349,9 @@ def plan_batch(
                 f"{entry.id} requires {entry.call.method().max_stages} stages; BUILD allocates {stages}"
             )
     old = catalog.validate(previous) if previous is not None else {}
-    seen = set(previous.seen_requests) if previous is not None else set()
-    plan = preparation_pb2.Preparation(
-        identity=catalog.identity, seen_requests=sorted(seen)
-    )
+    seen = _seen([previous] if previous is not None else [])
+    plan = preparation_pb2.Preparation(identity=catalog.identity)
+    _record_seen(plan, seen)
     requests.mkdir(parents=True, exist_ok=True)
     for entry in catalog.entries[index::count]:
         method, bench, call = entry.call.method(), entry.bench, entry.call
@@ -381,7 +403,8 @@ def plan_batch(
         for simulation in simulations:
             request = simulation.request()
             digest = kernel.digest(request)
-            if digest not in seen:
+            dealt = simulation.mismatch_models
+            if digest not in seen[dealt]:
                 (requests / (digest + ".binpb")).write_bytes(
                     request.SerializeToString(deterministic=True)
                 )
@@ -392,9 +415,39 @@ def plan_batch(
                 plot_prefixes=[
                     analysis.plot_prefix for analysis in simulation.analyses
                 ],
+                mismatch_models=dealt,
             )
         plan.invocations.append(invocation)
     return plan
+
+
+def _seen(plans: Sequence[preparation_pb2.Preparation]) -> dict[bool, set[str]]:
+    """The digests of the requests that `plans`' earlier stages simulated,
+    by whether they simulated with the models that deal mismatch."""
+    return {
+        False: {digest for plan in plans for digest in plan.seen_requests},
+        True: {digest for plan in plans for digest in plan.seen_mismatch_requests},
+    }
+
+
+def _record_seen(plan: preparation_pb2.Preparation, seen: dict[bool, set[str]]) -> None:
+    del plan.seen_requests[:]
+    plan.seen_requests.extend(sorted(seen[False]))
+    del plan.seen_mismatch_requests[:]
+    plan.seen_mismatch_requests.extend(sorted(seen[True]))
+
+
+def _models(
+    invocations: Sequence[preparation_pb2.PreparedInvocation],
+) -> dict[str, set[bool]]:
+    """By its digest, the models that `invocations`' sessions simulate each
+    request with: the PDK's (False), the copy that deals mismatch (True), or
+    both, which one request may be simulated with."""
+    found: dict[str, set[bool]] = {}
+    for invocation in invocations:
+        for session in invocation.sessions:
+            found.setdefault(session.digest, set()).add(session.mismatch_models)
+    return found
 
 
 def merge(
@@ -404,9 +457,10 @@ def merge(
     mismatch_output: Path | None = None,
 ) -> preparation_pb2.Preparation:
     """The batches' plans as one, and their requests, each once, in
-    `output`, but those of Monte Carlo samples whose models deal their
-    mismatch (`simulator.mismatch_models`) in `mismatch_output`, whose
-    solvers take that copy of the models."""
+    `output`, but those of sessions that simulate with the models that deal
+    mismatch (`PreparedSession.mismatch_models`) in `mismatch_output`, whose
+    solvers take that copy of the models; a request that sessions simulate
+    with both is in both."""
     plans = [
         preparation_pb2.Preparation.FromString(path.read_bytes()) for path in manifests
     ]
@@ -417,29 +471,34 @@ def merge(
     if len({item.id for item in invocations}) != len(invocations):
         raise ValueError("duplicate planning invocation ownership")
     result.invocations.extend(sorted(invocations, key=lambda item: item.id))
-    seen = {digest for plan in plans for digest in plan.seen_requests}
-    outputs = [output] + ([mismatch_output] if mismatch_output is not None else [])
-    for directory in outputs:
-        directory.mkdir(parents=True, exist_ok=True)
+    seen = _seen(plans)
+    named = _models(invocations)
+    outputs = {False: output, True: mismatch_output}
+    for directory in outputs.values():
+        if directory is not None:
+            directory.mkdir(parents=True, exist_ok=True)
     for directory in directories:
         for path in sorted(directory.iterdir()):
             request = session_pb2.SessionRequest.FromString(path.read_bytes())
             if path.stem != kernel.digest(request):
                 raise ValueError(f"invalid simulation request identity {path}")
-            if path.stem in seen:
-                continue
-            dealt = mismatch_models(request)
-            if dealt and mismatch_output is None:
-                raise ValueError(f"{path} needs the models that deal mismatch")
-            into = mismatch_output if dealt else output
-            assert into is not None
-            target = into / path.name
-            payload = request.SerializeToString(deterministic=True)
-            if target.exists() and target.read_bytes() != payload:
-                raise ValueError("simulation request digest collision")
-            target.write_bytes(payload)
-    seen.update(path.stem for directory in outputs for path in directory.iterdir())
-    result.seen_requests.extend(sorted(seen))
+            if path.stem not in named:
+                raise ValueError(f"no planned session simulates {path}")
+            for dealt in sorted(named[path.stem]):
+                if path.stem in seen[dealt]:
+                    continue
+                into = outputs[dealt]
+                if into is None:
+                    raise ValueError(f"{path} needs the models that deal mismatch")
+                target = into / path.name
+                payload = request.SerializeToString(deterministic=True)
+                if target.exists() and target.read_bytes() != payload:
+                    raise ValueError("simulation request digest collision")
+                target.write_bytes(payload)
+    for dealt, directory in outputs.items():
+        if directory is not None:
+            seen[dealt].update(path.stem for path in directory.iterdir())
+    _record_seen(result, seen)
     return result
 
 
@@ -461,27 +520,40 @@ def local(
         if stage == capacity:
             catalog.validate(plan, complete=True)
             return plan, results
-        out = directory / f"results_{stage}"
-        out.mkdir()
+        out = {
+            False: directory / f"results_{stage}",
+            True: directory / f"mismatch_results_{stage}",
+        }
+        for path in out.values():
+            path.mkdir()
+        seen = _seen([plan])
+        work = sorted(
+            (digest, dealt)
+            for digest, models in _models(plan.invocations).items()
+            for dealt in models
+            if digest not in seen[dealt]
+        )
 
-        def simulate(path: Path) -> str:
+        def simulate(item: tuple[str, bool]) -> tuple[str, bool]:
+            digest, dealt = item
+            path = requests / (digest + ".binpb")
             request = session_pb2.SessionRequest.FromString(path.read_bytes())
             # The catalog belongs to one PDK, including sampled conditions.
             pdk = catalog.entries[0].bench.condition.pdk
-            root = (
-                pdk_lib.mismatch_root(pdk)
-                if mismatch_models(request)
-                else pdk_lib.root(pdk)
-            )
+            root = pdk_lib.mismatch_root(pdk) if dealt else pdk_lib.root(pdk)
             result = kernel.execute(
                 request, root, ngspice, environment, timeout=timeout
             )
-            (out / path.name).write_bytes(result.SerializeToString(deterministic=True))
-            return path.stem
+            (out[dealt] / path.name).write_bytes(
+                result.SerializeToString(deterministic=True)
+            )
+            return item
 
-        completed = map_conditions(simulate, sorted(requests.iterdir()))
-        plan.seen_requests.extend(sorted(set(completed) - set(plan.seen_requests)))
-        results.directories += (out,)
+        for digest, dealt in map_conditions(simulate, work):
+            seen[dealt].add(digest)
+        _record_seen(plan, seen)
+        results.directories += (out[False],)
+        results.mismatch_directories += (out[True],)
         previous = plan
     raise AssertionError("unreachable")
 

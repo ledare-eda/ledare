@@ -25,4 +25,6 @@ if [ -n "${BUILD_WORKING_DIRECTORY:-}" ]; then
     cd "${BUILD_WORKING_DIRECTORY}"
 fi
 
+# exec, so that ngspice is the process that its caller started: the solver
+# kernel's deadline kills that process (ic/ledare/sim/kernel.py).
 exec "${runfiles}/%{ngspice}" "$@"

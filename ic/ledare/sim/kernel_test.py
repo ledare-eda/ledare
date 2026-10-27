@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import struct
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -81,6 +83,55 @@ class KernelTest(unittest.TestCase):
             request.outputs[0].name = name
             with self.assertRaisesRegex(kernel.SimulationError, "basenames"):
                 kernel.execute(request, Path("/models"), "ngspice", {})
+
+    def test_a_simulation_past_its_deadline_is_killed_and_fails(self) -> None:
+        """A solver action runs the kernel alone, so the kernel bounds
+        ngspice's time: past it, ngspice is killed, and the kernel fails
+        with what ngspice wrote. (The stand-in execs its sleep, as
+        //tools/ngspice's launcher execs ngspice.)"""
+        request = session_pb2.SessionRequest(
+            deck="* deck\n",
+            outputs=[
+                session_pb2.Output(name="point.raw", plot_prefix="operating point")
+            ],
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            ngspice = Path(temporary) / "ngspice"
+            ngspice.write_text(
+                '#!/bin/sh\necho "$$" > "$PID_FILE"\necho started\nexec sleep 60\n'
+            )
+            ngspice.chmod(0o755)
+            pid = Path(temporary) / "pid"
+            environment = {"PATH": os.environ["PATH"], "PID_FILE": str(pid)}
+            with self.assertRaisesRegex(
+                kernel.SimulationError, "exceeded its 5 second timeout:\nstarted"
+            ):
+                kernel.execute(
+                    request, Path(temporary), str(ngspice), environment, timeout=5
+                )
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(pid.read_text()), 0)
+
+    def test_a_solver_action_gives_the_kernel_its_deadline(self) -> None:
+        """The kernel's --timeout, which a solver action must pass, is the
+        deadline that it gives ngspice."""
+        request = session_pb2.SessionRequest(deck="* deck\n")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "request.binpb"
+            path.write_bytes(request.SerializeToString())
+            arguments = [
+                f"--request={path}",
+                f"--output={Path(temporary) / 'result.binpb'}",
+                f"--model-root={temporary}",
+            ]
+            with patch(
+                "ic.ledare.sim.kernel.execute",
+                return_value=session_pb2.SessionResult(),
+            ) as execute:
+                self.assertEqual(kernel.main([*arguments, "--timeout=17"]), 0)
+            self.assertEqual(execute.call_args.args[4], 17)
+            with patch("sys.stderr"), self.assertRaises(SystemExit):
+                kernel.main(arguments)
 
 
 if __name__ == "__main__":

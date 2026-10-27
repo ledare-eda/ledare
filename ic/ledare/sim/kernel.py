@@ -2,6 +2,9 @@
 
 Keep this target independent of circuits, benches, specs and waveform analysis:
 changes to their Python code must not invalidate a completed solver action.
+A solver action runs this program alone (ic/ledare/spec/simulation.bzl), so
+it bounds ngspice's time itself, and whatever it depends on is in every
+solver action's key: kernel_closure_test pins that.
 """
 
 from __future__ import annotations
@@ -60,6 +63,10 @@ def normalize_raw(data: bytes, prefix: str) -> bytes:
     return b"\n".join(stable) + b"\nBinary:\n" + payload
 
 
+def _tail(log: str) -> str:
+    return "\n".join(log.splitlines()[-40:])
+
+
 def execute(
     request: session_pb2.SessionRequest,
     model_root: Path,
@@ -83,16 +90,30 @@ def execute(
         (directory / ".spiceinit").write_text(
             "".join(f"{line}\n" for line in request.spiceinit)
         )
-        completed = subprocess.run(
-            [ngspice, "-b", str(deck)],
-            cwd=directory,
-            env={**environment, "HOME": str(directory)},
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=timeout,
-        )
-        log = "\n".join((completed.stdout + completed.stderr).splitlines()[-40:])
+        # At the deadline, subprocess.run kills the process that it started,
+        # which is ngspice itself, as //tools/ngspice's launcher execs it;
+        # ngspice stays in the kernel's process group, which Bazel kills when
+        # it cancels the action.
+        try:
+            completed = subprocess.run(
+                [ngspice, "-b", str(deck)],
+                cwd=directory,
+                env={**environment, "HOME": str(directory)},
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=timeout,
+            )
+        except subprocess.TimeoutExpired as expired:
+            # What ngspice wrote before it was killed: bytes, even with text.
+            written = b"".join(
+                output for output in (expired.stdout, expired.stderr) if output
+            )
+            raise SimulationError(
+                f"ngspice exceeded its {timeout} second timeout:\n"
+                + _tail(written.decode(errors="replace"))
+            ) from None
+        log = _tail(completed.stdout + completed.stderr)
         if completed.returncode:
             raise SimulationError(f"ngspice failed:\n{log}")
         result = session_pb2.SessionResult(request_digest=digest(request))
@@ -113,7 +134,8 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--request", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--model-root", required=True)
-    parser.add_argument("--timeout", type=int, default=300)
+    # Required: it is the solver action's only deadline.
+    parser.add_argument("--timeout", type=int, required=True)
     args = parser.parse_args(argv)
     files = runfiles.Create()
     ngspice = files.Rlocation("_main/tools/ngspice/ngspice") if files else None

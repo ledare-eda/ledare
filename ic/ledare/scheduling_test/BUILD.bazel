@@ -85,9 +85,9 @@ spec_arguments_test(
         "--requirements-file=_main/ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
         "--simulation-manifest=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
         "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_0",
-        "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_0",
         "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_1",
-        "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_1",
+        "--simulation-mismatch-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_1",
     ],
     target_under_test = ":staged_gf180mcuD_arguments",
 )

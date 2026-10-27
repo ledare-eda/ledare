@@ -12,9 +12,13 @@ files load.""",
         "manifest": """The File of the last planning round's merged plan,
 which binds every result to its measurement (the runner's
 `--simulation-manifest`).""",
-        "results": """The directories of each stage's results, a list of
-Files in the order of the stages, each stage's other requests' and then its
-Monte Carlo samples' (the runner's `--simulation-results`).""",
+        "mismatch_results": """The directories of the results of each
+stage's sessions that simulate with the models that deal mismatch by device,
+a list of Files in the order of the stages (the runner's
+`--simulation-mismatch-results`).""",
+        "results": """The directories of the results of each stage's other
+sessions, a list of Files in the order of the stages (the runner's
+`--simulation-results`).""",
     },
 )
 
@@ -24,7 +28,8 @@ def simulation_schedule(stages = 1, planning_batches = 1, timeout = 300):
     Args:
       stages: Maximum number of result-dependent simulation stages.
       planning_batches: Single-CPU preparation actions per stage.
-      timeout: Finite deadline in seconds for each preparation or solver action.
+      timeout: Finite deadline in seconds for each preparation action, and for
+        each solver action's ngspice.
 
     Returns:
       Scheduling options for ledare_block's shared simulation pools.
@@ -94,18 +99,17 @@ def spec_cells(label, info, pdk, layout):
 def _resources(_os, _inputs):
     return {"cpu": 1, "memory": 512}
 
+# A solver action runs the kernel alone, which bounds ngspice's time itself:
+# a change to anything in its key (the kernel's closure, which
+# //ic/ledare/sim:kernel_closure_test pins) reruns every simulation.
 def _solve(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     for request in input_directories["requests"].children:
         output = template_ctx.declare_file(request.basename, directory = output_directories["results"])
         template_ctx.run(
-            executable = tools["timeout"],
-            tools = [tools["kernel"]],
+            executable = tools["kernel"],
             inputs = depset([request], transitive = [additional_inputs["models"]]),
             outputs = [output],
             arguments = [
-                "--seconds=" + additional_params["timeout"],
-                "--",
-                tools["kernel"].executable.path,
                 "--request=" + request.path,
                 "--output=" + output.path,
                 "--model-root=" + additional_params["model_root"],
@@ -131,6 +135,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
     """
     previous = None
     results = []
+    mismatch_results = []
 
     # The last planning round consumes final results and requires Done; it
     # may not create a fifth simulation in a four-stage pool.
@@ -153,11 +158,12 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                 flag + "=" + file.path
                 for flag, file in files
             ]
-            inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + results
+            inputs = [parameters_file] + ([requirements_file] if requirements_file else []) + [file for _, file in files] + results + mismatch_results
             if previous:
                 planning.append("--simulation-previous=" + previous.path)
                 inputs.append(previous)
             planning += ["--simulation-results=" + result.path for result in results]
+            planning += ["--simulation-mismatch-results=" + result.path for result in mismatch_results]
             if stage == schedule.stages:
                 planning.append("--simulation-final")
             single_cpu_action(
@@ -174,8 +180,9 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         merged = ctx.actions.declare_file(ctx.label.name + "/stage_%d.binpb" % stage)
         unique = ctx.actions.declare_directory(ctx.label.name + "/requests_%d" % stage)
 
-        # Monte Carlo samples' requests, which simulate with the copy of the
-        # models that deals mismatch by device, in solver actions of their
+        # The requests of the sessions that simulate with the copy of the
+        # models that deals mismatch by device, which the plans name
+        # (`PreparedSession.mismatch_models`), in solver actions of their
         # own, so that the other requests' actions don't depend on it.
         dealt = ctx.actions.declare_directory(ctx.label.name + "/mismatch_requests_%d" % stage)
         single_cpu_action(
@@ -190,15 +197,15 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         previous = merged
         if stage < schedule.stages:
             mismatch_models = ctx.file.mismatch_models
-            for requests_of, results_name, models, model_root in [
-                (unique, "results_%d", ctx.attr.models[DefaultInfo].files, ctx.file.model_root.dirname),
-                (dealt, "mismatch_results_%d", depset([mismatch_models]), mismatch_models.path),
+            for requests_of, results_name, models, model_root, into in [
+                (unique, "results_%d", ctx.attr.models[DefaultInfo].files, ctx.file.model_root.dirname, results),
+                (dealt, "mismatch_results_%d", depset([mismatch_models]), mismatch_models.path, mismatch_results),
             ]:
                 result = ctx.actions.declare_directory(ctx.label.name + "/" + results_name % stage)
                 ctx.actions.map_directory(
                     input_directories = {"requests": requests_of},
                     output_directories = {"results": result},
-                    tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run, "timeout": ctx.attr._timeout[DefaultInfo].files_to_run},
+                    tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run},
                     additional_inputs = {"models": models},
                     additional_params = {"model_root": model_root, "timeout": str(schedule.timeout)},
                     env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
@@ -206,16 +213,16 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
                     mnemonic = "LedareSimulate",
                     implementation = _solve,
                 )
-                results.append(result)
+                into.append(result)
     return [
-        DefaultInfo(files = depset([previous] + results)),
-        SimulationsInfo(manifest = previous, results = results),
+        DefaultInfo(files = depset([previous] + results + mismatch_results)),
+        SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
     ]
 
 # What both pools have: the PDK's models, the copy of them that Monte Carlo
 # samples simulate with (ic/ledare/pdk/mismatch_models.py, a directory laid
 # out as the PDK's root), and the tools that merge plans, simulate and bound
-# each action's time.
+# the planning and merging actions' time.
 _ATTRS = {
     "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
     "model_root": attr.label(allow_single_file = True, mandatory = True),
