@@ -326,7 +326,7 @@ def _block_impl(ctx):
     if base:
         shared = base
     else:
-        for attribute in ("generator", "parameters_merger", "stages", "symmetry_timeout"):
+        for attribute in ("generator", "parameters_merger", "stages"):
             if not getattr(ctx.attr, attribute):
                 fail("%s: a block's `name` states its %s, which only a variant's takes from its block" % (ctx.label, attribute))
         shared = struct(
@@ -339,17 +339,12 @@ def _block_impl(ctx):
             spec = ctx.attr.spec or None,
         )
 
-    # A variant takes its block's schedules unless it states its own.
+    # A variant takes its block's schedule unless it states its own.
     simulations = base.simulations if base and not ctx.attr.stages else simulation_schedule(
         stages = ctx.attr.stages,
         planning_batches = ctx.attr.planning_batches,
-        timeout = ctx.attr.timeout,
     )
-    symmetry_simulations = base.symmetry_simulations if base and not ctx.attr.symmetry_timeout else simulation_schedule(
-        stages = _SYMMETRY_STAGES,
-        planning_batches = 1,
-        timeout = ctx.attr.symmetry_timeout,
-    )
+    symmetry_simulations = simulation_schedule(stages = _SYMMETRY_STAGES, planning_batches = 1)
 
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
@@ -410,11 +405,9 @@ _block = rule(
         "requirements_checker": attr.label(cfg = "exec", executable = True),
         "requirements_files": attr.string_keyed_label_dict(allow_files = [".textproto"]),
         "spec": attr.string(),
-        # The schedules, which a variant that states none takes from its
+        # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
-        "symmetry_timeout": attr.int(),
-        "timeout": attr.int(),
     },
 )
 
@@ -1063,7 +1056,6 @@ def ledare_block(
         size = "small",
         shard_count = 1,
         simulations = None,
-        symmetry_batch_timeout = 300,
         visibility = None,
         layout_golden = None):
     """An IC block: its code, and tests that check it against its spec.
@@ -1340,17 +1332,13 @@ def ledare_block(
       shard_count: Shards of each spec check (default 1); method/condition cases
         are spread over them, each shard running on one CPU.
       simulations: simulation_schedule(...) options for the shared pool:
-        maximum stage depth, planning batches and per-action timeout. Solver
-        sessions are deduplicated before check sharding; every solve uses one CPU.
-      symmetry_batch_timeout: Seconds for planning and each calibration action
-        (default 300). The final symmetry check uses the medium test timeout.
+        maximum stage depth and planning batches. Solver sessions are
+        deduplicated before check sharding; every solve uses one CPU.
       visibility: Visibility of `name`, the block.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.textproto); may include a subdirectory. Only
         with a `layout`.
     """
-    if type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1:
-        fail("symmetry_batch_timeout must be a positive integer")
     processes = _processes(name, {
         "parameters": parameters,
         "parameters_files": parameters_files,
@@ -1432,8 +1420,6 @@ def ledare_block(
         known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
-        timeout = schedule.timeout,
-        symmetry_timeout = symmetry_batch_timeout,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
         requirements_checker = ":" + name + "_requirements_check" if spec else None,
         parameters_merger = ":" + name + "_merged_parameters",
@@ -1481,7 +1467,6 @@ def ledare_variant(
         size = "small",
         shard_count = 1,
         simulations = None,
-        symmetry_batch_timeout = None,
         visibility = None,
         layout_golden = None):
     """A declared parameter set of a block, and every check of the block at it.
@@ -1558,8 +1543,8 @@ def ledare_variant(
         True, the default, for one that has, whose layout the variant
         draws and checks; False for one with only a schematic, a bench and
         a spec, whose variant has only the targets before layout, as the
-        block has, and takes neither `known_*`, `symmetry_batch_timeout`
-        nor `layout_golden`, which are of a layout.
+        block has, and takes neither `known_*` nor `layout_golden`, which
+        are of a layout.
       known_postlayout_failures: As `ledare_block`'s, for the variant: no
         reason is the block's, as each is a claim about its sizes.
       known_asymmetries: As `ledare_block`'s, for the variant.
@@ -1573,16 +1558,11 @@ def ledare_variant(
         pools, or None for the block's. Stated, they replace the block's
         whole schedule: what they leave out is Ledare's default, not the
         block's.
-      symmetry_batch_timeout: Seconds for the symmetry test's planning and
-        each calibration action, or None for the block's. Not with
-        `has_layout = False`.
       visibility: Visibility of `name`, the variant.
       layout_golden: Golden file's path within the package (default
         name_layout_golden.textproto); may include a subdirectory. Not
         with `has_layout = False`.
     """
-    if symmetry_batch_timeout != None and (type(symmetry_batch_timeout) != "int" or symmetry_batch_timeout < 1):
-        fail("symmetry_batch_timeout must be a positive integer")
     if type(block) != "string":
         fail("block: %s's block is a %s, not the label of a block's target" % (name, type(block)))
     if type(has_layout) != "bool":
@@ -1595,9 +1575,8 @@ def ledare_variant(
     }, variant = True)
     _check_known(name, processes, has_layout, known_postlayout_failures, known_asymmetries, known_mismatches)
     if not has_layout:
-        for attribute, value in (("symmetry_batch_timeout", symmetry_batch_timeout), ("layout_golden", layout_golden)):
-            if value != None:
-                fail("%s: %s states has_layout = False, so it has no layout, whose %s this would be" % (attribute, name, attribute))
+        if layout_golden != None:
+            fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
     package = native.package_name()
     library, library_visibility = _library(name, package, visibility, known_postlayout_failures)
 
@@ -1629,7 +1608,7 @@ def ledare_variant(
             source = source,
         )
         built["requirements"][pdk] = ":" + target
-    schedule = simulations or struct(stages = 0, planning_batches = 0, timeout = 0)
+    schedule = simulations or struct(stages = 0, planning_batches = 0)
 
     # The variant: its block's code, and what its checks are built from.
     _block(
@@ -1642,8 +1621,6 @@ def ledare_variant(
         known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
-        timeout = schedule.timeout,
-        symmetry_timeout = symmetry_batch_timeout or 0,
         visibility = library_visibility,
     )
 

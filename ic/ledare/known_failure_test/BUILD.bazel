@@ -63,9 +63,6 @@ ledare_block(
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
-    # Not the default, so that mismatched_symmetry_simulations_test shows
-    # that the symmetry test's pool takes this, not the spec's timeout.
-    symmetry_batch_timeout = 280,
 )
 
 # The arguments that known_mismatches_args gives _MISMATCHES, for a test of
@@ -454,7 +451,6 @@ spec_simulations_test(
         "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
     },
-    seconds = 280,
     stages = 3,
     target_under_test = ":mismatched_gf180mcuD_symmetry_simulations",
 )

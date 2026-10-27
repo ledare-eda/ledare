@@ -219,10 +219,10 @@ targets, never on its sources.
   that passes misleads).
 * **Sizes and known failures** are loading-time attributes, so a variant
   states its own `size`, `shard_count` and `known_*`. Ledare's defaults
-  rarely need changing, as solver work runs in actions whose timeouts
-  come from the provider. No reason is inherited, as each is a claim
-  about sizes (the current mirror's `_DUMMIES` is false for `ratio1`). A
-  known post-layout failure makes the variant's `name` fail to build.
+  rarely need changing, as solver work runs in actions of its own. No
+  reason is inherited, as each is a claim about sizes (the current
+  mirror's `_DUMMIES` is false for `ratio1`). A known post-layout failure
+  makes the variant's `name` fail to build.
 * **Simulations.** A spec check's pool is a rule that builds actions
   from data: it takes as its runner the planner that the macro makes, a
   `py_binary` that depends on the block's or the variant's `name`, and

@@ -4,13 +4,9 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
-import os
 import re
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any, cast
-from unittest import mock
 
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import connectivity
@@ -61,7 +57,6 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
-from tools.python import phases
 
 _PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
@@ -1596,20 +1591,6 @@ class GeneratorTest(unittest.TestCase):
         same = inverter_layout(units_pb2.Length(nm=1000), self.pdk)
         self.assertIsNot(same, cell)
         self.assertEqual(same.fingerprint(), cell.fingerprint())
-
-    def test_drawing_is_a_phase_of_an_action(self) -> None:
-        # Where a timeout's file of phases is given (tools/python/phases.py),
-        # drawing a layout records its start and end there, once: a cached
-        # cell draws nothing.
-        with tempfile.TemporaryDirectory() as directory:
-            recorded = Path(directory) / "phases"
-            with mock.patch.dict(os.environ, {phases.ENVIRONMENT: str(recorded)}):
-                inverter_layout(units.um(3), self.pdk)
-                inverter_layout(units.um(3), self.pdk)
-            lines = recorded.read_text().splitlines()
-        name = f"drawing the layout of {inverter_layout.name} on gf180mcuD"
-        self.assertEqual([line.split(" ", 1)[1] for line in lines], [name, name])
-        self.assertEqual([line[0] for line in lines], ["+", "-"])
 
     def test_errors_of_cells_name_the_generator(self) -> None:
         def missing_pin_layout(p: units_pb2.Length, layout: Layout) -> None:

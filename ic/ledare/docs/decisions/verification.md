@@ -134,16 +134,16 @@ symmetry test's pool, `name_<pdk>_symmetry_simulations`
 (`symmetry_simulations` in ic/ledare/spec/simulation.bzl), plans the
 calibration from the block's `name`, its generator, spec, parameter and
 requirement files on the process and the symmetry test's schedule
-(`symmetry_simulations`, whose timeout is `symmetry_batch_timeout`), and
-from the layout's targets: `name_<pdk>_layout`, whose LedareLayoutInfo
-gives the circuit and the process, and `name_<pdk>_extraction`, whose
-LedareExtractionInfo gives the extracted netlist and the layout that it is
-of. It fails to build if the layout is another block's, or the extraction
-another layout's. Its planner, `name_<pdk>_symmetry_plan_tool`, is
-check.py as a binary with the test's dependencies, which the macro makes
-beside the test and the pool takes as its runner, as a spec check's is
-(netlists_and_simulation.md, "A spec check's simulations and arguments are
-rules that read the block's LedareBlockInfo, ...").
+(`symmetry_simulations`), and from the layout's targets:
+`name_<pdk>_layout`, whose LedareLayoutInfo gives the circuit and the
+process, and `name_<pdk>_extraction`, whose LedareExtractionInfo gives the
+extracted netlist and the layout that it is of. It fails to build if the
+layout is another block's, or the extraction another layout's. Its
+planner, `name_<pdk>_symmetry_plan_tool`, is check.py as a binary with the
+test's dependencies, which the macro makes beside the test and the pool
+takes as its runner, as a spec check's is (netlists_and_simulation.md, "A
+spec check's simulations and arguments are rules that read the block's
+LedareBlockInfo, ...").
 `name_<pdk>_symmetry_arguments` and `name_<pdk>_matching_arguments` write
 the tests' arguments, one a line, from the same providers and the pool,
 with the files that they name in their runfiles; the tests get `@<its path
