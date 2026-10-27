@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Literal
 
 from ic.ledare.circuit import electrical, symmetry
-from ic.ledare.layout.layout import Layout, LayoutError, Taps, Transistors
+from ic.ledare.layout.layout import Layout, LayoutError, Native
 from ic.ledare.layout.routing.authoring import Design, Terminal
 from ic.ledare.schematic.schematic import Block
 
@@ -100,7 +100,7 @@ class MatchedNets:
         name: str,
         layout: Layout,
         *,
-        row: Transistors | Taps,
+        row: Native,
         kind: Literal["gate", "sd"],
     ) -> TerminalPair:
         """Select one contact per net in an actual declaration of this layout.

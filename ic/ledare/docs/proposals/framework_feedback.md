@@ -1,9 +1,9 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193 and !206 reported about Ledare itself (gaps, footguns,
-error messages, ergonomics, tooling and docs), each claim about the code
-checked against `main`, and the work that those merge requests left in
+!188 to !193, !206 and !209 reported about Ledare itself (gaps,
+footguns, error messages, ergonomics, tooling and docs), each claim about
+the code checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
 names the proposal that holds its design. When one is done, remove it
 here and record any decision in [decisions/](../decisions/); git keeps
@@ -20,6 +20,7 @@ An item names the merge requests whose authors raised it:
 | !192 | The folded cascode's picture |
 | !193 | Points held on their axis, and the StrongARM's derived gaps |
 | !206 | The current DAC's picture |
+| !209 | Rows of resistors among native rows, routed from pictures (composition.md's step 1) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -51,14 +52,17 @@ and functions rather than lines, which move.
   the authors met is under [Tooling](#tooling-and-iteration-time).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`): a picture draws one stack of native rows, and
-  doesn't route resistors' or capacitors' terminals. Its design,
-  [composition.md](composition.md), is agreed (!197) and not built.
+  doesn't route capacitors' terminals. Its design,
+  [composition.md](composition.md), is agreed (!197); its step 1, rows of
+  resistors among a stack's rows, which a picture routes through their
+  terminals' labels, is built (!209), the rest not.
 - **The last blocks on the rows engine**, `resistor_preamp` and
   `miller_ota`, then deleting the rows engine's routing
   (routing_pictures.md, "Next", step 9). The Miller OTA (stacks side by
-  side, its compensation's resistor and capacitor) and the resistor-load
-  preamplifier (its resistors) wait on gap 15; the current DAC, which
-  didn't, draws from a picture since !206.
+  side, its compensation's resistor and capacitor) waits on gap 15; the
+  resistor-load preamplifier can draw its loads as a row of resistors
+  now, as composition.md's step 2 is to; the current DAC draws from a
+  picture since !206.
 - **Dummies at the current mirror's ends: deferred.** Its area limit
   was its reason for none. With `auto` gaps a mirror with a dummy at
   each end fits (50.4 µm² against 65.5 on gf180mcuD, 37.3 against 45.75
@@ -175,6 +179,15 @@ costs:
   past the feeds between them. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
+- **An edit that the tools accept can break a rail drawn beyond its
+  row's bracket** (!209). Inserting a column between a row's bracket and
+  the rail's `m1` drawn beyond it leaves a blank there, which `expand`
+  then refuses ("rail beyond its bracket is broken here"): `_across`
+  (`pictures/editing.py`) grows a rail where rail stands on both sides,
+  or a via at its end, and a bracket is neither. `landing_cases.py`'s
+  BEYOND takes two such edits and `resistor_cases.py`'s CHAIN one, which
+  `terminals_test` pins. *Proposal:* grow a rail across its row's
+  bracket where it goes on beyond it.
 - **A picture's symmetry check passes and the extracted symmetry test
   fails** (!190): a rail's coupling beside a half-turn crossing, unequal
   via counts on mirrored paths. Each retry costs 3 to 10 minutes.

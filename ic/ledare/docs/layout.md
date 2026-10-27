@@ -18,11 +18,11 @@ and the resistor-load preamplifier's. A block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
-| `layout.place_rows`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| `layout.place_rows`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors among them (`resistors("R1 \| R2", name="loads")`); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
 | `layout.rows(...)` | The layouts not yet ported | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make ([Rows](#rows)) |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
-| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors | Drawn at their sizes; placed and wired by the generator |
+| `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws | Drawn at their sizes; placed and wired by the generator |
 | `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
 
 [layout_coverage.md](layout_coverage.md) sets the analog layout techniques
@@ -1489,6 +1489,14 @@ def rc_lowpass_layout(p: RcLowpassParameters, layout: Layout) -> None:
 
 See `ic/blocks/rc_lowpass`. `ic/blocks/voltage_divider` joins its resistors
 with authored routing instead (see [routing.md](routing.md)).
+
+Resistors that stand among a block's rows, or that a picture routes, are a
+row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as
+`resistors` draws them, centred on the axis and stacked among the other rows
+by the rules between their shapes and the drawing's clearance, which a
+lowering places again with them; a picture's labels are their terminals
+(`R1.a`, see [pictures.md](pictures.md#passive-terminals), and
+[routing.md](routing.md#native-transistor-rows) for the row).
 
 ## Shapes
 

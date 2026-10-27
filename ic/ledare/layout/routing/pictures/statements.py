@@ -26,7 +26,7 @@ from ic.ledare.layout.routing.pictures.picture import (
     Run,
 )
 from ic.ledare.layout.rows.native import NativeRows
-from ic.ledare.layout.rows.plan import Taps, Transistors
+from ic.ledare.layout.rows.plan import Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     Cleared,
@@ -49,8 +49,9 @@ _SPACED = glyphs.layer_index("m2")
 _COLUMNS = glyphs.layer_index("m3")
 
 # What the expansion joins into one conductor: a run, by its index; a via
-# or a bend, by its cell; a native contact, by its binding name; a tap
-# row's rail, as "rail:" and the row's name.
+# or a bend, by its cell; a native contact or a passive terminal, by its
+# binding name; a tap row's or a resistor row's rail, as "rail:" and the
+# row's name.
 Key = int | Cell | str
 
 
@@ -360,10 +361,11 @@ def _landed(traced: Traced, net: str) -> set[int | Cell]:
                 parent[find(run.index)] = find(node)
     for a, b in traced.joins:
         parent[find(a)] = find(b)
+    # A tap row's rail, or a resistor row's, whose tap is their body's.
     roots = {
         find(f"rail:{r.declaration.name}")
         for r in traced.native.rows
-        if isinstance(r.declaration, Taps) and r.declaration.net == net
+        if r.rail is not None and r.rail.shape.net == net
     }
     roots |= {find(k) for k in traced.ports.get(net, ())}
     every: list[int | Cell] = [*range(len(p.runs)), *p.nodes]

@@ -26,7 +26,7 @@ in the tests, a picture's "line 4".
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows.plan import RowsError, located, tap_item
@@ -35,28 +35,42 @@ from ic.ledare.layout.tech import Tech
 
 
 def reaching(
-    rows: Sequence[Row], placed: Sequence[mos.Row], i: int, bulk: str
+    rows: Sequence[Row],
+    placed: Sequence[mos.Row],
+    i: int,
+    bulk: str,
+    breaks: Collection[int] = (),
 ) -> list[int]:
     """How far each tap row of `bulk` that reaches transistor row `i` is
     from it, in the rows as `placed`: from the middle of the tap, where its
     contacts are, to the furthest edge of row `i`'s diffusion. Taps in the
     same well, or outside wells as the row is, with no row of the other
-    kind between them."""
-    return [distance for _, distance in _reaching(rows, placed, i, bulk)]
+    kind between them. `breaks` are the rows (by index, bottom up) below
+    which a row of resistors stands, between them and the row before,
+    outside wells, which ends a well."""
+    return [distance for _, distance in _reaching(rows, placed, i, bulk, breaks)]
 
 
 def nearest(
-    rows: Sequence[Row], placed: Sequence[mos.Row], i: int, bulk: str
+    rows: Sequence[Row],
+    placed: Sequence[mos.Row],
+    i: int,
+    bulk: str,
+    breaks: Collection[int] = (),
 ) -> tuple[int, int] | None:
     """The index of the tap row of `bulk` that reaches transistor row `i`
     nearest, in the rows as `placed`, and how far it is (as `reaching`
     measures), or None where none reaches it; of two as near, the lower."""
-    found = _reaching(rows, placed, i, bulk)
+    found = _reaching(rows, placed, i, bulk, breaks)
     return min(found, key=lambda f: f[1]) if found else None
 
 
 def _reaching(
-    rows: Sequence[Row], placed: Sequence[mos.Row], i: int, bulk: str
+    rows: Sequence[Row],
+    placed: Sequence[mos.Row],
+    i: int,
+    bulk: str,
+    breaks: Collection[int] = (),
 ) -> list[tuple[int, int]]:
     """Each tap row that reaches row `i` (see `reaching`), bottom up: its
     index and how far it is."""
@@ -69,15 +83,23 @@ def _reaching(
         between = placed[min(i, j) + 1 : max(i, j)]
         if any(in_well(p.kind) != well for p in between):
             continue
+        if well and any(m in breaks for m in range(min(i, j) + 1, max(i, j) + 1)):
+            continue
         middle = placed[j].active.cy
         found.append((j, max(abs(r.active.y1 - middle), abs(r.active.y0 - middle))))
     return found
 
 
-def check_distances(tech: Tech, rows: Sequence[Row], placed: Sequence[mos.Row]) -> None:
+def check_distances(
+    tech: Tech,
+    rows: Sequence[Row],
+    placed: Sequence[mos.Row],
+    breaks: Collection[int] = (),
+) -> None:
     """Checks that the nearest tap row that reaches each transistor row of
-    the `placed` rows is within the PDK's latch-up distance, if it has one.
-    The rows must have passed validation's checks of their taps and bulks
+    the `placed` rows is within the PDK's latch-up distance, if it has one,
+    a well ending at each of `breaks` (see `reaching`). The rows must have
+    passed validation's checks of their taps and bulks
     (`validating.validate`, or the generator's `validating.check_taps`)."""
     limit = tech.rules.max_tap_distance_nm
     if not limit:
@@ -86,7 +108,7 @@ def check_distances(tech: Tech, rows: Sequence[Row], placed: Sequence[mos.Row]) 
         if not isinstance(row, MosRow):
             continue
         bulk = row.groups[0].mosfet.b
-        reachable = reaching(rows, placed, i, bulk)
+        reachable = reaching(rows, placed, i, bulk, breaks)
         if reachable and min(reachable) > limit:
             raise RowsError(
                 located(

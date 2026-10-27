@@ -1863,17 +1863,27 @@ def _held(
     on the rail's layer within the rail; and a via that a wire continuing
     the rail ends at, whose pad that wire covers, centred on its end, within
     its width across and the half width that it reaches past its end
-    along. ``sources`` are the graph's pins' sources."""
+    along. So is a via at a pin of a resistor row's terminal, whose window
+    is the terminal's metal, which holds the pad, as a rail does.
+    ``sources`` are the graph's pins' sources."""
     native = layout.native_rows
     rails = (
         {r.rail.name: r.rail.shape.layer for r in native.rows if r.rail}
         if native
         else {}
     )
+    holding = dict(rails)
+    if native is not None:
+        holding |= {
+            c.name: c.shape.layer
+            for r in native.rows
+            for c in r.contacts
+            if c.kind == "terminal"
+        }
     vias = {n.name for n in graph.nodes if isinstance(n, Via)}
     found: dict[str, tuple[str, str]] = {}
     for n in graph.nodes:
-        if isinstance(n, Via) and n.at is not None and sources.get(n.at) in rails:
+        if isinstance(n, Via) and n.at is not None and sources.get(n.at) in holding:
             found[n.name] = (sources[n.at], terminals[n.at].layer)
     for s in graph.segments:
         if s.name not in continued or s.layer != rails.get(continued[s.name]):

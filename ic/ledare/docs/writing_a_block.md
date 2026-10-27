@@ -705,7 +705,10 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
 * `layout.instance` and `layout.connect` place and join other blocks' layouts
   (see [Blocks of blocks](#blocks-of-blocks)); `layout.resistors` and
   `layout.capacitor` draw PDK resistors and MIM capacitors (see
-  [ic/blocks/rc_lowpass](../../blocks/rc_lowpass)); `layout.add`, `via` and
+  [ic/blocks/rc_lowpass](../../blocks/rc_lowpass)), and a row of
+  resistors among the rows of `place_rows` (`resistors("R1 | R2",
+  name="loads")`) draws them where a picture routes their terminals (see
+  [Passive terminals](pictures.md#passive-terminals)); `layout.add`, `via` and
   `pin` draw shapes directly. Blocks not yet drawn from pictures place and
   route their rows automatically, with `layout.rows(...)` (see
   [Rows](layout.md#rows)).

@@ -1,24 +1,24 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; step 8, `current_dac`'s picture, is built (!206), and
-the rest isn't. The user agreed to this design and to the decisions in
-section 6 (!197). Each MR that builds a step records its
-decisions in decisions/ then. This is gap 15 of
+Status: agreed; steps 1 (!209) and 8 (!206) are built, the rest isn't.
+The user agreed to this design and to the decisions in section 6 (!197).
+Each MR that builds a step records its decisions in decisions/ then, and
+edits this text where it departs from it. This is gap 15 of
 [routing_pictures.md](routing_pictures.md) ("Blocks beside blocks"), and
 replaces that proposal's "Composition (paper)".
 
 Two blocks are still laid out by the rows engine (`Layout.rows`):
-`resistor_preamp` and `miller_ota`. Once they draw from pictures, the rows
-engine's routing can be deleted (routing_pictures.md, "Next", step 9).
-`current_dac`, the third when this was agreed, draws from a picture since
-step 8, which needed nothing new. The Miller OTA places
-stacks of rows side by side, with its compensation's resistor and
-capacitor beside them, and the resistor-load preamplifier places its
-loads above its rows; a picture draws one stack of native rows and
-routes no passive terminal. In short: frames, stacks of rows that may
-hold passive rows, stand side by side, the gaps between them derived as
-gap 19 derives the rows'; one picture draws them all; the routing IR
-doesn't change.
+`resistor_preamp` and `miller_ota`. Once they draw from pictures, the
+rows engine's routing can be deleted (routing_pictures.md, "Next", step
+9). `current_dac`, the third when this was agreed, draws from a picture
+since step 8, which needed nothing new. The Miller OTA places stacks of
+rows side by side, with its compensation's resistor and capacitor beside
+them, and the resistor-load preamplifier places its loads above its
+rows; a picture draws one stack of native rows, and routes no
+capacitor's terminal (nor, before step 1, a resistor's). In short:
+frames, stacks of rows that may hold passive rows, stand side by side,
+the gaps between them derived as gap 19 derives the rows'; one picture
+draws them all; the routing IR doesn't change.
 
 ## 1. Placement
 
@@ -48,17 +48,23 @@ placement of one frame. Row names are unique across the frames, as the
 picture names its rows by them.
 
 A **passive row** is drawn by `passives.resistors` or
-`passives.capacitor`, the drawings that `Layout.resistors` and
-`Layout.capacitor` make now: matched resistors side by side where their
-markers merge, with their substrate tap below them, whose rail is their
-body terminal, or one capacitor. Native placement centres it on the
-frame's axis; a mirrored resistor row (`R1 | R2`) is one drawing whose
-halves are mirror images about the axis, which `_check_pairs` checks
+`passives.capacitor`, as `Layout.resistors` and `Layout.capacitor` draw
+them: matched resistors side by side where their markers merge, with
+their substrate tap below them, whose rail is their body terminal, or
+one capacitor. A resistor row's terminals' `m1` is grown to hold a via's
+pad either way, as a tap's rail does, which the heads' own doesn't
+(decisions/authored_routing.md, "A row of resistors' terminals hold a
+via's pad either way"). Native placement centres it on the frame's axis;
+a mirrored resistor row (`R1 | R2`) is one drawing whose halves are
+mirror images about the axis, each resistor turned so that the nets at
+mirrored terminals are mirror images, which `_check_pairs` checks
 against the schematic's `Symmetric` and `Mirrored` pairs as it checks a
-transistor row's. It stacks among the frame's rows by the rules between
-their shapes and the drawing's own clearance, its gaps `auto` like any
-other; its terminals are the frame's pins, its bound an object with its
-own layers, as a row's are (`NativeRows`).
+transistor row's. Outside wells, as an NMOS row is, a resistor row ends
+a well's run, and the rows' rules about wells and taps see it so. It
+stacks among the frame's rows by the rules between their shapes and the
+drawing's own clearance, its gaps `auto` like any other; its terminals
+are the frame's pins, its bound an object with its own layers, as a
+row's are (`NativeRows`).
 
 *Why:* the passives must move with the rows when a lowering places the
 rows again (gap 19); `Layout._widened` refuses to place the rows again
@@ -187,9 +193,9 @@ One picture draws every frame of a cell, side by side on its lines:
   and `m5` on GF180MCU), as a landing on a rail does; a run touching it
   starts at the terminal on that metal. No arrow: nothing escapes. A
   label of a terminal at a resistor's top stands on its row's first line,
-  of one at its bottom on its last before the rail; a capacitor's
-  terminals span its plate's height, so their labels stand on any of its
-  row's lines.
+  of one at its bottom on a line below it and above the rail's; a
+  capacitor's terminals span its plate's height, so their labels stand on
+  any of its row's lines.
 
 *Why one picture:* the Miller OTA's arms from the core and from the
 second stage overlap in the gaps (between lanes L and E, the core's
@@ -510,7 +516,11 @@ that entry, as AGENTS.md says.
    "Expose native rows before authored routing, with explicit spacing"
    (`place_rows` takes rows and taps). *Evidence:* Ledare's fixtures in
    `ic/ledare` (a resistor pair above transistor rows, a resistor chain),
-   with DRC and LVS on both PDKs; no golden changes.
+   with DRC and LVS on both PDKs; no golden changes. **Built** (!209):
+   `resistors(...)` rows in `place_rows`, the fixtures in
+   `ic/ledare/layout/routing/pictures/resistor_cases.py` (those two, and
+   a turned pair of two strips each between a PMOS and an NMOS row),
+   checked by `:resistors_check_test_<pdk>`.
 2. **The resistor-load preamplifier's picture** (sky130A). *Evidence:*
    its golden and render, DRC, LVS, the symmetry and matching tests, and
    its spec after layout, the README's table measured again; its

@@ -10,10 +10,10 @@ A routing picture states such a construction as a drawing, which expands into
 these calls: see [pictures.md](pictures.md).
 
 This is an additional routing interface. `Layout.rows` still supplies its usual
-automatic placement and routing. `Layout.place_rows` supplies native transistor
-placement for authored routing, alongside placed passive terminals and other
-explicit metal windows. Device geometry, taps, wells and guard rings belong to
-the surrounding layout construction.
+automatic placement and routing. `Layout.place_rows` supplies native
+placement of transistors and resistors for authored routing, alongside
+placed passive terminals and other explicit metal windows. Device geometry,
+taps, wells and guard rings belong to the surrounding layout construction.
 
 ## Authoring and lowering
 
@@ -229,8 +229,9 @@ against the unchanged spec.
 The [voltage divider](../../blocks/voltage_divider/voltage_divider_layout.py)
 is this API's small example on passive terminals: `Layout.resistors` places the
 units and their tap, straight M1 wires join them, and its ports' pins are on M1,
-the input's a terminal exported without a wire. It is the divider's only layout,
-as routing pictures don't route resistor terminals yet. Its
+the input's a terminal exported without a wire. It is the divider's only layout
+until its picture is drawn on a row of resistors (below), which pictures route
+now ([pictures.md](pictures.md#passive-terminals)). Its
 [qualification](../../blocks/voltage_divider/qualification/README.md) gives the
 parameter points swept through the full spec.
 
@@ -243,6 +244,56 @@ real M1 landing windows, supporting rectangles and escape directions; `.sources`
 selects bundle bindings in physical left-to-right order. Tap rails are also named
 contacts. These bindings in `native.pins` are **not exported module pins**.
 The author must connect and export every required net.
+
+A row of resistors, `resistors("R1 | R2", name="loads")` (from
+`ic.ledare.layout.layout`), stands among the rows that `place_rows` places,
+as a row and a tap do. It draws the schematic's resistors that it names,
+left to right, each once, as `Layout.resistors` draws matched resistors (one
+size, side by side where their markers merge, each multiplier a strip, a
+substrate tap below them whose `m1` rail is their body terminal), with
+those that `flipped` names turned over, terminal b at the top:
+
+```python
+loads = resistors("R1 | R2", name="loads")
+native = layout.place_rows(loads, row("M1 | M2", name="pair", sd="up"), tap("vss", name="vss"))
+placed = native.row(loads)
+r1a = placed.terminal("R1", "a")  # a NativeContact, kind "terminal"
+rail = placed.rail                 # the tap's rail, the resistors' body
+```
+
+- It is centred on the axis, x = 0, the middle of its strips. With `|`, as
+  in a row of transistors, the resistors at mirrored places are mirror
+  images, of as many strips, and the row's halves are mirror images about
+  the axis, which placement checks, so that the schematic's symmetric and
+  mirrored pairs are drawn as a row of transistors draws them, which
+  `place_rows` checks alike. As a resistor's ends are either way round in
+  the circuit's symmetry, `flipped` turns each of a pair so that its
+  terminals at mirrored places, the tops and the bottoms, are on nets
+  that are each other's mirror images, where they have one, which
+  `place_rows` checks too, saying which to turn over.
+- Its contacts are its resistors' terminals, `"{row}.{device}.{a or b}"`,
+  each a window of `m1` at the resistor's head, which placement draws at
+  least as large as a via's pad either way, as a rail is, so that a via
+  lands on it anywhere within it; and its `rail`, `"{row}.rail"`. Its bound,
+  `row.<name>`, is the box of its conductors and cuts, its `object_layers`
+  theirs.
+- It stacks among the other rows, its gaps `auto` unless stated, by the
+  rules between their shapes and its drawing's clearance (the largest space
+  that its markers ask): every other row's shapes, its implant and its well
+  among them, keep that from the drawing's box. It draws its own implants
+  and markers, so the other rows' implants and wells end at it, reaching
+  past their diffusion by their own enclosures there. Outside wells, as an
+  NMOS row is, it ends a well for the rows' rules about wells and taps
+  too: a PMOS row either side of it needs a well tap row on its own side,
+  in its well, within the latch-up distance.
+- It moves with the rows when a lowering places them again, wider
+  (`native_rows`), as a passive placed with `Layout.resistors` can't.
+  `NativeRows.strips` gives each resistor's strips, which `finish` counts.
+
+A row of resistors needs no transistors; the rows engine (`Layout.rows`)
+doesn't take one. Rows of capacitors, and rows of resistors beside other
+stacks of rows, are still to come
+([proposals/composition.md](proposals/composition.md)).
 
 A tap row's `m1` rail is the least that holds a via's pad either way,
 unless `place_rows(..., rail_widths={"mid": nm})` states how tall to draw

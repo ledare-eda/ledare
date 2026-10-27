@@ -277,7 +277,9 @@ which routes automatically and whose routing authored routing is to
 replace, draws the blocks not yet ported; its decisions are a *plan*,
 data that a block may edit or write in full
 ([layout.md](layout.md#plans)). The blocks inside are placed with their
-own layouts, and PDK resistors and MIM capacitors drawn at their sizes.
+own layouts, and PDK resistors and MIM capacitors drawn at their sizes,
+resistors that stand among the rows in rows of their own, which pictures
+route too.
 Every shape carries its net, so `finish` checks the connections as the
 layout is made; then DRC, LVS, extraction and the spec on the extracted
 netlist check it, and a golden test pins what the generator draws at the

@@ -39,7 +39,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.mirroring import shield_map, spacing_pairs
-from ic.ledare.layout.rows.native import own_nets
+from ic.ledare.layout.rows.native import Native, Resistors, own_nets
 from ic.ledare.layout.rows.plan import (
     CellRow,
     Seg,
@@ -216,17 +216,24 @@ def stated_problem(statement: Stated) -> str:
     return ""
 
 
-def cleared_rows(statement: Cleared, rows: Sequence[CellRow]) -> tuple[int, int] | str:
+def cleared_rows(statement: Cleared, rows: Sequence[Native]) -> tuple[int, int] | str:
     """The first and last of `rows` (from the top down) that `statement`
-    names, or why it can't name them: each is one of `rows`, they stand
-    next to each other, as a group's rows do, and one is a row of
-    transistors, whose diffusion the span is of."""
+    names, or why it can't name them: each is one of `rows`, a row of
+    transistors or taps, they stand next to each other, as a group's rows
+    do, and one is a row of transistors, whose diffusion the span is of."""
     names = [r.name for r in rows]
     unknown = [n for n in statement.rows if n not in names]
     if unknown:
         return (
             f"{statement}: no row named {' or '.join(unknown)}; the rows are "
             + ", ".join(names)
+        )
+    passive = [n for n in statement.rows if isinstance(rows[names.index(n)], Resistors)]
+    if passive:
+        return (
+            f"{statement}: {' and '.join(passive)} "
+            f"{'is a row' if len(passive) == 1 else 'are rows'} of resistors; it "
+            "keeps rows of transistors and taps clear"
         )
     held = sorted(names.index(n) for n in statement.rows)
     first, last = held[0], held[-1]

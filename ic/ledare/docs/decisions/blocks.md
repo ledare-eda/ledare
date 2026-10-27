@@ -70,10 +70,11 @@ draw real layouts, and show where it isn't, as gaps for it to close
 (proposals/routing_pictures.md). A picture is also a layout that its reader
 can see, and the edit tools and explain read it. Authored routing, the
 `Design` calls that pictures expand into, is a complement for what pictures
-can't state, and two blocks keep constructions of it as examples of the
-API: the double tail, beside its picture, for complex routes that depend on
-the parameters, and the voltage divider, small, on resistor terminals, its
-only layout until pictures route passives (gap 15). A block that pictures
+can't state, and two blocks keep constructions of it as examples of the API:
+the double tail, beside its picture, for complex routes that depend on the
+parameters, and the voltage divider, small, on resistor terminals, its only
+layout until its picture is drawn on a row of resistors, whose terminals
+pictures route (proposals/composition.md, step 3). A block that pictures
 can't draw yet keeps the layout that it has; once they can, a picture
 becomes its default. *Rejected:* authored constructions as the defaults
 wherever they already pass (the language would be proven only on the blocks
@@ -1632,10 +1633,10 @@ placed terminal, a straight M1 wire between neighbouring units and one from the
 last unit to the tap's rail, and the first unit's free terminal exported as the
 input's pin. The last unit is upright for every chain length, turning the first
 over when the chain is even, so that the ground return stays a straight wire.
-It is the divider's default and only layout, as routing pictures route native
-transistor rows and their rails, not resistor terminals
-(proposals/routing_pictures.md, gap 15). Once they do, a picture is to become
-the divider's default, and this construction is to stay beside it as the
+It is the divider's default and only layout until its picture is drawn on a
+row of resistors, whose terminals routing pictures route
+(proposals/composition.md, step 3). Then that picture is to become the
+divider's default, and this construction is to stay beside it as the
 example of authored routing on passive terminals ("A block's default layout is
 a routing picture wherever pictures can draw it; authored routing is a
 complement, kept as examples"), as the double tail keeps its own on transistor

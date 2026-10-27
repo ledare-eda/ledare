@@ -71,7 +71,7 @@ from ic.ledare.layout.routing.pictures.picture import (
 from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
-from ic.ledare.layout.rows.native import NativeRow, NativeRows
+from ic.ledare.layout.rows.native import NativeContact, NativeRow, NativeRows, Resistors
 from ic.ledare.layout.rows.plan import Transistors
 from ic.ledare.layout.techniques import Spaced, Stated, Widened, stated_problem
 
@@ -1254,6 +1254,9 @@ class _Expander:
     # and the track's layer, on which two of one track's landings are one
     # conductor.
     track_landings: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # The pins of passive terminals that runs start at, by the run's index
+    # and its end: 0 its first cell's, 1 its last's (_terminals).
+    terminal_ends: dict[tuple[int, int], Terminal] = field(default_factory=dict)
     naming: Names = field(init=False)
 
     def __post_init__(self) -> None:
@@ -1360,6 +1363,7 @@ class _Expander:
         self._landings_off_tracks()
         self._accesses(attached)
         self._annotations(attached)
+        self._terminals(attached)
         self._landings()
         self._rails_to_edges()
         self._stubs(attached)
@@ -1504,6 +1508,20 @@ class _Expander:
         missing = [n for n in order if n not in names]
         if missing:
             raise PictureError(f"placed rows {missing} are not drawn")
+        # A resistor row's last line is its tap's rail, its body, as its tap
+        # is below its resistors; the labels of their terminals stand on the
+        # lines above it (_terminal).
+        for band in self.picture.bands:
+            if not isinstance(self.rows[band.name].declaration, Resistors):
+                continue
+            lines = {line for line, _ in self.picture.rails if line in band.lines}
+            if lines != {band.lines[-1]} or len(band.lines) < 2:
+                raise _error(
+                    (band.lines[0], band.left),
+                    f"{band.name} is a row of resistors, whose last line is its "
+                    "tap's rail, their body: draw the rail on that line alone, "
+                    "below the line of its resistors' lower terminals",
+                )
 
     def _row(self, band: Band) -> NativeRow:
         return self.rows[band.name]
@@ -1551,6 +1569,9 @@ class _Expander:
                 a.label.kind == "port" and a.label.text != "@"
             ):
                 named.setdefault(key, set()).add(a.label.net)
+            elif a.label.kind == "terminal":
+                _, contact = self._terminal(a.label)
+                named.setdefault(key, set()).add(contact.shape.net)
         for cell, net in self.picture.rails.items():
             for arm in ("l", "r"):
                 dl, dc = glyphs.STEP[arm]
@@ -2165,6 +2186,129 @@ class _Expander:
             )
         return bundle.contacts[[o is label for o in same].index(True)]
 
+    # Passive terminals ---------------------------------------------------
+
+    def _terminal(self, label: Label) -> tuple[Band, NativeContact]:
+        """The terminal that ``label`` (``R1.a``) names, of its band's
+        resistor row: a terminal at its resistor's top is labelled on the
+        row's first line, one at its bottom on a line below it, above the
+        rail's, so that what the picture draws at the bottom terminals
+        stands below what it draws at the top ones."""
+        cell = (label.line, label.start)
+        band = self.picture.band_of(label.line)
+        assert band is not None  # parse keeps terminals within brackets
+        row = self._row(band)
+        if not isinstance(row.declaration, Resistors):
+            raise _error(
+                cell,
+                f"{label.text} names a passive device's terminal, but {band.name} "
+                "is no row of resistors",
+            )
+        device, terminal = label.device
+        contact = row.terminal(device, terminal)
+        if contact is None:
+            raise _error(
+                cell,
+                f"{band.name} has no terminal {label.text}: it draws "
+                f"{', '.join(row.declaration.names)}, each with terminals a and b",
+            )
+        top = contact.shape.rect.cy > row.active.cy
+        if top and label.line != band.lines[0]:
+            raise _error(
+                cell,
+                f"{label.text} is at {device}'s top, so its label stands on "
+                f"{band.name}'s first line, line {band.lines[0] + 1}",
+            )
+        if not top and label.line in (band.lines[0], band.lines[-1]):
+            raise _error(
+                cell,
+                f"{label.text} is at {device}'s bottom, so its label stands on a "
+                f"line of {band.name} below its first and above its rail's, lines "
+                f"{band.lines[1] + 1} to {band.lines[-2] + 1}",
+            )
+        return band, contact
+
+    def _terminals(self, attached: Sequence[_Attached]) -> None:
+        """What touches each passive terminal's label: a via, which lands
+        on the terminal, anywhere within its metal, as a landing on a rail
+        does; or a run, of the terminal's metal, which starts at the
+        terminal. Each takes a pin of the terminal of its own."""
+        touched: set[int] = set()
+        for a in attached:
+            if a.label.kind != "terminal":
+                continue
+            touched.add(id(a.label))
+            band, contact = self._terminal(a.label)
+            label = a.label
+            here = (label.line, label.start)
+            layer = contact.shape.layer
+            base = self.unique(f"{band.name}.{label.text}")
+            if a.node is not None:
+                if a.node in self.points:
+                    raise _error(
+                        a.node,
+                        f"the via that lands on {label.text} touches another label "
+                        "too: a via lands on one terminal",
+                    )
+                node = self.picture.nodes[a.node]
+                top = max(node.layers or ("m2",), key=glyphs.layer_index)
+                if glyphs.layer_index(top) <= glyphs.layer_index(layer):
+                    raise _error(
+                        a.node,
+                        f"a landing on {label.text} joins {layer} alone, which a "
+                        f"via can't: draw what lands there above {layer}",
+                    )
+                pin = self.design.pin(self.unique(f"{base}.pin"), source=contact.name)
+                via = self.design.via(
+                    self.unique(f"{base}.landing"),
+                    bottom=_layer(layer),
+                    top=_layer(top),
+                    at=pin,
+                )
+                self.points[a.node] = via
+                self.joins.append((a.node, contact.name))
+                self.items.append(self._point_item(via, a.node))
+                self.element(via, a.node, f"the landing on {label.text}")
+                self.note(
+                    here,
+                    f"{label.text}: {band.name}'s {label.text}, {contact.shape.net}, "
+                    f"landed on by {via.name} at {self.at(a.node)}",
+                )
+                self.note(
+                    a.node,
+                    f"• landing on {band.name}'s {label.text} "
+                    f"({contact.shape.net}), {layer} to {top}",
+                )
+                continue
+            run = a.run
+            assert run is not None
+            if run.layer != layer:
+                raise _error(
+                    run.first,
+                    f"a run that touches {label.text} starts at the terminal, on "
+                    f"its metal, {layer}, not {run.layer}: draw it on {layer}, or "
+                    "land on the terminal with a via",
+                )
+            # The run's end that touches the label: its first cell, right
+            # of the label or below it, else its last.
+            end = 0 if a.side in ("r", "d") else 1
+            pin = self.design.pin(self.unique(f"{base}.pin"), source=contact.name)
+            self.terminal_ends[(run.index, end)] = pin
+            self.joins.append((run.index, contact.name))
+            self.element(pin, here, label.text)
+            self.note(
+                here,
+                f"{label.text}: {band.name}'s {label.text}, {contact.shape.net}, "
+                f"where the {run.layer} run at {self.at(run.first)} starts",
+            )
+        for label in self.picture.labels:
+            if label.kind == "terminal" and id(label) not in touched:
+                raise _error(
+                    (label.line, label.start),
+                    f"{label.text} touches nothing: a via that touches a terminal's "
+                    "label lands on it, and a run that touches it starts at it",
+                )
+
     # Annotations: straps, diodes, joins ---------------------------------
 
     def _annotations(self, attached: Sequence[_Attached]) -> None:
@@ -2188,7 +2332,11 @@ class _Expander:
         bands = list(self.picture.bands)
         i = bands.index(band)
         j = i + 1 if label.arrow == "down" else i - 1
-        if not 0 <= j < len(bands) or self._row(bands[j]).rail is None:
+        if (
+            not 0 <= j < len(bands)
+            or self._row(bands[j]).rail is None
+            or isinstance(self._row(bands[j]).declaration, Resistors)
+        ):
             raise _error(
                 (label.line, label.start),
                 f"{label.text}: no tap row {label.arrow} from {band.name}",
@@ -2853,9 +3001,17 @@ class _Expander:
             if run.index in self.consumed:
                 continue
             ends: list[Point] = []
-            for node, free in ((run.start, run.first), (run.end, run.last)):
+            for k, (node, free) in enumerate(
+                ((run.start, run.first), (run.end, run.last))
+            ):
                 if node is not None:
                     ends.append(self.points[node])
+                    continue
+                # A run that a terminal's label touches starts at a pin of
+                # the terminal (_terminals).
+                pin = self.terminal_ends.get((run.index, k))
+                if pin is not None:
+                    ends.append(pin)
                     continue
                 side = p.edges.get(free)
                 if free not in self.points and side is not None:
@@ -3295,11 +3451,14 @@ class _Expander:
         return columns[0] if columns else item.ref
 
     def _obstacle_for(self, band_item: _Item, other: _Item) -> Orderable:
-        """A tap row's rail for anything with m1 in it, else the row."""
+        """A tap row's rail for anything with m1 in it, else the row; a
+        resistor row, whose bound holds its terminals' m1 and its rail's,
+        for anything."""
         assert band_item.band is not None
         rail = self.rail_obstacles.get(band_item.band)
         ref = self._against(other)
-        if rail is None:
+        passive = isinstance(self.rows[band_item.band].declaration, Resistors)
+        if rail is None or passive:
             return band_item.ref
         has_m1 = (
             (isinstance(ref, Via) and ref.bottom == "m1")
