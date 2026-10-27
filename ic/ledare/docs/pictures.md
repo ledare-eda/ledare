@@ -28,7 +28,7 @@ Every line of a picture is one of these:
 | Line | Looks like | Means |
 |---|---|---|
 | Header | Only single capital letters, as the first line | Names the columns below each letter, once each. Names are for symmetry declarations, stacking and talking about the picture; they draw nothing. |
-| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row: of transistors, of taps or of resistors (see [Passive terminals](#passive-terminals)). Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. |
+| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row: of transistors, of taps, of resistors or of a capacitor (see [Passive terminals](#passive-terminals)). Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. |
 | Channel line | No brackets | One track level in the channel between the rows above and below it. Lines are ordered top to bottom as drawn. |
 | Named channel line | A name in the margin, no brackets | A channel line that overlays and `within=` can refer to. |
 
@@ -94,9 +94,10 @@ Each layer has one line style in both directions:
 
 ## Labels
 
-A row of resistors has labels of its own, its resistors' terminals (see
-[Passive terminals](#passive-terminals)). A bundle label names contacts of
-a row of transistors: `net.sd` is all of the row's
+A passive row, of resistors or of a capacitor, has labels of its own, its
+devices' terminals (see [Passive terminals](#passive-terminals)). A
+bundle label names contacts of a row of transistors: `net.sd` is all of
+the row's
 source/drain contacts on `net` (a row doesn't tell source from drain), and
 `net.g` all its gate contacts. A net named after a terminal, as the
 schematic names an unnamed internal node (`M1.d`), is written with its dot:
@@ -288,8 +289,8 @@ chain     [ R0.a•   R1.b ──────────•──────�
   wire's end. A run between two terminals' labels joins them (`R0.b ──
   R1.a`), and one on another layer is refused.
 - `expand` refuses a terminal's label that touches nothing, one in a row
-  that isn't a row of resistors, and one of a terminal that the row
-  doesn't draw; and a strap (`vss.sd↓`) to a row of resistors' rail,
+  that isn't a passive row, and one of a terminal that the row doesn't
+  draw; and a strap (`vss.sd↓`) to a row of resistors' rail,
   which is their body's: rows strap to tap rows.
 - What stands outside a row of resistors is ordered against its bound,
   its resistors' and its tap's conductors, on the row's own layers, above
@@ -322,6 +323,62 @@ the row to straps beside it, and its rail, landed at its end, is fed on
 `m2` to the ground's strap. A picture names each resistor, so it draws one
 number of them: the divider has a picture of each chain that its targets
 declare.
+
+A row of a capacitor (`capacitors("CC", name="cc", contacts="left")`, see
+[routing.md](routing.md#native-transistor-rows)) is a band too. Its labels
+are its capacitor's terminals, `CC.a` over its top plates and `CC.b` over
+its bottom plate's cuts, both on the metal above the bottom plate, `m4` on
+SKY130 and `m5` on GF180MCU. The capacitor over a resistor of
+`ic/ledare/layout/routing/pictures/capacitor_cases.py`, in series as a
+Miller compensation's are, on GF180MCU, where the terminals' runs are
+`m5` (`┄`, `┆`):
+
+```text
+            O                                     X
+top         ↑                                     ↑
+            ║@out                                 ║@x
+cc          ║       [               CC.a    ]     ║
+            •┄┄┄┄┄┄┄[┄CC.b             ┆    ]     ║
+                                       ┆          ║
+rz                          [      RZ.b•   ]      ║
+                            [ RZ.a ────────]──────•
+                            [─ @vss ───────]
+```
+
+`CC.a`'s run goes down out of the row to a via that lands on `RZ.b`, the
+resistor being turned over and under the capacitor, and `CC.b`'s out of
+the row to out's column.
+
+- **A capacitor's terminals span its plate's height**, so their labels
+  stand on any of its row's lines, and it has no rail: `expand` refuses
+  one drawn on its lines.
+- **Its bottom plate is under its terminals**, so a run on the
+  terminals' metal reaches them: it starts at the terminal, as at a
+  resistor's, and goes out of the row to a via beyond the plate. A via
+  that touches a terminal's label lands from its metal up only: one that
+  reaches below it, where its pad would stand on the plate, is refused
+  ("the via that lands on CC.b goes up from its metal, m4, but m3 meets
+  it, below, where the capacitor's bottom plate is"). No via lands on
+  `CC.b`, whose metal over the plate's cuts is only as wide as their
+  enclosure, narrower than any via's pad ("no via lands on CC.b: ...
+  draw a run"), and on GF180MCU, whose `m5` is the top metal, none lands
+  on `CC.a` either; on SKY130 one lands on `CC.a` from `m4` up to `m5`.
+  As the metal differs,
+  a picture that routes a capacitor is drawn for each PDK; the file's
+  SKY130 pictures draw the same runs on `m4` (`┅`, `┇`).
+- What stands outside the row is ordered against its bound, as against a
+  row of resistors', and on the bottom plate's layer (`m3` on SKY130,
+  `m4` on GF180MCU) the order keeps the plate's own space, 1.2 µm, the
+  capacitor rules' from other metal, which the lowering's proof keeps from
+  the plate whatever the metal's net: out's via beside it, on the
+  plate's net, and the via on `RZ.b`, below it, keep that from it.
+- Explain lists its terminals among the rows' contacts, as a row of
+  resistors' (`cc terminal`, then `-3.53  CC.b (out)  L4C23 CC.b`).
+
+The same file stands a capacitor between a PMOS row in its well and an
+NMOS row, out's column joining the drains' tracks and the capacitor's
+terminal a beside them; `:capacitors_check_test_<pdk>` checks both with
+DRC and LVS.
 
 ## Pins at the cell's edge
 

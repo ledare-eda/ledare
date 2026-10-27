@@ -1,7 +1,7 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210 and !213 reported about Ledare itself (gaps,
+!188 to !193, !206, !209, !210, !213 and !216 reported about Ledare itself (gaps,
 footguns, error messages, ergonomics, tooling and docs), each claim about
 the code checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
@@ -23,6 +23,7 @@ An item names the merge requests whose authors raised it:
 | !209 | Rows of resistors among native rows, routed from pictures (composition.md's step 1) |
 | !210 | The resistor-load preamplifier's picture (composition.md's step 2) |
 | !213 | The voltage divider's pictures (composition.md's step 3) |
+| !216 | Capacitor rows among native rows, routed from pictures (composition.md's step 4) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -54,13 +55,13 @@ and functions rather than lines, which move.
   the lowerings that `draw` still repeats and the solves that the
   lowering's queries and tie-breaks make (gap 21's *Left*).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
-  `Corridor`, `Route`): a picture draws one stack of native rows, and
-  doesn't route capacitors' terminals. Its design,
+  `Corridor`, `Route`): a picture draws one stack of native rows. Its design,
   [composition.md](composition.md), is agreed (!197); its step 1, rows of
   resistors among a stack's rows, which a picture routes through their
   terminals' labels, is built (!209), and so are its step 2, the
-  resistor-load preamplifier's picture (!210), and its step 3, the
-  voltage divider's pictures (!213); the rest isn't.
+  resistor-load preamplifier's picture (!210), its step 3, the
+  voltage divider's pictures (!213), and its step 4, rows of a capacitor
+  (!216); the rest isn't.
 - **The last block on the rows engine**, `miller_ota`, then deleting
   the rows engine's routing (routing_pictures.md, "Next", step 9). The
   Miller OTA (stacks side by side, its compensation's resistor and
@@ -207,6 +208,49 @@ costs:
   *Proposal:* `width` of `m1` runs outside a row's contact lanes, as
   between passive terminals; or `connect` extending an `m1` pin's metal
   to hold its pad, as the lowering fills a notch.
+- **A capacitor's terminals are reached from above only, on another
+  metal on each PDK** (!216). The bottom plate lies under both terminals,
+  so a via that lands on one from below would stand on the plate, which
+  `expand` refuses; none lands on terminal b from above either, its metal
+  being only as wide as its cuts' enclosure, narrower than a via's pad
+  (on SKY130 the lowering refused the `m4` pad, 1.18 µm wide, in the
+  0.33 µm window, until `expand` refused it first), and on GF180MCU, whose
+  `m5` is the top metal, none lands on terminal a: a via lands on terminal
+  a on SKY130 only. A picture reaches a capacitor by runs on its terminals'
+  metal out of its row, `m4` (`┅`) on SKY130 and `m5` (`┄`) on GF180MCU,
+  so each of `capacitor_cases.py`'s pictures is one per PDK, the second
+  the first with its glyphs replaced. The Miller OTA's pictures are per PDK
+  anyway (composition.md, decision 5), and its paper compensation, a via
+  on `RZ.b` and an `m5` run into `CC.a`, lowered as drawn in the fixture;
+  but a block that draws one picture on both PDKs can't route a
+  capacitor. *Proposal:* a run that takes its terminal's metal, drawn in
+  a glyph that names no layer, as an arrow and `◦` name none, so that one
+  text serves both.
+- **A capacitor's row holds one capacitor** (!216). `capacitors(...)`
+  refuses several and an axis, as no drawing of matched capacitors side
+  by side exists, so a pair that the schematic declares symmetric (a
+  fully differential stage's compensation, a sampling pair) has no row,
+  and `Layout.capacitor`'s, which no picture routes, stand apart from the
+  rows. Not the Miller OTA's, which has one `CC`. *Proposal:* a mirrored
+  row of two capacitors on bottom plates of their own, as
+  `capacitor_unit` draws them, once a block needs one.
+- **A passive row keeps its clearance from every layer beside it**
+  (!216). Stacking keeps a passive drawing's clearance from the box of
+  every other row's shapes (`stacking._passive_gap`), as
+  `Devices.clearance` asks of devices: a capacitor's, its bottom plate's
+  1.2 µm from other metal of its layer, stands for every layer, so the
+  fixtures' rows stand 1.2 to 1.4 µm from the capacitor where the
+  descriptors give no rule between its layers and their diffusion, poly,
+  `m1` or wells. Frames side by side (composition.md, step 5) are to be
+  packed by `spacing.clearance`, which keeps the plate's space on its
+  own layer only (`spacing.obstacles_of`), so a capacitor would be kept
+  from a stack's rows by one measure within its frame and another beside
+  it. And as stacking keeps each layer's space between two passive rows,
+  two capacitor rows on GF180MCU would stand DE.4's 20 µm apart, their
+  NDMYs unmerged (`stacking._rules_gap`; read from the code, not
+  measured). *Proposal:* stacking keeps a capacitor's own space on its
+  plate's layer, as the lowering and the packing do, and draws one NDMY
+  over capacitor rows nearer than its space.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -214,7 +258,11 @@ costs:
   refuses shapes drawn before the rows), nor after `draw` beside the
   rows where a pin reaches the cell's edge (`finish`). The power
   switch's tap stands left of its rows, drawn after the routing, which
-  makes the cell 2.5 µm wider. *Proposal:* a
+  makes the cell 2.5 µm wider. A capacitor's row has no tap of its own,
+  and `place_rows` refuses a tap row beside one with no transistors ("no
+  row has transistors", `capacitor_rows_test`), so a cell of capacitor
+  rows alone has no tap on its substrate but one drawn after the routing
+  (!216). *Proposal:* a
   substrate tap row in `place_rows` whatever the rows' polarity, or let
   `_widened` move shapes tied to a row.
 - **Coupling is coarse to control under `auto`** (!193, !210). Derived
@@ -367,6 +415,27 @@ costs:
   when it reaches the variant; one variant read 33.73 mV, its rerun
   33.76. AGENTS.md and sweeps.md say so. *Proposal:* have a sweep
   snapshot its sources or warn.
+- **Whether a declared pair is checked depends on another row's axis**
+  (!216). `Layout._check_pairs` returns early where no row has an axis,
+  so that a common-centroid row, which mirrors no pair, passes
+  (`layout_test`, `test_pictures_without_an_axis_are_not_checked`); so a
+  capacitor that the schematic pairs, in a row of its own, which can't
+  mirror it, is refused only where another row has an axis:
+  `capacitor_terminals_test` adds a mirrored transistor row to see the
+  refusal. Two resistor rows of one resistor each pass alike.
+  *Proposal:* refuse a declared pair drawn in passive rows without an
+  axis whatever the other rows.
+- **A lowering given no object spaces says to add an order** (!216).
+  Pictures pass `native.object_spaces`; authored code that passes
+  `object_layers` alone, as the double tail's authored layout and
+  `assistance_case.py` do, gets orders that keep a capacitor row's bound
+  only its layer's space, and the proof's lack, "via.O.cc+1 (m4, out) and
+  row.cc (m4, out) lack a proven separation of 1.2 um from a MIM
+  capacitor's bottom plate, which nothing joins; add a spatial order
+  ...", whose remedy doesn't help: the order is there, too narrow.
+  *Proposal:* the message names `object_spaces` where the object holds a
+  plate, or `lower` takes the native rows whole (see "`lower` takes the
+  native rows as parallel mappings").
 - **A statistical test pinned tighter than its sampling error**
   (!191): `operating_point_test` holds a 100-sample sigma to about
   ±4 %, which such a sigma knows to about 7 %. !191 pins a value that
@@ -445,6 +514,21 @@ costs:
   that `place_rows` was given (its size variants' golden, "bias
   fingers+1", before `drawable` refused it). *Proposal:* print native
   rows as `place_rows` takes them, resistors included.
+- **`lower` takes the native rows as parallel mappings** (!216).
+  `pins`, `objects`, `object_layers` and now `object_spaces` are four
+  views of `NativeRows` that every caller passes and `renaming.reversing`
+  renames one by one, and `room_test` calls `_lower` positionally, so the
+  new argument failed its type check until it was made keyword-only.
+  *Proposal:* `lower` and `room` take one value of named objects with
+  their layers and spaces, which `NativeRows` gives.
+- **Each kind of passive row is a branch in two dozen places** (!216). A
+  capacitor's row took `isinstance` tests in `native.py` (11),
+  `layout.py` (7), `expansion.py` (5) and `techniques.py`, and three
+  messages that said "row of resistors" where they meant either kind.
+  *Proposal:* native placement gives each passive row its data once (its
+  drawing, terminals, rail or none, own spaces, and the lines its labels
+  stand on), which the layout and the expansion read rather than its
+  kind.
 - **The framework tests pin `draw`'s completed orders**, which change
   whenever the gaps' derivation does (!189). Low: they are pinned at
   the blocks' `auto` gaps now. *Proposal:* a command that pins them
@@ -604,6 +688,21 @@ costs:
   "Explain lists no resistor row's terminals", removed here, asked; the
   same change has `Expansion.where()` locate a terminal's pin, so that
   an error that names one gives its cell.
+- Rows of resistors' machinery took a second kind of passive row
+  (!216): `stacking` stacked the capacitor's drawing and ended the wells
+  at it unchanged; explain's contacts, the lowering's pads held in a
+  terminal (`_held`) and the edit tools needed no change, and the labels
+  a branch each in `_terminal`, `_terminals` and `_check_rows` for what
+  differs (any line, no rail, no via from below or on terminal b); every
+  edit of the fixtures' pictures that the tools accept kept the routing
+  (77 and 66 on each PDK).
+- Both of `capacitor_cases.py`'s fixtures drew from their first
+  pictures, in one or two lowerings, and passed DRC and LVS on both PDKs
+  on their first check, in about 2.5 s a PDK (!216).
+- `spacing.obstacles_of` already knew a bottom plate's space and that
+  nothing joins it, so the proof keeps it in a dozen lines, and a
+  lowering that omits a row's own space fails rather than drawing what
+  DRC refuses (!216).
 - The symmetry test's same drops found where a draft of the current DAC
   ran its reference current through a row's gates' feed, which put M0's
   gates 95 µV below M2's on sky130A, past the 65 µV limit, as no

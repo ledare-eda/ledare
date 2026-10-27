@@ -300,7 +300,7 @@ the idea:
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Layout code states a construction on placed
-geometry (`Layout.place_rows` for transistors and resistors), mostly as a
+geometry (`Layout.place_rows` for transistors and passives), mostly as a
 routing picture that expands into it: its wires, vias, topology, layers and
 local orders. The lowering sizes and places it by the PDK's rules; it never
 chooses a topology, a layer or a detour. It moves rows only apart, where

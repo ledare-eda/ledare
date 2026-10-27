@@ -11,15 +11,18 @@ these calls: see [pictures.md](pictures.md).
 
 This is an additional routing interface. `Layout.rows` still supplies its usual
 automatic placement and routing. `Layout.place_rows` supplies native
-placement of transistors and resistors for authored routing, alongside
-placed passive terminals and other explicit metal windows. Device geometry,
-taps, wells and guard rings belong to the surrounding layout construction.
+placement of transistors, resistors and capacitors for authored routing,
+alongside placed passive terminals and other explicit metal windows.
+Device geometry, taps, wells and guard rings belong to the surrounding
+layout construction.
 
 ## Authoring and lowering
 
 Here is a dogleg between two placed M1 terminals. `pins` maps source identities to
 net-labelled `Shape` windows; `objects` maps obstacle names to fixed `Rect` bounds,
-each standing for every layer unless `object_layers` names its own.
+each standing for every layer unless `object_layers` names its own, and
+`object_spaces` the space of its own that some keep on a layer (a capacitor
+row's bound).
 These windows and obstacles come from the actual placed geometry, not estimated
 coordinates. `layout` already contains the devices and their native metal.
 
@@ -165,7 +168,7 @@ device_bound = d.obstacle(devices.obstacle)
 d.order("output_channel", "bottom_to_top", [ground_bound, output.spine, device_bound])
 # Add the remaining connections and port exports before lowering:
 # lower(layout, d.finish().graph(), native.pins, native.objects,
-#       native.object_layers)
+#       native.object_layers, native.object_spaces)
 ```
 
 The [current-mirror block](../../blocks/current_mirror/current_mirror_layout.py)
@@ -294,10 +297,39 @@ rail = placed.rail                 # the tap's rail, the resistors' body
   (`native_rows`), as a passive placed with `Layout.resistors` can't.
   `NativeRows.strips` gives each resistor's strips, which `finish` counts.
 
-A row of resistors needs no transistors; the rows engine (`Layout.rows`)
-doesn't take one. Rows of capacitors, and rows of resistors beside other
-stacks of rows, are still to come
-([proposals/composition.md](proposals/composition.md)).
+A row of a capacitor, `capacitors("CC", name="cc", contacts="left")`,
+stands among them likewise. It draws the schematic's MIM capacitor that it
+names, one, as `Layout.capacitor` draws it, each multiplier a top plate on
+one bottom plate, whose cuts stand on the `contacts` side of the top
+plates, which the row states, "left" or "right", as a row of transistors
+states `sd`:
+
+```python
+cc = capacitors("CC", name="cc", contacts="left")
+native = layout.place_rows(cc, resistors("RZ", name="rz"))
+a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
+```
+
+- It is centred on the axis by its top plates, the middle of their span
+  at x = 0. Its contacts are its terminals, `"cc.CC.a"` over the top
+  plates and `"cc.CC.b"` over the bottom plate's cuts, windows of the
+  metal above the bottom plate (`m4` on SKY130, `m5` on GF180MCU), as
+  drawn; it has no rail. `NativeRows.plates` gives its top plates, which
+  `finish` counts.
+- It stacks among the rows as a row of resistors does, its drawing's
+  clearance the capacitor rules' space between the bottom plate and other
+  metal (1.2 µm): every other row's shapes keep that from its box. It
+  draws no well, so it ends a well as a row of resistors does.
+- Its bound, `row.<name>`, the box of its conductors and cuts, keeps other
+  metal of the bottom plate's layer that space: `native.object_spaces`
+  gives it, and an order against the bound keeps it on that layer
+  (`lower(..., object_spaces=)`, which pictures pass). The lowering's
+  proof keeps it from the plate itself, whatever the other metal's net, as
+  metal that touched the plate would be part of it.
+
+A passive row needs no transistors; the rows engine (`Layout.rows`)
+doesn't take one. Passive rows beside other stacks of rows are still to
+come ([proposals/composition.md](proposals/composition.md)).
 
 A tap row's `m1` rail is the least that holds a via's pad either way,
 unless `place_rows(..., rail_widths={"mid": nm})` states how tall to draw
@@ -401,8 +433,11 @@ the rules' space between their layers, or a grid where the rules give none, so
 that each stays on its side. A placed object stands for every layer, and an
 order keeps every shape the graph's largest space from it, unless
 `object_layers` gives it layers of its own: then it keeps shapes from it as
-from shapes on those layers. A native row's bound stands for the row's own
-layers, so an order keeps an item's `m1` `m1`'s space from the row, and its
+from shapes on those layers, and at least the space of its own on a layer
+that `object_spaces` gives it, as a capacitor row's bound keeps other metal
+of its bottom plate's layer the plate's space. A native row's bound
+stands for the row's own layers, so an order keeps an item's `m1` `m1`'s
+space from the row, and its
 `m2` and `m3` a grid: a column beside a row needn't keep `m3`'s space from
 diffusion that `m3` never meets. With `layers=["m2"]` an order separates only
 their shapes on the same one of those layers, and any of their shapes from a

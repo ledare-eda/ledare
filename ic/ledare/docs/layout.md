@@ -18,7 +18,7 @@ block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
-| `layout.place_rows`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors among them (`resistors("R1 \| R2", name="loads")`); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| `layout.place_rows`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
 | `layout.rows(...)` | The layouts not yet ported | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make ([Rows](#rows)) |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
@@ -1487,7 +1487,12 @@ a row of `place_rows` instead, `resistors("R1 | R2", name="loads")`, drawn as
 by the rules between their shapes and the drawing's clearance, which a
 lowering places again with them; a picture's labels are their terminals
 (`R1.a`, see [pictures.md](pictures.md#passive-terminals), and
-[routing.md](routing.md#native-transistor-rows) for the row).
+[routing.md](routing.md#native-transistor-rows) for the row). So is such a
+capacitor, a row of its own, `capacitors("CC", name="cc",
+contacts="left")`, drawn as `capacitor` draws it, its top plates centred on
+the axis; the lowering keeps other metal of its bottom plate's layer the
+plate's space (1.2 µm) from it, and a picture reaches its terminals,
+`CC.a` and `CC.b`, by runs on the metal above the plate.
 
 ## Shapes
 

@@ -45,7 +45,7 @@ from ic.ledare.layout.routing.metric import (
 )
 from ic.ledare.layout.routing.transforms import transformed_side
 from ic.ledare.layout.rows.native import NativeRows
-from ic.ledare.layout.spacing import layer_space
+from ic.ledare.layout.spacing import layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     Spaced,
@@ -297,6 +297,7 @@ def lower(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None = None,
     object_layers: Mapping[str, Sequence[str]] | None = None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     *,
     widen: bool = True,
 ) -> DrawnGraph:
@@ -311,6 +312,13 @@ def lower(
     layers, by the rules' space between the two layers, else by a grid. An
     object without layers stands for every layer, and an order keeps every
     shape the largest space of the graph's layers from it.
+    ``object_spaces`` gives some objects a space of their own, by layer,
+    which isn't a rule between layers, such as a capacitor row's bound, whose
+    bottom plate keeps other metal of its layer the capacitor rules' space
+    (``NativeRows.object_spaces``): an order keeps an item's shapes on such a
+    layer at least that from the object. The proof keeps every shape that
+    space from a MIM capacitor's bottom plate drawn before the routing,
+    whatever its net, as nothing joins the plate (``spacing.obstacles_of``).
 
     Constraints that can't all hold raise ConstraintError with a conflict
     among them; on native rows (``Layout.place_rows``), where they relate
@@ -330,7 +338,15 @@ def lower(
             made: list[_Made] = []
             native = layout.native_rows
             try:
-                return _lower(layout, graph, pins, objects, object_layers, made)
+                return _lower(
+                    layout,
+                    graph,
+                    pins,
+                    objects,
+                    object_layers,
+                    made,
+                    object_spaces=object_spaces,
+                )
             except ConstraintError as error:
                 conflict = error.conflict
                 if (
@@ -394,6 +410,7 @@ def room(
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect] | None = None,
     object_layers: Mapping[str, Sequence[str]] | None = None,
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
 ) -> Room | None:
     """The least gaps between the layout's native rows at which the
     constraints that lowering ``graph`` there would state hold, every row's
@@ -406,7 +423,16 @@ def room(
         return None
     made: list[_Made] = []
     try:
-        _lower(layout, graph, pins, objects, object_layers, made, build_only=True)
+        _lower(
+            layout,
+            graph,
+            pins,
+            objects,
+            object_layers,
+            made,
+            object_spaces=object_spaces,
+            build_only=True,
+        )
     except _Built:
         pass
     except LayoutError:
@@ -436,6 +462,7 @@ def _lower(
     object_layers: Mapping[str, Sequence[str]] | None,
     made: list[_Made],
     *,
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
     build_only: bool = False,
 ) -> DrawnGraph:
     """``lower``, which puts its constraints in ``made`` once it has made
@@ -444,9 +471,25 @@ def _lower(
     tech = layout.tech
     objects = objects or {}
     object_layers = object_layers or {}
+    object_spaces = object_spaces or {}
     for name, on in object_layers.items():
         if name not in objects or not on:
             raise LayoutError(f"{name}: layers need an object, and at least one")
+    for name, by in object_spaces.items():
+        if name not in objects or not by:
+            raise LayoutError(f"{name}: spaces need an object, and at least one")
+        for layer, nm in by.items():
+            on = object_layers.get(name)
+            if (
+                layer not in tech.metals
+                or (on and layer not in on)
+                or not isinstance(nm, int)
+                or nm <= 0
+            ):
+                raise LayoutError(
+                    f"{name}: a space of its own is on a metal that it stands for, "
+                    f"in positive nm, not {nm!r} on {layer}"
+                )
     names = (
         [n.name for n in graph.nodes] + [s.name for s in graph.segments] + list(objects)
     )
@@ -1070,6 +1113,11 @@ def _lower(
                         # shapes (a wire's length is free: by its width).
                         gap = max(gap, wide_space(first), wide_space(second))
                     why = reason
+                    # An object's own space from the shapes on its layer.
+                    own, of = _own_space(object_spaces, order.layers, first, second)
+                    if own > gap:
+                        gap = own
+                        why = f"{reason}, {_um(own)} um apart on {of}"
                     least = _least(spaced, first, second)
                     if least is not None and least.distance > gap:
                         # Where the two face on a layer, the spacing's distance.
@@ -1502,10 +1550,23 @@ def _lower(
         )
         owner = containing[0][1] if containing else "existing geometry"
         base.append(_fixed(owner, shape))
+    # A MIM capacitor's bottom plate keeps the shapes on its layer the
+    # capacitor rules' space, whatever their net, as nothing joins it
+    # (spacing.obstacles_of, as side_by_side keeps it): by its footprint.
+    plates: dict[int, int] = {}
+    if any(
+        s.layer == rules.plate for rules in tech.rules.capacitors for s in base_shapes
+    ):
+        for f, o in zip(base, obstacles_of(tech, base_shapes), strict=True):
+            if not o.joins:
+                plates[id(f)] = o.space
     for a, b in _facing(tech, footprints, base):
-        if a.net == b.net:
+        plate = plates.get(id(b), 0) if a.layer == b.layer else 0
+        if a.net == b.net and not plate:
             continue
-        lacks += _check_separation(layout, constraints, coordinates, a, b, spaced, at)
+        lacks += _check_separation(
+            layout, constraints, coordinates, a, b, spaced, at, plate
+        )
     if lacks:
         others = len(lacks) - 1
         more = (
@@ -2236,6 +2297,25 @@ def _order_gap(
     return max(layer_space(tech, x, y) for x, y in pairs)
 
 
+def _own_space(
+    spaces: Mapping[str, Mapping[str, int]],
+    order: Sequence[str],
+    first: Footprint,
+    second: Footprint,
+) -> tuple[int, str]:
+    """The space of its own (``spaces``, by object and layer) that an
+    object among ``first`` and ``second`` keeps from the other, a shape, on
+    the shape's layer, where an order of ``order``'s layers keeps them apart
+    there; and what keeps it, for a reason: 0 where neither does."""
+    for shape, other in ((first, second), (second, first)):
+        if not shape.layer or other.layer or (order and shape.layer not in order):
+            continue
+        own = spaces.get(other.owner, {}).get(shape.layer, 0)
+        if own:
+            return own, f"{shape.layer} by {other.owner}'s own space"
+    return 0, ""
+
+
 def _native_notches(
     tech: Tech,
     access: NativeAccess,
@@ -2529,10 +2609,13 @@ def _check_separation(
     b: Footprint,
     spaced: _Spaced | None = None,
     shapes: Callable[[Footprint], Shape] | None = None,
+    plate: int = 0,
 ) -> list[tuple[Lack, str]]:
     """Nothing, if the proof keeps ``a`` and ``b`` apart, by the rules or,
     for two nets that a spacing keeps apart on their layer, by its
-    distance; else what it lacks, with its message. The proof is sought
+    distance, or, where ``b`` is a MIM capacitor's bottom plate, by the
+    ``plate`` space that it keeps from ``a`` on its layer, whatever their
+    nets; else what it lacks, with its message. The proof is sought
     only on the sides on which the two are that far apart at the chosen
     ``coordinates`` (``_separated``), where ``shapes`` draws each, given
     for many pairs to draw each footprint once."""
@@ -2552,8 +2635,14 @@ def _check_separation(
             tech.wide_space(a.layer, min(r.width, r.height)),
             tech.wide_space(b.layer, min(s.width, s.height)),
         )
-    least = _least(spaced or {}, a, b)
     by = ""
+    if plate > gap:
+        gap = plate
+        by = (
+            f" of {_um(plate)} um from a MIM capacitor's bottom plate, which nothing "
+            "joins"
+        )
+    least = _least(spaced or {}, a, b)
     if least is not None and least.distance > gap:
         gap, by = least.distance, f" of {_um(least.distance)} um, by {least.by}"
     if _separated(constraints, a, b, gap, (r, s)):

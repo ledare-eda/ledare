@@ -212,7 +212,7 @@ class ExpandTest(unittest.TestCase):
         lines[pair_line] = lines[pair_line].replace("[      ", "[ M1.a•", 1)
         with self.assertRaisesRegex(
             PictureError,
-            "M1.a names a passive device's terminal, but pair is no row of resistors",
+            "M1.a names a passive device's terminal, but pair is no passive row",
         ):
             _expanded("pair", "\n".join(lines))
 

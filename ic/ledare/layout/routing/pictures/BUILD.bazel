@@ -309,6 +309,85 @@ py_test(
     ]
 ]
 
+# Capacitor rows among native rows, routed from pictures through their
+# terminals' labels: a capacitor over a resistor, and one between a PMOS
+# and an NMOS row, each with a picture per PDK.
+py_library(
+    name = "capacitor_cases",
+    testonly = True,
+    srcs = ["capacitor_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# A capacitor row's labels: what they expand to and what they can't say,
+# the lowering's space between its bottom plate and other metal of the
+# plate's layer, the layout's checks of capacitor rows, and every edit of
+# the cases' pictures. Small: it draws the cases a few times on each PDK
+# and expands every edit of their pictures, in about 3 s.
+py_test(
+    name = "capacitor_terminals_test",
+    size = "small",
+    srcs = ["capacitor_terminals_test.py"],
+    deps = [
+        ":capacitor_cases",
+        ":pictures",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# DRC and LVS of capacitor_cases, on each PDK, and each case lowered again
+# under reversed names. Small: drawing and checking the two cases took 5.4
+# to 6 s.
+[
+    py_test(
+        name = "capacitors_check_test_" + pdk,
+        size = "small",
+        srcs = ["capacitors_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "capacitors_check_test.py",
+        deps = [
+            ":capacitor_cases",
+            ":pictures",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout/routing:renaming",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # Wires of a stated width, with arrays of cuts where they meet, a rail of a
 # stated width and wide metal, drawn from a picture.
 py_library(

@@ -76,16 +76,19 @@ package extraction; treating unchanged bounding boxes as equivalent geometry.
 
 **Expose native rows before authored routing, with explicit spacing.**
 `Layout.place_rows` consumes the existing named `row` and `tap` objects,
-and rows of resistors (`resistors`, below), top to bottom, with stated
-transistor orientations. It shares device building, native
-row validation, implant/well construction and the spacing calculation with
-`Layout.rows`, but never completes a routing plan. Public results resolve the
+and passive rows, of resistors and of a capacitor (`resistors` and
+`capacitors`, below), top to bottom, with stated transistor orientations.
+It shares device building, native row validation, implant/well
+construction and the spacing calculation with `Layout.rows`, but never
+completes a routing plan. Public results resolve the
 original declaration objects and expose real terminal windows, supporting metal,
 active regions, envelopes and named bindings. Layout owns finger/dummy
 registration and preserves schematic pair checks, tap reach, dummy placement and
 normal finish checks. The automatic routing geometry goldens are unchanged.
 A row of resistors is a passive row, the drawing that `Layout.resistors`
-makes of matched resistors, placed among the rows: the passives must move
+makes of matched resistors, placed among the rows, as a row of a capacitor
+is the drawing that `Layout.capacitor` makes ("A row of a capacitor is
+drawn as `Layout.capacitor` draws one, ..."): the passives must move
 with the rows when a lowering places them again ("A gap between native rows
 is pinned, or at least a value, ..."), which `Layout._widened` refuses once
 anything else is drawn before the routing, and their place would otherwise be
@@ -147,9 +150,9 @@ halves apart by a stated distance (matched resistors stand where their
 markers merge, layout_library.md, "Resistors are drawn in rows with a
 substrate tap").
 
-**A row of resistors is outside wells, so it ends a run of rows in a
-well, for the rows' rules about wells and taps as where they are drawn.**
-Its resistors' body is the substrate, which its own tap ties, as an NMOS
+**A passive row is outside wells, so it ends a run of rows in a well,
+for the rows' rules about wells and taps as where they are drawn.** A row
+of resistors' body is the substrate, which its own tap ties, as an NMOS
 row's is, and `stacking` ends a well's run at it. So the rows' own rules
 (`checking`) and the latch-up distances (`taps`) see it as a row outside
 wells between the rows either side of it: a well's taps reach only the
@@ -160,11 +163,19 @@ the rows of transistors and taps, as next to each other across it, and
 took a well tap beyond it for one that reached a PMOS row: `tap("vdd")`,
 the resistors, then the PMOS row, was placed with the PMOS row's well
 apart from its taps', floating, which only LVS would find, and its
-latch-up distance unchecked. *Rejected:* refusing a row of resistors
-between rows in a well (two wells either side of it, each with its taps,
-are a layout that it draws right); drawing one well across it (resistors
-over an n-well, with its net as their body, aren't drawn, layout_library.md,
-"Resistors are drawn in rows with a substrate tap").
+latch-up distance unchecked. A row of a capacitor is outside wells too,
+and ends a run of rows in a well alike: it draws no well, and its
+clearance keeps the rows' wells and implants from its box, which end
+before it as at a row of resistors (`stacking`), so a PMOS row either side
+of it needs a well tap row on its own side. *Rejected:* refusing a row of
+resistors between rows in a well (two wells either side of it, each with
+its taps, are a layout that it draws right); drawing one well across it
+(resistors over an n-well, with its net as their body, aren't drawn,
+layout_library.md, "Resistors are drawn in rows with a substrate tap";
+under a capacitor, the well would join the wells either side into one,
+which the stacking would have to draw past its clearance, its taps
+reaching rows across a plate that may be tens of µm tall, and the bottom
+plate's capacitance to the substrate would return to the well's net).
 
 **A mirrored row of resistors turns each pair by its nets.** A resistor's
 two ends are either way round in the circuit's symmetry (`symmetry.py`),
@@ -194,6 +205,72 @@ within its window, as a rail's, and the proof would need the overhang
 apart from what faces it); a via that a short `m1` escape joins to the
 head, as the rows engine's side accesses (a picture's via that touches a
 terminal lands on it).
+
+**A row of a capacitor is drawn as `Layout.capacitor` draws one, the side
+of its bottom plate's cuts stated, its top plates centred on the axis.** It
+is `capacitors("CC", name="cc", contacts="left")`: a row string that names
+one of the schematic's MIM capacitors, which `passives.capacitor` draws,
+each multiplier a top plate on one bottom plate, the bottom plate's cuts,
+terminal b, on the `contacts` side of the top plates. The row states that
+side as a row of transistors states `sd`, with no default: native placement
+takes orientations stated ("Expose native rows before authored routing,
+with explicit spacing"), and neither side is the natural one, as the side
+that terminal b leaves from is the routing's choice. The middle of its top
+plates' span stands at x = 0, on the grid, as a row of resistors centres
+its strips: the top plates are where its capacitance is, and the bottom
+plate reaches past them on its contacts' side. Its terminals are the rows'
+contacts of the terminal kind, `{row}.{device}.{a or b}`, their windows its
+metal above the bottom plate as drawn (`m4` on SKY130, `m5` on GF180MCU), a
+over the top plates and b over the cuts; it has no rail. It stacks as a row
+of resistors does ("A row of resistors is centred on the axis, ..."), its
+drawing's clearance the space that the capacitor rules ask between its
+bottom plate and other metal (`space_nm`: MIMTM.1, capm.11), which every
+other row's shapes keep from its box, as `Devices.clearance` asks of other
+devices: more than the rows' diffusion, poly and `m1` need, but the
+descriptors give no rules between the capacitor's layers and theirs, which
+the clearance stands for; `capacitor_cases.py`'s fixtures pass DRC and LVS
+so. `NativeRows.plates` gives each capacitor's top plates, which `finish`
+counts. *Rejected:* `capacitor(...)`, proposals/composition.md's sketch,
+which `layout.py` exports as the rows engine's passive (`passive_stack`)
+until step 9 deletes it, where `capacitors`, the devices that the row
+draws, reads as `resistors` does; several capacitors in a row (no drawing
+of capacitors side by side is a matched one: `Layout.capacitor` draws one,
+and arrays place their units one by one, layout_library.md, "Capacitor
+arrays place their units one at a time"); a default side, as
+`Layout.capacitor` has; centring its box (its capacitance would stand off
+the axis by half the cuts' reach); growing terminal b's metal to hold any
+via's pad, as a row of resistors' heads are (it would reach towards the top
+plate's, which the cuts' space keeps apart, and a via lands on a
+capacitor's terminal from above only, "A passive row's labels are its
+devices' terminals, ..."; so no via lands on terminal b, which `expand`
+refuses, and a picture runs from it on its metal).
+
+**A row of a capacitor's bound keeps other metal of its bottom plate's
+layer the plate's space, and the proof keeps that space from the plate
+whatever the metal's net.** The capacitor rules' space between the bottom
+plate and other metal of its layer, 1.2 µm on both PDKs, is no rule between
+layers: an order against the row's bound, which stands for its layers ("A
+native row's bound stands for the row's own layers"), kept a column or a
+via's pad on that layer the layer's own space from it, a quarter of what
+the plate asks on sky130A's `m3`. So `NativeRows.object_spaces` gives the
+bound a space of its own on the plate's layer, which
+`lower(..., object_spaces=)` (and `room`) takes as it takes
+`object_layers`, and pictures pass: an order keeps an item's shapes on that
+layer at least that far from the bound. The proof keeps it too, from the
+plate drawn before the routing, as `spacing.obstacles_of` gives it to
+`side_by_side`, whatever the other shape's net, as metal that touched the
+plate would be part of it (layout_library.md, "Capacitor arrays place their
+units one at a time"); so a lowering given no spaces fails with the proof's
+lack rather than drawing what DRC refuses; `capacitor_terminals_test`
+checks both. *Rejected:* inferring the bound's space in the lowering from
+the shapes inside it (objects are names for bounds, as the entry on a row's
+layers says of its layers); the spaces as part of `object_layers`' values
+(every reader of a row's layers would change); a space between two layers
+in the descriptors (the plate's space is more than its layer's own, for the
+plate alone); the bound grown by the space, or a keep-out object around it
+(it would keep every layer, and the terminals' own runs, that far, or stand
+for nothing that is drawn, its growth depending on each item's layer's
+space).
 
 **A gap between native rows is pinned, or at least a value, which the
 lowering widens to the room that the routing needs; normally `auto`.** A gap
@@ -765,7 +842,23 @@ terminals stands below what it draws at the top ones, as the orders that
 it states say. A passive device has one shape per terminal, and the
 divider's joints join two terminals of one net, which a bundle by net
 would make one label. Rows strap to tap rows' rails only (`vss.sd↓`), not
-to a row of resistors', which is their body's. *Rejected:* labels by net
+to a row of resistors', which is their body's. A capacitor's terminals are
+its metal above its bottom plate (`m4` on SKY130, `m5` on GF180MCU), which
+spans the plate's height, so their labels stand on any of its row's lines,
+and its row has no rail. The plate is under them, so a via that touches
+one lands from the terminal's metal up only, and `expand` refuses one that
+reaches below it, naming the via's cell: its pad there would stand on the
+plate, shorting terminal a to b or joining b's plate. It refuses any on
+terminal b too, whose metal over the plate's cuts is only as wide as their
+enclosure, narrower than a via's pad from it up on both PDKs, which the
+lowering would refuse later by the window; so a via lands on terminal a
+only, and on SKY130 only, GF180MCU's `m5` being the top metal. So a
+picture reaches a capacitor's terminals by runs on their metal, out of the
+row to vias beyond the plate's space ("A row of a capacitor's bound keeps
+other metal of its bottom plate's layer the plate's space, ..."), and as
+that metal differs by PDK, one that routes them is drawn for each PDK, as a
+picture whose order a PDK's contacts contradict is
+(proposals/routing_pictures.md, gap 11). *Rejected:* labels by net
 with a kind of their own (`n1.r`, a bundle of a net's contacts, where the
 joints join two terminals of one net); the bottom terminals' labels on the
 last line before the rail only, as proposals/composition.md drew them (a
@@ -776,7 +869,11 @@ doesn't say which rows are rows of resistors, nor which end of a resistor
 is its top, which `flipped` says); a bottom terminal's label on any line
 (a top terminal's run could then be drawn below a bottom one's); a run of
 one cell between two terminals' labels refused (deleting a column, which
-the edit tools accept, makes one).
+the edit tools accept, makes one); a via from below that lands beside a
+capacitor's plate, as the rows engine's side accesses reach a terminal
+(the terminals stand over the plate, and a run out of the row says where
+the via stands); a capacitor's terminals' labels on given lines, as a
+resistor's are (its terminals span its height).
 
 **A strap is one pin only where its port says so.** A port marked `↕`
 (ASCII `:`) against its word, beside a column of one layer from an arrow
