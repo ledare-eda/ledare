@@ -28,7 +28,7 @@ Every line of a picture is one of these:
 | Line | Looks like | Means |
 |---|---|---|
 | Header | Only single capital letters, as the first line | Names the columns below each letter, once each. Names are for symmetry declarations, stacking and talking about the picture; they draw nothing. |
-| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row: of transistors, of taps, of resistors or of a capacitor (see [Passive terminals](#passive-terminals)). Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. |
+| Row band | `name [ ... ]`, then more lines with brackets in the same columns | One placed row: of transistors, of taps, of resistors or of a capacitor (see [Passive terminals](#passive-terminals)). Bands are drawn in placement order and every placed row is drawn. The brackets are the row's horizontal extent: columns outside them are outside the row, and a run may pass through a bracket to leave the row. A blank bracketed line is a spacer. Where frames of rows stand side by side, a line holds a row of each, the margin a field per frame (see [Frames side by side](#frames-side-by-side)). |
 | Channel line | No brackets | One track level in the channel between the rows above and below it. Lines are ordered top to bottom as drawn. |
 | Named channel line | A name in the margin, no brackets | A channel line that overlays and `within=` can refer to. |
 
@@ -82,7 +82,9 @@ Each layer has one line style in both directions:
 - **A rail** is a tap row's native m1, drawn `─` and named by its net on its
   line: `vss [──────── vss ────────]`. Every `─` on that line is the rail, so a
   via (a landing on the rail) or a column may interrupt it, and the line holds
-  no other m1. A run can't end at a rail; it lands on it with a via (see
+  no other m1; where frames stand side by side, every `─` in its frame's
+  columns, and in a gap between frames those that go on from its bracket
+  (see [Frames side by side](#frames-side-by-side)). A run can't end at a rail; it lands on it with a via (see
   [Landings on a rail](#landings-on-a-rail)). Named as a port, `── @vss ──`,
   the rail is the port's pin (see
   [Rails to the cell's edges](#rails-to-the-cells-edges)).
@@ -379,6 +381,85 @@ The same file stands a capacitor between a PMOS row in its well and an
 NMOS row, out's column joining the drains' tracks and the capacitor's
 terminal a beside them; `:capacitors_check_test_<pdk>` checks both with
 DRC and LVS.
+
+## Frames side by side
+
+Frames of rows that stand side by side (`Layout.place_frames`, see
+[routing.md](routing.md#frames-side-by-side)) are drawn in one picture,
+each frame's rows in columns of their own, left to right as placed, and
+top to bottom as placed within each. Several frames' rows may share a
+line. The two-stage amplifier of
+`ic/ledare/layout/routing/pictures/frame_cases.py`, its first stage, its
+second and its compensation aligned at their tops, on gf180mcuD:
+
+```text
+                                        V       X   B                         W        O                       A
+power, power2, cc   [──── @vdd ─────────────]─•━━━━━━━━━•─[───── vdd ─────────────]         [               CC.a          ]
+                      x.sd↑ •━━━━━━━━━━━━━━━━━━━•             out.sd↑ •━━━━━━━━━━━━━━━━•┄┄┄┄[┄CC.b             ┆          ]
+load, source        [ vdd.sd↑               ]   ║         [ vdd.sd↑               ]    ║                       ┆
+                      bias.g↓ •━━━━━━━━━━━━━━━━━║━━━•                                  ║                       ┆
+                   ←━━@inp━━━━━━• inp.g↑        ║   ║@bias                             ║                       ┆
+input               [ vss.sd↓               ]   ║   •━━━━━━━━━• bias.g↓                ║@out                   ┆
+                      x.sd↓ •━━━━━━━━━━━━━━━━━━━•                                      ║                       ┆
+ground              [──── vss ──────────•───]   ║                                      ║                       ┆
+                                        ║       •━━━━━━━━━━━━━━━━━━━• x.g↑             ║                       ┆
+, driver                                ║       ║         [ vss.sd↓               ]    ║                       ┆
+                                        ║       ║             out.sd↓ •━━━━━━━━━━━━━━━━•                       ┆
+, ground2                               ║       ║         [──── vss ──────────•───]                            ┆
+                                        ║       ║                             ║                                ┆
+, , rz                                  ║       ║                             ║                     [      RZ.b•  ]
+                                        ║       •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━•───[─RZ.a        ]
+                                        •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•━━━━━━━━━━━━━━━━━━━•─[─── @vss ────]
+```
+
+- **The margin holds a field per frame**, left to right, separated by
+  commas, trailing empty fields left out. A field names the row that its
+  frame starts on the line, whose brackets are the line's pair in its
+  frame's columns (on the first rows' line, the pairs left to right); an
+  empty field, a frame that starts no row there, whose row on the line
+  above goes on in a pair at the same columns, or a channel line of that
+  frame. So `power, power2, cc` starts a row in each frame, `, driver` one
+  in the second only, and `, , rz` one in the third, while the first two
+  frames' lines are channel lines. Where the first frame starts no row,
+  its field may name the line, as a channel line is named, and a line's
+  elements are named after its first field (see [How elements are
+  named](#how-elements-are-named)).
+- **A frame's columns are its span**, from its rows' leftmost bracket to
+  their rightmost. The spans don't overlap and stand left to right. Rows
+  of different frames on one line say nothing about their heights, which
+  the frames' alignment and each frame's gaps set.
+- **Lines relate frames only through what crosses between them.** What
+  stands in a gap between two spans, columns and runs, is ordered as
+  anywhere else, against both frames' items that face it, and a run that
+  crosses a frame's columns is ordered against that frame's items on its
+  line and above and below it. What stands in two frames' columns, facing
+  nothing in common, is related left to right only: `draw` completes an
+  order between such two left to right, never by line.
+- **A label names its own frame's rows**: on a channel line, `↓` the row
+  above and `↑` the row below in the frame whose columns it stands in.
+  `parse` refuses a bundle's label outside every frame's columns.
+- **A rail is its own row's.** Its `─` are those on its line in its
+  frame's columns (the first frame's reaching to the picture's left, the
+  last frame's to its right), every one of them as in a picture of one
+  frame, and in a gap between frames those that go on from its row's
+  bracket, unbroken but by its landings and the columns across it. Another
+  frame may draw `m1` on that line, or a gap; `parse` refuses two rows'
+  rails that meet, which stand at their own heights: join them on another
+  layer, between landings, as `power` and `power2` are joined above.
+- **The picture draws the frames placed**: as many, each one's rows in its
+  columns, top to bottom as placed, which `expand` checks.
+- **Symmetry declarations wait for `frame=`**: a declaration confined to
+  one frame's columns, which isn't built yet
+  ([proposals/composition.md](proposals/composition.md), section 1), so
+  `expand` refuses declarations on a picture of frames.
+- **The edit tools** read the margin's fields and edit the picture as any
+  other; a move refuses a column, or a label that goes along, that would
+  move from one frame's columns, or a gap between two, to another's (see
+  [Reading and editing](#reading-and-editing)).
+
+`:frames_check_test_<pdk>` checks both of the file's pictures, TOP and
+BOTTOM (aligned at the frames' bottoms, the resistor over the capacitor),
+with DRC and LVS.
 
 ## Pins at the cell's edge
 
@@ -1118,7 +1199,9 @@ along the whole track.
 
 A wire's end is the via or bend there, else its last cell. A column is
 named by its letter in the header, and a line by its name in the margin,
-which a row's first line takes from its row. Where they have none:
+which a row's first line takes from its row; where frames stand side by
+side, by its first field that names a row or the line. Where they have
+none:
 
 - A column is named after the nearest column left of it that has a letter,
   and how far it is from it: `N+3`. A line is named after the nearest named
@@ -1348,12 +1431,23 @@ something else.
   "the overlay's via touches a via below, ...". Stacked vias are one `•`.
 - **On a row's line, `m1` beside a word is a rail** (see [Wires](#wires)):
   `─` beside a bare net's word or a port's (`─@vin─`) makes every `─` on
-  that line the row's rail, named by the word, as a tap row's rail is
+  that line the row's rail (on a picture of frames, every `─` in the
+  row's frame's columns), named by the word, as a tap row's rail is
   named, so an `m1` run with a port written in it on a row's line isn't
   a run: "tail has no rail", or for a row of resistors, its rail on a
   line other than its last. Write such a port on another layer
   (`━@vin━•─`), beside a column, or as a bare `@`, which takes its net
   from the run and names no rail (`R1.b ─@─ R2.a`).
+- **A row of another frame is named in its own field** (see [Frames side
+  by side](#frames-side-by-side)): `, driver` starts a row in the second
+  frame, `driver` one in the first. A row named in another frame's field
+  than its brackets' is refused: "a row's first line needs its name, in
+  its frame's field of the margin"; two rows named in each other's fields,
+  on the line where both frames start, are drawn in the wrong frames'
+  columns, which `expand` refuses: "row source is drawn in the columns of
+  frame first, field 1 of the margin, but placed in frame second". A rail
+  drawn on across a gap to another frame's rail would join rows that stand
+  at their own heights: "the rails of power and power2 meet".
 - **An arrow to the cell's edge stands at the picture's edge** (see
   [Pins at the cell's edge](#pins-at-the-cells-edge)): on its first or
   last line, or in its leftmost or rightmost column, with nothing drawn
@@ -1457,6 +1551,9 @@ stacked pictures, lines run on through all of them.
     - the column or a label would enter or leave a row through its bracket,
       or the column would cross a run right beside one, where the run would
       read as ending;
+    - where frames stand side by side, the column or a label would move
+      from one frame's columns, or a gap between two, to another's, which
+      relates it to the frames' rows otherwise;
     - a label would come before another of its bundle that it came after,
       or after one it came before, the earlier line coming first where two
       start in one column: that hands out the bundle's contacts;

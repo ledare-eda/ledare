@@ -1,7 +1,7 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216) and 8
-(!206) are built, the rest isn't.
+Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5 (!217)
+and 8 (!206) are built, the rest isn't.
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
@@ -17,7 +17,8 @@ resistor-load preamplifier's loads, above its rows, are a row of
 resistors (step 1). The Miller OTA places stacks of rows side by side,
 with its compensation's resistor and capacitor beside them; a picture
 draws one stack of native rows, its passive rows among them (rows of
-resistors since step 1, a capacitor's since step 4). In
+resistors since step 1, a capacitor's since step 4), or since step 5
+frames of them side by side, the gaps between frames pinned. In
 short: frames, stacks of rows that may hold passive rows, stand side by
 side, the gaps between them derived as gap 19 derives the rows'; one
 picture draws them all; the routing IR doesn't change.
@@ -49,7 +50,11 @@ compositions, until step 9 deletes it, as `capacitor` did with the rows
 engine's passive, so step 4 named a capacitor's row `capacitors`, as
 `resistors` names a row of resistors (one capacitor a row, its
 `contacts` stated, decisions/authored_routing.md, "A row of a capacitor
-is drawn as `Layout.capacitor` draws one, ..."). `place_rows(*rows)`
+is drawn as `Layout.capacitor` draws one, ..."). Step 5 kept `frame` and
+`place_frames`: unlike `capacitor`, no name that `layout.py` exports
+clashes, and the rows engine's frames are the same idea, which step 9
+deletes (decisions/authored_routing.md, "Frames of rows stand side by
+side, ..."). `align` has no default. `place_rows(*rows)`
 stays, the placement of one frame. Row names are unique across the
 frames, as the picture names its rows by them.
 
@@ -176,7 +181,10 @@ One picture draws every frame of a cell, side by side on its lines:
   that row; with a name, it starts another, as consecutive tap rows do
   today. Where the first frame starts no row, its field may name the line,
   as a channel line is named today; a line's elements are named by its
-  first non-empty field. Rows of different frames on one line say nothing
+  first non-empty field. As built (step 5), a pair of brackets in the
+  columns of a frame's rows so far is that frame's, so that a line whose
+  first frame starts no row doesn't give the second frame's pair to the
+  first. Rows of different frames on one line say nothing
   about their heights: rows aligned at one height, or not.
 - **Lines relate frames only through what crosses between them.** What a
   gap holds is runs, as a channel's: lanes are columns, arms are runs from
@@ -190,7 +198,11 @@ One picture draws every frame of a cell, side by side on its lines:
 - **A rail is its own row's.** Its `─` are those within its row's
   brackets and those that go on from them beyond a bracket, to landings
   or an edge's arrow; another frame may draw `m1` on that line, which
-  pictures.md's "the line holds no other m1" now says of one frame.
+  pictures.md's "the line holds no other m1" now says of one frame. As
+  built (step 5), every `─` in its frame's columns is the rail, as a
+  one-frame picture's line is, the first frame's columns reaching to the
+  picture's left and the last's to its right, and in a gap those that go
+  on from its bracket; two rows' rails that meet are refused.
 - **A passive row's labels are its devices' terminals**, by the
   schematic's names: `R1.a`, `R1.b`, `CC.a`, `CC.b`. A resistor row's
   last line is its tap's rail, its body. A via touching such a label
@@ -499,7 +511,10 @@ measured otherwise:
 - frames: `NativeRows` for several frames, each row's frame, each frame's
   x offset, the frames' gaps stated and free (`AtLeast`) and their
   alignment; the packing by `spacing.clearance` (`:cells`), as
-  `side_by_side` does.
+  `side_by_side` does. Built in step 5 but for free gaps:
+  `native.place_frames`, `NativeFrame`, `NativeRow.frame`,
+  `NativeRows.adjacent`, the packing with a passive row's clearance and
+  n+ and p+ apart besides.
 
 **Lowering** (`lowering.py`, with `metric.py` and `layout.py`):
 
@@ -513,6 +528,11 @@ measured otherwise:
   height and each frame's x; `Room` (`metric.py`) reports frames' gaps
   beside `RowGap`; `Layout._widened` (`layout.py`) places the frames
   again, at least those gaps apart, by the rules at their new heights.
+  Built in step 5 (`_frames_room`, `FrameGap`), the aligned rows kept
+  rather than tied (tying can come with step 6 or 7), and each row as near
+  its aligned row as it can be;
+  `_widened` places the frames again at their pinned gaps, or as the
+  rules at the new heights ask.
 - an object's own space: a passive row's bound keeps other metal of its
   plate's layer its drawing's clearance (a capacitor's `space_nm`), which
   isn't a rule between layers, as `spacing.obstacles_of` gives
@@ -526,7 +546,8 @@ measured otherwise:
 - several rows per line and the positional margin; a rail per row, its
   `─` within or beyond its brackets; `Picture.band_of(line)` becoming the
   row at a line and column, and `_band_for`, `_check_rows` and `_orders`
-  (a line's obstacles are all its rows) working per frame.
+  (a line's obstacles are all its rows) working per frame. Built in
+  step 5, with `Picture.frames` and `rail_rows`.
 - passive labels: pins (`Design.pin`), landings on them
   (`Design.via(at=...)`), wires from them; a resistor row's rail.
 - `frame=` on declarations: `_correspond`, `_ports`, `_within`, and
@@ -605,7 +626,23 @@ that entry, as AGENTS.md says.
    elements are named after its own names for columns and lines" (the
    positional margin); and pictures.md's rail rule. *Evidence:* fixtures
    of two stacks and a passive frame, with DRC and LVS on both PDKs;
-   every one-frame golden unchanged.
+   every one-frame golden unchanged. **Built** (!217):
+   `frame("core", *rows, gaps=...)` and `Layout.place_frames(*frames,
+   gaps=[...], align="top")`, `align` stated, each gap between frames
+   pinned, `auto` and `at_least` refused there until step 6; the lowering's
+   `$frame.<name>`, every row's x within its frame, and its room keeping
+   each frame's aligned row, reporting the frames' gaps; one picture of the
+   frames, the margin a field per frame, each row's rail its own, a label
+   naming its frame's rows, `draw` relating what stands in two frames'
+   columns left to right only, the move tool keeping a column in its
+   frame's columns, and no symmetry declarations until `frame=` (step 7).
+   The fixtures in `ic/ledare/layout/routing/pictures/frame_cases.py` (a
+   two-stage amplifier's stages and compensation, a capacitor and a
+   resistor, aligned at their tops, and at their bottoms with the resistor
+   over the capacitor), a picture per PDK, are checked by
+   `:frames_check_test_<pdk>`; decisions/authored_routing.md, "Frames of
+   rows stand side by side, ..." and "One picture draws frames side by
+   side, ...".
 6. **The free gaps between frames** (`at_least`, `auto`), placed again by
    the rules at their new heights. It changes the gap entry above again.
    *Evidence:* the fixtures' gaps derived and pinned by their tests; every

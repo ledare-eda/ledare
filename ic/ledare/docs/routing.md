@@ -12,7 +12,8 @@ these calls: see [pictures.md](pictures.md).
 This is an additional routing interface. `Layout.rows` still supplies its usual
 automatic placement and routing. `Layout.place_rows` supplies native
 placement of transistors, resistors and capacitors for authored routing,
-alongside placed passive terminals and other explicit metal windows.
+and `Layout.place_frames` frames of such rows side by side, alongside
+placed passive terminals and other explicit metal windows.
 Device geometry, taps, wells and guard rings belong to the surrounding
 layout construction.
 
@@ -328,8 +329,8 @@ a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
   metal that touched the plate would be part of it.
 
 A passive row needs no transistors; the rows engine (`Layout.rows`)
-doesn't take one. Passive rows beside other stacks of rows are still to
-come ([proposals/composition.md](proposals/composition.md)).
+doesn't take one. A frame of passive rows stands beside frames of
+transistors (see [Frames side by side](#frames-side-by-side)).
 
 A tap row's `m1` rail is the least that holds a via's pad either way,
 unless `place_rows(..., rail_widths={"mid": nm})` states how tall to draw
@@ -393,6 +394,66 @@ error says what can't hold whatever the gaps, or which pinned gap needs
 more room; on pinned gaps, edit the routing or the gap, which the error
 gives where more room would do (see
 [When constraints contradict](#when-constraints-contradict)).
+
+### Frames side by side
+
+`place_rows` places one frame of rows, about one axis. `Layout.place_frames`
+places frames side by side, left to right, each a `frame` of rows as
+`place_rows` takes them (`frame` from `ic.ledare.layout.layout`), as a
+two-stage amplifier's stages and its compensation
+(`ic/ledare/layout/routing/pictures/frame_cases.py`):
+
+```python
+first = frame(
+    "first",
+    tap("vdd", name="power"),
+    row("MP1", name="load", sd="up"),
+    row("MN1", name="input", sd="down"),
+    tap("vss", name="ground"),
+)
+second = frame("second", tap("vdd", name="power2"), ...)
+compensation = frame(
+    "compensation",
+    capacitors("CC", name="cc", contacts="left"),
+    resistors("RZ", name="rz", flipped=("RZ",)),
+)
+native = layout.place_frames(first, second, compensation, gaps=[2000, 2500], align="top")
+```
+
+- Each frame's rows are placed as `place_rows` places them, about an axis
+  of the frame's own, with the frame's `gaps` between them (omitted, every
+  gap `auto`). Rows' names are unique across the frames, as a picture
+  names them.
+- The frames are aligned at their top rows' tops (`align="top"`) or their
+  bottom rows' bottoms (`"bottom"`), which the layout states: neither is
+  the natural one. The first frame stands where `place_rows` would put its
+  rows, its axis at x = 0 and its bottom row's diffusion from y = 0, from
+  which `pins_at`'s places count.
+- Each frame stands as near the frames before it as the rules between
+  their shapes allow, as `side_by_side` places blocks (`spacing.clearance`,
+  implants and wells among them; a passive row's drawing's clearance kept
+  from its envelope, as rows above and below it keep it; n+ and p+
+  implants, which no rule spaces, never overlapping), but at least `gaps`
+  nm from the one before, between their envelopes, the boxes of their
+  rows': one gap between each two neighbouring frames, 0 for as near as
+  the rules allow. A gap between frames is pinned: the routing can't widen
+  it, and `place_frames` refuses `auto` and `at_least` there, which are
+  still to come ([proposals/composition.md](proposals/composition.md),
+  step 6).
+- `native.frames` gives each frame as placed: its offset across, its
+  envelope and its extent (`NativeFrame`); `native.frame_gaps` and
+  `native.align` how the layout placed them; and each row's `frame` its
+  frame's name. `native.stated` holds each frame's gaps in turn, and
+  `native.adjacent` each gap's two rows.
+- Where a lowering widens a frame's gaps, the layout places every frame
+  again, each at its new height, aligned as stated, and as far from the
+  one before as stated or as the rules between their shapes there ask.
+  Every row's x within its frame is kept; a frame may move across as a
+  whole, and the routing's pins and objects of its rows move with it.
+- `finish` checks each frame's rows on their own: their dummies, and the
+  rows that a `clear` keeps clear, which are one frame's. The schematic's
+  pairs are checked as `place_rows` checks them, each frame's rows
+  mirrored about its own axis.
 
 `native.objects` contains `row.<name>` active-region bounds,
 `native.<contact-name>` supporting rectangles (including rails), and
@@ -592,7 +653,28 @@ kept, each that moves with a row from its row's offset (`$row.tail >= pin.y
 Where the layout pins some gaps and lets others widen (see
 [Native transistor rows](#native-transistor-rows)), the room keeps the
 pinned ones, and only where they must widen too, it says so of each: "tail
-to vss 445 nm (placed 160, pinned)". Finding the room
+to vss 445 nm (placed 160, pinned)".
+
+Where frames stand side by side (`place_frames`), what moves with a row
+moves across with its frame too, from its frame's offset
+(`$frame.<name>`), so the room frees each frame's rows but its aligned
+row, its top row for frames aligned at their tops and its bottom row for
+those aligned at their bottoms, which so stay aligned, and each frame but
+the first across, each gap between frames at least as placed. Of the gaps
+that hold, the frames' span is the least, then their width, then each row
+as near its aligned row as it can be, then each frame as far left; a
+conflict along the rows (x) gives a room too, as it may relate frames. The
+gaps between frames are pinned, so the error says which of them needs more
+room, beside each frame's rows' gaps; the fixtures' TOP with its second gap
+pinned at 1000 nm, too narrow for out's column beside the capacitor's
+plate:
+
+```text
+More room between the rows and the frames would let them all hold, at the least power to load 625 nm (placed 160), load to input 615 nm (placed 240), input to ground 625 nm (placed 160), power2 to source 655 nm (placed 160), source to driver 1865 nm (placed 240), driver to ground2 625 nm (placed 160) and frames second to compensation 1725 nm (placed 1630, pinned): Layout.place_frames's gaps=[2260, 1725] nm, left to right, and the frames' own, top to bottom: first's gaps=[625, 615, 625]; second's gaps=[655, 1865, 625]; compensation's gaps=[1200] nm.
+```
+
+Stated so (the rows' gaps may stay `auto`, which `draw` widens), the
+frames hold the routing. Finding the room
 is a solve of its own, which runs only once the error's message or its
 `room` is asked for, so that `draw`, which recovers from some conflicts by
 turning orders, doesn't pay for it; where finding it fails, the message

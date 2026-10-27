@@ -388,6 +388,82 @@ py_test(
     ]
 ]
 
+# Frames side by side, routed from one picture of them all: a two-stage
+# amplifier's stages and its compensation, aligned at their tops and at
+# their bottoms, each with a picture per PDK.
+py_library(
+    name = "frame_cases",
+    testonly = True,
+    srcs = ["frame_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# Frames side by side in a picture: the margin's fields, each row's rail,
+# what the expansion makes of the frames' rows, the lowering on them and
+# the room between them in its error, and every edit of frame_cases'
+# pictures. Small: it draws the cases a few times on each PDK and expands
+# every edit of their pictures, in about 9 s, 18 s at a load of 35.
+py_test(
+    name = "frames_test",
+    size = "small",
+    srcs = ["frames_test.py"],
+    deps = [
+        ":frame_cases",
+        ":pictures",
+        ":testing",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+# DRC and LVS of frame_cases, on each PDK, and each case lowered again
+# under reversed names. Small: drawing and checking the two cases took 4 s,
+# 10 s at a load of 35.
+[
+    py_test(
+        name = "frames_check_test_" + pdk,
+        size = "small",
+        srcs = ["frames_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "frames_check_test.py",
+        deps = [
+            ":frame_cases",
+            ":pictures",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/layout/routing:renaming",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # Wires of a stated width, with arrays of cuts where they meet, a rail of a
 # stated width and wide metal, drawn from a picture.
 py_library(

@@ -6,7 +6,8 @@ net it belongs to, and `finish` checks the connections before DRC and LVS
 run. The result is a `Cell`: data (`ic/ledare/layout/cell.proto`), which
 the framework writes to GDS.
 
-A block's transistors are placed in named rows (`layout.place_rows`) and
+A block's transistors are placed in named rows (`layout.place_rows`), or
+in frames of rows side by side (`layout.place_frames`), and
 routed from [routing pictures](pictures.md): drawings of the wires on the
 placed rows, which expand into [authored routing](routing.md). That is a
 block's default layout wherever a picture can state its routing; the
@@ -18,7 +19,7 @@ block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
-| `layout.place_rows`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows, the gaps between them pinned (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
 | `layout.rows(...)` | The layouts not yet ported | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make ([Rows](#rows)) |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
@@ -1051,7 +1052,8 @@ pins { port: "inn" at { nm: 560 } }
 Each place is along the edge where the schematic says a parent joins the
 port, in the cell's own frame: x for the top and bottom edges, from the
 axis (x = 0) for rows; y for the left and right, from the bottom of the
-lowest row's diffusion (y = 0) for rows. `pins_at` refuses a port without
+lowest row's diffusion (y = 0) for rows; for frames of rows side by side
+(`place_frames`), the first frame's axis and its lowest row's. `pins_at` refuses a port without
 an edge, where a place along one means nothing. The lowering of authored
 routing puts the boundary that ends each stated port's exported wire at
 its edge there, as a constraint of the block's own solve
@@ -1492,7 +1494,11 @@ capacitor, a row of its own, `capacitors("CC", name="cc",
 contacts="left")`, drawn as `capacitor` draws it, its top plates centred on
 the axis; the lowering keeps other metal of its bottom plate's layer the
 plate's space (1.2 µm) from it, and a picture reaches its terminals,
-`CC.a` and `CC.b`, by runs on the metal above the plate.
+`CC.a` and `CC.b`, by runs on the metal above the plate. Passive rows
+that stand beside the rows rather than among them, as a Miller
+compensation does beside its stages, are a frame of their own, which
+`place_frames` places beside the rows' frames
+([routing.md](routing.md#frames-side-by-side)).
 
 ## Shapes
 

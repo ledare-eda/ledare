@@ -203,6 +203,23 @@ class Constraints:
         )
         return {n: solved[n] * self.grid for n in names}
 
+    def least(
+        self,
+        objective: Mapping[str, int],
+        extent: Mapping[str, int],
+        ties: Sequence[str],
+    ) -> dict[str, int]:
+        """Values that meet every relation: ``objective`` the least it can
+        be, then among those ``extent``, then each of ``ties`` in turn as
+        low as it can be with those before it where they are. Raises
+        ConstraintError where nothing meets the relations, with a conflict
+        among them."""
+        self.check_differences()
+        solved = self._metric().solve(
+            dict(objective), dict(extent), ties, rest=False, narrow=True
+        )
+        return {n: v * self.grid for n, v in solved.items()}
+
     def _metric(self) -> IntegerMetric:
         rows = [
             Row(

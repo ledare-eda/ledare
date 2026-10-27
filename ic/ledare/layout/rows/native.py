@@ -8,6 +8,12 @@ matched resistors (`passives.resistors`) or of a MIM capacitor
 rows by the rules between their shapes and its drawing's clearance
 (`stacking.native_offsets`); its terminals, and a resistor row's tap's
 rail, are named contacts as a row's are.
+
+Rows so placed are one frame (`place`). Several frames (`frame`) stand
+side by side (`place_frames`), each placed as one is, aligned at their top
+rows' tops or their bottom rows' bottoms, each as near the frames before
+it as the rules between their shapes allow, or a pinned distance from the
+one before.
 """
 
 from __future__ import annotations
@@ -15,7 +21,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
+from itertools import pairwise
 from types import MappingProxyType
 from typing import Literal
 
@@ -29,6 +36,7 @@ from ic.ledare.layout.rows.plan import PlanError, RowsError, Stack, Taps, Transi
 from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import check_distances, nearest
+from ic.ledare.layout.spacing import clearance as shapes_clearance
 from ic.ledare.layout.tech import Tech, TechError
 
 
@@ -234,7 +242,11 @@ class NativeRow:
     which every shape, contact and bound of the row moves with. A passive
     row's contacts are its devices' terminals a and b (``terminal``); a
     resistor row's ``rail`` is its tap's, their body terminal, and a
-    capacitor row has none.
+    capacitor row has none. ``frame`` names the frame that the row is in,
+    where several stand side by side (`place_frames`), else "".
+    ``clearance`` is a passive row's drawing's clearance
+    (`passives.Drawing.clearance`), which other rows' shapes keep from its
+    envelope; 0 for other rows.
     """
 
     declaration: Native
@@ -244,6 +256,8 @@ class NativeRow:
     rail: NativeContact | None
     nets: frozenset[str] = frozenset()
     offset: int = 0
+    frame: str = ""
+    clearance: int = 0
 
     @property
     def obstacle(self) -> str:
@@ -299,6 +313,67 @@ auto = AtLeast(0)
 # A gap as Layout.place_rows takes it: pinned, in nm, or at least that.
 Gap = int | AtLeast
 
+# Where frames side by side are aligned (Layout.place_frames): their top
+# rows' tops level, or their bottom rows' bottoms.
+Align = Literal["top", "bottom"]
+
+
+@dataclass(frozen=True)
+class Frame:
+    """A frame of `Layout.place_frames`, as the item `frame` writes it:
+    ``rows``, named rows of transistors, taps, resistors or a capacitor
+    from the top down, placed as `Layout.place_rows` places rows, about an
+    axis of their own, with ``gaps`` between them as `place_rows` takes
+    them; and its ``name``, which the frames' gaps and errors name it by."""
+
+    name: str
+    rows: tuple[Native, ...]
+    gaps: tuple[Gap, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.name, str) or not re.fullmatch(
+            r"[A-Za-z_]\w*", self.name
+        ):
+            raise RowsError(
+                f"frame({self.name!r}): a frame's name is a letter or _, then "
+                "letters, digits or _"
+            )
+        if not self.rows:
+            raise RowsError(f"frame({self.name!r}): a frame holds one row or more")
+
+    def __repr__(self) -> str:
+        rows = ", ".join(repr(r) for r in self.rows)
+        gaps = f", gaps={list(self.gaps)!r}" if self.gaps else ""
+        return f"frame({self.name!r}, {rows}{gaps})"
+
+
+def frame(name: str, *rows: Native, gaps: Sequence[Gap] = ()) -> Frame:
+    """A frame for `Layout.place_frames`: ``rows`` from the top down, as
+    `Layout.place_rows` takes them, with ``gaps`` between them as it takes
+    them (omitted, every gap ``auto``): frame("core", tap("vdd",
+    name="top"), row("M1 | M2", name="pair", sd="down"), tap("vss",
+    name="ground")). A name that isn't a word, and no rows, are a
+    RowsError."""
+    return Frame(name, tuple(rows), tuple(gaps))
+
+
+@dataclass(frozen=True)
+class NativeFrame:
+    """A frame as `place_frames` placed it beside the others: its name, its
+    rows' names from the top down, and how far right it was moved from its
+    own coordinates, whose axis is at x = 0 (``offset``), which every one
+    of its rows' shapes, contacts and bounds moved with; its ``envelope``,
+    the box of its rows' envelopes, between which the gaps between frames
+    are measured; and its ``extent``, the box of every shape that it draws,
+    its implants and wells among them, which are its ``shapes``."""
+
+    name: str
+    rows: tuple[str, ...]
+    offset: int
+    envelope: Rect
+    extent: Rect
+    shapes: tuple[Shape, ...] = field(default=(), repr=False)
+
 
 @dataclass(frozen=True)
 class Reach:
@@ -342,6 +417,14 @@ class NativeRows:
     it, its drawing's clearance (the capacitor rules' ``space_nm``), which
     is no rule between layers: an order keeps it as it keeps the rules'
     (see `lowering.lower`).
+
+    Where several frames stand side by side (`place_frames`), ``frames``
+    are they, left to right, and ``rows`` theirs, frame by frame, each
+    frame's from the top down; ``stated`` are each frame's gaps in turn,
+    between its rows (``adjacent`` gives each gap's rows), ``frame_gaps``
+    the gaps between the frames, left to right, pinned, in nm, and
+    ``align`` where they are aligned. Where one frame is placed
+    (`place`), ``frames`` and ``frame_gaps`` are empty and ``align`` None.
     """
 
     rows: tuple[NativeRow, ...]
@@ -360,11 +443,25 @@ class NativeRows:
     strips: Mapping[str, int] = MappingProxyType({})
     plates: Mapping[str, int] = MappingProxyType({})
     object_spaces: Mapping[str, Mapping[str, int]] = MappingProxyType({})
+    frames: tuple[NativeFrame, ...] = ()
+    frame_gaps: tuple[int, ...] = ()
+    align: Align | None = None
 
     @property
     def free(self) -> tuple[bool, ...]:
         """Which gaps, top to bottom, a lowering may widen."""
         return tuple(isinstance(g, AtLeast) for g in self.stated)
+
+    @property
+    def adjacent(self) -> tuple[tuple[int, int], ...]:
+        """The rows of each gap of ``stated``, the one above and the one
+        below it, by their index in ``rows``: each two neighbours of one
+        frame, top to bottom, frame by frame."""
+        return tuple(
+            (i, i + 1)
+            for i, (upper, lower) in enumerate(pairwise(self.rows))
+            if upper.frame == lower.frame
+        )
 
     def row(self, declaration: Native) -> NativeRow:
         """Resolve the actual declaration object; an equal copy is not owned here."""
@@ -435,6 +532,357 @@ def place(
         raise RowsError(str(error)) from error
 
 
+def place_frames(
+    tech: Tech,
+    frames: Sequence[Frame],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    *,
+    resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
+    gaps: Sequence[Gap],
+    align: str,
+    rail_widths: Mapping[str, int] | None = None,
+    at: Sequence[Sequence[int]] | None = None,
+) -> NativeRows:
+    """Place ``frames`` side by side, left to right: each frame's rows as
+    `place` places one frame's, about an axis of its own, with its gaps;
+    the frames aligned at their top rows' tops or their bottom rows'
+    bottoms (``align``), the first where `place` puts it, its axis at
+    x = 0 and its bottom row's origin at y = 0; and each frame as near the
+    frames before it as the rules between their shapes allow, implants and
+    wells among them, a passive row's drawing's clearance kept from its
+    envelope, and n+ and p+ implants not overlapping (`_clearance`), but
+    ``gaps`` nm at least from the one before, envelope to envelope. A gap
+    between frames is a number of nm, pinned: the routing can't widen it.
+    ``at`` are each frame's gaps between its rows where a lowering places
+    the rows again, wider (`Layout._widened`), the frames' as stated.
+    ``rail_widths`` are as `place` takes them, by tap rows' names, which
+    are unique across the frames, as are all rows' names."""
+    try:
+        return _place_frames(
+            tech,
+            frames,
+            devices,
+            resistors,
+            capacitors,
+            gaps=gaps,
+            align=align,
+            rail_widths=rail_widths or {},
+            at=at,
+        )
+    except (TechError, mos.MosError) as error:
+        raise RowsError(str(error)) from error
+
+
+# The implants that no rule spaces but that mustn't overlap: frames side by
+# side keep them apart, as one frame's rows meet them halfway. Placed from
+# envelope to envelope, which leave the rows' implants out, two frames'
+# implants of two kinds could overlap where nothing else keeps them apart
+# (on gf180mcuD an NMOS row's n+ reaches 0.23 um past its diffusion, a
+# p-tap's p+ 0.16 um past its tap, which keep 0.28 um; on sky130A 0.125
+# and 0.125 um against 0.27, none). It is defensive: in the frames tried,
+# frame_cases' and an NMOS row facing another frame's p-tap, an implant of
+# the same kind, or a well, faces within its rule's reach wherever one of
+# the other kind does, and keeps them further apart (on gf180mcuD two NMOS
+# rows' n+, 0.4 um apart, keep their diffusion 0.86 um apart), so that none
+# of their placements is set by it.
+_IMPLANTS = ("nplus", "pplus")
+
+
+def _place_frames(
+    tech: Tech,
+    frames: Sequence[Frame],
+    devices: Mapping[str, circuit_pb2.Mosfet],
+    resistors: Mapping[str, circuit_pb2.PdkResistor],
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
+    *,
+    gaps: Sequence[Gap],
+    align: str,
+    rail_widths: Mapping[str, int],
+    at: Sequence[Sequence[int]] | None,
+) -> NativeRows:
+    """Validate and place frames side by side (see `place_frames`)."""
+    if any(not isinstance(f, Frame) for f in frames):
+        raise RowsError("place_frames accepts only frame(...) declarations")
+    if len(frames) < 2:
+        raise RowsError(
+            "place_frames places two frames or more side by side; one frame's "
+            "rows are place_rows's"
+        )
+    names = [f.name for f in frames]
+    twice = sorted({n for n in names if names.count(n) > 1})
+    if twice:
+        raise RowsError(f"place_frames repeats frame name {twice[0]!r}")
+    # Each row's frame, by the row's name, which is unique across the frames,
+    # as a picture names the rows by them; and each passive device's.
+    owner: dict[str, str] = {}
+    drawn: dict[str, str] = {}
+    for f in frames:
+        for r in f.rows:
+            name = getattr(r, "name", None)
+            if isinstance(name, str) and owner.setdefault(name, f.name) != f.name:
+                raise RowsError(
+                    f"place_frames places row {name!r} in frames {owner[name]!r} and "
+                    f"{f.name!r}: a row's name is unique across the frames, as a "
+                    "picture names the rows by them"
+                )
+            if isinstance(r, PassiveRow):
+                for device in r.names:
+                    if drawn.setdefault(device, f.name) != f.name:
+                        raise RowsError(
+                            f"place_frames draws {device} in frames "
+                            f"{drawn[device]!r} and {f.name!r}; a resistor or a "
+                            "capacitor is drawn once"
+                        )
+    if len(gaps) != len(frames) - 1:
+        raise RowsError(
+            "place_frames needs one gap between each two neighbouring frames, left "
+            f"to right: {len(frames) - 1} for {len(frames)} frames, not {len(gaps)}"
+        )
+    for (a, b), gap in zip(pairwise(names), gaps, strict=True):
+        if isinstance(gap, AtLeast):
+            raise RowsError(
+                f"place_frames: the gap between frames {a!r} and {b!r} is {gap!r}, "
+                "but a gap between frames is pinned, a number of nm, which the "
+                f"routing doesn't widen: state {gap.nm}, or 0 for as near as the "
+                "rules between their shapes allow"
+            )
+        if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0:
+            raise RowsError(
+                f"place_frames: the gap between frames {a!r} and {b!r} is {gap!r}; "
+                "a gap between frames is a nonnegative whole number of nm"
+            )
+    if align not in ("top", "bottom"):
+        raise RowsError(
+            f"place_frames align={align!r}: frames are aligned at their top rows' "
+            'tops, "top", or at their bottom rows\' bottoms, "bottom"'
+        )
+    taps = {r.name: f.name for f in frames for r in f.rows if isinstance(r, Taps)}
+    for name in sorted(rail_widths):
+        if name not in taps:
+            raise RowsError(
+                f"place_frames rail_widths names {name!r}, which is no tap row's name "
+                f"({', '.join(sorted(taps)) or 'there are none'})"
+            )
+    if at is not None and len(at) != len(frames):
+        raise RowsError("place_frames is placed again with one frame's gaps each")
+    placed: list[NativeRows] = []
+    for k, f in enumerate(frames):
+        placed.append(
+            _place(
+                tech,
+                f.rows,
+                devices,
+                resistors,
+                capacitors,
+                gaps=at[k] if at is not None else f.gaps,
+                stated=(
+                    (f.gaps or (auto,) * (len(f.rows) - 1)) if at is not None else None
+                ),
+                rail_widths={n: w for n, w in rail_widths.items() if taps[n] == f.name},
+                what=f"frame {f.name!r}",
+                frame=f.name,
+            )
+        )
+    pinned = tuple(g for g in gaps if isinstance(g, int))
+    first = placed[0]
+    moved = [first]
+    offsets = [0]
+    for k in range(1, len(placed)):
+        native = placed[k]
+        if align == "bottom":
+            dy = first.rows[-1].envelope.y0 - native.rows[-1].envelope.y0
+        else:
+            dy = first.rows[0].envelope.y1 - native.rows[0].envelope.y1
+        # The gap stated from the frame before, envelope to envelope, and
+        # as much more as the rules between the shapes of every frame before
+        # and this one's ask.
+        before = _envelope(moved[-1].rows)
+        dx = before.x1 + pinned[k - 1] - _envelope(native.rows).x0
+        trial = _shifted(native, dx, dy)
+        dx = tech.snap_up(dx + _clearance(tech, moved, trial))
+        moved.append(_shifted(native, dx, dy))
+        offsets.append(dx)
+    aligned: Align = "top" if align == "top" else "bottom"
+    return _merged(frames, moved, offsets, pinned, aligned, rail_widths)
+
+
+def _envelope(rows: Sequence[NativeRow]) -> Rect:
+    """The box of ``rows``' envelopes."""
+    return Rect.bounding(r.envelope for r in rows)
+
+
+def _clearance(tech: Tech, left: Sequence[NativeRows], right: NativeRows) -> int:
+    """How far the frame ``right`` must move right to keep the rules from
+    the frames ``left`` of it: the rules' space between their shapes'
+    layers (`spacing.clearance`), implants and wells among them; a passive
+    row's drawing's clearance, which the other frames' shapes keep from its
+    envelope, as rows above and below it keep it (`stacking`), the
+    descriptors giving no rules between its markers and other layers; and
+    n+ and p+ implants apart, which no rule spaces but which mustn't
+    overlap. Shapes nearer each other across y than a space keep it across
+    x."""
+    shapes = [s for frame in left for s in frame.shapes]
+    rows = [r for frame in left for r in frame.rows]
+    need = shapes_clearance(tech, shapes, list(right.shapes))
+    for row in rows:
+        box, space = row.envelope, row.clearance
+        for s in right.shapes if space else ():
+            if s.rect.y0 < box.y1 + space and box.y0 < s.rect.y1 + space:
+                need = max(need, box.x1 + space - s.rect.x0)
+    for row in right.rows:
+        box, space = row.envelope, row.clearance
+        for s in shapes if space else ():
+            if box.y0 < s.rect.y1 + space and s.rect.y0 < box.y1 + space:
+                need = max(need, s.rect.x1 + space - box.x0)
+    implants = [s for s in right.shapes if s.layer in _IMPLANTS]
+    for a in shapes:
+        if a.layer not in _IMPLANTS:
+            continue
+        for b in implants:
+            if b.layer != a.layer and a.rect.y0 < b.rect.y1 and b.rect.y0 < a.rect.y1:
+                need = max(need, a.rect.x1 - b.rect.x0)
+    return need
+
+
+def _shifted(native: NativeRows, dx: int, dy: int) -> NativeRows:
+    """``native``, every shape, contact, pin and bound moved by ``dx``
+    across and ``dy`` up, each row's offset ``dy`` higher."""
+
+    def shape(s: Shape) -> Shape:
+        return Shape(s.layer, s.rect.moved(dx, dy), s.net)
+
+    def contact(c: NativeContact) -> NativeContact:
+        return replace(c, shape=shape(c.shape), region=c.region.moved(dx, dy))
+
+    rows = tuple(
+        replace(
+            r,
+            active=r.active.moved(dx, dy),
+            envelope=r.envelope.moved(dx, dy),
+            contacts=tuple(contact(c) for c in r.contacts),
+            rail=None if r.rail is None else contact(r.rail),
+            offset=r.offset + dy,
+        )
+        for r in native.rows
+    )
+    return replace(
+        native,
+        rows=rows,
+        shapes=tuple(shape(s) for s in native.shapes),
+        pins=MappingProxyType({n: shape(s) for n, s in native.pins.items()}),
+        objects=MappingProxyType(
+            {n: rect.moved(dx, dy) for n, rect in native.objects.items()}
+        ),
+        owners=MappingProxyType({shape(s): r for s, r in native.owners.items()}),
+    )
+
+
+def _merged(
+    frames: Sequence[Frame],
+    placed: Sequence[NativeRows],
+    offsets: Sequence[int],
+    gaps: tuple[int, ...],
+    align: Align,
+    rail_widths: Mapping[str, int],
+) -> NativeRows:
+    """The frames ``placed`` side by side, moved right by ``offsets``, as
+    one placement."""
+    rows = tuple(r for native in placed for r in native.rows)
+    fingers: Counter[str] = Counter()
+    for native in placed:
+        fingers.update(native.fingers)
+
+    def merged(attribute: str) -> MappingProxyType:
+        found: dict[object, object] = {}
+        for native in placed:
+            found.update(getattr(native, attribute))
+        return MappingProxyType(found)
+
+    between = tuple(
+        _envelope(right.rows).x0 - _envelope(left.rows).x1
+        for left, right in pairwise(placed)
+    )
+    lines = [
+        f"Native frames, left to right, aligned at their {align} rows' {align}s; "
+        f"gaps between them (nm): {between}, stated as {gaps}:"
+    ]
+    for f, native, dx in zip(frames, placed, offsets, strict=True):
+        lines.append(f"frame {f.name!r}, its axis at x = {dx / 1000:g} um:")
+        lines.append(_described(native.rows, native.stated, rail_widths, indent="  "))
+    return NativeRows(
+        rows,
+        tuple(s for native in placed for s in native.shapes),
+        MappingProxyType(dict(fingers)),
+        building.gathered([d for native in placed for d in native.dummies]),
+        merged("pins"),
+        merged("objects"),
+        "\n".join(lines),
+        merged("object_layers"),
+        merged("anchors"),
+        merged("owners"),
+        tuple(reach for native in placed for reach in native.reaches),
+        tuple(g for native in placed for g in native.stated),
+        MappingProxyType(dict(rail_widths)),
+        merged("strips"),
+        merged("plates"),
+        merged("object_spaces"),
+        tuple(
+            NativeFrame(
+                f.name,
+                tuple(r.declaration.name for r in native.rows),
+                dx,
+                _envelope(native.rows),
+                Rect.bounding(s.rect for s in native.shapes),
+                native.shapes,
+            )
+            for f, native, dx in zip(frames, placed, offsets, strict=True)
+        ),
+        gaps,
+        align,
+    )
+
+
+def _described(
+    rows: Sequence[NativeRow],
+    stated: Sequence[Gap],
+    rail_widths: Mapping[str, int],
+    indent: str = "",
+) -> str:
+    """One frame's rows, top to bottom, where they are across the rows (and
+    across the frames, where several stand side by side), and their gaps,
+    as placed and as stated."""
+    framed = any(r.frame for r in rows)
+    lines = [
+        f"{r.declaration!r}: active "
+        + (
+            f"x = {r.active.x0 / 1000:g} to {r.active.x1 / 1000:g} um, "
+            if framed
+            else ""
+        )
+        + f"y = {r.active.y0 / 1000:g} to {r.active.y1 / 1000:g} um"
+        for r in rows
+    ]
+    tail: list[str] = []
+    if any(isinstance(g, AtLeast) for g in stated):
+        placed = tuple(
+            upper.envelope.y0 - lower.envelope.y1 for upper, lower in pairwise(rows)
+        )
+        tail.append(f"gaps (nm): {placed}, stated as ({', '.join(map(repr, stated))})")
+    else:
+        tail.append(f"minimum gaps (nm): {tuple(stated)}")
+    widths = {
+        n: w
+        for n, w in rail_widths.items()
+        if any(r.declaration.name == n for r in rows)
+    }
+    if widths:
+        tail.append(f"rail widths (nm): {dict(sorted(widths.items()))}")
+    return "\n".join(indent + line for line in lines) + "".join(
+        "\n" + indent + line for line in tail
+    )
+
+
 def _place(
     tech: Tech,
     rows: Sequence[Native],
@@ -445,26 +893,28 @@ def _place(
     gaps: Sequence[Gap],
     stated: Sequence[Gap] | None,
     rail_widths: Mapping[str, int],
+    what: str = "place_rows",
+    frame: str = "",
 ) -> NativeRows:
-    """Validate and construct native geometry before Layout emits any shapes."""
+    """Validate and construct native geometry before Layout emits any shapes:
+    the rows of one frame, named ``frame`` where several stand side by side
+    (`place_frames`), else "", its messages saying ``what`` placed them."""
     names: set[str] = set()
     for row in rows:
         if not isinstance(row, (Transistors, Taps, Resistors, Capacitors)):
             raise RowsError(
-                "place_rows accepts only named row(...), tap(...), "
+                f"{what} accepts only named row(...), tap(...), "
                 "resistors(...) and capacitors(...) declarations"
             )
         if not re.fullmatch(r"[A-Za-z0-9_]+", row.name):
             raise RowsError(
-                "place_rows requires each row and tap to have a name of letters, digits or '_'"
+                f"{what} requires each row and tap to have a name of letters, digits or '_'"
             )
         if row.name in names:
-            raise RowsError(f"place_rows repeats row name {row.name!r}")
+            raise RowsError(f"{what} repeats row name {row.name!r}")
         names.add(row.name)
         if isinstance(row, Transistors) and row.sd is None:
-            raise RowsError(
-                f"row {row.name!r}: place_rows requires sd='up' or sd='down'"
-            )
+            raise RowsError(f"row {row.name!r}: {what} requires sd='up' or sd='down'")
     # The rows of transistors and taps, which the rows' own rules check, and
     # the passive rows, which are drawn apart and stacked among them.
     cells = [row for row in rows if not isinstance(row, PassiveRow)]
@@ -474,7 +924,7 @@ def _place(
     )
     if drawn_twice:
         raise RowsError(
-            f"place_rows draws {', '.join(drawn_twice)} in two passive rows; a "
+            f"{what} draws {', '.join(drawn_twice)} in two passive rows; a "
             "resistor or a capacitor is drawn once"
         )
     # The rows of transistors and taps, by index from the top, above which a
@@ -496,7 +946,7 @@ def _place(
     rising = {len(cells) - k for k in breaks}
     if gaps and len(gaps) != len(rows) - 1:
         raise RowsError(
-            "place_rows needs one gap per adjacent row pair, from top to bottom"
+            f"{what} needs one gap per adjacent row pair, from top to bottom"
         )
     if any(
         not isinstance(g, AtLeast)
@@ -504,19 +954,19 @@ def _place(
         for g in gaps
     ):
         raise RowsError(
-            "place_rows gaps must be nonnegative integer nanometres, or at_least "
+            f"{what} gaps must be nonnegative integer nanometres, or at_least "
             "them (auto, at_least(n))"
         )
     taps = {row.name for row in rows if isinstance(row, Taps)}
     for name, width in sorted(rail_widths.items()):
         if name not in taps:
             raise RowsError(
-                f"place_rows rail_widths names {name!r}, which is no tap row's name "
+                f"{what} rail_widths names {name!r}, which is no tap row's name "
                 f"({', '.join(sorted(taps)) or 'there are none'})"
             )
         if not isinstance(width, int) or isinstance(width, bool) or width <= 0:
             raise RowsError(
-                f"place_rows rail_widths gives {name!r} {width!r}: a rail's width is "
+                f"{what} rail_widths gives {name!r} {width!r}: a rail's width is "
                 "a whole number of nanometres"
             )
     # Omitted, every gap is auto: as near as the rules let the rows be, and
@@ -600,6 +1050,7 @@ def _place(
                     object_layers,
                     anchors,
                     owners,
+                    frame,
                 )
             )
             continue
@@ -649,6 +1100,7 @@ def _place(
                 rail,
                 frozenset(own_nets((declaration,), devices)),
                 offset,
+                frame,
             )
         )
     shapes = tuple(s for r in placed for s in r.shapes) + tuple(
@@ -669,27 +1121,8 @@ def _place(
         if isinstance(r, Capacitors)
         for n in r.names
     }
-    gaps_line = f"\nminimum gaps (nm): {actual_gaps}"
-    if any(isinstance(g, AtLeast) for g in stated):
-        placed_gaps = tuple(
-            upper.envelope.y0 - lower.envelope.y1
-            for upper, lower in zip(native, native[1:], strict=False)
-        )
-        gaps_line = (
-            f"\ngaps (nm): {placed_gaps}, stated as ({', '.join(map(repr, stated))})"
-        )
-    description = (
-        "Native rows (top to bottom):\n"
-        + "\n".join(
-            f"{r.declaration!r}: active y = {r.active.y0 / 1000:g} to {r.active.y1 / 1000:g} um"
-            for r in native
-        )
-        + gaps_line
-        + (
-            f"\nrail widths (nm): {dict(sorted(rail_widths.items()))}"
-            if rail_widths
-            else ""
-        )
+    description = "Native rows (top to bottom):\n" + _described(
+        native, stated, rail_widths
     )
     return NativeRows(
         tuple(native),
@@ -916,10 +1349,12 @@ def _passive_row(
     object_layers: dict[str, tuple[str, ...]],
     anchors: dict[str, str],
     owners: dict[Shape, str],
+    frame: str = "",
 ) -> NativeRow:
     """A placed passive row, its terminals and a resistor row's tap's rail
     named as a row's contacts are (``{row}.{device}.{a or b}``,
-    ``{row}.rail``), its bound its conductors and cuts, with their layers."""
+    ``{row}.rail``), its bound its conductors and cuts, with their layers,
+    in ``frame``."""
     name = declaration.name
     owners.update(dict.fromkeys(drawn.shapes, name))
     contacts: list[NativeContact] = []
@@ -952,6 +1387,8 @@ def _passive_row(
         rail,
         frozenset({s.net for s in drawn.shapes if s.net}),
         offset,
+        frame,
+        drawn.clearance,
     )
 
 

@@ -1,7 +1,7 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213 and !216 reported about Ledare itself (gaps,
+!188 to !193, !206, !209, !210, !213, !216 and !217 reported about Ledare itself (gaps,
 footguns, error messages, ergonomics, tooling and docs), each claim about
 the code checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
@@ -24,6 +24,7 @@ An item names the merge requests whose authors raised it:
 | !210 | The resistor-load preamplifier's picture (composition.md's step 2) |
 | !213 | The voltage divider's pictures (composition.md's step 3) |
 | !216 | Capacitor rows among native rows, routed from pictures (composition.md's step 4) |
+| !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -60,8 +61,9 @@ and functions rather than lines, which move.
   resistors among a stack's rows, which a picture routes through their
   terminals' labels, is built (!209), and so are its step 2, the
   resistor-load preamplifier's picture (!210), its step 3, the
-  voltage divider's pictures (!213), and its step 4, rows of a capacitor
-  (!216); the rest isn't.
+  voltage divider's pictures (!213), its step 4, rows of a capacitor
+  (!216), and its step 5, frames of rows side by side, the gaps between
+  them pinned (!217); the rest isn't.
 - **The last block on the rows engine**, `miller_ota`, then deleting
   the rows engine's routing (routing_pictures.md, "Next", step 9). The
   Miller OTA (stacks side by side, its compensation's resistor and
@@ -241,16 +243,57 @@ costs:
   1.2 µm from other metal of its layer, stands for every layer, so the
   fixtures' rows stand 1.2 to 1.4 µm from the capacitor where the
   descriptors give no rule between its layers and their diffusion, poly,
-  `m1` or wells. Frames side by side (composition.md, step 5) are to be
-  packed by `spacing.clearance`, which keeps the plate's space on its
-  own layer only (`spacing.obstacles_of`), so a capacitor would be kept
-  from a stack's rows by one measure within its frame and another beside
-  it. And as stacking keeps each layer's space between two passive rows,
+  `m1` or wells. Frames side by side (!217) are packed by
+  `spacing.clearance`, which keeps the plate's space on its own layer only
+  (`spacing.obstacles_of`), and keep a passive row's drawing's clearance
+  from its envelope against every other frame's shapes besides
+  (`native._clearance`), so a capacitor is kept from a stack's rows by one
+  measure within its frame and beside it, at that cost either way. And as
+  stacking keeps each layer's space between two passive rows,
   two capacitor rows on GF180MCU would stand DE.4's 20 µm apart, their
   NDMYs unmerged (`stacking._rules_gap`; read from the code, not
   measured). *Proposal:* stacking keeps a capacitor's own space on its
   plate's layer, as the lowering and the packing do, and draws one NDMY
   over capacitor rows nearer than its space.
+- **The gaps between frames are pinned** (!217). `place_frames` refuses
+  `auto` and `at_least` between frames, so the Miller OTA's `stage_gap`,
+  a least of 5 µm, can't be stated yet: composition.md's step 6 frees
+  them. The room already frees the frames across, each gap at least as
+  placed, and reports them (`_frames_room`, `FrameGap`), and
+  `Room.widens` counts them, whose `free` is always False. Left:
+  `FrameGap.free` from the stated gaps; `Layout._widened` and `draw`'s
+  loop taking the frames' gaps beside the rows' (both take `room.gaps`,
+  the rows', alone); and placing the frames again with the room's gaps as
+  least values, as far apart as the rules at their new heights ask,
+  which may be more than the room found, so that a lowering may place
+  them again more than once (composition.md, section 1). *Proposal:*
+  composition.md's step 6.
+- **A picture of frames takes no symmetry declarations** (!217). `expand`
+  refuses them until a declaration's `frame=` confines one to a frame's
+  columns (composition.md, section 1); the Miller OTA's core states its
+  `mirror_x` and `half_turn` within its frame (section 3). More hangs on
+  them: `_check_mirrored_rows` refuses a matched group in several rows
+  whose gaps the lowering derives unless a declaration keeps those gaps
+  each other's images (`_gaps_together`), which on frames returns each
+  gap alone, so a group whose members stand in a frame's rows in unequal
+  shares, which a declaration would hold together, is refused whatever
+  the picture draws. *Proposal:* step 7 adds `frame=` to `_correspond`, `_ports`,
+  `_within` and `_about` (composition.md, section 4), and `_gaps_together`
+  per frame, its gaps indexed by `NativeRows.adjacent` rather than by the
+  row above, as `_check_mirrored_rows` indexes them since !217.
+- **Frames align at their rows' envelopes, not their rails** (!217).
+  Bottom alignment levels the bottom rows' envelopes, so two tap rows'
+  rails stand level, which the fixtures' BOTTOM joins by one run; a row
+  of resistors' envelope is its drawing's box, its tap's implant and the
+  markers included, where a tap row's leaves its implant out, so its
+  rail needn't stand level with a tap row's (read from the code, not
+  measured). composition.md's sky130A Miller drawing runs `vss` along
+  the ground rail's line, "both bottom rails being level", the core's
+  ground tap's and the compensation's resistor's: unchecked. BOTTOM's
+  compensation ends with its capacitor, and joins its resistor's rail
+  through a column. *Proposal:* step 7 measures it; where they don't
+  stand level, a column, as BOTTOM's, or decision 3's deferred alignment
+  of named rows (`align=("ground", "ground2")`).
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -377,7 +420,9 @@ costs:
   and the lowering then raises `no lower anchor for
   ['end.C14.chain.x']; add a spatial relation to a terminal or placed
   object`, naming the run's end but not that the port holds nothing.
-  *Proposal:* `expand` refuses a run whose end is a port and nothing
+  !217's first draft met it again, `@inp━━━━━━━• inp.g↑` (`no lower
+  anchor for ['end.C26.load+2.x']`), until an arrow took the run to the
+  edge. *Proposal:* `expand` refuses a run whose end is a port and nothing
   else, as it refuses other runs that end at nothing, naming the cell.
 - **After a spec's simulations fail to build, the last report stays in
   `bazel-testlogs`** (!210). A simulation action that times out fails
@@ -398,8 +443,47 @@ costs:
   took its loads' rail on beyond its brackets to `vss`'s straps, which a
   column inserted after the bracket broke, failing its edits test; it
   lands on the rail's ends and feeds them on `m2` instead, as the current
-  DAC's taps are fed (!210). *Proposal:* grow a rail across its row's
-  bracket where it goes on beyond it.
+  DAC's taps are fed (!210). The frames' fixture TOP takes one such edit,
+  at its resistor's bracket, which `frames_test` pins (!217). Letting a
+  row's bracket stand on a rail (`_on_rails`), which grows the rail there,
+  drew those edits, but changed what the tools accept elsewhere too: the
+  StrongARM's picture test's summary (30 to 31 edits that change the
+  symmetry, 22 to 23 misaligned), a refusal that `supplies_test` pins,
+  and CHAIN's pinned error, so it went back out of !217. *Proposal:* grow
+  a rail across its row's bracket where it goes on beyond it, in a change
+  of its own that pins those summaries again (see the editing-tool
+  direction, !215's "A picture can't be edited structurally, ...").
+- **On the line where frames' first rows start, a missing pair makes the
+  first field the line's name** (!217). Until a frame has rows, `parse`
+  gives a line's pairs of brackets to its non-empty fields in order, and
+  where there is one pair fewer than fields, reads the first field as the
+  line's name, as a channel line is named; so `top, top2` drawn with one
+  pair reads `top` as a line and gives the pair to `top2`, and the error
+  comes lines later, as the frames' spans overlapping or brackets moving.
+  Once a frame has rows, a pair in their columns is its own, and the error
+  is on the line ("its margin starts row mid2, but the line draws no
+  brackets for it"). *Proposal:* where no frame has rows yet, refuse the
+  case that the count alone decides, asking for the pair, or for the
+  line's name on a line of its own.
+- **In a gap between frames, `─` beyond a blank is `m1`, not a broken
+  rail** (!217). A rail goes on into a gap only from its row's bracket,
+  through `─`, its landings and the columns across it; `─` beyond a
+  blank is an `m1` run, where a one-frame picture reads every `─` on the
+  line as the rail and `expand` refuses it broken. Ending at vias, such a
+  run is an `m1` wire on the rail's line beside the rail, which nothing
+  refuses (read from `_frame_rails`; no picture drew one). *Proposal:*
+  `parse` refuses `m1` in a gap on a rail's line that a blank parts from
+  the rail, as `expand` refuses a broken rail.
+- **With frames aligned at their tops, a pin stated on a side edge counts
+  from a row that the room moves** (!217). A cell's y = 0 is the first
+  frame's bottom row's, where `place_frames` puts it again whenever it
+  places the frames again, and `pins_at` states a left or right edge's pin
+  from it; the room of frames aligned at their tops keeps their top rows
+  and moves the bottom ones, while the pin's boundary stays at its y, so
+  for such a block the room may differ from what placing the frames there
+  draws (read from `_frames_room` and `_anchors`; no block states one).
+  *Proposal:* the room keeps the first frame's bottom row where a side
+  edge's pin is stated, its aligned rows tied to it.
 - **A picture's symmetry check passes and the extracted symmetry test
   fails** (!190): a rail's coupling beside a half-turn crossing, unequal
   via counts on mirrored paths. Each retry costs 3 to 10 minutes.
@@ -519,8 +603,15 @@ costs:
   views of `NativeRows` that every caller passes and `renaming.reversing`
   renames one by one, and `room_test` calls `_lower` positionally, so the
   new argument failed its type check until it was made keyword-only.
+  Frames side by side (!217) made `_anchored` return five mappings (the
+  rows' and frames' offsets, each pin's and object's row, and each one's
+  frame), and the x of native geometry, from `$zero` before, from its
+  frame's offset in seven places of `_lower` and its helpers: pin windows,
+  a rail's continuing wire, objects, shapes that move in a proof,
+  correspondences' centres, the cell's edges and pins moved with the rows.
   *Proposal:* `lower` and `room` take one value of named objects with
-  their layers and spaces, which `NativeRows` gives.
+  their layers and spaces, which `NativeRows` gives, each object's row
+  and frame among them.
 - **Each kind of passive row is a branch in two dozen places** (!216). A
   capacitor's row took `isinstance` tests in `native.py` (11),
   `layout.py` (7), `expansion.py` (5) and `techniques.py`, and three
@@ -529,6 +620,28 @@ costs:
   drawing, terminals, rail or none, own spaces, and the lines its labels
   stand on), which the layout and the expansion read rather than its
   kind.
+- **Two readers of a picture's rows and rails, and two room solvers**
+  (!217). So that every one-frame picture reads, errs and expands as it
+  did, and every one-frame layout's room is what it was, `picture.py`
+  reads frames' rows and rails by readers of their own (`_frame_bands`,
+  `_frame_rails`, `_frame_rail_labels`) beside `_bands` and the rail
+  lines, and `lowering.py` finds the frames' room by `_frames_room`
+  beside `_lowest_room`, which solves by differences' least values where
+  it can, where the frames' room always runs the metric solve, as its
+  objective needs sums. A fix in one reader or solver misses the other.
+  *Proposal:* one reader and one solver, a one-frame picture and layout
+  being one frame, in a change that may move one-frame rooms' tie-breaks
+  and messages, with the goldens and the picture tests as its check.
+- **A picture of frames is wide, and was composed by a script** (!217).
+  The fixtures' pictures are 16 and 18 lines by about 125 columns, three
+  frames side by side, and composition.md's gf180mcuD Miller drawing about
+  250. Each was composed by a scratch script that puts strings at columns,
+  as a gap's columns must meet the frames' rows on every line, and each
+  draft was tried by a scratch binary that explains or draws a picture
+  from a file on the fixtures' rows; of the edit tools, only `check` and
+  the formatter served. This is the editing-tool direction's (!215's "A
+  picture can't be edited structurally, ..."), which frames make wider,
+  not another.
 - **The framework tests pin `draw`'s completed orders**, which change
   whenever the gaps' derivation does (!189). Low: they are pinned at
   the blocks' `auto` gaps now. *Proposal:* a command that pins them
@@ -703,6 +816,23 @@ costs:
   nothing joins it, so the proof keeps it in a dozen lines, and a
   lowering that omits a row's own space fails rather than drawing what
   DRC refuses (!216).
+- Native placement of one frame took frames unchanged (!217):
+  `place_frames` places each frame by `native._place`, moves it and
+  merges them, and the lowering's pinned `$row.<name>`, which
+  `Constraints.add` substitutes away, took `$frame.<name>` alike; every
+  block's golden and every picture test passed unchanged.
+- Both of `frame_cases.py`'s fixtures drew in 3 to 9 lowerings, 0.2 to
+  0.6 s, their rows' gaps derived within each frame, and passed DRC and
+  LVS on both PDKs on their first check, in about 4 s a PDK (!217).
+- The error's room named the remedy at the first narrow gap (!217): TOP's
+  second gap pinned at 1000 nm, too narrow for out's column beside the
+  capacitor's plate, failed with "frames second to compensation 1725 nm
+  (placed 1630, pinned)", and stated so, drew.
+- The edits check found what the move tool let change (!217): its first
+  run on the fixtures named moves of a column into another frame's
+  columns, which turned orders by line into orders left to right, and
+  swaps that took a label into another frame's rows, before any review;
+  the tool refuses them since.
 - The symmetry test's same drops found where a draft of the current DAC
   ran its reference current through a row's gates' feed, which put M0's
   gates 95 µV below M2's on sky130A, past the 65 µV limit, as no
@@ -716,3 +846,13 @@ costs:
   summary; only unittest's own diff is cut.
 - *A spec check draws the layout twice:* `LayoutGenerator` draws it
   once a process.
+- *`Layout.side_by_side` can overlap two cells' n+ and p+, which
+  `spacing.clearance` keeps no space between* (!217, refuted in its
+  review): it places each cell beside the box of those before it,
+  implants included (`Cell.bbox`), before it moves it by the clearance,
+  and the rows engine's `Beside` starts at the box too. Only
+  `place_frames` starts a frame at the one before's envelope, which leaves
+  the rows' implants out, so it keeps n+ and p+ apart itself
+  (`native._IMPLANTS`), where on gf180mcuD they would overlap by up to
+  0.11 µm, and on sky130A by none; defensive, as no frames tried are
+  placed by it.
