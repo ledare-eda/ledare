@@ -289,6 +289,29 @@ py_test(
     ],
 )
 
+# The resistor-load preamplifier's picture (ic/blocks/resistor_preamp).
+# Large: it draws the layout five times, about 1.5 s each, and expands the
+# picture again for each edit, move and swap of columns that the edit tools
+# accept, some 3,500 tries: 115 s at a load average of 2 to 5 on 32 cores,
+# which a medium test's 300 s wouldn't leave room for under a heavy load.
+py_test(
+    name = "resistor_preamp_picture_test",
+    size = "large",
+    srcs = ["resistor_preamp_picture_test.py"],
+    deps = [
+        "//ic/blocks/resistor_preamp",
+        "//ic/blocks/resistor_preamp:resistor_preamp_parameters",
+        "//ic/blocks/resistor_preamp:resistor_preamp_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # The folded cascode's picture (ic/blocks/folded_cascode), in four shards,
 # a test class each: the expansion's (the symmetry report and every edit
 # that the edit tools accept, some 23,000 tries), the block's draw (its
@@ -537,6 +560,14 @@ layout_golden_test(
 )
 
 layout_golden_test(
+    name = "resistor_preamp_size_variants_golden",
+    block = "//ic/blocks/resistor_preamp",
+    changes = _SIZE_CHANGES,
+    golden = "golden/resistor_preamp_size_variants_golden.textproto",
+    processes = ["sky130A"],
+)
+
+layout_golden_test(
     name = "strongarm_size_variants_golden",
     size = "medium",
     block = "//ic/blocks/strongarm",
@@ -679,6 +710,12 @@ picture_explain_test(
     name = "preamp_picture_explain_test",
     layout = "preamp_layout:preamp_layout",
     parameters = "//ic/blocks/preamp:preamp_parameters",
+)
+
+picture_explain_test(
+    name = "resistor_preamp_picture_explain_test",
+    layout = "resistor_preamp_layout:resistor_preamp_layout",
+    parameters = "//ic/blocks/resistor_preamp:resistor_preamp_parameters",
 )
 
 picture_explain_test(

@@ -858,8 +858,10 @@ OTA too.
    current, whose reason "the pinned PDKs carry none" it makes stale.
 3. **Every corner and the use's supplies**, and the sweep's `em` column.
 4. **SKY130's limits**: the LEF's, read per cut, at 90 °C; the sky130A
-   uses at 90 °C; and the resistor-load preamplifier's shortfall listed,
-   drawn by the rows engine.
+   uses at 90 °C; and the resistor-load preamplifier measured again on
+   its picture, which draws it since !210 and can state a `width`
+   (pictures.md), its shortfall fixed with one where a width reaches the
+   wire that falls short, listed where none does.
 5. **Blocks that switch**: `@activity` and `@no_activity`, which every
    spec then declares or refuses, the comparators' and the logic
    blocks' `@activity` and the others' `@no_activity` (the table above);

@@ -1,0 +1,19 @@
+# proto-file: ic/ledare/layout/golden.proto
+# proto-message: ledare.GoldenFile
+#
+# Golden hashes of what layout code draws, an entry per line: the
+# SHA-256 of what a layout's canonical form draws, facts about it,
+# and the SHA-256 of its rows' description; or why it can't be
+# drawn. Written by
+#   //ic/framework_tests:resistor_preamp_size_variants_golden
+# After a change to what layout code draws, update every golden
+# file with
+#   bazel run //ic/ledare/layout:golden_update
+# See "Changing what layout code draws" in ic/ledare/docs/layout.md.
+
+entries { name: "sky130A input fingers+1" error: "ValueError: replica bias requires input fingers divisible by positive tail_ratio" }
+entries { name: "sky130A input fingers*2" error: "LayoutError: the resistor-load preamplifier\'s picture is drawn for the parameter file\'s tail ratio and finger counts, labelling the quad\'s drains place by place, and for two strips a load or more: each input transistor has 32 fingers, the picture 16; each replica transistor (M6, M7) has 4 fingers, the picture 2" }
+entries { name: "sky130A input length*2" error: "ConstraintError: contradictory geometry constraints, whatever the gaps between the rows, every row\'s order and x kept: these 4 can\'t all hold, as they add up to 0 >= 0.315 um:\n  order.row.replica.wire.B.mid+2-bias+1: row.replica (L41C85) left of wire.B.mid+2-bias+1 (L33C143): landing.B.bias+1.x >= 2.055 um\n  landing.B.bias+1 (L50C143): on its track, no further right than tail1.tail.sd.collect.via3 (L50C61): tail1.tail.sd.collect.via3.x >= landing.B.bias+1.x\n  tail1.tail.sd.collect.escape3 (L50C61): up alignment: tail1.tail.sd.4.x = tail1.tail.sd.collect.via3.x\n  tail1.tail.sd.4 (L50C61): native m1 pin window upper x: tail1.tail.sd.4.x <= 1.74 um" }
+entries { name: "sky130A bias fingers+1" error: "LayoutError: the resistor-load preamplifier\'s picture is drawn for the parameter file\'s tail ratio and finger counts, labelling the quad\'s drains place by place, and for two strips a load or more: the reference (M5) has 3 fingers, the picture 2; the tail (M0) has 24 fingers, the picture 16" }
+entries { name: "sky130A bias fingers*2" error: "LayoutError: the resistor-load preamplifier\'s picture is drawn for the parameter file\'s tail ratio and finger counts, labelling the quad\'s drains place by place, and for two strips a load or more: the reference (M5) has 4 fingers, the picture 2; the tail (M0) has 32 fingers, the picture 16" }
+entries { name: "sky130A bias length*2" drawn { sha256: "43dc7382e8510bf46ffe54064366dd9a4789c2e319b98c345709f6960efa7ccd" shapes: 2985 pins: 9 cells: 1 bbox { x0: -7.42 y0: -0.125 x1: 7.42 y1: 45.17 } description_sha256: "9773bf4be485ea0131542fb11d3b8eb57f9afbad0025dadf9dcaa8a3aa6ef51d" } }

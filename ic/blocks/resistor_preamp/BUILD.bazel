@@ -2,7 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -14,7 +14,6 @@ proto_library(
     deps = [
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
-        "//ic/ledare/layout/rows:plan_proto",
     ],
 )
 
@@ -32,9 +31,6 @@ ledare_block(
         "resistor_preamp_spec.py",
     ],
     generator = "resistor_preamp:resistor_preamp",
-    known_mismatches = {"sky130A": {"M1/M2": {
-        "no unrelated metal": "10.625% of each member's gates lie under the other member's input/output columns; the clear-column input group keeps the bias columns outside the quad, but the quad's own crossed nets still traverse it (see README.md, Matching)",
-    }}},
     layout = "resistor_preamp_layout:resistor_preamp_layout",
     parameters_files = _PARAMETERS_FILES,
     # What the SAR ADC states about the preamplifier in front of its
@@ -66,6 +62,40 @@ ledare_block(
         ":resistor_preamp_py_pb2",
         "//ic/blocks:process",
         "//ic/blocks/preamp",
+        "//ic/ledare/layout/routing/pictures",
+    ],
+)
+
+# What each element of the routing picture expands to, for reading it:
+# `bazel run //ic/blocks/resistor_preamp:resistor_preamp_picture_explain`.
+picture_explain(
+    name = "resistor_preamp_picture_explain",
+    layout = "resistor_preamp_layout:resistor_preamp_layout",
+    parameters = ":resistor_preamp_parameters",
+)
+
+# The picture's kept form, its pins and the edges that they reach, a
+# parent's connections, what the picture refuses (other tail ratios,
+# finger counts and one strip a load) and other sizes that it draws.
+# Small: it draws the layout five times, each deriving its gaps (auto), in
+# 8 to 12 s at a load average of 2 to 30 on 32 cores.
+# The tests of Ledare on the picture are
+# //ic/framework_tests:resistor_preamp_picture_test.
+py_test(
+    name = "resistor_preamp_layout_test",
+    size = "small",
+    srcs = ["resistor_preamp_layout_test.py"],
+    deps = [
+        ":resistor_preamp",
+        ":resistor_preamp_parameters",
+        ":resistor_preamp_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -78,10 +108,7 @@ py_test(
         ":resistor_preamp_parameters",
         ":resistor_preamp_py_pb2",
         "//ic/ledare:units",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout/rows:plan_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/schematic",
     ],
 )

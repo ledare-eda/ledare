@@ -709,14 +709,15 @@ not. (Other names, such as capitalised ones, Magic keeps.)
 **A drawing may be a function of the parameters, for variants that have
 parts that others don't.** The mirror bank's schematic dummy MD was a
 part only when its parameters chose the schematic's dummies over the
-rows' (`dummies: SCHEMATIC`, until its picture became its layout), as the
-resistor-load preamplifier's replica is only with `replica_bias`, and a
-drawing's elements must be the function's parts, each way. So
-`@schematic(drawing=...)` takes the drawing, or a function from the
-parameters to it, as `matching=` takes the groups: the preamplifier's
-draws its core, and the replica or the diode below it. The drawing's
-text is no part of the circuit, so a variant drawn with a function names
-the module that the same parts drawn once would.
+rows' (`dummies: SCHEMATIC`), and the resistor-load preamplifier's
+replica only with `replica_bias`, until their pictures became their
+layouts and those choices went, and a drawing's elements must be the
+function's parts, each way. So `@schematic(drawing=...)` takes the
+drawing, or a function from the parameters to it, as `matching=` takes
+the groups: the preamplifier's drew its core, and the replica or the
+diode below it. The drawing's text is no part of the circuit, so a
+variant drawn with a function names the module that the same parts drawn
+once would.
 *Rejected:* the schematic as code (`@generator`), whose connection lists
 are what drawings are for; two schematics (a parameter that only one of
 them reads, and the units drawn twice); MD always in the schematic, with

@@ -9,21 +9,25 @@ M1 and M2 steer M0's tail current into R1 and R2. Unlike diode-connected
 PMOS loads, the resistors do not impose a PMOS threshold on the output
 common mode. An external current source feeds `ibias` from `vdd`.
 
-With `replica_bias`, M6 and M7 are copies of the input pair with
-`1 / tail_ratio` as many fingers, preserving finger width and length.
-Their drains join `ibias`, their gates join the inputs, and their sources
-join the reference tail transistor M5's drain, `ref`. M5's gate joins
-`ibias`; M0 has `tail_ratio` times M5's fingers. At equal inputs, the
-replica brings M5's drain voltage towards M0's, reducing the error of a
-plain mirror whose diode-connected reference has much more drain voltage
-than the main tail. Channel-length modulation and different input-drain
-voltages still cause error: the current-ratio check remains necessary.
-The replica adds input gate area and a common-mode bias feedback loop.
+M6 and M7 are copies of the input pair with `1 / tail_ratio` as many
+fingers, preserving finger width and length. Their drains join `ibias`,
+their gates join the inputs, and their sources join the reference tail
+transistor M5's drain, `ref`. M5's gate joins `ibias`; M0 has
+`tail_ratio` times M5's fingers. At equal inputs, the replica brings M5's
+drain voltage towards M0's, reducing the error of a plain mirror whose
+diode-connected reference has much more drain voltage than the main tail.
+Channel-length modulation and different input-drain voltages still cause
+error: the current-ratio check remains necessary. The replica adds input
+gate area and a common-mode bias feedback loop. Replica sizing requires
+an integer number of fingers and a whole-nanometer total width after
+division by `tail_ratio`.
 
-Without `replica_bias`, M5 is diode-connected and M6/M7 are absent.
-The parameter remains available to compare the two circuits in a sweep.
-Replica sizing requires an integer number of fingers and a whole-nanometer
-total width after division by `tail_ratio`.
+The plain mirror, M5 diode-connected without M6 and M7, was the
+parameter `replica_bias: false`, which the bias sweep compared with the
+replica ([decisions/blocks.md](../../ledare/docs/decisions/blocks.md),
+"The SKY130 resistor-load preamplifier uses an input-pair replica to
+bias its tail"). The parameter went with the rows engine's layout, as
+the routing picture draws the replica's rows (see "Layout").
 
 The selected input devices are 64/0.15 µm with 16 fingers each. The
 reference device is 4.8/0.3 µm with two fingers, the tail ratio is eight,
@@ -39,7 +43,6 @@ Widening the input devices improved mismatch while costing bandwidth.
 Parallel load strips give matching margin without that extra input gate area.
 
 ## Specification
-
 The behavioral limits are the existing preamp's SKY130 limits:
 
 * 50 fF on each output, inputs at half the supply;
@@ -59,10 +62,10 @@ The behavioral limits are the existing preamp's SKY130 limits:
 The deterministic electrical checks cover five MOS corners, three
 temperatures (-40, 27, 125 °C), and three supplies (0.9, 1, 1.1 times
 1.8 V). Mismatch covers the five corners and three temperatures at nominal
-supply. The bias-node checks require `ibias`, `tail`, and, for replica
-bias, `ref` to remain between ground and the supply, both at balanced DC
-and throughout the recovery waveform: an ideal current source must not
-conceal an impossible bias voltage.
+supply. The bias-node checks require `ibias`, `tail` and `ref` to remain between
+ground and the supply, both at balanced DC and throughout the recovery
+waveform: an ideal current source must not conceal an impossible bias
+voltage.
 
 The 500 µA current ceiling and 1000 µm² area ceiling are provisional block
 exploration budgets. They are not allocations from an ADC power or area
@@ -86,52 +89,218 @@ budget.
 
 The selected parameters pass all 45 deterministic PVT conditions and all
 15 mismatch conditions, before and after extraction. Each mismatch condition
-has 50 samples. Worst values over those conditions are:
+has 50 samples. Worst values over those conditions, before layout, after
+it, and after the rows engine's layout, which the picture replaced:
 
-| Measure | Schematic | Extracted | Limit |
-|---|---:|---:|---:|
-| Differential gain | 13.76 dB | 13.73 dB | ≥ 10 dB |
-| Bandwidth | 996.6 MHz | 797.9 MHz | ≥ 732.1 MHz |
-| Output common mode / supply | 0.704–0.778 | 0.702–0.775 | 0.5–0.8 |
-| Supply current | 475.54 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
-| Random offset, three sigma (its 95 % bound) | 11.56 mV (13.89) | 11.54 mV (13.87) | ≤ 15 mV |
-| Absolute mean offset (its 95 % bound) | 0.040 mV (0.95) | 0.067 mV (0.96) | ≤ 3 mV |
-| Output after the large-input step | 22.32 mV | 14.51 mV | ≥ 5 mV |
+| Measure | Schematic | Extracted | The rows engine's, extracted | Limit |
+|---|---:|---:|---:|---:|
+| Differential gain | 13.76 dB | 13.68 dB | 13.73 dB | ≥ 10 dB |
+| Bandwidth | 996.6 MHz | 792.1 MHz | 797.9 MHz | ≥ 732.1 MHz |
+| Output common mode / supply | 0.704–0.778 | 0.704–0.778 | 0.702–0.775 | 0.5–0.8 |
+| Supply current | 475.54 µA | 464.95 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
+| Random offset, three sigma (its 95 % bound) | 11.56 mV (13.89) | 11.54 mV (13.87) | 11.54 mV (13.87) | ≤ 15 mV |
+| Absolute mean offset (its 95 % bound) | 0.040 mV (0.95) | 0.064 mV (0.96) | 0.067 mV (0.96) | ≤ 3 mV |
+| Output after the large-input step | 22.32 mV | 14.73 mV | 14.51 mV | ≥ 5 mV |
+| Offset without mismatch, largest | 0 | 0.039 µV | 2.8 µV | ≤ 1 mV |
+| Offset per threshold gradient | 0 | 2.18 nm | 1.48 nm | ≤ 150 µm |
+| Offset per current-factor gradient | 0 | 1.11 nV per %/mm | 0.722 nV per %/mm | ≤ 1.5 mV per %/mm |
+| Width | 13.82 µm | 13.82 µm | 12.29 µm | ≤ 37.575 µm |
+| Area | 625.98 µm² | 625.98 µm² | 586.60 µm² | ≤ 1000 µm² |
 
 The extracted bandwidth and recovery minima occur at sf, 125 °C, and
 0.9 supply. Systematic offset, DC and transient bias compliance, and MOS
-gradients also pass. The cell is 12.29 × 47.73 µm (586.60 µm²).
-DRC, LVS, and electrical symmetry pass; the matching shortfall and unsupported
-resistor checks are recorded below. The layout golden covers the selected
-cell. A parent-layout regression checks connections to the
-complete output pins for both `FULL` and `TOP` reach.
+gradients also pass. DRC, LVS, electrical symmetry and matching pass, and
+the layout golden covers the selected cell; the resistor checks that the
+framework doesn't have yet are below.
 
-The output-reach screen used sf/-40 °C/0.9 supply, fs/125 °C/1.1 supply,
-and ss/125 °C/0.9 supply. At the same 3.4 µm load length, `TOP` improved
-the minimum extracted bandwidth from 796 to 817 MHz and recovery from
-14.8 to 16.0 mV compared with `FULL`. Those screen values are from before
-the continuous-pin correction; the full results above are for the final
-layout and its 45-condition set.
+After layout, the symmetry test (`:resistor_preamp_sky130A_symmetry`)
+compares the pairs' parasitics, and the input pair's members by the
+parasitic rules of their level, at the operating point that the spec
+names (the inputs equal, at half the supply): none of the 808
+capacitances and resistances that it compares differs from its mirror
+image's by more than 0.15 of the tolerance (0.01 fF plus 1 %, 1 ohm
+plus 2 %), the largest the outputs' capacitance to `vss`, 3.513 against
+3.506 fF, as the crossings are the only shapes that aren't mirror
+images. In
+the rows engine's layout the largest was the outputs' resistance to
+their pins, 0.14 of the tolerance (43.97 against 44.24 ohms). The input
+pair's drops on `tail` are alike to well within their limit (298 µV).
+
+Each output's capacitance to the other nets, extracted (`outp`'s are
+`outn`'s images):
+
+| `outn` to | Picture | Rows engine |
+|---|---:|---:|
+| `tail` | 6.74 fF | 6.89 fF |
+| `vss` | 3.51 fF | 2.81 fF |
+| `outp` | 1.65 fF | 2.36 fF |
+| `inp` | 1.77 fF | 1.76 fF |
+| `inn` | 1.69 fF | 0.50 fF |
+| `vdd` | 0.88 fF | 0.20 fF |
+| `ibias` | 0.00 fF | 0.44 fF |
+| all | 16.24 fF | 14.96 fF |
+
+The picture's outputs couple less to each other, a coupling that counts
+twice in their difference, as an input's column stands between their
+columns and the tail's track between their tracks, and less to the tail
+and `ibias`. They couple more to `vss`, whose straps cross their tracks,
+to `vdd`, whose straps stand beside their outer columns and whose run
+over the loads crosses their pins, and to the input whose column stands
+beside each output's pin: 16.24 fF in all, against 14.96 fF.
+
+Against the rows engine's layout, the picture is worse in its size and
+its speed: its cell is 6.7 % larger, 1.53 µm wider, its bandwidth after
+layout 0.7 % lower (792.1 against 797.9 MHz at the worst condition) and
+its gain 0.05 dB lower. It is better in its matching, the input pair
+meeting its precise level ("Matching"), and a little in its recovery
+(14.73 against 14.51 mV) and its offset without mismatch.
+
+The rows engine's layout offered how far the outputs' pins reached
+within its rows (`outputs_reach`). A screen at sf/-40 °C/0.9 supply,
+fs/125 °C/1.1 supply and ss/125 °C/0.9 supply, at the same 3.4 µm load
+length, found `TOP` raising the minimum extracted bandwidth from 796 to
+817 MHz and recovery from 14.8 to 16.0 mV against `FULL`, before that
+layout extended the output pins to the cell's top edge. The parameter
+file chose `TOP`, and the picture draws the outputs' pins so, from the
+loads to the top edge; the field went with that layout.
 
 ## Layout
 
-The input pair uses a common-centroid quad with dummy fingers at its row
-ends. Substrate taps surround each quad row. The optional replica and the
-M5/M0 mirror occupy rows below it. With `tail_rows: 1`, M5 and M0 share a
-row. With more, M5 has its own row and M0 is divided between `tail_rows`
-rows, with taps between them. The chosen two tail rows keep the mirror
-from setting the cell's width. The clear-column input group keeps bias
-wiring outside the quad.
-`Layout.rows` returns `DrawnRows`; the resistor placement uses its bounds,
-output column positions, and ground columns. A parallel resistor array stands
-above each output column, reflected on the right. Their bottom terminals
-join the outputs on metal 3, their top terminals join the supply rail,
-and their bodies join the rows' ground columns. Separate outer columns
-bring `vdd` through the whole cell. No device coordinates or rows-engine
-internals are duplicated in the block. The selected output columns reach
-upwards from the input rows. Each output has one continuous, via-width pin
-extended to the complete cell's top edge above the resistors; a parent-layout
-regression connects both outputs there.
+```text
+R1 | R2          a row of resistors, with its substrate tap below them
+tap vss
+M1 M2 | M1 M2
+tap vss
+M2 M1 | M2 M1
+tap vss
+M6 | M7
+M5 | M5
+tap vss
+M0 | M0
+tap vss
+M0 | M0
+tap vss
+```
+
+`resistor_preamp_layout.py` places these rows natively and routes them
+from a routing picture ([pictures.md](../../ledare/docs/pictures.md)), as
+every block's default layout is where pictures can draw it
+([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "All
+blocks"). They are the rows that the rows engine drew for the parameter
+file's circuit, each row of transistors with a dummy at each end as
+before, and the loads as a row of their own above them: one drawing of
+their four strips, centred on the axis, with one substrate tap for both,
+as matched resistors are drawn, rather than an array over each output's
+column ([composition.md](../../ledare/docs/proposals/composition.md),
+section 3 and decision 4). The input pair is a cross-coupled quad: M1 and
+M2 each have a quarter of their sixteen fingers in each of four places,
+two in each row and one on each side of the axis, whose centroid is the
+middle of the quad. The tail is split between two rows, so that the
+mirror doesn't set the cell's width.
+
+Each side has a column for each input and each output, all four beside
+the quad: on the left, from the cell's edge in, `outp`'s, `inp`'s,
+`outn`'s and `inn`'s, and on the right their mirror images. The quad's
+drains escape up, two of each place, and join on a track to their side's
+column, the two outputs' tracks either side of the one that collects the
+row's sources; its gates escape down to tracks to the inputs' columns.
+Above the top tap the two sides' columns cross the axis, each pair on
+four `m2` tracks, as the rows engine and the preamplifier cross them, the
+outputs above the inputs. So no metal of a net that isn't the quad's own
+stands over it, which the picture states (`clear("quad1", "mid",
+"quad2")`) and `finish` checks in the drawn cell, and the input pair
+meets its precise matching ("Matching"); only `vss`'s and the tail's
+columns stand over it. An input's column stands between the two outputs'
+columns on each side, and the tail's track between their tracks, as the
+outputs' coupling to each other counts twice in their difference: drawn
+side by side, they coupled 3.51 fF to each other, against 1.65 fF now and
+2.36 fF in the rows engine's layout, and the bandwidth after layout was
+775.4 MHz rather than 792.1 MHz.
+
+The loads' upper terminals join each other and `vdd`'s straps at the
+cell's edges by one `m1` run; their lower ones run out on `m1` to the
+outputs' pins, the left column of `outn` and the right one of `outp`,
+which reach the top edge, where the schematic says a parent joins the
+outputs. The loads' rail, their body, has a via at each end, fed on `m2`
+to `vss`'s straps, which stand over the quad and beside the rows
+below it, and land on every tap's rail. The tail's columns land on the
+tracks that collect the quad's sources, above each of its rows, and on the tail
+rows' drains (`◆`, "Landings on a track" in pictures.md). The replica's
+drains collect on a track whose spine is `ibias`'s column on the axis,
+which joins the reference's and the tail rows' gates on its way to the
+bottom edge; the reference's drain joins the track below it that
+collects the replica's sources by an `m1` stub on the axis, under
+`ibias`'s column, which the picture draws over it (`COLUMNS`). The two
+tail rows' gates face each other across the tap between them, so that
+`ibias`'s pin reaches from the lower one's gate, through its row, to the
+bottom edge.
+
+Every port's pin is an `m3` column: `vdd`'s and `vss`'s a strap over the
+cell's height on each side; the outputs' from the loads to the top edge;
+the inputs' and `ibias`'s from the rows to the bottom edge. The
+schematic declares those edges (`edge="top"` and `edge="bottom"`), as a
+parent joins the ports there: in the SAR ADC the capacitor array stands
+below the preamplifier and the comparator above it
+([sar_adc.bzl](../cdac/requirements/sar_adc.bzl)). A parent joins every
+port with `Layout.connect` (`resistor_preamp_layout_test.py`).
+
+The rows' gaps are `auto`: the lowering derives each, the least that the
+picture draws in: 3.41 µm between the loads and the top tap, for the
+crossings' eight tracks; 1.76 µm above each quad row, for its outputs'
+two tracks and its sources' between them, and 0.69 µm below it, for its
+inputs' two; 0.27 and 1.00 µm above and below the replica, for its
+gates' track and the three tracks of its drains, its sources and the
+reference's sources; and 0.5 µm each below the reference, for one track
+or one access. Its framework test pins them
+(`:resistor_preamp_picture_test` in ic/framework_tests).
+
+The cell is 13.82 × 45.30 µm (625.98 µm²), and passes DRC and LVS. It
+is 1.53 µm wider than the rows engine's layout, 12.29 × 47.73 µm
+(586.60 µm²), whose inputs' and outputs' columns crossed the quad, by the
+four columns each side beside it, and 2.43 µm shorter, as the lowering
+derives each gap's least and the loads are one row: 6.7 % larger. Its
+bandwidth after layout is 0.7 % lower, 792.1 against 797.9 MHz at its
+worst condition ("Verification").
+
+The picture is drawn for the parameter file's tail ratio, eight, and
+finger counts: sixteen of each input transistor, two of the reference's
+and of each replica transistor, sixteen of the tail; and for two strips
+a load or more. It labels each of the quad's drains on its own, two a
+place, joined in pairs, as no collector takes one side of a row's bundle
+(gap 20 of [the proposal](../../ledare/docs/proposals/routing_pictures.md));
+it stands the tail's columns beside the replica and lands them on the
+tail rows' drains' tracks, which those counts make wider than the
+replica; it joins the reference's one drain to the middle one of the
+replica's three sources by a stub; and two `m1` runs leave each load's
+upper terminal, which one strip's head is too narrow to hold apart. So
+the layout refuses other tail ratios, finger counts and one strip a load
+by name, before placing anything (`drawable`). Before it did, a tail
+ratio of 4, the proto's default, failed in the lowering, the tail's
+columns beside the wider replica unable to land on the tail rows'
+narrower tracks; 2 at the tap between the tail rows; and 16 at the
+replica's sources, an even number with no middle contact. It draws
+other widths of the pair, 32 and 96 µm, the loads' lengths that the load
+sweep tries, and the bias sweep's longer bias devices, whose tail rows
+are wider than the quad, in an 18.84 × 61.53 µm cell, over the area
+limit. Of the framework's size changes, one more finger, twice the
+fingers and twice the length of each transistor
+(`:resistor_preamp_size_variants_golden` in
+[ic/framework_tests](../../framework_tests)), it draws one of six, the
+bias devices twice as long: one more of the pair's fingers is a fraction
+of a replica finger, which the schematic refuses; twice them, and one
+more or twice the bias devices' fingers, `drawable` refuses; and the pair
+twice as long widens the replica past the tail's columns, drawn beside
+it, which the lowering refuses.
+
+The rows engine's layout, which drew the block until this picture
+replaced it, offered three choices in the parameters, which went with it
+(decisions/blocks.md, "A parameter that no layout of the block draws is
+deleted from its proto"): `outputs_reach`, how far the outputs' pins
+reached within its rows, `FULL` or `TOP`; `tail_rows`, the rows that M0
+was split between, one putting M5 and M0 in one row; and `replica_bias`,
+the replica's rows or none (the plain mirror, at the top of this file).
+The parameter file chose `TOP`, two rows and the replica, which the
+picture draws.
 
 ## Model coverage
 
@@ -144,8 +313,9 @@ foundry resistor-corner sweep or a pure percentage-resistance perturbation.
 The framework's spatial-gradient simulation covers MOS devices, not a
 resistor sheet-resistance gradient. The matching checker likewise does not
 yet evaluate resistor matched groups: R1/R2's declared moderate matching
-is intent, not a passing resistor-matching report. Their layout is drawn
-as reflected copies, and LVS checks their extracted device geometry.
+is intent, not a passing resistor-matching report. They are drawn side by
+side in one row as mirror images, and LVS checks their extracted device
+geometry.
 
 The bench drives the inputs with ideal voltage sources. It does not
 establish capacitor-DAC settling with the added input capacitance, or
@@ -154,24 +324,46 @@ combined ADC-front-end bench.
 
 ## Matching
 
-M1/M2 declare precise matching; M5/M0 and the optional M6/M7 declare
-minimal matching. The input quad meets the structural checks except
-"no unrelated metal": 10.625% of each member's gates are below the other
-member's input/output columns. These are the quad's own crossed nets;
-keeping unrelated columns outside the input group removes the bias net
-from this overlap but does not remove the quad's crossings. This measured
-shortfall is recorded in `known_mismatches`. The electrical symmetry and
-MOS-gradient checks remain enabled. R1/R2's separate declaration has the
-model-coverage limitation described above.
+M1/M2 declare precise matching, R1/R2 moderate, and M5/M0 and M6/M7
+minimal. What the layout meets, by `:resistor_preamp_sky130A_matching`:
+
+| Group | Level | Meets | Falls short of |
+|---|---|---|---|
+| M1, M2 | precise | precise | |
+| R1, R2 | moderate | not checked: groups of resistors have no rules yet | |
+| M5, M0 | minimal | minimal | |
+| M6, M7 | minimal | minimal | |
+
+The quad meets every rule of its level: its centroids coincide, its second
+moments are equal, a dummy stands at each end of each row, and no metal of
+a net that isn't its members' own stands over its gates, which the picture
+keeps clear of it (`clear`). `vss`'s and the tail's columns over it cover
+18.3 % of each member's gate area alike ("same metal"; 23.3 % in the rows
+engine's layout). The rows engine's layout fell short of "no unrelated
+metal": its columns of the quad's inputs and outputs crossed it, 10.6 % of
+each member's gate area under the other member's, which `known_mismatches`
+listed; the list is empty now. The electrical symmetry and MOS-gradient
+checks remain enabled. R1/R2's separate declaration has the model-coverage
+limitation described above.
 
 ## Reproducing comparisons
 
 The checked-in parameter file is the selected replica circuit. The bias
-sweep compares it with a plain mirror and with longer bias devices at the
-same input sizes and load geometry. The load sweep holds bias fixed while
-changing each of its two parallel strips' lengths to 3.2, 3.4, or 3.6 µm. Both run the
-spec's deterministic electrical and area checks before and after layout,
-and DRC, LVS, matching, and electrical symmetry:
+sweep compared it, under the rows engine's layout, with a plain mirror
+(`replica_bias: false`) and with longer bias devices, 16/1 µm, the tail in
+one row (`tail_rows: 1`). The plain mirror lost too much of the tail's
+current at the low input common mode, particularly at sf, -40 °C and 0.9
+of the supply, which the replica corrects
+([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "The SKY130
+resistor-load preamplifier uses an input-pair replica to bias its tail");
+the sweep's figures weren't kept. Those fields went with that layout, and
+the sweep now compares the selected circuit with the longer bias devices
+alone, which the picture draws with the tail in two rows wider than the
+quad, in an 18.84 × 61.53 µm cell, over the area limit. The load sweep
+holds bias fixed while changing each of the loads' two parallel strips'
+lengths to 3.2, 3.4, or 3.6 µm. Both run the spec's deterministic
+electrical and area checks before and after layout, and DRC, LVS,
+matching, and electrical symmetry:
 
 ```sh
 bazel run //ic/blocks/resistor_preamp:resistor_preamp_sweep -- \
@@ -181,15 +373,18 @@ bazel run //ic/blocks/resistor_preamp:resistor_preamp_sweep -- \
 ```
 
 All three fixed-bias load variants pass the deterministic checks at all
-45 PVT conditions, before and after layout, plus DRC, LVS, and electrical
-symmetry. Each retains the documented input-quad matching shortfall.
-The extracted results are:
+45 PVT conditions, before and after layout, plus DRC, LVS, matching and
+electrical symmetry. The extracted results, from the picture's layout,
+with the rows engine's layout's in brackets:
 
 | Length of each parallel strip | Minimum gain | Minimum bandwidth | Output common mode / supply | Maximum current | Minimum recovery output |
 |---|---:|---:|---:|---:|---:|
-| 3.2 µm | 13.46 dB | 831.7 MHz | 0.716–0.786 | 471.8 µA | 15.89 mV |
-| 3.4 µm (selected) | 13.73 dB | 797.9 MHz | 0.702–0.775 | 470.1 µA | 14.51 mV |
-| 3.6 µm | 13.98 dB | 765.6 MHz | 0.687–0.765 | 468.8 µA | 12.71 mV |
+| 3.2 µm | 13.40 dB (13.46) | 825.6 MHz (831.7) | 0.719–0.789 (0.716–0.786) | 466.6 µA (471.8) | 16.09 mV (15.89) |
+| 3.4 µm (selected) | 13.68 dB (13.73) | 792.1 MHz (797.9) | 0.704–0.778 (0.702–0.775) | 464.9 µA (470.1) | 14.73 mV (14.51) |
+| 3.6 µm | 13.93 dB (13.98) | 759.8 MHz (765.6) | 0.690–0.768 (0.687–0.765) | 463.7 µA (468.8) | 12.95 mV (12.71) |
+
+The picture costs each length about 6 MHz of bandwidth and 0.05 dB of
+gain, and gains it about 0.2 mV of recovery.
 
 The selected length balances upper common-mode margin against bandwidth
 and recovery. This is geometry sensitivity with typical passive-process
@@ -199,11 +394,13 @@ MOS gradients for the neighboring lengths.
 
 Build `//ic/blocks/resistor_preamp:resistor_preamp_sky130A_render` to view
 the selected layout. The ordinary block tests additionally run mismatch and
-MOS gradients.
-The block unit test checks replica geometry/current ratios and connections,
-rejects fractional replica fingers, and finishes layouts with both bias
-circuits, different resistor lengths and transistor sizes. The layout golden
-covers the selected cell.
+MOS gradients. The block's unit tests check the replica's geometry and
+current ratio and its connections, and reject fractional replica fingers
+(`resistor_preamp_test.py`); and that the pictures are kept formatted,
+the pins reach their edges, a parent joins every port, the layout refuses
+other tail ratios, finger counts and one strip a load by name, and draws
+other sizes (`resistor_preamp_layout_test.py`). The layout golden covers the
+selected cell.
 
 ## Bias startup characterization
 
@@ -212,10 +409,11 @@ A separate exploratory transient held the reference current at zero for
 with inputs held at half the supply. At sf/-40 °C/0.9 supply,
 fs/125 °C/1.1 supply, and ss/125 °C/0.9 supply, supply current settled
 within 1% of its final value within 7.62 ns before layout and 10.2 ns after
-layout, measured from the end of the ramp. The extracted `ibias` peak was
-1.29 V; no sustained settling problem appeared over the remaining trace.
-This characterizes the ideal reference source and these three conditions;
-it does not specify an ADC power-up interval or model an external bias
-generator. The intended use is continuously biased operation. Ordinary
-recovery tests start from the operating point and independently check bias
-compliance throughout large differential input steps.
+the rows engine's layout, measured from the end of the ramp. The extracted
+`ibias` peak was 1.29 V; no sustained settling problem appeared over the
+remaining trace. This characterizes the ideal reference source and these
+three conditions; it does not specify an ADC power-up interval or model an
+external bias generator. The intended use is continuously biased
+operation. Ordinary recovery tests start from the operating point and
+independently check bias compliance throughout large differential input
+steps.

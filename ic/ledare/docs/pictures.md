@@ -12,7 +12,7 @@ placed rows (`Design` calls and spatial orders), and `draw` lowers that like
 any authored routing. Block code imports them from
 `ic.ledare.layout.routing.pictures`. The blocks drawn so far are the
 examples:
-`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac}/*_layout.py`.
+`ic/blocks/{current_mirror,inverter,ota,mirror_bank,strongarm,double_tail,preamp,power_switch,folded_cascode,current_dac,resistor_preamp}/*_layout.py`.
 The design and its history are in
 [proposals/routing_pictures.md](proposals/routing_pictures.md).
 
@@ -303,7 +303,12 @@ chain     [ R0.a•   R1.b ──────────•──────�
 The pair of the same file stands a mirrored row of loads above a pair's
 row, its upper terminals joined on `m1` to a via on the axis, `vdd`'s, and
 its lower ones run out of the row to the outputs' columns.
-`:resistors_check_test_<pdk>` checks both with DRC and LVS.
+`:resistors_check_test_<pdk>` checks both with DRC and LVS. The
+resistor-load preamplifier's loads are such a row above its quad
+(`ic/blocks/resistor_preamp/resistor_preamp_layout.py`): their upper
+terminals joined to each other and to `vdd`'s straps at the cell's edges
+by one `m1` run, their lower ones run out to the outputs' pins, and their
+rail landed at its ends and fed on `m2` to `vss`'s straps.
 
 ## Pins at the cell's edge
 

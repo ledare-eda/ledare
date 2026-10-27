@@ -1190,7 +1190,12 @@ What a picture can't draw, from the ports and from the plan's statements
    run=True)` (pictures.md, "Straps"). Every such port, as proposed,
    changed the crossing cases' pins and failed the latch's symmetry check
    on sky130A (decisions/authored_routing.md, "A strap is one pin only
-   where its port says so").
+   where its port says so"). A port that isn't a strap and that the
+   schematic gives no edge may still be drawn to one edge, which the rows
+   engine refused and nothing checks now: the resistor-load
+   preamplifier's picture drew its inputs and `ibias` to the bottom edge
+   with no edge in its schematic until its review declared
+   `edge="bottom"` (!210; framework_feedback.md, "Footguns").
 2. **Rails and landings.** The rows engine's tap rails span the cell, past
    its columns, and its supplies' columns land on them anywhere, between
    the row's straps too (the preamplifier's `vss` at ±4.48 µm between
@@ -1451,7 +1456,16 @@ What a picture can't draw, from the ports and from the plan's statements
     mirror bank's picture keeps its shield, as the block that exercises
     one, though a spacing of `outd` from `ibias`, whose column already
     stands three columns away there, bought as little on gf180mcuD and
-    nothing on sky130A (its README, "The shield").
+    nothing on sky130A (its README, "The shield"). A spacing holds on
+    every shape of its nets, so it can't keep two nets apart in one place
+    and adjacent in another: the resistor-load preamplifier's outputs,
+    whose coupling to each other cost a draft 2.1 % of the bandwidth
+    after layout that the picture as built has (775.4 against 792.1 MHz),
+    cross the axis on four adjacent tracks, which
+    `spacing(("outn",), ("outp",), times=2)` would spread, so its picture
+    keeps them apart elsewhere by order, an input's column between their
+    columns and its sources' track between their tracks (!210).
+    *Proposal:* a spacing confined to some lines or columns.
 13. **Shields** (`shield(net, by=...)`). A picture can draw a net's columns
     flanked by grounded ones, landed on the rails, but doesn't state it, so
     nothing checks it. *Proposal:* a declaration, `shield("clk", by="vss")`,
@@ -1467,7 +1481,13 @@ What a picture can't draw, from the ports and from the plan's statements
     brackets) and by `finish` as for a plan's group. **Built**, on every
     layer: the OTA's picture states `clear("load")` and
     `clear("pair")`, and the StrongARM's picture can't state
-    `clear("pair")`, as its clock rises over the pair.
+    `clear("pair")`, as its clock rises over the pair. The resistor-load
+    preamplifier's picture states `clear("quad1", "mid", "quad2")` over
+    its quad, every input's and output's column beside it (!210), where
+    the rows engine's group kept other nets' columns beside the quad but
+    the quad's own crossed nets over it, 10.6 % of each member's gates:
+    on sky130A one `m3` column centred on a contact covers the edges of
+    the gates beside it, which the precise level's 1 % allows about once.
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
     `Corridor`, `Route`). A picture draws one stack of native rows, and
     routed no resistor's or capacitor's terminal. *Design, agreed:*
@@ -1475,8 +1495,9 @@ What a picture can't draw, from the ports and from the plan's statements
     by side in one picture, the gaps between them derived as gap 19
     derives the rows'. **Step 1 built** (!209): rows of resistors among a
     stack's rows, whose terminals a picture's labels route (pictures.md,
-    "Passive terminals"); rows of capacitors and stacks side by side are
-    to come.
+    "Passive terminals"); **step 2** (!210), the resistor-load
+    preamplifier's picture, its loads such a row above its quad; rows of
+    capacitors and stacks side by side are to come.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it
@@ -1549,10 +1570,17 @@ What a picture can't draw, from the ports and from the plan's statements
     because `Expansion.relate` finds no extent for an access's escape, where
     a collector's escapes take their collector's, nor for a notch. It is kin
     to the notch that gap 5's fix fills between a gate access's pad and a
-    same-net drain strap. *Proposal:* the proof takes two shapes of one net
-    that touch or overlap as one conductor, or the lowering fills between
-    them as it fills that notch; or an access's escape and its notch take
-    the access's extent, so that `draw` orders them as drawn.
+    same-net drain strap. A join between two rows' facing contacts, one of
+    which a collector takes too, fails alike: the resistor-load
+    preamplifier's reference drain joined to the replica's middle source on
+    the axis (`ref.sd↕`) gives `replica.ref.sd.collect.via1 (m1, ref) and
+    reference.ref.sd.join (m1, ref) lack a proven separation`, the
+    collector's via against the join's strap on the same contact; a stub
+    from the drain to that via draws (!210). *Proposal:* the proof takes
+    two shapes of one net that touch or overlap as one conductor, or the
+    lowering fills between them as it fills that notch; or an access's
+    escape and its notch take the access's extent, so that `draw` orders
+    them as drawn.
 19. **Row gaps that the routing needs.** A picture is lowered onto rows
     placed at the gaps that the layout states (`Layout.place_rows(...,
     gaps=[...])`), and the lowering never moves a row. Where a channel is
@@ -1678,11 +1706,14 @@ What a picture can't draw, from the ports and from the plan's statements
     column (ic/blocks/folded_cascode/folded_cascode_layout.py). The
     picture then draws the parameter file's finger counts only, which the
     layout checks before it places the rows (`drawable`), where the rows
-    engine drew any. *Proposal:* in a mirrored row, a collector whose
-    labels stand on one side of the axis's column takes that side's
-    contacts of its bundle, so that each side's track collects what the
-    rows engine's does, at any finger count; a picture whose collectors
-    cross the axis keeps the whole bundle.
+    engine drew any. The resistor-load preamplifier's quad, four fingers a
+    place, labels each of its two drains a place on its own too, 16
+    stubs joined in pairs, and draws the parameter file's sixteen fingers
+    of each input transistor only (!210). *Proposal:* in a mirrored
+    row, a collector whose labels stand on one side of the axis's column
+    takes that side's contacts of its bundle, so that each side's track
+    collects what the rows engine's does, at any finger count; a picture
+    whose collectors cross the axis keeps the whole bundle.
 21. **A large picture's lowering time.** The folded cascode's picture, 82
     lines by 309 columns over fifteen rows, drew in 40 lowerings deriving
     its gaps (`auto`), 178 s on a quiet machine, and in 10 at those gaps
@@ -2074,10 +2105,10 @@ What remains:
    layers where they meet (gaps 1, 4 and 5), which cost the ported cases the
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
-9. **Deleting the rows engine's routing,** once the last blocks that it
-   routes (`resistor_preamp` and `miller_ota`) are ported; `current_dac`
-   draws from a picture since !206. The boundary is drawn: native rows,
-   the pictures and authored routing need only the rows' placement
+9. **Deleting the rows engine's routing,** once the last block that it
+   routes (`miller_ota`) is ported; `current_dac` and `resistor_preamp`
+   draw from pictures since !206 and !210. The boundary is drawn: native
+   rows, the pictures and authored routing need only the rows' placement
    (`//ic/ledare/layout/rows:placement`), so the routing
    (`//ic/ledare/layout/rows`) can go whole, and with it
    `//ic/ledare/layout/rows:boundary_test`, which checks the pictures' and
