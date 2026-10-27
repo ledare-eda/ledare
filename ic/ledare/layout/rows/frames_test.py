@@ -16,7 +16,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.plan import RowsError, row, tap
+from ic.ledare.layout.rows.plan import PlanError, RowsError, row, tap
 from ic.ledare.layout.spacing import clearance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.schematic.schematic import Netlist, ground, inp, out, supply
@@ -628,6 +628,75 @@ class MisuseTest(unittest.TestCase):
                     capacitors=capacitors,
                     **arguments,
                 )
+
+    def test_an_error_names_a_frame_and_numbers_its_rows_within_it(self) -> None:
+        # A row's problem in the second frame: its path and the listing
+        # number the rows as place_frames takes them, frames[1].rows[k], the
+        # resistors' row among them, and the listing names the frame.
+        tech = testing.tech("gf180mcuD")
+        mosfets, resistors, capacitors = _devices(tech)
+        second = native.frame(
+            "second",
+            native.resistors("RZ", name="rz"),
+            tap("vdd", name="power2"),
+            row("MP2 MX", name="source", sd="up"),
+            row("MN2", name="driver", sd="down"),
+            tap("vss", name="ground2"),
+        )
+        with self.assertRaises(PlanError) as raised:
+            native.place_frames(
+                tech,
+                [_first(), second],
+                mosfets,
+                resistors=resistors,
+                capacitors=capacitors,
+                gaps=(0,),
+                align="top",
+            )
+        self.assertEqual(
+            [p.path for p in raised.exception.problems], ["frames[1].rows[2]"]
+        )
+        problem, listing = str(raised.exception).split("\n\n", 1)
+        self.assertIn(
+            'row("MP2 MX", sd="up", name="source"): MX is not a MOSFET of the '
+            "schematic",
+            problem,
+        )
+        self.assertEqual(
+            listing,
+            "Rows of frame('second', ...):\n"
+            "    resistors('RZ', name='rz'),  # frames[1].rows[0]\n"
+            '    tap("vdd", name="power2"),  # frames[1].rows[1]\n'
+            '    row("MP2 MX", sd="up", name="source"),  # frames[1].rows[2]\n'
+            '    row("MN2", sd="down", name="driver"),  # frames[1].rows[3]\n'
+            '    tap("vss", name="ground2"),  # frames[1].rows[4]',
+        )
+        # A problem of a frame's rows as a whole is the frame's, by its name.
+        alone = native.frame(
+            "compensation",
+            native.capacitors("CC", name="cc", contacts="left"),
+            tap("vss", name="ground2"),
+        )
+        with self.assertRaises(PlanError) as raised:
+            native.place_frames(
+                tech,
+                [_first(), alone],
+                mosfets,
+                resistors=resistors,
+                capacitors=capacitors,
+                gaps=(0,),
+                align="top",
+            )
+        self.assertEqual([p.path for p in raised.exception.problems], ["frames[1]"])
+        self.assertEqual(
+            str(raised.exception),
+            "frame('compensation', ...): no row has transistors; list the "
+            "schematic's MOSFETs in rows\n"
+            "\n"
+            "Rows of frame('compensation', ...):\n"
+            "    capacitors('CC', name='cc', contacts='left'),  # frames[1].rows[0]\n"
+            '    tap("vss", name="ground2"),  # frames[1].rows[1]',
+        )
 
     def test_what_a_frame_refuses(self) -> None:
         for name, rows, message in (

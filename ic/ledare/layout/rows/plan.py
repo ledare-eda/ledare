@@ -124,7 +124,8 @@ class Problem:
     placement's rows."""
 
     # The statement: "rows[2]", "twins[0]", "crossings[1]", "ports[0]",
-    # "columns[5]", "channels[3]"; "" for the plan as a whole. Any other
+    # "columns[5]", "channels[3]"; "" for the plan as a whole (in
+    # `invalid_native`'s error of a frame, "frames[1]"). Any other
     # path, such as one past the last statement or one into a statement
     # ("rows[2].sd"), names no statement, and is printed as it is, without
     # a source; so a problem of part of a statement has the statement's
@@ -141,14 +142,16 @@ class PlanError(RowsError):
     "; {valid}" if `valid` is ""; then an empty line, a line "Plan:", and
     the plan as `describe` lists it; from native placement
     (`invalid_native`), a line "Rows:" and its rows instead, as `place_rows`
-    takes them. From an edit, a helper or a conversion: the call's line,
-    the call, what is wrong, and what the plan has or what would be
-    valid."""
+    takes them, or "Rows of frame('core', ...):" and a frame's, as
+    `place_frames` takes them. From an edit, a helper or a conversion: the
+    call's line, the call, what is wrong, and what the plan has or what
+    would be valid."""
 
     def __init__(self, message: str, problems: Sequence[Problem] = ()) -> None:
         super().__init__(message)
         # Validation's, their paths among native placement's rows for
-        # `invalid_native`'s; () for an edit's, a helper's or a conversion's.
+        # `invalid_native`'s, or within a frame's; () for an edit's, a
+        # helper's or a conversion's.
         self.problems: tuple[Problem, ...] = tuple(problems)
 
     @classmethod
@@ -159,34 +162,58 @@ class PlanError(RowsError):
 
     @classmethod
     def invalid_native(
-        cls, rows: Sequence[object], plan: Stack, problems: Sequence[Problem]
+        cls,
+        rows: Sequence[object],
+        plan: Stack,
+        problems: Sequence[Problem],
+        frame: str = "",
+        index: int = 0,
     ) -> PlanError:
         """The error of native placement's `rows`, as `place_rows` takes
         them, with `problems` of `plan`, the plan of their rows of
         transistors and taps: as `invalid`'s, but with the problems' paths
         numbered among `rows`, a problem of them all named
         `place_rows(...)`, and, after a line "Rows:", each of `rows` with its
-        path, passive rows included, which a plan can't hold."""
+        path, passive rows included, which a plan can't hold. Given the
+        name of a `frame`, the ``index``th of `place_frames`' frames, the
+        rows are that frame's, as `place_frames` takes them: every path is
+        within it ("frames[1].rows[2]", and "frames[1]" for a problem of
+        them all, which is named `frame('core', ...)`), and the line before
+        the rows is "Rows of frame('core', ...):"."""
         held = [k for k, row in enumerate(rows) if any(row is r for r in plan.rows)]
+        whole = f"frames[{index}]" if frame else ""
+        within = f"{whole}." if frame else ""
+        named = f"frame({frame!r}, ...)" if frame else "place_rows(...)"
+
+        def held_row(path: str) -> re.Match[str] | None:
+            """The start of `path`, if it is a row of the plan."""
+            found = _ROW.match(path)
+            return found if found and int(found[1]) < len(held) else None
 
         def numbered(problem: Problem) -> Problem:
-            found = _ROW.match(problem.path)
-            if found is None or int(found[1]) >= len(held):
-                return problem
+            if not problem.path:
+                return replace(problem, path=whole)
+            found = held_row(problem.path)
+            if found is None:
+                return replace(problem, path=within + problem.path)
             path = f"rows[{held[int(found[1])]}]" + problem.path[found.end() :]
-            return replace(problem, path=path)
+            return replace(problem, path=within + path)
 
         renumbered = [numbered(problem) for problem in problems]
         # A row's statement is found in the plan; any other path is printed
         # as it is, so numbered among `rows`.
         lines = [
-            "place_rows(...): " + new.wrong + (f"; {new.valid}" if new.valid else "")
-            if not new.path
-            else _rendered(plan, old if _ROWS_PATH.fullmatch(old.path) else new)
+            f"{named}: " + new.wrong + (f"; {new.valid}" if new.valid else "")
+            if not old.path
+            else _rendered(
+                plan,
+                old if _ROWS_PATH.fullmatch(old.path) and held_row(old.path) else new,
+            )
             for old, new in zip(problems, renumbered, strict=True)
         ]
-        listing = [f"    {row!r},  # rows[{k}]" for k, row in enumerate(rows)]
-        return cls("\n".join([*lines, "", "Rows:", *listing]), renumbered)
+        header = f"Rows of {named}:" if frame else "Rows:"
+        listing = [f"    {row!r},  # {within}rows[{k}]" for k, row in enumerate(rows)]
+        return cls("\n".join([*lines, "", header, *listing]), renumbered)
 
 
 Part = Literal["", "L", "R", "X"]  # whole, left, right, across

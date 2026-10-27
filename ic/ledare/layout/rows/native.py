@@ -707,6 +707,7 @@ def _place_frames(
                 rail_widths={n: w for n, w in rail_widths.items() if taps[n] == f.name},
                 what=f"frame {f.name!r}",
                 frame=f.name,
+                index=k,
             )
         )
     # The least gap between each two frames: as pinned, else as a lowering
@@ -927,10 +928,12 @@ def _place(
     rail_widths: Mapping[str, int],
     what: str = "place_rows",
     frame: str = "",
+    index: int = 0,
 ) -> NativeRows:
     """Validate and construct native geometry before Layout emits any shapes:
-    the rows of one frame, named ``frame`` where several stand side by side
-    (`place_frames`), else "", its messages saying ``what`` placed them."""
+    the rows of one frame, named ``frame``, the ``index``th of them, where
+    several stand side by side (`place_frames`), else "", its messages
+    saying ``what`` placed them."""
     names: set[str] = set()
     for row in rows:
         if not isinstance(row, (Transistors, Taps, Resistors, Capacitors)):
@@ -974,7 +977,11 @@ def _place(
         problems = checking.native_problems(cells, devices, (), breaks=breaks)
         if problems:
             raise PlanError.invalid_native(
-                rows, Stack(name="native", rows=tuple(cells)), problems
+                rows,
+                Stack(name="native", rows=tuple(cells)),
+                problems,
+                frame,
+                index,
             )
     # The same, bottom up, as the placed rows are: above the row below.
     rising = {len(cells) - k for k in breaks}
