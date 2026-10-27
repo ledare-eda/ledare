@@ -268,6 +268,35 @@ class PlacementTest(unittest.TestCase):
                 ):
                     _place(tech, rows, gaps=(0, 0, 0, limit + 1000, 0, 0))
 
+    def test_an_error_numbers_and_lists_the_rows_as_place_rows_takes_them(
+        self,
+    ) -> None:
+        # The tap below the resistors is rows[4], the fifth row that
+        # place_rows takes, though the fourth of the transistors' and taps',
+        # and the listing has the resistors' row too, which a plan can't.
+        tech = testing.tech("gf180mcuD")
+        rows: tuple[native.Native, ...] = (
+            row("MN", name="nmos", sd="up"),
+            tap("vss", name="ground"),
+            row("MP", name="pmos", sd="down"),
+            native.resistors("R1 R2", name="middle"),
+            tap("vdd", name="power"),
+        )
+        with self.assertRaises(PlanError) as raised:
+            _place(tech, rows)
+        self.assertEqual([p.path for p in raised.exception.problems], ["rows[4]"])
+        problem, listing = str(raised.exception).split("\n\n", 1)
+        self.assertIn('tap("vdd", name="power"): vdd is the bulk', problem)
+        self.assertEqual(
+            listing,
+            "Rows:\n"
+            '    row("MN", sd="up", name="nmos"),  # rows[0]\n'
+            '    tap("vss", name="ground"),  # rows[1]\n'
+            '    row("MP", sd="down", name="pmos"),  # rows[2]\n'
+            "    resistors('R1 R2', name='middle'),  # rows[3]\n"
+            '    tap("vdd", name="power"),  # rows[4]',
+        )
+
     def test_resistors_alone(self) -> None:
         # A chain needs no transistors: no tap rows, implants or wells but
         # its drawing's own, and no latch-up distances.

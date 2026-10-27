@@ -120,7 +120,8 @@ class RowsError(ValueError):
 @dataclass(frozen=True)
 class Problem:
     """What is wrong with one statement of a plan: plain data, which
-    `PlanError.invalid` renders."""
+    `PlanError.invalid` renders, and `PlanError.invalid_native` for native
+    placement's rows."""
 
     # The statement: "rows[2]", "twins[0]", "crossings[1]", "ports[0]",
     # "columns[5]", "channels[3]"; "" for the plan as a whole. Any other
@@ -138,13 +139,16 @@ class PlanError(RowsError):
     (`invalid`): each problem on a line, as "{source}: {statement}: {wrong};
     {valid}", without "{source}: " if the statement has none and without
     "; {valid}" if `valid` is ""; then an empty line, a line "Plan:", and
-    the plan as `describe` lists it. From an edit, a helper or a
-    conversion: the call's line, the call, what is wrong, and what the plan
-    has or what would be valid."""
+    the plan as `describe` lists it; from native placement
+    (`invalid_native`), a line "Rows:" and its rows instead, as `place_rows`
+    takes them. From an edit, a helper or a conversion: the call's line,
+    the call, what is wrong, and what the plan has or what would be
+    valid."""
 
     def __init__(self, message: str, problems: Sequence[Problem] = ()) -> None:
         super().__init__(message)
-        # Validation's; () for an edit's, a helper's or a conversion's.
+        # Validation's, their paths among native placement's rows for
+        # `invalid_native`'s; () for an edit's, a helper's or a conversion's.
         self.problems: tuple[Problem, ...] = tuple(problems)
 
     @classmethod
@@ -152,6 +156,37 @@ class PlanError(RowsError):
         """The error of `plan`, which has `problems`."""
         lines = [_rendered(plan, problem) for problem in problems]
         return cls("\n".join(lines) + "\n\nPlan:\n" + plan.describe(), problems)
+
+    @classmethod
+    def invalid_native(
+        cls, rows: Sequence[object], plan: Stack, problems: Sequence[Problem]
+    ) -> PlanError:
+        """The error of native placement's `rows`, as `place_rows` takes
+        them, with `problems` of `plan`, the plan of their rows of
+        transistors and taps: as `invalid`'s, but with the problems' paths
+        numbered among `rows`, a problem of them all named
+        `place_rows(...)`, and, after a line "Rows:", each of `rows` with its
+        path, passive rows included, which a plan can't hold."""
+        held = [k for k, row in enumerate(rows) if any(row is r for r in plan.rows)]
+
+        def numbered(problem: Problem) -> Problem:
+            found = _ROW.match(problem.path)
+            if found is None or int(found[1]) >= len(held):
+                return problem
+            path = f"rows[{held[int(found[1])]}]" + problem.path[found.end() :]
+            return replace(problem, path=path)
+
+        renumbered = [numbered(problem) for problem in problems]
+        # A row's statement is found in the plan; any other path is printed
+        # as it is, so numbered among `rows`.
+        lines = [
+            "place_rows(...): " + new.wrong + (f"; {new.valid}" if new.valid else "")
+            if not new.path
+            else _rendered(plan, old if _ROWS_PATH.fullmatch(old.path) else new)
+            for old, new in zip(problems, renumbered, strict=True)
+        ]
+        listing = [f"    {row!r},  # rows[{k}]" for k, row in enumerate(rows)]
+        return cls("\n".join([*lines, "", "Rows:", *listing]), renumbered)
 
 
 Part = Literal["", "L", "R", "X"]  # whole, left, right, across
@@ -3781,6 +3816,8 @@ _PATH = re.compile(
 )
 # A path among a plan's rows: "rows[2]", "rows[2].rows[1]".
 _ROWS_PATH = re.compile(r"rows\[\d+\](?:\.rows\[\d+\])*")
+# A path's row among a plan's top-level rows, which it starts with.
+_ROW = re.compile(r"^rows\[(\d+)\]")
 
 
 def _rendered(plan: Stack, problem: Problem) -> str:

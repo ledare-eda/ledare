@@ -318,9 +318,21 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(message=message):
                 with self.assertRaisesRegex(RowsError, message):
                     _place(tech, rows)
-        # A tap row with no transistors is no more placed beside a capacitor.
-        with self.assertRaisesRegex(PlanError, "no row has transistors"):
+        # A tap row with no transistors is no more placed beside a capacitor:
+        # a problem of the rows as a whole, which the error lists, the
+        # capacitor's row among them.
+        with self.assertRaises(PlanError) as raised:
             _place(tech, (cc, tap("vss", name="ground")))
+        self.assertEqual([p.path for p in raised.exception.problems], [""])
+        self.assertEqual(
+            str(raised.exception),
+            "place_rows(...): no row has transistors; list the schematic's "
+            "MOSFETs in rows\n"
+            "\n"
+            "Rows:\n"
+            "    capacitors('CC', name='cc', contacts='left'),  # rows[0]\n"
+            '    tap("vss", name="ground"),  # rows[1]',
+        )
 
 
 if __name__ == "__main__":
