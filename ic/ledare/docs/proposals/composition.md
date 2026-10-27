@@ -600,7 +600,9 @@ that entry, as AGENTS.md says.
    after step 1. **Built** (!213): its README gives the evidence. A picture
    names each unit, so the divider has a picture of each chain that its
    targets declare, 2 + 1 and 2 + 2, and refuses another, which the user
-   accepted; a notation that names no unit is to lift it. Its pins are
+   accepted; lifting it waits for a picture-editing tool
+   (framework_feedback.md, "A picture can't be edited structurally, ..."),
+   as a notation that named no unit (!215) was declined. Its pins are
    `m3`, which a parent's `connect` joins, `vin`'s and `vss`'s straps
    beside the row, which widen the cell by 0.92 µm on gf180mcuD and
    0.66 µm on sky130A; the vias between the chain and those pins move the

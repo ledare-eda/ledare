@@ -35,8 +35,10 @@ units turn over (`turned`, in voltage_divider_layout.py): the last unit is
 upright for every chain length, and an even chain turns the first unit
 over, so that every wire, the ground return down to the rail among them,
 is straight at every size. Unlike the pictures, each drawn for one chain,
-it draws a chain of any length, but only from scratch code: neither a
-variant nor a sweep selects another layout than the block's.
+it draws a chain of any length, but no variant selects it, as a variant
+runs its block's layout: scratch code draws it, and a sweep that names it
+with `--layout=` after its file, for all of the run's variants (sweeps.md,
+"Things to know").
 
 It isn't the block's layout, so the block's own targets don't check it:
 :voltage_divider_authored_check_test_<pdk> runs DRC and LVS at the

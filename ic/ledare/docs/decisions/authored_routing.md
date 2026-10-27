@@ -969,22 +969,31 @@ row to vias beyond the plate's space ("A row of a capacitor's bound keeps
 other metal of its bottom plate's layer the plate's space, ..."), and as
 that metal differs by PDK, one that routes them is drawn for each PDK, as a
 picture whose order a PDK's contacts contradict is
-(proposals/routing_pictures.md, gap 11). *Rejected:* labels by net
-with a kind of their own (`n1.r`, a bundle of a net's contacts, where the
-joints join two terminals of one net); the bottom terminals' labels on the
-last line before the rail only, as proposals/composition.md drew them (a
-line inserted there, which the edit tools accept, would make the picture
-wrong); making the edit tools refuse a line inserted between a bottom
-terminal's label and its rail (the tools read one picture's text, which
-doesn't say which rows are rows of resistors, nor which end of a resistor
-is its top, which `flipped` says); a bottom terminal's label on any line
-(a top terminal's run could then be drawn below a bottom one's); a run of
-one cell between two terminals' labels refused (deleting a column, which
-the edit tools accept, makes one); a via from below that lands beside a
-capacitor's plate, as the rows engine's side accesses reach a terminal
-(the terminals stand over the plate, and a run out of the row says where
-the via stands); a capacitor's terminals' labels on given lines, as a
-resistor's are (its terminals span its height).
+(proposals/routing_pictures.md, gap 11). *Rejected:* labels by net with a
+kind of their own (`n1.r`, a bundle of a net's contacts, where the joints
+join two terminals of one net); labels by net that each name one of a net's
+terminals at their line's end, handed out left to right, with an annotation
+(`↔`) that straps the joints between them, which !215 built so that a
+picture named no unit and drew every chain of the parities that its labels'
+lines fixed, four pictures for the voltage divider (it works unlike the rest
+of the notation, the picture showing neither the units nor which joints are
+strapped, which the schematic's nets decide; and it fixes one instance of
+counts and alternatives that lock a picture against sweeps, where the user
+prefers a general means, a picture-editing tool, deferred:
+proposals/framework_feedback.md, "A picture can't be edited structurally,
+..."); the bottom terminals' labels on the last line before the rail only,
+as proposals/composition.md drew them (a line inserted there, which the edit
+tools accept, would make the picture wrong); making the edit tools refuse a
+line inserted between a bottom terminal's label and its rail (the tools read
+one picture's text, which doesn't say which rows are rows of resistors, nor
+which end of a resistor is its top, which `flipped` says); a bottom
+terminal's label on any line (a top terminal's run could then be drawn below
+a bottom one's); a run of one cell between two terminals' labels refused
+(deleting a column, which the edit tools accept, makes one); a via from
+below that lands beside a capacitor's plate, as the rows engine's side
+accesses reach a terminal (the terminals stand over the plate, and a run out
+of the row says where the via stands); a capacitor's terminals' labels on
+given lines, as a resistor's are (its terminals span its height).
 
 **A strap is one pin only where its port says so.** A port marked `↕`
 (ASCII `:`) against its word, beside a column of one layer from an arrow

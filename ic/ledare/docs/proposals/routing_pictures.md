@@ -2146,9 +2146,10 @@ What remains:
    Python. A picture draws one count of what it names, devices or the
    places of a row's fingers, and six picture blocks refuse other counts,
    among them the voltage divider, a picture for each of its targets'
-   chains (!213); framework_feedback.md, "A picture draws one count of
-   what it names", sketches a join annotation of a row of resistors that
-   would let two pictures draw every chain.
+   chains (!213). A notation for the divider's chains (!215) was declined;
+   the direction is a picture-editing tool that repeats fragments, among
+   other edits, which sweeps would use (framework_feedback.md, "A picture
+   can't be edited structurally, ..."), deferred.
 6. **One block that hasn't been ported yet.** **Done:** the StrongARM; see
    [The StrongARM, ported by an agent](#the-strongarm-ported-by-an-agent).
 7. **The formatter in `bazel run //:format`,** so kept pictures stay formatted

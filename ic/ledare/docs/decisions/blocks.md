@@ -1664,15 +1664,18 @@ name, so each draws one chain, and the layout refuses another by name before
 placement: it draws the chains that its targets' whole suites qualify, and
 another, as a variant at another chain would need, takes a picture of its
 own, stated in the block, rather than a drawing that no target checks. The
-user accepted this restriction (!213); a notation that names no unit, a
-join of neighbouring resistors' facing terminals on `m1` with labels by
-net, is planned in a merge request of its own to lift it, a picture for odd
-chains and one for even (proposals/framework_feedback.md, "A picture draws
-one count of what it names"). `voltage_divider_authored_layout.py` places
-the units with `Layout.resistors` and joins them with the routing API, and
-draws a chain of any length, but only from scratch code, with DRC and LVS
-through `check.py` and no spec after layout: a variant runs its block's
-layout, and a sweep its block's or variant's, so neither can select it. As
+user accepted this restriction (!213); a general means of varying a
+picture's counts, a picture-editing tool that the user has deferred and
+whose design is to reconcile with the pictures' being constants, is to lift
+it (proposals/framework_feedback.md, "A picture can't be edited
+structurally, ..."). `voltage_divider_authored_layout.py` places the units
+with `Layout.resistors` and joins them with the routing API, and draws a
+chain of any length, but no target or variant can select it, as a variant
+runs its block's layout: scratch code draws it, with DRC and LVS through
+`check.py`, and a sweep with the whole spec after layout, given
+`--layout=ic.blocks.voltage_divider.voltage_divider_authored_layout:voltage_divider_authored_layout`
+after its file, one layout for all of the run's variants (sweeps.md,
+"Things to know"). As
 the double tail's, it isn't the block's layout, so its own tests check it at
 both targets' sizes, its layout test, DRC and LVS, and goldens, with no
 matching or symmetry test, as neither checks a group of resistors yet.
@@ -1690,7 +1693,13 @@ layout is a routing picture wherever pictures can draw it, ..."); replacing
 it with the picture (no block would show authored routing on passive
 terminals, or without rows); a path around the row for even chains, which
 would need an order and a detour where turning the units differently needs
-neither; the research program's restriction to odd chains; layout cases
+neither; the research program's restriction to odd chains; a notation
+that names no unit, labels by net (`vin.t`) and an annotation that straps
+neighbouring resistors' terminals on one net (`↔`), as !215 built
+(authored_routing.md, "A passive row's labels are its devices' terminals,
+...", gives why; here the `m3` pins still took four pictures, one for each
+pair of the legs' parities, as `out`'s column rises from its joint, whose
+line the bottom leg's parity decides); layout cases
 with DRC and LVS checks of the block's own, which a declared variant with
 the spec replaces ("A block is its schematic, bench and spec, and its layout
 once drawn").

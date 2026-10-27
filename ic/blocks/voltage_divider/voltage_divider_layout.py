@@ -30,9 +30,10 @@ chain: UNITS2_1 the parameter files' two units above the output and one
 below, and UNITS2_2 the two and two of `voltage_divider_units2_2`, the
 targets' chains. `routing` refuses another by name. The authored
 construction, in voltage_divider_authored_layout.py, draws a chain of any
-length, but no target, variant or sweep can select it: it is Ledare's
-small example of authored routing on passive terminals, which scratch
-code may draw (decisions/blocks.md, "The voltage divider's layout is its
+length, but no target or variant can select it: it is Ledare's small
+example of authored routing on passive terminals, which scratch code may
+draw, and a sweep that names it with `--layout=` after its file, for all
+of its variants (decisions/blocks.md, "The voltage divider's layout is its
 picture, ...").
 """
 
@@ -119,9 +120,10 @@ def routing(p: VoltageDividerParameters) -> Picture:
         f"voltage_divider_units2_2's), but the parameters' is {chain[0]} + "
         f"{chain[1]}: draw a picture of it, as a picture names each unit. The "
         "authored construction (voltage_divider_authored_layout) draws any "
-        "chain, but only from scratch code, with DRC and LVS through "
-        "ic/ledare/layout/check.py and no spec after layout: neither a sweep "
-        "nor a variant selects another layout than the block's"
+        "chain, but no variant selects it: scratch code draws it, and a sweep, "
+        "for all of its variants, given --layout=ic.blocks.voltage_divider."
+        "voltage_divider_authored_layout:voltage_divider_authored_layout "
+        "after its file"
     )
 
 
