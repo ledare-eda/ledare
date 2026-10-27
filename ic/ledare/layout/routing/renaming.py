@@ -31,9 +31,13 @@ def reversing(
     graph: Graph,
     objects: Mapping[str, Rect],
     object_layers: Mapping[str, Sequence[str]] | None = None,
-) -> tuple[Graph, dict[str, Rect], dict[str, Sequence[str]]]:
-    """``graph``, ``objects`` and the layers of those that stand for some
-    (``object_layers``), with every name of a node, a segment, an object, a
+    object_spaces: Mapping[str, Mapping[str, int]] | None = None,
+) -> tuple[
+    Graph, dict[str, Rect], dict[str, Sequence[str]], dict[str, Mapping[str, int]]
+]:
+    """``graph``, ``objects``, the layers of those that stand for some
+    (``object_layers``) and the spaces of those that keep their own
+    (``object_spaces``), with every name of a node, a segment, an object, a
     correspondence, an access, a spacing and a width renamed so that the names sort in reverse;
     pins keep their native sources."""
     names = {n.name for n in graph.nodes} | {s.name for s in graph.segments}
@@ -88,7 +92,8 @@ def reversing(
         widths=tuple(replace(w, name=new[w.name]) for w in graph.widths),
     )
     layers = {new[k]: v for k, v in (object_layers or {}).items()}
-    return renamed, {new[k]: v for k, v in objects.items()}, layers
+    spaces = {new[k]: v for k, v in (object_spaces or {}).items()}
+    return renamed, {new[k]: v for k, v in objects.items()}, layers, spaces
 
 
 def drawn(layout: Layout, expansion: Expansion, native: NativeRows) -> Graph:
@@ -108,10 +113,11 @@ def fingerprints(
         layout, native = placed()
         objects: Mapping[str, Rect] = native.objects
         layers: Mapping[str, Sequence[str]] = native.object_layers
+        spaces: Mapping[str, Mapping[str, int]] = native.object_spaces
         lowered = graph
         if rename:
-            lowered, objects, layers = reversing(graph, objects, layers)
-        lower(layout, lowered, native.pins, objects, layers)
+            lowered, objects, layers, spaces = reversing(graph, objects, layers, spaces)
+        lower(layout, lowered, native.pins, objects, layers, spaces)
         found.append(layout.cell.fingerprint())
     return found[0], found[1]
 

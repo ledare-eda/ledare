@@ -39,7 +39,7 @@ from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring
 from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.mirroring import shield_map, spacing_pairs
-from ic.ledare.layout.rows.native import Native, Resistors, own_nets
+from ic.ledare.layout.rows.native import Capacitors, Native, Resistors, own_nets
 from ic.ledare.layout.rows.plan import (
     CellRow,
     Seg,
@@ -228,13 +228,17 @@ def cleared_rows(statement: Cleared, rows: Sequence[Native]) -> tuple[int, int] 
             f"{statement}: no row named {' or '.join(unknown)}; the rows are "
             + ", ".join(names)
         )
-    passive = [n for n in statement.rows if isinstance(rows[names.index(n)], Resistors)]
-    if passive:
-        return (
-            f"{statement}: {' and '.join(passive)} "
-            f"{'is a row' if len(passive) == 1 else 'are rows'} of resistors; it "
-            "keeps rows of transistors and taps clear"
-        )
+    for kind, one, several in (
+        (Resistors, "a row of resistors", "rows of resistors"),
+        (Capacitors, "a row of a capacitor", "rows of a capacitor each"),
+    ):
+        passive = [n for n in statement.rows if isinstance(rows[names.index(n)], kind)]
+        if passive:
+            return (
+                f"{statement}: {' and '.join(passive)} "
+                f"{'is ' + one if len(passive) == 1 else 'are ' + several}; it "
+                "keeps rows of transistors and taps clear"
+            )
     held = sorted(names.index(n) for n in statement.rows)
     first, last = held[0], held[-1]
     between = [

@@ -1,7 +1,7 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; steps 1 (!209), 2 (!210), 3 (!213) and 8 (!206) are
-built, the rest isn't.
+Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216) and 8
+(!206) are built, the rest isn't.
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
@@ -16,7 +16,8 @@ since steps 8 and 2: the current DAC's needed nothing new, and the
 resistor-load preamplifier's loads, above its rows, are a row of
 resistors (step 1). The Miller OTA places stacks of rows side by side,
 with its compensation's resistor and capacitor beside them; a picture
-draws one stack of native rows, and routes no capacitor's terminal. In
+draws one stack of native rows, its passive rows among them (rows of
+resistors since step 1, a capacitor's since step 4). In
 short: frames, stacks of rows that may hold passive rows, stand side by
 side, the gaps between them derived as gap 19 derives the rows'; one
 picture draws them all; the routing IR doesn't change.
@@ -34,7 +35,7 @@ core = frame("core", tap("vdd", name="top"), row("M5 M8 | M8 M5", name="tail", s
 second = frame("second", tap("vdd", name="well2"), row("M7", name="source_0", sd="up"), ...)
 compensation = frame(
     "compensation",
-    capacitor("CC", name="cc", contacts="left"),
+    capacitors("CC", name="cc", contacts="left"),
     resistors("RZ", name="rz", flipped=True),
 )
 native = layout.place_frames(
@@ -44,9 +45,13 @@ native = layout.place_frames(
 
 The names are the implementation's to settle: `frame` would clash with
 `ic/ledare/layout/frames.py`, the rows engine's check of its
-compositions, until step 9 deletes it. `place_rows(*rows)` stays, the
-placement of one frame. Row names are unique across the frames, as the
-picture names its rows by them.
+compositions, until step 9 deletes it, as `capacitor` did with the rows
+engine's passive, so step 4 named a capacitor's row `capacitors`, as
+`resistors` names a row of resistors (one capacitor a row, its
+`contacts` stated, decisions/authored_routing.md, "A row of a capacitor
+is drawn as `Layout.capacitor` draws one, ..."). `place_rows(*rows)`
+stays, the placement of one frame. Row names are unique across the
+frames, as the picture names its rows by them.
 
 A **passive row** is drawn by `passives.resistors` or
 `passives.capacitor`, as `Layout.resistors` and `Layout.capacitor` draw
@@ -192,11 +197,17 @@ One picture draws every frame of a cell, side by side on its lines:
   lands on the terminal, anywhere within its metal (m1 at a resistor's
   head; on a capacitor, the metal above its bottom plate, `m4` on SKY130
   and `m5` on GF180MCU), as a landing on a rail does; a run touching it
-  starts at the terminal on that metal. No arrow: nothing escapes. A
-  label of a terminal at a resistor's top stands on its row's first line,
-  of one at its bottom on a line below it and above the rail's; a
-  capacitor's terminals span its plate's height, so their labels stand on
-  any of its row's lines.
+  starts at the terminal on that metal. As step 4 built it, a via lands on
+  a capacitor's terminal from that metal up only, its pads below standing
+  on the plate, and never on terminal b, whose metal is only as wide as
+  its cuts' enclosure, narrower than a via's pad; so a via lands on
+  terminal a on SKY130 only, as GF180MCU's `m5` is the top metal, and a
+  picture reaches a capacitor by runs on its terminals' metal, as the
+  Miller OTA's below does, a picture per PDK. No arrow: nothing
+  escapes. A label of a terminal at a resistor's top stands on its row's
+  first line, of one at its bottom on a line below it and above the
+  rail's; a capacitor's terminals span its plate's height, so their
+  labels stand on any of its row's lines.
 
 *Why one picture:* the Miller OTA's arms from the core and from the
 second stage overlap in the gaps (between lanes L and E, the core's
@@ -505,7 +516,10 @@ measured otherwise:
 - an object's own space: a passive row's bound keeps other metal of its
   plate's layer its drawing's clearance (a capacitor's `space_nm`), which
   isn't a rule between layers, as `spacing.obstacles_of` gives
-  `side_by_side`.
+  `side_by_side`. Built in step 4: `NativeRows.object_spaces`, which
+  `lower` and `room` take beside `object_layers` and orders keep, and the
+  proof keeps the space from the plate itself, by `obstacles_of`, whatever
+  the other metal's net.
 
 **Expansion and parsing** (`picture.py`, `expansion.py`):
 
@@ -570,7 +584,16 @@ that entry, as AGENTS.md says.
    within the 0.1 % limit.
 4. **Capacitor rows**, with the lowering's object's own space (a
    capacitor's plate). *Evidence:* fixtures of a capacitor over a
-   resistor, with DRC and LVS on both PDKs; no golden changes.
+   resistor, with DRC and LVS on both PDKs; no golden changes. **Built**
+   (!216): `capacitors("CC", name="cc", contacts="left")` rows in
+   `place_rows`, one capacitor each, its contacts' side stated, its top
+   plates centred on the axis, ending a well as a row of resistors does;
+   the fixtures in `ic/ledare/layout/routing/pictures/capacitor_cases.py`
+   (a capacitor over a resistor, joined as the Miller OTA's below, and one
+   between a PMOS row in its well and an NMOS row), a picture per PDK,
+   checked by `:capacitors_check_test_<pdk>`. A via lands on a
+   capacitor's terminal from above only, so pictures reach its terminals
+   by runs on their metal.
 5. **Frames side by side, the gaps between them pinned**, and the
    lowering's error giving the room between frames too. It changes
    decisions.md, "Routing is authored on placed terminals, ..." (every

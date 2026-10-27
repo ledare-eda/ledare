@@ -401,6 +401,23 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
+# Capacitor rows in native placement: their drawing, terminals and bound,
+# their place among the rows, and the rows' implants and wells around them.
+py_test(
+    name = "capacitor_rows_test",
+    size = "small",
+    srcs = ["capacitor_rows_test.py"],
+    deps = [
+        ":placement",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # Resistor rows in native placement: their drawing, its place among the
 # rows, and the rows' implants and wells around it.
 py_test(

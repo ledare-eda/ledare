@@ -24,13 +24,15 @@ close above the one below as all of these allow:
 * a new well keeps the space of wells from the last one below, as if they
   were on different nets.
 
-A passive row (a `passives.Drawing`, a resistor row of native
-placement) draws its own implants and markers, and stacks among the rows
-by the rules between its shapes and theirs, implants and wells included,
-on every layer that has a rule, as above, and by its drawing's own
-clearance (`passives.Drawing.clearance`), the largest space that its
-markers ask: every other row's shapes, its implant and its well among
-them, keep that from the drawing's bounding box. Two passive rows keep
+A passive row (a `passives.Drawing`, a resistor row or a capacitor row
+of native placement) draws its own implants and markers, if any, and
+stacks among the rows by the rules between its shapes and theirs,
+implants and wells included, on every layer that has a rule, as above,
+and by its drawing's own clearance (`passives.Drawing.clearance`): the
+largest space that a resistor row's markers ask, or a capacitor's bottom
+plate's from other metal of its layer. Every other row's shapes, its
+implant and its well among them, keep that from the drawing's bounding
+box. Two passive rows keep
 the larger of their clearances between their bounding boxes. It ends the
 runs of rows of one implant and of rows in a well, as a row of another
 implant does, so that the rows' implants and wells reach past their

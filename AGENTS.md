@@ -60,8 +60,10 @@ are placed in rows (`Layout.place_rows`) and routed from routing pictures
 ([routing.md](ic/ledare/docs/routing.md)) for what a picture can't state;
 the layout not yet ported (miller_ota) still uses the rows engine
 (`Layout.rows`).
-Blocks of blocks use `Layout.instance` and `Layout.connect`, resistors and
-capacitors `Layout.resistors` and `Layout.capacitor`. The `LayoutError` that
+Blocks of blocks use `Layout.instance` and `Layout.connect`. Resistors and
+capacitors that stand among the rows, or that a picture routes, are rows of
+`place_rows` (`resistors(...)`, `capacitors(...)`); others are drawn with
+`Layout.resistors` and `Layout.capacitor`. The `LayoutError` that
 `finish` raises names the nets of a short or an open and where they are; fix
 the picture or the code that drew the shape before running DRC and LVS
 (layout.md, "When a layout fails").

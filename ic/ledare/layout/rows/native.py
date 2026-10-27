@@ -1,11 +1,13 @@
 """Native row placement for authored routing, without generating a routing plan.
 
-The rows are rows of transistors (`row`), of taps (`tap`) and of resistors
-(`resistors`), from the top down. A resistor row is a passive row: one
-drawing of matched resistors (`passives.resistors`), centred on the axis,
-which stacks among the other rows by the rules between their shapes and
-its drawing's clearance (`stacking.native_offsets`); its terminals and its
-tap's rail are named contacts as a row's are.
+The rows are rows of transistors (`row`), of taps (`tap`), of resistors
+(`resistors`) and of a capacitor (`capacitors`), from the top down. A
+resistor row and a capacitor row are passive rows: one drawing, of
+matched resistors (`passives.resistors`) or of a MIM capacitor
+(`passives.capacitor`), centred on the axis, which stacks among the other
+rows by the rules between their shapes and its drawing's clearance
+(`stacking.native_offsets`); its terminals, and a resistor row's tap's
+rail, are named contacts as a row's are.
 """
 
 from __future__ import annotations
@@ -124,8 +126,75 @@ def resistors(names: str, *, name: str, flipped: Collection[str] = ()) -> Resist
     return Resistors(left, right, name, tuple(flipped))
 
 
-# A native row's declaration: transistors, taps or resistors.
-Native = Transistors | Taps | Resistors
+@dataclass(frozen=True)
+class Capacitors:
+    """A row of one of the schematic's MIM capacitors, as the item
+    `capacitors` writes it: ``names``, the capacitor, one; and
+    ``contacts``, the side ("left" or "right") of its top plates on which
+    its bottom plate's cuts stand, terminal b. It is drawn as
+    `Layout.capacitor` draws one (`passives.capacitor`): each multiplier a
+    top plate, side by side, on one bottom plate, both terminals on the
+    metal above the bottom plate, a over the top plates and b over the
+    cuts. A row that isn't one is a RowsError."""
+
+    names: tuple[str, ...]
+    name: str
+    contacts: Literal["left", "right"]
+
+    def __post_init__(self) -> None:
+        if not self.names:
+            raise RowsError(f"{self!r}: it names no capacitor; a row names one")
+        if len(self.names) > 1:
+            raise RowsError(
+                f"{self!r}: it names {len(self.names)} capacitors; a row draws "
+                "one capacitor, as Layout.capacitor does: put each in a row of "
+                "its own"
+            )
+        if self.contacts not in ("left", "right"):
+            raise RowsError(
+                f"{self!r}: contacts is {self.contacts!r}; its bottom plate's cuts "
+                'stand "left" or "right" of its top plates'
+            )
+
+    def images(self) -> dict[str, str]:
+        """None: a row of one capacitor has no axis."""
+        return {}
+
+    def __repr__(self) -> str:
+        return (
+            f"capacitors({' '.join(self.names)!r}, name={self.name!r}, "
+            f"contacts={self.contacts!r})"
+        )
+
+
+def capacitors(
+    names: str, *, name: str, contacts: Literal["left", "right"]
+) -> Capacitors:
+    """A row of one of the schematic's MIM capacitors for
+    `Layout.place_rows`, as an item among its rows: ``names``, the
+    capacitor; ``contacts``, the side of its top plates on which its bottom
+    plate's cuts, terminal b, stand, "left" or "right", which a row states
+    as a row of transistors states ``sd``: capacitors("CC", name="cc",
+    contacts="left"). A row of no capacitor or of several, an axis, and
+    contacts that are neither side, are a RowsError."""
+    call = f"capacitors({names!r}, name={name!r}, contacts={contacts!r})"
+    words = names.split()
+    if any("|" in w for w in words):
+        raise RowsError(f'{call}: a row draws one capacitor, so it has no axis, "|"')
+    if contacts not in ("left", "right"):
+        raise RowsError(
+            f"{call}: contacts is {contacts!r}; its bottom plate's cuts stand "
+            '"left" or "right" of its top plates'
+        )
+    return Capacitors(tuple(words), name, contacts)
+
+
+# A native row's declaration: transistors, taps, resistors or a capacitor.
+Native = Transistors | Taps | Resistors | Capacitors
+
+# A passive row's declaration, which native placement draws as one drawing
+# (`passives.Drawing`) and stacks among the rows.
+PassiveRow = Resistors | Capacitors
 
 
 @dataclass(frozen=True)
@@ -134,9 +203,11 @@ class NativeContact:
 
     ``shape`` is a fixed-x window for a transistor contact, the whole rail
     for a tap, and a passive device's terminal's metal for a terminal (a
-    resistor's head). ``kind`` distinguishes gates, source/drain contacts,
-    rails and terminals; ``up`` is the native escape direction (None for a
-    horizontal tap rail, and for a terminal, which nothing escapes).
+    resistor's head, or a capacitor's metal above its bottom plate, over
+    its top plates or over its bottom plate's cuts). ``kind`` distinguishes
+    gates, source/drain contacts, rails and terminals; ``up`` is the native
+    escape direction (None for a horizontal tap rail, and for a terminal,
+    which nothing escapes).
     """
 
     name: str
@@ -156,13 +227,14 @@ class NativeRow:
     """One placed declaration, with contacts ordered physically left to right.
 
     ``active`` is a transistor row's diffusion, a tap row's tap, and a
-    resistor row's conductors and cuts, its bound (``obstacle``).
+    passive row's conductors and cuts, its bound (``obstacle``).
     ``nets`` are the row's own: its devices' terminals and bulks, or its
     tap's net, whose metal may cross a row kept clear (`Cleared`).
     ``offset`` is how far up the row was moved from its own coordinates,
-    which every shape, contact and bound of the row moves with. A resistor
-    row's contacts are its resistors' terminals a and b (``terminal``),
-    and its ``rail`` its tap's, their body terminal.
+    which every shape, contact and bound of the row moves with. A passive
+    row's contacts are its devices' terminals a and b (``terminal``); a
+    resistor row's ``rail`` is its tap's, their body terminal, and a
+    capacitor row has none.
     """
 
     declaration: Native
@@ -186,7 +258,7 @@ class NativeRow:
 
     def terminal(self, device: str, terminal: str) -> NativeContact | None:
         """Terminal ``terminal`` ("a" or "b") of passive device ``device``
-        of a resistor row; None if the row has none such."""
+        of a passive row; None if the row has none such."""
         name = f"{self.declaration.name}.{device}.{terminal}"
         return next(
             (c for c in self.contacts if c.kind == "terminal" and c.name == name),
@@ -263,8 +335,13 @@ class NativeRows:
     layout stated them, top to bottom, and ``free`` says which of them a
     lowering may widen (``AtLeast``); ``rail_widths``, how tall the layout
     stated tap rows' rails, by name, which the rows placed again keep.
-    ``fingers`` are each transistor's fingers drawn, and ``strips`` each
-    resistor's strips (its multiplier).
+    ``fingers`` are each transistor's fingers drawn, ``strips`` each
+    resistor's strips (its multiplier) and ``plates`` each capacitor's top
+    plates (its multiplier). ``object_spaces`` gives a capacitor row's
+    bound the space that other shapes on its bottom plate's layer keep from
+    it, its drawing's clearance (the capacitor rules' ``space_nm``), which
+    is no rule between layers: an order keeps it as it keeps the rules'
+    (see `lowering.lower`).
     """
 
     rows: tuple[NativeRow, ...]
@@ -281,6 +358,8 @@ class NativeRows:
     stated: tuple[Gap, ...] = ()
     rail_widths: Mapping[str, int] = MappingProxyType({})
     strips: Mapping[str, int] = MappingProxyType({})
+    plates: Mapping[str, int] = MappingProxyType({})
+    object_spaces: Mapping[str, Mapping[str, int]] = MappingProxyType({})
 
     @property
     def free(self) -> tuple[bool, ...]:
@@ -322,6 +401,7 @@ def place(
     devices: Mapping[str, circuit_pb2.Mosfet],
     *,
     resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
     gaps: Sequence[Gap] = (),
     stated: Sequence[Gap] | None = None,
     rail_widths: Mapping[str, int] | None = None,
@@ -337,7 +417,8 @@ def place(
     number, the lowering may widen. ``stated`` are the gaps as the layout
     stated them where the lowering places the rows again, wider, at ``gaps``.
     A resistor row draws ``resistors``, the schematic's, by name (see
-    `_resistor_row`).
+    `_resistor_row`), and a capacitor row ``capacitors`` (see
+    `_capacitor_row`).
     """
     try:
         return _place(
@@ -345,6 +426,7 @@ def place(
             rows,
             devices,
             resistors,
+            capacitors,
             gaps=gaps,
             stated=stated,
             rail_widths=rail_widths or {},
@@ -358,6 +440,7 @@ def _place(
     rows: Sequence[Native],
     devices: Mapping[str, circuit_pb2.Mosfet],
     resistors: Mapping[str, circuit_pb2.PdkResistor],
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
     *,
     gaps: Sequence[Gap],
     stated: Sequence[Gap] | None,
@@ -366,10 +449,10 @@ def _place(
     """Validate and construct native geometry before Layout emits any shapes."""
     names: set[str] = set()
     for row in rows:
-        if not isinstance(row, (Transistors, Taps, Resistors)):
+        if not isinstance(row, (Transistors, Taps, Resistors, Capacitors)):
             raise RowsError(
-                "place_rows accepts only named row(...), tap(...) and "
-                "resistors(...) declarations"
+                "place_rows accepts only named row(...), tap(...), "
+                "resistors(...) and capacitors(...) declarations"
             )
         if not re.fullmatch(r"[A-Za-z0-9_]+", row.name):
             raise RowsError(
@@ -383,25 +466,25 @@ def _place(
                 f"row {row.name!r}: place_rows requires sd='up' or sd='down'"
             )
     # The rows of transistors and taps, which the rows' own rules check, and
-    # the resistor rows, which are drawn apart and stacked among them.
-    cells = [row for row in rows if not isinstance(row, Resistors)]
-    passive = [row for row in rows if isinstance(row, Resistors)]
+    # the passive rows, which are drawn apart and stacked among them.
+    cells = [row for row in rows if not isinstance(row, PassiveRow)]
+    passive = [row for row in rows if isinstance(row, PassiveRow)]
     drawn_twice = sorted(
         {n for r in passive for n in r.names if sum(n in p.names for p in passive) > 1}
     )
     if drawn_twice:
         raise RowsError(
-            f"place_rows draws {', '.join(drawn_twice)} in two resistor rows; a "
-            "resistor is drawn once"
+            f"place_rows draws {', '.join(drawn_twice)} in two passive rows; a "
+            "resistor or a capacitor is drawn once"
         )
     # The rows of transistors and taps, by index from the top, above which a
-    # row of resistors stands between them and the one before: outside
-    # wells, it ends a well's run, as it is drawn, so that the rows' rules
-    # about wells and taps hold of the wells drawn (`checking`).
+    # passive row stands between them and the one before: outside wells, it
+    # ends a well's run, as it is drawn, so that the rows' rules about wells
+    # and taps hold of the wells drawn (`checking`).
     breaks: set[int] = set()
     seen = 0
     for row in rows:
-        if not isinstance(row, Resistors):
+        if not isinstance(row, PassiveRow):
             seen += 1
         elif 0 < seen < len(cells):
             breaks.add(seen)
@@ -468,11 +551,20 @@ def _place(
             else r
             for r, declaration in zip(built_cells, reversed(cells), strict=True)
         ]
-    drawings = {r.name: _resistor_row(tech, r, resistors) for r in passive}
+    drawings: dict[str, passives.Drawing] = {}
+    # The space that other shapes on a capacitor's bottom plate's layer keep
+    # from its row's bound, by the row's name and the layer.
+    spaces: dict[str, dict[str, int]] = {}
+    for r in passive:
+        if isinstance(r, Resistors):
+            drawings[r.name] = _resistor_row(tech, r, resistors)
+        else:
+            drawings[r.name], bottom = _capacitor_row(tech, r, capacitors)
+            spaces[r.name] = {bottom: drawings[r.name].clearance}
     # Bottom up, as the rows are stacked: each row's drawing.
     mos_rows = iter(built_cells)
     built: list[mos.Row | passives.Drawing] = [
-        drawings[r.name] if isinstance(r, Resistors) else next(mos_rows)
+        drawings[r.name] if isinstance(r, PassiveRow) else next(mos_rows)
         for r in reversed(rows)
     ]
     offsets = stacking.native_offsets(tech, built, tuple(reversed(actual_gaps)))
@@ -496,7 +588,7 @@ def _place(
     ):
         name = declaration.name
         if isinstance(drawn, passives.Drawing):
-            assert isinstance(declaration, Resistors)
+            assert isinstance(declaration, PassiveRow)
             native.append(
                 _passive_row(
                     tech,
@@ -511,7 +603,7 @@ def _place(
                 )
             )
             continue
-        assert not isinstance(declaration, Resistors)
+        assert not isinstance(declaration, PassiveRow)
         owners.update(dict.fromkeys(drawn.shapes, name))
         contacts: list[NativeContact] = []
         for i, terminal in enumerate(
@@ -565,7 +657,18 @@ def _place(
     fingers: Counter[str] = Counter()
     for drawn in placed_cells:
         fingers.update(drawn.fingers)
-    strips = {n: resistors[n].multiplier for r in passive for n in r.names}
+    strips = {
+        n: resistors[n].multiplier
+        for r in passive
+        if isinstance(r, Resistors)
+        for n in r.names
+    }
+    plates = {
+        n: capacitors[n].multiplier
+        for r in passive
+        if isinstance(r, Capacitors)
+        for n in r.names
+    }
     gaps_line = f"\nminimum gaps (nm): {actual_gaps}"
     if any(isinstance(g, AtLeast) for g in stated):
         placed_gaps = tuple(
@@ -610,6 +713,10 @@ def _place(
         stated,
         MappingProxyType(dict(rail_widths)),
         MappingProxyType(strips),
+        MappingProxyType(plates),
+        MappingProxyType(
+            {"row." + n: MappingProxyType(by) for n, by in spaces.items()}
+        ),
     )
 
 
@@ -764,9 +871,44 @@ def _check_mirrored(
         )
 
 
+def _capacitor_row(
+    tech: Tech,
+    declaration: Capacitors,
+    capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
+) -> tuple[passives.Drawing, str]:
+    """``declaration``'s capacitor as `Layout.capacitor` draws one
+    (`passives.capacitor`), its bottom plate's cuts on its ``contacts``
+    side, centred on the axis, x = 0, by its top plates, where its
+    capacitance is: the middle of their span, on the grid. Its terminals
+    are its metal above the bottom plate as drawn, a over the top plates
+    and b over the cuts. Returns it and its bottom plate's layer."""
+    (device,) = declaration.names
+    if device not in capacitors:
+        raise RowsError(f"{declaration!r}: {device} is no capacitor of the schematic")
+    found = capacitors[device]
+    try:
+        drawing = passives.capacitor(tech, device, found, declaration.contacts)
+    except passives.PassivesError as error:
+        raise RowsError(f"{declaration!r}: {error}") from error
+    rules = next(c for c in tech.rules.capacitors if c.cell == found.cell)
+    plates = Rect.bounding(s.rect for s in drawing.shapes if s.layer == rules.plate)
+    dx = -tech.snap_down((plates.x0 + plates.x1) // 2)
+    shapes = [Shape(s.layer, s.rect.moved(dx, 0), s.net) for s in drawing.shapes]
+    terminals = [
+        passives.Terminal(
+            t.device,
+            t.name,
+            Shape(t.shape.layer, t.shape.rect.moved(dx, 0), t.shape.net),
+        )
+        for t in drawing.terminals
+    ]
+    drawn = passives.Drawing(shapes, terminals, drawing.turnable, drawing.clearance)
+    return drawn, rules.bottom
+
+
 def _passive_row(
     tech: Tech,
-    declaration: Resistors,
+    declaration: PassiveRow,
     drawn: passives.Drawing,
     offset: int,
     pins: dict[str, Shape],
@@ -775,9 +917,9 @@ def _passive_row(
     anchors: dict[str, str],
     owners: dict[Shape, str],
 ) -> NativeRow:
-    """A placed resistor row, its terminals and its tap's rail named as a
-    row's contacts are (``{row}.{device}.{a or b}``, ``{row}.rail``), its
-    bound its conductors and cuts, with their layers."""
+    """A placed passive row, its terminals and a resistor row's tap's rail
+    named as a row's contacts are (``{row}.{device}.{a or b}``,
+    ``{row}.rail``), its bound its conductors and cuts, with their layers."""
     name = declaration.name
     owners.update(dict.fromkeys(drawn.shapes, name))
     contacts: list[NativeContact] = []
@@ -791,8 +933,8 @@ def _passive_row(
             continue
         key = f"{name}.{t.device}.{t.name}"
         contacts.append(NativeContact(key, t.shape, t.shape.rect, "terminal", None))
-    assert rail is not None
-    for c in (*contacts, rail):
+    assert (rail is None) == isinstance(declaration, Capacitors)
+    for c in (*contacts, *([rail] if rail is not None else [])):
         pins[c.name] = c.shape
         objects[c.obstacle] = c.region
         anchors[c.name] = anchors[c.obstacle] = name

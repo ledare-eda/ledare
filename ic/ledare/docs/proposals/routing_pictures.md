@@ -1451,7 +1451,11 @@ What a picture can't draw, from the ports and from the plan's statements
     its load's gate contacts, at ±6.85 µm on gf180mcuD and one on the axis
     on sky130A, stand in another order against `x`'s column on each, so
     its picture joins them with a diode connection (`x.sd+g`), where a
-    landing of the column on their track would need a text per PDK.
+    landing of the column on their track would need a text per PDK. A
+    capacitor's terminals are `m4` on SKY130 and `m5` on GF180MCU, and a
+    via lands only on terminal a, from above, so a picture that routes a
+    capacitor is a text per PDK (!216; framework_feedback.md, "A
+    capacitor's terminals are reached from above only, ...").
 12. **Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
     states orders, not distances. *Proposal:* a declaration, `apart(("clk",),
     ("outp", "outn"), pitches=2)`, that becomes orders with a least distance
@@ -1512,7 +1516,10 @@ What a picture can't draw, from the ports and from the plan's statements
     preamplifier's picture, its loads such a row above its quad; **step
     3** (!213), the voltage divider's pictures, a row of resistors alone,
     a picture for each chain that its targets declare, as a picture names
-    each resistor; rows of capacitors and stacks side by side are to come.
+    each resistor; **step 4** (!216), rows of a capacitor, whose terminals'
+    labels a picture routes by runs on their metal, as composition.md's
+    paper compensation draws them, which its fixture lowered as drawn;
+    stacks side by side are to come.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it

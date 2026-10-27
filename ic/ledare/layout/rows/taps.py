@@ -46,8 +46,8 @@ def reaching(
     contacts are, to the furthest edge of row `i`'s diffusion. Taps in the
     same well, or outside wells as the row is, with no row of the other
     kind between them. `breaks` are the rows (by index, bottom up) below
-    which a row of resistors stands, between them and the row before,
-    outside wells, which ends a well."""
+    which a passive row stands, of resistors or of a capacitor, between
+    them and the row before, outside wells, which ends a well."""
     return [distance for _, distance in _reaching(rows, placed, i, bulk, breaks)]
 
 

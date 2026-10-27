@@ -19,9 +19,11 @@ at the level that suits the block:
   says that a parent joins them. It returns what it drew, and where
   (`DrawnRows`), so that a block can draw beside the rows.
 * `place_rows`: named, explicitly oriented row/tap declarations drawn as native
-  devices and body geometry, and resistor rows (`resistors("R1 | R2",
-  name="loads")`) drawn as matched resistors with their tap, stacked among
-  them, with minimum row gaps and terminal bindings for authored routing
+  devices and body geometry, and passive rows stacked among them, resistor
+  rows (`resistors("R1 | R2", name="loads")`) drawn as matched resistors
+  with their tap and capacitor rows (`capacitors("CC", name="cc",
+  contacts="left")`) as a MIM capacitor, with minimum row gaps and
+  terminal bindings for authored routing
   (see ic/ledare/docs/routing.md); and `state`, the techniques of that
   routing (a net's columns shielded, rows kept clear), which `finish`
   checks from the drawn cell.
@@ -68,9 +70,10 @@ where they stand (`Grouped`), `PlanError`, which
 edits, `row(...)` and the plan's other functions raise, and
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 `columns_from_proto`, which turn a block parameter's enum into the plan's
-choice; `resistors`, a row of resistors for `place_rows` (`Resistors`);
-and the statements of techniques on native rows that
-`Layout.state` takes, `shield`, `clear`, `spacing` and `width`
+choice; `resistors`, a row of resistors for `place_rows` (`Resistors`),
+and `capacitors`, a row of a capacitor (`Capacitors`); and the statements
+of techniques on native rows that `Layout.state` takes, `shield`, `clear`,
+`spacing` and `width`
 (`Shielded`, `Cleared`, `Spaced`, `Widened`, `Stated`). Within `rows` and
 `stack` and `plan`, an error of completion or drawing is a
 `LayoutError` that names the block.
@@ -113,14 +116,17 @@ from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
 from ic.ledare.layout.rows.mirroring import shield_map
 from ic.ledare.layout.rows.native import (
     AtLeast,
+    Capacitors,
     Gap,
     Native,
     NativeContact,
     NativeRow,
     NativeRows,
+    PassiveRow,
     Resistors,
     at_least,
     auto,
+    capacitors,
     resistors,
 )
 from ic.ledare.layout.rows.plan import (
@@ -210,6 +216,8 @@ __all__ = [
     "NativeRows",
     "Resistors",
     "resistors",
+    "Capacitors",
+    "capacitors",
     "Passive",
     "PassiveStack",
     "PassiveTerminal",
@@ -698,20 +706,23 @@ class Layout:
 
     def place_rows(
         self,
-        *rows: Transistors | Taps | Resistors,
+        *rows: Native,
         gaps: Sequence[Gap] = (),
         rail_widths: Mapping[str, int] | None = None,
     ) -> NativeRows:
         """Draw native devices, taps and wells for explicitly authored routing.
 
-        Rows are named row(...), tap(...) and resistors(...) objects, from
-        top to bottom. Every transistor row states sd. A resistor row draws
+        Rows are named row(...), tap(...), resistors(...) and capacitors(...)
+        objects, from top to bottom. Every transistor row states sd, and
+        every capacitor row its contacts. A resistor row draws
         the schematic's resistors that it names as matched resistors are
         drawn, side by side above a substrate tap whose rail is their body
         terminal, centred on the axis, x = 0, a mirrored one's halves
         mirror images, each pair turned so that its terminals at mirrored
         places are on nets that are mirror images, its terminals' "m1" at
-        least a via's pad either way; it stacks among the other rows by the
+        least a via's pad either way. A capacitor row draws the schematic's
+        MIM capacitor that it names as `capacitor` does, its top plates
+        centred on the axis. A passive row stacks among the other rows by the
         rules between their shapes and its drawing's clearance, and ends a
         well, being outside wells (see ic/ledare/docs/routing.md, "Native
         transistor rows"). Gaps are between adjacent native
@@ -736,7 +747,7 @@ class Layout:
         drawn_before = sorted(
             n
             for r in rows
-            if isinstance(r, Resistors)
+            if isinstance(r, PassiveRow)
             for n in r.names
             if n in self._drawn
         )
@@ -751,13 +762,14 @@ class Layout:
                 rows,
                 self._mosfets(),
                 resistors=self._resistors(),
+                capacitors=self._capacitors(),
                 gaps=gaps,
                 rail_widths=rail_widths or {},
             )
             self._check_pairs(
-                [r for r in rows if not isinstance(r, Resistors)],
+                [r for r in rows if not isinstance(r, PassiveRow)],
                 planned=True,
-                passive=[r for r in rows if isinstance(r, Resistors)],
+                passive=[r for r in rows if isinstance(r, PassiveRow)],
             )
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
@@ -767,7 +779,11 @@ class Layout:
         start = len(self.cell.shapes)
         for shape in drawn.shapes:
             self.cell.add(shape.layer, shape.rect, shape.net)
-        for device, fingers in (*drawn.fingers.items(), *drawn.strips.items()):
+        for device, fingers in (
+            *drawn.fingers.items(),
+            *drawn.strips.items(),
+            *drawn.plates.items(),
+        ):
             self._drawn[device] = self._drawn.get(device, 0) + fingers
         self._dummies += drawn.dummies
         self._native_at = (start, len(self.cell.shapes), len(self._descriptions))
@@ -813,6 +829,7 @@ class Layout:
                 [r.declaration for r in native.rows],
                 self._mosfets(),
                 resistors=self._resistors(),
+                capacitors=self._capacitors(),
                 gaps=gaps,
                 stated=native.stated,
                 rail_widths=native.rail_widths,
@@ -985,6 +1002,14 @@ class Layout:
             if device.WhichOneof("kind") == "pdk_resistor"
         }
 
+    def _capacitors(self) -> dict[str, circuit_pb2.PdkCapacitor]:
+        """The schematic's PDK capacitors, by name."""
+        return {
+            device.name: device.pdk_capacitor
+            for device in self.schematic.module.netlist.devices
+            if device.WhichOneof("kind") == "pdk_capacitor"
+        }
+
     def _passives(self) -> dict[str, circuit_pb2.Device]:
         return {
             device.name: device
@@ -1014,7 +1039,7 @@ class Layout:
         self,
         rows: Sequence[PartialRow],
         planned: bool = False,
-        passive: Sequence[Resistors] = (),
+        passive: Sequence[PassiveRow] = (),
     ) -> None:
         """Checks that rows with an axis mirror each of the schematic's
         symmetric and mirrored pairs that they draw, and put on the axis no
@@ -1029,14 +1054,15 @@ class Layout:
         source, or, if `planned`, a plan's, which has been validated: a
         problem of a row then starts with its source and its statement, and
         a problem of the pairs says "the plan mirrors" where items' says
-        "the rows mirror"; `passive`, native placement's resistor rows,
-        whose problems start with the row. The cell's rows are checked,
+        "the rows mirror"; `passive`, native placement's passive rows,
+        whose problems start with the row: a capacitor row's capacitor is
+        in a row without an axis. The cell's rows are checked,
         those of groups in their places."""
         cells: tuple[CellRow, ...] = cell_of(rows)
-        listed: tuple[CellRow | Resistors, ...] = (*cells, *passive)
+        listed: tuple[CellRow | PassiveRow, ...] = (*cells, *passive)
         pictured = rows_mirroring.images(cells)
-        for k, resistor_row in enumerate(passive, start=len(cells)):
-            for device, image in resistor_row.images().items():
+        for k, passive_row in enumerate(passive, start=len(cells)):
+            for device, image in passive_row.images().items():
                 pictured.setdefault(device, (image, k))
         if not pictured:
             return
@@ -1045,7 +1071,7 @@ class Layout:
         def at(k: int, text: str) -> str:
             """`text` about the cell's row `k`, after where it was written."""
             stated = listed[k]
-            if isinstance(stated, Resistors):
+            if isinstance(stated, PassiveRow):
                 return f"{stated!r}: {text}"
             if planned:
                 return located(stated.source, f"{stated!r}: {text}")
@@ -1075,7 +1101,7 @@ class Layout:
             if isinstance(r, Transistors):
                 for name in r.left + (r.right or ()):
                     drawn.setdefault(name, k)
-            elif isinstance(r, Resistors):
+            elif isinstance(r, PassiveRow):
                 for name in r.names:
                     drawn.setdefault(name, k)
         for device, k in sorted(drawn.items()):
@@ -1090,7 +1116,9 @@ class Layout:
                     )
         if problems:
             raise RowsError("; ".join(problems))
-        problems += self._turned(passive, declared, mirrored_pairs)
+        problems += self._turned(
+            [r for r in passive if isinstance(r, Resistors)], declared, mirrored_pairs
+        )
         if problems:
             raise RowsError("; ".join(problems))
         # Each pair that the rows mirror but the schematic doesn't
@@ -1902,18 +1930,17 @@ class Layout:
         if self._native_rows is not None:
             native = self._native_rows
             # The rows of transistors and taps, which the checks find by
-            # their diffusion and taps, without the resistor rows' taps.
+            # their diffusion and taps, without the passive rows' shapes, a
+            # resistor row's tap among them.
             cells = [
                 r.declaration
                 for r in native.rows
-                if not isinstance(r.declaration, Resistors)
+                if not isinstance(r.declaration, PassiveRow)
             ]
-            resistor_rows = {r.declaration.name for r in native.rows} - {
+            passive_rows = {r.declaration.name for r in native.rows} - {
                 r.name for r in cells
             }
-            passive = {
-                s for s, owner in native.owners.items() if owner in resistor_rows
-            }
+            passive = {s for s, owner in native.owners.items() if owner in passive_rows}
             shapes = [s for s in self.cell.shapes if s not in passive]
             problems += techniques.undummied(
                 shapes,

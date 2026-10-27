@@ -229,8 +229,8 @@ class PlacementTest(unittest.TestCase):
                     PlanError,
                     "vdd is the bulk of PMOS transistors, so these are a well's "
                     "taps, but no PMOS row is in their well; put the row next to "
-                    "a PMOS row, or to a well's taps next to one, with no row of "
-                    "resistors between them, which ends a well",
+                    "a PMOS row, or to a well's taps next to one, with no passive "
+                    "row between them, which ends a well",
                 ):
                     _place(
                         tech,
@@ -315,7 +315,7 @@ class PlacementTest(unittest.TestCase):
             (
                 (loads, native.resistors("R2 R3", name="more")),
                 (1, 1, 1, 1),
-                "draws R2 in two resistor rows",
+                "draws R2 in two passive rows",
             ),
         )
         for rows, multipliers, message in cases:

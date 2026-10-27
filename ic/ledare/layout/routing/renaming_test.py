@@ -44,10 +44,11 @@ class ReversingTest(unittest.TestCase):
             accesses=(NativeAccess("k", "a", "v", "up", ("v",)),),
             spacings=(Spacing("apart", ("x",), ("y",), 2),),
         )
-        renamed, objects, layers = reversing(
-            graph, {"row": Rect(0, 0, 1, 1)}, {"row": ("m1",)}
+        renamed, objects, layers, spaces = reversing(
+            graph, {"row": Rect(0, 0, 1, 1)}, {"row": ("m1",)}, {"row": {"m1": 9}}
         )
         self.assertEqual(layers, {next(iter(objects)): ("m1",)})
+        self.assertEqual(spaces, {next(iter(objects)): {"m1": 9}})
         old = ["a", "b", "v", "s", "row"]
         new = [*(n.name for n in renamed.nodes), renamed.segments[0].name, *objects]
         # Every two names compare the other way round.

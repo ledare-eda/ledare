@@ -71,7 +71,14 @@ from ic.ledare.layout.routing.pictures.picture import (
 from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
-from ic.ledare.layout.rows.native import NativeContact, NativeRow, NativeRows, Resistors
+from ic.ledare.layout.rows.native import (
+    Capacitors,
+    NativeContact,
+    NativeRow,
+    NativeRows,
+    PassiveRow,
+    Resistors,
+)
 from ic.ledare.layout.rows.plan import Transistors
 from ic.ledare.layout.techniques import Spaced, Stated, Widened, stated_problem
 
@@ -554,6 +561,7 @@ def _drawn_on(
                 native.pins,
                 native.objects,
                 native.object_layers,
+                native.object_spaces,
                 widen=False,
             )
             return Drawn(lowered, tuple(completed), native, lowerings)
@@ -637,7 +645,14 @@ def _needs(
         or any(row.reason.startswith(f"{order.label(0)}: ") for row in conflict.rows)
     ]
     graph = replace(expansion.graph, orders=(*expansion.graph.orders, *taking))
-    return room(layout, graph, native.pins, native.objects, native.object_layers)
+    return room(
+        layout,
+        graph,
+        native.pins,
+        native.objects,
+        native.object_layers,
+        native.object_spaces,
+    )
 
 
 def _by_line(turning: ConstraintError) -> Room | None:
@@ -1512,7 +1527,17 @@ class _Expander:
         # is below its resistors; the labels of their terminals stand on the
         # lines above it (_terminal).
         for band in self.picture.bands:
-            if not isinstance(self.rows[band.name].declaration, Resistors):
+            declaration = self.rows[band.name].declaration
+            if isinstance(declaration, Capacitors):
+                # A capacitor row has no rail: a capacitor has no body terminal.
+                drawn = sorted(c for c in self.picture.rails if c[0] in band.lines)
+                if drawn:
+                    raise _error(
+                        drawn[0],
+                        f"{band.name} is a row of a capacitor, which has no rail: "
+                        "draw none on its lines",
+                    )
+            if not isinstance(declaration, Resistors):
                 continue
             lines = {line for line, _ in self.picture.rails if line in band.lines}
             if lines != {band.lines[-1]} or len(band.lines) < 2:
@@ -2190,19 +2215,21 @@ class _Expander:
 
     def _terminal(self, label: Label) -> tuple[Band, NativeContact]:
         """The terminal that ``label`` (``R1.a``) names, of its band's
-        resistor row: a terminal at its resistor's top is labelled on the
-        row's first line, one at its bottom on a line below it, above the
-        rail's, so that what the picture draws at the bottom terminals
-        stands below what it draws at the top ones."""
+        passive row: in a resistor row, a terminal at its resistor's top is
+        labelled on the row's first line, one at its bottom on a line below
+        it, above the rail's, so that what the picture draws at the bottom
+        terminals stands below what it draws at the top ones; a capacitor's
+        terminals span its plate's height, so their labels stand on any of
+        its row's lines."""
         cell = (label.line, label.start)
         band = self.picture.band_of(label.line)
         assert band is not None  # parse keeps terminals within brackets
         row = self._row(band)
-        if not isinstance(row.declaration, Resistors):
+        if not isinstance(row.declaration, PassiveRow):
             raise _error(
                 cell,
                 f"{label.text} names a passive device's terminal, but {band.name} "
-                "is no row of resistors",
+                "is no passive row, of resistors or of a capacitor",
             )
         device, terminal = label.device
         contact = row.terminal(device, terminal)
@@ -2212,6 +2239,8 @@ class _Expander:
                 f"{band.name} has no terminal {label.text}: it draws "
                 f"{', '.join(row.declaration.names)}, each with terminals a and b",
             )
+        if isinstance(row.declaration, Capacitors):
+            return band, contact
         top = contact.shape.rect.cy > row.active.cy
         if top and label.line != band.lines[0]:
             raise _error(
@@ -2254,12 +2283,20 @@ class _Expander:
                         "too: a via lands on one terminal",
                     )
                 node = self.picture.nodes[a.node]
+                if isinstance(self._row(band).declaration, Capacitors):
+                    self._capacitor_landing(label, band.name, layer, a.node)
                 top = max(node.layers or ("m2",), key=glyphs.layer_index)
                 if glyphs.layer_index(top) <= glyphs.layer_index(layer):
+                    instead = (
+                        f"draw what lands there above {layer}"
+                        if layer != glyphs.LAYERS[-1]
+                        else f"no metal is above it: draw a run on {layer} from "
+                        f"{label.text} instead"
+                    )
                     raise _error(
                         a.node,
                         f"a landing on {label.text} joins {layer} alone, which a "
-                        f"via can't: draw what lands there above {layer}",
+                        f"via can't: {instead}",
                     )
                 pin = self.design.pin(self.unique(f"{base}.pin"), source=contact.name)
                 via = self.design.via(
@@ -2286,11 +2323,18 @@ class _Expander:
             run = a.run
             assert run is not None
             if run.layer != layer:
+                # A via lands on a capacitor's terminal a from above only,
+                # and on its terminal b not at all (_capacitor_landing).
+                landing = ""
+                if isinstance(self._row(band).declaration, Resistors):
+                    landing = ", or land on the terminal with a via"
+                elif label.device[1] == "a" and layer != glyphs.LAYERS[-1]:
+                    landing = f", or land on it with a via from {layer} up"
                 raise _error(
                     run.first,
                     f"a run that touches {label.text} starts at the terminal, on "
-                    f"its metal, {layer}, not {run.layer}: draw it on {layer}, or "
-                    "land on the terminal with a via",
+                    f"its metal, {layer}, not {run.layer}: draw it on {layer}"
+                    f"{landing}",
                 )
             # The run's end that touches the label: its first cell, right
             # of the label or below it, else its last.
@@ -2311,6 +2355,34 @@ class _Expander:
                     f"{label.text} touches nothing: a via that touches a terminal's "
                     "label lands on it, and a run that touches it starts at it",
                 )
+
+    def _capacitor_landing(
+        self, label: Label, row: str, layer: str, cell: Cell
+    ) -> None:
+        """Raise for a via at ``cell`` that can't land on a capacitor's
+        terminal that ``label`` names, on ``layer``, the metal above the
+        bottom plate, which lies under both terminals: one whose pad below
+        that metal would stand on the plate, and any on terminal b, whose
+        metal, over the plate's cuts, is only as wide as their enclosure,
+        narrower than a via's pad from it up on every PDK."""
+        node = self.picture.nodes[cell]
+        low = min(node.layers or (layer,), key=glyphs.layer_index)
+        if glyphs.layer_index(low) < glyphs.layer_index(layer):
+            raise _error(
+                cell,
+                f"the via that lands on {label.text} goes up from its metal, "
+                f"{layer}, but {low} meets it, below, where the capacitor's bottom "
+                f"plate is: draw a run on {layer} from {label.text} out of {row}, "
+                "and the via beyond it",
+            )
+        if label.device[1] == "b":
+            raise _error(
+                cell,
+                f"no via lands on {label.text}: its {layer}, over the bottom "
+                "plate's cuts, is only as wide as their enclosure, narrower than "
+                f"a via's pad: draw a run on {layer} from {label.text} out of "
+                f"{row}, and the via beyond it",
+            )
 
     # Annotations: straps, diodes, joins ---------------------------------
 
@@ -3455,12 +3527,12 @@ class _Expander:
 
     def _obstacle_for(self, band_item: _Item, other: _Item) -> Orderable:
         """A tap row's rail for anything with m1 in it, else the row; a
-        resistor row, whose bound holds its terminals' m1 and its rail's,
-        for anything."""
+        passive row, whose bound holds its terminals' metal and a resistor
+        row's rail's, for anything."""
         assert band_item.band is not None
         rail = self.rail_obstacles.get(band_item.band)
         ref = self._against(other)
-        passive = isinstance(self.rows[band_item.band].declaration, Resistors)
+        passive = isinstance(self.rows[band_item.band].declaration, PassiveRow)
         if rail is None or passive:
             return band_item.ref
         has_m1 = (

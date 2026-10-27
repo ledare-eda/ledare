@@ -18,9 +18,9 @@ transistor row's bulk that reaches it, outside wells for NMOS and in its
 well for PMOS; and, once the taps are as they must be, every port on a
 transistor or tap of the rows.
 
-Native placement's rows of resistors, which aren't among the rows here,
-are outside wells, as NMOS rows are, and so end a well's run where they
-stand (`native_problems`'s `breaks`).
+Native placement's passive rows, of resistors or of a capacitor, which
+aren't among the rows here, are outside wells, as NMOS rows are, and so
+end a well's run where they stand (`native_problems`'s `breaks`).
 
 The taps and bulks are checked only once every row names devices, a
 mirrored row as many on each side, all core MOSFETs of the schematic, a
@@ -52,8 +52,9 @@ def native_problems(
 
     ``breaks`` are the rows (by index) above which a row of no transistors
     or taps stands, between them and the row before: native placement's
-    rows of resistors, which are outside wells, as an NMOS row is, and so
-    end a run of rows in a well, as they are drawn (`stacking`): a well's
+    passive rows, of resistors or of a capacitor, which are outside wells,
+    as an NMOS row is, and so end a run of rows in a well, as they are
+    drawn (`stacking`): a well's
     taps reach only the rows in their well, and a substrate tap the NMOS
     rows across them."""
     problems: list[Problem] = []
@@ -387,7 +388,7 @@ def _taps(
             high += 1
         if "pmos" not in kinds[low : high + 1]:
             ended = (
-                ", with no row of resistors between them, which ends a well"
+                ", with no passive row between them, which ends a well"
                 if breaks
                 else ""
             )
@@ -522,7 +523,7 @@ def _reach(
             wrong = f"no {tap} row reaches these PMOS transistors' bulk in their well"
             valid = f"add {tap} in their well, next to this row or to another in it"
             if breaks:
-                valid += ", with no row of resistors between them, which ends a well"
+                valid += ", with no passive row between them, which ends a well"
         else:
             wrong = (
                 f"no {tap} row reaches these NMOS transistors' bulk without crossing "
