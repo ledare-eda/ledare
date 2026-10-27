@@ -192,11 +192,18 @@ py_test(
 # on their own at a load average of 20 to 29, took 101 s, and 64 s once
 # the edit tool kept its parse of the unedited picture for all the edits
 # that the test tries, and the test reused each edit's parse of the
-# edited one.
+# edited one. Unsplit, it took 164 s at a load average of 30; in five
+# shards, a class each, the edits of lines and columns took 43 s, the
+# moves and swaps 26 s, the draws 17 s, the relabelled picture 11 s and
+# the reversed names 9 s, at a load average of 3 to 7, and the edits
+# 56 s in a run of `bazel test //...`. Large still: a full run under a
+# heavy load has made a test take four times as long as alone
+# (strongarm_bench_test), which would take the edits near medium's 300 s.
 py_test(
     name = "current_dac_picture_test",
     size = "large",
     srcs = ["current_dac_picture_test.py"],
+    shard_count = 5,
     deps = [
         "//ic/blocks/current_dac",
         "//ic/blocks/current_dac:current_dac_parameters",
@@ -209,6 +216,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//tools/python:sharded_unittest",
     ],
 )
 

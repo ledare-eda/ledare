@@ -44,7 +44,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
-from ic.ledare.sim import kernel
+from ic.ledare.sim import kernel, session_pb2
 from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.simulator import Ac, Analysis, Op
@@ -61,6 +61,24 @@ PDK = ""
 def _nominal(pdk: pdk_lib.Pdk) -> Condition:
     (condition,) = nominal.resolve(pdk)
     return condition
+
+
+def _map_samples[T, R](
+    function: Callable[[T], R], cases: Sequence[T], sample: Callable[[T], Condition]
+) -> list[R]:
+    """`map_conditions` of `function` over `cases`, each with its Monte
+    Carlo sample, but begun with each session's first sample. The workers
+    take the cases in order, and a session's samples wait for the first of
+    them to simulate it, so in the cases' own order most workers would
+    wait: a SKY130 session holds 8 samples, and 12 workers would simulate
+    two sessions at a time. Each session's decks must then stay in the
+    simulator's cache, of 64, until its last sample reads them, or that
+    sample simulates the session again: `_dealt_runs` has 48."""
+    order = sorted(
+        range(len(cases)), key=lambda k: sample(cases[k]).monte_carlo_session[1]
+    )
+    found = dict(zip(order, map_conditions(lambda k: function(cases[k]), order)))
+    return [found[k] for k in range(len(cases))]
 
 
 def _mosfet_bench(
@@ -309,7 +327,9 @@ def _dealt_runs(pdk_name: str) -> dict[bool, list[dict[str, float]]]:
     pdk = pdk_lib.load(pdk_name)
     samples = _monte_carlo_conditions(_nominal(pdk), _DEALT_SAMPLES)
     cases = [(dealt, sample) for dealt in (True, False) for sample in samples]
-    measured = map_conditions(lambda c: _pair_and_passives(c[1], c[0], pdk), cases)
+    measured = _map_samples(
+        lambda c: _pair_and_passives(c[1], c[0], pdk), cases, lambda c: c[1]
+    )
     runs: dict[bool, list[dict[str, float]]] = {True: [], False: []}
     for (dealt, _), values in zip(cases, measured):
         runs[dealt].append(values)
@@ -336,8 +356,10 @@ def _finger_runs(
     split = Gradient("threshold", "nmos", 1.0, 0.0, 0.0)
     samples = _monte_carlo_conditions(condition, _FINGER_SAMPLES)
     cases = [(sample, gradient) for gradient in (None, split) for sample in samples]
-    measured = map_conditions(
-        lambda c: _drain_currents(replace(c[0], gradient=c[1]), devices), cases
+    measured = _map_samples(
+        lambda c: _drain_currents(replace(c[0], gradient=c[1]), devices),
+        cases,
+        lambda c: c[0],
     )
     moved = [{n: m[n] / nominal[n] - 1 for n in m} for m in measured]
     return moved[: len(samples)], moved[len(samples) :]
@@ -391,8 +413,8 @@ class ConformanceTest(unittest.TestCase):
             ),
         ]
         samples = _monte_carlo_conditions(_nominal(self.pdk), 24)
-        measured = map_conditions(
-            lambda c: _currents(c, devices, circuit_pb2.NMOS), samples
+        measured = _map_samples(
+            lambda c: _currents(c, devices, circuit_pb2.NMOS), samples, lambda c: c
         )
 
         def spread(name: str) -> float:
@@ -411,13 +433,23 @@ class ConformanceTest(unittest.TestCase):
             "n": [("N", self.core.nmos(w=self.finger, l=self.length))],
             "p": [("P", self.core.pmos(w=self.finger, l=self.length))],
         }
-        current: dict[tuple[str, str], float] = {}
-        for condition in corners().resolve(self.pdk):
-            for kind, polarity in (("n", circuit_pb2.NMOS), ("p", circuit_pb2.PMOS)):
-                name = devices[kind][0][0]
-                current[(condition.corner, kind)] = _currents(
-                    condition, devices[kind], polarity
-                )[name]
+        cases = [
+            (condition, kind, polarity)
+            for condition in corners().resolve(self.pdk)
+            for kind, polarity in (("n", circuit_pb2.NMOS), ("p", circuit_pb2.PMOS))
+        ]
+
+        def measured(case: tuple[Condition, str, int]) -> float:
+            condition, kind, polarity = case
+            ((name, _),) = devices[kind]
+            return _currents(condition, devices[kind], polarity)[name]
+
+        current = {
+            (condition.corner, kind): value
+            for (condition, kind, _), value in zip(
+                cases, map_conditions(measured, cases)
+            )
+        }
         for kind in ("n", "p"):
             with self.subTest(kind=kind):
                 self.assertGreater(current[("ff", kind)], current[("tt", kind)])
@@ -434,10 +466,11 @@ class ConformanceTest(unittest.TestCase):
         capacitor_class = self.pdk.capacitor_class("mim")
         side = 4 * capacitor_class.descriptor.min_width_nm
         capacitor = capacitor_class.capacitor(w=side, l=side)
-        values = {
-            c.corner: _passives(c, resistor, capacitor)
-            for c in corners().resolve(self.pdk)
-        }
+        conditions = list(corners().resolve(self.pdk))
+        measured = map_conditions(
+            lambda c: _passives(c, resistor, capacitor), conditions
+        )
+        values = {c.corner: value for c, value in zip(conditions, measured)}
         typical_r, typical_c = values["tt"]
         for corner, (resistance, capacitance) in values.items():
             with self.subTest(corner=corner):
@@ -571,19 +604,38 @@ class ConformanceTest(unittest.TestCase):
             block = bench.build("conformance", [ground("gnd")])
             benches.append((capacitor_class.name, block, [Ac(1e6, 1e6, 1)]))
         self.assertTrue(sample._simulator.mismatch_models)
-        for name, bench, analyses in benches:
-            request = sample._simulator.request(bench, analyses)
-            other = type(request)()
+        requests = [
+            sample._simulator.request(bench, analyses) for _, bench, analyses in benches
+        ]
+        others = [type(request)() for request in requests]
+        for request, other in zip(requests, others):
             other.CopyFrom(request)
             other.deck = request.deck.replace("setseed 1\n", "setseed 1001\n")
-            with self.subTest(cell=name):
-                self.assertNotEqual(other.deck, request.deck)
-                first, second = (
-                    kernel.execute(
-                        r, pdk_lib.mismatch_root(pdk), ngspice, environment, timeout=300
-                    )
-                    for r in (request, other)
+
+        def simulated(
+            request: session_pb2.SessionRequest,
+        ) -> session_pb2.SessionResult | kernel.SimulationError:
+            # A cell that fails to simulate fails its own subtest.
+            try:
+                return kernel.execute(
+                    request,
+                    pdk_lib.mismatch_root(pdk),
+                    ngspice,
+                    environment,
+                    timeout=300,
                 )
+            except kernel.SimulationError as error:
+                return error
+
+        results = map_conditions(simulated, requests + others)
+        for k, (name, _, _) in enumerate(benches):
+            with self.subTest(cell=name):
+                self.assertNotEqual(others[k].deck, requests[k].deck)
+                first, second = results[k], results[len(benches) + k]
+                if isinstance(first, kernel.SimulationError):
+                    raise first
+                if isinstance(second, kernel.SimulationError):
+                    raise second
                 self.assertEqual(first.waveforms, second.waveforms)
 
     def test_dealt_mismatch_varies_as_the_models_do(self) -> None:
@@ -668,7 +720,7 @@ class ConformanceTest(unittest.TestCase):
                 capacitor_class.capacitor(w=side, l=side, multiplier=multiplier),
             )
 
-        (r1, c1), (r2, c2) = values(1), values(2)
+        (r1, c1), (r2, c2) = map_conditions(values, [1, 2])
         self.assertAlmostEqual(r1 / r2, 2, delta=1e-3)
         self.assertAlmostEqual(c2 / c1, 2, delta=1e-3)
 

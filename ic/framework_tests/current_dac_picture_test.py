@@ -42,6 +42,7 @@ from ic.ledare.layout.routing.pictures import (
 )
 from ic.ledare.layout.routing.pictures.testing import (
     Composition,
+    Kind,
     assert_edits_keep_routing,
     completed_digest,
 )
@@ -52,6 +53,7 @@ from ic.ledare.layout.routing.renaming import (
     relabelling,
 )
 from ic.ledare.pdk import pdk as pdks
+from tools.python import sharded_unittest
 
 PDKS = current_dac_parameters.PROCESSES
 
@@ -169,22 +171,17 @@ TECHNIQUES = [
     "0.5 um wide, with arrays of cuts where they meet at a via",
 ]
 
-# How many edits the tools accept on each picture, and what they do.
-# Inserted or deleted in ROUTING alone, most lines and columns move it
+# How many edits of lines and columns the tools accept on each picture,
+# and what they do. Inserted or deleted in ROUTING alone, most move it
 # against COLUMNS, which overlay() then refuses, as does every edit of
 # COLUMNS alone but one. A line inserted beside tap3's or tap0's rail (27,
 # 56) moves the array's mirror_y's axis off the rails' landings; made alike
-# in both, so does one within the array (28 to 55). Swaps of two columns
-# change the routing, as the picture says they would, trading their
-# orders against what they pass: c's and cn's (G and H, 7>12), b's and
-# bn's (J and K, 17>22), vdd's and vss's left one (N and U, 37>41), and
-# vss's right one and xd's (V and D, 113>116). A line inserted between two
-# columns that then face each other adds an order that only the wires at
-# their ends imply.
+# in both, so does one within the array (28 to 55). A line inserted between
+# two columns that then face each other adds an order that only the wires
+# at their ends imply.
 EDITS = """
-ROUTING under COLUMNS
+ROUTING under COLUMNS (lines and columns only)
   ROUTING: 28 same, 2 symmetry, 97 misaligned
-    moves and swaps: 35 misaligned
     symmetry: insert_lines 27 56
     tolerated: insert_lines 5: wire.P.L1-top+4 left of wire.Q.top+2-tapc+1
     tolerated: insert_lines 11: wire.Q.top+2-tapc+2 left of wire.V.tapc-tapb
@@ -192,11 +189,8 @@ ROUTING under COLUMNS
     tolerated: insert_lines 27: wire.U.tap3-r5 left of wire.V.tap3-r5
     tolerated: insert_lines 56: wire.I.r0+2-tap0+2 left of wire.V.r0+1-tap0, wire.U.r0+1-tap0 left of wire.I.r0+2-tap0+2
   COLUMNS: 1 same, 273 misaligned
-    moves and swaps: 1560 misaligned
   all alike: 69 same, 28 symmetry
-    moves and swaps: 31 same, 4 changed
     symmetry: insert_lines 28-55
-    changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 113>116 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 13, gained 10)
     tolerated: insert_lines 28: wire.U.tap3-r5 left of wire.I.g5-r5+1
     tolerated: insert_lines 29: wire.I.g5-r5+2 left of wire.V.r5-r4
     tolerated: insert_lines 35: wire.U.r4-tap2 left of wire.I.r5+1-r4+3
@@ -210,8 +204,67 @@ ROUTING under COLUMNS
     tolerated: insert_lines 55: wire.U.r0+1-tap0 left of wire.I.r0-r0+3
 """
 
+# And the moves and swaps of columns: made in one picture alone, each moves
+# it against the other. Swaps of two columns change the routing, as the
+# picture says they would, trading their orders against what they pass:
+# c's and cn's (G and H, 7>12), b's and bn's (J and K, 17>22), vdd's and
+# vss's left one (N and U, 37>41), and vss's right one and xd's (V and D,
+# 113>116).
+MOVES = """
+ROUTING under COLUMNS (moves and swaps only)
+  ROUTING: 35 misaligned
+  COLUMNS: 1560 misaligned
+  all alike: 31 same, 4 changed
+    changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 113>116 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 13, gained 10)
+"""
 
-class CurrentDacPictureTest(unittest.TestCase):
+
+def edits_keep_routing(test: unittest.TestCase, only: Kind, expected: str) -> None:
+    """The edits of the kind ``only`` that the tools accept keep the
+    routing on both PDKs, but for those that ``expected`` pins."""
+    for name in PDKS:
+        with test.subTest(pdk=name):
+            native = placed(name)
+
+            def expanded(
+                picture: Picture,
+                symmetry: Sequence[Symmetry],
+                native: NativeRows = native,
+            ) -> Expansion:
+                return expand(picture, native, name="current_dac", symmetry=symmetry)
+
+            assert_edits_keep_routing(
+                test,
+                dac_layout,
+                [(Composition(("ROUTING",), "COLUMNS"), picture())],
+                expanded,
+                symmetry=SYMMETRY,
+                expected=expected,
+                only=only,
+            )
+
+
+class AEditsTest(unittest.TestCase):
+    """The edits of lines and columns, in a shard of their own."""
+
+    maxDiff = None
+
+    def test_accepted_edits_of_lines_and_columns_keep_the_routing(self) -> None:
+        edits_keep_routing(self, "lines and columns", EDITS)
+
+
+class AMovesTest(unittest.TestCase):
+    """The moves and swaps of columns, in a shard of their own."""
+
+    maxDiff = None
+
+    def test_accepted_moves_and_swaps_keep_the_routing(self) -> None:
+        edits_keep_routing(self, "moves and swaps", MOVES)
+
+
+class BDrawTest(unittest.TestCase):
+    """The block's picture expanded and drawn, on both PDKs."""
+
     maxDiff = None
 
     def test_drawn_without_automatic_routing(self) -> None:
@@ -305,31 +358,8 @@ class CurrentDacPictureTest(unittest.TestCase):
         with self.assertRaisesRegex(LayoutError, re.escape("clear(")):
             layout.finish()
 
-    def test_reversed_names_draw_the_same(self) -> None:
-        # The lowering draws the picture's graph the same whatever its
-        # objects are called (ic/ledare/layout/routing/renaming.py), with
-        # the techniques that the layout states.
-        for name in PDKS:
-            pdk = pdks.load(name)
-            p = params(name)
 
-            def rows(p: CurrentDacParameters = p) -> tuple[Layout, NativeRows]:
-                layout = Layout(current_dac(p, pdk), pdk)
-                return layout, place_current_dac(p, layout)
-
-            layout, native = rows()
-            expansion = expand(
-                picture(),
-                native,
-                name="current_dac",
-                symmetry=SYMMETRY,
-                techniques=techniques(p),
-            )
-            graph = drawn(layout, expansion, native)
-            with self.subTest(pdk=name):
-                first, renamed = fingerprints(rows, graph)
-                self.assertEqual(renamed, first)
-
+class CRelabelTest(unittest.TestCase):
     def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
         # The pictures' columns and lines relabelled so that their names
         # sort the other way round, in ROUTING and COLUMNS alike, the
@@ -366,29 +396,33 @@ class CurrentDacPictureTest(unittest.TestCase):
                 )
                 self.assertEqual(relabelled, first)
 
-    def test_accepted_edits_keep_the_routing(self) -> None:
+
+class DRenamedTest(unittest.TestCase):
+    def test_reversed_names_draw_the_same(self) -> None:
+        # The lowering draws the picture's graph the same whatever its
+        # objects are called (ic/ledare/layout/routing/renaming.py), with
+        # the techniques that the layout states.
         for name in PDKS:
+            pdk = pdks.load(name)
+            p = params(name)
+
+            def rows(p: CurrentDacParameters = p) -> tuple[Layout, NativeRows]:
+                layout = Layout(current_dac(p, pdk), pdk)
+                return layout, place_current_dac(p, layout)
+
+            layout, native = rows()
+            expansion = expand(
+                picture(),
+                native,
+                name="current_dac",
+                symmetry=SYMMETRY,
+                techniques=techniques(p),
+            )
+            graph = drawn(layout, expansion, native)
             with self.subTest(pdk=name):
-                native = placed(name)
-
-                def expanded(
-                    picture: Picture,
-                    symmetry: Sequence[Symmetry],
-                    native: NativeRows = native,
-                ) -> Expansion:
-                    return expand(
-                        picture, native, name="current_dac", symmetry=symmetry
-                    )
-
-                assert_edits_keep_routing(
-                    self,
-                    dac_layout,
-                    [(Composition(("ROUTING",), "COLUMNS"), picture())],
-                    expanded,
-                    symmetry=SYMMETRY,
-                    expected=EDITS,
-                )
+                first, renamed = fingerprints(rows, graph)
+                self.assertEqual(renamed, first)
 
 
 if __name__ == "__main__":
-    unittest.main()
+    sharded_unittest.main()
