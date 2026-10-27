@@ -1849,6 +1849,13 @@ What a picture can't draw, from the ports and from the plan's statements
     corpus and not beyond it. The folded cascode's 26 drawings took 784 s
     and 980 lowerings before !205, 357 s and 470 with it.
     *Left:*
+    * `draw` lowers the whole graph again for each pass of orders that it
+      adds (`_completions`), and places the rows again where their room
+      doesn't fit (`_needs`): the folded cascode in 19 lowerings at `auto`
+      and 10 at its gaps stated, where before !205 the orders that `draw`
+      added, stated from the start, drew it in 2. Of the 40 orders that it
+      adds, 32 are between diagonal neighbours, which no rule of the
+      expansion can tell from the many that never come close.
     * The clearance queries and tie-breaks that remain are HiGHS's own
       solves, about 10 and 4 ms each through scipy: about 1.2 s of the 3
       s of each of the folded cascode's lowerings that prove their

@@ -49,9 +49,9 @@ and functions rather than lines, which move.
   (!190, !200), the checks that drew the layout again (!203) and most of
   the lowerings that `draw` repeated (!205: the expansion orders an item
   against every item that faces it on the nearest line above, 19
-  lowerings rather than 40 for the folded cascode) are done; the solves
-  that the lowering's queries and tie-breaks still make are left. What
-  the authors met is under [Tooling](#tooling-and-iteration-time).
+  lowerings rather than 40 for the folded cascode) are done. Left are
+  the lowerings that `draw` still repeats and the solves that the
+  lowering's queries and tie-breaks make (gap 21's *Left*).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
   `Corridor`, `Route`): a picture draws one stack of native rows, and
   doesn't route capacitors' terminals. Its design,
@@ -361,14 +361,6 @@ costs:
   gives no advice. Golden and matching tests take the block's size since
   !190. *Proposal:* a default or load-aware `--local_test_jobs`,
   timeouts measured per block, and advice in AGENTS.md.
-- **The lowering's time, and the draws that repeat it** (!189, !190,
-  !192). Gap 21 in [routing_pictures.md](routing_pictures.md) holds the
-  measurements and the design; what the authors met and !200, !203 and
-  !205 left: `draw` lowers the whole graph again for each pass of orders
-  that it adds (`_completions`, since !205 mostly between diagonal
-  neighbours), and places the rows again where their room doesn't fit
-  (`_needs`), 19 lowerings for the folded cascode at `auto` (40 before
-  !205), 10 at its gaps stated.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210). The rows' gaps and places are in
   `Layout.describe()`, a golden test's `--dump` writes each drawing's
