@@ -156,7 +156,7 @@ Common centroids, interdigitation and cross-coupled quads are drawn to
 cancel gradients across the die, of threshold voltage and of current
 factor, which Monte Carlo mismatch doesn't model. So the blocks whose
 pairs or arrays are drawn so, or plain by choice, that
-[proposals/gradient.md](../ledare/docs/proposals/gradient.md)'s step 5
+[proposals/done/gradient.md](../ledare/docs/proposals/done/gradient.md)'s step 5
 lists have a gradient test, `test_gradient` (see "Gradients across the
 die" in
 [writing_a_block.md](../ledare/docs/writing_a_block.md#gradients-across-the-die)):

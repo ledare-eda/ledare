@@ -82,7 +82,7 @@ The geometric declarations are `UnitDevices`, `GateDirection`, `Proximity`,
 `EqualMetalCoverage`, `CommonCentroid`, `EqualSecondMoments`, `CompactPlacement`,
 `EqualWellEdges`, and `NoUnrelatedMetal`. Each names a checked property, not a
 particular arrangement of rows. Existing checks and their tolerances are
-described in [proposals/matching.md](proposals/matching.md).
+described in [proposals/done/matching.md](proposals/done/matching.md).
 
 ## Electrical scope and verification
 

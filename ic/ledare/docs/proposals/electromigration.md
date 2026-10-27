@@ -233,7 +233,7 @@ quietly. So both are requirements:
 - **Each use states both**, each with a comment that gives its source,
   as the requirements files' values do; a family of blocks shares them
   through a `.bzl` constant, as `SAR_ADC` shares the comparator's clock
-  (proposals/block_instances.md, "A use's requirements are data").
+  (proposals/done/block_instances.md, "A use's requirements are data").
 - **The check fails if a use leaves either out**, naming the target,
   the process and the field. A use whose target lists
   `no_electromigration_check` states neither; every other use must.

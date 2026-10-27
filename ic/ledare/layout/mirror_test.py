@@ -808,7 +808,7 @@ def _groups(
 
 class GroupDropsTest(unittest.TestCase):
     """The same drops, on synthetic networks and on the numbers measured on
-    the mirrors' extracted netlists (proposals/matching.md, "The same drops
+    the mirrors' extracted netlists (proposals/done/matching.md, "The same drops
     and coupling")."""
 
     def setUp(self) -> None:

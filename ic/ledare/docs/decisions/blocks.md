@@ -429,7 +429,7 @@ its rows'), and some not only at a row's end; other nets' columns
 cross 15 of the 16 precise cases' gates; the OTAs' moderate pairs and loads and the StrongARM's and
 the double tail's input pairs are plain pairs; mirrored single fingers
 face opposite ways; and a ratioed mirror's ends have shorter diffusion.
-proposals/matching.md's steps 6 and 7, dummies and gates clear of
+proposals/done/matching.md's steps 6 and 7, dummies and gates clear of
 columns, are what most of the entries wait on.
 *Rejected:* levels lowered to what the layouts meet (the tests would pass
 and say nothing of what a layout lacks, and steps 6 and 7 would have
@@ -444,7 +444,7 @@ double tail's were); one reason per rule for every block (a rule falls
 short for different reasons in different groups, a missing dummy at a
 row's end, at the axis or beside fingers of another width, and the
 reason is what tells a reader what would fix it); one change per block,
-as proposals/matching.md planned (the same declarations and reasons nine
+as proposals/done/matching.md planned (the same declarations and reasons nine
 times over, reviewed more easily together); the drops listed as
 unchecked in the blocks that have a DC operating point, rather than
 named (a spec that could name one and doesn't is what the symmetry test
@@ -707,7 +707,7 @@ remains four tracks. These crossings were the rows-engine layout's, the
 alternative until it was removed: the default layout is the picture,
 which crosses on three levels, and the parameter that chose the crossing
 went with that layout (below). This closes the
-intentional-asymmetry part of proposals/rows_scaffolding.md's step 4 using
+intentional-asymmetry part of proposals/done/rows_scaffolding.md's step 4 using
 !83's intents with named capacitance exceptions.
 
 *Rejected:* removing all capacitance requirements (would lose useful
@@ -826,7 +826,7 @@ find their offset by a step search over decisions, good to the step,
 2 mV, where a gradient's offset is microvolts (the StrongARM's plain
 pair: 4.7 µm, 47 µV at 10 mV/mm). So their benches find it from the
 regeneration's start (`regeneration_offset`, from
-`analysis.regeneration_offset`), as proposals/gradient.md's probe did:
+`analysis.regeneration_offset`), as proposals/done/gradient.md's probe did:
 three cycles, after one that starts from the initial operating point;
 the outputs' difference in each at the time when the first of them to
 do so reaches a twentieth of the supply, so that none is read beyond it;

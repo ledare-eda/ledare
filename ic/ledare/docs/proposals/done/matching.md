@@ -1,6 +1,6 @@
 # Proposal: declaring how well devices must match, and checking layouts against it
 
-The implemented schematic declaration API is now [intents](../intents.md).
+The implemented schematic declaration API is now [intents](../../intents.md).
 Matching presets expand into separate geometric and electrical requirements;
 structural symmetry no longer implicitly requests parasitic equality. Earlier
 API sketches and measurements below remain design history. This migration does
@@ -23,7 +23,7 @@ tied to the row's bulk and the layout reports in its cell, for LVS, the
 names check and the fingers; the mirror bank chooses them in place of
 its schematic dummy MD, and the other blocks' `known_mismatches` say
 what they would cost them ([Step 6 as built](#step-6-as-built)). Their
-decisions are in [decisions/](../decisions/): in schematics.md,
+decisions are in [decisions/](../../decisions/): in schematics.md,
 "Matched groups say which parts must match, and how well, by a level"
 and the two after it; in verification.md, "A cell's transistor fingers
 are recognised from its shapes", "A layout's matched groups are measured
@@ -41,11 +41,11 @@ group whose columns are clear, which is built (!69), so that there
 is one keep-out, on a group. The rest is a proposal; [Steps](#steps)
 says where the implementation differs from it.
 
-It builds on [layout_coverage.md](../layout_coverage.md) (MR !39) and on the
+It builds on [layout_coverage.md](../../layout_coverage.md) (MR !39) and on the
 rows plan of [rows_scaffolding.md](rows_scaffolding.md) (!28), whose steps
 1a and 1b are merged (!37, !41) and whose step 1c, plans that blocks can
 edit, is to come. When a step below is merged, its decision goes into
-[decisions/](../decisions/) and this file is updated. The measurements are
+[decisions/](../../decisions/) and this file is updated. The measurements are
 of `main` at 7d00ab1 and of the folded cascode of the open MR !40, made by
 scratch probes that the [appendix](#appendix-the-probes) describes. The
 code that the Summary and the Background describe as today's is `main`
@@ -223,7 +223,7 @@ Non-goals:
   (!33/6, !34/3, !36/4): which nets swing, which must stay quiet. It has
   the same shape (a declaration in the schematic, checks, then the
   generator), and is left to a proposal of its own,
-  [coupling.md](coupling.md).
+  [coupling.md](../coupling.md).
 - **Choosing the picture.** Whether a pair is a quad stays the designer's
   choice; the test says whether the choice meets the level.
 - **Matching targets in millivolts or percent.** The spec states those and
@@ -339,7 +339,7 @@ plan types are literals, and in `circuit.proto`:
 
 ```proto
 // Devices or instances that must match, at a level (see
-// ic/ledare/docs/proposals/matching.md): two or more parts of one kind, each
+// ic/ledare/docs/proposals/done/matching.md): two or more parts of one kind, each
 // a whole number of one unit.
 message MatchGroup {
   // Sorted.
@@ -422,14 +422,14 @@ unit, so a ratioed group is compared finger for finger.
 Notes on the rules:
 
 - **A second measured ratioed array.** The
-  [current-steering DAC's findings 1 to 3](../../../blocks/current_dac/README.md#layout-findings)
+  [current-steering DAC's findings 1 to 3](../../../../blocks/current_dac/README.md#layout-findings)
   separate first moments, second moments and diffusion edges: its initial
   common-centroid picture had internal diffusion breaks beyond the end
   dummies' reach; the corrected picture meets the dummies rule but still
   has unequal second moments and diffusion lengths. Its precise intent
   and individual shortfalls stay explicit. The measured linear-gradient
   benefit does not establish quadratic rejection or a stress benefit.
-  [Groups steps 6 to 8](groups.md#dac-requirements-for-steps-6-to-8)
+  [Groups steps 6 to 8](../groups.md#dac-requirements-for-steps-6-to-8)
   carry these examples into claim/helper requirements; the DAC README
   keeps their measurements and alternatives.
 - **Current direction** fails a mirrored pair of single fingers, whose
@@ -886,7 +886,7 @@ The measurements point at two options of the plan (after !28's step 1c):
   schematic declares on the port, and `connect` joins pins where they
   overlap, so this option needs only the keep-out itself. All but one of
   the precise cases had 1.7 to 28 % of their gates under other nets'
-  columns before !49; [groups.md](groups.md) gives the
+  columns before !49; [groups.md](../groups.md) gives the
   figures since, and puts this keep-out on a group of rows instead (its
   step 10, `clear`), so that there is one keep-out; that is built, and
   step 7 below isn't.
@@ -1286,7 +1286,7 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
 - **The pair declaration's name.** Resolved: `mirrored=` names the physical
   relationship, distinct from the groups and levels of `matching=`. The
   pair stays in the schematic as a structural requirement; its protobuf
-  field numbers are preserved. See [decisions/schematics.md](../decisions/schematics.md), "Mirrored
+  field numbers are preserved. See [decisions/schematics.md](../../decisions/schematics.md), "Mirrored
   pairs keep their structural intent, with a name distinct from matching".
 - **Where variants that share a schematic set their levels.** Decided
   with step 1: in their parameters, with `matching=` a function of them

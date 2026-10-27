@@ -162,7 +162,7 @@ chosen when BUILD files load stays there: the targets' names, the tests'
 sizes and dependencies (the PDK that each imports), and
 `known_asymmetries`, which tags the symmetry test manual and reaches no
 test. So every check of a block's layout can be made in any package from
-the block's target alone (proposals/block_instances.md, step 5d).
+the block's target alone (proposals/done/block_instances.md, step 5d).
 *Rejected:* the pool as a `simulation_pool` whose arguments, files and
 schedule the macro states, as it was (a variant's would name its block's
 generator and spec, which only the block's BUILD file states); the planner
@@ -702,7 +702,7 @@ doesn't need, and long wires would still be many nodes).
 **The symmetry test compares the members of matched groups, by their
 wiring at the block's operating point.** For each matched group of
 MOSFETs in the block's own module, the symmetry test compares its members
-by the parasitic rules of the group's level (proposals/matching.md, "From
+by the parasitic rules of the group's level (proposals/done/matching.md, "From
 the extracted parasitics"), also in a block without pairs, where it used
 to compare nothing (the current mirror). It compares two members on each
 net that they share, every member's gate or one of every member's source
@@ -855,7 +855,7 @@ operating point nor pass).
 ## The matching test
 
 **A cell's transistor fingers are recognised from its shapes.** The checks
-of matched groups (proposals/matching.md) measure fingers: where each
+of matched groups (proposals/done/matching.md) measure fingers: where each
 member's are, which way their current flows, how much diffusion is
 beyond them, which wells are near. `fingers.py` finds every MOSFET finger
 of a finished cell and of the cells placed in it from what `cell.proto`
@@ -877,7 +877,7 @@ nets, whatever their polarity or cell; LVS merges those of one cell and
 length), is an error, and so is a device with other than its fingers
 times its multiplier: the matching rules would otherwise measure members
 with fingers missing. The rows' own dummies,
-when a plan can draw them (proposals/matching.md's step 6), are to be
+when a plan can draw them (proposals/done/matching.md's step 6), are to be
 reported by the layout, and taken as such. Its tests check, on
 `testing`'s pictures, on the 800 random pictures of the rows engine's
 golden test that can be laid out (`testing.random_pictures`, which both
@@ -933,7 +933,7 @@ another layout that a block's package keeps, which no action draws, draws
 it in process (`layout_matching_test`). It recognises the cell's fingers
 (`fingers.py`); and measures each group of transistors of the block's
 module by every rule of its level, with the tolerances of
-proposals/matching.md: unit devices, gate direction and distance
+proposals/done/matching.md: unit devices, gate direction and distance
 (minimal); current direction, interdigitation, dummies, the same diffusion
 lengths and the same metal (moderate); common centroid, dispersion,
 compactness, the same well edges and no unrelated metal (precise). Its
@@ -942,7 +942,7 @@ verdict, what was measured in words, and the highest level that each group
 meets; the test prints the rules that fall short. Groups of resistors,
 capacitors and instances are listed as not checked until they have rules
 of their own.
-On today's blocks, with the groups that proposals/matching.md assumed
+On today's blocks, with the groups that proposals/done/matching.md assumed
 added to their modules by a scratch probe, the test gives the verdicts of
 the proposal's probe on all 94 groups and PDKs that it measures, and its
 numbers, in 1 to 85 ms per layout: the current mirror's diffusion
@@ -963,7 +963,7 @@ sheet of metal that a capacitor array can put over transistors; a dummy,
 which compactness lets into a group's array, is a MOSFET whose source
 and drain are one net and whose gate is on its bulk, as the mirror bank's
 `MD` was, or one that the layout reports, as the rows' own dummies are
-since proposals/matching.md's step 6; the well-edge sum is averaged over
+since proposals/done/matching.md's step 6; the well-edge sum is averaged over
 each channel at 5 × 5 points; and centroids within 10 nm of each other
 are interdigitated whatever the group's extent, so that a group in one
 row passes along y.
@@ -975,7 +975,7 @@ sweep's `match` column counts the rules that the groups fall short of
 *Rejected:* measuring the size variants too (their golden tests
 recognise their fingers already, and a block lists its shortfalls for
 its parameters); the rows' account of what they drew, or failing
-`Layout.rows` for a picture that falls short (proposals/matching.md's
+`Layout.rows` for a picture that falls short (proposals/done/matching.md's
 "Rejected"); a test target per rule (thirteen per block and PDK for what
 one report says); the worst layer for no unrelated metal (other nets'
 `m3` over half a gate and `m4` over the other half would pass); the
@@ -1031,7 +1031,7 @@ of the parent's own code, every shortfall is the parent's.
 what the wire adds (the purity lint lets the framework's test blocks
 import each other, as it lets `ic.blocks`).
 *Rejected:* only the rules that a parent's shapes can change, the rest
-being the block's own test's, as proposals/matching.md proposed (a block
+being the block's own test's, as proposals/done/matching.md proposed (a block
 at sizes that no test of its own checks can fall short of any rule:
 current direction depends on the fingers a place); leaving to the
 block's test whatever the cell one level down falls short of by itself,
@@ -1132,7 +1132,7 @@ matching test's file has the reasons as written
 (`mismatched_matching_arguments_test`), and `known_mismatches_test` checks
 that `known_mismatches_args` parse to them.
 *Rejected:* `known_asymmetries`' form, or a list by group only
-(proposals/matching.md's "Rejected"); a file of shortfalls beside the
+(proposals/done/matching.md's "Rejected"); a file of shortfalls beside the
 BUILD file (the BUILD file is where a block records what it is known to
 fail, and a file would need a format and a target of its own); the
 entries in the test's `args`, quoted, as they were, beside the file that

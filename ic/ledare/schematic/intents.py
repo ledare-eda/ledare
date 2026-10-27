@@ -123,91 +123,91 @@ class GroupIntent(Intent):
 
 @dataclass(frozen=True)
 class UnitDevices(GroupIntent):
-    """Require unit devices in the drawn layout (see proposals/matching.md)."""
+    """Require unit devices in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.UNIT_DEVICES
 
 
 @dataclass(frozen=True)
 class GateDirection(GroupIntent):
-    """Require gate direction in the drawn layout (see proposals/matching.md)."""
+    """Require gate direction in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.GATE_DIRECTION
 
 
 @dataclass(frozen=True)
 class Proximity(GroupIntent):
-    """Require distance in the drawn layout (see proposals/matching.md)."""
+    """Require distance in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.PROXIMITY
 
 
 @dataclass(frozen=True)
 class CurrentDirection(GroupIntent):
-    """Require current direction in the drawn layout (see proposals/matching.md)."""
+    """Require current direction in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.CURRENT_DIRECTION
 
 
 @dataclass(frozen=True)
 class Interdigitation(GroupIntent):
-    """Require interdigitation in the drawn layout (see proposals/matching.md)."""
+    """Require interdigitation in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.INTERDIGITATION
 
 
 @dataclass(frozen=True)
 class EndDummies(GroupIntent):
-    """Require dummies in the drawn layout (see proposals/matching.md)."""
+    """Require dummies in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.END_DUMMIES
 
 
 @dataclass(frozen=True)
 class EqualDiffusionLengths(GroupIntent):
-    """Require same diffusion lengths in the drawn layout (see proposals/matching.md)."""
+    """Require same diffusion lengths in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_DIFFUSION_LENGTHS
 
 
 @dataclass(frozen=True)
 class EqualMetalCoverage(GroupIntent):
-    """Require same metal in the drawn layout (see proposals/matching.md)."""
+    """Require same metal in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_METAL_COVERAGE
 
 
 @dataclass(frozen=True)
 class CommonCentroid(GroupIntent):
-    """Require common centroid in the drawn layout (see proposals/matching.md)."""
+    """Require common centroid in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.COMMON_CENTROID
 
 
 @dataclass(frozen=True)
 class EqualSecondMoments(GroupIntent):
-    """Require dispersion in the drawn layout (see proposals/matching.md)."""
+    """Require dispersion in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_SECOND_MOMENTS
 
 
 @dataclass(frozen=True)
 class CompactPlacement(GroupIntent):
-    """Require compactness in the drawn layout (see proposals/matching.md)."""
+    """Require compactness in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.COMPACT_PLACEMENT
 
 
 @dataclass(frozen=True)
 class EqualWellEdges(GroupIntent):
-    """Require same well edges in the drawn layout (see proposals/matching.md)."""
+    """Require same well edges in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.EQUAL_WELL_EDGES
 
 
 @dataclass(frozen=True)
 class NoUnrelatedMetal(GroupIntent):
-    """Require no unrelated metal in the drawn layout (see proposals/matching.md)."""
+    """Require no unrelated metal in the drawn layout (see proposals/done/matching.md)."""
 
     geometry = circuit_pb2.MatchGroup.NO_UNRELATED_METAL
 

@@ -42,7 +42,7 @@ py_proto_library(
     deps = [":strongarm_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6): in the rows-engine layout (since removed), with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): in the rows-engine layout (since removed), with a dummy at each end of every row the pair meets this rule, but its row ends on the tail and the latches' rows on the internal nodes M1.d and M10.d, so the dummies' gates are routed to the supplies, their diffusion loads those nodes, every row turns the other way, and the cell is 22 % larger on sky130A and 26 % on gf180mcuD, for a decision that the spec times; a parameter and a sweep after layout would have to show that worth it"
 
 # The pair kept clear of other nets' columns, which only the rows-engine
 # layout drew (since removed, with the parameter that chose it,

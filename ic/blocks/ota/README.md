@@ -712,7 +712,7 @@ places a side (`M1 M2 | M1 M2`), the pair's six fingers would be three a
 place, whose mirrored halves face opposite ways: a third of M1's sources
 on the left and two thirds of M2's, so it would meet interdigitation,
 its centroids 7.6 / 6.8 µm apart, and fall short of the current
-direction instead (proposals/matching.md, "Pictures compared"). In three
+direction instead (proposals/done/matching.md, "Pictures compared"). In three
 places a side, `M1 M2 M1 | M2 M1 M2`, they are two a place, which meets
 both, and the load's four fingers in `M3 M4 | M3 M4` are two a place,
 which meets both too. But each puts `x`'s and `out`'s drains on both
@@ -720,7 +720,7 @@ sides of the axis, where the picture collects `x`'s on the left and
 `out`'s on the right, so the picture would have to cross them. Neither
 has been drawn through DRC, LVS and the spec. No row's ends have
 dummies. The rows can place them (`row(..., dummies=1)`; step 6 of
-[proposals/matching.md](../../ledare/docs/proposals/matching.md)), and
+[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)), and
 with a dummy at each end of every row the pair and the load would meet
 the dummies rule; but the pair's rows end on `tail`, so their dummies'
 gates must be joined to `vss`, which the picture doesn't route (`finish`

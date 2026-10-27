@@ -26,7 +26,7 @@ py_proto_library(
     deps = [":ota_proto"],
 )
 
-_ROWS_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/matching.md, step 6)"
+_ROWS_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6)"
 
 _DUMMIES = _ROWS_DUMMIES + ": with a dummy at each end of every row the pair and the load would meet this rule, but the pair's rows end on the tail, so their dummies' gates must be joined to vss, which the picture doesn't route; a parameter and a sweep after layout would have to show that worth it"
 

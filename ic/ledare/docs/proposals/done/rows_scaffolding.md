@@ -1,8 +1,8 @@
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
 The API examples in this earlier proposal predate the explicit `Plan` and
-`Stack` migration. See [layout.md](../layout.md#plans) for the implemented
-API and [groups.md](groups.md) for the current composition design.
+`Stack` migration. See [layout.md](../../layout.md#plans) for the implemented
+API and [groups.md](../groups.md) for the current composition design.
 
 **Status: complete.** All numbered steps (1–6) are implemented, with
 the SKY130 resistor-load preamplifier in !92 completing step 6 (see
@@ -19,7 +19,7 @@ far each port's pins reach, the intent it keeps and a check of both from
 the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
 agreed on 2026-10-15, and the answers to four of its open questions
 agreed for step 1 (see [Open questions](#open-questions)). Implementation
-decisions are recorded in [decisions/rows.md](../decisions/rows.md) and the as-built
+decisions are recorded in [decisions/rows.md](../../decisions/rows.md) and the as-built
 sections below. The code it describes as today's is `main` before
 step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
 `channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
@@ -1699,7 +1699,7 @@ on, and `BOTH`, with the pins' reach, by the StrongARM too (see
 
 ## Step 6 as built
 
-[`resistor_preamp`](../../../blocks/resistor_preamp) implements the SKY130
+[`resistor_preamp`](../../../../blocks/resistor_preamp) implements the SKY130
 resistor-load circuit. An input-pair replica biases its tail at the low
 input common mode; two longer parallel strips per load reduce hot-corner
 resistor mismatch. It retains the existing preamp's SKY130 gain, bandwidth,
@@ -1731,7 +1731,7 @@ returns the completed plan, and `Layout.rows(*items)` draws it;
 choices, including columns and track orders. This is how a block turns
 a row and gets routing for that turning. Editing a completed plan with
 `with_row` still changes only that statement: it does not complete the
-plan again. See [Completing a partial plan](../layout.md#completing-a-partial-plan)
+plan again. See [Completing a partial plan](../../layout.md#completing-a-partial-plan)
 and decisions/rows.md, "Blocks write their rows in Python".
 
 ## Later
@@ -1787,7 +1787,7 @@ folded-cascode OTA, a double-tail comparator, a mirror bank, and OTA and
 StrongARM variants. What their layouts need decides which options come
 after the first two.
 
-**Groups of rows.** [groups.md](groups.md) proposes a
+**Groups of rows.** [groups.md](../groups.md) proposes a
 unit above the row, a group of rows to which guard rings, wells as wide
 as their rows, dummies and named patterns attach, starting with rows
 written in Python as a partial plan, which the generator completes (the

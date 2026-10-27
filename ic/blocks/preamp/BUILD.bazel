@@ -24,7 +24,7 @@ py_proto_library(
     deps = [":preamp_proto"],
 )
 
-_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(..., dummies=1), proposals/matching.md, step 6): with a dummy at each end of every row the quad and the loads would meet this rule, but the quad's rows end on the tail and the tail mirror's on ibias, so the dummies' gates, on vss, would need routing to vss that the picture doesn't draw, whose cost a parameter and a sweep after layout would have to show worth it"
+_DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the quad and the loads would meet this rule, but the quad's rows end on the tail and the tail mirror's on ibias, so the dummies' gates, on vss, would need routing to vss that the picture doesn't draw, whose cost a parameter and a sweep after layout would have to show worth it"
 
 ledare_block(
     name = "preamp",

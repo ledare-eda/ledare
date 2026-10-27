@@ -2,7 +2,7 @@
 module that another block's code makes, in the block's schematic and in the
 benches of its spec, has the generator and the parameters of one of the
 block's children, the targets that its BUILD file names in `children`, on
-the process (proposals/block_instances.md, "Children").
+the process (proposals/done/block_instances.md, "Children").
 
 Each module that a generator made is classified, in this order:
 

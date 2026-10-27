@@ -679,7 +679,7 @@ and the same well edges: the quads and the mirror's ABBA BAAB (finding
 2) do what they are drawn for. Their rows' end fingers have no dummies
 (finding 8): the layout doesn't put the rows' dummies there (`row(...,
 dummies=1)`, step 6 of
-[proposals/matching.md](../../ledare/docs/proposals/matching.md)). With a
+[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)). With a
 dummy at each end of every row, the input pair, the sinks, their diode's
 group and the mirror would meet the dummies rule, for a wider cell (8 %
 larger in the rows engine's layout), and the rows that end on `bpc` and
@@ -895,7 +895,7 @@ on gf180mcuD (95.30 against 85.16 µm) and 7.2 µm on sky130A (91.86 against
 84.67 µm), with the same phase margin (74.49° against 74.40° at tt on
 gf180mcuD) and the same symmetry. An error that named the four-place order
 where a mirrored pair is each its own image, and a line in layout.md,
-would serve every block. Since this finding, proposals/matching.md (!43)
+would serve every block. Since this finding, proposals/done/matching.md (!43)
 names ABBA BAAB among the arrangements of its precise level, and
 layout_coverage.md ("Techniques by name", from concepts.md in !45) cites
 the finding as a reason to name techniques rather than orders of places;
@@ -1117,7 +1117,7 @@ extracted transistors carry no stress or well-proximity parameters (no
 `sa` or `sb`), so the post-layout spec sees no edge effects either way.
 Dummies had to be schematic devices, tied off, which LVS and the
 simulations would then see. Since step 6 of
-[proposals/matching.md](../../ledare/docs/proposals/matching.md) a row
+[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md) a row
 states dummies at its ends (`row(..., dummies=1)`), which the layout
 reports for LVS and the schematic doesn't have; what they would cost
 this layout is in [Matching](#matching), and it doesn't choose them

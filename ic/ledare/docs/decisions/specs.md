@@ -117,7 +117,7 @@ Every block with a spec declares a message of its own, possibly empty
 use's conditions and limits there, not in constants of its spec: the
 seven around the SAR ADC's capacitor array, which first moved only the
 budget that it gives them, were the last to move the rest
-(proposals/block_instances.md, "A use's requirements are data").
+(proposals/done/block_instances.md, "A use's requirements are data").
 `NoRequirements` stays as the message of a spec that requires nothing,
 as `NoParameters` stays for a generator without parameters: Ledare's
 fixtures declare it, `Spec[NoParameters, NoRequirements]`, and need no
@@ -155,7 +155,7 @@ varies parameters, and a variant would carry its own limits; a use's
 requirements and a block's sizes are chosen by different people, the
 parent's designer and the block's); the limits as constants of the spec
 (another use of the block, such as the buffer's second inverter, would
-need another spec, the subclass that proposals/block_instances.md
+need another spec, the subclass that proposals/done/block_instances.md
 rejects); a limit that is constant per process stored as its inputs,
 `area_taken` and `area_room: 1.25` (two fields for one number, which
 the comment gives as well); the area in µm² (every measurement is in SI
@@ -603,7 +603,7 @@ and Monte Carlo passed a plain pair as well as its quads (finding 10 of
 `ic/blocks/ota/README.md`), and a search would drop the quads, which cost
 wiring. Neither PDK publishes a gradient, but a small one moves a
 measurement in proportion to it, so a figure per unit of gradient
-compares layouts whatever its real size (proposals/gradient.md). A
+compares layouts whatever its real size (proposals/done/gradient.md). A
 `Condition` may carry a `Gradient` (ic/ledare/sim/gradient.py): a
 parameter, threshold or current factor; a polarity; a direction; and a
 size, in V/m or a fraction per metre, about the centre of the block's
@@ -638,7 +638,7 @@ and needs many samples for what sixteen simulations show); a gradient
 size per PDK in its descriptor (the PDKs publish none, and the figure per
 unit of gradient needs none: the size that a spec assumes is the
 design's, which `ic/blocks/process.py` states for every spec since
-proposals/gradient.md's step 5, below); gradients after layout only (the
+proposals/done/gradient.md's step 5, below); gradients after layout only (the
 test before layout would have nothing to measure; and the drawn cell gives
 the low-offset OTA's plain pair the extracted netlist's figures within
 0.1 %, and its quads, a thousand times smaller, figures 2 to 10 % below the
@@ -686,7 +686,7 @@ their currents differ by 0.05 % either way at 1 %/mm; and that sources of
 1e-9, and 1 %/mm scales them as it scales the nominal ones.
 *Rejected:* a current-controlled source across the channel, which takes
 b of the current that a source of 0 V in series with the drain senses,
-as proposals/gradient.md proposed (at DC it gives the multiplier's figures,
+as proposals/done/gradient.md proposed (at DC it gives the multiplier's figures,
 the OTA's within 0.0001 µV per %/mm, but in a transient the drain's
 current includes its charging current, of which it takes b too, from the
 drain to the source: the
@@ -785,7 +785,7 @@ to the members' random σ, as the drops' rule is).
 and gives each a tenth of its budget.** The blocks whose pairs or arrays
 are drawn to cancel gradients, or plain by choice, have a gradient test:
 the low-offset OTA, the preamplifier, the StrongARM, the double tail,
-the folded cascode and the mirror bank (proposals/gradient.md's step 5).
+the folded cascode and the mirror bank (proposals/done/gradient.md's step 5).
 The size of a gradient is an assumption about the process, not about a
 block: the blocks of one die see one. So `ic/blocks/process.py` states it
 once, per PDK, as `ic/blocks/cdac/requirements/sar_adc.bzl` states what the

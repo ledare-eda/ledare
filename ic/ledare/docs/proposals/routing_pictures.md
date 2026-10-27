@@ -1622,7 +1622,7 @@ What a picture can't draw, from the ports and from the plan's statements
     again: the OTA's gaps came from a gap sweep (`routing_gaps_nm`), the
     preamplifier's and the inverter's (200 nm on sky130A, 20 nm more on
     gf180mcuD) by trial. Each declared variant's sizes would need the same
-    tuning (proposals/block_instances.md). *Proposal:* two steps, each
+    tuning (proposals/done/block_instances.md). *Proposal:* two steps, each
     keeping every row's order and its x. First, a lowering that fails for
     lack of room reports the least extra gap that would fit, by the pair
     of rows. Then the gaps become variables of the lowering's solve, the

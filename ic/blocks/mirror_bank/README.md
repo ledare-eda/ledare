@@ -511,7 +511,7 @@ gate of every unit, and the outputs are aggressors; their wiring has
 A dummy finger at each end of every row gives the end units the gate
 beside them that the others have (item 3). The rows draw their own
 (`row(..., dummies=1)`, step 6 of
-[proposals/matching.md](../../ledare/docs/proposals/matching.md)): a
+[proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md)): a
 finger of the units' width and length beside each row's end unit,
 sharing its source region on `vss`, its outer region joined to that one
 and its gate tied to its outer region, all on `m1` where it is, so that
@@ -572,7 +572,7 @@ stress terms are 29.7 % apart; on sky130A, 8.54 against 25.11 µm, 29.8 %
 apart, which SKY130's models, given those SA and SB, turn into a move of
 `outa`'s, `outb`'s and `outc`'s ratios by −1880 ppm at tt against the
 reference, more than the wiring moves any ratio after layout
-([proposals/matching.md](../../ledare/docs/proposals/matching.md), "STI
+([proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md), "STI
 stress (LOD) on SKY130"). GF180MCU's models leave the effect out. And
 the reference's fingers are all near the array's middle and the
 outputs' around them, so the reference's second moments along x are
