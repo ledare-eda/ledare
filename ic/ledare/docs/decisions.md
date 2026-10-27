@@ -14,7 +14,7 @@ AGENTS.md before adding one.
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | Which PDKs, where they come from, their corners, how the EDA tools are built and run, type checking of scratch code |
 | [layout_library.md](decisions/layout_library.md) | The layout library: cells, layers, passives, hierarchy, pins, composition and supplies, GDS, golden tests |
 | [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry and matching tests |
-| [authored_routing.md](decisions/authored_routing.md) | Authored routing on placed terminals; routing pictures, a block's default layout: their syntax, expansion, edit tools and explain; native row placement (`Layout.place_rows`) |
+| [authored_routing.md](decisions/authored_routing.md) | Authored routing on placed terminals; routing pictures, a block's default layout: their syntax, expansion, edit tools and explain; native row placement (`Layout.place_rows`, and frames of rows side by side, `Layout.place_frames`) |
 | [rows.md](decisions/rows.md) | The automatic rows engine (`Layout.rows`): rows written as items, plans, its routing, groups and composition |
 | [blocks.md](decisions/blocks.md) | Rules that every block's design follows, then decisions that one block's design needed |
 
@@ -300,16 +300,18 @@ the idea:
 
 **Routing is authored on placed terminals, and automatic routing is to be
 rebuilt on top of it.** Layout code states a construction on placed
-geometry (`Layout.place_rows` for transistors and passives), mostly as a
+geometry (`Layout.place_rows` for transistors and passives,
+`Layout.place_frames` for frames of them side by side), mostly as a
 routing picture that expands into it: its wires, vias, topology, layers and
 local orders. The lowering sizes and places it by the PDK's rules; it never
 chooses a topology, a layer or a detour. It moves rows only apart, where
 the layout states a gap as `auto` (normally, and where it states none) or
 `at_least(n)`, to the room that its constraints need, every row's order and
-x kept; a gap stated as a number is pinned. A construction fails where no
-gaps fit it, or only gaps that the layout pins, saying what room it needs
-or what can't hold whatever the gaps, for its author to change the routing
-or the gaps. A block's default layout is a picture wherever pictures can
+its x within its frame kept, a frame moving across as a whole; a gap stated
+as a number is pinned, as every gap between frames is. A construction fails
+where no gaps fit it, or only gaps that the layout pins, saying what room it
+needs or what can't hold whatever the gaps, for its author to change the
+routing or the gaps. A block's default layout is a picture wherever pictures can
 draw it, and each block that adopts authored routing is qualified against
 its unchanged spec.
 Details: [authored_routing.md](decisions/authored_routing.md),

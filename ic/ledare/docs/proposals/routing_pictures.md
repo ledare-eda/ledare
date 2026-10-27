@@ -1519,7 +1519,15 @@ What a picture can't draw, from the ports and from the plan's statements
     each resistor; **step 4** (!216), rows of a capacitor, whose terminals'
     labels a picture routes by runs on their metal, as composition.md's
     paper compensation draws them, which its fixture lowered as drawn;
-    stacks side by side are to come.
+    **step 5** (!217), frames of rows side by side, aligned at their tops
+    or bottoms, the gaps between them pinned, one picture of them all, the
+    margin a field per frame and each row's rail its own, which a
+    two-stage amplifier's stages and compensation lowered as drawn on both
+    PDKs. The gaps between frames derived (step 6), symmetry declared
+    within a frame (`frame=`) and the Miller OTA's pictures (step 7) are to
+    come (framework_feedback.md, "The gaps between frames are pinned", "A
+    picture of frames takes no symmetry declarations" and "Frames align at
+    their rows' envelopes, not their rails").
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it
@@ -1622,7 +1630,11 @@ What a picture can't draw, from the ports and from the plan's statements
     This revisits the current mirror's choice to reserve its channel
     rather than search placements during lowering
     (decisions/authored_routing.md). Reordering rows or fingers stays a
-    placement solver's job.
+    placement solver's job. With frames of rows side by side (!217), each
+    frame's gaps are derived so, every row's x kept within its frame, and
+    the frames placed again aligned; the gaps between frames are pinned
+    until composition.md's step 6, and an error's room gives them beside
+    the rows'.
     **Built, the first step:** a conflict that relates coordinates across
     native rows ends with the least gaps at which the constraints hold,
     each row's order and x kept, as `place_rows` takes them (routing.md,

@@ -326,6 +326,10 @@ class Expansion:
         ea, eb = self._extent(a), self._extent(b)
         if ea is None or eb is None:
             return None
+        # Lines say nothing of heights across frames side by side: what
+        # stands in two frames' columns is related left to right only.
+        if not beside and self._framed_apart(ea, eb):
+            beside = True
         if not beside and (ea[1] < eb[0] or eb[1] < ea[0]):
             low, high = (a, b) if ea[0] > eb[1] else (b, a)
             return SpatialOrder(
@@ -337,6 +341,18 @@ class Expansion:
                 "left_to_right", (left, right), f"picture: {left} left of {right}"
             )
         return None
+
+    def _framed_apart(
+        self, a: tuple[int, int, int, int], b: tuple[int, int, int, int]
+    ) -> bool:
+        """Whether extents ``a`` and ``b`` stand in the columns of two
+        different frames side by side, each within one frame's."""
+        p = self.picture
+        if p is None or not p.frames:
+            return False
+        one = {p.frame_at(a[2]), p.frame_at(a[3])}
+        two = {p.frame_at(b[2]), p.frame_at(b[3])}
+        return len(one) == len(two) == 1 and None not in one | two and one != two
 
     def _extent(self, name: str) -> tuple[int, int, int, int] | None:
         if name in self.extents:
@@ -975,6 +991,9 @@ def _gaps_together(
     nothing keeps nothing). Each gap is in one list; one that no
     declaration pairs is alone in its own."""
     names = [r.declaration.name for r in native.rows]
+    if native.frames:
+        # A picture of frames side by side takes no declarations.
+        return [[gap] for gap in range(len(native.adjacent))]
     bands = {b.name: b for b in picture.bands}
     rows = {bands[n].lines: i for i, n in enumerate(names) if n in bands}
     parent = list(range(len(names) - 1))
@@ -1043,7 +1062,13 @@ def _check_mirrored_rows(
             continue
 
         def below(gap: int, member: str) -> Fraction:
-            under = sum(places[r].get(member, 0) for r in range(gap + 1, len(places)))
+            # The rows below the gap, in its frame.
+            upper, lower = native.adjacent[gap]
+            under = sum(
+                places[r].get(member, 0)
+                for r in range(lower, len(places))
+                if native.rows[r].frame == native.rows[upper].frame
+            )
             return Fraction(under, totals[member])
 
         moving = sorted(
@@ -1058,8 +1083,8 @@ def _check_mirrored_rows(
             continue
         top, bottom = (native.rows[r].declaration.name for r in (rows[0], rows[-1]))
         listed = ", ".join(
-            f"{native.rows[g].declaration.name} to "
-            f"{native.rows[g + 1].declaration.name}"
+            f"{native.rows[native.adjacent[g][0]].declaration.name} to "
+            f"{native.rows[native.adjacent[g][1]].declaration.name}"
             for g in moving
         )
         which = f"gap {listed}" if len(moving) == 1 else f"gaps {listed}"
@@ -1254,7 +1279,7 @@ class _Expander:
     # The wires that take each rail on to the cell's edges, by line, and
     # those of them that go on from a landing beyond the row's bracket, whose
     # pin is the whole straight run of the rail's m1 from the rail's end.
-    rail_wires: dict[int, list[Wire]] = field(default_factory=dict)
+    rail_wires: dict[str, list[Wire]] = field(default_factory=dict)
     rail_runs: set[str] = field(default_factory=set)
     # The rows' sides where landings stand beyond the bracket, and those
     # landings, by row (_beyond).
@@ -1358,6 +1383,12 @@ class _Expander:
     def expand(
         self, symmetry: Sequence[Symmetry], techniques: Sequence[Stated]
     ) -> Expansion:
+        if self.picture.frames and symmetry:
+            raise PictureError(
+                "a picture of frames side by side takes no symmetry declarations: "
+                "a declaration confined to one frame's columns (frame=, "
+                "proposals/composition.md, section 1) isn't built yet"
+            )
         self._check_rows()
         self._overlays_joining_nothing()
         attached = self._attachments()
@@ -1512,17 +1543,32 @@ class _Expander:
 
     def _check_rows(self) -> None:
         names = [b.name for b in self.picture.bands]
+        if self.picture.frames or self.native.frames:
+            self._check_frames()
         for band in self.picture.bands:
             if band.name not in self.rows:
                 raise _error((band.lines[0], 0), f"no placed row named {band.name}")
         order = [r.declaration.name for r in self.native.rows]
-        if names != [n for n in order if n in names]:
+        if not self.native.frames and names != [n for n in order if n in names]:
             raise PictureError(
                 f"rows are drawn in the order {names}, but placed in the order {order}"
             )
         missing = [n for n in order if n not in names]
         if missing:
-            raise PictureError(f"placed rows {missing} are not drawn")
+            # Where frames stand side by side, a first field that names a
+            # line where the first frame's row has no brackets.
+            lines = [
+                f"line {line + 1} is named {name}"
+                for line, name in sorted(self.picture.line_names.items())
+                if self.picture.frames and name in missing
+            ]
+            hint = (
+                f" ({'; '.join(lines)}, as a first field names the line where "
+                "the first frame's row draws no brackets)"
+                if lines
+                else ""
+            )
+            raise PictureError(f"placed rows {missing} are not drawn{hint}")
         # A resistor row's last line is its tap's rail, its body, as its tap
         # is below its resistors; the labels of their terminals stand on the
         # lines above it (_terminal).
@@ -1530,7 +1576,11 @@ class _Expander:
             declaration = self.rows[band.name].declaration
             if isinstance(declaration, Capacitors):
                 # A capacitor row has no rail: a capacitor has no body terminal.
-                drawn = sorted(c for c in self.picture.rails if c[0] in band.lines)
+                drawn = sorted(
+                    c
+                    for c in self.picture.rails
+                    if self.picture.rail_rows.get(c) == band.name
+                )
                 if drawn:
                     raise _error(
                         drawn[0],
@@ -1539,7 +1589,11 @@ class _Expander:
                     )
             if not isinstance(declaration, Resistors):
                 continue
-            lines = {line for line, _ in self.picture.rails if line in band.lines}
+            lines = {
+                c[0]
+                for c in self.picture.rails
+                if self.picture.rail_rows.get(c) == band.name
+            }
             if lines != {band.lines[-1]} or len(band.lines) < 2:
                 raise _error(
                     (band.lines[0], band.left),
@@ -1548,8 +1602,55 @@ class _Expander:
                     "below the line of its resistors' lower terminals",
                 )
 
+    def _check_frames(self) -> None:
+        """That the picture draws the frames that are placed side by side,
+        as many, left to right, each one's rows in its columns, top to
+        bottom, as placed."""
+        p, placed = self.picture, self.native.frames
+        if not placed:
+            raise PictureError(
+                f"the picture draws {len(p.frames)} frames side by side, but the "
+                "rows are placed as one (Layout.place_rows): place frames with "
+                "Layout.place_frames, or draw one"
+            )
+        names = ", ".join(f.name for f in placed)
+        if not p.frames:
+            raise PictureError(
+                f"the rows are placed in {len(placed)} frames side by side ({names}), "
+                "but the picture draws one: give the margin a field per frame, "
+                "left to right"
+            )
+        if len(p.frames) != len(placed):
+            raise PictureError(
+                f"the picture draws {len(p.frames)} frames side by side, but "
+                f"{len(placed)} are placed ({names})"
+            )
+        for k, f in enumerate(placed):
+            drawn = [b for b in p.bands if b.frame == k]
+            for band in drawn:
+                if band.name not in self.rows:
+                    raise _error((band.lines[0], 0), f"no placed row named {band.name}")
+                other = self.rows[band.name].frame
+                if other != f.name:
+                    raise _error(
+                        (band.lines[0], 0),
+                        f"row {band.name} is drawn in the columns of frame {f.name}, "
+                        f"field {k + 1} of the margin, but placed in frame {other}",
+                    )
+            order = [b.name for b in drawn]
+            if order != [n for n in f.rows if n in order]:
+                raise PictureError(
+                    f"frame {f.name}'s rows are drawn in the order {order}, but "
+                    f"placed in the order {list(f.rows)}"
+                )
+
     def _row(self, band: Band) -> NativeRow:
         return self.rows[band.name]
+
+    def _rail_band(self, cell: Cell) -> Band:
+        """The row whose rail ``cell`` is."""
+        name = self.picture.rail_rows[cell]
+        return next(b for b in self.picture.bands if b.name == name)
 
     # Attachments --------------------------------------------------------
 
@@ -1628,10 +1729,12 @@ class _Expander:
     def _band_for(self, label: Label) -> Band:
         """A label on a row's line names that row's contacts; on a channel line,
         the row its escapes leave: below for ↑, above for ↓."""
-        band = self.picture.band_of(label.line)
+        band = self.picture.band_of(label.line, label.start)
         if band is not None:
             return band
-        bands = self.picture.bands
+        # The rows of the frame whose columns it stands in.
+        frame = self.picture.frame_at(label.start)
+        bands = [b for b in self.picture.bands if b.frame == frame]
         if label.arrow == "up":
             below = [b for b in bands if b.lines[0] > label.line]
             if below:
@@ -2156,7 +2259,7 @@ class _Expander:
                     continue  # a stub to a collector's via, or to a label: a join
                 if run.layer != "m1":
                     raise _error(run.first, "a contact's stub is m1")
-                band = self.picture.band_of(a.label.line)
+                band = self.picture.band_of(a.label.line, a.label.start)
                 if band is None:
                     raise _error(
                         (a.label.line, a.label.start), "a stub leaves a row's label"
@@ -2222,7 +2325,7 @@ class _Expander:
         terminals span its plate's height, so their labels stand on any of
         its row's lines."""
         cell = (label.line, label.start)
-        band = self.picture.band_of(label.line)
+        band = self.picture.band_of(label.line, label.start)
         assert band is not None  # parse keeps terminals within brackets
         row = self._row(band)
         if not isinstance(row.declaration, PassiveRow):
@@ -2401,10 +2504,11 @@ class _Expander:
                 raise _error((label.line, label.start), f"{label.text} touches nothing")
 
     def _rail_straps(self, label: Label) -> None:
-        band = self.picture.band_of(label.line)
+        band = self.picture.band_of(label.line, label.start)
         if band is None:
             raise _error((label.line, label.start), "rail straps leave a row's line")
-        bands = list(self.picture.bands)
+        # The tap row next to it in its own frame.
+        bands = [b for b in self.picture.bands if b.frame == band.frame]
         i = bands.index(band)
         j = i + 1 if label.arrow == "down" else i - 1
         if (
@@ -2449,7 +2553,7 @@ class _Expander:
         )
 
     def _diode(self, label: Label) -> None:
-        band = self.picture.band_of(label.line)
+        band = self.picture.band_of(label.line, label.start)
         if band is None:
             raise _error((label.line, label.start), "a diode connection is on its row")
         row = self._row(band)
@@ -2509,7 +2613,9 @@ class _Expander:
             )
 
     def _join(self, label: Label) -> None:
-        bands = list(self.picture.bands)
+        # The rows above and below it in the frame whose columns it stands in.
+        frame = self.picture.frame_at(label.start)
+        bands = [b for b in self.picture.bands if b.frame == frame]
         below = [b for b in bands if b.lines[0] > label.line]
         above = [b for b in bands if b.lines[-1] < label.line]
         if not below or not above:
@@ -2567,8 +2673,7 @@ class _Expander:
                 continue
             dl, dc = glyphs.STEP[arms[0]]
             rail = (cell[0] + dl, cell[1] + dc)
-            band = p.band_of(cell[0])
-            assert band is not None
+            band = self._rail_band(rail)
             row = self._row(band)
             if row.rail is None:
                 raise _error(cell, f"{band.name} has no rail")
@@ -2633,13 +2738,20 @@ class _Expander:
         step = -1 if side == "left" else 1
         bracket = band.left if side == "left" else band.right
         drawn = [
-            c for c in p.rails if c[0] in band.lines and (c[1] - bracket) * step > 0
+            c
+            for c in p.rails
+            if p.rail_rows.get(c) == band.name and (c[1] - bracket) * step > 0
         ]
         if not drawn and not landings:
             return None
         line = (drawn or landings)[0][0]
         arrow = next(
-            (c for c, s in p.rail_edges.items() if c[0] == line and s == side), None
+            (
+                c
+                for c, s in p.rail_edges.items()
+                if c[0] == line and s == side and p.rail_rows.get(c) == band.name
+            ),
+            None,
         )
         outward = sorted((*drawn, *landings), key=lambda c: c[1] * step)
         ends = sorted(landings, key=lambda c: c[1] * step)
@@ -2690,11 +2802,13 @@ class _Expander:
         p = self.picture
         row = self._row(band)
         assert row.rail is not None
-        line = cells[0][0]
         outward = sorted(cells, key=lambda c: c[1], reverse=side == "left")
         name = f"{band.name}.rail.{side}"
         start: Point = self.design.pin(self.unique(f"{name}.end"), source=row.rail.name)
-        net = next((n for c, n in p.rails.items() if c[0] == line and n), "its net")
+        net = next(
+            (n for c, n in p.rails.items() if p.rail_rows.get(c) == band.name and n),
+            "its net",
+        )
         for cell in outward:
             via = self._landing(self.unique(f"{band.name}.landing"), band, cell, None)
             wire = self.design.wire(
@@ -2730,7 +2844,7 @@ class _Expander:
             )
             self.points[arrow] = boundary
             # Its pin is the whole of the rail's m1 beyond the rail's end.
-            self.rail_wires.setdefault(line, []).append(wire)
+            self.rail_wires.setdefault(band.name, []).append(wire)
             self.rail_runs.add(wire.name)
             glyph = glyphs.EDGE_GLYPH[side]
             self.element(boundary, arrow, f"the rail's {glyph}")
@@ -2752,8 +2866,7 @@ class _Expander:
         row's bracket on that side, _beyond has taken it on through them."""
         p = self.picture
         for cell, side in sorted(p.rail_edges.items()):
-            band = p.band_of(cell[0])
-            assert band is not None
+            band = self._rail_band(cell)
             if (band.name, side) in self.extended:
                 continue
             row = self._row(band)
@@ -2780,7 +2893,7 @@ class _Expander:
                 continues=True,
             )
             self.points[cell] = boundary
-            self.rail_wires.setdefault(cell[0], []).append(wire)
+            self.rail_wires.setdefault(band.name, []).append(wire)
             glyph = glyphs.EDGE_GLYPH[side]
             self.element(boundary, cell, f"the rail's {glyph}")
             self.element(wire, cell, f"{band.name}'s rail to the cell's {side} edge")
@@ -2797,10 +2910,20 @@ class _Expander:
         for label in p.labels:
             if not label.exported:
                 continue
-            band = p.band_of(label.line)
-            assert band is not None
+            band = self._rail_band(
+                next(
+                    (label.line, col)
+                    for col in (
+                        label.start - 1,
+                        label.start - 2,
+                        label.span[1] + 1,
+                        label.span[1] + 2,
+                    )
+                    if (label.line, col) in p.rail_rows
+                )
+            )
             here = (label.line, label.start)
-            wires = self.rail_wires.get(label.line, [])
+            wires = self.rail_wires.get(band.name, [])
             for wire in wires:
                 self.design.export(
                     self.unique(f"{label.net}_port"),
@@ -2864,8 +2987,8 @@ class _Expander:
             run = self.picture.runs[index]
             if run.layer != "m1":
                 raise _error(run.first, "a strap between two contacts is m1")
-            low_band = self.picture.band_of(lower.label.line)
-            high_band = self.picture.band_of(upper.label.line)
+            low_band = self.picture.band_of(lower.label.line, lower.label.start)
+            high_band = self.picture.band_of(upper.label.line, upper.label.start)
             if low_band is None or high_band is None:
                 raise _error(run.first, "a strap joins the labels of two rows")
             low = self.bundle(lower.label, low_band)
@@ -2906,7 +3029,7 @@ class _Expander:
             node = run.end if a.side == "d" else run.start
             if node is None or node not in self.points:
                 continue
-            band = self.picture.band_of(a.label.line)
+            band = self.picture.band_of(a.label.line, a.label.start)
             if band is None:
                 raise _error(
                     (a.label.line, a.label.start), "a stub leaves a row's label"
@@ -3357,12 +3480,10 @@ class _Expander:
         # Left to right on each line, layer by layer, between neighbours.
         for line in range(len(p.lines)):
             present = [i for i in items if i.lines[0] <= line <= i.lines[1]]
-            band = p.band_of(line)
-            outside: list[_Item] = []
-            if band is not None:
-                for o in obstacle_items:
-                    if o.band == band.name:
-                        outside.append(o)
+            # The rows on the line: where frames stand side by side, a row of
+            # each of them may.
+            on = {b.name for b in p.bands if line in b.lines}
+            outside = [o for o in obstacle_items if o.band in on]
             for layer in glyphs.LAYERS:
                 row = [i for i in present if layer in i.layers]
                 row += outside
@@ -3371,6 +3492,10 @@ class _Expander:
                     if a.cols[1] >= b.cols[0] or not faces(a, b):
                         continue
                     if self._one_track(a.ref, b.ref, layer):
+                        continue
+                    # Rows of two frames on one line: their frames' places
+                    # are placement's.
+                    if a.band is not None and b.band is not None:
                         continue
                     if a.band is not None or b.band is not None:
                         o, other = (a, b) if a.band is not None else (b, a)
@@ -3402,13 +3527,12 @@ class _Expander:
                             continue
                         if y.cols[1] < x.cols[0] or y.cols[0] > x.cols[1]:
                             continue
+                        # What stands on a row's line isn't below the row.
                         if y.band is not None and x.band is None:
-                            own = p.band_of(x.lines[0])
-                            if own is not None and own.name == y.band:
+                            if x.lines[0] in bands[y.band].lines:
                                 continue
                         if x.band is not None and y.band is None:
-                            own = p.band_of(y.lines[0])
-                            if own is not None and own.name == x.band:
+                            if y.lines[0] in bands[x.band].lines:
                                 continue
                         if (x.band is not None and y.band is not None) or (
                             (

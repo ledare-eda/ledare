@@ -4,7 +4,8 @@ Authored routing on placed terminals; routing pictures, which state it as
 drawings and are a block's default layout wherever they can draw it (their
 syntax, expansion, edit tools and explain: most of the entries from "A
 picture's arrow ends a run at the cell's edge" on); and native row
-placement (`Layout.place_rows`). See
+placement (`Layout.place_rows`, and `Layout.place_frames` for frames of
+rows side by side). See
 [routing.md](../routing.md) and [pictures.md](../pictures.md) for their
 use, and [proposals/routing.md](../proposals/routing.md) and
 [proposals/routing_pictures.md](../proposals/routing_pictures.md) for which
@@ -33,10 +34,12 @@ checks its modelled clearances: it never chooses a detour, a layer or a
 topology. Placement reserves no routing space beyond its explicit gaps, and
 lowering moves rows only apart, where the layout states a gap as `auto`
 (normally) or `at_least(n)`, to the room that its constraints need, every
-row's order and x kept ("A gap between native rows is pinned, or at least a
-value, ..."); a construction fails where no gaps fit it, or only gaps that
-the layout pins, saying what room it needs, for its author to change the
-routing or the gaps. Reflecting a construction is a
+row's order and its x within its frame kept, a frame of rows that stands
+beside others moving across as a whole ("A gap between native rows is
+pinned, or at least a value, ..."); a construction fails where no gaps fit
+it, or only gaps that the layout pins, the gaps between frames among them,
+saying what room it needs, for its author to change the routing or the
+gaps. Reflecting a construction is a
 geometric constraint, not a claim that its parasitics match. Intents may
 help select what to route (`MatchedNets`), optionally, without making
 physical choices. Higher-level helpers, including ones that take hints from
@@ -100,7 +103,9 @@ which the voltage divider's alternate turns need. Its terminals are the
 rows' contacts of a kind of their own (`"terminal"`), their windows the
 terminals' metal, and its tap's rail its `rail`; its resistors' strips are
 `NativeRows.strips`. The rows engine doesn't take one, and its proto doesn't
-hold one.
+hold one. Rows so placed are one frame, about one axis; frames of them
+stand side by side through `Layout.place_frames` ("Frames of rows stand
+side by side, ...").
 *Rejected:* drawing automatic routes merely to recover placement; allowing groups,
 stacks or completed plans while ignoring their routing directives; duplicating
 MOS/tap geometry in the routing package; registering devices from block code via
@@ -272,6 +277,51 @@ plate alone); the bound grown by the space, or a keep-out object around it
 for nothing that is drawn, its growth depending on each item's layer's
 space).
 
+**Frames of rows stand side by side, each placed as one frame's rows,
+aligned at their top or bottom rows, each as near the frames before it as
+the rules allow, or a pinned distance from the one before.**
+`Layout.place_frames(*frames, gaps=[...], align=...)` takes `frame(name,
+*rows, gaps=...)`, rows as `place_rows` takes them, and places each frame
+as `place_rows` places its rows, about an axis of its own; rows' names are
+unique across the frames, as a picture names them. `align`, `"top"` or
+`"bottom"`, has no default: native placement takes what it places stated
+("Expose native rows before authored routing, with explicit spacing"),
+and neither is the natural one (the Miller OTA's frames align at their
+tops on gf180mcuD and its compensation at its bottom on sky130A,
+proposals/composition.md, decision 3). The first frame stands where
+`place_rows` would put its rows, its axis at x = 0 and its bottom row's
+diffusion from y = 0, from which stated pins count. Each frame stands as
+near the frames before it as the rules between their shapes allow: by
+`spacing.clearance`, as `Layout.side_by_side` places blocks, implants and
+wells among them; by a passive row's drawing's clearance from its
+envelope, as the rows above and below it keep it ("A row of resistors is
+centred on the axis, ..."); and with n+ and p+ implants apart, which no
+rule spaces but which mustn't overlap, as a frame starts at the one
+before's envelope, which leaves the rows' implants out, where
+`side_by_side` starts a block at the box of those before it (defensive:
+no frames tried are placed by it, `native._IMPLANTS`). But it stands at
+least the stated gap from the one before, between their envelopes, the
+boxes of their rows'. A gap between frames is a number of nm, pinned, 0 for as near as
+the rules allow; `place_frames` refuses `auto` and `at_least(n)` there,
+saying so, until a lowering can widen them (proposals/composition.md,
+step 6), rather than place them and never widen them, which would draw
+otherwise once it can. `finish` finds each frame's rows among its own
+shapes, as their diffusion's bands overlap across frames, and a `clear`
+keeps rows of one frame clear. `frame_cases.py`'s two cases, three frames
+each, aligned at their tops and at their bottoms, pass DRC and LVS on both
+PDKs. *Rejected:* another name than proposals/composition.md's `frame`
+for the declaration, which its section 1 left open: `stack`, `column` and
+`group` are the rows engine's or a picture's already, and `frame` clashes
+with no name that `layout.py` exports, as `capacitor` did in step 4, only
+with the rows engine's `frames.py`, whose frames are the same idea, stacks
+side by side, and which step 9 deletes; one frame through `place_frames`
+(it is `place_rows`); a default alignment; the gaps between frames as the
+rows engine's `Corridor` lanes, counted before the routing (the picture
+states what stands in a gap); alignment by the frames' drawn extents,
+routing included, as `Beside` aligns them (the routing comes after
+placement); frames apart by their envelopes' clearance alone (they would
+stand apart by their widest rows' wells wherever any of their rows face).
+
 **A gap between native rows is pinned, or at least a value, which the
 lowering widens to the room that the routing needs; normally `auto`.** A gap
 list specifies, between adjacent rows top to bottom, `auto` (`at_least(0)`)
@@ -307,10 +357,19 @@ another under its name. Nothing drawn before the routing is left behind:
 the layout refuses to place the rows again then, and the lowering refuses
 the rows as they stood before it placed them again (`DrawnGraph.native`,
 `layout.native_rows` give them as drawn). Tap rails span native diffusion.
-This is a flat-stack contract, not a claim that every useful placement is
-expressible yet. The current mirror and its framework specimen's M3
-collector validate the public boundary on both PDKs, and the mirror bank's
-rows with a dummy at each end. *Rejected:* numbers as lower bounds, which
+Where frames of rows stand side by side (`Layout.place_frames`), each
+frame's gaps between its rows are its own, stated and widened so, and the
+layout places every frame again where any widens: each at its new height,
+aligned as stated, every row's x within its frame kept, and each frame as
+far from the one before as stated or as the rules between their shapes at
+those heights ask, the frame moving across as a whole. The gaps between
+frames are pinned: a lowering never widens them, and its error says which
+needs room ("A lowering that can't hold on native rows says what room
+between them it needs"); `auto` and `at_least` there are proposals/
+composition.md's step 6. The current mirror and its framework specimen's
+M3 collector validate the public boundary on both PDKs, and the mirror
+bank's rows with a dummy at each end; `frame_cases.py`'s frames, whose
+rows' gaps widen, on both PDKs. *Rejected:* numbers as lower bounds, which
 proposals/routing_pictures.md's gap 19 first proposed; numbers as the
 normal form (an author would find by trial what the lowering derives);
 using automatic routing track counts to silently reserve space; the rows'
@@ -553,7 +612,27 @@ places the rows there: what the author tried by hand (proposals/
 routing_pictures.md, gap 19). The lowering states what moves with a row from
 the row's offset, `$row.<name>`, which the solve pins where the row is placed,
 so that it solves what it did; the room is the same relations with the
-offsets free, the bottom row's kept. The rules between rows enter as the gaps
+offsets free, the bottom row's kept. Where frames of rows stand side by side,
+what moves with a row moves across with its frame, from the frame's offset,
+`$frame.<name>`, pinned alike; the room frees each frame's rows but its
+aligned row, which stays where it is (its top row for frames aligned at
+their tops, else its bottom row), so that the alignment holds, and each
+frame but the first across, each gap between frames at least as placed, as
+placement made it the least that the rules allow; a conflict across x then
+gives a room too. Its least gaps are the frames' span the least, then their
+width, then each row as near its aligned row as it can be, then each frame
+as far left; it reports the gaps between frames, pinned, beside each frame's
+rows', as `place_frames` and the frames take them. Keeping the aligned rows,
+rather than the first frame's bottom row with the aligned rows tied to it,
+which the frames' room, a metric solve, could state as well, is this step's
+choice: the gaps are the same wherever the rows stand across them, so the
+room differs only where something stands fixed at y = 0, which placing the
+frames again keeps at the first frame's bottom row, such as a side edge's
+stated pin (framework_feedback.md, "With frames aligned at their tops, a pin
+stated on a side edge counts from a row that the room moves"); there it can
+cost a widening more, or a room that misleads, never other geometry, as the
+frames are placed again before the lowering solves. Tying them can come with
+proposals/composition.md's step 6 or 7. The rules between rows enter as the gaps
 as placed, at least, as native placement made them the least that the rules
 allow and wider keeps every rule that keeps rows apart; and as the latch-up
 distance from each transistor row to the tap row that reaches it nearest as
@@ -1287,7 +1366,11 @@ Only the stacked pictures' header names columns, not an overlay's: what the
 picture below draws keeps its names whatever overlay a block draws on it.
 Margin names are identifiers, each used once, and neither a number
 (`L3`) nor a single capital letter, so that no two elements share a name
-and a wire's ends read one way. Names don't decide geometry ("The metric
+and a wire's ends read one way. Where frames stand side by side, a margin
+holds a field per frame, positional, each a name of the kind; a line takes
+its first non-empty field, its first frame's row's or its own, and its
+other fields name only their rows ("One picture draws frames side by
+side, ..."): a name per line, as one frame's picture has. Names don't decide geometry ("The metric
 solve breaks its ties in the graph's order").
 *Rejected:* a net and an ordinal (`outp.via.3`): an element of another net,
 or a new one of the same, renumbers others, and the name doesn't say where to
@@ -1296,6 +1379,49 @@ the pins and their review; an overlay's header naming columns (the double
 tail's two crossings would name its latch's elements differently); counting
 back from a later name (`vdd-3`) where none comes before, whose `-` reads as
 a wire's range.
+
+**One picture draws frames side by side, the margin a field per frame,
+each row's rail its own.** Each frame's rows stand in columns of their
+own, its span from their leftmost bracket to their rightmost, the spans
+left to right as placed, and several frames' rows may share a line. A
+margin's fields name, in the frames' order, the row that each frame
+starts on the line, whose brackets are the line's pair in that frame's
+columns so far, else the next in order; an empty field a frame whose row
+goes on, at the same columns, or that starts none there. The first field
+names the line instead where the first frame starts no row, and names the
+line's elements, as the first non-empty field does. A label names its own
+frame's rows (on a channel line, `↓` and `↑` the rows above and below in
+its frame's columns), and one outside every frame's columns is refused.
+A rail's `─` are every one on its line in its frame's columns, as a
+one-frame picture reads its line (the first frame's columns reaching to
+the picture's left, the last's to its right), and in a gap those that go
+on from its row's bracket, unbroken but by its landings and the columns
+across it; two rows' rails that meet are refused. Lines relate frames
+only through what crosses between them: what stands in a gap faces both
+frames' items, and what stands in two frames' columns, facing nothing in
+common, `draw` relates left to right only, never by line, as the frames'
+heights are placement's. The move tool refuses a column, or a label that
+goes along, that would move from one frame's columns, or a gap, to
+another's, which relates it to the frames' rows otherwise, and a picture
+of frames takes no symmetry declarations until a declaration's `frame=`
+confines one to a frame (proposals/composition.md, section 1, step 7).
+*Why:* rows that alignment puts at one height share a line, so that a run
+between their rails is straight; the formatter and the edit tools read
+only the text, and with names left to right alone, one name and two pairs
+of brackets that both go on the columns above wouldn't say which row
+starts. *Rejected:* one row per line, the frames' rows interleaved (rows
+aligned at one height couldn't share a line); a row's name inline before
+its bracket (it would stand in the gap); several pictures side by side,
+composed as `stack` composes them, or joined by named connectors (the
+gap's runs would belong to neither, and its orders wouldn't be drawn);
+assigning a line's pairs to frames by their order alone (a first frame
+that starts no row would take the second's pair); every `─` on a rail's
+line its rail, across frames (another frame's `m1`, and two rails on one
+line); a rail's `─` in its own frame's columns only those that go on from
+its brackets (one frame's pictures read every `─` on the line, and
+`expand` refuses a broken rail, which they keep); relating what stands in
+two frames' columns by line in `draw`'s completions (a picture's lines
+say nothing of two frames' heights).
 
 **A picture's item faces every item that faces it on the nearest line above
 it.** Looking up from each item, layer by layer, the expansion orders it

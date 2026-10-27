@@ -418,6 +418,24 @@ py_test(
     ],
 )
 
+# Frames side by side in native placement: each placed as one frame's rows
+# are, aligned at their tops or bottoms, as near as the rules between their
+# shapes allow or a pinned gap apart, and placed again; and what
+# place_frames refuses.
+py_test(
+    name = "frames_test",
+    size = "small",
+    srcs = ["frames_test.py"],
+    deps = [
+        ":placement",
+        ":testing",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # Resistor rows in native placement: their drawing, its place among the
 # rows, and the rows' implants and wells around it.
 py_test(

@@ -130,6 +130,23 @@ class RowGap:
     least: int
     # Whether the layout lets a lowering widen it (place_rows's at_least).
     free: bool = False
+    # The frame of the two rows, where frames stand side by side.
+    frame: str = ""
+
+
+@dataclass(frozen=True)
+class FrameGap:
+    """The gap between two neighbouring frames side by side, from the left
+    one's envelope to the right one's, in nm, as ``Layout.place_frames``'s
+    gaps give it: as placed, and the least at which a lowering's
+    constraints can hold."""
+
+    left: str
+    right: str
+    placed: int
+    least: int
+    # Whether the layout lets a lowering widen it: no gap between frames.
+    free: bool = False
 
 
 @dataclass(frozen=True)
@@ -137,7 +154,10 @@ class Room:
     """The room between native rows that a lowering's constraints need,
     where they can't hold as the rows are placed: the least gaps at which
     they can, each neighbouring pair's, top to bottom, with every row's
-    order and x kept; None where no gaps can make them hold."""
+    order and x kept; None where no gaps can make them hold. Where frames
+    stand side by side (``framed``), ``gaps`` are each frame's in turn, and
+    ``frames`` those between the frames, left to right, each row's x within
+    its frame kept."""
 
     gaps: tuple[RowGap, ...] | None
     # What the room is for, where it isn't the constraints that the error
@@ -146,20 +166,26 @@ class Room:
     # Where no gaps make the constraints hold: some of them that can't
     # whatever the gaps.
     conflict: Conflict | None = None
+    frames: tuple[FrameGap, ...] = ()
+    framed: bool = False
 
     @property
     def widens(self) -> bool:
         """Whether the room widens only gaps that the layout lets a
         lowering widen, and some."""
-        wider = [g for g in self.gaps or () if g.least > g.placed]
+        every = (*(self.gaps or ()), *self.frames)
+        wider = [g for g in every if g.least > g.placed]
         return bool(wider) and all(g.free for g in wider)
 
     def describe(self, locate: Callable[[str], str] | None = None) -> str:
         """The room as an error says it: each gap that it widens, as it
         needs it and as placed (which may be wider than stated, where the
-        rules ask for more), and every gap as Layout.place_rows takes it;
-        or, where no gaps would do, its conflict, its routing objects named
-        by ``locate``."""
+        rules ask for more), and every gap as Layout.place_rows takes it
+        (or, where frames stand side by side, Layout.place_frames and each
+        frame); or, where no gaps would do, its conflict, its routing
+        objects named by ``locate``."""
+        if self.framed:
+            return self._framed(locate)
         head = self.of or "More room between the rows"
         # Where the layout lets some gaps widen, those that it pins say so.
         pinned = any(g.free for g in self.gaps or ())
@@ -182,6 +208,52 @@ class Room:
         return (
             f"{head} would let them all hold, at the least {more}: "
             f"Layout.place_rows's gaps=[{stated}] nm, top to bottom."
+        )
+
+    def _framed(self, locate: Callable[[str], str] | None) -> str:
+        """``describe`` where frames stand side by side: the gaps between
+        the rows of each frame and between the frames, each as
+        Layout.place_frames and the frames take them."""
+        rows = [g for g in self.gaps or () if g.least > g.placed]
+        frames = [g for g in self.frames if g.least > g.placed]
+        where = (
+            "the rows and the frames"
+            if rows and frames
+            else ("the frames" if frames else "the rows")
+        )
+        head = self.of or f"More room between {where}"
+        pinned = any(g.free for g in (*(self.gaps or ()), *self.frames))
+        wider = [
+            f"{g.upper} to {g.lower} {g.least} nm (placed {g.placed}"
+            + (", pinned)" if pinned and not g.free else ")")
+            for g in rows
+        ] + [
+            f"frames {g.left} to {g.right} {g.least} nm (placed {g.placed}, pinned)"
+            for g in frames
+        ]
+        if self.gaps is None or not wider:
+            if self.conflict is None:
+                return f"{head} wouldn't let them all hold."
+            return self.conflict.describe(
+                locate,
+                f"{head} wouldn't let them all hold: whatever the gaps between the "
+                "rows and the frames, every row's order and x within its frame "
+                "kept",
+            )
+        more = ", ".join(wider[:-1]) + (" and " if len(wider) > 1 else "") + wider[-1]
+        between = ", ".join(str(g.least) for g in self.frames)
+        frames_rows: dict[str, list[int]] = {}
+        for g in self.gaps:
+            frames_rows.setdefault(g.frame, []).append(g.least)
+        each = "; ".join(
+            f"{frame}'s gaps=[{', '.join(map(str, gaps))}]"
+            for frame, gaps in frames_rows.items()
+        )
+        return (
+            f"{head} would let them all hold, at the least {more}: "
+            f"Layout.place_frames's gaps=[{between}] nm, left to right"
+            + (f", and the frames' own, top to bottom: {each} nm" if each else "")
+            + "."
         )
 
 
@@ -269,6 +341,11 @@ class ConstraintError(LayoutError):
             "contradictory geometry constraints, whatever the gaps between the "
             "rows, every row's order and x kept"
         )
+        if room.framed:
+            lead = (
+                "contradictory geometry constraints, whatever the gaps between the "
+                "rows and the frames, every row's order and x within its frame kept"
+            )
         led = ConstraintError(room.conflict.describe(self._locate, lead), room.conflict)
         return led.with_traceback(self.__traceback__)
 

@@ -24,7 +24,9 @@ at the level that suits the block:
   with their tap and capacitor rows (`capacitors("CC", name="cc",
   contacts="left")`) as a MIM capacitor, with minimum row gaps and
   terminal bindings for authored routing
-  (see ic/ledare/docs/routing.md); and `state`, the techniques of that
+  (see ic/ledare/docs/routing.md); `place_frames`, several such frames of
+  rows side by side, aligned at their top or bottom rows, the gaps between
+  them pinned; and `state`, the techniques of that
   routing (a net's columns shielded, rows kept clear), which `finish`
   checks from the drawn cell.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
@@ -71,9 +73,10 @@ edits, `row(...)` and the plan's other functions raise, and
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` and
 `columns_from_proto`, which turn a block parameter's enum into the plan's
 choice; `resistors`, a row of resistors for `place_rows` (`Resistors`),
-and `capacitors`, a row of a capacitor (`Capacitors`); and the statements
-of techniques on native rows that `Layout.state` takes, `shield`, `clear`,
-`spacing` and `width`
+and `capacitors`, a row of a capacitor (`Capacitors`); `frame`, rows that
+`place_frames` places side by side with others (`Frame`); and the
+statements of techniques on native rows that `Layout.state` takes,
+`shield`, `clear`, `spacing` and `width`
 (`Shielded`, `Cleared`, `Spaced`, `Widened`, `Stated`). Within `rows` and
 `stack` and `plan`, an error of completion or drawing is a
 `LayoutError` that names the block.
@@ -115,11 +118,14 @@ from ic.ledare.layout.rows import native as native_rows
 from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
 from ic.ledare.layout.rows.mirroring import shield_map
 from ic.ledare.layout.rows.native import (
+    Align,
     AtLeast,
     Capacitors,
+    Frame,
     Gap,
     Native,
     NativeContact,
+    NativeFrame,
     NativeRow,
     NativeRows,
     PassiveRow,
@@ -127,6 +133,7 @@ from ic.ledare.layout.rows.native import (
     at_least,
     auto,
     capacitors,
+    frame,
     resistors,
 )
 from ic.ledare.layout.rows.plan import (
@@ -209,8 +216,12 @@ __all__ = [
     "Gap",
     "at_least",
     "auto",
+    "Align",
+    "Frame",
+    "frame",
     "Native",
     "NativeContact",
+    "NativeFrame",
     "NativeRow",
     "NativeRows",
     "Resistors",
@@ -739,22 +750,7 @@ class Layout:
         before the routing that widens a gap, which would stay where it is
         as the rows move.
         """
-        if self._descriptions:
-            raise LayoutError(
-                f"{self.schematic.name}: rows/place_rows draws one set of rows per cell"
-            )
-        drawn_before = sorted(
-            n
-            for r in rows
-            if isinstance(r, PassiveRow)
-            for n in r.names
-            if n in self._drawn
-        )
-        if drawn_before:
-            raise LayoutError(
-                f"{', '.join(drawn_before)} "
-                f"{'is' if len(drawn_before) == 1 else 'are'} drawn more than once"
-            )
+        self._check_unplaced(rows)
         try:
             drawn = native_rows.place(
                 self.tech,
@@ -772,6 +768,85 @@ class Layout:
             )
         except RowsError as error:
             raise LayoutError(f"{self.schematic.name}: {error}") from error
+        return self._draw_native(drawn)
+
+    def place_frames(
+        self,
+        *frames: Frame,
+        gaps: Sequence[Gap],
+        align: Align,
+        rail_widths: Mapping[str, int] | None = None,
+    ) -> NativeRows:
+        """Draw frames of native rows side by side, left to right, for
+        explicitly authored routing.
+
+        Each frame, `frame("core", *rows, gaps=[...])`, holds rows from top
+        to bottom as `place_rows` takes them, with its gaps between them as
+        `place_rows` takes them, and places them as `place_rows` does,
+        about an axis of its own. The frames stand aligned at their top
+        rows' tops (``align="top"``) or at their bottom rows' bottoms
+        (``"bottom"``), the first frame where `place_rows` would place its
+        rows: its axis at x = 0 and its bottom row's diffusion from y = 0.
+        Each stands as near the frames before it as the rules between their
+        shapes allow, implants and wells among them, a passive row's
+        drawing's clearance kept from its envelope, but ``gaps`` nm at least
+        from the one before, between their envelopes: one gap between each
+        two neighbouring frames, a nonnegative number of nm, pinned, which
+        the routing can't widen. Rows' names are unique across the frames,
+        as a picture names its rows by them; ``rail_widths`` is as
+        `place_rows` takes it. A lowering that widens a frame's gaps
+        between its rows places every frame again, aligned as stated, the
+        gaps between the frames as stated or as far apart as the rules
+        between their shapes at their new heights ask (``native_rows``).
+        The schematic's pairs are checked as `place_rows` checks them, each
+        frame's rows mirrored about its own axis. No routing is generated
+        and no pins exported."""
+        rows = [r for f in frames if isinstance(f, Frame) for r in f.rows]
+        self._check_unplaced(rows)
+        try:
+            drawn = native_rows.place_frames(
+                self.tech,
+                frames,
+                self._mosfets(),
+                resistors=self._resistors(),
+                capacitors=self._capacitors(),
+                gaps=gaps,
+                align=align,
+                rail_widths=rail_widths or {},
+            )
+            self._check_pairs(
+                [r for r in rows if not isinstance(r, PassiveRow)],
+                planned=True,
+                passive=[r for r in rows if isinstance(r, PassiveRow)],
+            )
+        except RowsError as error:
+            raise LayoutError(f"{self.schematic.name}: {error}") from error
+        return self._draw_native(drawn)
+
+    def _check_unplaced(self, rows: Sequence[Native]) -> None:
+        """That no rows are drawn yet in this cell, and none of the passive
+        devices that ``rows`` draw, as place_rows and place_frames draw one
+        set of rows, and each device once."""
+        if self._descriptions:
+            raise LayoutError(
+                f"{self.schematic.name}: rows/place_rows draws one set of rows per cell"
+            )
+        drawn_before = sorted(
+            n
+            for r in rows
+            if isinstance(r, PassiveRow)
+            for n in r.names
+            if n in self._drawn
+        )
+        if drawn_before:
+            raise LayoutError(
+                f"{', '.join(drawn_before)} "
+                f"{'is' if len(drawn_before) == 1 else 'are'} drawn more than once"
+            )
+
+    def _draw_native(self, drawn: NativeRows) -> NativeRows:
+        """Draw native placement ``drawn``, which place_rows or place_frames
+        made, in the cell."""
         # Anything drawn before the rows would stay where it is if a
         # lowering widened them (_widened).
         self._before_rows = self._drawn_counts()
@@ -823,16 +898,19 @@ class Layout:
                 "the gaps (place_rows's gaps as numbers)"
             )
         try:
-            moved = native_rows.place(
-                self.tech,
-                [r.declaration for r in native.rows],
-                self._mosfets(),
-                resistors=self._resistors(),
-                capacitors=self._capacitors(),
-                gaps=gaps,
-                stated=native.stated,
-                rail_widths=native.rail_widths,
-            )
+            if native.frames:
+                moved = self._frames_widened(native, gaps)
+            else:
+                moved = native_rows.place(
+                    self.tech,
+                    [r.declaration for r in native.rows],
+                    self._mosfets(),
+                    resistors=self._resistors(),
+                    capacitors=self._capacitors(),
+                    gaps=gaps,
+                    stated=native.stated,
+                    rail_widths=native.rail_widths,
+                )
         except RowsError as error:
             raise LayoutError(f"{name}: {error}") from error
         start, end, description = self._native_at
@@ -842,6 +920,44 @@ class Layout:
         self._descriptions[description] = moved.description
         self._native_rows = moved
         return moved
+
+    def _frames_widened(self, native: NativeRows, gaps: Sequence[int]) -> NativeRows:
+        """``native``'s frames placed again, their rows at ``gaps`` (nm,
+        between each frame's rows, frame by frame, as ``native.adjacent``
+        gives them), each frame's gaps stated as they were, aligned as they
+        were, the gaps between them as stated."""
+        if len(gaps) != len(native.adjacent):
+            raise LayoutError(
+                f"{self.schematic.name}: the rows are placed again with "
+                f"{len(gaps)} gaps, where they have {len(native.adjacent)}"
+            )
+        declared = {r.declaration.name: r.declaration for r in native.rows}
+        frames: list[Frame] = []
+        at: list[list[int]] = []
+        k = 0
+        for placed in native.frames:
+            n = len(placed.rows) - 1
+            frames.append(
+                Frame(
+                    placed.name,
+                    tuple(declared[name] for name in placed.rows),
+                    tuple(native.stated[k : k + n]),
+                )
+            )
+            at.append(list(gaps[k : k + n]))
+            k += n
+        assert native.align is not None
+        return native_rows.place_frames(
+            self.tech,
+            frames,
+            self._mosfets(),
+            resistors=self._resistors(),
+            capacitors=self._capacitors(),
+            gaps=native.frame_gaps,
+            align=native.align,
+            rail_widths=native.rail_widths,
+            at=at,
+        )
 
     @contextmanager
     def _restoring_rows(self) -> Iterator[None]:
@@ -897,7 +1013,6 @@ class Layout:
             for p in self.schematic.module.ports
             if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
         }
-        cells = [r.declaration for r in native.rows]
         shields = {s.net: s.by for s in self._stated if isinstance(s, Shielded)}
         nets = set(self.schematic.module.netlist.nets)
         stated = [*self._stated, *statements]
@@ -915,7 +1030,26 @@ class Layout:
                         f"{statement}: {statement.net} is already shielded by {held_by}"
                     )
             elif not wrong and isinstance(statement, Cleared):
-                held = techniques.cleared_rows(statement, cells)
+                # Where frames stand side by side, the rows of the frame of
+                # the first that it names that is placed, which are next to
+                # each other; where it names none that is, every row.
+                owner = next(
+                    (
+                        r.frame
+                        for name in statement.rows
+                        for r in native.rows
+                        if r.declaration.name == name
+                    ),
+                    None,
+                )
+                held = techniques.cleared_rows(
+                    statement,
+                    [
+                        r.declaration
+                        for r in native.rows
+                        if owner is None or r.frame == owner
+                    ],
+                )
                 wrong = held if isinstance(held, str) else ""
             if not wrong and isinstance(statement, Widened):
                 wrong = _width_problem(statement, stated, nets, name)
@@ -1930,23 +2064,43 @@ class Layout:
             native = self._native_rows
             # The rows of transistors and taps, which the checks find by
             # their diffusion and taps, without the passive rows' shapes, a
-            # resistor row's tap among them.
-            cells = [
-                r.declaration
+            # resistor row's tap among them; each frame's on its own, where
+            # frames stand side by side, its rows found among its own shapes.
+            passive_rows = {
+                r.declaration.name
                 for r in native.rows
-                if not isinstance(r.declaration, PassiveRow)
-            ]
-            passive_rows = {r.declaration.name for r in native.rows} - {
-                r.name for r in cells
+                if isinstance(r.declaration, PassiveRow)
             }
             passive = {s for s, owner in native.owners.items() if owner in passive_rows}
             shapes = [s for s in self.cell.shapes if s not in passive]
-            problems += techniques.undummied(
-                shapes,
-                native.bbox,
-                Stack(name="native", rows=tuple(cells)),
-                self._mosfets(),
-            )
+            stacks: list[tuple[list[CellRow], list[Shape], Rect]] = []
+            for placed in native.frames or (None,):
+                own = (
+                    {(s.layer, s.rect) for s in placed.shapes}
+                    if placed is not None
+                    else None
+                )
+                stacks.append(
+                    (
+                        [
+                            r.declaration
+                            for r in native.rows
+                            if not isinstance(r.declaration, PassiveRow)
+                            and (placed is None or r.frame == placed.name)
+                        ],
+                        shapes
+                        if own is None
+                        else [s for s in shapes if (s.layer, s.rect) in own],
+                        native.bbox if placed is None else placed.envelope,
+                    )
+                )
+            for cells, own_shapes, box in stacks:
+                problems += techniques.undummied(
+                    own_shapes,
+                    box,
+                    Stack(name="native", rows=tuple(cells)),
+                    self._mosfets(),
+                )
             if self._stated:
                 # The blocks placed in the cell too: their metal over the
                 # rows, or beside a column, is the cell's.
@@ -1955,15 +2109,18 @@ class Layout:
                     if self.cell.instances
                     else self.cell.shapes
                 )
-                problems += techniques.uncleared_rows(
-                    shapes,
-                    native.bbox,
-                    cells,
-                    [s for s in self._stated if isinstance(s, Cleared)],
-                    self._mosfets(),
-                    self.tech.conductors,
-                    drawn,
-                )
+                cleared = [s for s in self._stated if isinstance(s, Cleared)]
+                for cells, own_shapes, box in stacks:
+                    names = {r.name for r in cells}
+                    problems += techniques.uncleared_rows(
+                        own_shapes,
+                        box,
+                        cells,
+                        [s for s in cleared if s.rows[0] in names],
+                        self._mosfets(),
+                        self.tech.conductors,
+                        drawn,
+                    )
                 problems += techniques.unshielded_columns(
                     self.tech,
                     drawn,

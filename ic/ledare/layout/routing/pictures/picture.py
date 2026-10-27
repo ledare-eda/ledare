@@ -44,12 +44,15 @@ def _error(cell: Cell, message: str) -> PictureError:
 
 @dataclass(frozen=True)
 class Band:
-    """A native row: its lines, and its horizontal extent between brackets."""
+    """A native row: its lines, and its horizontal extent between brackets;
+    and where frames stand side by side, the frame that it is in, by its
+    place among them, left to right, from 0."""
 
     name: str
     lines: tuple[int, ...]
     left: int
     right: int
+    frame: int = 0
 
 
 @dataclass(frozen=True)
@@ -185,6 +188,9 @@ class _Grid:
     margin: int
     names: dict[int, str] = field(default_factory=dict)
     comments: dict[int, tuple[int, str]] = field(default_factory=dict)
+    # Where frames stand side by side, each line's margin's fields, one per
+    # frame, left to right, trailing empty ones left out.
+    fields: dict[int, tuple[str, ...]] = field(default_factory=dict)
 
     def char(self, cell: Cell) -> str:
         line, col = cell
@@ -228,6 +234,12 @@ class Picture:
     # The pictures that ``overlay`` drew over this one's lines, in order;
     # the text and the lines above are this one's own.
     overlays: tuple[Overlay, ...] = ()
+    # Where frames stand side by side: each frame's span, its first and
+    # last columns, from its rows' leftmost bracket to their rightmost,
+    # left to right; empty where the picture draws one frame.
+    frames: tuple[tuple[int, int], ...] = ()
+    # The row whose rail each rail cell is, by name.
+    rail_rows: Mapping[Cell, str] = field(default_factory=dict)
 
     @property
     def width(self) -> int:
@@ -235,11 +247,31 @@ class Picture:
         width = max((len(line) for line in self.lines), default=0)
         return max(width, max(self.header) + 1) if self.header else width
 
-    def band_of(self, line: int) -> Band | None:
+    def band_of(self, line: int, col: int | None = None) -> Band | None:
+        """The row on ``line``; where frames stand side by side, the one of
+        the frame whose columns ``col`` stands in (`frame_at`), if any."""
+        if self.frames and col is not None:
+            frame = self.frame_at(col)
+            if frame is None:
+                return None
+            return next(
+                (b for b in self.bands if b.frame == frame and line in b.lines), None
+            )
         for band in self.bands:
             if line in band.lines:
                 return band
         return None
+
+    def frame_at(self, col: int) -> int | None:
+        """The frame whose span ``col`` stands in, by its place among them;
+        0 where the picture draws one frame, None in a gap between frames or
+        beyond them."""
+        if not self.frames:
+            return 0
+        return next(
+            (k for k, (left, right) in enumerate(self.frames) if left <= col <= right),
+            None,
+        )
 
     def column(self, name: str) -> int:
         for col, value in self.header.items():
@@ -344,6 +376,9 @@ _BUNDLE = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\.(sd|g)")
 # A passive device's terminal, by the schematic's names: R1.a, CC.b.
 _TERMINAL = re.compile(r"[A-Za-z_]\w*\.(a|b)")
 _NAME = re.compile(r"[A-Za-z_]\w*")
+# A line's margin: a name, or where frames stand side by side, one field
+# per frame, separated by commas, some of them empty.
+_MARGIN = re.compile(r"\w*(?: *, *\w*)*")
 
 
 def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture:
@@ -362,16 +397,36 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
             grid.comments[len(grid.rows)] = (len(code.rstrip()) + 2, "#" + comment)
         grid.rows.append(code.rstrip())
     names: dict[int, str] = {}
+    # A margin's text, whose fields name each frame's row, where frames
+    # stand side by side: `top, well2, cc`, `, source_0`.
+    texts: dict[int, str] = {}
     for i, row in enumerate(grid.rows):
         if row and not row[0].isspace():
             names[i] = row.split()[0]
-    margin = max((len(n) + 1 for n in names.values()), default=0)
+            match = _MARGIN.match(row)
+            texts[i] = match.group() if match else names[i]
+    if any("," in text for text in texts.values()):
+        names = {}
+        for i, text in texts.items():
+            fields = tuple(f.strip() for f in text.split(","))
+            if not fields[-1]:
+                raise _error(
+                    (i, len(text) - 1),
+                    f"{text!r}: a margin leaves its trailing empty fields out",
+                )
+            grid.fields[i] = fields
+            names[i] = next(f for f in fields if f)
+    else:
+        texts = dict(names)
+    margin = max((len(n) + 1 for n in texts.values()), default=0)
     grid.margin = margin
     # The reader reads nothing left of the margin but the lines' names.
-    longest = max(names.values(), key=len, default="")
+    longest = max(texts.values(), key=len, default="")
+    # Where frames stand side by side, the margin's fields together set it.
+    setting = f"margin, {longest!r}," if grid.fields else f"line name, {longest},"
     in_margin = (
-        f"in the margin, left of column {margin + 1}, which the longest line "
-        f"name, {longest}, sets: move what is drawn right, or shorten the name"
+        f"in the margin, left of column {margin + 1}, which the longest "
+        f"{setting} sets: move what is drawn right, or shorten the name"
     )
     if grid.rows and _is_header(grid.rows[0], margin):
         if drawn := grid.rows[0][:margin].split():
@@ -388,11 +443,15 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         header_comment = grid.comments.get(0)
         grid.comments = {k - 1: v for k, v in grid.comments.items() if k}
         names = {k - 1: v for k, v in names.items() if k}
+        texts = {k - 1: v for k, v in texts.items() if k}
+        grid.fields = {k - 1: v for k, v in grid.fields.items() if k}
     grid.names = names
     for line, name in names.items():
-        _check_name((line, 0), name)
+        for each in grid.fields.get(line, (name,)):
+            if each:
+                _check_name((line, 0), each)
     for line, row in enumerate(grid.rows):
-        start = len(names.get(line, ""))
+        start = len(texts.get(line, ""))
         drawn = row[start:margin]
         if drawn.strip():
             raise _error(
@@ -403,10 +462,18 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
     reader.read()
     rows = {band.name for band in reader.bands}
     lines: dict[str, int] = {}
-    for line, name in names.items():
-        if reader.band_line.get(line) is None and name in rows:
+    # The lines that a name in the margin names, not a row: where frames
+    # stand side by side, the first field of a line where the first frame
+    # starts no row.
+    named = (
+        reader.line_names
+        if grid.fields
+        else {k: v for k, v in names.items() if reader.band_line.get(k) is None}
+    )
+    for line, name in sorted(named.items()):
+        if name in rows:
             raise _error((line, 0), f"a line and a row are both named {name}")
-        if reader.band_line.get(line) is None and lines.setdefault(name, line) != line:
+        if lines.setdefault(name, line) != line:
             raise _error(
                 (line, 0),
                 f"lines {lines[name] + 1} and {line + 1} are both named {name}",
@@ -416,7 +483,7 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         tuple(grid.rows),
         margin,
         header,
-        {k: v for k, v in names.items() if reader.band_line.get(k) is None},
+        named,
         tuple(reader.bands),
         reader.nodes,
         tuple(reader.runs),
@@ -431,6 +498,8 @@ def parse(text: str, *, horizontal: str = "m2", vertical: str = "m3") -> Picture
         reader.edges,
         reader.ends,
         rail_edges=reader.rail_edges,
+        frames=tuple(reader.spans) if grid.fields else (),
+        rail_rows={cell: band.name for cell, band in reader.rail_of.items()},
     )
     return replace(picture, _glyphs={**reader.glyphs, **_kept_arrows(picture)})
 
@@ -496,6 +565,14 @@ class _Reader:
         self.edges: dict[Cell, Side] = {}
         self.ends: dict[Cell, Arm] = {}
         self.rail_edges: dict[Cell, Side] = {}
+        # Where frames stand side by side (the margin has fields): each
+        # frame's span, left to right; the rows on each line; the lines that
+        # the first field names, where the first frame starts no row; and
+        # each rail cell's row, which every picture gives.
+        self.spans: list[tuple[int, int]] = []
+        self.bands_on: dict[int, list[Band]] = {}
+        self.line_names: dict[int, str] = {}
+        self.rail_of: dict[Cell, Band] = {}
 
     def cells(self) -> Iterator[Cell]:
         for line, row in enumerate(self.grid.rows):
@@ -520,6 +597,9 @@ class _Reader:
     # Rows ---------------------------------------------------------------
 
     def _bands(self) -> None:
+        if self.grid.fields:
+            self._frame_bands()
+            return
         previous: Band | None = None
         for line, row in enumerate(self.grid.rows):
             body = row[self.grid.margin :]
@@ -558,6 +638,221 @@ class _Reader:
                 self.band_line[other] = band
             self.brackets.update(((line, left), (line, right)))
             previous = band
+
+    def _frame_bands(self) -> None:
+        """The rows of frames side by side, where the margin has a field
+        per frame, left to right: a field names the row that its frame
+        starts on its line, whose brackets are the line's pair in the
+        columns of the frame's rows so far, else the next pair that no row
+        above goes on in, in the frames' order; an empty field, a frame
+        that starts none, whose row on the line above goes on in a pair at
+        its columns. The first field names the line instead, as a channel
+        line is named, where the first frame starts no row there. The
+        frames' spans stand apart, left to right."""
+        count = max(len(f) for f in self.grid.fields.values())
+        previous: dict[int, Band] = {}
+        # The columns of each frame's rows so far, which a pair in them is
+        # the frame's.
+        spans: dict[int, tuple[int, int]] = {}
+        for line, row in enumerate(self.grid.rows):
+            pairs = self._pairs(line, row)
+            fields = self.grid.fields.get(line, ())
+            padded = fields + ("",) * (count - len(fields))
+            here: dict[int, tuple[int, int]] = {}
+            unclaimed = list(pairs)
+            for k, band in sorted(previous.items()):
+                if not padded[k] and (band.left, band.right) in unclaimed:
+                    here[k] = (band.left, band.right)
+                    unclaimed.remove((band.left, band.right))
+            starting = [k for k, f in enumerate(padded) if f]
+            owned: dict[tuple[int, int], int] = {}
+            for left, right in unclaimed:
+                ks = [k for k, (lo, hi) in spans.items() if left <= hi and lo <= right]
+                if len(ks) == 1:
+                    owned[(left, right)] = ks[0]
+            for (left, right), k in owned.items():
+                if list(owned.values()).count(k) > 1:
+                    raise _error(
+                        (line, left),
+                        "two rows of one frame stand on this line, in its columns: "
+                        "a frame's rows stand one above the other",
+                    )
+                if k in starting:
+                    continue
+                if k in previous:
+                    raise _error(
+                        (line, left), f"{previous[k].name}: brackets move between lines"
+                    )
+                raise _error(
+                    (line, left),
+                    "a row's first line needs its name, in its frame's field of the "
+                    "margin",
+                )
+            rest = [pair for pair in unclaimed if pair not in owned]
+            fresh = [k for k in starting if k not in owned.values()]
+            if fresh[:1] == [0] and len(rest) == len(fresh) - 1:
+                self.line_names[line] = padded[0]
+                fresh = fresh[1:]
+            if len(rest) > len(fresh):
+                raise _error(
+                    (line, rest[len(fresh)][0]),
+                    "a row's first line needs its name, in its frame's field of the "
+                    "margin",
+                )
+            if len(rest) < len(fresh):
+                named = ", ".join(padded[k] for k in fresh)
+                raise _error(
+                    (line, 0),
+                    f"its margin starts {'row' if len(fresh) == 1 else 'rows'} "
+                    f"{named}, but the line draws no brackets for "
+                    f"{'it' if len(fresh) == 1 else 'some of them'}: a field names "
+                    "a row whose brackets stand on its line in its frame's "
+                    "columns, the first field a line where its frame starts no row",
+                )
+            here |= {k: pair for pair, k in owned.items()}
+            here |= dict(zip(fresh, rest, strict=True))
+            ordered = [here[k] for k in sorted(here)]
+            if ordered != sorted(ordered):
+                raise _error(
+                    (line, min(ordered)[0]),
+                    "the rows on this line stand in another order than their "
+                    "frames' fields: the frames stand left to right as the "
+                    "margin's fields name them",
+                )
+            now: dict[int, Band] = {}
+            for k in sorted(here):
+                left, right = here[k]
+                if k in previous and not padded[k]:
+                    old = previous[k]
+                    band = Band(old.name, (*old.lines, line), left, right, k)
+                    self.bands[self.bands.index(old)] = band
+                else:
+                    name = padded[k]
+                    if any(b.name == name for b in self.bands):
+                        raise _error((line, 0), f"row {name} appears twice")
+                    band = Band(name, (line,), left, right, k)
+                    self.bands.append(band)
+                now[k] = band
+                self.brackets.update(((line, left), (line, right)))
+                lo, hi = spans.get(k, (left, right))
+                spans[k] = (min(lo, left), max(hi, right))
+            previous = now
+        for band in self.bands:
+            for line in band.lines:
+                self.bands_on.setdefault(line, []).append(band)
+        for line in range(len(self.grid.rows)):
+            on = sorted(self.bands_on.get(line, []), key=lambda b: b.frame)
+            self.bands_on[line] = on
+            self.band_line[line] = on[0] if on else None
+        spans: dict[int, tuple[int, int]] = {}
+        for band in self.bands:
+            left, right = spans.get(band.frame, (band.left, band.right))
+            spans[band.frame] = (min(left, band.left), max(right, band.right))
+        missing = [k for k in range(count) if k not in spans]
+        if missing:
+            raise PictureError(
+                f"the margin's field {missing[0] + 1} names no row: each frame "
+                "starts a row"
+            )
+        self.spans = [spans[k] for k in range(count)]
+        for k in range(count - 1):
+            if self.spans[k][1] >= self.spans[k + 1][0]:
+                first = next(b for b in self.bands if b.frame == k + 1)
+                raise _error(
+                    (first.lines[0], self.spans[k + 1][0]),
+                    f"the frame of {first.name} stands in columns "
+                    f"{self.spans[k + 1][0] + 1} to {self.spans[k + 1][1] + 1}, "
+                    f"which the frame before it, to column {self.spans[k][1] + 1}, "
+                    "reaches: each frame's rows stand in columns of their own, "
+                    "left to right",
+                )
+
+    def _pairs(self, line: int, row: str) -> list[tuple[int, int]]:
+        """The columns of each pair of brackets on ``line``, left to right."""
+        pairs: list[tuple[int, int]] = []
+        opened: int | None = None
+        for col in range(self.grid.margin, len(row)):
+            if row[col] == "[":
+                if opened is not None:
+                    raise _error((line, opened), "[ without ]")
+                opened = col
+            elif row[col] == "]":
+                if opened is None:
+                    raise _error((line, col), "] without [")
+                pairs.append((opened, col))
+                opened = None
+        if opened is not None:
+            raise _error((line, opened), "[ without ]")
+        return pairs
+
+    def _owned(self, frame: int) -> tuple[int, int]:
+        """The columns in which ``frame``'s rails stand where frames stand
+        side by side: its span, and beyond it on the outer side of the
+        first frame and of the last."""
+        left, right = self.spans[frame]
+        if frame == 0:
+            left = self.grid.margin
+        if frame == len(self.spans) - 1:
+            right = max((len(r) for r in self.grid.rows), default=0)
+        return left, right
+
+    def _frame_rails(self) -> dict[Cell, Band]:
+        """Where frames stand side by side, each rail cell's row: on a
+        row's line, every m1 (─) in its frame's columns (`_owned`), if one
+        of them meets a bare net's word, the rail's name, and every ASCII
+        rail (=) there; and in a gap between frames, those that go on from
+        a rail's row's bracket, unbroken but by landings and the columns
+        across them, to the next frame's span. Rails of two rows that meet
+        are refused."""
+        found: dict[Cell, Band] = {}
+        rail = (glyphs.RAIL, glyphs.ASCII_RAIL)
+        for line, bands in self.bands_on.items():
+            row = self.grid.rows[line]
+            for band in bands:
+                lo, hi = self._owned(band.frame)
+                cells = [
+                    (line, c)
+                    for c in range(max(lo, 0), min(hi, len(row) - 1) + 1)
+                    if row[c] in rail and (line, c) not in self.text
+                ]
+                if not any(
+                    self.grid.char(c) == glyphs.ASCII_RAIL or self._rail_neighbor(c)
+                    for c in cells
+                ):
+                    continue
+                for cell in cells:
+                    found[cell] = band
+        through = (
+            set(glyphs.VERTICAL) | {glyphs.ASCII_VERTICAL} | set(_JOINTS) | set(rail)
+        )
+        for line, bands in self.bands_on.items():
+            row = self.grid.rows[line]
+            for band in bands:
+                if not any(c[0] == line and b is band for c, b in found.items()):
+                    continue
+                for step, start in ((-1, band.left), (1, band.right)):
+                    col = start + step
+                    k = band.frame + step
+                    stop = (
+                        self.spans[k][0 if step > 0 else 1]
+                        if 0 <= k < len(self.spans)
+                        else None
+                    )
+                    while 0 <= col < len(row) and row[col] in through:
+                        if stop is not None and (col - stop) * step >= 0:
+                            break
+                        cell = (line, col)
+                        if row[col] in rail and cell not in self.text:
+                            other = found.setdefault(cell, band)
+                            if other is not band:
+                                raise _error(
+                                    cell,
+                                    f"the rails of {other.name} and {band.name} meet: "
+                                    "each row's rail stands at its own height; join "
+                                    "them on another layer, between landings",
+                                )
+                        col += step
+        return found
 
     # Words --------------------------------------------------------------
 
@@ -683,6 +978,13 @@ class _Reader:
                 arrow, span_end = "both", end + 1 + offset
         for col in range(end + 1, span_end + 1):
             self.text[(line, col)] = word
+        if self.spans and not any(lo <= start <= hi for lo, hi in self.spans):
+            raise _error(
+                (line, start),
+                f"{word} stands outside every frame's columns, from its rows' "
+                "leftmost bracket to their rightmost: a label names its own "
+                "frame's rows' contacts",
+            )
         self.labels.append(
             Label("bundle", word, line, start, end, arrow, diode, (start, span_end))
         )
@@ -712,8 +1014,8 @@ class _Reader:
                 "nothing escapes from it: a via that touches it lands on it, and "
                 "a run that touches it starts at it",
             )
-        band = self.band_line.get(line)
-        if band is None or not band.left < start <= end < band.right:
+        bands = self.bands_on.get(line) or [self.band_line.get(line)]
+        if not any(b is not None and b.left < start <= end < b.right for b in bands):
             raise _error(
                 (line, start),
                 f"{word} names a passive device's terminal, which stands within "
@@ -734,6 +1036,10 @@ class _Reader:
             and self.band_line.get(cell[0]) is not None
             and self._rail_neighbor(cell)
         }
+        # Where frames stand side by side, each row's rail is its own, on
+        # a line that other frames' rows may share (_frame_rails).
+        if self.grid.fields:
+            self.rail_of = self._frame_rails()
         written_ends: list[Cell] = []
         for cell in self.cells():
             if cell in self.text or cell in self.brackets:
@@ -741,7 +1047,7 @@ class _Reader:
             ch = self.grid.char(cell)
             band = self.band_line.get(cell[0])
             if ch in glyphs.HORIZONTAL:
-                if ch == glyphs.RAIL and cell[0] in rail_lines:
+                if ch == glyphs.RAIL and self._on_rail(cell, rail_lines):
                     self.rail_cells.add(cell)
                 else:
                     self.h[cell] = glyphs.HORIZONTAL[ch]
@@ -752,7 +1058,7 @@ class _Reader:
             elif ch == glyphs.ASCII_VERTICAL:
                 self.v[cell] = None
             elif ch == glyphs.ASCII_RAIL:
-                if band is None:
+                if band is None or (self.grid.fields and cell not in self.rail_of):
                     raise _error(cell, "= draws a tap's rail, inside a row's brackets")
                 self.rail_cells.add(cell)
             elif ch in (glyphs.VIA, glyphs.ASCII_JOINT):
@@ -780,6 +1086,8 @@ class _Reader:
                 # A rail's last cell: the rail goes on to the cell's edge.
                 self.rail_cells.add(cell)
                 self.rail_edges[cell] = glyphs.EDGE_ARROWS[ch]
+                if self.grid.fields:
+                    self.rail_of[cell] = self._rail_inside(cell)
             elif ch in glyphs.EDGE_ARROWS:
                 # A run's last cell, which _edge_checks places.
                 side = glyphs.EDGE_ARROWS[ch]
@@ -845,12 +1153,20 @@ class _Reader:
             )
         return ways[0]
 
+    def _on_rail(self, cell: Cell, rail_lines: set[int]) -> bool:
+        """Whether m1 (─) at ``cell`` is a rail: on a rail's line, or where
+        frames stand side by side, a row's rail (_frame_rails)."""
+        if self.grid.fields:
+            return cell in self.rail_of
+        return cell[0] in rail_lines
+
     def _beside_rail(self, cell: Cell, rail_lines: set[int]) -> bool:
         """Whether a crossing would cross a rail: rail on either side of it."""
         line, col = cell
-        for side in (self.grid.char((line, col - 1)), self.grid.char((line, col + 1))):
+        for beside in ((line, col - 1), (line, col + 1)):
+            side = self.grid.char(beside)
             if side == glyphs.ASCII_RAIL or (
-                side == glyphs.RAIL and line in rail_lines
+                side == glyphs.RAIL and self._on_rail(beside, rail_lines)
             ):
                 return True
         return False
@@ -875,21 +1191,39 @@ class _Reader:
         """Whether ← or → at ``cell`` ends a rail: on a rail's line, with
         the rail drawn on its inner side, through a row's bracket and a
         landing at the rail's end."""
-        line, col = cell
-        ch = self.grid.char(cell)
-        side = glyphs.EDGE_ARROWS[ch]
-        if side not in ("left", "right") or self.band_line.get(line) is None:
+        side = glyphs.EDGE_ARROWS[self.grid.char(cell)]
+        if side not in ("left", "right") or self.band_line.get(cell[0]) is None:
             return False
-        step = 1 if side == "left" else -1
+        nxt = self._inner(cell)
+        inner = self.grid.char(nxt)
+        if self.grid.fields:
+            # Where frames stand side by side, a row's rail, ASCII or not.
+            return inner in (glyphs.RAIL, glyphs.ASCII_RAIL) and nxt in self.rail_of
+        return inner == glyphs.ASCII_RAIL or (
+            inner == glyphs.RAIL and self._on_rail(nxt, rail_lines)
+        )
+
+    def _inner(self, cell: Cell) -> Cell:
+        """The cell that ← or → at ``cell`` takes on to the cell's edge, if
+        it ends a rail: the next one inward, past a row's bracket and a
+        landing at the rail's end."""
+        line, col = cell
+        step = 1 if glyphs.EDGE_ARROWS[self.grid.char(cell)] == "left" else -1
         nxt = (line, col + step)
         if nxt in self.brackets:
             nxt = (line, nxt[1] + step)
         if self.grid.char(nxt) in (glyphs.VIA, glyphs.ASCII_JOINT):
             nxt = (line, nxt[1] + step)
-        inner = self.grid.char(nxt)
-        return inner == glyphs.ASCII_RAIL or (
-            inner == glyphs.RAIL and line in rail_lines
-        )
+        return nxt
+
+    def _rail_inside(self, cell: Cell) -> Band:
+        """Where frames stand side by side, the row whose rail an arrow at
+        ``cell`` takes to the cell's edge: the rail inside it, past a
+        bracket and a landing (`_rail_edge`, which found it)."""
+        inner = self._inner(cell)
+        if inner not in self.rail_of:
+            raise _error(cell, "an arrow at a rail's end takes no row's rail")
+        return self.rail_of[inner]
 
     def _digit(self, cell: Cell, layer: str) -> None:
         line, col = cell
@@ -1175,6 +1509,9 @@ class _Reader:
                     )
                 ):
                     self.labels[i] = replace(label, kind="rail")
+        if self.grid.fields:
+            self._frame_rail_labels()
+            return
         # The kept form draws a rail and m1 alike, as ─: a rail's line holds
         # nothing else of m1, and names the rail's net.
         rail_lines = {cell[0] for cell in self.rail_cells}
@@ -1187,6 +1524,9 @@ class _Reader:
             raise _error(first, "a rail needs its net's name on its line")
         for cell in self.rail_cells:
             self.rails[cell] = ""
+            band = self.band_line.get(cell[0])
+            if band is not None:
+                self.rail_of[cell] = band
         for i, label in enumerate(self.labels):
             if label.kind != "rail":
                 continue
@@ -1209,6 +1549,52 @@ class _Reader:
                 if cell[0] == label.line:
                     self.rails[cell] = label.net
             self.labels[i] = label
+
+    def _frame_rail_labels(self) -> None:
+        """`_rail_labels` where frames stand side by side: each row's rail
+        is named by a word beside it on its line, and in its frame's
+        columns, which hold no other m1 on that line; another frame's, or a
+        gap between frames, may."""
+        rails: dict[tuple[str, int], list[Cell]] = {}
+        for cell, band in self.rail_of.items():
+            rails.setdefault((band.name, cell[0]), []).append(cell)
+        owned = {
+            (line, band.frame): self._owned(band.frame)
+            for (name, line), _ in rails.items()
+            for band in self.bands
+            if band.name == name
+        }
+        for run in self.runs:
+            if not run.horizontal or run.layer != "m1":
+                continue
+            line = run.first[0]
+            for (at, frame), (lo, hi) in owned.items():
+                if at == line and any(lo <= c <= hi for _, c in run.cells):
+                    raise _error(run.first, "m1 shares a line with a rail; move one")
+        for cell in self.rail_cells:
+            self.rails[cell] = ""
+        for i, label in enumerate(self.labels):
+            if label.kind != "rail":
+                continue
+            near = {
+                (label.line, col + step * (gap + 1))
+                for col, step in ((label.start, -1), (label.end, 1))
+                for gap in (0, 1)
+                if gap == 0 or self.grid.char((label.line, col + step)) == " "
+            }
+            touched = sorted(c for c in near if c in self.rail_of)
+            if not touched:
+                raise _error(
+                    (label.line, label.start),
+                    f"{label.text!r} is neither net.sd, net.g, @port, a rail's net "
+                    "nor a passive terminal (R1.a)",
+                )
+            band = self.rail_of[touched[0]]
+            for cell in rails[(band.name, label.line)]:
+                self.rails[cell] = label.net
+        for (_, line), cells in sorted(rails.items(), key=lambda kv: min(kv[1])):
+            if not any(self.rails[c] for c in cells):
+                raise _error(min(cells), "a rail needs its net's name on its line")
 
     def _attach_checks(self) -> None:
         for run in self.runs:

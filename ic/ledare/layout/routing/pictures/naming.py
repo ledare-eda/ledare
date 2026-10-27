@@ -26,8 +26,11 @@ class Names:
 
     def __init__(self, picture: Picture) -> None:
         self._columns = sorted(picture.header.items())
+        # A line's name is its first in the margin: where frames stand side
+        # by side, its first field that names a row or the line.
         named = dict(picture.line_names)
-        named.update({band.lines[0]: band.name for band in picture.bands})
+        for band in sorted(picture.bands, key=lambda b: b.frame):
+            named.setdefault(band.lines[0], band.name)
         self._lines = sorted(named.items())
 
     def column(self, col: int) -> str:

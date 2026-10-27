@@ -16,6 +16,7 @@ from collections.abc import (
 )
 from dataclasses import dataclass, replace
 from functools import partial
+from itertools import pairwise
 
 from ic.ledare.layout import abutment, primitives
 from ic.ledare.layout.cell import Shape
@@ -39,6 +40,7 @@ from ic.ledare.layout.routing.graph import (
 from ic.ledare.layout.routing.metric import (
     Conflict,
     ConstraintError,
+    FrameGap,
     Room,
     RowGap,
     UnspecifiedGeometry,
@@ -329,6 +331,10 @@ def lower(
     them (``Layout.native_rows``), and the lowering lowers again there,
     with what of ``pins`` and ``objects`` moves with a row moved with it;
     unless ``widen`` is False, as for ``draw``, which widens them itself.
+    Where frames of rows stand side by side (``Layout.place_frames``), what
+    moves with a row moves across with its frame too, every row's x kept
+    within its frame, and the room gives the gaps between the frames
+    beside each frame's rows', which the layout pins.
     """
     _current(layout, pins, objects or {})
     # A lowering that fails leaves the rows as they were given.
@@ -657,10 +663,15 @@ def _lower(
                 native_area.add((n.name, terminal.layer))
     # What moves with each native row, from the variable of its offset
     # ($row.<name>), pinned where the row is placed: so that a lowering that
-    # can't hold can ask how far apart the rows would have to be (_room).
+    # can't hold can ask how far apart the rows would have to be (_room);
+    # and across, where frames stand side by side, with its frame's
+    # ($frame.<name>), likewise.
     placed = layout.native_rows
-    rows_at, pin_rows, object_rows = _anchored(placed, graph, pins, objects)
+    rows_at, pin_rows, object_rows, pin_frames, object_frames = _anchored(
+        placed, graph, pins, objects
+    )
     shape_rows = {s: "$row." + r for s, r in placed.owners.items()} if placed else {}
+    shape_frames = _shape_frames(placed)
     constraints = Constraints(tech.grid, rows_at)
     # Ties in the metric solve's objective go by the graph's order, which a
     # picture gives in reading order and authored code as it adds things:
@@ -951,14 +962,15 @@ def _lower(
                 f"{name}: terminal has no incident segment or via on its layer"
             )
         pad = Rect.bounding(native) if native else None
-        # Across the rows, from the row's offset, which the pin moves with.
+        # Across the rows, from the row's offset, which the pin moves with;
+        # across the frames, from its frame's.
         row = pin_rows.get(name, "$zero")
         for axis, low, high, base in (
             (
                 "x",
                 terminal.rect.x0 - (pad.x0 if pad else 0),
                 terminal.rect.x1 - (pad.x1 if pad else 0),
-                "$zero",
+                pin_frames.get(name, "$zero"),
             ),
             (
                 "y",
@@ -1001,8 +1013,9 @@ def _lower(
     ):
         variable = node + "." + axis
         # A wire that continues a rail starts at the rail's middle, which
-        # moves with the rail's row.
-        base = pin_rows.get(node, "$zero") if axis == "y" else "$zero"
+        # moves with the rail's row, and at its end, which moves with its
+        # frame.
+        base = (pin_rows if axis == "y" else pin_frames).get(node, "$zero")
         value -= rows_at.get(base, 0)
         constraints.add(base, variable, value, reason, (node,))
         constraints.add(variable, base, -value, reason, (node,))
@@ -1020,17 +1033,20 @@ def _lower(
     for s in graph.segments:
         extents[s.name].extend(extents[s.start] + extents[s.end])
     for name, rect in objects.items():
-        # Across the rows, from the offset of the row that the object is of.
+        # Across the rows, from the offset of the row that the object is of;
+        # across the frames, from its frame's.
         row = object_rows.get(name)
         at = rows_at.get(row, 0) if row else 0
+        across = object_frames.get(name, "$zero")
+        dx = rows_at.get(across, 0)
         extents[name] = [
             Footprint(
                 name,
                 "",
                 "",
-                Expr("$zero", rect.x0),
+                Expr(across, rect.x0 - dx),
                 Expr(row or "$zero", rect.y0 - at),
-                Expr("$zero", rect.x1),
+                Expr(across, rect.x1 - dx),
                 Expr(row or "$zero", rect.y1 - at),
             )
         ]
@@ -1146,8 +1162,10 @@ def _lower(
         if len(c.about) != 2 or any(n not in terminals for n in c.about):
             raise LayoutError(f"{c.name}: about must name two native pins")
         first, second = (terminals[n].rect for n in c.about)
-        # The rows that the centre moves with across them: those of its pins.
+        # The rows that the centre moves with across them: those of its pins;
+        # and across the frames, their frames.
         about_rows = tuple(pin_rows[n] for n in c.about if n in pin_rows)
+        about_frames = tuple(pin_frames[n] for n in c.about if n in pin_frames)
         for a, b in c.pairs:
             if a not in nodes or b not in nodes:
                 raise LayoutError(f"{c.name}: unknown counterpart {a}, {b}")
@@ -1187,7 +1205,7 @@ def _lower(
                         raise ConstraintError(
                             f"{reason}: reflection is incompatible with the grid"
                         )
-                    rows = about_rows if axis == "y" else ()
+                    rows = about_rows if axis == "y" else about_frames
                     constraints.reflected(
                         a + "." + axis,
                         b + "." + axis,
@@ -1309,7 +1327,9 @@ def _lower(
                     _separated(
                         proofs,
                         foot,
-                        _moving(proofs, "native", shape, shape_rows, rows_at),
+                        _moving(
+                            proofs, "native", shape, shape_rows, rows_at, shape_frames
+                        ),
                         max(
                             tech.space(shape.layer),
                             tech.wide_space(shape.layer, min(r.width, r.height)),
@@ -1650,28 +1670,57 @@ def _anchored(
     graph: Graph,
     pins: Mapping[str, Shape],
     objects: Mapping[str, Rect],
-) -> tuple[dict[str, int], dict[str, str], dict[str, str]]:
+) -> tuple[
+    dict[str, int], dict[str, str], dict[str, str], dict[str, str], dict[str, str]
+]:
     """What moves with each of the ``placed`` native rows: the variable of
     each row's offset ($row.<name>) with the offset, which the solve pins
-    it at; and the variable of the row of each of the graph's pins, by its
-    node, and of each object, by name (``_row_of``). Others stay where they
-    are."""
+    it at, and where frames stand side by side, of each frame's across
+    ($frame.<name>) with its; the variable of the row of each of the
+    graph's pins, by its node, and of each object, by name (``_row_of``);
+    and the variable of the frame of each, where frames stand side by side.
+    Others stay where they are."""
     if placed is None:
-        return {}, {}, {}
+        return {}, {}, {}, {}, {}
     rows_at = {"$row." + r.declaration.name: r.offset for r in placed.rows}
+    rows_at |= {"$frame." + f.name: f.offset for f in placed.frames}
+    frame_of = _frame_of(placed)
     windows = {name: shape.rect for name, shape in placed.pins.items()}
     pin_rows: dict[str, str] = {}
+    pin_frames: dict[str, str] = {}
     for n in graph.nodes:
         if isinstance(n, Pin) and n.source in pins:
             row = _row_of(placed, n.source, pins[n.source].rect, windows)
             if row is not None:
                 pin_rows[n.name] = "$row." + row
+                if row in frame_of:
+                    pin_frames[n.name] = frame_of[row]
     object_rows: dict[str, str] = {}
+    object_frames: dict[str, str] = {}
     for name, rect in objects.items():
         row = _row_of(placed, name, rect, placed.objects)
         if row is not None:
             object_rows[name] = "$row." + row
-    return rows_at, pin_rows, object_rows
+            if row in frame_of:
+                object_frames[name] = frame_of[row]
+    return rows_at, pin_rows, object_rows, pin_frames, object_frames
+
+
+def _frame_of(placed: NativeRows) -> dict[str, str]:
+    """The variable of each row's frame's offset across ($frame.<name>), by
+    the row's name, where frames stand side by side; else none."""
+    return {
+        r.declaration.name: "$frame." + r.frame for r in placed.rows if placed.frames
+    }
+
+
+def _shape_frames(placed: NativeRows | None) -> dict[Shape, str]:
+    """The variable of the frame of each of the rows' shapes, where frames
+    stand side by side."""
+    if placed is None or not placed.frames:
+        return {}
+    frame_of = _frame_of(placed)
+    return {s: frame_of[r] for s, r in placed.owners.items()}
 
 
 def _row_of(
@@ -1680,13 +1729,17 @@ def _row_of(
     """The row that a pin's window or an object's bound moves with:
     ``placed``'s own, as placed there (``own``, by name); or a window or a
     bound of the routing's own that lies within one row's envelope across
-    the rows."""
+    the rows, and where frames stand side by side, across them too."""
     if own.get(name) == rect and name in placed.anchors:
         return placed.anchors[name]
     within = [
         r.declaration.name
         for r in placed.rows
-        if r.envelope.y0 <= rect.y0 and rect.y1 <= r.envelope.y1
+        if r.envelope.y0 <= rect.y0
+        and rect.y1 <= r.envelope.y1
+        and (
+            not placed.frames or (r.envelope.x0 <= rect.x0 and rect.x1 <= r.envelope.x1)
+        )
     ]
     return within[0] if len(within) == 1 else None
 
@@ -1698,21 +1751,26 @@ def _moved(
     objects: Mapping[str, Rect],
 ) -> tuple[dict[str, Shape], dict[str, Rect]]:
     """``pins`` and ``objects`` where the rows ``placed`` stand ``moved``:
-    each that moves with a row (``_row_of``) by as much as the row."""
+    each that moves with a row (``_row_of``) by as much as the row, and
+    across by as much as its frame."""
+    across = {
+        f.name: m.offset - f.offset
+        for f, m in zip(placed.frames, moved.frames, strict=True)
+    }
     by = {
-        r.declaration.name: m.offset - r.offset
+        r.declaration.name: (across.get(r.frame, 0), m.offset - r.offset)
         for r, m in zip(placed.rows, moved.rows, strict=True)
     }
     windows = {name: shape.rect for name, shape in placed.pins.items()}
     new_pins: dict[str, Shape] = {}
     for name, shape in pins.items():
         row = _row_of(placed, name, shape.rect, windows)
-        dy = by[row] if row is not None else 0
-        new_pins[name] = replace(shape, rect=shape.rect.moved(0, dy))
+        dx, dy = by[row] if row is not None else (0, 0)
+        new_pins[name] = replace(shape, rect=shape.rect.moved(dx, dy))
     new_objects: dict[str, Rect] = {}
     for name, rect in objects.items():
         row = _row_of(placed, name, rect, placed.objects)
-        new_objects[name] = rect.moved(0, by[row] if row is not None else 0)
+        new_objects[name] = rect.moved(*(by[row] if row is not None else (0, 0)))
     return new_pins, new_objects
 
 
@@ -1733,21 +1791,30 @@ def _moving(
     shape: Shape,
     shape_rows: Mapping[Shape, str],
     rows_at: Mapping[str, int],
+    shape_frames: Mapping[Shape, str],
 ) -> Footprint:
     """``shape`` where it is, but moving with its native row across the rows
-    where ``proofs`` don't pin the row."""
+    where ``proofs`` don't pin the row, and with its frame across the frames
+    where they don't pin the frame."""
     row = shape_rows.get(shape)
-    if row is None or row in proofs.pinned:
+    frame = shape_frames.get(shape)
+    if row is not None and row in proofs.pinned:
+        row = None
+    if frame is not None and frame in proofs.pinned:
+        frame = None
+    if row is None and frame is None:
         return _fixed(owner, shape)
-    r, at = shape.rect, rows_at[row]
+    r = shape.rect
+    up = rows_at[row] if row is not None else 0
+    across = rows_at[frame] if frame is not None else 0
     return Footprint(
         owner,
         shape.layer,
         shape.net,
-        Expr("$zero", r.x0),
-        Expr(row, r.y0 - at),
-        Expr("$zero", r.x1),
-        Expr(row, r.y1 - at),
+        Expr(frame or "$zero", r.x0 - across),
+        Expr(row or "$zero", r.y0 - up),
+        Expr(frame or "$zero", r.x1 - across),
+        Expr(row or "$zero", r.y1 - up),
     )
 
 
@@ -1784,8 +1851,13 @@ def _room(
     they are."""
     if placed is None or conflict is None or len(placed.rows) < 2:
         return None
+    # Where frames stand side by side, x relates them across the frames.
+    across = ("$left", "$right") if placed.frames else ()
     if not any(
-        name.endswith(".y") or name in ("$top", "$bottom")
+        name.endswith(".y")
+        or name in ("$top", "$bottom")
+        or (across and name.endswith(".x"))
+        or name in across
         for row in conflict.rows
         for name, _ in row.terms
     ):
@@ -1803,6 +1875,8 @@ def _lowest_room(
 ) -> Room | None:
     """The least gaps at which ``constraints`` hold, as ``_room`` finds
     them, whether or not they hold as the rows are placed."""
+    if placed.frames:
+        return _frames_room(constraints, given, bounds, placed, hold=hold)
     if len(placed.rows) < 2:
         return None
     rows = placed.rows
@@ -1852,6 +1926,141 @@ def _lowest_room(
             )
         )
     )
+
+
+def _frames_room(
+    constraints: Constraints,
+    given: int,
+    bounds: _Bounds,
+    placed: NativeRows,
+    *,
+    hold: bool = False,
+) -> Room | None:
+    """``_lowest_room`` where frames stand side by side: each frame's rows'
+    offsets freed but its aligned row's, its top row for frames aligned at
+    their tops and its bottom row for those aligned at their bottoms, which
+    stay where they are, so that the alignment holds; and each frame's
+    offset across freed but the first's, each gap between the frames at
+    least as wide as placed, which kept them as far apart as the rules
+    between their shapes want, so that, wider, it does too. With ``hold``,
+    the gaps that the layout pins stay as they are, every gap between the
+    frames among them. The least gaps: the frames' span the least, then
+    their width, then each row in turn, from the aligned row on, as near it
+    as it can be, then each frame as far left as it can be."""
+    rows = placed.rows
+    names = ["$row." + r.declaration.name for r in rows]
+    top = placed.align == "top"
+    own: dict[str, list[int]] = {}
+    for i, r in enumerate(rows):
+        own.setdefault(r.frame, []).append(i)
+    kept = {own[f.name][0 if top else -1] for f in placed.frames}
+    frames = ["$frame." + f.name for f in placed.frames]
+    try:
+        freed = constraints.freed(
+            [n for i, n in enumerate(names) if i not in kept] + frames[1:], given
+        )
+    except LayoutError:
+        return None  # the relations don't hold freed as they did pinned
+    for (u, v), loose in zip(placed.adjacent, placed.free, strict=True):
+        upper, lower = rows[u], rows[v]
+        apart = upper.offset - lower.offset
+        between = f"{upper.declaration.name} above {lower.declaration.name}"
+        freed.add(names[v], names[u], apart, f"{between} at least as far as placed")
+        if hold and not loose:
+            freed.add(names[u], names[v], -apart, f"{between} as placed, pinned")
+    for a, b in pairwise(placed.frames):
+        apart = b.offset - a.offset
+        between = f"frame {b.name} right of frame {a.name}"
+        freed.add(
+            "$frame." + a.name,
+            "$frame." + b.name,
+            apart,
+            f"{between} at least as far as placed",
+        )
+        if hold:
+            freed.add(
+                "$frame." + b.name, "$frame." + a.name, -apart, f"{between}, pinned"
+            )
+    for reach in placed.reaches:
+        freed.add(
+            "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
+        )
+    # The frames' span, from the aligned rows to the furthest of the others'
+    # envelopes, and their width, to the last frame's envelope.
+    ties: list[str] = []
+    for f in placed.frames:
+        indices = own[f.name]
+        if top:
+            bottom = rows[indices[-1]]
+            freed.add(
+                "$floor",
+                "$row." + bottom.declaration.name,
+                f.envelope.y0 - bottom.offset,
+                "the frames' span",
+            )
+        else:
+            upper = rows[indices[0]]
+            freed.add(
+                "$row." + upper.declaration.name,
+                "$ceiling",
+                f.envelope.y1 - upper.offset,
+                "the frames' span",
+            )
+        # Each row as near the aligned one as it can be: for frames aligned
+        # at their tops, as high as it can be, its image as low.
+        for i in indices[1:] if top else indices[-2::-1]:
+            if top:
+                freed.reflected(
+                    "$high." + rows[i].declaration.name, names[i], 0, "a row's height"
+                )
+                ties.append("$high." + rows[i].declaration.name)
+            else:
+                ties.append(names[i])
+    last = placed.frames[-1]
+    freed.add(frames[-1], "$width", last.envelope.x1 - last.offset, "the frames' width")
+    ties += frames[1:]
+    try:
+        for edge in bounds(freed)[0]:
+            freed.add(*edge)
+        values = freed.least(
+            {"$floor": -1} if top else {"$ceiling": 1}, {"$width": 1}, ties
+        )
+    except ConstraintError as error:
+        return Room(None, conflict=error.conflict, framed=True)
+    except UnspecifiedGeometry:
+        return Room(None, framed=True)
+    except LayoutError:
+        return None  # the solver didn't settle it, within its budget
+    for i in kept:
+        values[names[i]] = rows[i].offset
+    values[frames[0]] = placed.frames[0].offset
+    gaps = tuple(
+        RowGap(
+            rows[u].declaration.name,
+            rows[v].declaration.name,
+            rows[u].envelope.y0 - rows[v].envelope.y1,
+            rows[u].envelope.y0
+            - rows[v].envelope.y1
+            + (values[names[u]] - rows[u].offset)
+            - (values[names[v]] - rows[v].offset),
+            loose,
+            rows[u].frame,
+        )
+        for (u, v), loose in zip(placed.adjacent, placed.free, strict=True)
+    )
+    between = tuple(
+        FrameGap(
+            a.name,
+            b.name,
+            b.envelope.x0 - a.envelope.x1,
+            b.envelope.x0
+            - a.envelope.x1
+            + (values["$frame." + b.name] - b.offset)
+            - (values["$frame." + a.name] - a.offset),
+        )
+        for a, b in pairwise(placed.frames)
+    )
+    return Room(gaps, frames=between, framed=True)
 
 
 def _anchors(
@@ -2251,7 +2460,11 @@ def _edges(
                 constraints.add(point, edge, reach, reason, (name,))
             if not outward or ends:
                 constraints.add(edge, point, -reach, reason, (name,))
-        if drawn is not None:
+        if drawn is not None and rows is not None and rows.frames and rows_at:
+            _frames_edge(
+                layout, constraints, rows, rows_at, side, keep, shapes, margins
+            )
+        elif drawn is not None:
             reason = f"shapes drawn before within the cell's {side} edge"
             native = abutment.reach(drawn, side)
             if keep:
@@ -2272,6 +2485,64 @@ def _edges(
                 constraints.add(base, edge, native, reason)
             else:
                 constraints.add(edge, base, -native, reason)
+
+
+def _frames_edge(
+    layout: Layout,
+    constraints: Constraints,
+    rows: NativeRows,
+    rows_at: Mapping[str, int],
+    side: Side,
+    keep: bool,
+    shapes: Sequence[Shape],
+    margins: Sequence[int],
+) -> None:
+    """The cell's ``side`` edge beyond what is drawn before the routing,
+    where frames stand side by side: each frame's shapes, its implants and
+    wells among them, moving with its top row or its bottom one (top and
+    bottom) or across with it (left and right), and what else is drawn
+    where it is; with their margins where the cell abuts there (``keep``,
+    ``shapes`` and their ``margins``)."""
+    edge = "$" + side
+    outward = side in ("top", "right")
+    sign = 1 if outward else -1
+    abuts = ", by their margins, as the cell abuts there" if keep else ""
+    native = {(s.layer, s.rect) for s in rows.shapes}
+    others = [s for s in layout._drawn_shapes() if (s.layer, s.rect) not in native]
+    for f in rows.frames:
+        base = {
+            "top": "$row." + f.rows[0],
+            "bottom": "$row." + f.rows[-1],
+        }.get(side, "$frame." + f.name)
+        reach = abutment.reach(f.extent, side)
+        if keep:
+            own = {(s.layer, s.rect) for s in f.shapes}
+            reach = sign * max(
+                sign * abutment.reach(shape.rect, side) + margin
+                for shape, margin in zip(shapes, margins)
+                if (shape.layer, shape.rect) in own
+            )
+        reason = (
+            f"frame {f.name}'s shapes drawn before within the cell's {side} edge{abuts}"
+        )
+        value = reach - rows_at[base]
+        if outward:
+            constraints.add(base, edge, value, reason)
+        else:
+            constraints.add(edge, base, -value, reason)
+    if others:
+        reach = abutment.reach(Rect.bounding(s.rect for s in others), side)
+        if keep:
+            reach = sign * max(
+                sign * abutment.reach(shape.rect, side) + margin
+                for shape, margin in zip(shapes, margins)
+                if (shape.layer, shape.rect) not in native
+            )
+        reason = f"shapes drawn before within the cell's {side} edge{abuts}"
+        if outward:
+            constraints.add("$zero", edge, reach, reason)
+        else:
+            constraints.add(edge, "$zero", -reach, reason)
 
 
 def _order_gap(

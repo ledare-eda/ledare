@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import functools
 import textwrap
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
@@ -900,16 +900,41 @@ class _Rearranging:
 
     def _rows(self, cell: Cell, target: int, what: str) -> None:
         """That ``what`` at ``cell``, moved to ``target``, stays inside or
-        outside the row it is on."""
-        band = self.picture.band_of(cell[0])
-        if band is None:
+        outside the row it is on, or each of them where frames stand side by
+        side; and in the columns of its frame, or between the same two
+        frames, as the lines relate what stands in two frames' columns only
+        left to right."""
+        p = self.picture
+        bands = [b for b in p.bands if cell[0] in b.lines] if p.frames else []
+        if not p.frames:
+            band = p.band_of(cell[0])
+            bands = [band] if band is not None else []
+        for band in bands:
+            inside = band.left < cell[1] < band.right
+            if inside != (self.shift(band.left) < target < self.shift(band.right)):
+                way = "leave" if inside else "enter"
+                raise PictureError(
+                    f"{_where(cell)}: {what} would {way} row {band.name} through "
+                    "its bracket"
+                )
+        if not p.frames:
             return
-        inside = band.left < cell[1] < band.right
-        if inside != (self.shift(band.left) < target < self.shift(band.right)):
-            way = "leave" if inside else "enter"
+        spans = [(self.shift(left), self.shift(right)) for left, right in p.frames]
+
+        def frame(col: int, among: Sequence[tuple[int, int]]) -> float:
+            # Its frame's place, or between two, a half.
+            for k, (left, right) in enumerate(among):
+                if col < left:
+                    return k - 0.5
+                if col <= right:
+                    return k
+            return len(among) - 0.5
+
+        if frame(cell[1], p.frames) != frame(target, spans):
             raise PictureError(
-                f"{_where(cell)}: {what} would {way} row {band.name} through its "
-                "bracket"
+                f"{_where(cell)}: {what} would move from one frame's columns, or "
+                "a gap between two, to another's, which relates it to the frames' "
+                "rows otherwise"
             )
 
     def _place_columns(self, writes: dict[Cell, str]) -> None:
