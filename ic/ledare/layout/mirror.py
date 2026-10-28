@@ -585,7 +585,18 @@ DROPS_FRACTION = 0.1
 # unless the block lists the drops as known (see check.py).
 _OFF_AMPERES = 1e-9
 
-NO_OPERATING_POINT = "the block's spec names no operating point (Spec.operating_point)"
+# Why a group's drops aren't checked without an operating point: the block
+# has no spec, its spec refuses DC states (`refused`), or it declares them
+# and none was measured, which the symmetry test and the sweep never do
+# (see `operating_point.unchecked_drops`, which chooses among them).
+NO_SPEC = "the block has no spec, which would declare its DC states"
+UNMEASURED = "the block's spec declares DC states, but none was measured"
+
+
+def refused(reason: str) -> str:
+    """Why a group's drops aren't checked when the block's spec refuses DC
+    states, `no_operating_point=reason`."""
+    return f"the block's spec refuses DC states: {reason}"
 
 
 @dataclass(frozen=True)
@@ -764,13 +775,17 @@ def compare_groups(
     package: circuit_pb2.Package,
     cells: Mapping[str, str] | None = None,
     operating: OperatingPoint | None = None,
+    *,
+    without: str,
 ) -> list[GroupComparison]:
     """Compares the members of each matched group of `package`'s top
     module by the explicit electrical intents, in the
     extracted netlist `spice`, on the nets that they share; the coupling
     only where the symmetry of the pairs doesn't compare them (see the
     module's docstring). The drops are computed at `operating`, and aren't
-    without it. `cells` are as for `compare`."""
+    without it, for the reason `without`, which
+    `operating_point.unchecked_drops` gives.
+    `cells` are as for `compare`."""
     found = groups(package)
     if not found:
         return []
@@ -802,7 +817,7 @@ def compare_groups(
 
     def drops(members: list[circuit_pb2.Device]) -> RuleComparison:
         if operating is None:
-            return RuleComparison(DROPS, not_checked=NO_OPERATING_POINT)
+            return RuleComparison(DROPS, not_checked=without)
         units = {m.name: m.mosfet.fingers * m.mosfet.multiplier for m in members}
         current = sum(
             abs(operating.currents.get(m.name, {}).get("d", 0.0)) for m in members

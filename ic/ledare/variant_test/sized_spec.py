@@ -8,7 +8,10 @@ from ic.ledare.spec.spec import Spec, expect, spec
 from ic.ledare.variant_test.sized_pb2 import SizedParameters, SizedRequirements
 
 
-class SizedSpec(Spec[SizedParameters, SizedRequirements]):
+class SizedSpec(
+    Spec[SizedParameters, SizedRequirements],
+    no_operating_point="a fixture of variants, which simulates nothing",
+):
     @spec()
     def test_area(self, condition: Condition) -> None:
         expect(self.layout_size().area, "area", "m^2").between(

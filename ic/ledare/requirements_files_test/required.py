@@ -51,7 +51,10 @@ class LevelBench(Bench):
         return data.sessions[0][0].scalar_v("level")
 
 
-class RequiredSpec(Spec[NoParameters, Required]):
+class RequiredSpec(
+    Spec[NoParameters, Required],
+    no_operating_point="a fixture of requirement files, whose bench is a source alone",
+):
     def _level_bench(self, condition: Condition) -> BenchUse[LevelBench]:
         return use(
             LevelBench(self.dut, condition),

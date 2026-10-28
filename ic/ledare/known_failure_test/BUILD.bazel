@@ -49,7 +49,7 @@ _MISMATCHES = {"M2/M1": {
     "dummies": "nothing beside the row's ends",
     "interdigitation": "the same as common centroid, with $ and | and ' in its reason",
     "same coupling": "side by side, the halves' drains couple unalike to the source they share",
-    "same drops": "unchecked: a test block, whose spec names no operating point",
+    "same drops": "unchecked: a test block, whose spec refuses DC states",
 }}
 
 ledare_block(

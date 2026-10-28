@@ -206,6 +206,7 @@ py_library(
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:eda",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:mirror",
             "//ic/ledare/layout/routing:renaming",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,

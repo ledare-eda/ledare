@@ -13,13 +13,20 @@ from ic.blocks.voltage_divider.voltage_divider_pb2 import (
     VoltageDividerRequirements,
 )
 from ic.ledare import units
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition, corners, temperatures
-from ic.ledare.spec.spec import Spec, expect, spec
+from ic.ledare.spec.spec import Spec, expect, operating_point, spec
 
 
 class VoltageDividerSpec(Spec[VoltageDividerParameters, VoltageDividerRequirements]):
     def _bench(self, condition: Condition) -> VoltageDividerBench:
         return VoltageDividerBench(self.dut, condition)
+
+    @operating_point(typical=True)
+    def across_supply(self, condition: Condition) -> Block:
+        """The divider across the supply, as test_ratio and test_current
+        simulate it: its current flows through every resistor."""
+        return self._bench(condition).testbench()
 
     @spec(
         corners() * temperatures(-40, 27, 125),

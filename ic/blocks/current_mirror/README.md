@@ -146,8 +146,8 @@ PDKs, which `known_mismatches` in `BUILD.bazel` lists:
 
 After layout, the symmetry test (`:current_mirror_<pdk>_symmetry`)
 compares M1's and M2's wiring by moderate's parasitic rule, the same
-drops, at the operating point that the spec names (`operating_point` in
-`current_mirror_spec.py`: 10 µA in and the output at half the supply, as
+drops, at the typical DC state that the spec declares (`typical_input`
+in `current_mirror_spec.py`: 10 µA in and the output at half the supply, as
 `test_mismatch` simulates the mirror). Their sources' mean potentials on
 `vss` are 9.5 µV apart on gf180mcuD and 50.5 µV on sky130A, at about
 5.1 µA a finger, within a tenth of two units' random offset scaled to

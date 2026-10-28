@@ -52,7 +52,7 @@ _WIDTHS = "on sky130A the switches' %s um fingers share no diffusion with the NM
 
 # The drops of every group from moderate up, which the symmetry test
 # leaves unchecked without an operating point.
-_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point for its spec to name (the symmetry test's pairs still compare the members' resistances as mirror images)"}
+_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"}
 
 # What sky130A's rows fall short of, by the switches' finger width: the
 # parameter file's two 1.5 um fingers each side, and the authored

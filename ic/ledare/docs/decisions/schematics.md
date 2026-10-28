@@ -424,11 +424,12 @@ parent's `name`, with its reason, as it fails the rule.
 
 Every block's `name_<pdk>_children` builds the block's schematic from the
 complete parameters, and its spec's benches, as the first stage of each
-measurement builds them at each condition, and its operating point at the
-nominal condition; it fails, naming the instance by its path and how its
-parameters differ from the nearest child's, if a module that another
-block's code made doesn't have the generator, the same object, and the
-parameters of one of the children (ic/ledare/children.py). A module is
+measurement builds them at each condition, and every DC state that its
+spec declares at the nominal condition; it fails, naming the instance
+by its path and how its parameters differ from the nearest child's, if
+a module that another block's code made doesn't have the generator, the
+same object, and the parameters of one of the children
+(ic/ledare/children.py). A module is
 classified in that order: a child's (a child's generator at its
 parameters), whose inside its own tests check; misplaced (a child's
 generator at other parameters); the block's own (its generator, wherever
@@ -441,7 +442,7 @@ block's own otherwise, as a helper's. A target of the same block's code,
 LedareBlockInfo's `owner`, is no other block, so a variant's block's
 helpers are the variant's own. A generator knows the module that
 defines it (`Generator.module`) for that last rule. Nothing is simulated,
-so a later stage of a measurement, and an operating point at another
+so a later stage of a measurement, and a DC state at another
 condition, must not place a block that the first stage and the nominal
 one don't. A block that names no children has the test too, so a parent
 that forgets them fails. An undeclared instance has no `known_*`

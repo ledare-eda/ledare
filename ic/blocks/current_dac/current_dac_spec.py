@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivities,
+    operating_point,
     sigma,
     spec,
 )
@@ -94,7 +95,8 @@ class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
         updates."""
         return self._levels(condition)["middle"]
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def midcode(self, condition: Condition) -> Block:
         """Midcode with both outputs held at the middle of the receiver's
         range.
 
@@ -102,6 +104,19 @@ class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
         measurements, and by the extracted wiring-drop calibration.
         """
         return self._bench(condition).testbench(4, self._middle(condition))
+
+    @operating_point()
+    def full_scale_outp(self, condition: Condition) -> Block:
+        """Code 7, both outputs at the middle of the receiver's range:
+        every unit's current through outp, but the dummy LSB's, which
+        always flows through outn; outp's largest current."""
+        return self._bench(condition).testbench(7, self._middle(condition))
+
+    @operating_point()
+    def full_scale_outn(self, condition: Condition) -> Block:
+        """Code 0, both outputs at the middle of the receiver's range:
+        every unit's current through outn, its largest."""
+        return self._bench(condition).testbench(0, self._middle(condition))
 
     def _check_linearity(self, curve: TransferCurve) -> None:
         required = self.requirements

@@ -80,7 +80,7 @@ _APART = "a single finger each side of the axis can't be interdigitated"
 
 # The drops of every group from moderate up, which the symmetry test
 # leaves unchecked without an operating point.
-_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point for its spec to name (the symmetry test's pairs still compare the members' resistances as mirror images)"}
+_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"}
 
 _NMOS_LATCH = {
     "current direction": _MIRRORED,

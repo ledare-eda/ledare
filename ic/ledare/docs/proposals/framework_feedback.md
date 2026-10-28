@@ -1,14 +1,14 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220 and !229
-reported about Ledare itself (gaps, footguns, error messages, ergonomics,
-tooling and docs), each claim about the code checked against `main`, and
-the work that those merge requests left in flight. Each item is small
-enough for a merge request of its own, or names the proposal that holds
-its design, or says that the user has deferred it. When one is done,
-remove it here and record any decision in [decisions/](../decisions/);
-git keeps this list's history.
+!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229 and
+!233 reported about Ledare itself (gaps, footguns, error messages,
+ergonomics, tooling and docs), each claim about the code checked against
+`main`, and the work that those merge requests left in flight. Each item
+is small enough for a merge request of its own, or names the proposal
+that holds its design, or says that the user has deferred it. When one
+is done, remove it here and record any decision in
+[decisions/](../decisions/); git keeps this list's history.
 
 An item names the merge requests whose authors raised it:
 
@@ -29,6 +29,7 @@ An item names the merge requests whose authors raised it:
 | !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
 | !220 | The gaps between frames derived, the frames placed again by the rules at their new heights (composition.md's step 6) |
 | !229 | Symmetry declarations within one frame (`frame=`), and the Miller OTA's pictures (composition.md's step 7) |
+| !233 | A spec's DC states declared by `@operating_point`, or refused by `no_operating_point="why"` in its class statement (electromigration.md's step 1) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -42,7 +43,8 @@ and functions rather than lines, which move.
   figures are under way.
 - **An electromigration check**: designed in
   [electromigration.md](electromigration.md), which the user has
-  decided; nothing is built.
+  decided. Its step 1, the declared hooks, is built (!233); the check
+  itself isn't.
 - **Gap 20, a collector of one side of a row's bundle**
   ([routing_pictures.md](routing_pictures.md)). The reason for it is
   the folded cascode's finger counts, and the resistor-load
@@ -609,6 +611,25 @@ costs:
 
 ## Usability and ergonomics
 
+- **A bench that builds its testbench only inside its preparation has
+  none to declare** (!233). A DC state returns a testbench without
+  simulating it, so a bench needs a method that builds it, which its
+  preparation calls too. Of the ten benches that the eleven declaring
+  specs read (the two OTAs share one), nine had one (`testbench`,
+  `follower_testbench`, the power switch's `on`; the resistor-load
+  preamplifier's inherits the preamplifier's); the voltage divider's
+  built its testbench in `_prepare_measure`, and gained `testbench()`,
+  which builds the same netlist, so its simulations stayed cached.
+  writing_a_block.md asks for such a method; nothing checks that a bench
+  has one. The six refusing blocks' benches have none, which step 5's
+  activities will need.
+- **Every one of Ledare's fixture specs answers too** (!233): with no
+  default refusal, 26 fixture classes in 18 files refuse, most with
+  `no_operating_point="a fixture of ..., which simulates nothing"`,
+  reasons that say little, and the two tests that built `Spec(...)`
+  itself to mean "no operating point" use a refusing fixture, as `Spec`
+  answers for no block. The cost of the rule, which the user accepted
+  with it; no proposal.
 - **A misaligned column fails far from its cause** (!213, !215). A column
   drawn a cell out of line breaks where `parse` or `expand` meets its
   consequence, not at the misalignment: two hand-drawn drafts of the voltage
@@ -963,6 +984,24 @@ costs:
   ran its reference current through a row's gates' feed, which put M0's
   gates 95 µV below M2's on sky130A, past the 65 µV limit, as no
   geometric check could (!206).
+- Moving each spec's operating point to a decorated method of another
+  name changed no symmetry result (!233): the pools' simulations are
+  keyed by their requests, the typical states built the same
+  testbenches, and all 49 block symmetry tests' reports were
+  byte-identical to main's but for the drops' `not_checked` text in the
+  StrongARM's and the double tail's; the 142 symmetry, children and two
+  packages' tests ran in 130 s. ty checked each state's signature
+  through the decorator's type (a state without `condition`, or
+  returning `Block | None`, is an `invalid-argument-type` error), and
+  the refusal, a keyword of the class statement, through
+  `__init_subclass__`'s (a misspelt one is `unknown-argument`, a number
+  `invalid-argument-type`).
+- Folding the Miller OTA's passive-corner spec, which derived from its
+  spec, into the spec added no simulation (!233): `test_output_swing`
+  already declared `open_loop` at both ends of the output's range, whose
+  AC analysis gives the phase margin as well as the gain, so the spec
+  tests on both PDKs, before and after layout, reran in seconds from
+  cached simulations, 90 measurements more each.
 
 ## Refuted
 

@@ -136,7 +136,10 @@ class SameDeckBench(ExampleBench):
         return data.state_as(spec_report_pb2.NamedValue).value
 
 
-class ExampleSpec(Spec[NoParameters, NoRequirements]):
+class ExampleSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of preparation, whose bench is a source alone",
+):
     def _bench(self, condition: Condition) -> ExampleBench:
         return ExampleBench(condition)
 
@@ -249,8 +252,14 @@ class PreparationTest(unittest.TestCase):
             prep.Catalog(run.spec, ["missing"])
 
     def test_injection_arity_is_checked_before_any_preparation(self) -> None:
-        class BadSpec(ExampleSpec):
-            @spec(benches=((ExampleSpec._bench, ExampleBench.value.call()),))
+        class BadSpec(
+            Spec[NoParameters, NoRequirements],
+            no_operating_point="a fixture of preparation, whose bench is a source",
+        ):
+            def _bench(self, condition: Condition) -> ExampleBench:
+                return ExampleBench(condition)
+
+            @spec(benches=((_bench, ExampleBench.value.call()),))
             def test_bad(self, condition: Condition) -> None:
                 raise AssertionError("check must not run")
 
@@ -261,10 +270,16 @@ class PreparationTest(unittest.TestCase):
                 prep.Catalog(BadSpec(_block(), self.pdk, NoParameters()))
 
     def test_local_preparation_keeps_the_sweeps_parallel_worker_budget(self) -> None:
-        class AtTemperatures(ExampleSpec):
+        class AtTemperatures(
+            Spec[NoParameters, NoRequirements],
+            no_operating_point="a fixture of preparation, whose bench is a source",
+        ):
+            def _bench(self, condition: Condition) -> ExampleBench:
+                return ExampleBench(condition)
+
             @spec(
                 temperatures(0, 27),
-                benches=((ExampleSpec._bench, ExampleBench.value.call()),),
+                benches=((_bench, ExampleBench.value.call()),),
             )
             def test_first(self, condition: Condition, bench: ExampleBench) -> None:
                 expect(bench.value(), "value").within(1, 0)

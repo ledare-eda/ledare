@@ -16,14 +16,15 @@ from ic.blocks.power_switch.power_switch_pb2 import (
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
-from ic.ledare.spec.spec import Spec, expect, spec
+from ic.ledare.spec.spec import Spec, expect, operating_point, spec
 
 
 class PowerSwitchSpec(Spec[PowerSwitchParameters, PowerSwitchRequirements]):
     def _bench(self, condition: Condition) -> PowerSwitchBench:
         return PowerSwitchBench(self.dut, condition)
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def switched_on(self, condition: Condition) -> Block:
         """The switch on, the domain drawing the load current, as
         test_drop simulates it."""
         bench = self._bench(condition)

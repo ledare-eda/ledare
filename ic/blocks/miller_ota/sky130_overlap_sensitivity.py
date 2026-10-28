@@ -25,7 +25,8 @@ from ic.blocks.miller_ota.miller_ota_pb2 import (
     MillerOtaParameters,
     MillerOtaRequirements,
 )
-from ic.blocks.miller_ota.sky130_passive_sweep import Sky130PassiveSpec, passive_corner
+from ic.blocks.miller_ota.miller_ota_spec import MillerOtaSpec
+from ic.blocks.miller_ota.sky130_passive_sweep import passive_corner
 from ic.ledare import parameters
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import extracted
@@ -206,7 +207,7 @@ def main(argv: Sequence[str]) -> int:
             )
             for test in ("test_frequency_response", "test_output_swing"):
                 runner.run_spec(
-                    Sky130PassiveSpec,
+                    MillerOtaSpec,
                     dut,
                     selected,
                     params,

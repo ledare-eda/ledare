@@ -20,6 +20,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     mean,
+    operating_point,
     sigma,
     spec,
 )
@@ -35,7 +36,8 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
             self.requirements.load.farads,
         )
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def follower(self, condition: Condition) -> Block:
         """The follower of half the supply that test_operating_point measures:
         where the symmetry test compares the drops in the wiring of the
         pair and the load."""

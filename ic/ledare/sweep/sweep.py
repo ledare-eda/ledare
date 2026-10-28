@@ -352,7 +352,11 @@ def _check_variant(
     )
     report.symmetry.CopyFrom(
         check.symmetry_report(
-            pdk, post_layout.netlist.read_text(), schematic.package, operating
+            pdk,
+            post_layout.netlist.read_text(),
+            schematic.package,
+            operating,
+            without=operating_point.unchecked_drops(spec_class),
         )
     )
 

@@ -31,6 +31,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     mean,
+    operating_point,
     sigma,
     spec,
 )
@@ -116,7 +117,8 @@ class MillerOtaSpec(Spec[MillerOtaParameters, MillerOtaRequirements]):
         ) / 2
         return middle * condition.vdd
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def idle(self, condition: Condition) -> Block:
         """The output where it idles, as test_operating_point and
         test_offset simulate the stage: where the symmetry test compares
         the drops in the wiring of its matched groups."""
@@ -180,16 +182,17 @@ class MillerOtaSpec(Spec[MillerOtaParameters, MillerOtaRequirements]):
 
     @spec(pvt, benches=(_output_swing_bench,))
     def test_output_swing(self, condition: Condition, bench: MillerOtaBench) -> None:
-        """The open-loop gain at the ends of the output's range."""
-        low, high = self._output_range(condition)
-        at_low = bench.open_loop(low)
-        at_high = bench.open_loop(high)
-        expect(at_low.dc_gain_db, "dc_gain_at_output_low", "dB").at_least(
-            self._min_dc_gain_db()
-        )
-        expect(at_high.dc_gain_db, "dc_gain_at_output_high", "dB").at_least(
-            self._min_dc_gain_db()
-        )
+        """The open-loop gain and the phase margin at the ends of the
+        output's range, where the stage settles to after a step across it,
+        as test_frequency_response checks them where it idles."""
+        for name, level in zip(("low", "high"), self._output_range(condition)):
+            measured = bench.open_loop(level)
+            expect(measured.dc_gain_db, f"dc_gain_at_output_{name}", "dB").at_least(
+                self._min_dc_gain_db()
+            )
+            expect(
+                measured.phase_margin_deg, f"phase_margin_at_output_{name}", "deg"
+            ).at_least(self.requirements.min_phase_margin.degrees)
 
     def _step(
         self, condition: Condition

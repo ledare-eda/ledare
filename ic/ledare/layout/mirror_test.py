@@ -551,7 +551,7 @@ class SymmetryReportTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         pair = _pair(pdk)
         spice = _netlist(pair, (50, 50.5)).replace("C1 o2 vss 1f", "C1 o2 vss 1.012f")
-        report = check.symmetry_report(pdk, spice, pair.package)
+        report = check.symmetry_report(pdk, spice, pair.package, without=mirror.NO_SPEC)
         self.assertEqual(list(report.mismatches), [])
         self.assertEqual(len(report.comparisons), report.compared)
         (capacitance,) = (c for c in report.comparisons if c.unit == "fF")
@@ -572,7 +572,7 @@ class SymmetryReportTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         ota = _ota(pdk)
         report = check.symmetry_report(
-            pdk, _ota_netlist(ota, tail_ohms=20), ota.package
+            pdk, _ota_netlist(ota, tail_ohms=20), ota.package, without=mirror.NO_SPEC
         )
         self.assertEqual(list(report.unmirrored), ["out", "x"])
         self.assertEqual((report.compared, len(report.mismatches)), (3, 1))
@@ -802,7 +802,9 @@ def _groups(
     """`block`'s matched groups compared in `spice`, by name."""
     return {
         group.group: group
-        for group in mirror.compare_groups(spice, block.package, None, operating)
+        for group in mirror.compare_groups(
+            spice, block.package, None, operating, without=mirror.NO_SPEC
+        )
     }
 
 
@@ -818,7 +820,10 @@ class GroupDropsTest(unittest.TestCase):
         self, block: Block, spice: str, currents: dict[str, float], sigma: float = 5e-3
     ) -> mirror.RuleComparison:
         (group,) = mirror.compare_groups(
-            spice, block.package, operating=_operating(currents, sigma)
+            spice,
+            block.package,
+            operating=_operating(currents, sigma),
+            without=mirror.NO_SPEC,
         )
         return _rule(group, mirror.DROPS)
 
@@ -871,7 +876,9 @@ class GroupDropsTest(unittest.TestCase):
             sigma,
         )
         spice = _mirror_netlist(block, [10] * 2, [10] * 6)
-        mirror.compare_groups(spice, block.package, operating=operating)
+        mirror.compare_groups(
+            spice, block.package, operating=operating, without=mirror.NO_SPEC
+        )
         ((unit, amperes),) = asked
         self.assertEqual((unit.fingers, unit.multiplier), (1, 1))
         self.assertEqual((unit.finger_width_nm, unit.length_nm), (1000, 1000))
@@ -1171,14 +1178,19 @@ class GroupsTest(unittest.TestCase):
         )
         spice = _mirror_netlist(block, [10], [10, 10])
         self.assertFalse(mirror.needs_operating_point(block.package))
-        self.assertEqual(mirror.compare_groups(spice, block.package)[0].rules, [])
+        self.assertEqual(
+            mirror.compare_groups(spice, block.package, without=mirror.NO_SPEC)[
+                0
+            ].rules,
+            [],
+        )
         del group.geometry[:]
         group.electrical.append(circuit_pb2.MatchGroup.WIRING_DROP_MATCH)
         self.assertTrue(mirror.needs_operating_point(block.package))
-        result = mirror.compare_groups(spice, block.package)[0]
+        result = mirror.compare_groups(spice, block.package, without=mirror.NO_SPEC)[0]
         self.assertEqual(result.level, "custom")
         self.assertEqual([r.rule for r in result.rules], [mirror.DROPS])
-        self.assertEqual(result.rules[0].not_checked, mirror.NO_OPERATING_POINT)
+        self.assertEqual(result.rules[0].not_checked, mirror.NO_SPEC)
 
     def test_without_an_operating_point(self) -> None:
         """The drops aren't computed, and the coupling is."""
@@ -1186,10 +1198,21 @@ class GroupsTest(unittest.TestCase):
         spice = _bank_netlist(block, [10] * 4, [0, 1.0, 1.0, 2.0])
         bank = _groups(spice, block)[_BANK]
         drops, coupling = bank.rules
-        self.assertEqual(drops.not_checked, mirror.NO_OPERATING_POINT)
+        self.assertEqual(drops.not_checked, mirror.NO_SPEC)
         self.assertEqual(drops.comparisons, [])
         self.assertGreater(len(coupling.comparisons), 0)
         self.assertTrue(mirror.needs_operating_point(block.package))
+        # A spec's refusal says why, in its own words.
+        refused = {
+            group.group: group
+            for group in mirror.compare_groups(
+                spice, block.package, without=mirror.refused("it is clocked")
+            )
+        }
+        self.assertEqual(
+            refused[_BANK].rules[0].not_checked,
+            "the block's spec refuses DC states: it is clocked",
+        )
 
     def test_members_that_are_off(self) -> None:
         block = _mirror(self.pdk)
@@ -1197,6 +1220,7 @@ class GroupsTest(unittest.TestCase):
             _mirror_netlist(block, [10], [10, 10]),
             block.package,
             operating=_operating({"M1": 1e-12, "M2": 2e-12}),
+            without=mirror.NO_SPEC,
         )
         self.assertIn("they are off", _rule(group, mirror.DROPS).not_checked)
 
@@ -1209,7 +1233,9 @@ class GroupsTest(unittest.TestCase):
         for level in levels:
             block = _mirror(self.pdk, level=level)
             spice = _mirror_netlist(block, [10], [10, 10])
-            (group,) = mirror.compare_groups(spice, block.package, None, operating)
+            (group,) = mirror.compare_groups(
+                spice, block.package, None, operating, without=mirror.NO_SPEC
+            )
             found[level] = [rule.rule for rule in group.rules]
         self.assertEqual(
             found,
@@ -1318,6 +1344,7 @@ class GroupReportTest(unittest.TestCase):
             self.block.package,
             self.operating,
             {("M2/M1", "same drops"): "the output is far from the pin"},
+            without=mirror.NO_SPEC,
         )
         self.assertFalse(report.symmetric)
         (group,) = report.groups
@@ -1354,7 +1381,9 @@ class GroupReportTest(unittest.TestCase):
         bank = _bank(self.pdk)
         operating = _operating({f"M{k}": 1e-5 for k in range(4)})
         spice = _bank_netlist(bank, [10] * 4, [0, 1.0, 1.0, 2.0])
-        report = check.symmetry_report(self.pdk, spice, bank.package, operating)
+        report = check.symmetry_report(
+            self.pdk, spice, bank.package, operating, without=mirror.NO_SPEC
+        )
         lines = check.symmetry_summary(report).splitlines()
         self.assertIn(
             f"Matched groups of {bank.name} on gf180mcuD: 0 of the 2 compared fall "
@@ -1387,6 +1416,7 @@ class GroupReportTest(unittest.TestCase):
             _mirror_netlist(current_mirror, [10], [10, 10]),
             current_mirror.package,
             _operating({"M1": 10e-6, "M2": 20e-6}),
+            without=mirror.NO_SPEC,
         )
         self.assertEqual(
             check.symmetry_summary(report).splitlines()[-1],
@@ -1398,7 +1428,11 @@ class GroupReportTest(unittest.TestCase):
         """The comparison passes if the groups fall short of exactly the
         rules listed, by group in any order of its members."""
         report = check.symmetry_report(
-            self.pdk, self.spice, self.block.package, self.operating
+            self.pdk,
+            self.spice,
+            self.block.package,
+            self.operating,
+            without=mirror.NO_SPEC,
         )
         problems = check.known_mismatch_problems
         self.assertEqual(problems(report, {("M2/M1", "same drops"): ""}), [])
@@ -1425,6 +1459,7 @@ class GroupReportTest(unittest.TestCase):
             _mirror_netlist(self.block, [10], [10, 10]),
             self.block.package,
             self.operating,
+            without=mirror.NO_SPEC,
         )
         self.assertEqual(
             problems(alike, {("M1/M2", "same drops"): ""}),
@@ -1435,12 +1470,14 @@ class GroupReportTest(unittest.TestCase):
         )
         # Without an operating point, the drops aren't checked: the block
         # is to list them, with why, as it would a shortfall.
-        unchecked = check.symmetry_report(self.pdk, self.spice, self.block.package)
+        unchecked = check.symmetry_report(
+            self.pdk, self.spice, self.block.package, without=mirror.NO_SPEC
+        )
         self.assertEqual(
             problems(unchecked, {}),
             [
                 "M1/M2 isn't checked for same drops, which known_mismatches "
-                f"doesn't list: {mirror.NO_OPERATING_POINT}"
+                f"doesn't list: {mirror.NO_SPEC}"
             ],
         )
         self.assertEqual(problems(unchecked, {("M1/M2", "same drops"): ""}), [])
@@ -1449,14 +1486,14 @@ class GroupReportTest(unittest.TestCase):
             self.spice,
             self.block.package,
             known={("M1/M2", "same drops"): "it is clocked"},
+            without=mirror.NO_SPEC,
         )
         self.assertEqual(
             check.symmetry_summary(listed_unchecked).splitlines()[1:],
             [
                 f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
                 "  M1/M2 (moderate):",
-                f"    same drops: not checked, {mirror.NO_OPERATING_POINT}; "
-                "known: it is clocked",
+                f"    same drops: not checked, {mirror.NO_SPEC}; known: it is clocked",
             ],
         )
         # And so are members that are off at the operating point.
@@ -1465,6 +1502,7 @@ class GroupReportTest(unittest.TestCase):
             self.spice,
             self.block.package,
             _operating({"M1": 1e-12, "M2": 2e-12}),
+            without=mirror.NO_SPEC,
         )
         (problem,) = problems(off, {})
         self.assertIn("M1/M2 isn't checked for same drops", problem)

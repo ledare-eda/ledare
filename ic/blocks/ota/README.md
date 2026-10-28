@@ -768,8 +768,8 @@ its centroids 10.1 / 42.2 µm apart (finding 10).
 
 After layout, the symmetry test (`:<block>_<pdk>_symmetry`) compares
 each group's members by the parasitic rules of its level, at the
-operating point that each spec names (`operating_point`: the follower
-that `test_operating_point` measures): the same drops from moderate up,
+typical DC state that each spec declares (`follower`: the follower that
+`test_operating_point` measures): the same drops from moderate up,
 and at precise the same coupling of each member's drain to the nets that
 the members share. The pairs' and the loads' drops are far within their
 limits, a tenth of two units' random offset scaled to their fingers: at

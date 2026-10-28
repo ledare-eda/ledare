@@ -132,8 +132,8 @@ that is its own mirror image, nets with no usable mirror mapping, and
 exclusions with `capacitance=False` are errors. Invalid declarations remain
 errors even alongside a broader valid declaration.
 
-`WiringDropMatch` compares wiring drops on a group's shared nets, using the
-Spec's existing operating point and unit mismatch calibration.
+`WiringDropMatch` compares wiring drops on a group's shared nets, at the
+typical DC state that the spec declares, with unit mismatch calibration.
 `EqualCouplingPerUnit` compares drain wiring capacitance per finger to those
 shared nets. The tolerances and comparisons are unchanged. A geometric preset
 label in a report describes geometry only; the listed electrical rules state

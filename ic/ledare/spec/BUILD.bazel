@@ -96,6 +96,19 @@ py_test(
 )
 
 py_test(
+    name = "hooks_test",
+    size = "small",
+    srcs = ["hooks_test.py"],
+    deps = [
+        ":spec",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD_descriptor",
+        "//ic/ledare/schematic",
+    ],
+)
+
+py_test(
     name = "gradient_test",
     size = "small",
     srcs = ["gradient_test.py"],

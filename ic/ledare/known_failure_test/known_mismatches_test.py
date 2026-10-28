@@ -24,7 +24,7 @@ EXPECTED = {
         "same coupling": (
             "side by side, the halves' drains couple unalike to the source they share"
         ),
-        "same drops": "unchecked: a test block, whose spec names no operating point",
+        "same drops": "unchecked: a test block, whose spec refuses DC states",
     }
 }
 

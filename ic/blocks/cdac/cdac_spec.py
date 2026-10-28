@@ -19,7 +19,10 @@ from ic.ledare.spec.spec import BenchSamples, MonteCarlo, Spec, expect, sigma, s
 _SAMPLES = 50
 
 
-class CdacSpec(Spec[CdacParameters, CdacRequirements]):
+class CdacSpec(
+    Spec[CdacParameters, CdacRequirements],
+    no_operating_point="capacitors only: no DC current",
+):
     def _bench(self, condition: Condition) -> CdacBench:
         return CdacBench(self.dut, condition, self.parameters.bits)
 

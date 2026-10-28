@@ -58,7 +58,10 @@ class ScheduledBench(Bench):
         return data.sessions[0][0].scalar_v("value")
 
 
-class ScheduledSpec(Spec[NoParameters, NoRequirements]):
+class ScheduledSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of scheduling, whose bench is a source alone",
+):
     def _bench(self, condition: Condition) -> ScheduledBench:
         return ScheduledBench(self.dut, condition)
 

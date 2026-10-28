@@ -2000,8 +2000,8 @@ def _symmetry_arguments_impl(ctx):
         info.parameters_files[pdk],
     ] + ([info.requirements_files[pdk]] if info.spec else [])
 
-    # A block without a spec names no operating point and has no
-    # requirements.
+    # A block without a spec declares no DC state and has no requirements;
+    # the symmetry test, given no --spec, says so of the drops.
     out = _arguments_file(ctx, [
         "symmetry",
         "--extracted=" + _rlocationpath(ctx, files[0]),

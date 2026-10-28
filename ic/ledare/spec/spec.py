@@ -7,7 +7,10 @@ with `expect`. An expectation records its value, limit and margin instead of
 aborting, so every expectation is evaluated at every condition; a test fails
 if any of its expectations fails.
 
-    class InverterSpec(Spec[InverterParameters, InverterRequirements]):
+    class InverterSpec(
+        Spec[InverterParameters, InverterRequirements],
+        no_operating_point="CMOS logic: no current at rest but leakage",
+    ):
         def _bench(self, condition: Condition) -> InverterBench:
             return InverterBench(self.dut, condition)
 
@@ -23,6 +26,14 @@ the supply current, and its layout's area (`Spec.layout_size`). What a use
 requires, its conditions (a load) and its limits (a delay, an area), are
 the spec's `requirements`, a message that the block's requirement files
 give on each process.
+
+A spec also says whether its block has DC states, which checks of its
+layout read (the symmetry test's drops): `@operating_point()` on each
+method that builds a testbench of the block at one, one of them
+`@operating_point(typical=True)`, or `no_operating_point="why"` in its
+class statement, as the inverter, CMOS logic, has none. A spec that says
+neither fails when its class is defined (decisions/specs.md, "The hooks
+that a check reads are declared, ...").
 """
 
 from __future__ import annotations
@@ -31,7 +42,7 @@ import contextvars
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Generic, TypeVar, cast, get_args, get_origin, overload
+from typing import Any, Generic, TypeVar, cast, get_args, get_origin, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -73,7 +84,18 @@ class Spec(Generic[P, R]):
     """Base class of block specifications, generic in the types of the
     block's parameters and of what a use requires of it:
 
-        class InverterSpec(Spec[InverterParameters, InverterRequirements]): ...
+        class InverterSpec(
+            Spec[InverterParameters, InverterRequirements],
+            no_operating_point="CMOS logic: no current at rest but leakage",
+        ): ...
+
+    A spec derives from `Spec` directly, never from another spec, so that
+    it states every test that it checks, and says whether its block has DC
+    states, with `@operating_point` on the methods that build them, one of
+    them `typical=True`, or `no_operating_point="why"` in its class
+    statement; `__init_subclass__` raises for one derived from another
+    spec, for a state declared on a base, and for one that says neither,
+    both, or doesn't mark exactly one state typical.
 
     `dut` is the block under test, built from `parameters` for `pdk`.
     `requirements` are what its use requires on `pdk`: the conditions under
@@ -88,6 +110,15 @@ class Spec(Generic[P, R]):
     draws from `parameters`, if it has one; the framework passes it in, and
     tests call `self.layout_size()`.
     """
+
+    def __init_subclass__(cls, *, no_operating_point: str | None = None) -> None:
+        """Checks that the class derives from Spec directly and says
+        whether its block has DC states: `@operating_point` on the methods
+        that build them, or `no_operating_point`, why it has none, a
+        keyword of its class statement (see `operating_point`)."""
+        super().__init_subclass__()
+        _check_direct(cls)
+        _answer(cls, no_operating_point)
 
     def __init__(
         self,
@@ -124,29 +155,6 @@ class Spec(Generic[P, R]):
                 "measure its layout"
             )
         return self._layout_size()
-
-    def operating_point(self, condition: Condition) -> Block | None:
-        """A testbench of the block at a typical DC operating point, which
-        places `dut` once, as a bench of the spec's tests does at the
-        inputs that they use; or None, if the block has none to name (a
-        clocked comparator). The symmetry test simulates it at the nominal
-        `condition`, with the block's schematic as `dut`, for each device's
-        current, at which it compares the drops in the wiring of the
-        block's matched groups (see ic/ledare/layout/mirror.py). A spec
-        whose block has matched groups of MOSFETs at moderate or above
-        names one, e.g. with a method of the bench that builds the
-        testbench that one of its measurements simulates:
-
-            def operating_point(self, condition: Condition) -> Block:
-                # 10 uA in and the output at half the supply, as
-                # test_mismatch simulates the mirror.
-                bench = CurrentMirrorBench(self.dut, condition)
-                return bench.testbench(10e-6, condition.vdd / 2)
-
-        Without one, the symmetry test fails unless the block's
-        `known_mismatches` lists the drops of each such group, with why.
-        """
-        return None
 
     def coupling(self, net: str, *, difference: bool = True) -> dict[str, float]:
         """Extracted wiring coupling into a sensitive signal, in farads by aggressor.
@@ -309,6 +317,213 @@ def conditions_of(method: object) -> Conditions | None:
 def benches_of(method: object) -> tuple[object, ...]:
     """The bench declarations of a spec method, in injection order."""
     return getattr(method, _BENCHES_ATTRIBUTE, ())
+
+
+# The hooks that checks read are declared, a method by a decorator and a
+# refusal by a keyword of the class statement, and found so, never by a
+# method's name (decisions/specs.md, "The hooks that a check reads are
+# declared, ...").
+_RULE = 'decisions/specs.md, "The hooks that a check reads are declared, ..."'
+_OPERATING_POINT_ATTRIBUTE = "_ledare_operating_point"
+_REFUSAL_ATTRIBUTE = "_ledare_no_operating_point"
+_STATES_ATTRIBUTE = "_ledare_dc_states"
+
+S = TypeVar("S", bound="Spec[Any, Any]")
+
+
+class _Declaration:
+    """What `operating_point` marks a method with: whether it builds the
+    typical state."""
+
+    def __init__(self, typical: bool) -> None:
+        self.typical = typical
+
+    def __call__(
+        self, method: Callable[[S, Condition], Block]
+    ) -> Callable[[S, Condition], Block]:
+        setattr(method, _OPERATING_POINT_ATTRIBUTE, self)
+        return method
+
+
+def operating_point(*, typical: bool = False) -> _Declaration:
+    """Declares a method of a Spec that builds its block at a DC state: a
+    testbench that places `dut` once, with what holds it there, as a bench
+    of the spec's tests does at the inputs that they use, at `condition`:
+
+        @operating_point(typical=True)
+        def midcode(self, condition: Condition) -> Block:
+            # Code 4, both outputs at the middle of the receiver's range.
+            return self._bench(condition).testbench(4, self._middle(condition))
+
+    A method of any name, of the spec's own class; ty checks its signature
+    through this decorator's type. Exactly one state of a spec is marked
+    `typical=True`, the one at which its block typically runs, a lone state
+    too, as nothing else says where the symmetry test takes the drops. The
+    symmetry test simulates the typical state at the nominal condition,
+    with the block's schematic as `dut`, for each device's current, at
+    which it compares the drops in the wiring of the block's matched groups
+    (see ic/ledare/layout/mirror.py); the children test checks the blocks
+    that every state's testbench places. A spec whose block has no DC state
+    says so in its class statement instead, `no_operating_point="why"`:
+
+        class StrongArmSpec(
+            Spec[StrongArmParameters, StrongArmRequirements],
+            no_operating_point=(
+                "a clocked comparator: no DC state carries its current, "
+                "which comes from its activity"
+            ),
+        ):
+
+    A refusal is a fact of the circuit, not an excusal: the symmetry test
+    then has no currents for the drops of the block's matched groups, and
+    fails for those that ask for them unless the block's
+    `known_mismatches` lists them."""
+    return _Declaration(typical)
+
+
+@dataclass(frozen=True)
+class DcState:
+    """A DC state of a block, which its spec declares (`operating_point`):
+    the name of the method that builds its testbench, whether it is the
+    typical state, and the method."""
+
+    name: str
+    typical: bool
+    method: Callable[[Any, Condition], Block]
+
+    def testbench(self, instance: Spec[Any, Any], condition: Condition) -> Block:
+        """The testbench of `instance`'s block at this state, at
+        `condition`."""
+        return self.method(instance, condition)
+
+
+def _declaration(value: object) -> _Declaration | None:
+    found = getattr(value, _OPERATING_POINT_ATTRIBUTE, None)
+    return found if isinstance(found, _Declaration) else None
+
+
+def _check_direct(cls: type) -> None:
+    """Raises TypeError if `cls` derives from a spec, a subclass of Spec
+    other than Spec itself: a spec derives from Spec directly
+    (decisions/specs.md, "A spec derives from Spec directly")."""
+    specs = [
+        base for base in cls.__bases__ if issubclass(base, Spec) and base is not Spec
+    ]
+    if specs:
+        raise TypeError(
+            f"{cls.__qualname__} derives from "
+            f"{', '.join(base.__qualname__ for base in specs)}, a spec: a spec "
+            "derives from Spec directly, Spec[Parameters, Requirements], so "
+            "that it states every test that it checks. For another limit, "
+            "state it in the block's requirements (a variant's, or the "
+            "requirements file that a sweep reads); for other tests, write a "
+            'spec of its own (decisions/specs.md, "A spec derives from Spec '
+            'directly")'
+        )
+
+
+def _answer(cls: type, reason: str | None) -> None:
+    """Finds the DC states that `cls` declares and keeps them on it, with
+    the reason of its refusal, `reason`; raises, saying what to change, if
+    one of its bases declares a state, or it answers neither way (states or
+    a refusal), both, or doesn't mark exactly one state typical, or
+    refuses without a reason."""
+    name = cls.__qualname__
+    if reason is not None and (not isinstance(reason, str) or not reason.strip()):
+        raise ValueError(
+            f"{name}: no_operating_point needs a reason, why the block has no DC state"
+        )
+    for base in cls.__mro__[1:]:
+        for attribute, value in vars(base).items():
+            if _declaration(value) is not None:
+                raise TypeError(
+                    f"{name}'s base {base.__qualname__} declares a DC state, "
+                    f"{attribute}, with @operating_point: a spec's hooks are "
+                    f"its own, so declare the state on {cls.__name__}, calling "
+                    f"{base.__qualname__}.{attribute} from it if needed ({_RULE})"
+                )
+    declared = {
+        attribute: (value, declaration)
+        for attribute, value in sorted(vars(cls).items())
+        if (declaration := _declaration(value)) is not None
+    }
+    if not declared and reason is None:
+        raise TypeError(
+            f"{name} doesn't say whether its block has DC states, which checks "
+            "of its layout read (the symmetry test's drops, at the typical "
+            "one): decorate each method that builds a testbench of the block "
+            "at one, (self, condition: Condition) -> Block, with "
+            "@operating_point(), the typical one @operating_point(typical=True) "
+            "(from ic.ledare.spec.spec), or give its class statement the "
+            f'keyword no_operating_point="why it has none", class {cls.__name__}('
+            f"Spec[...], no_operating_point=...) ({_RULE})"
+        )
+    if declared and reason is not None:
+        raise TypeError(
+            f"{name} declares DC states ({', '.join(declared)}) and refuses "
+            f"them, no_operating_point={reason!r}: a block has DC states or it "
+            "has none"
+        )
+    typical = [attribute for attribute, (_, d) in declared.items() if d.typical]
+    if len(typical) > 1:
+        raise TypeError(
+            f"{name} declares {len(typical)} typical DC states, "
+            f"{', '.join(typical)}: one is typical, "
+            "@operating_point(typical=True), and the others @operating_point()"
+        )
+    if declared and not typical:
+        raise TypeError(
+            f"{name} declares {len(declared)} DC state"
+            f"{'s' if len(declared) > 1 else ''}, {', '.join(declared)}, and "
+            "none of them typical: mark the one at which its block typically "
+            "runs, as its tests simulate it, @operating_point(typical=True), "
+            "a lone state too, as the symmetry test takes the drops there"
+        )
+    setattr(cls, _REFUSAL_ATTRIBUTE, reason)
+    setattr(
+        cls,
+        _STATES_ATTRIBUTE,
+        tuple(
+            DcState(
+                attribute,
+                declaration.typical,
+                cast("Callable[[Any, Condition], Block]", value),
+            )
+            for attribute, (value, declaration) in declared.items()
+        ),
+    )
+
+
+def _answered(spec_class: type) -> tuple[tuple[DcState, ...], str | None]:
+    """The DC states that `spec_class` declares and the reason of its
+    refusal, one of which is empty."""
+    if _STATES_ATTRIBUTE not in vars(spec_class):
+        raise TypeError(
+            f"{spec_class.__qualname__} answers for no block's DC states: only a "
+            "subclass of Spec does, which says whether its block has any "
+            f"({_RULE})"
+        )
+    return vars(spec_class)[_STATES_ATTRIBUTE], vars(spec_class)[_REFUSAL_ATTRIBUTE]
+
+
+def dc_states(spec_class: type[Spec[Any, Any]]) -> tuple[DcState, ...]:
+    """The DC states that `spec_class` declares (`operating_point`), by
+    the names of their methods; none if it refuses them
+    (`no_operating_point="why"` in its class statement)."""
+    return _answered(spec_class)[0]
+
+
+def typical_state(spec_class: type[Spec[Any, Any]]) -> DcState | None:
+    """The typical DC state that `spec_class` declares, at which the
+    symmetry test takes the drops; None if it refuses them."""
+    return next((state for state in dc_states(spec_class) if state.typical), None)
+
+
+def no_operating_point_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
+    """Why `spec_class` says that its block has no DC state
+    (`no_operating_point` in its class statement); None if it declares
+    states."""
+    return _answered(spec_class)[1]
 
 
 B = TypeVar("B", bound=Bench)

@@ -142,7 +142,10 @@ C5 inp inn 99p
             self.check(bare).coupling("ibias")
 
     def test_spec_expectation_checks_and_records_the_measured_coupling(self) -> None:
-        class CouplingSpec(Spec[NoParameters, NoRequirements]):
+        class CouplingSpec(
+            Spec[NoParameters, NoRequirements],
+            no_operating_point="a fixture of coupling, which simulates nothing",
+        ):
             @spec()
             def test_coupling(self, condition: Condition) -> None:
                 expect(
