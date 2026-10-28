@@ -27,7 +27,7 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare.spec import prefixes, spec_report_pb2
-from ic.ledare.spec.reading import merge
+from ic.ledare.spec.reading import describe_condition, merge
 from ic.ledare.sweep import sweep_pb2
 
 _PREFIXES = (
@@ -163,14 +163,16 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
         )
     errors = [(_column(report), error) for report in reports for error in report.errors]
     if errors:
+        counted = "1 error" if len(errors) == 1 else f"{len(errors)} errors"
         lines.append("")
-        lines.append(
-            f"{len(errors)} test evaluation(s) raised errors; see the test logs."
-        )
+        lines.append(f"The spec's tests and checks record {counted}:")
         lines.append("")
         for column, error in errors:
+            where = error.test
+            if error.HasField("condition"):
+                where += f" [{describe_condition(error.condition)}]"
             detail = error.message.replace("|", "\\|").replace("\n", "<br>")
-            lines.append(f"- {column}, {error.test}: {detail}")
+            lines.append(f"- {column}, {where}: {detail}")
     return "\n".join(lines) + "\n"
 
 

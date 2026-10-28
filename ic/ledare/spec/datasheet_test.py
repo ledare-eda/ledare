@@ -135,7 +135,31 @@ class DatasheetTest(unittest.TestCase):
         second.errors.add(test="test_delay", message="could not measure delay")
         rendered = datasheet.render([first, second])
         self.assertIn("**ERROR**", rendered)
+        self.assertIn("The spec's tests and checks record 1 error:", rendered)
         self.assertIn("gf180mcuD, test_delay: could not measure delay", rendered)
+
+    def test_errors_are_listed_as_the_logs_give_them(self) -> None:
+        # A test that made no expectation at a condition, and a generator
+        # that isn't deterministic, raise nothing; each is listed with its
+        # condition, if it has one, as the test's log gives it.
+        report = text_format.Parse(_REPORT, spec_report_pb2.SpecReport())
+        report.errors.add(
+            test="test_delay",
+            condition=spec_report_pb2.Condition(
+                corner="ss", temperature_c=125, supply=1.62
+            ),
+            message="made no expectations",
+        )
+        report.errors.add(test="determinism", message="it is not deterministic")
+        rendered = datasheet.render([report])
+        self.assertIn("The spec's tests and checks record 2 errors:", rendered)
+        self.assertIn(
+            "- sky130A, test_delay [ss, 125 °C, vdd 1.62 V]: made no expectations",
+            rendered,
+        )
+        self.assertIn("- sky130A, determinism: it is not deterministic", rendered)
+        self.assertNotIn("raised", rendered)
+        self.assertNotIn("test logs", rendered)
 
     def _sweep(self, root: Path, value: str = "4.4e-11") -> Path:
         """A sweep's report of one variant, `base`, in `root`."""
