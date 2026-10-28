@@ -2,7 +2,8 @@
 //
 // Parameter protos use editions rather than proto3 so that they can declare
 // required fields (LEGACY_REQUIRED, checked when a parameter file is loaded)
-// and defaults ([default = ...]); in proto3 an unset number reads as 0.
+// and defaults ([default = ...]); in proto3 an unset number reads as 0. The
+// options below (ledare.at_least, ledare.at_most) are checked alike.
 
 edition = "2023";
 
@@ -21,6 +22,20 @@ extend google.protobuf.FieldOptions {
   // are their public API, so that a variant elsewhere depends only on what
   // the block offers (see "Variants" in ic/ledare/docs/writing_a_block.md).
   bool variant = 50000;
+
+  // The least and the most that a number field of a block's parameters or
+  // requirements may be, `int32 top_units = 2 [(ledare.at_least) = 1]`,
+  // where a value outside them would make another circuit, or another
+  // layout, than the one the field means: the voltage divider's schematic
+  // reads 0 units as one. Each value of a repeated field is checked, and in
+  // a message that is set, a field that isn't at its default (a oneof's
+  // member only where it is set). A value outside them is an error, naming
+  // the field, wherever the parameters are built: a file read, a
+  // ledare_variant's values, a sweep's variant. Integer and double fields
+  // only: a float isn't the decimal that its file states, and a unit
+  // message (ledare.Length) can't be bounded yet.
+  double at_least = 50001;
+  double at_most = 50002;
 }
 
 // The parameters of a generator that has none.

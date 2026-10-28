@@ -21,7 +21,8 @@ field's path. See ic/ledare/ledare.bzl.
 
 A child's field is the child's whole parameters, so the parent's file and
 values can't set it: a parent that does fails, naming the field and the
-child. The required fields are checked once the children's are in.
+child. The required fields and the ranges (parameters.check_fields) are
+checked once the children's are in.
 
 Usage:
 
@@ -122,7 +123,7 @@ def merged(
     values_source = f"{source}, parameters"
     if variant is None:
         result = parameters.parse(
-            text, message_type, origin, values, values_source, required=False
+            text, message_type, origin, values, values_source, checked=False
         )
     else:
         base = parameters.parse(variant.text, message_type, variant.path)
@@ -139,7 +140,7 @@ def merged(
             result.ClearField(child.field)
     for child in children:
         _fill(result, child, source)
-    parameters.check_required(result, origin)
+    parameters.check_fields(result, origin)
     return result
 
 

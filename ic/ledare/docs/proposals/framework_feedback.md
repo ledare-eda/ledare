@@ -468,17 +468,6 @@ costs:
   extraction lists each port's resistance to each device terminal on its
   net, which a block with a ratio or a sense point reads, as the symmetry
   test reads couplings.
-- **A parameter outside its meaning makes another circuit without a word**
-  (!215). The voltage divider's schematic reads `top_units: 0` as one unit
-  (its chain's nets, `range(1, top_units)`, are then none), so a 0 + 2
-  variant's spec fails before layout as if the circuit were wrong:
-  `test_ratio` aims at 2 / (0 + 2) = 1 and measures about 0.667, 33 % off
-  against a limit of 0.1 %, and `test_resistance` estimates two units
-  against three measured, 50 % off against 10 %. Nothing says that the
-  parameter is out of range, the cause, far from where it fails. A
-  parameters message states a field required (`LEGACY_REQUIRED`) but no
-  range. *Proposal:* a range option on a parameter field, checked where a
-  target's or a sweep variant's parameters are built.
 - **After a spec's simulations fail to build, the last report stays in
   `bazel-testlogs`** (!210). A simulation action that fails makes the
   post-layout test fail to build, and its

@@ -2,6 +2,7 @@ edition = "2023";
 
 package ic.blocks.voltage_divider;
 
+import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
 message VoltageDividerParameters {
@@ -11,9 +12,16 @@ message VoltageDividerParameters {
   // the output and ground. The division ratio is bottom / (top + bottom).
   // The layout's pictures are drawn for two top units and one bottom unit,
   // the parameter files', and two and two, `voltage_divider_units2_2`'s, as
-  // a picture names each unit; it refuses other counts by name.
-  int32 top_units = 2 [features.field_presence = LEGACY_REQUIRED];
-  int32 bottom_units = 3 [features.field_presence = LEGACY_REQUIRED];
+  // a picture names each unit; it refuses other counts by name. At least one
+  // each: the schematic would read 0 as one, another circuit.
+  int32 top_units = 2 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.at_least) = 1
+  ];
+  int32 bottom_units = 3 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.at_least) = 1
+  ];
 }
 
 // What a use requires of the divider: the limits of its spec. No use gives

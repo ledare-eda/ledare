@@ -18,6 +18,7 @@ from ic.blocks.voltage_divider.voltage_divider_authored_layout import (
     voltage_divider_authored_layout,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
+from ic.ledare import parameters
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
@@ -135,6 +136,20 @@ class DividerAuthoredLayoutTest(unittest.TestCase):
                             LayoutError, "at least one unit in each leg"
                         ):
                             draw_authored(p, layout)
+
+    def test_a_variant_with_an_empty_leg_is_refused(self) -> None:
+        # Before the schematic, which would read 0 units as one: a sweep's
+        # variant, or a file, that empties a leg is refused by its field's
+        # range (`(ledare.at_least) = 1`).
+        for pdk_name in _PDKS:
+            for leg in ("top_units", "bottom_units"):
+                with self.subTest(pdk=pdk_name, leg=leg):
+                    base = params("voltage_divider", pdk_name)
+                    with self.assertRaisesRegex(
+                        parameters.ParameterError,
+                        re.escape(f"variant: {leg} is 0, but must be at least 1"),
+                    ):
+                        parameters.overridden(base, f"{leg}: 0", "variant")
 
 
 if __name__ == "__main__":
