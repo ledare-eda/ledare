@@ -394,7 +394,7 @@ before and after layout, the same samples; eight fingers
 6 µm wide give the same offset as sixteen 3 µm wide, in a layout 28.0 µm
 wide rather than 41.5 µm (the rows engine's, which drew the block then).
 On sky130A,
-96 × 5 µm (twenty times) gives 1.44 mV (its bound 1.64 mV, 7 % within the
+96 × 5 µm (twenty times) gives 1.44 mV (its bound 1.63 mV, 7 % within the
 limit), with sixteen fingers 6 µm wide:
 7 µm fingers gave more offset for more area, as the models' mismatch
 changes with the finger's width. The load is about a third of the
@@ -597,10 +597,10 @@ operating point's include 0.9 and 1.1 of the supply):
 | Offset without mismatch | 2.21 mV | 2.22 mV | 0.88 mV | 0.88 mV | ±5 mV |
 | Its drift from the nominal offset, scaled with the supply | 1.33 mV | 1.33 mV | 0.83 mV | 0.83 mV | 1/512 of the reference: 1.58 mV, 2.90 mV at 0.9 of the supply |
 | Output range | 0.576 to 1.538 V | 0.581 to 1.537 V | 1.137 to 2.367 V | 1.137 to 2.367 V | the reference ±10 % |
-| 3-sigma offset (100 samples; its 95 % bound) | 1.44 mV (1.64) | 1.44 mV (1.64) | 2.19 mV (2.48) | 2.18 mV (2.47) | 1.76 mV, 3.22 mV |
+| 3-sigma offset (100 samples; its 95 % bound) | 1.44 mV (1.63) | 1.44 mV (1.63) | 2.19 mV (2.48) | 2.18 mV (2.47) | 1.76 mV, 3.22 mV |
 | Area | 3367 µm² | | 893 µm² | | 4420 µm², 1291 µm² |
-| Offset per threshold gradient, worst (µV per mV/mm) | 0.054 µm | 0.059 µm | 0.023 µm | 0.025 µm | 17.6 µm, 32.2 µm |
-| Offset per current-factor gradient, worst | 0.038 µV per %/mm | 0.038 µV per %/mm | 0.111 µV per %/mm | 0.112 µV per %/mm | 176, 322 µV per %/mm |
+| Offset per threshold gradient, worst (µV per mV/mm) | 0.036 µm | 0.059 µm | 0.074 µm | 0.025 µm | 17.6 µm, 32.2 µm |
+| Offset per current-factor gradient, worst | 0.105 µV per %/mm | 0.038 µV per %/mm | 0.111 µV per %/mm | 0.112 µV per %/mm | 176, 322 µV per %/mm |
 
 The offset without mismatch moves most at 0.9 of the supply, at fs and
 -40 °C on sky130A and at ss and 125 °C on gf180mcuD; at tt and 27 °C,
@@ -631,10 +631,13 @@ directions and the polarities (gf180mcuD / sky130A):
 | Picture | Threshold (µV per mV/mm) | Current factor (µV per %/mm) |
 |---|---|---|
 | plain, schematic | 11.8 / 69.6 µm | 14.2 / 41.3 |
-| quads, schematic | 0.023 / 0.054 µm | 0.111 / 0.038 |
+| quads, schematic | 0.074 / 0.036 µm | 0.111 / 0.105 |
 | quads, extracted | 0.025 / 0.059 µm | 0.112 / 0.038 |
 | limit | 32.2 / 17.6 µm | 322 / 176 |
 
+* The quads' figures, a thousandth of the plain pair's and less, are at the
+  solver's numerical noise: ngspice's SPARSE solver, which the decks used
+  before KLU (!231), gave 0.023 / 0.054 µm and 0.111 / 0.038 before layout.
 * The plain pair's NMOS part along x is its centroids' distance, 10.08 µm
   (gf180mcuD) and 42.24 µm (sky130A), times the follower's gain. For the
   threshold, the load's part is its distance (13.7 and 42.2 µm) times

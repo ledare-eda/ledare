@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import subprocess
+import tempfile
 import unittest
 from collections.abc import Mapping
 from dataclasses import replace
@@ -38,6 +40,7 @@ from ic.ledare.sim.simulator import (
     Op,
     SimulationError,
     Tran,
+    _ngspice,
     _Simulator,
     probe_vector,
 )
@@ -208,7 +211,14 @@ class SourceUpdateTest(unittest.TestCase):
         self.assertTrue(control[1].startswith("save "))
         self.assertEqual(
             control[2:],
-            ["destroy all", "op", "write /out/0_0.raw all", ".endc", ".end"],
+            [
+                "destroy all",
+                "option reltol=1e-6",
+                "op",
+                "write /out/0_0.raw all",
+                ".endc",
+                ".end",
+            ],
         )
         self.assertEqual(
             deck, _Simulator(None).deck(bench, [Op(sources={})], Path("/out"))
@@ -275,12 +285,56 @@ class SourceUpdateTest(unittest.TestCase):
                         _Simulator(None).op(invalid, sources={name: 1})
 
 
+class SolverTest(unittest.TestCase):
+    def test_every_deck_selects_klu(self) -> None:
+        bench = _source_bench()
+        lines = _Simulator(None).deck(bench, [Op()], Path("/out")).splitlines()
+        self.assertEqual(lines[1], ".options klu")
+
+    def test_each_analysis_selects_its_tolerance(self) -> None:
+        # ngspice keeps an option across analyses: 1e-6 for operating
+        # points and DC sweeps, its default for AC and transients.
+        for analysis, reltol in (
+            (Op(), "1e-6"),
+            (Dc("VIN", 0, 1, 0.1), "1e-6"),
+            (Ac(1e3, 1e6), "1e-3"),
+            (Tran(0.1, 1.0), "1e-3"),
+        ):
+            with self.subTest(analysis=type(analysis).__name__):
+                first = analysis.command().splitlines()[0]
+                self.assertEqual(first, f"option reltol={reltol}")
+
+    def test_ngspice_solves_with_klu(self) -> None:
+        # ngspice ignores an option that it doesn't know, and knows `klu`
+        # only where it is built with KLU: what it prints says which solver
+        # it used.
+        ngspice, environment = _ngspice()
+        with tempfile.TemporaryDirectory() as directory:
+            deck = Path(directory) / "deck.cir"
+            deck.write_text(
+                _Simulator(None).deck(_source_bench(), [Op()], Path(directory))
+            )
+            run = subprocess.run(
+                [ngspice, "-b", "-n", str(deck)],
+                capture_output=True,
+                text=True,
+                env=environment,
+                cwd=directory,
+                timeout=60,
+                check=True,
+            )
+        self.assertIn("Using KLU as Direct Linear Solver", run.stdout + run.stderr)
+
+
 class TransientMethodTest(unittest.TestCase):
     def test_each_command_selects_its_own_method(self) -> None:
-        self.assertEqual(Tran(0.1, 1.0).command(), "option method=trap\ntran 0.1 1.0")
+        self.assertEqual(
+            Tran(0.1, 1.0).command(),
+            "option reltol=1e-3\noption method=trap\ntran 0.1 1.0",
+        )
         self.assertEqual(
             Tran(0.1, 1.0, 0.2, method="gear").command(),
-            "option method=gear\ntran 0.1 1.0 0 0.2",
+            "option reltol=1e-3\noption method=gear\ntran 0.1 1.0 0 0.2",
         )
         self.assertEqual(
             Tran(0.1, 1.0, 0.2).command(),

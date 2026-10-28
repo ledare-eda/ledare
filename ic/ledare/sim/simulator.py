@@ -60,6 +60,17 @@ def _number(value: float) -> str:
 SimulationError = kernel.SimulationError
 
 
+# The relative tolerance of each analysis (ngspice's reltol), which ngspice
+# keeps across analyses, so that each selects its own: 1e-6 for `Op` and
+# `Dc`, whose figures may be differences of microvolts, where KLU at
+# ngspice's default stops short of SPARSE's accuracy; the default, 1e-3, for
+# AC and transient analyses, their own operating points included, at which
+# KLU gives SPARSE's results, and which also bounds a transient's error per
+# step (decisions/netlists_and_simulation.md).
+_STATIC_RELTOL = "option reltol=1e-6"
+_DEFAULT_RELTOL = "option reltol=1e-3"
+
+
 @dataclass(frozen=True)
 class Op:
     """DC operating point, optionally updating independent sources first.
@@ -110,7 +121,7 @@ class Op:
         return hash(tuple(self.sources.items()))
 
     def command(self) -> str:
-        return "op"
+        return f"{_STATIC_RELTOL}\nop"
 
     plot_prefix = "operating point"
 
@@ -126,7 +137,10 @@ class Dc:
     step: float
 
     def command(self) -> str:
-        return f"dc V{self.source} {_number(self.start)} {_number(self.stop)} {_number(self.step)}"
+        return (
+            f"{_STATIC_RELTOL}\ndc V{self.source} {_number(self.start)} "
+            f"{_number(self.stop)} {_number(self.step)}"
+        )
 
     plot_prefix = "dc transfer characteristic"
 
@@ -141,8 +155,8 @@ class Ac:
 
     def command(self) -> str:
         return (
-            f"ac dec {int(self.points_per_decade)} {_number(self.start_hz)} "
-            f"{_number(self.stop_hz)}"
+            f"{_DEFAULT_RELTOL}\nac dec {int(self.points_per_decade)} "
+            f"{_number(self.start_hz)} {_number(self.stop_hz)}"
         )
 
     plot_prefix = "ac analysis"
@@ -171,7 +185,7 @@ class Tran:
         # ngspice's method option persists across analyses. Select it for
         # every transient, including defaults and after mc_source.
         method = "trap" if self.method == "trapezoidal" else "gear"
-        return f"option method={method}\n{command}"
+        return f"{_DEFAULT_RELTOL}\noption method={method}\n{command}"
 
     plot_prefix = "transient analysis"
 
@@ -310,6 +324,10 @@ class _Simulator:
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
         lines = [f"* ledare testbench {bench.name}"]
+        # KLU, which ngspice has but doesn't select (SPARSE is its default):
+        # about three times faster on an extracted netlist's sweeps and
+        # transients. Each analysis selects its tolerance (_STATIC_RELTOL).
+        lines.append(".options klu")
         if self.pdk is not None:
             root = self._root()
             simulation = self.pdk.descriptor.simulation

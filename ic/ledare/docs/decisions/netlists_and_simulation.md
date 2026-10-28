@@ -206,6 +206,32 @@ and an extracted netlist's widths are Magic's); a capacitor beside each
 instance (a device that neither the schematic nor the extracted netlist
 has).
 
+**Every deck selects the KLU solver, and each analysis its tolerance.** ngspice
+is built with KLU (see [pdks_and_tools.md](pdks_and_tools.md)), but SPARSE is
+still its default, and on SKY130's extracted netlists KLU takes a third of
+SPARSE's time or less (!231). At ngspice's default relative tolerance,
+`reltol=1e-3`, KLU gives SPARSE's transients and AC responses, but its
+operating points stop short of SPARSE's accuracy where a figure is a difference
+of microvolts: `ota_gradient_test`'s plain pair's offset per current-factor
+gradient doubled on sky130A, and the quads', the low-offset OTA's own, rose
+from 0.04 to 73 µV per %/mm. So `Op` analyses and DC sweeps run at
+`reltol=1e-6`, where KLU gives SPARSE's figures in about the time that it takes
+at the default, the plain pair's to three digits, and AC and transient analyses
+at the default, their own operating points included. The quads' figures, a
+thousandth of the plain pair's and less, are at the solvers' numerical noise,
+and differ between them at any tolerance. The deck says `.options klu` after
+its title, which `mc_source` reads again with the circuit; each analysis's
+command says `option reltol=...` first, as ngspice keeps it across analyses, as
+a transient says its method (next entry). A test checks that ngspice reports
+KLU as its solver, as it ignores an option that it doesn't know.
+*Rejected:* KLU at the default tolerance throughout (above); `reltol=1e-6`
+throughout (it bounds a transient's error per step too, and moved transients'
+figures well beyond the solvers' difference, the same with SPARSE: the mirror
+bank's settling after layout to 1 % from 53 to 71 ns on gf180mcuD, failing its
+test that a finer step changes it by under 0.5 %); selecting KLU in the PDKs'
+`.spiceinit` (the matrix solver is no PDK's choice, and every deck, with a PDK
+or without, is simulated alike).
+
 **Transient integration is selected per analysis.** `Tran(...,
 method="trapezoidal")` is the default, and `method="gear"` chooses Gear;
 `Simulator.tran` exposes the same keyword-only option. Existing positional

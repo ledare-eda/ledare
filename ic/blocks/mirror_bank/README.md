@@ -636,7 +636,7 @@ layout:
 |---|---|---|---|---|
 | gf180mcuD, threshold | 0.011 / 0.001 | 0.011 / 0.001 | 0.011 / 0.006 | 0.011 / 0.010 |
 | gf180mcuD, current factor | 0.040 / 0.009 | 0.040 / 0.010 | 0.040 / 0.020 | 0.040 / 0.038 |
-| sky130A, threshold | 0.036 / 0.015 | 0.036 / 0.014 | 0.036 / 0.015 | 0.036 / 0.014 |
+| sky130A, threshold | 0.036 / 0.015 | 0.036 / 0.014 | 0.036 / 0.016 | 0.036 / 0.014 |
 | sky130A, current factor | 0.060 / 0.043 | 0.060 / 0.043 | 0.060 / 0.040 | 0.060 / 0.022 |
 
 * The common centroid cancels each output's error against the reference

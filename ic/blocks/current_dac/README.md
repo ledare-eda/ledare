@@ -267,7 +267,7 @@ capacitances are the extraction's, without the devices' own:
 | DNL, INL (LSB) | 0.0003637, 0.0002238 → **0.0002666, 0.0001609** | 0.0004679, 0.0002428 → 0.0006066, 0.0003199 |
 | Error at 500 ns (nominal LSB) | 5.867×10⁻⁷ → 7.836×10⁻⁷ | 1.289×10⁻⁶ → **5.243×10⁻⁷** |
 | Driver energy per update | 1.3206 → **0.8728 pJ** | 0.5090 → **0.3535 pJ** |
-| Each gradient's contribution, threshold; current factor (LSB) | 2.02×10⁻⁷; 6.27×10⁻⁸ → **6.91×10⁻⁸; 1.97×10⁻⁸** | 7.18×10⁻⁷; 5.34×10⁻⁸ → 9.26×10⁻⁷; 1.02×10⁻⁷ |
+| Each gradient's contribution, threshold; current factor (LSB) | 2.02×10⁻⁷; 6.27×10⁻⁸ → **6.93×10⁻⁸; 1.98×10⁻⁸** | 7.18×10⁻⁷; 5.34×10⁻⁸ → 9.26×10⁻⁷; 1.02×10⁻⁷ |
 | Wiring: `ibias`; `outp`, `outn` (fF) | 83.6; 7.09, 6.24 → 86.0; 6.98, 6.78 | 107.7; 9.84, 8.09 → 104.3; 8.19, 8.14 |
 | Wiring: `xa`, `xb`, `xc`, `xd` (fF) | 9.2, 13.0, 23.0, 6.0 → 13.2, 12.1, 18.9, 8.0 | 10.8, 15.7, 29.6, 8.7 → 14.2, 15.2, 24.8, 9.1 |
 | Wiring: each control; `vdd` (fF) | 11.3 to 18.2; 13.6 → **5.8 to 9.4; 6.0** | 13.8 to 21.8; 17.7 → **6.3 to 10.8; 6.8** |
@@ -503,7 +503,7 @@ picture replaced it, as in Layout's table; the grouped ones are its sweeps'.
 
 | PDK and placement | Threshold contribution (LSB) | Current-factor contribution (LSB) |
 | --- | ---: | ---: |
-| GF180MCU, common centroid, picture | 6.91×10⁻⁸ | 1.97×10⁻⁸ |
+| GF180MCU, common centroid, picture | 6.93×10⁻⁸ | 1.98×10⁻⁸ |
 | GF180MCU, common centroid, rows engine | 2.02×10⁻⁷ | 6.27×10⁻⁸ |
 | GF180MCU, grouped, rows engine | 0.002226 | 0.0003453 |
 | SKY130, common centroid, picture | 9.26×10⁻⁷ | 1.02×10⁻⁷ |
