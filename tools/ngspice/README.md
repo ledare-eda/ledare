@@ -39,7 +39,7 @@ What is in and out follows upstream's defaults:
 
 | Feature                         | State | Note                                                                      |
 | ------------------------------- | ----- | ------------------------------------------------------------------------- |
-| KLU solver                      | in    | `.options klu`; SPARSE remains the default                                |
+| KLU solver                      | in    | `.options klu`, which Ledare's decks give; SPARSE remains the default     |
 | XSPICE and its code models      | in    | `analog`, `digital`, `spice2poly`, `table`, `tlines`, `xtradev`, `xtraevt` |
 | OSDI (compiled Verilog-A)       | in    | no models are loaded by default                                           |
 | FFTW                            | in    | from the `fftw` module; `fft` then takes any length, not only powers of 2 |
