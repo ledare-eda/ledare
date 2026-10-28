@@ -415,5 +415,6 @@ worst before / after layout; along y every part is under 0.0001 µm and
   the input pair is precise (see Matching), which asks for a common
   centroid, and the matching test checks it; the plain pair would fall
   short of it.
-* The test takes about a second before layout, sixteen DC sweeps, and
-  7 s on the extracted netlist.
+* The test takes sixteen DC sweeps: under a second before layout, and
+  about 3 s on the extracted netlist at a load average of 20, a sixth of
+  what they took in steps of 0.5 mV.
