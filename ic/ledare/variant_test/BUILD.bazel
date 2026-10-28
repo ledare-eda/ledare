@@ -5,7 +5,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
-load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test")
+load("//ic/ledare:spec_check_test.bzl", "spec_report_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # What a variant declares and what it may set: a block of one transistor,
@@ -156,20 +156,22 @@ block_info_test(
 )
 
 # Its spec check reads its own requirements, and names no layout.
-spec_arguments_test(
-    name = "required_high_spec_arguments_test",
+spec_report_test(
+    name = "required_high_spec_report_test",
     arguments = [
         "--generator=ic.ledare.requirements_files_test.required:required",
         "--spec=ic.ledare.requirements_files_test.required:RequiredSpec",
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/variant_test:required_high",
-        "--parameters-file=_main/ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto",
-        "--requirements-file=_main/ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
-        "--simulation-manifest=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
-        "--simulation-results=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/results_0",
-        "--simulation-mismatch-results=_main/ic/ledare/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
     ],
-    target_under_test = ":required_high_gf180mcuD_arguments",
+    files = [
+        "--parameters-file=ic/ledare/variant_test/required_high_gf180mcuD_parameters.textproto",
+        "--requirements-file=ic/ledare/variant_test/required_high_gf180mcuD_requirements.textproto",
+        "--simulation-manifest=ic/ledare/variant_test/required_high_gf180mcuD_simulations/stage_1.binpb",
+        "--simulation-mismatch-results=ic/ledare/variant_test/required_high_gf180mcuD_simulations/mismatch_results_0",
+        "--simulation-results=ic/ledare/variant_test/required_high_gf180mcuD_simulations/results_0",
+    ],
+    target_under_test = ":required_high_gf180mcuD_report",
 )
 
 # Its sweep names no layout generator and no tools, as its block's.

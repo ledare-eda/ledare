@@ -822,7 +822,7 @@ DRC and LVS tests
 from the layout with its wiring's capacitance and resistance
 (`:inverter_sky130A_extraction`), the spec test with that
 netlist as the block under test (`:inverter_sky130A_postlayout`), which
-fails without simulating if the layout doesn't pass LVS, a symmetry test
+fails to build, without simulating, if the layout doesn't pass LVS, a symmetry test
 (`:inverter_sky130A_symmetry`, below), a test that the layout does what
 the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
@@ -1283,13 +1283,22 @@ bazel test //ic/blocks/inverter:all
 ```
 
 Each block/PDK has one schematic spec check and, with a layout, one post-layout
-check. Each uses one CPU, defaults to one shard and `size = "small"`, prints
-the worst value and margin among its conditions, and writes a report to its
-undeclared outputs under
-`bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/`.
-These checks read prepared results; ngspice runs in separate Bazel actions.
-`ledare_block.shard_count` and `size` adjust a whole check target if its result
-processing warrants it.
+check. A check is a build action, `:inverter_sky130A_report`, which runs the
+spec on prepared results (ngspice runs in separate Bazel actions) and writes
+its report, `inverter_sky130A_report_0.textproto` in `bazel-bin`, whether or
+not the block meets its spec. The test, `:inverter_sky130A`, reads the report:
+it prints the worst value and margin of each expectation among its conditions,
+then each failed measurement with its condition, value and limit, and each
+error, and fails if there is any. An expectation that fails, and a test that
+raises or makes no expectation at a condition, are in the report; what keeps
+the check from running at all (arguments or files it can't read, a block it
+can't build, a layout that fails LVS, a spec without tests) fails the action,
+and so the test fails to build, and so does an `OSError` or a `MemoryError`
+raised in a test, which a rerun may not repeat, so that no report caches it.
+Each action uses one CPU, with no deadline of its own, as the simulations'
+actions: a command's outer timeout stops one that hangs. `ledare_block.shard_count` deals a check's methods and conditions to
+that many actions, each writing a report of its own
+(`inverter_sky130A_report_<shard>.textproto`), which the test reads together.
 
 Configure simulation preparation independently of check execution:
 
@@ -1311,16 +1320,15 @@ gradient cases belong to Python declarations and do not depend on scheduling.
 The [simulation guide](simulations.md) covers ordinary, population and adaptive
 bench APIs, request/result artifacts and cache behavior.
 
-For a focused check, select a method through the runner rather than BUILD:
+To judge one method, select it in the test rather than in BUILD:
 
 ```sh
 bazel test //ic/blocks/inverter:inverter_sky130A --test_arg=--test=test_static_levels
 ```
 
-The `--test` argument can be repeated. Selection applies after build dependencies,
-so a cold selected-method run still prepares the shared simulation pool. If a
-check opts into multiple shards, its method/condition cases are partitioned
-between them, and each shard writes a partial report in `shard_<n>_of_<count>/`.
+The `--test` argument can be repeated. It selects from the reports, which hold
+every method, so a cold run still prepares the shared simulation pool and
+checks every method.
 
 Symmetry calibration also uses declared solver actions, through voltage,
 held-device and mismatch stages. Standalone sweep binaries execute
@@ -1337,34 +1345,44 @@ prints a table of every expectation before and after layout. See
 
 Publish the current spec results in a generated file beside the block's
 README, and link to it from the README. Keep design reasons and historical
-experiments in prose; refresh the generated file after a change to the
-block or the framework. This avoids copying the current figures into
-several tables.
+experiments in prose. This avoids copying the current figures into several
+tables. Name the file in `ledare_block`:
 
-First run the block's tests, including any recorded post-layout failure
-whose results you want to publish. Then render the reports as a datasheet:
-
-```sh
-bazel run //ic/ledare/spec:datasheet -- \
-    --output ic/blocks/inverter/qualification.md \
-    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+```starlark
+ledare_block(
+    # Existing block definition...
+    name = "inverter",
+    qualification_table = "qualification.md",
+)
 ```
 
-Directories include `spec_report*.textproto` recursively, including all
-shards. Overlapping paths count once. The datasheet combines the shards
-into one column per PDK and netlist, summing evaluation and failure counts
-and keeping the worst margin. Monte Carlo rows show both the estimate and
-its confidence bound. Failures, test errors and post-layout results
-without passing LVS remain visible. Different blocks or variants in one
-column are refused, so that one cannot silently replace another.
+Write it from the block's spec reports, on every PDK, before layout and
+after it, the first time and after a change to the block or the framework:
 
-Repeat the same command with `--check` to fail if the published file differs
-from the supplied reports, without writing it. This checks the document
-against those reports; run the tests first to make the reports current.
-Omit `--output` to print a datasheet instead.
+```sh
+bazel run //ic/blocks/inverter:inverter_qualification_table -- --update
+```
 
-For a sizing or routing qualification point from a sweep, use
-`--sweep-variant` with its name and supply the `SweepReport` files:
+Its test, `:inverter_qualification_table_check`, which `bazel test //...`
+runs, fails if the file isn't the datasheet of those reports, printing what
+differs; until the file exists, it fails to build. Both read the reports
+from the report actions that they depend on, so they build them first, and
+if a check can't run or its simulations fail, they fail to build rather
+than read a report that an earlier build left in `bazel-testlogs` or
+`bazel-bin`. A report is written whether or not the block meets its spec,
+so a recorded post-layout failure is published too; the table's check of
+a block with `known_postlayout_failures` is manual, as the failure's test
+is. `//ic/ledare/spec:datasheet` writes no file of spec reports.
+The datasheet combines a check's shards into one column per PDK and
+netlist, summing evaluation and failure counts and keeping the worst
+margin. Monte Carlo rows show both the estimate and its confidence bound.
+Failures, test errors and post-layout results without passing LVS remain
+visible. Different blocks or variants in one column are refused, so that
+one cannot silently replace another.
+
+For a sizing or routing qualification point from a sweep, render its
+`SweepReport` files with `//ic/ledare/spec:datasheet`, giving the variant's
+name with `--sweep-variant`:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \

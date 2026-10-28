@@ -79,16 +79,13 @@ joining up to a second stage 4.95 times as wide as the first
 
 The layout passes DRC and LVS on both PDKs. Its current spec results,
 before and after layout, are in the generated
-[qualification table](qualification.md). Refresh it after running the
-block's tests:
+[qualification table](qualification.md), which
+`:inverter_qualification_table_check` checks against the spec checks'
+reports. Refresh it from them, which this builds first:
 
 ```sh
-bazel run //ic/ledare/spec:datasheet -- \
-    --output ic/blocks/inverter/qualification.md \
-    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+bazel run //ic/blocks/inverter:inverter_qualification_table -- --update
 ```
-
-Append `--check` to check the published table against those reports.
 
 The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than
 in the schematic, which has the transistors' junction capacitance but no

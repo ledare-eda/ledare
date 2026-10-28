@@ -204,14 +204,38 @@ would become indices).
 
 ## Qualification tables
 
-**Current qualification tables are rendered from reports.** READMEs
-link to generated current figures and keep design reasons and historical
-experiments. Generation retains failures, confidence bounds and missing
-verification. The overview's measured areas are checked against committed
-layout goldens; budgets and their reasons remain authored.
-*Rejected:* copying current measurements into several tables (they drift);
-redrawing or simulating to check a table already described by reports
-and goldens. [Usage](../writing_a_block.md#qualification-tables).
+**Current qualification tables are rendered from reports, which are
+build outputs, and a test checks each against them.** READMEs link to
+generated current figures and keep design reasons and historical
+experiments. A spec check is a build action that writes its report
+whether or not the block meets its spec, and its test only reads it
+(netlists_and_simulation.md, "A spec check is a build action per shard,
+..."). A block that names its table (`qualification_table`) has a test,
+`name_qualification_table_check`, that the table is the datasheet of its
+reports on every process, before layout and after it, and a binary that
+writes it, `name_qualification_table`; both depend on the reports'
+targets, and nothing generates a table from a report in `bazel-testlogs`
+or `bazel-bin`. So no check runs twice: the test, the table and whatever
+else reads a report, such as a tool that compares designs by their
+margins, read the one that the check wrote (../decisions.md, "Specs record
+values, limits and margins at declared conditions"). And a stale report
+can't be read: whatever needs a report fails to build when its check or
+its simulations do, where `bazel-testlogs` kept the last report that
+passed, of the layout before, and a table was refreshed from one before
+its simulations' failure was seen (!210). Generation retains failures,
+confidence bounds and missing verification: a table names a check's
+failures as its report does. The overview's measured areas are checked
+against committed layout goldens, without drawing; budgets and their
+reasons remain authored.
+*Rejected:* copying current measurements into several tables (they
+drift); a check test that recomputes the reports (each check would run
+twice, the spec test's and its own); refusing a report whose LVS report's
+`gds_sha256` isn't the layout's that builds now (it catches only
+post-layout reports, of a changed layout, and needs a reader of reports
+to know the layout); reading reports from `bazel-testlogs`, as the
+datasheet did (it keeps what an earlier build left, and Bazel can't give
+a test's outputs to another target).
+[Usage](../writing_a_block.md#qualification-tables).
 
 ## Sweeps
 

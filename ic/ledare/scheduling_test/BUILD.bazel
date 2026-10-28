@@ -1,12 +1,14 @@
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
 load("//ic/ledare:ledare.bzl", "ledare_block", "rules_for_tests", "simulation_schedule")
-load("//ic/ledare:spec_check_test.bzl", "spec_arguments_test", "spec_simulations_test")
+load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
 
 # Exercises shared populations, CPU budgets and whole-target condition
-# sharding with small declared simulations.
+# sharding with small declared simulations: its checks' cases are dealt to
+# two report actions each, which its tests read together
+# (scheduled_spec_report_test).
 ledare_block(
     name = "scheduled",
     srcs = ["scheduled.py"],
@@ -71,22 +73,44 @@ spec_simulations_test(
     target_under_test = ":staged_gf180mcuD_simulations",
 )
 
-spec_arguments_test(
-    name = "staged_spec_arguments_test",
+spec_report_test(
+    name = "staged_spec_report_test",
     arguments = [
         "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
         "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
         "--pdk=gf180mcuD",
         "--block=//ic/ledare/scheduling_test:staged",
-        "--parameters-file=_main/ic/ledare/scheduling_test/staged_gf180mcuD_parameters.textproto",
-        "--requirements-file=_main/ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
-        "--simulation-manifest=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
-        "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_0",
-        "--simulation-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_1",
-        "--simulation-mismatch-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_0",
-        "--simulation-mismatch-results=_main/ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_1",
     ],
-    target_under_test = ":staged_gf180mcuD_arguments",
+    files = [
+        "--parameters-file=ic/ledare/scheduling_test/staged_gf180mcuD_parameters.textproto",
+        "--requirements-file=ic/ledare/scheduling_test/staged_gf180mcuD_requirements.textproto",
+        "--simulation-manifest=ic/ledare/scheduling_test/staged_gf180mcuD_simulations/stage_2.binpb",
+        "--simulation-mismatch-results=ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=ic/ledare/scheduling_test/staged_gf180mcuD_simulations/mismatch_results_1",
+        "--simulation-results=ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_0",
+        "--simulation-results=ic/ledare/scheduling_test/staged_gf180mcuD_simulations/results_1",
+    ],
+    target_under_test = ":staged_gf180mcuD_report",
+)
+
+# Its two shards are an action each.
+spec_report_test(
+    name = "scheduled_spec_report_test",
+    arguments = [
+        "--generator=ic.ledare.scheduling_test.scheduled:scheduled",
+        "--spec=ic.ledare.scheduling_test.scheduled:ScheduledSpec",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/scheduling_test:scheduled",
+    ],
+    files = [
+        "--parameters-file=ic/ledare/scheduling_test/parameters.textproto",
+        "--requirements-file=ic/ledare/scheduling_test/scheduled_gf180mcuD_requirements.textproto",
+        "--simulation-manifest=ic/ledare/scheduling_test/scheduled_gf180mcuD_simulations/stage_1.binpb",
+        "--simulation-mismatch-results=ic/ledare/scheduling_test/scheduled_gf180mcuD_simulations/mismatch_results_0",
+        "--simulation-results=ic/ledare/scheduling_test/scheduled_gf180mcuD_simulations/results_0",
+    ],
+    shards = 2,
+    target_under_test = ":scheduled_gf180mcuD_report",
 )
 
 # The sweep of a block without a layout: its arguments name no layout

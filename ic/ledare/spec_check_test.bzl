@@ -1,31 +1,59 @@
-"""Analysis tests of a spec check: its arguments and its simulations, which
+"""Analysis tests of a spec check: its reports and its simulations, which
 rules build from the block's LedareBlockInfo; and of the symmetry test's
 simulations, which `spec_simulations_test` tests too."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo")
 
-def _spec_arguments_test_impl(ctx):
+def _spec_report_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    writes = [action for action in analysistest.target_actions(env) if action.mnemonic == "FileWrite"]
-    asserts.equals(env, 1, len(writes))
-    asserts.equals(env, ctx.attr.arguments, writes[0].content.splitlines())
+    actions = [action for action in analysistest.target_actions(env) if action.mnemonic == "LedareSpecReport"]
+    reports = target[DefaultInfo].files.to_list()
 
-    # The test gets every file that its arguments name.
-    runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
-    for argument in ctx.attr.arguments:
-        flag, _, path = argument.partition("=")
-        if flag in ("--parameters-file", "--requirements-file", "--cells", "--extracted", "--lvs", "--simulation-manifest", "--simulation-results", "--simulation-mismatch-results"):
-            asserts.true(env, path.removeprefix("_main/") in runfiles, "%s's runfiles have %s" % (target.label, path))
+    # An action per shard, each writing its report, which are the target's
+    # files, which the test reads.
+    asserts.equals(env, ctx.attr.shards, len(actions))
+    asserts.equals(env, ctx.attr.shards, len(reports))
+    for index, action in enumerate(actions):
+        outputs = action.outputs.to_list()
+        asserts.equals(env, 1, len(outputs))
+        asserts.true(env, outputs[0] in reports, "%s's shard %d writes one of its reports" % (target.label, index))
+
+        # A message that prints a set of names prints it in one order.
+        asserts.equals(env, "0", action.env.get("PYTHONHASHSEED"), "%s's shard %d's hash seed" % (target.label, index))
+        for argument in ctx.attr.arguments + [
+            "--input-paths",
+            "--shard-index=%d" % index,
+            "--shard-count=%d" % ctx.attr.shards,
+            "--report=" + outputs[0].path,
+        ]:
+            asserts.true(env, argument in action.argv, "%s checks with %s" % (target.label, argument))
+
+        # It reads every file that its arguments name, by its path in the
+        # execution root: a source file's, or under bazel-out.
+        inputs = [file.short_path for file in action.inputs.to_list()]
+        for entry in ctx.attr.files:
+            flag, _, path = entry.partition("=")
+            asserts.true(env, path in inputs, "%s checks with %s" % (target.label, path))
+            passed = [
+                argument
+                for argument in action.argv
+                if argument == flag + "=" + path or (argument.startswith(flag + "=bazel-out/") and argument.endswith("/" + path))
+            ]
+            asserts.equals(env, 1, len(passed), "%s passes %s as %s" % (target.label, path, flag))
     return analysistest.end(env)
 
-# Tests that `target_under_test`, a spec check's `<check>_arguments`, writes
-# `arguments`, one a line, and has the files that they name in its
-# runfiles.
-spec_arguments_test = analysistest.make(
-    _spec_arguments_test_impl,
-    attrs = {"arguments": attr.string_list(mandatory = True)},
+# Tests that `target_under_test`, a spec check's `<check>_report`, checks
+# the spec in `shards` actions, each with `arguments` and the files of
+# `files` ("<flag>=<short path>", in any order), and writing its report.
+spec_report_test = analysistest.make(
+    _spec_report_test_impl,
+    attrs = {
+        "arguments": attr.string_list(mandatory = True),
+        "files": attr.string_list(mandatory = True),
+        "shards": attr.int(default = 1),
+    },
 )
 
 def _spec_simulations_test_impl(ctx):

@@ -1452,17 +1452,15 @@ edges.
 
 The current worst cases over each test's conditions, before and after
 layout, are in the generated [qualification table](qualification.md).
-The area and gradients before layout are the picture's too. Refresh the
-table after running the block's tests:
+The area and gradients before layout are the picture's too.
+`:strongarm_qualification_table_check` checks the table against the spec
+checks' reports; refresh it from them, which this builds first:
 
 ```sh
-bazel run //ic/ledare/spec:datasheet -- \
-    --output ic/blocks/strongarm/qualification.md \
-    bazel-testlogs/ic/blocks/strongarm/strongarm_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+bazel run //ic/blocks/strongarm:strongarm_qualification_table -- --update
 ```
 
-Append `--check` to check the published table against those reports. The
-comparisons below record the earlier `auto` layout and the experiments
+The comparisons below record the earlier `auto` layout and the experiments
 that led to it.
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode

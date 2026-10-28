@@ -135,6 +135,8 @@ ledare_block(
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,
+    # Its spec reports' worst cases (README.md, "Post-layout").
+    qualification_table = "qualification.md",
     # What the SAR ADC states about its comparator
     # (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor array's
     # column, the clock, the load, the smallest input, the time to decide

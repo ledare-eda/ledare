@@ -1,26 +1,42 @@
-"""Checks a block against its spec: the main module of `ledare_block` tests.
+"""Checks a block against its spec: the program of `ledare_block`'s spec
+checks, which plans their simulations and writes their reports.
 
 Builds the block from its generator, parameters and PDK, then runs each test
 of the spec at each of its conditions, with the requirements of the block's
-use on the PDK. Each method and condition is a unittest test case so Bazel
-can schedule them in separate shards. A case fails if an expectation fails
-or the test raises. The shard's report is written as a SpecReport textproto
-to Bazel's undeclared outputs.
+use on the PDK, on the results of the simulations that it planned. Each
+method and condition is a case, and the cases are dealt to the check's
+shards, each a build action (`<check>_report`), round-robin in name order.
+A shard writes its report, a SpecReport textproto, to --report, whether or
+not the block meets its spec: an expectation that fails, a test that raises
+or makes no expectation at a condition, a generator that gives another
+circuit when built again in the process, or fingers that a gradient can't
+place are in the report, and the check's test, which reads it
+(ic/ledare/spec/reading.py), fails. What keeps the check from running at
+all fails the action: arguments or files that it can't read, simulations
+that aren't the spec's (a generator that builds another circuit in another
+process fails so), a layout that doesn't pass LVS, a block that it can't
+build, or a spec with no tests; and so does an OSError or a MemoryError,
+wherever it is raised,
+which says something of the machine rather than the block (`TRANSIENT`), so
+that Bazel caches no report of it. The report is deterministic: its
+errors' tracebacks name files by their paths in the runfiles, and no object
+by its address (`portable`); the action runs with a fixed PYTHONHASHSEED, so
+a message that prints a set of names prints it in one order.
 
-Usage (see ic/ledare/ledare.bzl):
+Usage (see ic/ledare/spec/report.bzl and simulation.bzl):
 
     runner --generator=module:function --spec=module:Class
-           --parameters-file=<rlocation> [--requirements-file=<rlocation>]
+           --parameters-file=<path> [--requirements-file=<path>]
            --pdk=sky130A --block=//ic/blocks/inverter:inverter
-           [--cells=<rlocation>]
-           [--extracted=<rlocation> --lvs=<rlocation>]
-           [--test=method ...]
-           [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...
-            --simulation-mismatch-results=<rlocation> ...]
+           [--cells=<path>] [--extracted=<path> --lvs=<path>]
+           (--report=<path> [--shard-index=i --shard-count=n]
+            --simulation-manifest=<path> --simulation-results=<path> ...
+            --simulation-mismatch-results=<path> ...
+           | --simulation-plan-out=<path> --simulation-requests-out=<path> ...)
 
-An argument `@<rlocation>` is a file of arguments, one a line, named by its
-path in the runfiles: a spec test gets all but `--test` so, from the file
-that BUILD writes from the block's LedareBlockInfo.
+Files are named by their paths in the runfiles, or with --input-paths, as
+Bazel's actions name them, by their paths. An argument `@<path>` is a file of
+arguments, one a line (ic/ledare/arguments.py).
 
 Without --requirements-file, the spec gets its requirements message with
 nothing set, which fails if the message has required fields; a spec that
@@ -39,7 +55,7 @@ layout generator. With --extracted, the block under test is the netlist
 extracted from its layout instead of its schematic (see
 ic/ledare/layout/extracted.py), and --lvs is the binary LvsReport of the
 layout: if the layout doesn't pass LVS, or the report is of another layout,
-the test fails without simulating.
+the planning and the report fail, without simulating.
 """
 
 from __future__ import annotations
@@ -47,14 +63,14 @@ from __future__ import annotations
 import argparse
 import functools
 import importlib
-import math
 import os
+import re
 import sys
 import tempfile
 import threading
 import traceback
-import unittest
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
@@ -76,7 +92,7 @@ from ic.ledare.spec import preparation as preparation_lib
 from ic.ledare.spec import preparation_pb2, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
-from tools.python.sharded_unittest import shard_tests
+from ic.ledare.spec.reports import summarize
 
 
 def _import(reference: str) -> object:
@@ -87,6 +103,134 @@ def _import(reference: str) -> object:
 
 
 _Outcome = tuple[list[spec_report_pb2.Measurement], spec_report_pb2.TestError | None]
+
+# The part of a path that says where a program ran: the root of its
+# runfiles, or of an execution root, which a sandbox, a checkout's output
+# base or a remote worker names.
+_RUNFILES_ROOT = re.compile(r"[^\s\"']*\.runfiles/")
+_EXECUTION_ROOT = re.compile(r"[^\s\"']*/execroot/_main/")
+
+
+# An object's address in its repr ("<Bench object at 0x7f3a2c1b9d50>"),
+# which differs from run to run.
+_ADDRESS = re.compile(r"\b0x[0-9a-fA-F]{6,}\b")
+
+# What a check that raises says of the machine it ran on rather than of the
+# block: a file that couldn't be opened or read (too many open files, a full
+# disk) or memory that ran out. A rerun may not raise it, so it fails the
+# action, which Bazel then caches nothing of, rather than being recorded in
+# a report that Bazel would cache until an input changed.
+TRANSIENT = (OSError, MemoryError)
+
+
+def portable(message: str) -> str:
+    """`message`, such as a traceback, with each file of a program's runfiles
+    named by its path in the runfiles ("_main/ic/ledare/spec/runner.py"), and
+    each other file in the execution root, such as Python's own, by its path
+    there ("external/...", or relative to the working directory), and no
+    object's address, so that a report says the same wherever and whenever
+    its action ran."""
+    message = message.replace(os.getcwd() + "/", "")
+    message = _EXECUTION_ROOT.sub("", _RUNFILES_ROOT.sub("", message))
+    return _ADDRESS.sub("0x...", message)
+
+
+def raise_transient(error: BaseException) -> None:
+    """Raises `error` again if it, or what it was raised from, is `TRANSIENT`,
+    so that it fails the check's action rather than its report."""
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(cause, TRANSIENT):
+            raise error
+        cause = cause.__cause__
+
+
+@dataclass(frozen=True)
+class Case:
+    """A part of a spec check that a shard runs whole, which records what it
+    finds in the check's report: a test of the spec at one of its
+    conditions, or a check of what the block is built from."""
+
+    # What deals it to a shard, unique in the check.
+    name: str
+    # The test that a report names its error by, if it raises.
+    test: str
+    # Records what it finds in the report; what it returns is ignored.
+    run: Callable[[], object]
+
+
+def run_cases(cases: Sequence[Case], report: spec_report_pb2.SpecReport) -> None:
+    """Runs `cases`, recording what raises out of one as its test's error,
+    but what is `TRANSIENT`: a test of the spec records its own
+    (`SpecRun.run_test`)."""
+    for case in cases:
+        try:
+            case.run()
+        except Exception as error:  # noqa: BLE001 - reported as the case's error.
+            raise_transient(error)
+            report.errors.add(test=case.test, message=portable(traceback.format_exc()))
+
+
+def determinism_case(
+    reference: str,
+    generator: Generator[Message],
+    parameters: Message,
+    pdk: pdk_lib.Pdk,
+    schematic: Block,
+    report: spec_report_pb2.SpecReport,
+) -> Case:
+    """The case that records an error in `report` if building the block
+    again in this process with `generator` ("module:function",
+    `reference`) gives another circuit than `schematic`. A
+    generator that builds another circuit in another process fails the check
+    to build instead, as its simulations aren't the spec's
+    (`SpecRun.__init__`)."""
+
+    def check() -> None:
+        hashes = {
+            canonical.content_hash(generator.build_uncached(parameters, pdk).package)
+            for _ in range(2)
+        }
+        hashes.add(canonical.content_hash(schematic.package))
+        if len(hashes) != 1:
+            report.errors.add(
+                test="determinism",
+                message=(
+                    f"{reference} is not deterministic: building the block "
+                    "several times gave different circuits"
+                ),
+            )
+
+    return Case("Determinism", "determinism", check)
+
+
+def places_case(dut: Block, report: spec_report_pb2.SpecReport) -> Case:
+    """The case that records an error in `report` if a gradient can't place
+    the fingers of `dut`, an extracted netlist with its places."""
+
+    def check() -> None:
+        assert dut.places is not None
+        try:
+            dut.places()
+        except (places.PlacesError, FingerError) as error:
+            report.errors.add(
+                test="places",
+                message=f"a gradient can't place the fingers of {dut.name}: {error}",
+            )
+
+    return Case("Places", "places", check)
+
+
+def shard(cases: Sequence[Case], count: int, index: int) -> list[Case]:
+    """The cases of shard `index` of `count`: dealt round-robin in name
+    order, so that each is in one shard."""
+    if count < 1 or not 0 <= index < count:
+        raise ValueError(f"no shard {index} of {count}")
+    names = sorted(case.name for case in cases)
+    selected = {
+        name for position, name in enumerate(names) if position % count == index
+    }
+    return [case for case in cases if case.name in selected]
 
 
 class SpecRun:
@@ -155,9 +299,11 @@ class SpecRun:
 
     def run_test(
         self, name: str, conditions: Sequence[Condition] | None = None
-    ) -> list[str]:
-        """Runs test `name` at the given conditions, or all its declared ones.
-        Returns failure messages."""
+    ) -> spec_report_pb2.SpecReport:
+        """Runs test `name` at the given conditions, or all its declared ones,
+        recording its measurements, and as errors, each condition at which it
+        raised (but what is `TRANSIENT`, which it raises) or made no
+        expectation. Returns what it recorded, as a report of its own."""
         method = getattr(self.spec, name)
         declared = spec_lib.conditions_of(getattr(type(self.spec), name))
         assert declared is not None
@@ -179,11 +325,12 @@ class SpecRun:
                     method(condition, *arguments)
                 finally:
                     self.catalog.release((name, index))
-            except Exception:  # noqa: BLE001 - reported as a test error.
+            except Exception as error:  # noqa: BLE001 - reported as a test error.
+                raise_transient(error)
                 return recording.measurements, spec_report_pb2.TestError(
                     test=name,
                     condition=condition.proto(),
-                    message=traceback.format_exc(),
+                    message=portable(traceback.format_exc()),
                 )
             return recording.measurements, None
 
@@ -197,28 +344,27 @@ class SpecRun:
                 pass
         outcomes: list[_Outcome] = map_conditions(evaluate_condition, conditions)
 
-        failures: list[str] = []
+        recorded = spec_report_pb2.SpecReport()
         for condition, (measurements, error) in zip(conditions, outcomes):
-            self.report.measurements.extend(measurements)
+            recorded.measurements.extend(measurements)
+            if error is None and not measurements:
+                error = spec_report_pb2.TestError(
+                    test=name,
+                    condition=condition.proto(),
+                    message="made no expectations",
+                )
             if error is not None:
-                self.report.errors.append(error)
-                failures.append(f"[{condition.describe()}] raised:\n{error.message}")
-            for measurement in measurements:
-                if not measurement.passed:
-                    failures.append(
-                        f"[{condition.describe()}] {measurement.label} = "
-                        f"{describe_value(measurement)}, "
-                        f"limit {describe_limit(measurement.limit)}"
-                    )
-            if not measurements and error is None:
-                failures.append(f"[{condition.describe()}] made no expectations")
-        return failures
+                recorded.errors.append(error)
+        self.report.measurements.extend(recorded.measurements)
+        self.report.errors.extend(recorded.errors)
+        return recorded
 
-    def condition_cases(self, tests: Sequence[str] = ()) -> unittest.TestSuite:
-        """Cases for the selected methods, to partition over Bazel shards.
+    def cases(self, tests: Sequence[str] = ()) -> list[Case]:
+        """A case for each of the selected methods at each of its conditions,
+        to deal to a check's shards.
 
         Reject unknown selections so a typo cannot silently create an empty
-        test run. An empty selection runs every method.
+        run. An empty selection runs every method.
         """
         names = self.tests()
         unknown = sorted(set(tests) - set(names))
@@ -226,81 +372,22 @@ class SpecRun:
             raise ValueError(
                 f"{type(self.spec).__name__} has no test {', '.join(unknown)}"
             )
-        suite = unittest.TestSuite()
+        cases = []
         for name in names:
             if tests and name not in tests:
                 continue
             declared = spec_lib.conditions_of(getattr(type(self.spec), name))
             assert declared is not None
             for index, condition in enumerate(declared.resolve(self.spec.pdk)):
-
-                def check(
-                    case: unittest.TestCase,
-                    name: str = name,
-                    condition: Condition = condition,
-                ) -> None:
-                    failures = self.run_test(name, [condition])
-                    if failures:
-                        case.fail(
-                            f"{len(failures)} failure(s):\n" + "\n".join(failures)
-                        )
-
-                case_class = type(name, (unittest.TestCase,), {"runTest": check})
-                case_class.__qualname__ = (
-                    f"{type(self.spec).__name__}.{name}"
-                    f"[{index:04d}: {condition.describe()}]"
+                cases.append(
+                    Case(
+                        f"{type(self.spec).__name__}.{name}"
+                        f"[{index:04d}: {condition.describe()}]",
+                        name,
+                        functools.partial(self.run_test, name, [condition]),
+                    )
                 )
-                suite.addTest(case_class())
-        return suite
-
-
-def describe_value(measurement: spec_report_pb2.Measurement) -> str:
-    """A measurement's value with its unit, and of a statistic of samples,
-    that it is a bound and what the estimate is: "0.0169 V (the 95 % bound
-    of 50 samples' estimate 0.01407 V)"."""
-    unit = f" {measurement.unit}" if measurement.unit else ""
-    text = f"{measurement.value:.6g}{unit}"
-    if not measurement.HasField("sampled"):
-        return text
-    sampled = measurement.sampled
-    return (
-        f"{text} (the {sampled.confidence:.0%} bound of {sampled.samples} samples' "
-        f"estimate {sampled.estimate:.6g}{unit})"
-    )
-
-
-def describe_limit(limit: spec_report_pb2.Limit) -> str:
-    kind = limit.WhichOneof("kind")
-    if kind == "at_least":
-        return f">= {limit.at_least:.6g}"
-    if kind == "at_most":
-        return f"<= {limit.at_most:.6g}"
-    return f"in [{limit.between.low:.6g}, {limit.between.high:.6g}]"
-
-
-def summarize(report: spec_report_pb2.SpecReport) -> None:
-    """Fills in `report.expectations` from its measurements."""
-    groups: dict[tuple[str, str], list[spec_report_pb2.Measurement]] = {}
-    for measurement in report.measurements:
-        groups.setdefault((measurement.test, measurement.label), []).append(measurement)
-    del report.expectations[:]
-    for (test, label), measurements in sorted(groups.items()):
-        # NaN (e.g. a failed measurement) counts as the worst.
-        worst = min(
-            measurements,
-            key=lambda m: (
-                -math.inf if math.isnan(m.relative_margin) else m.relative_margin
-            ),
-        )
-        failures = sum(1 for m in measurements if not m.passed)
-        report.expectations.add(
-            test=test,
-            label=label,
-            passed=failures == 0,
-            evaluations=len(measurements),
-            failures=failures,
-            worst=worst,
-        )
+        return cases
 
 
 P = TypeVar("P", bound=Message)
@@ -422,35 +509,11 @@ def run_spec(
     return report
 
 
-def _print_summary(report: spec_report_pb2.SpecReport) -> None:
-    print(f"\nSpec report for {report.block} on {report.pdk} ({report.module}):")
-    for summary in report.expectations:
-        worst = summary.worst
-        status = "PASS" if summary.passed else "FAIL"
-        print(
-            f"  {status} {summary.test}/{summary.label}: worst "
-            f"{describe_value(worst)} ({describe_limit(worst.limit)}, "
-            f"margin {worst.relative_margin:+.1%}) over {summary.evaluations} "
-            f"conditions"
-        )
-    for error in report.errors:
-        print(f"  ERROR {error.test}: {error.message.splitlines()[-1]}")
-
-
-def _write_report(report: spec_report_pb2.SpecReport) -> None:
-    directory = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
-    if not directory:
-        return
-    shard = os.environ.get("TEST_SHARD_INDEX")
-    name = f"spec_report_{shard}.textproto" if shard else "spec_report.textproto"
-    Path(directory, name).write_text(text_format.MessageToString(report))
-
-
-def _support_sharding() -> None:
-    """Tells Bazel that the test shards (or fails in every shard)."""
-    status_file = os.environ.get("TEST_SHARD_STATUS_FILE")
-    if status_file:
-        Path(status_file).touch()
+def write_report(report: spec_report_pb2.SpecReport, path: Path) -> None:
+    """Writes `report` to `path` as a textproto, which says the same for the
+    same report: a check's report is an action's output, which the actions
+    that read it are cached by."""
+    path.write_text(text_format.MessageToString(report))
 
 
 def _runfile(path: str) -> Path:
@@ -499,6 +562,10 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--extracted")
     parser.add_argument("--lvs")
     parser.add_argument("--input-paths", action="store_true")
+    # The check: the report of shard --shard-index of --shard-count.
+    parser.add_argument("--report")
+    parser.add_argument("--shard-index", type=int, default=0)
+    parser.add_argument("--shard-count", type=int, default=1)
     parser.add_argument("--simulation-plan-out")
     parser.add_argument("--simulation-requests-out")
     parser.add_argument("--simulation-previous")
@@ -511,7 +578,6 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--simulation-batch-count", type=int, default=1)
     parser.add_argument("--simulation-stages", type=int, default=1)
     parser.add_argument("--simulation-final", action="store_true")
-    parser.add_argument("--test", action="append", default=[])
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     if bool(args.extracted) != bool(args.lvs):
@@ -519,8 +585,15 @@ def main(argv: Sequence[str]) -> int:
     planning = args.simulation_plan_out is not None
     if planning != (args.simulation_requests_out is not None):
         parser.error("simulation plan and requests outputs go together")
-    if planning and (args.test or args.simulation_manifest):
+    if planning == (args.report is not None):
+        parser.error(
+            "a run either plans the simulations (--simulation-plan-out) or "
+            "writes a report (--report)"
+        )
+    if planning and args.simulation_manifest:
         parser.error("simulation planning covers the complete shared spec pool")
+    if args.shard_count < 1 or not 0 <= args.shard_index < args.shard_count:
+        parser.error(f"no shard {args.shard_index} of {args.shard_count}")
 
     imported = _import(args.generator)
     if not isinstance(imported, Generator):
@@ -553,24 +626,16 @@ def main(argv: Sequence[str]) -> int:
         try:
             dut = extracted.block(schematic, extracted_file.read_text(), lvs)
         except extracted.UnverifiedError as error:
-            message = (
+            # The layout of a generated block that fails LVS is a gap in
+            # what `finish` and the checks before LVS catch, not a failure
+            # of the block's spec, so it fails the check's planning and
+            # report actions (decisions/verification.md, "Post-layout
+            # results need a layout that passes LVS").
+            print(
                 f"Not simulated: {error}. See {args.block}_{pdk.name}_lvs for "
-                "netgen's report."
+                "netgen's report.",
+                file=sys.stderr,
             )
-            print(message)
-            # The report says why there are no results, and datasheets show
-            # its column as unverified.
-            _write_report(
-                spec_report_pb2.SpecReport(
-                    block=args.block,
-                    pdk=pdk.name,
-                    module=schematic.name,
-                    netlist=spec_report_pb2.SpecReport.EXTRACTED,
-                    lvs=lvs,
-                    errors=[spec_report_pb2.TestError(test="lvs", message=message)],
-                )
-            )
-            _support_sharding()
             return 1
         netlist = spec_report_pb2.SpecReport.EXTRACTED
     else:
@@ -647,55 +712,28 @@ def main(argv: Sequence[str]) -> int:
         else None
     )
     run = SpecRun(instance, report, prepared, results)
+    if not run.tests():
+        print(
+            f"{args.spec} has no tests (methods decorated with @spec)", file=sys.stderr
+        )
+        return 1
 
-    suite = unittest.TestSuite()
-
-    def check_determinism(case: unittest.TestCase) -> None:
-        hashes = {
-            canonical.content_hash(generator.build_uncached(params, pdk).package)
-            for _ in range(2)
-        }
-        hashes.add(canonical.content_hash(schematic.package))
-        if len(hashes) != 1:
-            case.fail(
-                f"{args.generator} is not deterministic: building the block "
-                "several times gave different circuits"
-            )
-
-    determinism = type(
-        "Determinism", (unittest.TestCase,), {"runTest": check_determinism}
-    )
-    suite.addTest(determinism())
-
-    def check_places(case: unittest.TestCase) -> None:
-        assert dut.places is not None
-        try:
-            dut.places()
-        except (places.PlacesError, FingerError) as error:
-            case.fail(f"a gradient can't place the fingers of {dut.name}: {error}")
-
+    cases = [
+        determinism_case(args.generator, generator, params, pdk, schematic, report)
+    ]
     if args.extracted and dut.places is not None:
         # Every extracted device is a drawn finger, with its nets, so that
         # a gradient shifts each where it is, whether or not a test uses
         # one.
-        suite.addTest(type("Places", (unittest.TestCase,), {"runTest": check_places})())
-    suite.addTests(run.condition_cases(args.test))
-    if not run.tests():
-        print(f"{args.spec} has no tests (methods decorated with @spec)")
-        return 1
-
-    _support_sharding()
-    suite = shard_tests(
-        suite,
-        shard_count=int(os.environ.get("TEST_TOTAL_SHARDS", "1")),
-        shard_index=int(os.environ.get("TEST_SHARD_INDEX", "0")),
-    )
-    result = unittest.TextTestRunner(verbosity=2).run(suite)
-    run.close()
+        cases.append(places_case(dut, report))
+    cases += run.cases()
+    try:
+        run_cases(shard(cases, args.shard_count, args.shard_index), report)
+    finally:
+        run.close()
     summarize(report)
-    _print_summary(report)
-    _write_report(report)
-    return 0 if result.wasSuccessful() else 1
+    write_report(report, Path(args.report))
+    return 0
 
 
 if __name__ == "__main__":

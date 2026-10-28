@@ -19,7 +19,7 @@ from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground
 from ic.ledare.sim import kernel, session_pb2
 from ic.ledare.sim.simulator import Op
 from ic.ledare.spec import preparation as prep
-from ic.ledare.spec import preparation_pb2, spec_report_pb2
+from ic.ledare.spec import preparation_pb2, reading, spec_report_pb2
 from ic.ledare.spec.bench import (
     Bench,
     Done,
@@ -212,9 +212,9 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual(len(list((self.root / "requests").iterdir())), 13)
         results = self._results(plan, self.root / "requests", "results")
         run = SpecRun(instance, spec_report_pb2.SpecReport(), plan, results)
-        self.assertEqual(run.run_test("test_first"), [])
-        self.assertEqual(run.run_test("test_second"), [])
-        self.assertEqual(run.run_test("test_population"), [])
+        self.assertEqual(reading.failures(run.run_test("test_first")), [])
+        self.assertEqual(reading.failures(run.run_test("test_second")), [])
+        self.assertEqual(reading.failures(run.run_test("test_population")), [])
 
     def test_sky130_population_preserves_complete_seed_sessions(self) -> None:
         pdk = pdk_lib.load("sky130A")
@@ -246,7 +246,7 @@ class PreparationTest(unittest.TestCase):
         with patch(
             "ic.ledare.spec.runner.preparation_lib.local", return_value=(plan, results)
         ):
-            self.assertEqual(run.run_test("test_first"), [])
+            self.assertEqual(reading.failures(run.run_test("test_first")), [])
         self.assertEqual(len(list((self.root / "requests").iterdir())), 1)
         with self.assertRaisesRegex(ValueError, "has no test"):
             prep.Catalog(run.spec, ["missing"])
@@ -307,7 +307,7 @@ class PreparationTest(unittest.TestCase):
                 "ic.ledare.spec.runner.preparation_lib.local", side_effect=local
             ) as prepare,
         ):
-            self.assertEqual(run.run_test("test_first"), [])
+            self.assertEqual(reading.failures(run.run_test("test_first")), [])
             self.assertEqual(prepare.call_count, 1)
 
     def test_undeclared_method_and_argument_variants_never_execute(self) -> None:
@@ -629,8 +629,8 @@ class PreparationTest(unittest.TestCase):
             "ic.ledare.spec.runner.preparation_lib.local",
             side_effect=RuntimeError("solver failed"),
         ) as local:
-            self.assertTrue(run.run_test("test_first"))
-            self.assertTrue(run.run_test("test_second"))
+            self.assertTrue(reading.failures(run.run_test("test_first")))
+            self.assertTrue(reading.failures(run.run_test("test_second")))
             self.assertEqual(local.call_count, 1)
             self.assertIsNone(run._temporary)
 
