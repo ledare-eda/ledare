@@ -468,9 +468,9 @@ message CapacitorLayout {
 
 // The limits on the current in a layout's wires and cuts, as the PDK's
 // sources tabulate them, and the resistances of its conductors and cuts
-// (see ic/ledare/docs/proposals/electromigration.md). A descriptor without
-// `columns` has no limits: the check reports every block on it as
-// unchecked.
+// (see ic/ledare/docs/proposals/electromigration.md). Every descriptor
+// gives limits, which ic/ledare/layout/tech_test.py requires: the check
+// fails, naming the PDK, on one without `columns`.
 message ElectromigrationRules {
   // The limits at each temperature that a source tabulates, coolest first.
   // A use's temperature takes the column of the coolest tabulated
@@ -503,7 +503,7 @@ message CurrentLimit {
   // A steady current, or one always pulsed in the same direction, in mA.
   double unidirectional_ma = 3;
   // A current that reverses, averaged over the direction with the higher
-  // peak, in mA.
+  // peak, in mA; 0 where the source gives none (SKY130's tech LEF).
   double bidirectional_ma = 4;
   // The RMS current, in mA; 0 where the source gives none.
   double rms_ma = 5;

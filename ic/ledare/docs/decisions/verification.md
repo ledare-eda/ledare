@@ -1257,16 +1257,41 @@ RSCAPM, "MiM top plate sheet resistance", 5.8 Ω a square, 4.8 to 6.8, of
 SkyWater's device details (google/skywater-pdk,
 docs/rules/device-details/cap_mim/cap_mim-table0.rst), as its comment
 says; GF180MCU's low variants give
-every cut 0 Ω, no bound, so its cuts' low value is their typical. sky130A
-has no limits until step 4, so the test reports every block on it as
-unchecked. tech_test.py checks every descriptor for a limit of every wire
-and cut that isn't unlimited, in every column, and a resistance of each,
-and pins the manual's figures. *Rejected:* the limits in `LayoutRules`
+every cut 0 Ω, no bound, so its cuts' low value is their typical;
+sky130A's limits are the next entry's. Every descriptor gives limits,
+which tech_test.py requires, and the test fails, naming the PDK, on one
+that gives none, rather than reporting every block on it unchecked, a
+quiet default that the strict opt-out (below) exists to avoid.
+tech_test.py checks every descriptor for a limit of every wire and cut
+that isn't unlimited, in every column, each column's figures given alike
+by kind of layer, and a resistance of each, and pins the sources'
+figures. *Rejected:* the limits in `LayoutRules`
 (no layout code draws by them); one figure per limit derated by the
 manual's formula (it gives only thin metal's columns, and holds below
 110 °C); reading Magic's tech file when the check runs (the test would
 need the PDK's files); borrowing a neighbouring layer's resistance for
-sky130A's plate (the foundry gives its own).
+sky130A's plate (the foundry gives its own); a PDK without limits
+leaving its blocks unchecked (nothing at a target would say that the
+check is off).
+
+**SKY130's limits are its standard cells' tech LEF's, read per cut, at
+90 °C only.** SkyWater publishes none, so sky130A's descriptor takes
+`sky130_fd_sc_hd__nom.tlef`'s (at the commit that the pinned PDK's
+nodeinfo.json names), of undocumented origin, as its comment says: each
+metal's average current per µm and its RMS, and each cut's average per
+cut, as the file's comments read it ("mA per via") and GF180MCU's
+standard cells' LEF writes its manual's figure per via, though the LEF
+format reads a cut's per µm² of its area, which would let a `via1` carry
+a sixtieth of what a least-width `met1` may. Its one column, 90 °C,
+covers no hotter use ("no source covers sky130A at 125 °C"); it gives no
+bidirectional figure (0); `li`, its contacts and `capm` are unlimited;
+and the MIM vias have via3's figure, as they are drawn on its layer.
+*Rejected* (proposals/electromigration.md, decision 3): a column derived
+to 125 °C with GF180MCU's activation energy and exponent (another
+process's assumed constants, beyond the range that its manual gives
+them); Tim Edwards' estimates (no cuts and no temperature); the cuts per
+µm² (as above); no limits until SkyWater publishes some (every block
+unchecked).
 
 **Each net's current is split over a mesh of its drawn metal, and a wire
 is held to its limit at its cross-sections.** The limits are an average
@@ -1384,9 +1409,9 @@ too, as the rule is that an opt-out names the check, with a reason,
 wherever the check has nothing to read. It is the target's, a plain
 string, the same on every PDK, and a variant's own, as each is a use; a
 known shortfall listed where the check measures nothing (an opt-out, a
-PDK without limits, a block of blocks) fails. The targets that opt out
-today and the blocks that list shortfalls are in the proposal's step 2
-and the blocks' READMEs. *Rejected:* a report that fails nothing (a wire
+block of blocks) fails. The targets that opt out today and the blocks
+that list shortfalls are in the proposal's steps 2 to 4 and the blocks'
+READMEs. *Rejected:* a report that fails nothing (a wire
 that wears out is a design error, and a report alone rewards no width);
 entries without a bound (a listed shortfall could grow unseen); the
 spec's refusals alone as the opt-out (nothing there says that the check
@@ -1397,11 +1422,11 @@ that it misses).
 
 ## Deferred
 
-* **Electromigration beyond GF180MCU's DC states.** The electromigration
-  test (above) holds sky130A's blocks to no limit, and checks no
-  switching block and no block of blocks:
+* **Electromigration of switching blocks and blocks of blocks.** The
+  electromigration test (above) checks no switching block, and no block
+  of blocks, even at DC:
   [proposals/electromigration.md](../proposals/electromigration.md)'s
-  steps 4 to 6, decided and not built.
+  steps 5 and 6, decided and not built.
 * **Electromigration at the resistors' and capacitors' corners.** The
   electromigration test simulates every MOSFET corner with resistors and
   capacitors typical, as the conditions have no dimension of passive

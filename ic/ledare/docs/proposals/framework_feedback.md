@@ -2,13 +2,13 @@
 
 Status: a list, not one design. It collects what the agents who built
 !188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230,
-!233, !234, !237, !238 and !249 reported about Ledare itself (gaps, footguns,
-error messages, ergonomics, tooling and docs), each claim about the code
-checked against `main`, and the work that those merge requests left in
-flight. Each item is small enough for a merge request of its own, or
-names the proposal that holds its design, or says that the user has
-deferred it. When one is done, remove it here and record any decision in
-[decisions/](../decisions/); git keeps this list's history.
+!233, !234, !237, !238, !249 and !250 reported about Ledare itself (gaps,
+footguns, error messages, ergonomics, tooling and docs), each claim about
+the code checked against `main`, and the work that those merge requests
+left in flight. Each item is small enough for a merge request of its
+own, or names the proposal that holds its design, or says that the user
+has deferred it. When one is done, remove it here and record any
+decision in [decisions/](../decisions/); git keeps this list's history.
 
 An item names the merge requests whose authors raised it:
 
@@ -35,6 +35,7 @@ An item names the merge requests whose authors raised it:
 | !237 | A spec check as build actions that write its reports, which its test only reads, and the qualification tables checked against them |
 | !238 | The electromigration check's DC states on GF180MCU at one condition (electromigration.md's step 2) |
 | !249 | The electromigration check at every MOSFET corner and the use's supplies, and a sweep's `em` column (electromigration.md's step 3) |
+| !250 | SKY130's electromigration limits, at 90 °C, and the sky130A uses (electromigration.md's step 4) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -48,14 +49,18 @@ and functions rather than lines, which move.
   figures are under way.
 - **An electromigration check**: designed in
   [electromigration.md](electromigration.md), which the user has
-  decided. Its steps 1 to 3 are built (!233, !238, !249): the declared
-  hooks, and the DC check on GF180MCU at every MOSFET corner, with
-  resistors and capacitors typical, and each supply of the use, with a
-  sweep's `em` column; SKY130's limits, switching blocks and blocks of
-  blocks aren't, nor the resistors' corners (step 8), nor step 7, which fixes every listed
-  shortfall or records here what Ledare lacks to fix it. The Miller OTA's and the voltage divider's
-  pictures fall short at their least widths and list it
-  (`known_overcurrents`) until step 7 states their widths.
+  decided. Its steps 1 to 4 are built (!233, !238, !249, !250): the
+  declared hooks, and the DC check on GF180MCU and SKY130 at every MOSFET
+  corner, with resistors and capacitors typical, and each supply of the
+  use, with a sweep's `em` column; switching blocks and blocks of blocks
+  aren't, nor the resistors' corners (step 8), nor step 7, which fixes
+  every listed shortfall or records here what Ledare lacks to fix it.
+  The Miller OTA's and the voltage divider's pictures fall short on
+  gf180mcuD at their least widths and list it (`known_overcurrents`)
+  until step 7 states their widths; the resistor-load preamplifier's
+  falls short on sky130A in `vdd`'s `m1` run from its loads and the
+  `via1` where it lands, which a `width` doesn't size, and lists them
+  until step 7.
 - **Gap 20, a collector of one side of a row's bundle**
   ([routing_pictures.md](routing_pictures.md)). The reason for it is
   the folded cascode's finger counts, and the resistor-load
@@ -410,6 +415,20 @@ costs:
   collect the mirror's and the lower sink row's sources, which needed
   the width only for their vias. *Proposal:* a width per column or per
   run.
+- **A width sizes only `m2` and up** (!250), so a supply's current on an
+  `m1` run can't be widened: `m1` segments keep their least width, and a
+  via that one meets stays one cut at that layer (routing.md, "Wire
+  widths"). The resistor-load preamplifier's picture draws `vdd` from
+  its loads' heads to its straps on one `m1` run, 0.14 µm, which a
+  parent joining one strap alone fills with the tail's 0.417 mA: 1.06 of
+  SKY130's `m1` limit at 90 °C, and 1.44 of the one `via1` where it
+  lands. `width("vdd", 600)` widens the straps to 0.6 µm and leaves both
+  as they were, so the block lists them (`known_overcurrents`), which
+  step 7 of [electromigration.md](electromigration.md) must fix or
+  record here. *Proposal:* the picture draws such a run on `m2`, from a
+  via at each head, which a width sizes, each head's `via1` carrying one
+  strip's share (about 0.1 mA, 0.36 of its limit); or a width that sizes
+  a named net's `m1` runs where they aren't a row's contacts' lanes.
 - **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench,
   samples)` in `@spec`, !192). No sweep or command line can scale it,
   so an 800-sample comparison took scratch code. *Proposal:* a sweep
@@ -982,6 +1001,24 @@ costs:
   the descriptor's sections in files of their own (`layout`,
   `simulation`, `electromigration`), each tool depending on those that it
   reads, and LVS's and the extraction's tools on their process's alone.
+- **A sky130A session is almost all model loading** (!250). An
+  electromigration pool's session on sky130A takes 7.7 s of CPU, of
+  which ngspice spends 6.5 s loading the models, and a deck that
+  simulates the operating point at three supplies, `alter`ing the supply
+  between them, takes as long as one at one. A pool's action is one
+  condition, so the check's 15 conditions a state load the models 30
+  times: 3.9 minutes of CPU a state, 75 minutes for today's sky130A
+  targets. Every spec's pool on sky130A pays the same per condition.
+  *Planned:* electromigration.md's step 9, a session for a corner's
+  supplies, and step 10, a sweep's DC currents simulated once, their
+  gains to be measured after Ledare loads only a corner's section of a
+  model library, an MR of its own.
+- **What a pool's actions cost is in no report** (!250). Measuring the
+  sky130A pools' CPU took the build event protocol's per-mnemonic
+  metrics (`--experimental_record_metrics_for_all_mnemonics`, their
+  `LedareSimulate` user and system time) and the execution log's wall
+  time per action, one pool built at a time on a cold cache.
+  *Proposal:* a line in simulations.md on how to measure a pool.
 - **A pool plans every stage, also with nothing to simulate** (!238).
   `_pool` (spec/simulation.bzl) makes a planning action for each stage
   and one more, each importing the block's code and its PDK, and a
@@ -1006,11 +1043,11 @@ costs:
   kernel's start, Python and its imports, not ngspice's, so the
   electromigration check's sessions cost several times the proposal's
   estimate (electromigration.md, step 3, gives the figures); on sky130A,
-  whose sessions take about 13 s, the start doesn't matter, and loading
-  the models does, which electromigration.md's steps 9 and 10 plan to
-  cut. *Proposal:* if gf180mcuD's pools' cost comes to matter, a solver
-  action that runs several of a stage's requests, trading a request's own
-  cache entry for fewer starts.
+  whose sessions take about 7.7 s of CPU (step 4), the start doesn't
+  matter, and loading the models does, which electromigration.md's
+  steps 9 and 10 plan to cut. *Proposal:* if gf180mcuD's pools' cost
+  comes to matter, a solver action that runs several of a stage's
+  requests, trading a request's own cache entry for fewer starts.
 
 ## What works well
 
@@ -1135,6 +1172,11 @@ costs:
   AC analysis gives the phase margin as well as the gain, so the spec
   tests on both PDKs, before and after layout, reran in seconds from
   cached simulations, 90 measurements more each.
+- The electromigration test's program simulates its states itself when
+  given no pool (`simulated`, as a sweep does), so what a sweep's variant
+  spends on `em` was measured by running the test's arguments without the
+  pool's (!250): 54 s and 3.3 minutes of CPU for a block of one state on
+  sky130A at four workers.
 - A new check's simulations fit the pools as they are (!238): the
   electromigration test's pool is a rule of a few lines over `_pool`, and
   its measurement a `Bench` of two stages, the operating point and the

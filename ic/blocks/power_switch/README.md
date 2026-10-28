@@ -133,10 +133,12 @@ lowering widens to fit them, with them: 25 % of the cell on sky130A and
   on gf180mcuD), and 0.7 mV without them.
 
 At least width the wires would also break the PDKs' electromigration
-limits, which the block's electromigration test holds them to on
-gf180mcuD (decisions/verification.md, "The electromigration test"; at
-its widths it passes, at 0.80 of its limit at worst), and on sky130A
-from step 4 of proposals/electromigration.md. On gf180mcuD each `vvdd`
+limits, which the block's electromigration test holds them to
+(decisions/verification.md, "The electromigration test"; at its widths
+it passes, at 0.80 of its limit at worst on gf180mcuD at 125 °C, and at
+0.25 on sky130A at 90 °C, `vdd`'s 3 × 3 `via2` arrays where its column
+lands, 0.118 mA a cut, against SKY130's standard cells' tech LEF's
+0.48). On gf180mcuD each `vvdd`
 track carries half the domain's current, 0.40 mA, 1.4 mA per µm of its
 0.28 µm, and `vvdd`'s column all of it, 0.80 mA, 2.9 mA per µm, through
 one cut where they meet, and `vdd`'s landing 0.80 mA through one cut,

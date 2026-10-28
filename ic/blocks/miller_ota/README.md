@@ -1698,8 +1698,13 @@ the supplies' `m2` tracks and `out`'s strap, 2.01; the supplies' `m1`
 rails, 0.38 µm, 1.63 and 1.48; and `out`'s `m2` track, which carries half
 its current to the strap, 1.01. `known_overcurrents` lists them, with
 those figures, until the pictures state widths (`width`), which a change
-of its own will. On sky130A, whose descriptor gives no limits yet, the
-test reports the OTA as unchecked.
+of its own will. On sky130A, held to SKY130's limits at its use's 90 °C
+(its standard cells' tech LEF), the same least widths pass: its supplies
+carry less, 0.296 and 0.316 mA in `vss` and `vdd` at most, and the limits
+are higher, 0.29 mA a `via1` and 6.8 mA per µm of `m3`, against 0.18 and
+0.67 on gf180mcuD. The most, at sf and 1.1 of the supply and the low
+resistances, is one `via1` where a `vss` strap lands on the bottom rail,
+0.175 mA, 0.60 of its limit, and `vdd`'s on the top rail, 0.56.
 
 ### 8. No dummies
 

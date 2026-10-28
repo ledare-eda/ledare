@@ -147,12 +147,12 @@ ledare_block(
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the
     # capacitors, the output's range, the offset as fractions of it, the
-    # phase margin, on sky130A the supply current that the stage's
-    # amplifier may draw, and on gf180mcuD where the chip runs for its
-    # lifetime.
+    # phase margin, where the chip runs for its lifetime, and on sky130A
+    # the supply current that the stage's amplifier may draw.
     requirements = {
         process: {
             "converter_bits": SAR_ADC[process]["converter_bits"],
+            "electromigration": SAR_ADC[process]["electromigration"],
             "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
             "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
             "load": SAR_ADC[process]["stage_load"],
@@ -168,10 +168,6 @@ ledare_block(
             {} if process == "gf180mcuD" else {
                 "max_supply_current": SAR_ADC[process]["stage_supply_current"],
             }
-        ) | (
-            # Where the converter's chip runs for its lifetime, on gf180mcuD,
-            # whose descriptor alone gives electromigration limits so far.
-            {"electromigration": SAR_ADC[process]["electromigration"]} if process == "gf180mcuD" else {}
         )
         for process in _PARAMETERS_FILES
     },

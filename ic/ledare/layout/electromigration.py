@@ -61,8 +61,9 @@ test unless the block's `known_overcurrents` lists its net and layer with
 the worst ratio it accepts. The target of a block whose spec declares no
 DC state (or which has no spec) lists `no_electromigration_check = "why"`
 in its BUILD.bazel, and no other may: the check reports it as unchecked.
-So does it a block on a PDK whose descriptor gives no limits, and a cell
-that places others (`places_others`).
+So does it a cell that places others (`places_others`). A PDK whose
+descriptor gives no limits fails the check, naming the PDK, rather than
+leaving its blocks unchecked.
 
     electromigration check --cells=<rlocation> --circuit=<rlocation>
         --pdk=gf180mcuD --block=<label> --generator=module:function
@@ -1905,14 +1906,19 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
     """The conditions at which the check simulates the DC states that
     `spec` declares: every MOSFET corner (`corners()`, the typical first),
     with resistors and capacitors typical, at each supply that the use
-    states, at the junction
-    temperature that it states. None (`[]`) where the check measures
-    nothing: the spec declares no DC state, or the PDK gives no limits.
-    Raises
-    ElectromigrationError for a use that states no lifetime, and TechError
-    for one that no limits cover."""
-    if not dc_states(type(spec)) or not tech.current_limits:
+    states, at the junction temperature that it states. None (`[]`) where
+    the spec declares no DC state. Raises ElectromigrationError for a PDK
+    whose descriptor gives no limits and a use that states no lifetime,
+    and TechError for one that no limits cover."""
+    if not dc_states(type(spec)):
         return []
+    if not tech.current_limits:
+        raise ElectromigrationError(
+            f"{target} on {tech.name}: {tech.name}'s descriptor gives no "
+            "electromigration limits, which the check holds the layout's wires "
+            "and cuts to: give it its sources' limits (`electromigration` in "
+            "the descriptor, ElectromigrationRules in ic/ledare/pdk/pdk.proto)"
+        )
     use = find_use(spec.requirements, target, tech.name)
     tech.limit_column(use.temperature.celsius)
     stated = (
@@ -2066,11 +2072,11 @@ def measure_layout(
     (`conditions_of`), whose currents `simulate` gives; and what the
     network can't carry as drawn (`measure_entering`), which the report's
     `error` says too. Reported as unchecked: a target that opts out
-    (`no_check`), a block without a DC state, a PDK without limits and a
-    cell that places others (`places_others`). Raises ValueError
-    (ElectromigrationError, or TechError) for a use that states no
-    lifetime, or that no limits cover, and for a layout or a circuit that
-    the check can't measure."""
+    (`no_check`), a block without a DC state and a cell that places others
+    (`places_others`). Raises ValueError (ElectromigrationError, or
+    TechError) for a PDK without limits, a use that states no lifetime, or
+    that no limits cover, and for a layout or a circuit that the check
+    can't measure."""
     report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
     if no_check:
         report.unchecked = no_check
@@ -2080,8 +2086,6 @@ def measure_layout(
         report.unchecked = (
             f"its spec declares no DC state: {no_operating_point_reason(type(spec))}"
         )
-    elif not tech.current_limits:
-        report.unchecked = f"{tech.name}'s descriptor gives no electromigration limits"
     elif cell.instances:
         report.unchecked = f"{cell.name} {places_others(cell)}"
     if report.unchecked:
@@ -2128,7 +2132,8 @@ def check(
             cell, package, tech, spec, target, simulate, no_check
         )
     except ValueError as error:
-        # ElectromigrationError, or TechError for a use that no limits cover.
+        # ElectromigrationError (a PDK without limits, a use without a
+        # lifetime), or TechError for a use that no limits cover.
         report.error = str(error)
         return report, [str(error)]
     if measured.unchecked:
@@ -2250,8 +2255,9 @@ def run_check(args: argparse.Namespace) -> bool:
 
 def run_plan(args: argparse.Namespace) -> bool:
     """Plans the pool's simulations of the DC states, or none where the
-    check simulates nothing: a block without a DC state, a PDK without
-    limits, a cell that places others."""
+    check simulates nothing (a block without a DC state, a cell that
+    places others) or fails before simulating (a PDK without limits, a use
+    without a lifetime), which the test reports."""
     if os.environ.get("LEDARE_WORKERS", "1") != "1":
         raise ValueError("electromigration planning must use one CPU")
     pdk = pdk_lib.load(args.pdk)

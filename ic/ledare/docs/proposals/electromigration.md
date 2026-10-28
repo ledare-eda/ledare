@@ -1,11 +1,11 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); steps 1 to 3 are built (!233, !238, !249),
-their decisions recorded in decisions/specs.md and
+([Decisions](#decisions)); steps 1 to 4 are built (!233, !238, !249,
+!250), their decisions recorded in decisions/specs.md and
 decisions/verification.md, and the rest isn't. A probe in `scratch/`
 built the network that it proposes and measured what the check would
-find, and steps 2 and 3's checks measured it again ([What it would find
+find, and steps 2 to 4's checks measured it again ([What it would find
 today](#what-it-would-find-today)).
 
 ## Summary
@@ -16,9 +16,9 @@ had nothing that rewarded it
 ([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
 a search that narrowed a supply to save area met no check, and the
 folded cascode's supplies were as wide as its parameter file's arithmetic
-said, which nothing verified. Steps 2 and 3 check it on GF180MCU, at
-every MOSFET corner, with resistors and capacitors typical, and each
-supply that the use states; SKY130, switching blocks and blocks of
+said, which nothing verified. Steps 2 to 4 check it on GF180MCU and
+SKY130, at every MOSFET corner, with resistors and capacitors typical,
+and each supply that the use states; switching blocks and blocks of
 blocks are decided and not built, and the resistors' corners aren't
 simulated until step 8 (decisions/verification.md, "Deferred"). This
 proposal adds:
@@ -294,7 +294,7 @@ quietly. So both are requirements:
 - **Today's uses**: no product here states its lifetime or its supply.
   Step 2 gave them, with comments that say so, 125 °C on gf180mcuD, the
   hottest temperature that any block's spec checks, at which the folded
-  cascode's parameter file reckons its widths, and step 4 gives them
+  cascode's parameter file reckons its widths, and step 4 gave them
   90 °C on sky130A, the only temperature that its source covers; and on
   both, supplies of 0.9, 1.0 and 1.1, the tolerance of `pvt`, at which
   eight of the ten blocks' specs check that they work. The SAR ADC's
@@ -382,7 +382,8 @@ the power switch's `vvdd` carries from its drains. The per-via reading
 rests on the comments, on that mismatch, and on GF180MCU's standard
 cells, whose tech LEF writes its vias' `DCCURRENTDENSITY AVERAGE 0.18`,
 the manual's figure per via at 125 °C, not per µm²
-(fossi-foundation/gf180mcu_fd_sc_mcu7t5v0,
+(fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0,
+commit `0ef8889a`, which the pinned gf180mcuD's nodeinfo.json names,
 `tech/gf180mcu_5LM_1TM_11K_7t_tech.lef`). Edwards' figures are the
 open_pdks maintainer's, labelled "Electromigration rules (estimated)"
 in his spreadsheet of SKY130's layers. The LEF's are 4.3 times Edwards'
@@ -525,9 +526,9 @@ and `resistance(layer, corner, below=..., implant=...)`.
 ic/ledare/layout/tech_test.py checks the descriptors as it checks their
 layout rules: `DescriptorTest`, that a descriptor with any limits has,
 in every column, one for every metal and cut that isn't `unlimited`, and
-that every descriptor has every resistance (so sky130A, which has no
-limits until step 4, passes with its resistances, and every block on it
-is reported as unchecked); `PdkTest.test_rules`, values pinned from the
+that every descriptor has every resistance (so sky130A, which had no
+limits until step 4, passed with its resistances, and every block on it
+was reported as unchecked); `PdkTest.test_rules`, values pinned from the
 sources (GF180MCU's 0.67 and 1.5 mA per µm and 0.18 and 0.14 mA a cut at
 125 °C, 1.0 and 0.28 at 110 °C). *Rejected:* the limits in `LayoutRules`
 (they are no rule that the layout code draws by, and generating a layout
@@ -821,8 +822,8 @@ brackets the LEF's column derived to 125 °C, with the currents at
 | Preamplifier | 0.94: `vss`'s one `via1`, 0.169 mA; 0.90 its `m3` strap, 0.28 µm | |
 | Miller OTA (rows engine, before !229) | 2.78: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA/µm, joined at an end; 2.32 `vdd`'s `via1`, 0.417 mA; 2.10 with every pin joined: `vss`'s `via1` and `via2` and `out`'s `via2`, 0.377 mA a cut | 0.58: `vss`'s `via1`, 0.168 mA [1.56; 0.81, `vss`'s `m1`, 0.32 µm] |
 | Resistor-load preamplifier (rows engine) | | 1.44: `vdd`'s `via1`, 0.417 mA, one pin joined at an end; 0.89 with every pin joined [3.83; 2.29, `vdd`'s `m1`, 0.14 µm, 1.49 mA/µm] |
-| Miller OTA on its pictures, by step 2's check (tt, nominal supply) | 2.74: `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm, joined at an end; 2.63 `vss`'s; 2.35 `vdd`'s `via1` and `via2`, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the `m2` tracks and `out`'s strap; 1.60 and 1.46 the `m1` rails | unchecked until step 4 |
-| Voltage divider, by step 2's check | 1.45: the `m1` from each resistor's head, 0.23 µm, 0.974 mA/µm (0.224 mA); 1.24 `vin`'s and `vss`'s `via1` and `via2`; 1.19 their `m3` straps | unchecked until step 4 |
+| Miller OTA on its pictures, by step 2's check (tt, nominal supply) | 2.74: `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm, joined at an end; 2.63 `vss`'s; 2.35 `vdd`'s `via1` and `via2`, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the `m2` tracks and `out`'s strap; 1.60 and 1.46 the `m1` rails | 0.60 by step 4's check: `vss`'s `via1`, 0.175 mA, at sf and 1.1 of the supply |
+| Voltage divider, by step 2's check | 1.45: the `m1` from each resistor's head, 0.23 µm, 0.974 mA/µm (0.224 mA); 1.24 `vin`'s and `vss`'s `via1` and `via2`; 1.19 their `m3` straps | 0.36 by step 4's: `vin`'s and `vss`'s `via1`, 0.104 mA, at 1.1 of the supply |
 
 Step 2's check measured today's blocks again on gf180mcuD at 125 °C, at
 the typical corner and the nominal supply only, the Miller OTA on the
@@ -874,6 +875,34 @@ pass at typical resistors falling short: the contacts on the resistors'
 heads at 1.09, and the two-and-two variant's `m3` straps at 1.22, 0.98
 at typical resistors; and at `res_ss`, which draws less, the two-and-two
 variant's `m1` still at 1.003. Step 8 adds these corners.
+
+Step 4's check measured every block on sky130A at 90 °C, at every MOSFET
+corner, with resistors and capacitors typical, and 0.9, 1.0 and 1.1 of
+the supply, against the standard cells' tech LEF, its cuts per cut. The
+wires carry the most at fs and 1.1 of the supply in the mirrors, the
+OTAs and the current DAC, at sf in the Miller OTA, and a resistor's
+current or a fixed one alike at every MOSFET corner:
+
+| Block | Worst, of its limit, and where |
+|---|---|
+| Current mirror and its four variants at its ratio; at a ratio of 1 | 0.06, `vss`'s `m1`, at fs and 1.1 of the supply; 0.03 |
+| OTA, fast OTA, low-offset OTA | 0.06, 0.07 and 0.06, `vss`'s `m1`, at fs and 1.1 of the supply |
+| Mirror bank, current DAC | 0.03, `vss`'s `m2`; 0.05, `xc`'s `m2`, at full scale on `outn` |
+| Power switch | 0.25: `vdd`'s 3 × 3 `via2` arrays, 0.118 mA a cut, as the probe found |
+| Voltage divider, its two-and-two variant | 0.36 and 0.27: `vin`'s and `vss`'s `via1` where their straps land, 0.104 and 0.078 mA, at 1.1 of the supply |
+| Miller OTA | 0.60: `vss`'s `via1` where a strap lands on the bottom rail, 0.175 mA, at sf and 1.1 of the supply, low resistances |
+| Resistor-load preamplifier | 1.44: `vdd`'s `via1` where the loads' `m1` run lands on a strap that a parent joins alone, 0.417 mA; 1.06 that run, 0.14 µm, 2.98 mA/µm |
+
+As the probe found, only the resistor-load preamplifier falls short. Its
+picture draws `vdd` from the loads to its straps on one `m1` run, which a
+`width` doesn't size: a width sizes wires from `m2` up, and a via that an
+`m1` segment meets stays one cut at that layer (routing.md, "Wire
+widths"), so with `width("vdd", 600)` its straps are 0.6 µm wide
+and the run and its `via1` carry what they did. It lists both in
+`known_overcurrents` until step 7 (decision 17). `li` and the contacts,
+which the LEF doesn't limit, carry at most 0.021 mA per µm (the Miller
+OTA's `vss`) and 0.104 mA a cut (the resistors' heads of the preamplifier
+and the divider), which the reports give as unchecked (decision 8).
 
 The two blocks whose widths are stated, in detail, the folded cascode
 at typical / high / low resistances where they differ:
@@ -987,7 +1016,7 @@ order in which they're built is their own: step 8 is built before step
    cascode's 83,000 cells), a third of it building the mesh. Two shapes
    that overlap only at a corner, narrowly, fail the test, as no layout
    draws one (decision 12). A cell that places others is reported as
-   unchecked until step 6, as SKY130 is until step 4, and its target's
+   unchecked until step 6, as SKY130 was until step 4, and its target's
    opt-out stays as strict as any other's.
 3. **Every corner and the use's supplies**, and the sweep's `em` column.
    **Built** (!249): the check simulates each state at the use's
@@ -1019,14 +1048,14 @@ order in which they're built is their own: step 8 is built before step
    on a busy machine, most of it the solver kernel's start, 0.16 s,
    rather than ngspice's 0.04 s: 6 to 25 s of action time a state, where
    [The check](#the-check) estimated 1.5 s; on sky130A, whose sessions
-   take about 13 s, the start is negligible. Not built: the resistors'
-   and capacitors' corners, which the conditions have no dimension for
-   (decisions/pdks_and_tools.md, "Corners vary MOSFETs only"), though
-   both PDKs' models define them (GF180MCU's `res_ff` and `res_ss`,
-   SKY130's `ll`, `hh`, `hl` and `lh`), and at which a resistor's
-   current moves: the divider's 1.243 times as much at `res_ff`, its
-   worst wire at 1.99 of its limit, and new shortfalls, its two-and-two
-   variant's `m3` straps at 1.22 ([What it would find
+   take about 7.7 s of CPU (step 4), the start is negligible. Not built:
+   the resistors' and capacitors' corners, which the conditions have no
+   dimension for (decisions/pdks_and_tools.md, "Corners vary MOSFETs
+   only"), though both PDKs' models define them (GF180MCU's `res_ff` and
+   `res_ss`, SKY130's `ll`, `hh`, `hl` and `lh`), and at which a
+   resistor's current moves: the divider's 1.243 times as much at
+   `res_ff`, its worst wire at 1.99 of its limit, and new shortfalls, its
+   two-and-two variant's `m3` straps at 1.22 ([What it would find
    today](#what-it-would-find-today); decisions/verification.md,
    "Deferred"). Step 8 adds them.
 4. **SKY130's limits**: the LEF's, read per cut, at 90 °C; the sky130A
@@ -1034,6 +1063,41 @@ order in which they're built is their own: step 8 is built before step
    its picture, which draws it since !210 and can state a `width`
    (pictures.md), its shortfall fixed with one where a width reaches the
    wire that falls short, listed where none does until step 7.
+   **Built** (!250): sky130A's `Pdk.electromigration` has the LEF's
+   figures in one column, 90 °C, each metal's average and RMS current
+   per µm and each cut's per cut, the MIM vias via3's, and no
+   bidirectional figure, which the LEF doesn't give (0, which pdk.proto
+   and `DescriptorTest` now allow where a source gives none); `li`, its
+   contacts and `capm` are unlimited. tech_test.py pins them, and that a
+   use at 125 °C fails, "no source covers sky130A at 125 °C". Every
+   sky130A use states 90 °C and supplies of 0.9, 1.0 and 1.1, the SAR
+   ADC's blocks through `SAR_ADC`, so every block with a layout and a DC
+   state is checked there, at every MOSFET corner, with resistors and
+   capacitors typical until step 8. Only the resistor-load preamplifier
+   falls short, `vdd`'s `m1` run from the loads to a strap and its
+   `via1`, 1.06 and 1.44 of their limits, which no `width` reaches, and
+   lists them until step 7 ([What it would find
+   today](#what-it-would-find-today)).
+   A descriptor without limits now fails the check, naming the PDK,
+   rather than leaving its blocks unchecked, and `DescriptorTest`
+   requires every descriptor to give them, each column's bidirectional
+   and RMS figures given by every metal's limit or by none, and by every
+   cut's or none. The check's pool simulates 30 sessions a state, as on
+   gf180mcuD, each a cached action: with 30 at once on 32 cores, 7.7 s of
+   CPU and 7.3 to 8.6 s of wall time; for the current DAC's 90 on the
+   full machine, 11.0 s of CPU on average and 7.6 to 17.2 s of wall time.
+   Most of it is loading the models, 6.5 s, and a session that simulates
+   the operating point at three supplies takes as long as one at one.
+   That is 3.9 minutes of CPU a state, where [The check](#the-check)
+   estimated about 3, and about 20 s of wall time for a pool's two
+   stages; 75 minutes of CPU for the 16 targets' 18 states. A sweep's
+   variant simulates them in process: at its 4 workers, 54 s and 3.3
+   minutes of CPU for a block of one state, 2.8 and 10 minutes for the
+   current DAC's three. Steps 9 and 10 cut it, a session for a corner's
+   supplies and a sweep's currents simulated once, their gains to be
+   measured after Ledare loads only a corner's section of a model
+   library, an MR of its own. The test takes 1 to 4 s, the current DAC's
+   11 s.
 5. **Blocks that switch**: `@activity` and `no_activity="why"`, a
    keyword of the class statement as `no_operating_point` is, which
    every spec then declares or refuses, the comparators' and the logic
@@ -1042,7 +1106,11 @@ order in which they're built is their own: step 8 is built before step
    removed, which their activities make stale; the 0 V sources, each
    wire's average in each direction and RMS over the period; the
    comparators' activities from their clocks; a rate in the inverter's
-   and the buffer's requirements.
+   and the buffer's requirements. A reader of a reversing current's
+   figure, bidirectional or RMS, goes through a `Tech` accessor that
+   raises where the descriptor gives none (0, as sky130A's bidirectional
+   figures are), as `current_limit` does for an unlimited layer, so that
+   a missing figure can't pass silently.
 6. **Blocks of blocks**: the buffer, whose wires carry its stages'
    currents; and the children test's `cooler`, which checks each
    child's temperature, and its supplies where they join its parent's.

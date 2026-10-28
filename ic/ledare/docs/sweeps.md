@@ -95,9 +95,8 @@ typical. It is `ok`, or how many of the nets' layers
 have a wire or a cut over its limit, with those that
 `known_overcurrents` lists (a sweep doesn't read them); `-` if nothing
 was measured: a spec that declares no DC state, as the StrongARM's here,
-a PDK whose descriptor gives no limits (sky130A's, so far), or a cell
-that places others; `error` if the check couldn't measure, which
-`report.textproto` explains (a use that states no lifetime, say).
+or a cell that places others; `error` if the check couldn't measure,
+which `report.textproto` explains (a use that states no lifetime, say).
 `report.textproto` has each net's worst wire and cut on each layer, with
 their values against their limits and the state and the condition at
 which each is worst, so a sweep of a supply's width shows what each
@@ -215,7 +214,11 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   groups: seconds on GF180MCU, and up to about 80 s for the mirrors on
   SKY130. And a block whose spec declares DC states simulates each, for
   `em`, at every MOSFET corner and each supply of its use: seconds on
-  GF180MCU.
+  GF180MCU, and on SKY130, whose sessions are almost all loading the
+  models, about a minute a state at four workers, 3.3 minutes of CPU,
+  which steps 9 and 10 of
+  [proposals/electromigration.md](proposals/electromigration.md) plan to
+  cut.
 
 ## Results
 

@@ -158,10 +158,12 @@ max_area { square_meters: 30.5e-12 }
   of the nominal supply: the electromigration test holds the layout's
   wires and cuts to the PDK's limits at that temperature, with the
   currents of each of those supplies at every MOSFET corner, with
-  resistors and capacitors typical, and finds the field by its type. A use on a PDK whose descriptor gives limits states
-  it (today gf180mcuD's, at 125 °C and supplies of 0.9, 1.0 and 1.1, each
-  value's source in its comment, as `SAR_ADC` states the SAR ADC's
-  blocks'), or the test fails, naming the target, the PDK and the field
+  resistors and capacitors typical, and finds the field by its type. A
+  use on a PDK whose descriptor gives limits states it (today both:
+  125 °C on gf180mcuD and 90 °C on sky130A, the only temperature that
+  SKY130's limits cover, at supplies of 0.9, 1.0 and 1.1, each value's
+  source in its comment, as `SAR_ADC` states the SAR ADC's blocks'), or
+  the test fails, naming the target, the PDK and the field
   ([decisions/specs.md](decisions/specs.md#requirements)):
 
   ```text
@@ -903,9 +905,9 @@ ratio to its limit that it accepts and why:
 that refuses them (`no_operating_point`) or a block without a spec,
 says so, with why, `no_electromigration_check = "why"`, the same on every
 PDK, which the test requires there and refuses where the spec declares a
-state; it then reports the block as unchecked, as it does on a PDK whose
-descriptor gives no limits (sky130A's, so far) and for a block that
-places others (until step 6 of proposals/electromigration.md). A variant
+state; it then reports the block as unchecked, as it does for a block
+that places others (until step 6 of proposals/electromigration.md). A
+variant
 states both of its own.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
