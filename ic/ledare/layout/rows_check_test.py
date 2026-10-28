@@ -55,7 +55,7 @@ from ic.ledare.layout.cell import Cell, Shape
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.rows.plan import CellRow, Transistors
+from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib

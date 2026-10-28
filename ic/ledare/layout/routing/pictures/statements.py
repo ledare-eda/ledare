@@ -25,8 +25,8 @@ from ic.ledare.layout.routing.pictures.picture import (
     PictureError,
     Run,
 )
+from ic.ledare.layout.rows.declarations import Transistors
 from ic.ledare.layout.rows.native import NativeRows
-from ic.ledare.layout.rows.plan import Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.layout.techniques import (
     Cleared,

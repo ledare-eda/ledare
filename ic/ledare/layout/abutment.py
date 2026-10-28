@@ -25,7 +25,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.plan import Edge
+from ic.ledare.layout.rows.declarations import Edge
 from ic.ledare.layout.spacing import layer_space, obstacles_of
 from ic.ledare.layout.tech import Tech
 

@@ -6,7 +6,7 @@ import dataclasses
 import unittest
 
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.plan import RowsError, Transistors, row, tap
+from ic.ledare.layout.rows.declarations import RowsError, Transistors, row, tap
 
 
 class NativeTest(unittest.TestCase):

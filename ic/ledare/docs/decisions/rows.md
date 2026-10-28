@@ -139,19 +139,19 @@ Dualgate, SKY130's hvi) and their own rules; they can be added to
 
 **The rows' placement is a package of its own, with a module per stage.**
 `//ic/ledare/layout/rows:placement` places the rows in stages that pass
-plain data on: `plan` (the rows' declarations, `row` and `tap`, and their
-errors), `checking` (the rows' own rules, which rows must keep to be
-placed at all), `mirroring` (devices' and nets' images), `planning` (the
-rows bottom up, each device's fingers split between its places and its
-groups turned to share diffusion), `building` (each row's shapes in its
-own coordinates, a mirrored row's halves `axis_clearance` from the axis
-where their diffusion doesn't meet), `stacking` (the rows' y, implants
-and wells), `taps` (the tap rows that reach a row, and the latch-up
-distance once the rows are placed) and `native` (the rows placed, their
-contacts and bounds, for `place_rows` and `place_frames`). Each module's
-docstring says what it relies on and guarantees, so that a change to one
-stage needs only that module and what it names, and each imports only
-those of earlier stages. It draws with the layout package's `cells`
+plain data on: `declarations` (the rows' declarations, `row` and `tap`,
+and their errors), `checking` (the rows' own rules, which rows must keep
+to be placed at all), `mirroring` (devices' and nets' images), `planning`
+(the rows bottom up, each device's fingers split between its places and
+its groups turned to share diffusion), `building` (each row's shapes in
+its own coordinates, a mirrored row's halves `axis_clearance` from the
+axis where their diffusion doesn't meet), `stacking` (the rows' y,
+implants and wells), `taps` (the tap rows that reach a row, and the
+latch-up distance once the rows are placed) and `native` (the rows placed,
+their contacts and bounds, for `place_rows` and `place_frames`). Each
+module's docstring says what it relies on and guarantees, so that a change
+to one stage needs only that module and what it names, and each imports
+only those of earlier stages. It draws with the layout package's `cells`
 (cells, geometry, the PDK's rules, primitives and `mos`'s rows of
 transistors and taps), which don't depend on it. Each module's tests are
 beside it, with the fixtures they share (PDKs, schematics and pictures of
@@ -179,29 +179,29 @@ too many isn't taken for a source. `row` refuses at once, after its line,
 a string that isn't a row (a second `|`, sides of different lengths, no
 names, several lines, `tap ...` or `#`), a turning that is none of "up"
 and "down", and dummies that aren't a whole number from 0: a
-`PlanError`, which `place_rows` and `place_frames` turn into a
+`DeclarationError`, which `place_rows` and `place_frames` turn into a
 `LayoutError` that names the block. *Rejected:* rows named only by their
 content (the line is cheap and says where to change the layout); `source`
 as each declaration's last positional field (an argument too many would
 be taken for it).
 
-**Native placement's problems are plain data, which `PlanError`
+**Native placement's problems are plain data, which `DeclarationError`
 renders.** The rows' checks (`checking.native_problems`) return
 `Problem`s, a row's path, what is wrong and what would be valid, plain
 data that checks in another language could return too.
-`PlanError.invalid_native` renders each on a line, as "{source}: {row}:
-{wrong}; {valid}", without the source if the row has none and without
-"; {valid}" if `valid` is empty, then an empty line, a line `Rows:` and
-the rows as `place_rows` takes them, passive rows included, numbering its
-problems' paths among them, and naming a problem of them all
+`DeclarationError.invalid_native` renders each on a line, as "{source}:
+{row}: {wrong}; {valid}", without the source if the row has none and
+without "; {valid}" if `valid` is empty, then an empty line, a line
+`Rows:` and the rows as `place_rows` takes them, passive rows included,
+numbering its problems' paths among them, and naming a problem of them all
 `place_rows(...)`'s. A path names a row (`rows[2]`, or "" for the rows);
 one that names none, such as a path into a row (`rows[2].sd`), is printed
-as it is, without a source. In `place_frames`, a frame's rows are
-numbered within it, as its `frame(...)` lists them (`frames[1].rows[2]`),
-after a line `Rows of frame('core', ...):`, and a problem of them all is
-the frame's (`frames[1]`), named `frame('core', ...)`, so that a path
-finds the row in the call as written: numbered across all the frames, a
-row would be found by counting the frames before its own.
+as it is, without a source. In `place_frames`, a frame's rows are numbered
+within it, as its `frame(...)` lists them (`frames[1].rows[2]`), after a
+line `Rows of frame('core', ...):`, and a problem of them all is the
+frame's (`frames[1]`), named `frame('core', ...)`, so that a path finds
+the row in the call as written: numbered across all the frames, a row
+would be found by counting the frames before its own.
 *Rejected:* checks that format their own messages (each would need the
 rows' sources and their listing); numbering the problems among the rows
 of transistors and taps only (the numbers would skip the passive rows).

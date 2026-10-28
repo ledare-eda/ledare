@@ -33,7 +33,12 @@ from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
 from ic.ledare.layout.rows import building, checking, mirroring, planning, stacking
-from ic.ledare.layout.rows.plan import PlanError, RowsError, Taps, Transistors
+from ic.ledare.layout.rows.declarations import (
+    DeclarationError,
+    RowsError,
+    Taps,
+    Transistors,
+)
 from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import check_distances, nearest
@@ -1069,7 +1074,7 @@ def _place(
     if cells or not passive:
         problems = checking.native_problems(cells, devices, breaks=breaks)
         if problems:
-            raise PlanError.invalid_native(rows, cells, problems, frame, index)
+            raise DeclarationError.invalid_native(rows, cells, problems, frame, index)
     # The same, bottom up, as the placed rows are: above the row below.
     rising = {len(cells) - k for k in breaks}
     if gaps and len(gaps) != len(rows) - 1:

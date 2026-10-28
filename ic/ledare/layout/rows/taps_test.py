@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows import building, taps, testing
-from ic.ledare.layout.rows.plan import RowsError
+from ic.ledare.layout.rows.declarations import RowsError
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 

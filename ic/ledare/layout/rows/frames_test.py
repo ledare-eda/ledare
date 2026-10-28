@@ -17,7 +17,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.plan import PlanError, RowsError, row, tap
+from ic.ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap
 from ic.ledare.layout.spacing import clearance
 from ic.ledare.layout.tech import Tech
 from ic.ledare.schematic.schematic import Netlist, ground, inp, out, supply
@@ -731,7 +731,7 @@ class MisuseTest(unittest.TestCase):
             row("MN2", name="driver", sd="down"),
             tap("vss", name="ground2"),
         )
-        with self.assertRaises(PlanError) as raised:
+        with self.assertRaises(DeclarationError) as raised:
             native.place_frames(
                 tech,
                 [_first(), second],
@@ -765,7 +765,7 @@ class MisuseTest(unittest.TestCase):
             native.capacitors("CC", name="cc", contacts="left"),
             tap("vss", name="ground2"),
         )
-        with self.assertRaises(PlanError) as raised:
+        with self.assertRaises(DeclarationError) as raised:
             native.place_frames(
                 tech,
                 [_first(), alone],

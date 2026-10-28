@@ -25,8 +25,8 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import mirroring, native, planning
+from ic.ledare.layout.rows.declarations import CellRow, RowsError, Sd, Taps, Transistors
 from ic.ledare.layout.rows.native import NativeRows
-from ic.ledare.layout.rows.plan import CellRow, RowsError, Sd, Taps, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2

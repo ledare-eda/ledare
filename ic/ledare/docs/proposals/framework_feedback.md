@@ -671,25 +671,12 @@ costs:
   `connect("ibias")` found "no room". The layout turned the lower tail
   row to put its gate above it, a pin of 4.04 µm. *Proposal:* add the
   heights where the via's pad meets a via of its net to the candidates.
-- **A layout's options in a parameter message that other layouts
-  share** (!189, !190). `OtaParameters` serves both OTA layouts, so
-  removing one layout's fields touched the other's files, and !189 and
-  !190 conflicted in nine files. Neither layout reads an option from
-  it now (those fields are reserved). *Proposal:* when a layout next
-  needs an option, it gets a message of its own.
 - **A tap row's rail width is an argument of `place_rows`, not of
   `tap()`** (!188). It was kept off `tap()` because the rows engine's plan
   proto had to hold every field of `Taps`; since !230 nothing does, so a
   tap row's settings split between `tap()` and
   `place_rows(rail_widths=...)` for no reason left. *Proposal:*
   `tap(..., rail_width=nm)`.
-- **`rows/plan.py` holds no plan** (!230). It keeps the rows'
-  declarations (`row`, `tap`, `Transistors`, `Taps`) and their errors,
-  but its name, `PlanError` (raised for a declaration that isn't a row)
-  and its import by every placement module, the pictures' expansion and
-  `layout.py` still say "plan", a concept that is gone. The name stayed
-  so that the deletion changed no import. *Proposal:* rename it
-  (`rows/declarations.py`, `RowError`), a mechanical change of its own.
 - **`finish` numbers native rows without their passive rows**
   (`techniques.undummied`, from `Layout.finish`). Where a row's drawn
   dummies differ from what it states, the message names the row as

@@ -1,13 +1,14 @@
 """Rows of transistors and of taps as a layout declares them for native
 placement (`Layout.place_rows`, `Layout.place_frames`): `row` and `tap`
 make them (`Transistors`, `Taps`), and the errors of rows that can't be
-placed (`RowsError`, and `PlanError` for a declaration that is wrong).
+placed (`RowsError`, and `DeclarationError` for a declaration that is
+wrong).
 
 Each declaration records the line that made it (its `source`), for
-messages to name; it is excluded from equality. `PlanError.invalid_native`
-renders the problems that `checking` finds in the rows (`Problem`), each
-after its row's source and declaration, then the rows as `place_rows` or a
-frame took them.
+messages to name; it is excluded from equality.
+`DeclarationError.invalid_native` renders the problems that `checking`
+finds in the rows (`Problem`), each after its row's source and
+declaration, then the rows as `place_rows` or a frame took them.
 """
 
 from __future__ import annotations
@@ -22,8 +23,8 @@ from typing import Literal, get_args
 
 __all__ = [
     "CellRow",
+    "DeclarationError",
     "Edge",
-    "PlanError",
     "Problem",
     "RowsError",
     "Sd",
@@ -44,7 +45,7 @@ class RowsError(ValueError):
 @dataclass(frozen=True)
 class Problem:
     """What is wrong with one of the rows of transistors and taps: plain
-    data, which `PlanError.invalid_native` renders."""
+    data, which `DeclarationError.invalid_native` renders."""
 
     # The row, "rows[2]", by its number among the rows of transistors and
     # taps; "" for the rows as a whole. Any other path, such as one past the
@@ -56,7 +57,7 @@ class Problem:
     valid: str  # what would be valid; "" if there is nothing to add
 
 
-class PlanError(RowsError):
+class DeclarationError(RowsError):
     """A declaration of rows that is wrong. From native placement
     (`invalid_native`): each problem on a line, as "{source}: {row}:
     {wrong}; {valid}", without "{source}: " if the row has none and without
@@ -79,7 +80,7 @@ class PlanError(RowsError):
         problems: Sequence[Problem],
         frame: str = "",
         index: int = 0,
-    ) -> PlanError:
+    ) -> DeclarationError:
         """The error of native placement's `rows`, as `place_rows` takes
         them, with `problems` of `cells`, their rows of transistors and
         taps, which the problems' paths number: each problem of a row after
@@ -231,7 +232,7 @@ def row(names: str, *, sd: Sd, dummies: int = 0, name: str = "") -> Transistors:
     row("M5 M6 | M6 M5", sd="down", name="pair"), row("M4 M4 | M4 M4",
     sd="up", dummies=1, name="mirror"). A string that isn't a row, an `sd`
     that is none of these, and `dummies` that aren't a whole number from
-    0, are a PlanError, after this call's line."""
+    0, are a DeclarationError, after this call's line."""
     source = _caller()
     call = _call("row", names, sd=sd, dummies=dummies or None)
     try:
@@ -310,13 +311,13 @@ def _row(text: str) -> tuple[tuple[str, ...], tuple[str, ...] | None]:
 
 class _Wrong(Exception):
     """What is wrong with what was asked, and what would be valid: the end
-    of a PlanError's message, which the public function that was called
-    begins with its call."""
+    of a DeclarationError's message, which the public function that was
+    called begins with its call."""
 
 
-def _failed(source: Source, call: str, wrong: str | _Wrong) -> PlanError:
-    """The PlanError of `call`, made at `source`."""
-    return PlanError(located(source, f"{call}: {wrong}"))
+def _failed(source: Source, call: str, wrong: str | _Wrong) -> DeclarationError:
+    """The DeclarationError of `call`, made at `source`."""
+    return DeclarationError(located(source, f"{call}: {wrong}"))
 
 
 def located(source: Source, text: str) -> str:

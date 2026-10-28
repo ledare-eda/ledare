@@ -26,7 +26,7 @@ from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.layout import Layout, NativeRows, tap
 from ic.ledare.layout.layout import row as declared_row
 from ic.ledare.layout.rows import mirroring, planning, testing
-from ic.ledare.layout.rows.plan import CellRow, Taps, Transistors
+from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib

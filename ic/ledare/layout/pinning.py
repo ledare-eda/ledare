@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 
 from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.plan import Edge
+from ic.ledare.layout.rows.declarations import Edge
 
 
 def unreached(pins: Sequence[Pin], bbox: Rect, edges: Mapping[str, Edge]) -> list[str]:

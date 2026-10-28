@@ -1,5 +1,5 @@
 """Tests the rows' declarations: `row` and `tap`, what they refuse at once,
-their sources and their reprs; and how a PlanError renders native
+their sources and their reprs; and how a DeclarationError renders native
 placement's problems."""
 
 from __future__ import annotations
@@ -10,9 +10,9 @@ import pickle
 import unittest
 from typing import Any, cast
 
-from ic.ledare.layout.rows import plan
-from ic.ledare.layout.rows.plan import (
-    PlanError,
+from ic.ledare.layout.rows import declarations
+from ic.ledare.layout.rows.declarations import (
+    DeclarationError,
     Problem,
     RowsError,
     Taps,
@@ -27,7 +27,7 @@ def _here(offset: int = 0) -> str:
     source of a declaration made there."""
     frame = inspect.currentframe()
     assert frame is not None and frame.f_back is not None
-    return f"plan_test.py:{frame.f_back.f_lineno + offset}"
+    return f"declarations_test.py:{frame.f_back.f_lineno + offset}"
 
 
 class ItemsTest(unittest.TestCase):
@@ -64,7 +64,7 @@ class ItemsTest(unittest.TestCase):
         )
         for wrong, shown in ((-1, "-1"), (2.0, "2.0"), (False, "False")):
             with self.subTest(shown):
-                with self.assertRaises(PlanError) as raised:
+                with self.assertRaises(DeclarationError) as raised:
                     row("M1 | M2", sd="up", dummies=cast(Any, wrong))
                 given = "" if wrong is False else f", dummies={shown}"
                 self.assertEqual(
@@ -97,11 +97,12 @@ class ItemsTest(unittest.TestCase):
         }
         for text, message in cases.items():
             with self.subTest(text):
-                with self.assertRaises(PlanError) as raised:
+                with self.assertRaises(DeclarationError) as raised:
                     row(text, sd="up")
                 self.assertEqual(
                     str(raised.exception),
-                    f'{_here(-3)}: row({plan._quote(text)}, sd="up"): {message}',
+                    f"{_here(-3)}: row({declarations._quote(text)}, "
+                    f'sd="up"): {message}',
                 )
 
     def test_a_turning_that_isnt_one_is_an_error(self) -> None:
@@ -112,11 +113,11 @@ class ItemsTest(unittest.TestCase):
             (None, 'row("M1 | M2")'),
         ):
             with self.subTest(sd=wrong):
-                with self.assertRaises(PlanError) as raised:
+                with self.assertRaises(DeclarationError) as raised:
                     row("M1 | M2", sd=cast(Any, wrong))
                 self.assertEqual(
                     str(raised.exception),
-                    f"{_here(-3)}: {call}: sd is {plan._code(wrong)}; a row's "
+                    f"{_here(-3)}: {call}: sd is {declarations._code(wrong)}; a row's "
                     'sources and drains are "up" or "down"',
                 )
 
@@ -182,7 +183,7 @@ class ErrorTest(unittest.TestCase):
             Problem("", "nothing", ""),
             Problem("rows[2].sd", "deep", ""),
         ]
-        error = PlanError.invalid_native(rows, [top, pair, ground], problems)
+        error = DeclarationError.invalid_native(rows, [top, pair, ground], problems)
         self.assertEqual(
             str(error),
             "\n".join(
@@ -206,7 +207,7 @@ class ErrorTest(unittest.TestCase):
     def test_a_frames_problems_are_within_it(self) -> None:
         pair = Transistors(("M1",), ("M2",), sd="up", name="pair", source="a.py:2")
         problems = [Problem("rows[0]", "wrong", ""), Problem("", "all", "")]
-        error = PlanError.invalid_native([pair], [pair], problems, "core", 1)
+        error = DeclarationError.invalid_native([pair], [pair], problems, "core", 1)
         self.assertEqual(
             str(error),
             "\n".join(
@@ -223,15 +224,17 @@ class ErrorTest(unittest.TestCase):
             [p.path for p in error.problems], ["frames[1].rows[0]", "frames[1]"]
         )
 
-    def test_plan_errors_are_rows_errors(self) -> None:
-        self.assertTrue(issubclass(PlanError, RowsError))
+    def test_declaration_errors_are_rows_errors(self) -> None:
+        self.assertTrue(issubclass(DeclarationError, RowsError))
         self.assertTrue(issubclass(RowsError, ValueError))
         rows = [Taps("vss")]
-        error = PlanError.invalid_native(rows, rows, [Problem("rows[0]", "w", "v")])
+        error = DeclarationError.invalid_native(
+            rows, rows, [Problem("rows[0]", "w", "v")]
+        )
         copied = pickle.loads(pickle.dumps(error))
         self.assertEqual(str(copied), str(error))
         self.assertEqual(copied.problems, error.problems)
-        self.assertEqual(PlanError("declaration").problems, ())
+        self.assertEqual(DeclarationError("declaration").problems, ())
 
 
 if __name__ == "__main__":
