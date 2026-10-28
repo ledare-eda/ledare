@@ -479,15 +479,6 @@ costs:
   parameters message states a field required (`LEGACY_REQUIRED`) but no
   range. *Proposal:* a range option on a parameter field, checked where a
   target's or a sweep variant's parameters are built.
-- **A run that ends at a port alone expands, and its lowering fails**
-  (!213). `@─R0.a`, a run from a terminal to a port, passes `expand`,
-  and the lowering then raises `no lower anchor for
-  ['end.C14.chain.x']; add a spatial relation to a terminal or placed
-  object`, naming the run's end but not that the port holds nothing.
-  !217's first draft met it again, `@inp━━━━━━━• inp.g↑` (`no lower
-  anchor for ['end.C26.load+2.x']`), until an arrow took the run to the
-  edge. *Proposal:* `expand` refuses a run whose end is a port and nothing
-  else, as it refuses other runs that end at nothing, naming the cell.
 - **After a spec's simulations fail to build, the last report stays in
   `bazel-testlogs`** (!210). A simulation action that fails makes the
   post-layout test fail to build, and its

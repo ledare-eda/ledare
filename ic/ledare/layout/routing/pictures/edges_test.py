@@ -548,6 +548,68 @@ class LoweringTest(unittest.TestCase):
                     str(e.exception),
                 )
 
+    def test_a_run_that_ends_at_a_port_alone_needs_something_to_place_it(
+        self,
+    ) -> None:
+        """Without its arrow, ina's run ends at its port, which holds
+        nothing in place, and nothing that is placed stands left of it: draw
+        names the end where the picture draws it, where the lowering named
+        only a free variable. inb's end lies right of its via, which places
+        it."""
+        alone = SIDES.replace("←━@ina", "  @ina").replace("@inb━→", "@inb  ")
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                with self.assertRaisesRegex(
+                    PictureError,
+                    re.escape(
+                        "line 1, column 14: nothing places the run's end at @ina "
+                        "(end.C14.L1) left to right: a port holds nothing in place"
+                    ),
+                ) as raised:
+                    _drawn(name, alone)
+                self.assertNotIn("@inb", str(raised.exception))
+                self.assertIn("arrow at the cell's edge", str(raised.exception))
+
+    def test_a_column_that_ends_at_a_port_alone_needs_something_to_place_it(
+        self,
+    ) -> None:
+        """BOTH without its arrows: the outputs' columns end below the
+        ground's rail at their ports, which nothing placed lies below, and
+        the inputs' above their gates' vias, which place them."""
+        alone = (
+            BOTH.replace("top               ↑               ↑\n", "")
+            .replace(
+                "                  ║@ina       @inb║\n",
+                "                @ina            @inb\n",
+            )
+            .replace(
+                "                  ║@outa     @outb║\nbot               ↓               ↓\n",
+                "                  ║               ║\n                @outa           @outb\n",
+            )
+        )
+        self.assertFalse(
+            any(line.startswith(("top", "bot")) for line in alone.split("\n"))
+        )
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                with self.assertRaises(PictureError) as raised:
+                    _drawn(name, alone)
+                lines = str(raised.exception).splitlines()
+                self.assertEqual(len(lines), 2)
+                for line, (column, net) in zip(lines, ((19, "outa"), (35, "outb"))):
+                    self.assertTrue(
+                        line.startswith(
+                            f"line 8, column {column}: nothing places the run's "
+                            f"end at @{net} (end."
+                        ),
+                        line,
+                    )
+                    self.assertIn(
+                        ") bottom to top: a port holds nothing in place, and no "
+                        "order puts the end above anything that is placed",
+                        line,
+                    )
+
     def test_a_run_to_the_edge_through_a_via_lowers_alone(self) -> None:
         """Without a reflection: the via between the pin and its contact is
         held only by the wires on either side of it."""

@@ -50,7 +50,12 @@ from ic.ledare.layout.routing.lowering import (
     room,
     straight_runs,
 )
-from ic.ledare.layout.routing.metric import ConstraintError, Room, RoomUnfound
+from ic.ledare.layout.routing.metric import (
+    ConstraintError,
+    Room,
+    RoomUnfound,
+    Unanchored,
+)
 from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import contacts, glyphs, statements
 from ic.ledare.layout.routing.pictures.naming import Names
@@ -231,6 +236,10 @@ class Expansion:
     # name: draw() refuses two contacts that the lowering can't keep a via
     # each apart on (_crowded).
     shared: Mapping[str, tuple[str, str]] = field(default_factory=dict)
+    # The runs' free ends (no end at nothing), by their points' names, each
+    # with the port that it touches alone, or "": draw names an end that
+    # nothing places, with what would place it (_unanchored).
+    free_ends: Mapping[str, str] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
@@ -474,7 +483,9 @@ def draw(
     left-to-right claims are checked against ``native``'s contacts, which
     raises a PictureError for a claim that they contradict. A lowering
     whose constraints contradict raises ConstraintError with their
-    conflict, each element named with where the picture draws it.
+    conflict, each element named with where the picture draws it; one that
+    leaves a point that nothing places, such as a run's end at a port
+    alone, raises a PictureError naming where the picture draws it.
 
     Where the rows are too near for what the picture draws between them,
     and the layout lets those gaps widen (``place_rows``'s ``auto``,
@@ -624,6 +635,8 @@ def _drawn_on(
             completed = [turns.get(i, order) for i, order in enumerate(completed)]
             turned |= {frozenset(order.items) for order in turns.values()}
             graph = replace(graph, orders=(*expansion.graph.orders, *completed))
+        except Unanchored as error:
+            raise _unanchored(checked, error) from None
         except Unproven as error:
             passes += 1
             _crowded(checked, error.lacks, layout.pdk.name)
@@ -638,6 +651,36 @@ def _drawn_on(
                 graph = replace(graph, orders=(*before, *added[: i + 1]))
                 _check(checked, graph, layout.pdk.name, order)
     raise PictureError(f"no proof after {attempts} passes of added orders")
+
+
+def _unanchored(expansion: Expansion, error: Unanchored) -> PictureError:
+    """``error`` where the picture draws what nothing places, and for a
+    run's free end, what would place it."""
+    said: list[str] = []
+    for variable in error.names:
+        name, _, axis = variable.rpartition(".")
+        if axis not in ("x", "y"):
+            name, axis = variable, ""
+        way = {"x": " left to right", "y": " bottom to top", "": ""}[axis]
+        drawn = expansion.elements.get(name)
+        named = f"{drawn[1]} ({name})" if drawn else name
+        what = f"nothing places {named}{way}"
+        cell = expansion.where(name)
+        if cell is not None:
+            what = f"line {cell[0] + 1}, column {cell[1] + 1}: {what}"
+        if name in expansion.free_ends:
+            port = expansion.free_ends[name]
+            past = "above" if axis == "y" else "right of"
+            what += (
+                ": "
+                + ("a port holds nothing in place, and " if port else "")
+                + f"no order puts the end {past} anything that is placed. Take "
+                "the run on to an arrow at the cell's edge, or end it at a label "
+                "or at a via that joins something placed"
+                + ("; the port may stand anywhere along it" if port else "")
+            )
+        said.append(what)
+    return PictureError("\n".join(said))
 
 
 def _needs(
@@ -1346,6 +1389,7 @@ class _Expander:
     notes: list[tuple[Cell, str]] = field(default_factory=list)
     taken: list[tuple[str, Cell, str]] = field(default_factory=list)
     elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
+    free_ends: dict[str, str] = field(default_factory=dict)
     # The wire that each port label exports, by the label's start.
     port_wires: dict[Cell, str] = field(default_factory=dict)
     # What labels and annotations join besides runs and vias, and each
@@ -1496,7 +1540,7 @@ class _Expander:
         self._landings()
         self._rails_to_edges()
         self._stubs(attached)
-        self._generic()
+        self._generic(attached)
         self._passing_over()
         self._edges_drawn()
         self._exports(attached)
@@ -1572,6 +1616,7 @@ class _Expander:
             verdicts,
             self.joined,
             self.track_members,
+            self.free_ends,
         )
 
     def _spacings(self, techniques: Sequence[Stated]) -> None:
@@ -3250,7 +3295,7 @@ class _Expander:
 
     # Everything else: vias, bends, free ends, wires -----------------------
 
-    def _generic(self) -> None:
+    def _generic(self, attached: Sequence[_Attached]) -> None:
         p = self.picture
         for cell, node in sorted(p.nodes.items()):
             if cell in self.points:
@@ -3278,6 +3323,17 @@ class _Expander:
                 self.element(point, cell, "the bend")
             self.points[cell] = point
             self.items.append(self._point_item(point, cell))
+        # The port that a run's free end touches, by the end's cell: it holds
+        # nothing that places the end.
+        ports: dict[Cell, Label] = {}
+        for a in attached:
+            r = a.run
+            if a.label.kind != "port" or r is None:
+                continue
+            if r.horizontal and (a.label.line, a.label.start) not in r.cells:
+                ports[r.first if a.side == "r" else r.last] = a.label
+            elif not r.horizontal and a.side in "ud":
+                ports[r.first if a.side == "d" else r.last] = a.label
         for run in p.runs:
             if run.index in self.consumed:
                 continue
@@ -3312,6 +3368,11 @@ class _Expander:
                         reaching=free in p.ends,
                     )
                     what = "end at nothing" if free in p.ends else "end"
+                    port = ports[free].text if free in ports else ""
+                    if port:
+                        what = f"end at {port}"
+                    if free not in p.ends:
+                        self.free_ends[self.points[free].name] = port
                     self.element(self.points[free], free, f"the run's {what}")
                 ends.append(self.points[free])
             start, end = ends

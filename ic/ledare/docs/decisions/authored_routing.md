@@ -958,6 +958,20 @@ first, before any coordinate: "The metric solve breaks its ties in the graph's
 order"); refusing an end whose only
 image is an end (the middle tracks' stubs have none other).
 
+**A run may end at a port alone where the picture places its end.** A port
+exports the wire that it touches and holds nothing in place: a run's end at a
+port alone (`@inp ━━•`) is a free point, which an order against what faces it
+places (the double tail's inputs' ends), or, where a symmetry declaration or an
+arrow has the lowering shorten the wires, the shortening of its run (the
+OTA's). Where neither places it, `draw` names the end where the picture draws
+it, with its port and what would place it: an arrow to the cell's edge, a
+label, or a via that joins something placed. The lowering's error
+(`Unanchored`) carries the variables for it, and the expansion its free ends
+(`Expansion.free_ends`).
+*Rejected:* `expand` refusing every run that ends at a port alone (the OTA's and
+the double tail's inputs would need arrows or vias that they don't); `expand`
+deciding whether anything places the end (the lowering's solve decides it).
+
 **A picture's arrow on a rail takes the rail on to the cell's edge, as a
 wire that continues it.** `←` or `→` on a tap row's rail's line, at the
 picture's leftmost or rightmost column, against the rail or the row's

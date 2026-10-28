@@ -250,6 +250,13 @@ port's net that disagrees with the conductor's is an error.
   of them.
 - Beside a stub that straps two rows' contacts, a port exports the first
   strap, left to right.
+- A port holds nothing in place. A run's end at a port alone (`@inp ━━•`)
+  lies where an order against what faces it puts it, as the double tail's
+  inputs' ends do, or, where a symmetry declaration or an arrow has the
+  lowering shorten the wires, as near its run's other end as the orders
+  allow, as the OTA's do. Where neither places it, `draw` refuses it,
+  naming its cell. An arrow to the cell's edge, a label, or a via that
+  joins something placed places it; the port may stand anywhere on the run.
 
 ## Passive terminals
 
