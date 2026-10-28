@@ -641,26 +641,6 @@ costs:
   words of ports, of terminals' labels and of annotations don't face
   (`Span.faces`), as nothing is ordered against them, keeping a
   collector's labels, whose columns its track's extent takes.
-- **A column drawn beside a narrower row claims its width** (!210). A
-  column drawn outside a row's brackets is ordered against the row, and
-  `draw` checks the claim against the placed rows, so it must stand
-  beyond the row's end at every size, where one drawn within them, of
-  layers that the row lacks, may stand over it or beside it. The
-  resistor-load preamplifier's `vss` straps, drawn first beside its tail
-  rows, failed the bias sweep's longer bias devices, whose tail rows are
-  wider than the quad, until drawn within their brackets. Its tail's
-  columns, drawn beside the replica and landing on the tail rows'
-  tracks, fail wherever the replica grows past those tracks' ends: at
-  twice the pair's length (its size variants' golden) and at a tail
-  ratio of 4, the proto's default (`0 >= 1.905 um`, the replica twice as
-  wide). Its review found that and other ratios failing (2 at the tap
-  between the tail rows, 16 at the replica's sources, which then have no
-  middle contact), which nothing had said, so `drawable` now refuses
-  every tail ratio and finger count but the parameter file's by name.
-  `draw`'s error, or the lowering's conflict, says which claim fails;
-  nothing says it before a size breaks it. *Proposal:* explain notes a
-  column drawn outside a row's brackets that shares no layer with the
-  row.
 - **`Layout.connect` finds no height on a short pin beside its own via**
   (!210). It tries the lowest height where its wire's via keeps the
   space from every other shape, or just above another, but none where the

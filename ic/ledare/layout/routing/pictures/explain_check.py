@@ -34,6 +34,7 @@ PARTS = (
         re.MULTILINE,
     ),
     re.compile(r"^Claims that the contacts contradict: none$", re.MULTILINE),
+    re.compile(r"^Beside rows that have none of their layers", re.MULTILINE),
     re.compile(r"^Symmetry:", re.MULTILINE),
     re.compile(r"^Asymmetric:", re.MULTILINE),
     re.compile(r"^Techniques:", re.MULTILINE),

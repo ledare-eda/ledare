@@ -1733,6 +1733,18 @@ ordering the row against every item beyond its brackets (the nearest's
 orders imply the others'); ordering only columns (a via or a run that
 stands nearest says as much); leaving it to `draw` (the proof finds
 nothing to complete where a column over the row keeps its spacings).
+Such an order keeps a column beyond the row's end at every size, though it
+has none of the row's layers and could have been drawn over it; where the
+column also stands within a wider row's brackets, which hold it there, a
+size at which the narrower row grows past the wider breaks the order, as
+the resistor-load preamplifier's tail columns beside its replica broke
+(!210). So explain lists each column ordered beside rows that have none
+of its layers and standing within other rows' brackets, of the same
+frames, on their lines. *Rejected:* refusing such a column (a column beside the
+narrower rows of the parameter file's sizes may be what the picture
+means); listing every column beside a row that has none of its layers
+(most are held by nothing, and move out with the row, which costs area
+but breaks nothing).
 
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof lacks two drawn objects
