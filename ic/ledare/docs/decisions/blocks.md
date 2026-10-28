@@ -1581,15 +1581,19 @@ one strap and its vias.** Its parameters state the width of `vdd`'s and
 rail and track collects from both sides of the axis, up to about 280 µA
 where it lands on the tail's supply rail and the upper sinks', which need
 two cuts at each level at 0.18 mA a cut; the width's arrays hold two from
-0.90 µm. Nothing in Ledare checks electromigration (verification.md,
-Deferred), so the width is the block's to state, with its arithmetic in
-the parameter file. The width sizes the tracks that collect the mirror's
+0.90 µm. The width is the block's to state, with its arithmetic in the
+parameter file, and the electromigration test checks it (verification.md,
+"A layout's wires and cuts are held to the PDK's electromigration
+limits ..."): at worst a strap joined at one end carries 0.615 mA per µm
+and a landing's `via1` 0.161 mA a cut, 0.92 and 0.90 of their limits at
+125 °C, at the typical corner and the nominal supply. The width sizes the tracks that collect the mirror's
 sources and the lower sink row's too, which a statement on nets can't
 leave narrower. *Rejected:* 0.84 µm, the strap's own need (each via where
 the supplies meet one cut at each level, up to 1.6 times the limit); 0.42
 µm, for the current split evenly between the two straps (a parent needn't
 join both); the least width, 0.28 µm, as the rows engine drew them (2.0 mA
-per µm in one strap; a design error that no check finds); taller rails
+per µm in one strap; a design error, which the electromigration test now
+fails); taller rails
 (`rail_widths`), which leave a landing one cut at each level where the
 strap's width allows one.
 

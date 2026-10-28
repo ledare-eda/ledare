@@ -1,14 +1,19 @@
 """A PDK's layout rules, as layout primitives ask for them.
 
 `Tech` wraps the `layout` section of a PDK's descriptor (`LayoutRules` in
-ic/ledare/pdk/pdk.proto). A rule the descriptor doesn't have is an error
-naming it, not a zero.
+ic/ledare/pdk/pdk.proto), and its `electromigration` section, the limits on
+the current in wires and cuts and the resistances that the electromigration
+check reads (ic/ledare/layout/electromigration.py), which no layout
+generator does. A rule the descriptor doesn't have is an error naming it,
+not a zero.
 """
 
 from __future__ import annotations
 
 import functools
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal, TypeVar
 
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
@@ -16,6 +21,18 @@ from ic.ledare.pdk.pdk import Pdk
 
 class TechError(ValueError):
     """A layout needs a layer or rule that the PDK's descriptor doesn't have."""
+
+
+# The sets of resistances that a descriptor gives each conductor and cut
+# (`LayerResistance`): typical, and at the extraction's high and low
+# corners.
+Resistances = Literal["typical", "high", "low"]
+RESISTANCES: tuple[Resistances, ...] = ("typical", "high", "low")
+
+# The conductors that the electromigration check's network makes nodes of,
+# not wires: a contact on one is a node of its own, where its share of the
+# shape's current enters, so that the shape joins nothing.
+NODE_LAYERS = ("diff", "tap", "poly")
 
 
 @dataclass(frozen=True)
@@ -167,6 +184,105 @@ class Tech:
             layer for cut in self.rules.cuts for layer in (*cut.below, cut.above)
         )
 
+    @functools.cached_property
+    def wires(self) -> tuple[str, ...]:
+        """The conductors that the electromigration check's network makes
+        wires of, which carry current along them: every conductor that cuts
+        join but diffusion, taps and poly (`NODE_LAYERS`), bottom up, then
+        those that only a cut's `below` names, such as the top plate of MIM
+        capacitors."""
+        found = [layer for layer in self.conductors if layer not in NODE_LAYERS]
+        for cut in self.rules.cuts:
+            for layer in cut.below:
+                if layer not in NODE_LAYERS and layer not in found:
+                    found.append(layer)
+        return tuple(found)
+
+    @property
+    def current_limits(self) -> bool:
+        """Whether the descriptor gives electromigration limits."""
+        return bool(self.pdk.descriptor.electromigration.columns)
+
+    @property
+    def unlimited(self) -> frozenset[str]:
+        """The wires and cuts that no source limits, which the
+        electromigration check reports as unchecked."""
+        return frozenset(self.pdk.descriptor.electromigration.unlimited)
+
+    def limit_column(self, temperature_c: float) -> pdk_pb2.CurrentLimits:
+        """The limits that hold at a junction temperature of
+        `temperature_c`: the column of the coolest temperature that the
+        descriptor tabulates at or above it, as every limit falls with
+        temperature. Raises TechError if the descriptor gives no limits, or
+        none at so hot a junction: a limit is never extrapolated."""
+        columns = sorted(
+            self.pdk.descriptor.electromigration.columns,
+            key=lambda column: column.temperature.celsius,
+        )
+        if not columns:
+            raise TechError(
+                f"{self.name}'s descriptor gives no electromigration limits"
+            )
+        for column in columns:
+            if column.temperature.celsius >= temperature_c:
+                return column
+        tabulated = ", ".join(f"{c.temperature.celsius:g}" for c in columns)
+        raise TechError(
+            f"no source covers {self.name} at {temperature_c:g} °C: its "
+            f"electromigration limits are tabulated at {tabulated} °C, and a "
+            "limit is never extrapolated"
+        )
+
+    def current_limit(
+        self, layer: str, temperature_c: float, below: str = ""
+    ) -> pdk_pb2.CurrentLimit:
+        """The most average current of a wire on `layer`, per um of its
+        drawn width, or of a cut on cut layer `layer`, per cut, on `below`
+        for a contact (GF180MCU's POLY2 contact has its own), at a junction
+        temperature of `temperature_c` (`limit_column`)."""
+        column = self.limit_column(temperature_c)
+        if layer in self.unlimited:
+            raise TechError(
+                f"{self.name} limits no current of {layer}: it is unlimited"
+            )
+        found = _entry(
+            [limit for limit in column.limits if limit.layer == layer],
+            below=below,
+        )
+        if found is None:
+            on = f" on {below}" if below else ""
+            raise TechError(
+                f"{self.name}'s electromigration limits at "
+                f"{column.temperature.celsius:g} °C give no one limit of {layer}{on}"
+            )
+        return found
+
+    def resistance(
+        self, layer: str, corner: Resistances, below: str = "", implant: str = ""
+    ) -> float:
+        """The resistance of a conductor on `layer` per square, or of a cut
+        on cut layer `layer` per cut, in ohms, at `corner` of the
+        extraction: for a contact, on `below` ("diff", "tap" or "poly"), and
+        on diffusion or a tap, through `implant` ("nplus" or "pplus")."""
+        found = _entry(
+            [
+                entry
+                for entry in self.pdk.descriptor.electromigration.resistances
+                if entry.layer == layer
+            ],
+            below=below,
+            implant=implant,
+        )
+        if found is None:
+            on = (f" on {below}" if below else "") + (
+                f" through {implant}" if implant else ""
+            )
+            raise TechError(
+                f"{self.name}'s descriptor gives no one resistance of {layer}{on}"
+            )
+        value: float = getattr(found, f"{corner}_ohms")
+        return value
+
     def _field(self, layer: str, other: str, field: str, what: str) -> int:
         rule = self._rules.get((layer, other))
         if rule is None or not rule.HasField(field):
@@ -178,3 +294,28 @@ class Tech:
         if value <= 0:
             raise TechError(f"{self.name}'s layout rules don't give the {what}")
         return value
+
+
+E = TypeVar("E", pdk_pb2.CurrentLimit, pdk_pb2.LayerResistance)
+
+
+def _entry(entries: Sequence[E], below: str = "", implant: str = "") -> E | None:
+    """The entry of `entries`, a layer's limits or resistances, for a cut
+    on `below` through `implant`: the one that names them, else the one
+    that leaves them empty, for every conductor or implant that no other
+    entry names; None if there is no one such entry."""
+    fields = ("below", "implant")
+    wanted = {"below": below, "implant": implant}
+
+    def matches(entry: E) -> bool:
+        return all(getattr(entry, name, "") in ("", wanted[name]) for name in fields)
+
+    def named(entry: E) -> int:
+        return sum(bool(getattr(entry, name, "")) for name in fields)
+
+    candidates = [entry for entry in entries if matches(entry)]
+    if not candidates:
+        return None
+    most = max(named(entry) for entry in candidates)
+    chosen = [entry for entry in candidates if named(entry) == most]
+    return chosen[0] if len(chosen) == 1 else None

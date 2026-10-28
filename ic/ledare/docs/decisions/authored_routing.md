@@ -899,7 +899,10 @@ image would need it twice; a width over some of a net's lines, `within=`,
 is deferred until a net needs it); a multiple of the least width (`m3`'s
 least is twice `m2`'s on sky130A, and a current needs an absolute width);
 a width derived from a current and the PDK's electromigration limits (the
-lowering would choose, and the pinned PDKs carry none); "at least" a width
+lowering would choose a size that is the block's to state; the
+electromigration test holds the stated width to the limits instead,
+verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."); "at least" a width
 (the lowering would choose); a width per layer of a net (no block needs
 one yet); arrays wherever a via's pads have room, without a stated width
 (every layout would change, and the routing wouldn't say it).

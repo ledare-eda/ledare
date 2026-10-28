@@ -133,13 +133,16 @@ lowering widens to fit them, with them: 25 % of the cell on sky130A and
   on gf180mcuD), and 0.7 mV without them.
 
 At least width the wires would also break the PDKs' electromigration
-limits, which nothing in Ledare checks yet (decisions/verification.md,
-Deferred). On gf180mcuD each `vvdd` track carries half the domain's
-current, 0.40 mA, 1.4 mA per µm of its 0.28 µm, and `vvdd`'s column all of
-it, 0.80 mA, 2.9 mA per µm, through one cut where they meet, and `vdd`'s
-landing 0.80 mA through one cut, against the design manual's 0.67 mA per
-µm of thin metal and 0.18 mA per via at 125 °C (section 14.2). At 1.5 µm,
-0.27 and 0.53 mA per µm, and 3 × 3 arrays, at most 0.09 mA a cut.
+limits, which the block's electromigration test holds them to on
+gf180mcuD (decisions/verification.md, "The electromigration test"; at
+its widths it passes, at 0.80 of its limit at worst), and on sky130A
+from step 4 of proposals/electromigration.md. On gf180mcuD each `vvdd`
+track carries half the domain's current, 0.40 mA, 1.4 mA per µm of its
+0.28 µm, and `vvdd`'s column all of it, 0.80 mA, 2.9 mA per µm, through
+one cut where they meet, and `vdd`'s landing 0.80 mA through one cut,
+against the design manual's 0.67 mA per µm of thin metal and 0.18 mA per
+via at 125 °C (section 14.2). At 1.5 µm, 0.27 and 0.53 mA per µm, and
+3 × 3 arrays, at most 0.09 mA a cut.
 
 | | sky130A | gf180mcuD |
 |---|---|---|

@@ -48,6 +48,25 @@ message NoParameters {}
 // ic/ledare/docs/writing_a_block.md).
 message NoRequirements {}
 
+// Where a use's chip runs for its lifetime, which the electromigration
+// check holds the block's wires and cuts to (ic/ledare/layout/
+// electromigration.py): a field of a block's requirements message,
+// `ledare.Electromigration electromigration = 7;`, which the check finds by
+// its type among the message's top-level fields, never by its name. Each use
+// states it in its requirements file, or in a `.bzl` constant that a family
+// of blocks shares, with comments that give each value's source, and the
+// check fails, naming the target, the process and the field, for a use that
+// leaves it out, unless its target lists `no_electromigration_check`.
+message Electromigration {
+  // The junction temperature at which the use's chip runs for its
+  // lifetime, at which the check takes the limits and simulates the
+  // currents.
+  Temperature temperature = 1;
+  // The supplies that it runs at, as fractions of the nominal supply of the
+  // spec's device class, as `supplies()` takes them.
+  repeated double supply_scales = 2;
+}
+
 // The size of a MOSFET.
 message MosfetSize {
   // Total width; split into `fingers`.

@@ -24,6 +24,43 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.textproto",
 }
 
+# The wires and vias of the picture that carry more current than
+# GF180MCU's limits at the use's 125 C allow, across the supply, where the
+# divider draws the most (ic/ledare/layout/electromigration.py), each with
+# the worst ratio to its limit that the electromigration test accepts: the
+# picture joins each resistor's head to its neighbour or its strap with m1
+# at its least width, 0.23 um, and lands vin's and vss's straps, at m3's
+# least width, with one via each, which its current, 0.224 mA at 125 C,
+# where its 14.7 kOhm is lowest, overloads. Found when the check was added
+# (proposals/electromigration.md, step 2); the picture can state widths
+# (`width`), which a change of its own will.
+_HEAD = {"m1": {
+    "at_most": 1.5,
+    "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.224 mA, 0.974 mA per um, 1.45 of its limit; the picture states no width yet",
+}}
+
+_STRAP = {
+    "m3": {
+        "at_most": 1.2,
+        "why": "its strap, 0.28 um, m3's least width, carries the divider's 0.224 mA, 0.800 mA per um, 1.19 of its limit; the picture states no width yet",
+    },
+    "via1": {
+        "at_most": 1.3,
+        "why": "one via1 where the head's m1 lands on the strap carries 0.224 mA, 1.24 of its limit; the picture states no width yet",
+    },
+    "via2": {
+        "at_most": 1.3,
+        "why": "one via2 where the head's m1 lands on the strap carries 0.224 mA, 1.24 of its limit; the picture states no width yet",
+    },
+}
+
+_OVERCURRENTS = {
+    "out": _HEAD,
+    "top1": _HEAD,
+    "vin": _HEAD | _STRAP,
+    "vss": _HEAD | _STRAP,
+}
+
 ledare_block(
     name = "voltage_divider",
     srcs = [
@@ -34,6 +71,7 @@ ledare_block(
         "voltage_divider_spec.py",
     ],
     generator = "voltage_divider:voltage_divider",
+    known_overcurrents = {"gf180mcuD": _OVERCURRENTS},
     layout = "voltage_divider_layout:voltage_divider_layout",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
@@ -58,6 +96,14 @@ ledare_block(
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
+    # As the block's, at its 0.168 mA, through each head's m1 alone.
+    known_overcurrents = {"gf180mcuD": {
+        net: {"m1": {
+            "at_most": 1.1,
+            "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.168 mA, 0.731 mA per um, 1.09 of its limit; the picture states no width yet",
+        }}
+        for net in ("bottom1", "out", "top1", "vin", "vss")
+    }},
     parameters = {
         pdk: {
             "bottom_units": 2,

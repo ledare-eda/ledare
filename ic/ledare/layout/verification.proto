@@ -245,3 +245,79 @@ message MatchingRule {
   // known_mismatches; empty if they don't list it.
   string known = 8;
 }
+
+// How the current in a layout's wires and cuts compares with the PDK's
+// electromigration limits, at the DC states that the block's spec declares
+// (see ic/ledare/layout/electromigration.py).
+message ElectromigrationReport {
+  string cell = 1;
+  string pdk = 2;
+  // Why nothing was measured: the reason that the target gives in
+  // no_electromigration_check, that the PDK's descriptor gives no limits,
+  // or that the cell places others. Empty where the check measured.
+  string unchecked = 3;
+  // The junction temperature that the use states, and the tabulated one
+  // whose limits hold at it, in degrees Celsius.
+  double temperature_c = 4;
+  double limits_c = 5;
+  // The condition at which the states were simulated, for people.
+  string condition = 6;
+  // The DC states, by the names of the spec's methods that build them.
+  repeated string states = 7;
+  // Each net that carries current, 1 pA or more, by name.
+  repeated NetCurrent nets = 8;
+}
+
+message NetCurrent {
+  string net = 1;
+  // The most current that the net carries at any state, from its
+  // terminals to its pins or between them, in amperes.
+  double amperes = 2;
+  // Each layer of its metal and each cut layer, bottom up.
+  repeated LayerCurrent layers = 3;
+}
+
+// A net's wires on a layer, or its cuts on a cut layer.
+message LayerCurrent {
+  string layer = 1;
+  // The worst of them: the highest of its limit, or for a layer that no
+  // source limits, the largest current.
+  WireCurrent worst = 2;
+  // Every wire over its limit, each a straight run of metal (the
+  // cross-sections on one axis whose spans overlap with unbroken metal
+  // between them) at its worst, or every cut, worst first.
+  repeated WireCurrent over = 3;
+  // For a layer that known_overcurrents lists: why, and the worst of its
+  // limit that it accepts.
+  string known = 4;
+  double at_most = 5;
+}
+
+// A wire's cross-section, or a cut, or a compact array of cuts that share
+// their current, where its current is the most of its limit.
+message WireCurrent {
+  // In mA per um of drawn width, of a wire: the current through the
+  // cross-section over its length; or per cut.
+  double value_ma = 1;
+  // The limit at the use's temperature, in the same unit, and the value's
+  // ratio to it; both 0 for a layer that no source limits.
+  double limit_ma = 2;
+  double ratio = 3;
+  // A wire's width there, the cross-section's length, in um; or an
+  // array's cuts, and the conductor below them.
+  double width_um = 4;
+  int32 cuts = 5;
+  string below = 6;
+  // Where in the cell, in um: the middle of the cross-section, or of the
+  // array.
+  double x_um = 7;
+  double y_um = 8;
+  // Where the current is this: the DC state, the set of resistances
+  // ("typical", "high" or "low") and where it leaves the net.
+  string state = 9;
+  string resistances = 10;
+  string exit = 11;
+  // The drawn shapes of the net that a cross-section crosses, as their
+  // rectangles.
+  repeated string shapes = 12;
+}

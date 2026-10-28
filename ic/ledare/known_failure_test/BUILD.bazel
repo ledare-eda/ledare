@@ -8,7 +8,12 @@ load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "ledare_
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
-load(":known_failure_test.bzl", "fails_to_build_test")
+load(":known_failure_test.bzl", "fails_to_build_test", "overcurrents")
+
+# Why a test block's electromigration test checks nothing: its spec
+# declares no DC state (no_operating_point), so the test requires its
+# target to say so.
+_NO_DC_STATE = "a test block, which no bench biases: its spec declares no DC state"
 
 # A block that is known to fail post-layout, and what that blocks.
 ledare_block(
@@ -20,6 +25,7 @@ ledare_block(
     generator = "unfinished:unfinished",
     known_postlayout_failures = {"gf180mcuD": "a test of known failures"},
     layout = "unfinished:unfinished_layout",
+    no_electromigration_check = _NO_DC_STATE,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "unfinished_spec:UnfinishedSpec",
     deps = ["//ic/ledare/layout/routing/pictures"],
@@ -53,6 +59,8 @@ _MISMATCHES = {"M2/M1": {
     "same drops": "unchecked: a test block, whose spec refuses DC states",
 }}
 
+_NO_ELECTROMIGRATION = "a test block, whose spec refuses DC states, with $ and | and ' in its reason"
+
 ledare_block(
     name = "mismatched",
     srcs = [
@@ -62,6 +70,9 @@ ledare_block(
     generator = "mismatched:mismatched",
     known_mismatches = {"gf180mcuD": _MISMATCHES},
     layout = "mismatched:mismatched_layout",
+    # Its electromigration test reports it as unchecked, with this reason
+    # as written (mismatched_electromigration_arguments_test).
+    no_electromigration_check = _NO_ELECTROMIGRATION,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
     deps = ["//ic/ledare/layout/routing/pictures"],
@@ -111,6 +122,7 @@ ledare_block(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}},
     layout = "mismatched_parent:mismatched_parent_layout",
+    no_electromigration_check = _NO_DC_STATE,
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = "mismatched_parent_spec:MismatchedParentSpec",
@@ -130,6 +142,7 @@ block_info_test(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}}),
     layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
+    no_electromigration_check = _NO_DC_STATE,
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto"},
@@ -149,6 +162,7 @@ block_info_test(
     block = "//ic/ledare/known_failure_test:unfinished",
     generator = "ic.ledare.known_failure_test.unfinished:unfinished",
     layout = "ic.ledare.known_failure_test.unfinished:unfinished_layout",
+    no_electromigration_check = _NO_DC_STATE,
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto"},
@@ -522,6 +536,128 @@ check_arguments_test(
     target_under_test = ":mismatched_gf180mcuD_matching_arguments",
 )
 
+# The electromigration test's pool, planned by the test's own program
+# from the block's spec and the layout's circuit and cells (it plans
+# nothing, as the spec declares no DC state); and its arguments, with the target's
+# no_electromigration_check as written, `$`, `|` and `'` included.
+spec_simulations_test(
+    name = "mismatched_electromigration_simulations_test",
+    arguments = [
+        "plan",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+    ],
+    files = {
+        "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+    },
+    stages = 2,
+    target_under_test = ":mismatched_gf180mcuD_electromigration_simulations",
+)
+
+check_arguments_test(
+    name = "mismatched_electromigration_arguments_test",
+    arguments = [
+        "check",
+        "--cells=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--circuit=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+        "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--no-electromigration-check=" + _NO_ELECTROMIGRATION,
+        "--simulation-manifest=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
+        "--simulation-mismatch-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
+    ],
+    files = [
+        "--cells",
+        "--circuit",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+    ],
+    target_under_test = ":mismatched_gf180mcuD_electromigration_arguments",
+)
+
+# The electromigration test's arguments of a block that lists shortfalls:
+# the mismatched block's, as if it listed these and didn't opt out, each
+# `--known=<net>|<layer>|<at_most>|<why>`, by net and layer, its bound as
+# written and its reason whole, `$`, `|` and `'` included.
+overcurrents(
+    name = "mismatched_overcurrents",
+    testonly = True,
+    block = ":mismatched",
+    known_overcurrents = {"gf180mcuD": json.encode({
+        "a": {"m2": {
+            "at_most": 1.5,
+            "why": "a test of the arguments",
+        }},
+        "s": {
+            "m1": {
+                "at_most": 2,
+                "why": "a bound that is an int",
+            },
+            "via1": {
+                "at_most": 1.25,
+                "why": "a test of the arguments, with $ and | and ' in its reason",
+            },
+        },
+    })},
+)
+
+rules_for_tests.electromigration_arguments(
+    name = "mismatched_overcurrents_arguments",
+    testonly = True,
+    block = ":mismatched_overcurrents",
+    layout = ":mismatched_gf180mcuD_layout",
+    simulations = ":mismatched_gf180mcuD_electromigration_simulations",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "overcurrents_arguments_test",
+    arguments = [
+        "check",
+        "--cells=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
+        "--circuit=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+        "--parameters-file=_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--known=a|m2|1.5|a test of the arguments",
+        "--known=s|m1|2|a bound that is an int",
+        "--known=s|via1|1.25|a test of the arguments, with $ and | and ' in its reason",
+        "--simulation-manifest=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
+        "--simulation-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
+        "--simulation-mismatch-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
+    ],
+    files = [
+        "--cells",
+        "--circuit",
+        "--parameters-file",
+        "--requirements-file",
+        "--simulation-manifest",
+        "--simulation-mismatch-results",
+        "--simulation-results",
+    ],
+    target_under_test = ":mismatched_overcurrents_arguments",
+)
+
 # The parent's matching test knows the placed block as drawn by its own
 # test, from the parameters that the block's LedareBlockInfo names, as it
 # knows itself; and whose code the placed block is, as its children test
@@ -845,6 +981,7 @@ ledare_variant(
     known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
         "no unrelated metal": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}},
+    no_electromigration_check = _NO_DC_STATE,
     parameters = {"gf180mcuD": {}},
 )
 

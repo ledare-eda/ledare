@@ -48,6 +48,74 @@ _MISMATCHES = {
     },
 }
 
+# The wires and vias of the pictures that carry more current than
+# GF180MCU's limits at the use's 125 C allow, at the DC state that the
+# spec declares (ic/ledare/layout/electromigration.py), each with the
+# worst ratio to its limit that the electromigration test accepts: the
+# pictures draw the supplies' and the output's straps, rails and tracks at
+# their layers' least widths, with one via where each lands, and the second
+# stage's 0.372 mA and the supplies' 0.493 to 0.513 mA overload them. The
+# pictures can state widths (`width`), which step 7 of
+# proposals/electromigration.md does in a change of its own.
+_FIX = "; the pictures state no width yet"
+
+_OVERCURRENTS = {
+    "out": {
+        "m3": {
+            "at_most": 2.0,
+            "why": "its strap, 0.28 um, m3's least width, carries the second stage's 0.372 mA, 1.33 mA per um, 1.98 of its limit" + _FIX,
+        },
+        "via2": {
+            "at_most": 2.1,
+            "why": "one via2 where the second stage's drains reach its strap carries 0.372 mA, 2.07 of its limit" + _FIX,
+        },
+    },
+    "vdd": {
+        "m1": {
+            "at_most": 1.65,
+            "why": "its top rail, 0.38 um, carries 1.07 mA per um toward a strap, 1.60 of its limit" + _FIX,
+        },
+        "m2": {
+            "at_most": 2.0,
+            "why": "a track, 0.28 um, m2's least width, carries 1.33 mA per um where it meets the top rail, 1.98 of its limit" + _FIX,
+        },
+        "m3": {
+            "at_most": 2.8,
+            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.513 mA where it is joined at one end, 1.83 mA per um, 2.74 of its limit" + _FIX,
+        },
+        "via1": {
+            "at_most": 2.4,
+            "why": "one via1 where a strap lands on the top rail carries 0.422 mA, 2.35 of its limit" + _FIX,
+        },
+        "via2": {
+            "at_most": 2.4,
+            "why": "one via2 where a strap lands on the top rail carries 0.422 mA, 2.35 of its limit" + _FIX,
+        },
+    },
+    "vss": {
+        "m1": {
+            "at_most": 1.5,
+            "why": "a rail, 0.38 um, carries 0.979 mA per um toward a strap, 1.46 of its limit" + _FIX,
+        },
+        "m2": {
+            "at_most": 2.0,
+            "why": "a track, 0.28 um, m2's least width, carries 1.33 mA per um, 1.98 of its limit" + _FIX,
+        },
+        "m3": {
+            "at_most": 2.7,
+            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.493 mA where it is joined at one end, 1.76 mA per um, 2.63 of its limit" + _FIX,
+        },
+        "via1": {
+            "at_most": 2.1,
+            "why": "one via1 where a strap lands on a rail carries 0.372 mA, 2.07 of its limit" + _FIX,
+        },
+        "via2": {
+            "at_most": 2.1,
+            "why": "one via2 where a strap lands on a rail carries 0.372 mA, 2.07 of its limit" + _FIX,
+        },
+    },
+}
+
 ledare_block(
     name = "miller_ota",
     srcs = [
@@ -62,6 +130,7 @@ ledare_block(
         "gf180mcuD": _MISMATCHES,
         "sky130A": _MISMATCHES,
     },
+    known_overcurrents = {"gf180mcuD": _OVERCURRENTS},
     layout = "miller_ota_layout:miller_ota_layout",
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Before and after").
@@ -70,8 +139,9 @@ ledare_block(
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the
     # capacitors, the output's range, the offset as fractions of it, the
-    # phase margin, and on sky130A the supply current that the stage's
-    # amplifier may draw.
+    # phase margin, on sky130A the supply current that the stage's
+    # amplifier may draw, and on gf180mcuD where the chip runs for its
+    # lifetime.
     requirements = {
         process: {
             "converter_bits": SAR_ADC[process]["converter_bits"],
@@ -90,6 +160,10 @@ ledare_block(
             {} if process == "gf180mcuD" else {
                 "max_supply_current": SAR_ADC[process]["stage_supply_current"],
             }
+        ) | (
+            # Where the converter's chip runs for its lifetime, on gf180mcuD,
+            # whose descriptor alone gives electromigration limits so far.
+            {"electromigration": SAR_ADC[process]["electromigration"]} if process == "gf180mcuD" else {}
         )
         for process in _PARAMETERS_FILES
     },

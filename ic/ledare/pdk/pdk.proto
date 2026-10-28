@@ -35,6 +35,11 @@ message Pdk {
   string klayout_layer_properties = 10;
 
   LayoutRules layout = 11;
+
+  // What the electromigration check holds a layout's wires and cuts to, and
+  // the resistances that split a net's current where its metal has loops
+  // (ic/ledare/layout/electromigration.py). No layout generator reads it.
+  ElectromigrationRules electromigration = 12;
 }
 
 // MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
@@ -459,4 +464,64 @@ message CapacitorLayout {
   int64 plate_space_nm = 8;
   // From the bottom plate to other shapes on its metal.
   int64 space_nm = 9;
+}
+
+// The limits on the current in a layout's wires and cuts, as the PDK's
+// sources tabulate them, and the resistances of its conductors and cuts
+// (see ic/ledare/docs/proposals/electromigration.md). A descriptor without
+// `columns` has no limits: the check reports every block on it as
+// unchecked.
+message ElectromigrationRules {
+  // The limits at each temperature that a source tabulates, coolest first.
+  // A use's temperature takes the column of the coolest tabulated
+  // temperature at or above it, as every limit falls with temperature; a
+  // use hotter than every column fails, never extrapolated.
+  repeated CurrentLimits columns = 1;
+  // Wires and cuts of the check's network that no source limits, which it
+  // reports as unchecked, with their worst values: e.g. GF180MCU's capm.
+  repeated string unlimited = 2;
+  // Per square of each conductor that the network makes wires of, and per
+  // cut of each cut layer, which split a net's current where its metal has
+  // loops.
+  repeated LayerResistance resistances = 3;
+}
+
+message CurrentLimits {
+  Temperature temperature = 1;
+  repeated CurrentLimit limits = 2;
+}
+
+// The most average current of a wire, per um of its drawn width, or of a
+// cut, per cut.
+message CurrentLimit {
+  // A conductor (per um of drawn width) or a cut layer (per cut).
+  string layer = 1;
+  // For a contact, the conductor below it that the limit is for, e.g.
+  // "poly" (GF180MCU's POLY2 contact); empty for every conductor that no
+  // other entry of the layer names.
+  string below = 2;
+  // A steady current, or one always pulsed in the same direction, in mA.
+  double unidirectional_ma = 3;
+  // A current that reverses, averaged over the direction with the higher
+  // peak, in mA.
+  double bidirectional_ma = 4;
+  // The RMS current, in mA; 0 where the source gives none.
+  double rms_ma = 5;
+}
+
+// The resistance of a conductor per square, or of a cut per cut, typical
+// and at the extraction's high and low corners.
+message LayerResistance {
+  string layer = 1;
+  // For a contact: the conductor below it that the entry is for, "diff",
+  // "tap" or "poly"; empty for every one that no other entry names.
+  string below = 2;
+  // For a contact on diffusion or a tap: its implant, "nplus" or "pplus";
+  // empty for either.
+  string implant = 3;
+  // In ohms. Where a source gives no bound at a corner, the typical value,
+  // with a comment that says so.
+  double typical_ohms = 4;
+  double high_ohms = 5;
+  double low_ohms = 6;
 }

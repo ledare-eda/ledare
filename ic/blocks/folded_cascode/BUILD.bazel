@@ -72,11 +72,12 @@ ledare_block(
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the
     # capacitors, the output's range, the offset as fractions of it, the
-    # phase margin, and the supply current that the stage's amplifier may
-    # draw.
+    # phase margin, the supply current that the stage's amplifier may draw,
+    # and where the chip runs for its lifetime.
     requirements = {
         process: {
             "converter_bits": SAR_ADC[process]["converter_bits"],
+            "electromigration": SAR_ADC[process]["electromigration"],
             "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
             "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
             "load": SAR_ADC[process]["stage_load"],

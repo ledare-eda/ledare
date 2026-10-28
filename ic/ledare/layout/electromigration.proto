@@ -1,0 +1,15 @@
+// The electromigration check's measurement of a block's DC states, in the
+// stages of its pool (ic/ledare/layout/electromigration.py).
+syntax = "proto3";
+
+package ledare;
+
+// Explicit state for the operating point's and the held devices' stages:
+// at phase 2, each device's current into each of its terminals.
+message DcCurrentsState {
+  uint32 phase = 1;
+  map<string, TerminalCurrents> currents = 2;
+  message TerminalCurrents {
+    map<string, double> amperes = 1;
+  }
+}

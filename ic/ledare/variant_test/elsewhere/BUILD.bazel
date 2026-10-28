@@ -4,6 +4,7 @@ load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "layout_action_test")
 load("//ic/ledare:ledare.bzl", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ic/ledare/variant_test:sized.bzl", "NO_DC_STATE")
 
 # Variants of //ic/ledare/variant_test:sized in another package than the
 # block's, where they may set only the fields that it exposes,
@@ -14,6 +15,7 @@ load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_te
 ledare_variant(
     name = "sized_wide",
     block = "//ic/ledare/variant_test:sized",
+    no_electromigration_check = NO_DC_STATE,
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
     parameters_files = {"gf180mcuD": "wide.textproto"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
@@ -86,6 +88,7 @@ block_info_test(
     block = "//ic/ledare/variant_test/elsewhere:sized_wide",
     generator = "ic.ledare.variant_test.sized:sized",
     layout = "ic.ledare.variant_test.sized:sized_layout",
+    no_electromigration_check = NO_DC_STATE,
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.textproto"},
@@ -105,6 +108,7 @@ ledare_variant(
     name = "sized_unfinished",
     block = "//ic/ledare/variant_test:sized",
     known_postlayout_failures = {"gf180mcuD": "a test of a variant's known failure"},
+    no_electromigration_check = NO_DC_STATE,
     parameters = {"gf180mcuD": {}},
 )
 

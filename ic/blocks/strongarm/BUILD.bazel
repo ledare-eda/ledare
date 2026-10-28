@@ -134,6 +134,10 @@ ledare_block(
     known_mismatches = _PICTURE_SHORTFALLS,
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
+    # Its spec declares no DC state, a clocked comparator's current coming
+    # from its activity, which nothing declares until step 5 of
+    # ic/ledare/docs/proposals/electromigration.md.
+    no_electromigration_check = "a clocked comparator, whose spec declares no DC state: unchecked until its activity is declared (step 5 of proposals/electromigration.md)",
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Post-layout").
     qualification_table = "qualification.md",

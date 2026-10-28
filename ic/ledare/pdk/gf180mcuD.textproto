@@ -523,3 +523,190 @@ layout {
     space_nm: 1200
   }
 }
+
+# What the electromigration check holds layouts to, and the resistances
+# that split a net's current over its metal (ic/ledare/layout/
+# electromigration.py).
+#
+# The limits are the design manual's section 14.2, "Electro-migration"
+# (google/gf180mcu-pdk, docs/physical_verification/design_manual/
+# drm_14_2.rst, its tables in tables_clear/54_Electro-migration1_150.csv
+# and ..._2_151.csv), for "electro-migration life time of T0.1 > 100K Hours"
+# at each junction temperature, T0.1 the time to 0.1 % cumulative failures:
+# Table 14.3, "Maximum Line Current Density per Drawn Width", mA per um, and
+# Table 14.4, "Maximum Contact/Via Current", mA per contact or via, each
+# unidirectional ("the steady value of direct current or the time average
+# value of current always pulsed in the same direction") and bi-directional
+# (averaged over the direction with the higher peak). Both are averages: the
+# manual gives no RMS limit. Its formula of 14.2.2 gives thin metal's
+# columns but not the others (a via's 0.28 mA at 110 C gives 0.188 at
+# 125 C against the table's 0.18), so the tables are the source.
+electromigration {
+  columns {
+    temperature { celsius: 85 }
+    # Table 14.3: Metal 1 to Top Metal - 1 (m1 to m4), and MetalTop 11 kA,
+    # gf180mcuD's Metal5.
+    limits { layer: "m1" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+    limits { layer: "m2" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+    limits { layer: "m3" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+    limits { layer: "m4" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+    limits { layer: "m5" unidirectional_ma: 4.5 bidirectional_ma: 7 }
+    # Table 14.4: the COMP contact (on diffusion and taps), the POLY2
+    # contact, and Via1 to Via4, 0.26 um, as the table's Via1/2/3/4/5; the
+    # top plate's vias of MIM capacitors are Via4s (41/0).
+    limits {
+      layer: "contact"
+      below: "poly"
+      unidirectional_ma: 0.43
+      bidirectional_ma: 0.65
+    }
+    limits { layer: "contact" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+    limits { layer: "via1" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+    limits { layer: "via2" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+    limits { layer: "via3" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+    limits { layer: "via4" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+    limits { layer: "capm_via" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+  }
+  columns {
+    temperature { celsius: 110 }
+    limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+    limits { layer: "m2" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+    limits { layer: "m3" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+    limits { layer: "m4" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+    limits { layer: "m5" unidirectional_ma: 2.2 bidirectional_ma: 3 }
+    limits {
+      layer: "contact"
+      below: "poly"
+      unidirectional_ma: 0.21
+      bidirectional_ma: 0.3
+    }
+    limits { layer: "contact" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+    limits { layer: "via1" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+    limits { layer: "via2" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+    limits { layer: "via3" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+    limits { layer: "via4" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+    limits { layer: "capm_via" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+  }
+  columns {
+    temperature { celsius: 125 }
+    limits { layer: "m1" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+    limits { layer: "m2" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+    limits { layer: "m3" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+    limits { layer: "m4" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+    limits { layer: "m5" unidirectional_ma: 1.5 bidirectional_ma: 2.2 }
+    limits {
+      layer: "contact"
+      below: "poly"
+      unidirectional_ma: 0.14
+      bidirectional_ma: 0.21
+    }
+    limits { layer: "contact" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+    limits { layer: "via1" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+    limits { layer: "via2" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+    limits { layer: "via3" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+    limits { layer: "via4" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+    limits { layer: "capm_via" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+  }
+  # The top plate of MIM capacitors (FuseTop), which the manual's tables
+  # don't name.
+  unlimited: "capm"
+
+  # The resistances of the pinned PDK's Magic tech file
+  # (gf180mcuD/libs.tech/magic/gf180mcuD.tech, extract style ngspice): its
+  # default variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and
+  # (lrlc) for the low. The low variants give every contact and via 0 ohms,
+  # which reads as no lower bound given, while their metals, 76 mohm a
+  # square against 90, are a corner, so each cut's low is its typical
+  # value.
+  resistances {
+    layer: "m1"
+    typical_ohms: 0.090
+    high_ohms: 0.104
+    low_ohms: 0.076
+  }
+  resistances {
+    layer: "m2"
+    typical_ohms: 0.090
+    high_ohms: 0.104
+    low_ohms: 0.076
+  }
+  resistances {
+    layer: "m3"
+    typical_ohms: 0.090
+    high_ohms: 0.104
+    low_ohms: 0.076
+  }
+  resistances {
+    layer: "m4"
+    typical_ohms: 0.090
+    high_ohms: 0.104
+    low_ohms: 0.076
+  }
+  resistances {
+    layer: "m5"
+    typical_ohms: 0.040
+    high_ohms: 0.049
+    low_ohms: 0.031
+  }
+  # The MIM capacitor's top plate is among Metal4's types there (allm4).
+  resistances {
+    layer: "capm"
+    typical_ohms: 0.090
+    high_ohms: 0.104
+    low_ohms: 0.076
+  }
+  # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+  # p-taps (pdc, psc), and on poly (pc).
+  resistances {
+    layer: "contact"
+    implant: "nplus"
+    typical_ohms: 6.3
+    high_ohms: 15
+    low_ohms: 6.3
+  }
+  resistances {
+    layer: "contact"
+    implant: "pplus"
+    typical_ohms: 5.2
+    high_ohms: 15
+    low_ohms: 5.2
+  }
+  resistances {
+    layer: "contact"
+    below: "poly"
+    typical_ohms: 8.0
+    high_ohms: 15
+    low_ohms: 8.0
+  }
+  resistances {
+    layer: "via1"
+    typical_ohms: 4.5
+    high_ohms: 15
+    low_ohms: 4.5
+  }
+  resistances {
+    layer: "via2"
+    typical_ohms: 4.5
+    high_ohms: 15
+    low_ohms: 4.5
+  }
+  resistances {
+    layer: "via3"
+    typical_ohms: 4.5
+    high_ohms: 15
+    low_ohms: 4.5
+  }
+  resistances {
+    layer: "via4"
+    typical_ohms: 4.5
+    high_ohms: 15
+    low_ohms: 4.5
+  }
+  # mimcc.
+  resistances {
+    layer: "capm_via"
+    typical_ohms: 4.5
+    high_ohms: 15
+    low_ohms: 4.5
+  }
+}

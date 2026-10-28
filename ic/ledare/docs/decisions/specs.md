@@ -202,6 +202,43 @@ indices into the requirements, as the current DAC's sweeps its
 receiver's cases (the conditions that its reports name, currents now,
 would become indices).
 
+**A use states where its chip runs for its lifetime, which a check finds
+by its type.** The junction temperature at which a use's chip runs for
+its lifetime, and the supplies that it runs at, as fractions of the
+nominal supply as `supplies()` takes them, are a `ledare.Electromigration`
+(ic/ledare/parameters.proto), a field of the block's requirements message,
+of any name, which the electromigration test (verification.md, "A
+layout's wires and cuts are held to the PDK's electromigration limits
+...") finds among the message's top-level fields by its type
+(`message_type.full_name`), as the layout finds `ledare.EdgePin` fields,
+never by a field's name; a field inside another message isn't found. Two
+such fields, none on a target that doesn't list
+`no_electromigration_check`, one that the use's file doesn't set
+(`HasField`, so that a stated 0 °C stays apart from none), and one
+without a temperature or supplies fail the test, naming the target, the
+PDK and the field. The test takes its limits and simulates its currents
+at that temperature; the corners are all that it chooses, as a use can't
+choose its die's (until step 3 of proposals/electromigration.md, it
+simulates the typical corner and the nominal supply only, the use's
+supplies read but not yet simulated). Each use states both, each value's source in its
+comment; a family of blocks shares them through a `.bzl` constant, as
+`SAR_ADC` states its blocks'. No product here states its lifetime or its
+supply, so today's uses on gf180mcuD state 125 °C, the hottest
+temperature at which any block's spec checks that it works, at which the
+folded cascode's parameter file reckons its widths, and supplies of 0.9,
+1.0 and 1.1, `pvt`'s tolerance, with comments that say so; the field
+isn't required, as sky130A's uses state none until its descriptor gives
+limits (proposals/electromigration.md, step 4), and a target that lists
+`no_electromigration_check` states none. *Rejected:* a fixed field name
+(a misspelt one would turn the check off without a word); an attribute of
+`ledare_block` and `ledare_variant` (a use's requirements in two places,
+away from the files that comment each value's source); a fixed 125 °C in
+the check (every use held as if its chip ran there for life); `pvt`'s 0.9
+to 1.1 applied by the check (a framework constant that no one names); the
+union of the supplies at which the spec tests (chosen per test for what
+each measures, and no operating range); the temperature in
+`@operating_point` or in the PDK's descriptor (it is the use's).
+
 ## Qualification tables
 
 **Current qualification tables are rendered from reports, which are
@@ -637,7 +674,9 @@ hook that no line of the spec declares).
 Each state's testbench places the block under test once, at inputs that
 its tests use (a current mirror's 10 µA in); the current DAC declares
 full scale both ways beside midcode, its typical state, for
-electromigration. The symmetry test and a sweep simulate the typical
+electromigration, whose test simulates every state at the use's
+temperature and takes, wire by wire, the worst (verification.md). The
+symmetry test and a sweep simulate the typical
 state at the nominal condition with the schematic under test, and the
 children test checks the blocks that every state's testbench places.
 Each device's current is that of a copy of it in a testbench of its own,

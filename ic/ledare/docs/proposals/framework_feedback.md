@@ -2,8 +2,8 @@
 
 Status: a list, not one design. It collects what the agents who built
 !188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230,
-!233, !234 and !237 reported about Ledare itself (gaps, footguns, error
-messages, ergonomics, tooling and docs), each claim about the code
+!233, !234, !237 and !238 reported about Ledare itself (gaps, footguns,
+error messages, ergonomics, tooling and docs), each claim about the code
 checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
 names the proposal that holds its design, or says that the user has
@@ -33,6 +33,7 @@ An item names the merge requests whose authors raised it:
 | !233 | A spec's DC states declared by `@operating_point`, or refused by `no_operating_point="why"` in its class statement (electromigration.md's step 1) |
 | !234 | A port marked `↕` exports its whole column, and the Miller OTA's inputs' and the inverter stage's output's pins so |
 | !237 | A spec check as build actions that write its reports, which its test only reads, and the qualification tables checked against them |
+| !238 | The electromigration check's DC states on GF180MCU at one condition (electromigration.md's step 2) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -46,8 +47,13 @@ and functions rather than lines, which move.
   figures are under way.
 - **An electromigration check**: designed in
   [electromigration.md](electromigration.md), which the user has
-  decided. Its step 1, the declared hooks, is built (!233); the check
-  itself isn't.
+  decided. Its steps 1 and 2 are built (!233, !238): the declared hooks,
+  and the DC check on GF180MCU at one condition; every corner and
+  supply, SKY130's limits, switching blocks and blocks of blocks aren't,
+  nor step 7, which fixes every listed shortfall or records here what
+  Ledare lacks to fix it. The Miller OTA's and the voltage divider's
+  pictures fall short at their least widths and list it
+  (`known_overcurrents`) until step 7 states their widths.
 - **Gap 20, a collector of one side of a row's bundle**
   ([routing_pictures.md](routing_pictures.md)). The reason for it is
   the folded cascode's finger counts, and the resistor-load
@@ -587,6 +593,20 @@ costs:
   ±4 %, which such a sigma knows to about 7 %. !191 pins a value that
   its dealing makes deterministic instead. *Proposal:* derive such
   tolerances from n.
+- **A net's shapes overlap, so a check that reads them as wires counts
+  metal twice** (!238). Ledare's layouts draw a net's metal on a layer as
+  rectangles that overlap: a track over the pads of its vias, segments of
+  one wire over each other, a strap beside an offset shape of its net
+  (the Miller OTA's `x` `m1`, a 0.23 µm strap and a 0.26 µm one 15 nm
+  apart). Taken as wires, overlapping shapes are parallel ones, each
+  carrying part of the current: the electromigration proposal's probe
+  read the Miller OTA's `vdd` `m2` track, a strip over two pads, at 0.99
+  of its limit where it carries 1.98. `geometry.union_area` gives a
+  union's area and nothing of its shape; the electromigration check
+  meshes each net's union itself (`electromigration._mesh`).
+  *Proposal:* the union of a net's shapes on a layer, as rectangles on
+  the shapes' own edges, in geometry.py, for a check that measures
+  metal.
 
 ## Usability and ergonomics
 
@@ -781,6 +801,23 @@ costs:
   fingers** (!192), inside the row's outline, as in the folded
   cascode's cascode rows. *Proposal:* explain marks a track that lands
   over fingers narrower than its row's widest.
+- **A finger doesn't say which diffusion its source and drain are**
+  (!238). `fingers.Finger` gives the side of its channel that its source
+  is on, and `fingers._beside` finds the diffusion on a side but returns
+  its nets, so the electromigration check, which puts each finger's
+  current into its source's and drain's diffusion, finds the shapes again
+  with a copy of `_beside` (`electromigration._beside`), which must
+  recognise them as fingers.py does. *Proposal:* a finger carries its
+  source's and drain's diffusion shapes, as it carries its channel and
+  its run.
+- **Each check builds a block's spec from its files its own way**
+  (!238). The symmetry test (`check._spec`), the electromigration test
+  (`electromigration._spec`, a copy of it), the spec runner
+  (`runner.run_spec`), the sweep and the children test each import the
+  generator and the spec class by `module:name` with an `_import` of
+  their own, parse the parameters, build the schematic and read the
+  requirements (`requirements.read`). *Proposal:* one function that
+  builds a block's spec from its references and files, which each calls.
 
 ## Tooling and iteration time
 
@@ -959,6 +996,29 @@ costs:
   runfiles. *Proposal:* a `bazel run` target per check that runs its
   report actions' commands in process and prints the test's log, each
   shard's time and the load average.
+- **An edit to a PDK's descriptor reruns every block's layout checks**
+  (!238). The descriptor's textproto is in the runfiles of each block's
+  layout generator (`name_layout_generator` depends on
+  `//ic/ledare/pdk:<pdk>_descriptor`) and of the spec runners, and LVS's
+  and the extraction's tools depend on both PDKs
+  (`//ic/ledare/layout:lvs` and `:extract`), so a change to any field,
+  also `electromigration`, which only the electromigration test reads, or
+  to a comment, draws every block's layout on the PDK again and reruns its
+  spec checks, and every block's LVS and extraction on both PDKs, though
+  nothing drawn changes. !238 changed both descriptors, and then
+  sky130A's comment that cites its MIM plate's resistance. *Proposal:*
+  the descriptor's sections in files of their own (`layout`,
+  `simulation`, `electromigration`), each tool depending on those that it
+  reads, and LVS's and the extraction's tools on their process's alone.
+- **A pool plans every stage, also with nothing to simulate** (!238).
+  `_pool` (spec/simulation.bzl) makes a planning action for each stage
+  and one more, each importing the block's code and its PDK, and a
+  merge after each, whatever the planner finds: the electromigration
+  test's pool plans three times for a target that lists
+  `no_electromigration_check`, which `ledare_block` knows when its BUILD
+  file loads, as the symmetry test's does for a block without matched
+  groups. *Proposal:* no pool, and no manifest in the test's arguments,
+  for a target whose opt-out says that its check simulates nothing.
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.
@@ -1092,6 +1152,12 @@ costs:
   AC analysis gives the phase margin as well as the gain, so the spec
   tests on both PDKs, before and after layout, reran in seconds from
   cached simulations, 90 measurements more each.
+- A new check's simulations fit the pools as they are (!238): the
+  electromigration test's pool is a rule of a few lines over `_pool`, and
+  its measurement a `Bench` of two stages, the operating point and the
+  devices held at its voltages, with `operating_point`'s functions, as
+  the symmetry test's calibration; `Catalog.for_bench` keyed it, and the
+  test reads it as the symmetry test reads its own.
 
 ## Refuted
 

@@ -25,6 +25,8 @@ ledare_block(
     ],
     generator = "rc_lowpass:rc_lowpass",
     layout = "rc_lowpass_layout:rc_lowpass_layout",
+    # Its spec declares no DC state: a resistor into an unloaded capacitor.
+    no_electromigration_check = "no DC current, and no block places it, so its charging current is unchecked",
     parameters_files = {
         "gf180mcuD": "parameters/gf180mcuD.textproto",
         "sky130A": "parameters/sky130A.textproto",
