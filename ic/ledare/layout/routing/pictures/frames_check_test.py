@@ -1,6 +1,7 @@
 """Frames side by side, routed from one picture of them all
 (frame_cases.py), pass DRC and LVS on a PDK: at the gaps between them that
-the lowering derives, and at those that composition.md's step 5 pinned.
+the lowering derives, and at those that composition.md's step 5 pinned;
+and the two pairs, each mirrored about its own axis (MIRRORED).
 
 Usage: frames_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>
@@ -20,7 +21,13 @@ from python.runfiles import runfiles
 from ic.ledare.layout import check, dummies, gds
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing.pictures import draw, expand, parse
-from ic.ledare.layout.routing.pictures.frame_cases import CASES, PINNED, PLACES, Case
+from ic.ledare.layout.routing.pictures.frame_cases import (
+    CASES,
+    MIRRORED,
+    PINNED,
+    PLACES,
+    Case,
+)
 from ic.ledare.layout.routing.renaming import drawn, fingerprints
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -29,8 +36,8 @@ PDK = MAGIC = NETGEN = KLAYOUT = ""
 
 
 def _checked() -> dict[str, Case]:
-    """The cases, and TOP and BOTTOM at the gaps that composition.md's step 5
-    pinned."""
+    """The cases, TOP and BOTTOM at the gaps that composition.md's step 5
+    pinned, and the mirrored pairs."""
     pinned = {
         f"{name}_pinned": Case(
             CASES[name].block,
@@ -39,7 +46,7 @@ def _checked() -> dict[str, Case]:
         )
         for name in ("top", "bottom")
     }
-    return CASES | pinned
+    return CASES | pinned | {"mirrored": MIRRORED}
 
 
 def runfile(name: str) -> Path:
@@ -52,7 +59,7 @@ def runfile(name: str) -> Path:
 
 class FramesCheckTest(unittest.TestCase):
     def test_pictures_are_kept_formatted(self) -> None:
-        for name, case in CASES.items():
+        for name, case in (CASES | {"mirrored": MIRRORED}).items():
             with self.subTest(case=name):
                 text = case.texts[PDK]
                 source = textwrap.dedent(text).strip("\n") + "\n"
@@ -66,7 +73,9 @@ class FramesCheckTest(unittest.TestCase):
                 block = case.block(pdk)
                 layout = Layout(block, pdk)
                 native = case.place(layout)
-                expansion = expand(case.routing(PDK), native, name=name)
+                expansion = expand(
+                    case.routing(PDK), native, name=name, symmetry=case.symmetry
+                )
                 draw(layout, expansion, native)
                 cell = layout.finish()
                 directory = root / name
@@ -98,7 +107,7 @@ class FramesCheckTest(unittest.TestCase):
         # are called (ic/ledare/layout/routing/renaming.py), across frames
         # as within them.
         pdk = pdks.load(PDK)
-        for name, case in CASES.items():
+        for name, case in (CASES | {"mirrored": MIRRORED}).items():
 
             def placed(case: Case = case) -> tuple[Layout, NativeRows]:
                 layout = Layout(case.block(pdk), pdk)
@@ -106,7 +115,9 @@ class FramesCheckTest(unittest.TestCase):
 
             with self.subTest(case=name):
                 layout, native = placed()
-                expansion = expand(case.routing(PDK), native, name=name)
+                expansion = expand(
+                    case.routing(PDK), native, name=name, symmetry=case.symmetry
+                )
                 first, renamed = fingerprints(placed, drawn(layout, expansion, native))
                 self.assertEqual(renamed, first)
 

@@ -307,38 +307,44 @@ for nothing that is drawn, its growth depending on each item's layer's
 space).
 
 **Frames of rows stand side by side, each placed as one frame's rows,
-aligned at their top or bottom rows, each as near the frames before it as
-the rules allow, but at least the gap stated from the one before.**
+aligned at their top or bottom rows or at named rows' rails, each as near
+the frames before it as the rules allow, but at least the gap stated from
+the one before.**
 `Layout.place_frames(*frames, gaps=[...], align=...)` takes `frame(name,
 *rows, gaps=...)`, rows as `place_rows` takes them, and places each frame
 as `place_rows` places its rows, about an axis of its own; rows' names are
-unique across the frames, as a picture names them. `align`, `"top"` or
-`"bottom"`, has no default: native placement takes what it places stated
-("Expose native rows before authored routing, with explicit spacing"),
-and neither is the natural one (the Miller OTA's frames align at their
-tops on gf180mcuD and its compensation at its bottom on sky130A,
-proposals/composition.md, decision 3). The first frame stands where
-`place_rows` would put its rows, its axis at x = 0 and its bottom row's
-diffusion from y = 0, from which stated pins count. Each frame stands as
-near the frames before it as the rules between their shapes allow: by
-`spacing.clearance`, as `Layout.side_by_side` places blocks, implants and
-wells among them; by a passive row's drawing's clearance from its
-envelope, as the rows above and below it keep it ("A row of resistors is
-centred on the axis, ..."); and with n+ and p+ implants apart, which no
-rule spaces but which mustn't overlap, as a frame starts at the one
-before's envelope, which leaves the rows' implants out, where
-`side_by_side` starts a block at the box of those before it (defensive:
-no frames tried are placed by it, `native._IMPLANTS`). But it stands at
-least the stated gap from the one before, between their envelopes, the
-boxes of their rows', which is stated as a gap between rows is: `auto`
-(normally, and where none are stated), `at_least(n)`, which a lowering
-widens, or a number of nm, pinned ("A gap between native rows is pinned,
-or at least a value, ..."). `finish` finds each frame's rows among its own
-shapes, as their diffusion's bands overlap across frames, and a `clear`
-keeps rows of one frame clear. `frame_cases.py`'s three cases, three
-frames each, aligned at their tops and at their bottoms, pass DRC and LVS
-on both PDKs, at the gaps that the lowering derives and at the pinned ones
-that proposals/composition.md's step 5 stated. *Rejected:* another name
+unique across the frames, as a picture names them. `align`, `"top"`,
+`"bottom"` or a row of each frame, left to right, has no default: native
+placement takes what it places stated ("Expose native rows before
+authored routing, with explicit spacing"), and none is the natural one
+(the Miller OTA's frames align at their tops on gf180mcuD, and at its
+ground rail and its resistor's tap's on sky130A, proposals/composition.md,
+decision 3). Named rows, each a tap row or a resistor row with its tap,
+stand with their rails' middles level, so that a run along one line joins
+them: aligned at their bottoms, a resistor's rail stands above a tap
+row's (150 nm on gf180mcuD, 50 on sky130A), as its envelope holds its
+tap's implant. The first frame stands where `place_rows` would put its
+rows, its axis at x = 0 and its bottom row's diffusion from y = 0, from
+which stated pins count. Each frame stands as near the frames before it as
+the rules between their shapes allow: by `spacing.clearance`, as
+`Layout.side_by_side` places blocks, implants and wells among them; by a
+passive row's drawing's clearance from its envelope, as the rows above and
+below it keep it ("A row of resistors is centred on the axis, ..."); and
+with n+ and p+ implants apart, which no rule spaces but which mustn't
+overlap, as a frame starts at the one before's envelope, which leaves the
+rows' implants out, where `side_by_side` starts a block at the box of those
+before it (defensive: no frames tried are placed by it, `native._IMPLANTS`).
+But it stands at least the stated gap from the one before, between their
+envelopes, the boxes of their rows', which is stated as a gap between rows
+is: `auto` (normally, and where none are stated), `at_least(n)`, which a
+lowering widens, or a number of nm, pinned ("A gap between native rows is
+pinned, or at least a value, ..."). `finish` finds each frame's rows among
+its own shapes, as their diffusion's bands overlap across frames, and a
+`clear` keeps rows of one frame clear. `frame_cases.py`'s three cases, three
+frames each, aligned at their tops and at their bottoms, and PAIRS pass
+DRC and LVS on both PDKs, at the gaps that the lowering derives and at
+the pinned ones that proposals/composition.md's step 5 stated.
+*Rejected:* another name
 than proposals/composition.md's `frame` for the declaration, which its
 section 1 left open: `stack`, `column` and
 `group` are the rows engine's or a picture's already, and `frame` clashes
@@ -349,8 +355,13 @@ side by side, and which step 9 deletes; one frame through `place_frames`
 rows engine's `Corridor` lanes, counted before the routing (the picture
 states what stands in a gap); alignment by the frames' drawn extents,
 routing included, as `Beside` aligns them (the routing comes after
-placement); frames apart by their envelopes' clearance alone (they would
-stand apart by their widest rows' wells wherever any of their rows face).
+placement); named rows aligned at their envelopes (a resistor row's holds
+the implant, not the rail) or rows without a rail (nothing to join), or
+the names in any order (each names one frame's row, left to right, as the
+gaps do); a rail drawn taller to meet another's middle (`rail_widths`, a
+number for one PDK's implant); frames apart by their envelopes' clearance
+alone (they would stand apart by their widest rows' wells wherever any of
+their rows face).
 
 **A gap between native rows is pinned, or at least a value, which the
 lowering widens to the room that the routing needs; normally `auto`.** A gap
@@ -689,17 +700,17 @@ so that it solves what it did; the room is the same relations with the
 offsets free, the bottom row's kept. Where frames of rows stand side by side,
 what moves with a row moves across with its frame, from the frame's offset,
 `$frame.<name>`, pinned alike; the room frees each frame's rows but its
-aligned row, which stays where it is (its top row for frames aligned at
-their tops, else its bottom row), so that the alignment holds, and each
-frame but the first across, each gap between frames at least as placed, as
-placement made it the least that the rules allow, or that the layout
-stated; a conflict across x then gives a room too. Where the layout lets
-some gaps widen, the room holds those that it pins, between frames as
-between rows. Its least gaps are the frames' span the least, then their
-width, then each row as near its aligned row as it can be, then each frame
-as far left; it reports the gaps between frames beside each frame's rows',
-as `place_frames` and the frames take them, saying of each pinned one that
-needs room that it is pinned. Keeping the aligned rows, rather than the
+aligned row (`NativeRows.aligned`: its top or bottom row, or the row
+that `align` names), which stays where it is, so that the alignment
+holds, and each frame but the first across, each gap between frames at
+least as placed, as placement made it the least that the rules allow, or
+that the layout stated; a conflict across x then gives a room too. Where the
+layout lets some gaps widen, the room holds those that it pins, between
+frames as between rows. Its least gaps are the frames' span the least, then
+their width, then each row as near its aligned row as it can be, then each
+frame as far left; it reports the gaps between frames beside each frame's
+rows', as `place_frames` and the frames take them, saying of each pinned one
+that needs room that it is pinned. Keeping the aligned rows, rather than the
 first frame's bottom row with the aligned rows tied to it, which the frames'
 room, a metric solve, could state as well, is the choice of proposals/
 composition.md's steps 5 and 6: the gaps are the same wherever the rows
@@ -1241,9 +1252,9 @@ below each gap and its images under each declaration, which must be equal,
 taking a declaration that pairs points to keep the gaps within its lines
 images, as the mirror bank's full one does. Where frames stand side by
 side, a gap between a frame's rows moves its rows away from its aligned row
-against every other frame's (those below it, for frames aligned at their
-tops, those above it at their bottoms), and a gap between frames moves the
-frames right of it across where the lowering derives it, or any gap that
+against every other frame's (those below it where its aligned row stands
+above it, else those above it), and a gap between frames moves the frames
+right of it across where the lowering derives it, or any gap that
 moves it, as the rules set a pinned one again at the frames' new heights
 (a gap between frames before it, or between the rows of a frame up to the
 one after it), so `draw` refuses a group whose members stand on its two
@@ -1306,12 +1317,12 @@ two layouts share stays in the default's file, which the other imports
 once drawn"). The
 formatter in `bazel run //:format` and the edit tool find them that way, in
 the file that defines them, with the layer defaults of the `parse` call
-(string literals); the formatter also reads the `*_picture.py` files of the
-blocks not yet ported. An edit refuses to change what a picture says
-rather than change it silently. *Rejected:* a `*_picture.py` module beside
-the layout, which splits one layout over two files; wrapping each picture in
-a marker call, which adds ceremony to block code; formatting every string
-constant, which would rewrite pictures that tests write in ASCII on purpose.
+(string literals); the formatter also reads `*_picture.py` files. An edit
+refuses to change what a picture says rather than change it silently.
+*Rejected:* a `*_picture.py` module beside the layout, which splits one
+layout over two files; wrapping each picture in a marker call, which adds
+ceremony to block code; formatting every string constant, which would
+rewrite pictures that tests write in ASCII on purpose.
 
 **A picture draws a symmetric layout whole, both sides of its axis.** Its
 symmetry declarations (`mirror_x`, `mirror_y`, `half_turn`) pair what is
@@ -1479,9 +1490,8 @@ frames' items, and what stands in two frames' columns, facing nothing in
 common, `draw` relates left to right only, never by line, as the frames'
 heights are placement's. The move tool refuses a column, or a label that
 goes along, that would move from one frame's columns, or a gap, to
-another's, which relates it to the frames' rows otherwise, and a picture
-of frames takes no symmetry declarations until a declaration's `frame=`
-confines one to a frame (proposals/composition.md, section 1, step 7).
+another's, which relates it to the frames' rows otherwise, and a symmetry
+declaration holds one frame, which its `frame=` names (below).
 *Why:* rows that alignment puts at one height share a line, so that a run
 between their rails is straight; the formatter and the edit tools read
 only the text, and with names left to right alone, one name and two pairs
@@ -1499,6 +1509,35 @@ its brackets (one frame's pictures read every `─` on the line, and
 `expand` refuses a broken rail, which they keep); relating what stands in
 two frames' columns by line in `draw`'s completions (a picture's lines
 say nothing of two frames' heights).
+
+**On a picture of frames side by side, a symmetry declaration holds one
+frame, which `frame=` names: that frame's columns and centre.**
+`mirror_x(..., frame="core")` (and `mirror_y`, `half_turn`) holds the
+columns from the one after the span of the frame before it to the one
+before the next frame's span, so that the other frames' elements aren't
+reported as having no image, and takes its centre from that frame's rows:
+`about`'s bundles, or the first bundle of the frame's rows whose renamed
+mate is the frame's too, and a `center` within its columns. A gap's
+columns are both neighbours', so what stands in a gap, the lanes that
+join two frames, has no image and is reported, which is what it is; an
+image beyond the frame's columns is none. The gaps that a declaration of
+a frame pairs (`_gaps_together`, for a matched group across them) are
+that frame's rows', indexed as `NativeRows.adjacent` gives them. `expand`
+refuses a declaration on a picture of frames without `frame=` (symmetry
+across frames), one with `frame=` on a picture of one frame, and one that
+names another frame's columns or rows, which would have no image without
+a word of why. The lowering keeps each correspondence about its contacts,
+which move across with their frame (`$frame.<name>`), so each frame is
+mirrored about its own axis: frame_cases.py's PAIRS, two pairs side by
+side sharing their inputs, draws so on both PDKs and passes DRC and LVS.
+*Rejected:* `columns=(first, last)` by header names (a header names a
+column by one capital, 26 at most, and the frames' spans are the
+picture's already); a declaration without `frame=` holding the whole
+picture of frames (symmetry across frames, which waits for a block that
+needs it, designed as placement's, proposals/composition.md, decision 6);
+the frame's span alone, without the gaps either side (a lane in a gap,
+the image of a point in the frame, would pass unreported, as would its
+missing image).
 
 **A picture's item faces every item that faces it on the nearest line above
 it.** Looking up from each item, layer by layer, the expansion orders it

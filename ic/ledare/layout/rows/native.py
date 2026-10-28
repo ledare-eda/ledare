@@ -11,9 +11,10 @@ rail, are named contacts as a row's are.
 
 Rows so placed are one frame (`place`). Several frames (`frame`) stand
 side by side (`place_frames`), each placed as one is, aligned at their top
-rows' tops or their bottom rows' bottoms, each as near the frames before
-it as the rules between their shapes allow, but at least the gap stated
-from the one before: pinned, or at least a value, which a lowering widens.
+rows' tops, their bottom rows' bottoms or the middles of a named row's
+rail in each, each as near the frames before it as the rules between
+their shapes allow, but at least the gap stated from the one before:
+pinned, or at least a value, which a lowering widens.
 """
 
 from __future__ import annotations
@@ -314,8 +315,9 @@ auto = AtLeast(0)
 Gap = int | AtLeast
 
 # Where frames side by side are aligned (Layout.place_frames): their top
-# rows' tops level, or their bottom rows' bottoms.
-Align = Literal["top", "bottom"]
+# rows' tops level, their bottom rows' bottoms, or the middles of the rails
+# of the rows named, one in each frame, left to right.
+Align = Literal["top", "bottom"] | tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -425,8 +427,9 @@ class NativeRows:
     the gaps between the frames as the layout stated them, left to right,
     pinned (nm) or at least a value (``AtLeast``), and ``frames_free``
     says which of them a lowering may widen; ``align`` is where they are
-    aligned. Where one frame is placed (`place`), ``frames`` and
-    ``frame_gaps`` are empty and ``align`` None.
+    aligned, and ``aligned`` each frame's row that the alignment holds.
+    Where one frame is placed (`place`), ``frames`` and ``frame_gaps`` are
+    empty and ``align`` None.
     """
 
     rows: tuple[NativeRow, ...]
@@ -465,6 +468,28 @@ class NativeRows:
         """Whether a lowering may widen any gap: between rows or between
         frames."""
         return any(self.free) or any(self.frames_free)
+
+    @property
+    def aligned(self) -> tuple[int, ...]:
+        """Each frame's row that the alignment holds where it stands, by its
+        index in ``rows``, left to right: its top row for frames aligned at
+        their tops, its bottom row for those aligned at their bottoms, else
+        the row of it that ``align`` names. Empty where one frame is
+        placed."""
+        own: dict[str, list[int]] = {}
+        for i, r in enumerate(self.rows):
+            own.setdefault(r.frame, []).append(i)
+        named = self.align if isinstance(self.align, tuple) else ()
+        return tuple(
+            own[f.name][0]
+            if self.align == "top"
+            else own[f.name][-1]
+            if self.align == "bottom"
+            else next(
+                i for i in own[f.name] if self.rows[i].declaration.name == named[k]
+            )
+            for k, f in enumerate(self.frames)
+        )
 
     @property
     def adjacent(self) -> tuple[tuple[int, int], ...]:
@@ -554,7 +579,7 @@ def place_frames(
     resistors: Mapping[str, circuit_pb2.PdkResistor] = MappingProxyType({}),
     capacitors: Mapping[str, circuit_pb2.PdkCapacitor] = MappingProxyType({}),
     gaps: Sequence[Gap] = (),
-    align: str,
+    align: str | tuple[str, ...],
     rail_widths: Mapping[str, int] | None = None,
     at: Sequence[Sequence[int]] | None = None,
     apart: Sequence[int] | None = None,
@@ -562,12 +587,15 @@ def place_frames(
     """Place ``frames`` side by side, left to right: each frame's rows as
     `place` places one frame's, about an axis of its own, with its gaps;
     the frames aligned at their top rows' tops or their bottom rows'
-    bottoms (``align``), the first where `place` puts it, its axis at
-    x = 0 and its bottom row's origin at y = 0; and each frame as near the
-    frames before it as the rules between their shapes allow, implants and
-    wells among them, a passive row's drawing's clearance kept from its
-    envelope, and n+ and p+ implants not overlapping (`_clearance`), but
-    at least the gap stated from the one before, envelope to envelope.
+    bottoms (``align``), or at the middles of the rails of the rows that
+    ``align`` names, one row with a rail in each frame, left to right (a
+    tap row, or a resistor row with its tap), the first where `place` puts
+    it, its axis at x = 0 and its bottom row's origin at y = 0; and each
+    frame as near the frames before it as the rules between their shapes
+    allow, implants and wells among them, a passive row's drawing's
+    clearance kept from its envelope, and n+ and p+ implants not
+    overlapping (`_clearance`), but at least the gap stated from the one
+    before, envelope to envelope.
     ``gaps`` gives one between each two neighbouring frames, as `place`
     takes a gap between rows: ``auto``, ``at_least(n)``, which a lowering
     may widen, or a number of nm, pinned; omitted, every one is ``auto``.
@@ -618,7 +646,7 @@ def _place_frames(
     capacitors: Mapping[str, circuit_pb2.PdkCapacitor],
     *,
     gaps: Sequence[Gap],
-    align: str,
+    align: str | tuple[str, ...],
     rail_widths: Mapping[str, int],
     at: Sequence[Sequence[int]] | None,
     apart: Sequence[int] | None,
@@ -673,11 +701,7 @@ def _place_frames(
                 "a gap between frames is a nonnegative whole number of nm, pinned, "
                 "or at least one (auto, at_least(n))"
             )
-    if align not in ("top", "bottom"):
-        raise RowsError(
-            f"place_frames align={align!r}: frames are aligned at their top rows' "
-            'tops, "top", or at their bottom rows\' bottoms, "bottom"'
-        )
+    named = _named(frames, align)
     taps = {r.name: f.name for f in frames for r in f.rows if isinstance(r, Taps)}
     for name in sorted(rail_widths):
         if name not in taps:
@@ -721,9 +745,12 @@ def _place_frames(
     first = placed[0]
     moved = [first]
     offsets = [0]
+    middles = _rail_middles(tech, frames, placed, named, align)
     for k in range(1, len(placed)):
         native = placed[k]
-        if align == "bottom":
+        if middles:
+            dy = (middles[0] - middles[k]) // 2
+        elif align == "bottom":
             dy = first.rows[-1].envelope.y0 - native.rows[-1].envelope.y0
         else:
             dy = first.rows[0].envelope.y1 - native.rows[0].envelope.y1
@@ -736,8 +763,70 @@ def _place_frames(
         dx = tech.snap_up(dx + _clearance(tech, moved, trial))
         moved.append(_shifted(native, dx, dy))
         offsets.append(dx)
-    aligned: Align = "top" if align == "top" else "bottom"
+    aligned: Align = named if named else "top" if align == "top" else "bottom"
     return _merged(frames, moved, offsets, stated, aligned, rail_widths)
+
+
+def _named(frames: Sequence[Frame], align: object) -> tuple[str, ...]:
+    """The rows that ``align`` names, one of each frame, left to right, or
+    none where it is "top" or "bottom"; else a RowsError that says what
+    ``align`` takes."""
+    if align in ("top", "bottom"):
+        return ()
+    takes = (
+        'frames are aligned at their top rows\' tops, "top", at their bottom '
+        'rows\' bottoms, "bottom", or at the rails of named rows, one in each '
+        'frame, left to right (align=("ground", "rz"))'
+    )
+    if not isinstance(align, tuple) or not all(isinstance(n, str) for n in align):
+        raise RowsError(f"place_frames align={align!r}: {takes}")
+    if len(align) != len(frames):
+        raise RowsError(
+            f"place_frames align={align!r} names {len(align)} rows for "
+            f"{len(frames)} frames: {takes}"
+        )
+    for name, f in zip(align, frames, strict=True):
+        rows = [getattr(r, "name", None) for r in f.rows]
+        if name not in rows:
+            raise RowsError(
+                f"place_frames align={align!r}: frame {f.name!r} has no row "
+                f"{name!r} (its rows are {', '.join(str(r) for r in rows)}): {takes}"
+            )
+    return align
+
+
+def _rail_middles(
+    tech: Tech,
+    frames: Sequence[Frame],
+    placed: Sequence[NativeRows],
+    named: Sequence[str],
+    align: object,
+) -> list[int]:
+    """Twice the middle of each frame's named row's rail across y, as
+    placed alone, left to right; none where the frames align at their top
+    or bottom rows. A RowsError where a named row has no rail, or where two
+    middles can't stand level on the grid, their rails' heights differing
+    by an odd number of grid steps."""
+    middles: list[int] = []
+    heights: list[str] = []
+    for name, f, native in zip(named, frames, placed, strict=False):
+        (row,) = [r for r in native.rows if r.declaration.name == name]
+        if row.rail is None:
+            raise RowsError(
+                f"place_frames align={align!r}: row {name!r} of frame {f.name!r} "
+                "has no rail; frames align at named rows' rails, a tap row's or "
+                "a resistor row's tap's"
+            )
+        rail = row.rail.shape.rect
+        middles.append(rail.y0 + rail.y1)
+        heights.append(f"{name}'s {rail.height} nm")
+    if any((m - middles[0]) % (2 * tech.grid) for m in middles):
+        raise RowsError(
+            f"place_frames align={align!r}: the rails' middles can't stand level "
+            f"on the {tech.grid} nm grid, the rails being {', '.join(heights)} "
+            "tall: make a tap row's a grid step taller or shorter (rail_widths)"
+        )
+    return middles
 
 
 def _envelope(rows: Sequence[NativeRow]) -> Rect:
@@ -836,8 +925,13 @@ def _merged(
         _envelope(right.rows).x0 - _envelope(left.rows).x1
         for left, right in pairwise(placed)
     )
+    where = (
+        f"the middles of rows {', '.join(align)}'s rails"
+        if isinstance(align, tuple)
+        else f"their {align} rows' {align}s"
+    )
     lines = [
-        f"Native frames, left to right, aligned at their {align} rows' {align}s; "
+        f"Native frames, left to right, aligned at {where}; "
         f"gaps between them (nm): {between}, stated as {gaps}:"
     ]
     for f, native, dx in zip(frames, placed, offsets, strict=True):

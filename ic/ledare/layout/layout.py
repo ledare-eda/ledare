@@ -25,10 +25,10 @@ at the level that suits the block:
   contacts="left")`) as a MIM capacitor, with minimum row gaps and
   terminal bindings for authored routing
   (see ic/ledare/docs/routing.md); `place_frames`, several such frames of
-  rows side by side, aligned at their top or bottom rows, the gaps between
-  them as between rows; and `state`, the techniques of that
-  routing (a net's columns shielded, rows kept clear), which `finish`
-  checks from the drawn cell.
+  rows side by side, aligned at their top or bottom rows or at named rows'
+  rails, the gaps between them as between rows; and `state`, the
+  techniques of that routing (a net's columns shielded, rows kept clear),
+  which `finish` checks from the drawn cell.
 * `instance`, `side_by_side` and `connect`: the layouts of the blocks the
   schematic instantiates, made from their own parameters, placed side by
   side, and wires joining their pins by net on "m4".
@@ -784,9 +784,12 @@ class Layout:
         to bottom as `place_rows` takes them, with its gaps between them as
         `place_rows` takes them, and places them as `place_rows` does,
         about an axis of its own. The frames stand aligned at their top
-        rows' tops (``align="top"``) or at their bottom rows' bottoms
-        (``"bottom"``), the first frame where `place_rows` would place its
-        rows: its axis at x = 0 and its bottom row's diffusion from y = 0.
+        rows' tops (``align="top"``), at their bottom rows' bottoms
+        (``"bottom"``), or at the middles of named rows' rails, one row of
+        each frame, left to right, a tap row or a resistor row with its tap
+        (``align=("ground", "rz")``), so that a run along one line joins
+        the rails; the first frame where `place_rows` would place its rows:
+        its axis at x = 0 and its bottom row's diffusion from y = 0.
         Each stands as near the frames before it as the rules between their
         shapes allow, implants and wells among them, a passive row's
         drawing's clearance kept from its envelope, but at least the gap

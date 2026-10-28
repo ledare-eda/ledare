@@ -220,6 +220,29 @@ py_test(
     ],
 )
 
+# The Miller OTA's pictures (ic/blocks/miller_ota), a picture per PDK.
+# Large: it draws each layout five times, 1 to 3 s each, and expands each
+# picture again for each edit, move and swap of columns that the edit tools
+# accept, some thousands of tries.
+py_test(
+    name = "miller_ota_picture_test",
+    size = "large",
+    srcs = ["miller_ota_picture_test.py"],
+    deps = [
+        "//ic/blocks/miller_ota",
+        "//ic/blocks/miller_ota:miller_ota_parameters",
+        "//ic/blocks/miller_ota:miller_ota_py_pb2",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/routing:renaming",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/routing/pictures:testing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+    ],
+)
+
 # Medium: it draws the bank on both PDKs, from its picture, and expands the
 # picture again for each edit, move and swap of columns that the edit tools
 # accept on it, on both PDKs.
@@ -383,8 +406,9 @@ py_test(
     ],
 )
 
-# Resizing repairs of the Miller OTA's plan, stated in the plan API, through
-# DRC and LVS.
+# Resizing repairs of a plan of the rows engine's over the Miller OTA's
+# schematic, the composition that its layout drew until it drew from
+# pictures, stated in the plan API, through DRC and LVS.
 py_test(
     name = "miller_ota_routing_test",
     size = "medium",
@@ -543,8 +567,10 @@ py_test(
 # the preamplifier's and the double tail's took 4 to 24 s a shard, so they
 # are small, the double tail's two layouts in two shards each and the
 # low-offset OTA's in four, as its rows of sixteen fingers double on
-# sky130A. The StrongARM's two pictures took 61 and 86 s, in two shards
-# each, so they are medium.
+# sky130A. The Miller OTA's two pictures took 23 s at a load average below
+# 10 and over 60 s at 45 to 50, so they are in four shards. The
+# StrongARM's two pictures took 61 and 86 s, in two shards each, so they
+# are medium.
 _SIZE_CHANGES = [
     "fingers+1",
     "fingers*2",
@@ -582,6 +608,15 @@ layout_golden_test(
     changes = _SIZE_CHANGES,
     golden = "golden/current_dac_size_variants_golden.textproto",
     processes = _PDKS,
+)
+
+layout_golden_test(
+    name = "miller_ota_size_variants_golden",
+    block = "//ic/blocks/miller_ota",
+    changes = _SIZE_CHANGES,
+    golden = "golden/miller_ota_size_variants_golden.textproto",
+    processes = _PDKS,
+    shard_count = 4,
 )
 
 layout_golden_test(
@@ -739,6 +774,12 @@ picture_explain_test(
     name = "mirror_bank_picture_explain_test",
     layout = "mirror_bank_layout:mirror_bank_layout",
     parameters = "//ic/blocks/mirror_bank:mirror_bank_parameters",
+)
+
+picture_explain_test(
+    name = "miller_ota_picture_explain_test",
+    layout = "miller_ota_layout:miller_ota_layout",
+    parameters = "//ic/blocks/miller_ota:miller_ota_parameters",
 )
 
 picture_explain_test(

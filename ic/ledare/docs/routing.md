@@ -426,11 +426,16 @@ native = layout.place_frames(first, second, compensation, align="top")
   of the frame's own, with the frame's `gaps` between them (omitted, every
   gap `auto`). Rows' names are unique across the frames, as a picture
   names them.
-- The frames are aligned at their top rows' tops (`align="top"`) or their
-  bottom rows' bottoms (`"bottom"`), which the layout states: neither is
-  the natural one. The first frame stands where `place_rows` would put its
-  rows, its axis at x = 0 and its bottom row's diffusion from y = 0, from
-  which `pins_at`'s places count.
+- The frames are aligned at their top rows' tops (`align="top"`), their
+  bottom rows' bottoms (`"bottom"`), or the middles of named rows' rails,
+  one row of each frame, left to right, a tap row or a resistor row with
+  its tap (`align=("ground", "rz")`), so that a run along one line joins
+  them, which the layout states: none is the natural one. A resistor row's
+  envelope holds its tap's implant, which reaches below its rail, so
+  aligned at their bottoms its rail stands higher than a tap row's. The
+  first frame stands where `place_rows` would put its rows, its axis at
+  x = 0 and its bottom row's diffusion from y = 0, from which `pins_at`'s
+  places count.
 - Each frame stands as near the frames before it as the rules between
   their shapes allow, as `side_by_side` places blocks (`spacing.clearance`,
   implants and wells among them; a passive row's drawing's clearance kept
@@ -446,8 +451,9 @@ native = layout.place_frames(first, second, compensation, align="top")
 - `native.frames` gives each frame as placed: its offset across, its
   envelope and its extent (`NativeFrame`); `native.frame_gaps` the gaps
   between them as stated, `native.frames_free` which of them a lowering
-  may widen, and `native.align` how they are aligned; and each row's
-  `frame` its frame's name. `native.stated` holds each frame's gaps in
+  may widen, `native.align` how they are aligned and `native.aligned` the
+  row of each frame that the alignment holds; and each row's `frame` its
+  frame's name. `native.stated` holds each frame's gaps in
   turn, and `native.adjacent` each gap's two rows.
 - Where a lowering widens a gap, between a frame's rows or between frames,
   the layout places every frame again, each at its new height, aligned as
@@ -670,8 +676,9 @@ to vss 445 nm (placed 160, pinned)".
 Where frames stand side by side (`place_frames`), what moves with a row
 moves across with its frame too, from its frame's offset
 (`$frame.<name>`), so the room frees each frame's rows but its aligned
-row, its top row for frames aligned at their tops and its bottom row for
-those aligned at their bottoms, which so stay aligned, and each frame but
+row, its top row for frames aligned at their tops, its bottom row for
+those aligned at their bottoms and the named row for those aligned at
+named rows' rails, which so stay aligned, and each frame but
 the first across, each gap between frames at least as placed, those that
 the layout pins held where it lets others widen. Of the gaps that hold,
 the frames' span is the least, then their width, then each row as near its

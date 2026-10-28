@@ -9,11 +9,16 @@ accesses and declared adjacent-corridor trees are also implemented, including
 fanout and exposed boundary stacks at nested joins. Passive stacks now supply
 intrinsic device, terminal, via and body-return demands before packing, with
 straight adjacent joins and the same corridor routing. The complete fixed-size
-Miller composition is adopted on GF180: 2177 rather than 2930 µm², clean DRC/LVS,
-no new matching or coupling failures, and every post-layout specification passes.
-SKY130's candidate passes the electrical specs but is 7.7% larger and adds a
-well-edge mismatch, so its default remains the single-stack layout. Instance attachments, hidden
-child-access exports and shared-well construction remain follow-ups.
+Miller composition was the Miller OTA's GF180 layout: 2177 rather than
+2930 µm², clean DRC/LVS, no new matching or coupling failures, and every
+post-layout specification passed; SKY130's candidate passed the electrical
+specs but was 7.7% larger and added a well-edge mismatch, so the single
+stack stayed its layout there. Both are gone: no block's layout draws a
+plan since the Miller OTA draws from routing pictures
+(proposals/composition.md, step 7, !229), and step 9 of
+routing_pictures.md deletes the rows engine's routing. Instance
+attachments, hidden child-access exports and shared-well construction
+remain follow-ups.
 Existing single-stack helpers retain their syntax and geometry.
 
 Original steps 1 (Python row items), 2 (crossings beside rows), 3 (serial

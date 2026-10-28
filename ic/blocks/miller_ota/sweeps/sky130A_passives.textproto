@@ -12,5 +12,5 @@ tests: "test_slewing"
 tests: "test_area"
 variants {
   name: "selected_three_strip"
-  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 4.3 } rz_multiplier: 3 compensation_extra_gap { um: 5 }"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 4.3 } rz_multiplier: 3 compensation_gap { um: 5 }"
 }

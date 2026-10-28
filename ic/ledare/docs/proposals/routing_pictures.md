@@ -1525,12 +1525,10 @@ What a picture can't draw, from the ports and from the plan's statements
     two-stage amplifier's stages and compensation lowered as drawn on both
     PDKs; **step 6** (!220), the gaps between frames derived, `auto` and
     `at_least` as between rows, the frames placed again by the rules at
-    their new heights. Symmetry declared within a frame (`frame=`) and the
-    Miller OTA's pictures (step 7) are to come (framework_feedback.md, "A
-    picture of frames takes no symmetry declarations", "Frames align at
-    their rows' envelopes, not their rails" and "A gap between frames
-    counts from the rows' envelopes, where the rows engine's counted from
-    the frames' boxes").
+    their new heights; **step 7** (!229), symmetry declared within a frame
+    (`frame=`) and the Miller OTA's pictures, a picture per PDK, the last
+    block that the rows engine drew. Deleting the rows engine's routing
+    (step 9) is to come.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it
@@ -2161,9 +2159,10 @@ What remains:
    layers where they meet (gaps 1, 4 and 5), which cost the ported cases the
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
-9. **Deleting the rows engine's routing,** once the last block that it
-   routes (`miller_ota`) is ported; `current_dac` and `resistor_preamp`
-   draw from pictures since !206 and !210. The boundary is drawn: native
+9. **Deleting the rows engine's routing,** which no block's layout uses
+   since the last that it routed, `miller_ota`, draws from pictures
+   (!229); `current_dac` and `resistor_preamp` do since !206 and !210.
+   The boundary is drawn: native
    rows, the pictures and authored routing need only the rows' placement
    (`//ic/ledare/layout/rows:placement`), so the routing
    (`//ic/ledare/layout/rows`) can go whole, and with it

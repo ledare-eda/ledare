@@ -14,14 +14,15 @@ block's default layout wherever a picture can state its routing; the
 inverter's (`ic/blocks/inverter/inverter_layout.py`) is the example that
 [writing_a_block.md](writing_a_block.md#layout-generator) walks through.
 The automatic rows engine (`layout.rows`), whose routing authored routing
-is to replace, still draws the layout not yet ported, the Miller OTA's. A
-block can mix the ways to draw:
+is to replace, draws no block's layout since the last, the Miller OTA's,
+drew from pictures (proposals/composition.md, step 7), and its routing is
+to be deleted (step 9). A block can mix the ways to draw:
 
 | | For | How |
 |---|---|---|
-| `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
+| `layout.place_rows` or `place_frames`, then a picture's `parse`, `expand` and `draw` | Transistors: amplifiers, comparators, mirrors, logic-like cells; and resistors and capacitors among them, or alone | Rows placed from named declarations, with explicit orientations, and gaps normally `auto`, which the lowering widens to the room that the routing needs ([routing.md](routing.md#native-transistor-rows)); rows of resistors and of a capacitor among them (`resistors("R1 \| R2", name="loads")`, `capacitors("CC", name="cc", contacts="left")`); frames of such rows side by side, aligned at their top or bottom rows or at named rows' rails, the gaps between them `auto` too unless stated (`frame`, [routing.md](routing.md#frames-side-by-side)); the picture states the routing, which the lowering sizes and places ([pictures.md](pictures.md)) |
 | `Design` calls ([routing.md](routing.md)) | Routing that a picture can't state | Typed wires, vias, paths and orders on placed terminals, lowered alike |
-| `layout.rows(...)` | The layouts not yet ported | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make ([Rows](#rows)) |
+| `layout.rows(...)` | No block's layout now; its routing is to be deleted (proposals/composition.md, step 9) | Rows written in Python, from the top down; placement and routing by net are automatic, and a [plan](#plans) can state the decisions they make ([Rows](#rows)) |
 | `layout.instance`, `side_by_side`, `connect` | Blocks made of blocks | Place the blocks' cells, join their pins by net |
 | `layout.resistors`, `layout.capacitor` | PDK resistors and MIM capacitors that no row of `place_rows` draws | Drawn at their sizes; placed and wired by the generator |
 | `layout.add`, `via`, `wire`, `column`, `route`, `pin` | Anything else: arrays, special wiring | Rectangles on named layers, in nm |
@@ -515,8 +516,10 @@ feedback = access(
 Include `compensation` as a child of `beside`, `feedback` in `Plan.accesses`,
 and a route joining it to a facing stack access. Declare the other passive
 connections too, including resistor body returns. The `attachments` fixture
-in [`connection_cases.py`](../layout/connection_cases.py) and Miller's
-`BESIDE_CORE` layout are complete examples.
+in [`connection_cases.py`](../layout/connection_cases.py) and the plan of
+[`miller_ota_routing_test.py`](../../framework_tests/miller_ota_routing_test.py),
+the composition that the Miller OTA's layout drew on gf180mcuD until it
+drew from pictures, are complete examples.
 
 `passive_stack` orders devices top-to-bottom. A straight join aligns its
 adjacent terminal centres in x and connects vertically on their higher metal;
@@ -548,11 +551,12 @@ straight adjacent joins. Ports present only on passives are rejected: root
 pins currently require transistor-stack columns. Existing imperative passive
 placement remains available for other layouts.
 
-Miller's [routing regression](../../framework_tests/miller_ota_routing_test.py)
-shows six resized layouts repaired by editing lane order, choosing another
-named tap or same-net terminal, or flipping a resistor. Each edited plan
-passes DRC and LVS after serialization. These are authored alternatives;
-completion never retries them automatically.
+That plan's [routing
+regression](../../framework_tests/miller_ota_routing_test.py) shows six
+resized layouts of the Miller OTA's schematic repaired by editing lane order,
+choosing another named tap or same-net terminal, or flipping a resistor. Each
+edited plan passes DRC and LVS after serialization. These are authored
+alternatives; completion never retries them automatically.
 
 ### Default column priority and manual control
 
@@ -951,8 +955,9 @@ A block that offers one of the plan's choices in its parameters declares
 the field with the plan's enum, so that a sweep names the choice as a
 stored plan does, and turns it into the plan's choice with
 `style_from_proto`, `pins_from_proto`, `reach_from_proto` or
-`columns_from_proto`. The Miller OTA's (`ic/blocks/miller_ota`), whose
-input pair may keep other nets' columns beside it:
+`columns_from_proto`. No block offers one now; the Miller OTA
+(`ic/blocks/miller_ota`) offered its input pair kept clear of other nets'
+columns until it drew from pictures, which state it (`clear`):
 
 ```proto
 import "ic/ledare/layout/rows/plan.proto";
@@ -1238,7 +1243,7 @@ A block offers it by a parameter of type `ledare.Stack.Group.Columns`
 `columns_from_proto` reads, and puts the rows in a group only where the
 parameter says clear, so that its layout without it is drawn as before
 and keeps its golden hashes; then a sweep compares the two after layout.
-The Miller OTA's input pair:
+The Miller OTA's input pair, until it drew from pictures:
 
 ```python
 pair = row("M1 M2 | M1 M2", sd="down")
@@ -1246,9 +1251,10 @@ if p.pair_columns and columns_from_proto(p.pair_columns) == "clear":
     pair = group(name="pair", columns="clear", rows=(pair,))
 ```
 
-The Miller OTA keeps its pair and mirror clear, which its README
-compares; the StrongARM offered its pair kept clear, in its rows-engine
-layout until it was removed, and didn't choose it. decisions/blocks.md
+The Miller OTA kept its pair and mirror clear, which its README
+compares, and its pictures state them clear; the StrongARM offered its pair
+kept clear, in its rows-engine layout until it was removed, and didn't
+choose it. decisions/blocks.md
 says why each chose as it did ("The blocks offer their precise groups
 kept clear, and adopt it where it costs little"). A routing picture
 states the rows that it keeps clear (`clear`, see
