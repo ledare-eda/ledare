@@ -1586,11 +1586,12 @@ dummies and no unrelated metal only.
 
 After layout, the symmetry test (`:strongarm_<pdk>_symmetry`) would
 compare the members of the pair and the latches by the same drops, at
-the operating point that the spec names; but a clocked comparator has
-none, its latch regenerating from a reset, so the drops go unchecked,
-which `known_mismatches` lists. The symmetry test's pairs still compare
-the members' resistances as mirror images, as they did before groups had
-levels, and find every parasitic alike; the pair's same coupling is
+the typical DC state that the spec declares; but a clocked comparator
+has none, its latch regenerating from a reset, so its spec refuses DC
+states and the drops go unchecked, which `known_mismatches` lists. The
+symmetry test's pairs still compare the members' resistances as mirror
+images, as they did before groups had levels, and find every parasitic
+alike; the pair's same coupling is
 theirs too.
 
 ### Gradients

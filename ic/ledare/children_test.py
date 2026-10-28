@@ -29,7 +29,7 @@ from ic.ledare.schematic.schematic import (
 )
 from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec, spec
+from ic.ledare.spec.spec import Spec, operating_point, spec
 from ic.ledare.units_pb2 import Length
 
 _PDK = pdk_lib.load("sky130A")
@@ -299,13 +299,34 @@ class _ParentBench(Bench):
         raise AssertionError("the children test simulates nothing")
 
 
-class _ParentSpec(Spec[Length, NoRequirements]):
+class _ParentSpec(
+    Spec[Length, NoRequirements],
+    no_operating_point="a fixture of the children test, whose benches it checks",
+):
     def _bench(self, condition: Condition) -> _ParentBench:
         return _ParentBench(self.dut, condition)
 
     @spec(benches=((_bench, _ParentBench.value.call()),))
     def test_value(self, condition: Condition, bench: _ParentBench) -> None:
         raise AssertionError("the children test runs no test")
+
+
+class _StatesSpec(Spec[Length, NoRequirements]):
+    """A spec of the parent without tests, with two DC states, the one
+    that isn't typical loaded with a stage that no child names."""
+
+    @operating_point(typical=True)
+    def unloaded(self, condition: Condition) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, a="a", b=GROUND)
+        return netlist.build("unloaded", [ground(GROUND)])
+
+    @operating_point()
+    def loaded(self, condition: Condition) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, a="a", b=GROUND)
+        netlist.add("XL", _STAGE(units.nm(400), _PDK), a="a", b=GROUND)
+        return netlist.build("loaded", [ground(GROUND)])
 
 
 class BenchesTest(unittest.TestCase):
@@ -321,6 +342,24 @@ class BenchesTest(unittest.TestCase):
             misplaced(roots, _PARENT_GENERATOR, _CHILDREN, _OTHERS),
             [
                 f"bench test_value/0/0/0/0/0: XL: made by {_STAGES}:stage at "
+                "parameters that are no child's: they differ from first "
+                "(//ic/blocks/stage)'s in nm: 400, not 150"
+            ],
+        )
+
+    def test_a_block_that_any_dc_state_places_is_a_use(self) -> None:
+        """Every DC state that the spec declares, typical or not, is a
+        bench whose blocks the test checks."""
+        schematic = _parent(_STAGE(_SHORT, _PDK), _STAGE(_LONG, _PDK))
+        roots = [("", schematic)] + benches(_StatesSpec(schematic, _PDK, _SHORT))
+        self.assertEqual(
+            [name for name, _ in roots],
+            ["", "operating point loaded", "operating point unloaded"],
+        )
+        self.assertEqual(
+            misplaced(roots, _PARENT_GENERATOR, _CHILDREN, _OTHERS),
+            [
+                f"operating point loaded: XL: made by {_STAGES}:stage at "
                 "parameters that are no child's: they differ from first "
                 "(//ic/blocks/stage)'s in nm: 400, not 150"
             ],

@@ -601,8 +601,8 @@ over 14 % of M3's and M4's (10.5, 10.8 and 7.0 % on sky130A): the bank's
 geometric requirement.
 
 After layout, the symmetry test (`:mirror_bank_<pdk>_symmetry`) compares
-the members by precise's parasitic rules, at the operating point that
-the spec names (`operating_point` in `mirror_bank_spec.py`: the
+the members by precise's parasitic rules, at the typical DC state that
+the spec declares (`nominal_outputs` in `mirror_bank_spec.py`: the
 reference current in and the outputs at half the supply, as
 `test_ratios` and `test_matching` simulate the bank). The same drops are
 within their limits, a tenth of two units' random offset scaled to the

@@ -14,7 +14,10 @@ from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
 
-class InverterSpec(Spec[InverterParameters, InverterRequirements]):
+class InverterSpec(
+    Spec[InverterParameters, InverterRequirements],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+):
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
 

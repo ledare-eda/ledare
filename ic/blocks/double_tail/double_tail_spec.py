@@ -79,7 +79,13 @@ _OFFSET_COMMON_MODE = 0.6
 _GRADIENT_SHARE = 0.1
 
 
-class DoubleTailSpec(Spec[DoubleTailParameters, DoubleTailRequirements]):
+class DoubleTailSpec(
+    Spec[DoubleTailParameters, DoubleTailRequirements],
+    no_operating_point=(
+        "a clocked comparator: no DC state carries its current, which comes "
+        "from its activity"
+    ),
+):
     @spec()
     def test_coupling(self, condition: Condition) -> None:
         """Aggressor wiring's charge into each input's differential signal,

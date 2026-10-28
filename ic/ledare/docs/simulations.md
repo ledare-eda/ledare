@@ -18,14 +18,23 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
             condition.vdd / 2, self.requirements.load.farads,
         )
 
+    @operating_point(typical=True)
+    def follower(self, condition: Condition) -> Block:
+        """The follower of half the supply, as test_gain simulates it."""
+        return self._bench(condition).follower_testbench()
+
     @spec(pvt, benches=((_bench, OtaBench.follower.call()),))
     def test_gain(self, condition: Condition, bench: OtaBench) -> None:
         follower = bench.follower()
         expect(follower.dc_gain_db, "gain", "dB").at_least(40)
 ```
 
-`OtaBench.follower.call()` is a typed declaration, not an invocation. A bench
-can declare several methods or argument combinations in the same tuple:
+`OtaBench.follower.call()` is a typed declaration, not an invocation. The
+`@operating_point` method is a hook that checks of the layout read, the
+OTA's DC state, which builds its testbench without simulating it; every
+spec declares its block's DC states or refuses them
+([writing_a_block.md](writing_a_block.md#spec)). A bench can declare
+several methods or argument combinations in the same tuple:
 
 ```python
 benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),)

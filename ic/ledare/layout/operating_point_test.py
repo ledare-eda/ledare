@@ -10,6 +10,7 @@ from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout
+from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
 
@@ -51,8 +52,16 @@ def _bench(dut: Block, condition: Condition) -> Block:
 
 
 class _MirrorSpec(Spec[NoParameters, NoRequirements]):
-    def operating_point(self, condition: Condition) -> Block:
+    @spec_lib.operating_point(typical=True)
+    def fed(self, condition: Condition) -> Block:
         return _bench(self.dut, condition)
+
+
+class _UnbiasedSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of the mirror whose spec declares no DC state",
+):
+    pass
 
 
 class DeviceCurrentsTest(unittest.TestCase):
@@ -147,9 +156,9 @@ class MeasureTest(unittest.TestCase):
         self.assertGreater(sigma, 0)
         self.assertEqual(measured.unit_sigma(unit, 5e-6), sigma)
 
-    def test_a_spec_that_names_none(self) -> None:
+    def test_a_spec_that_declares_none(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
-        spec = Spec(_mirror(pdk), pdk, NoParameters())
+        spec = _UnbiasedSpec(_mirror(pdk), pdk, NoParameters())
         self.assertIsNone(operating_point.measure(spec))
 
 

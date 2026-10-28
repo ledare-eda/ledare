@@ -34,6 +34,7 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/spec",
     ],
 )
 

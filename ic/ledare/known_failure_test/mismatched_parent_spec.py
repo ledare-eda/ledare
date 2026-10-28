@@ -10,7 +10,10 @@ from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, expect_true, spec
 
 
-class MismatchedParentSpec(Spec[MismatchedParentParameters, NoRequirements]):
+class MismatchedParentSpec(
+    Spec[MismatchedParentParameters, NoRequirements],
+    no_operating_point="a test block, which no bench biases",
+):
     @spec()
     def test_ports(self, condition: Condition) -> None:
         # Extraction lists them in the order of the layout's pins.

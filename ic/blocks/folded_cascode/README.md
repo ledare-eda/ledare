@@ -732,7 +732,7 @@ short).
 
 After layout, the symmetry test (`:folded_cascode_gf180mcuD_symmetry`)
 compares the groups' members by the parasitic rules of their levels, at
-the operating point that the spec names (`operating_point` in
+the typical DC state that the spec declares (`idle` in
 `folded_cascode_spec.py`: the output where it idles, as
 `test_operating_point` and `test_offset` simulate the stage). The same
 drops are within their limits, a tenth of two units' random offset scaled

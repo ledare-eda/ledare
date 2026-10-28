@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     expect,
     gradient_sensitivity,
     mean,
+    operating_point,
     sigma,
     spec,
 )
@@ -128,7 +129,8 @@ class FoldedCascodeSpec(Spec[FoldedCascodeParameters, FoldedCascodeRequirements]
         ) / 2
         return middle * condition.vdd
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def idle(self, condition: Condition) -> Block:
         """The output where it idles, as test_operating_point and
         test_offset simulate the stage: where the symmetry test compares
         the drops in the wiring of its matched groups."""

@@ -25,6 +25,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     mean,
+    operating_point,
     sigma,
     spec,
 )
@@ -46,7 +47,8 @@ class CurrentMirrorSpec(Spec[CurrentMirrorParameters, CurrentMirrorRequirements]
     def _bench(self, condition: Condition) -> CurrentMirrorBench:
         return CurrentMirrorBench(self.dut, condition)
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def typical_input(self, condition: Condition) -> Block:
         """10 uA in and the output at half the supply, as test_mismatch
         simulates the mirror: where the symmetry test compares the drops
         in M1's and M2's wiring."""

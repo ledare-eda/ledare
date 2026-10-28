@@ -1,6 +1,7 @@
 """The DAC's layout on both PDKs: the source array measured from its drawn
 channels, a pin of each port, the picture kept formatted, no m3 over the
-sources but ibias's, and other finger counts refused.
+sources but ibias's, and other finger counts refused; and the DC states
+that its spec declares.
 
 What the layout draws is pinned by the block's layout golden. The tests of
 Ledare that use the DAC's picture are in ic/framework_tests.
@@ -21,11 +22,14 @@ from ic.blocks.current_dac.current_dac_layout import (
     place_current_dac,
 )
 from ic.blocks.current_dac.current_dac_pb2 import CurrentDacParameters
+from ic.blocks.current_dac.current_dac_spec import CurrentDacSpec
 from ic.ledare.layout.fingers import Finger, fingers
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.spec.conditions import nominal
+from ic.ledare.spec.spec import dc_states, typical_state
 
 _PDKS = current_dac_parameters.PROCESSES
 _SOURCE_ROWS = ("r5", "r4", "r3", "r2", "r1", "r0")
@@ -199,6 +203,49 @@ class LayoutTest(unittest.TestCase):
                     with self.assertRaisesRegex(LayoutError, refusal):
                         place_current_dac(p, layout)
                     self.assertIsNone(layout.native_rows)
+
+
+class DcStatesTest(unittest.TestCase):
+    def test_midcode_is_typical_and_full_scale_goes_both_ways(self) -> None:
+        """Midcode is the typical state, where the symmetry test takes the
+        drops; full scale steers every unit's current through outp (code
+        7) or outn (code 0), each with the outputs held at the middle of
+        the receiver's range, as midcode's are."""
+        typical = typical_state(CurrentDacSpec)
+        assert typical is not None
+        self.assertEqual(typical.name, "midcode")
+        states = {state.name: state for state in dc_states(CurrentDacSpec)}
+        codes = {"midcode": 4, "full_scale_outp": 7, "full_scale_outn": 0}
+        self.assertEqual(set(states), set(codes))
+        for name in _PDKS:
+            pdk = pdk_lib.load(name)
+            params = _params(name)
+            spec = CurrentDacSpec(
+                current_dac(params, pdk),
+                pdk,
+                params,
+                requirements=current_dac_parameters.requirements(name),
+            )
+            (condition,) = nominal.resolve(pdk)
+            outputs: set[tuple[float, float]] = set()
+            for state, code in codes.items():
+                with self.subTest(pdk=name, state=state):
+                    bench = states[state].testbench(spec, condition)
+                    self.assertEqual(
+                        [i.module for i in bench.module.netlist.instances],
+                        [spec.dut.name],
+                    )
+                    sources = {
+                        device.name: device.voltage_source.value.dc
+                        for device in bench.module.netlist.devices
+                        if device.WhichOneof("kind") == "voltage_source"
+                    }
+                    for bit, control in enumerate("ABC"):
+                        high = condition.vdd if code >> bit & 1 else 0.0
+                        self.assertEqual(sources[f"V{control}"], high)
+                        self.assertEqual(sources[f"V{control}N"], condition.vdd - high)
+                    outputs.add((sources["VOUTP"], sources["VOUTN"]))
+            self.assertEqual(len(outputs), 1)
 
 
 if __name__ == "__main__":

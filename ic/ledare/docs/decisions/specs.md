@@ -1,9 +1,10 @@
 # Ledare design decisions: specs
 
-Whether a block has a spec, where a spec's conditions and limits live (a
-use's requirements), what a spec bounds (area, power, delay, offsets
-under gradients across the die), how it checks a statistic of Monte Carlo
-samples, the operating point it names, and sweeps. How measurements run is in
+Whether a block has a spec, that it derives from `Spec` directly, where
+a spec's conditions and limits live (a use's requirements), what a spec
+bounds (area, power, delay, offsets under gradients across the die), how
+it checks a statistic of Monte Carlo samples, the hooks that checks read
+(its DC states), and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
@@ -45,6 +46,21 @@ qualification, sweeps and optimization.
 *Rejected:* plain assertions (pass/fail alone loses margins); specs as
 lists of data-only checks (too weak for conditions, statistics and
 functional checks).
+
+## A spec's class
+
+**A spec derives from `Spec` directly, never from another spec.**
+`Spec.__init_subclass__` refuses a base that is a spec, saying to state
+another limit in the block's requirements (a variant's, or a sweep's
+requirements file) or to write a spec of its own; a helper base that
+isn't a spec is allowed, and declares no hook. A derived spec's
+overrides hide what its block's spec checks, and the hooks would need
+rules for what a subclass inherits.
+*Rejected:* derived specs with inherited hooks (rules for an inherited
+refusal, a state and a refusal across a base and its subclass, and an
+override of a declared state without its decorator); a derived spec that
+adds a check or loosens a limit (the check belongs in the block's spec,
+where every use gets it, and the limit in the requirements, as data).
 
 ## Requirements
 
@@ -564,48 +580,61 @@ unit sigma in `layout/calibration.py`); a tolerance of the values' size
 alone, which misses rounding about a value that is 0 by construction; a
 warning, which passes.
 
-## Operating point
+## Hooks and DC states
 
-**A spec names its block's operating point.** `Spec.operating_point`
-returns a testbench that places the block under test once, at a typical
-DC operating point, as one of the spec's benches does at the inputs that
-its tests use (a current mirror's 10 µA in, as its mismatch test runs);
-or None, the default, for a block that has none to name, such as a
-clocked comparator. The symmetry test, and a sweep, simulate it at the
-nominal condition with the block's schematic under test, for each
-device's current, at which they compare the drops in the wiring of the
-block's matched groups (see "The symmetry test compares the members of
-matched groups" in verification.md). The spec knows which inputs are typical, and its
-benches build the testbench already. ngspice gives the voltages of the
-block's nets, as probes, but currents only of the testbench's voltage
-sources, and both PDKs write their MOSFETs as subcircuits, whose inner
-devices they name each their own way. So each device's current is that of
-a copy of it in a testbench of its own, each terminal held by a voltage
-source at the voltage that the operating point gives its net: a device
-draws the same current at the same voltages, and the sources' currents
-are its terminals'. Of the current mirror, the diode's drain current is
-the 10 µA fed in, to the nanoampere. A block whose groups ask for the
-drops and whose spec names no operating point fails its symmetry test,
-unless `known_mismatches` lists the drops for each such group with why
-(a clocked comparator's latch, which has no DC operating point; see "The
-symmetry test reads the parasitic rules of `known_mismatches`"), and so
-does one whose operating point leaves a group's members off (below 1 nA
-a finger, where no current sets their drops): the drops are then never
-computed, and a change to the members' wiring would go unnoticed.
-*Rejected:* reading a device's current inside its subcircuit
-(`@m.xdut.xm1.msky130_fd_pr__nfet_01v8[id]`), which depends on each PDK's
-subcircuits and on how ngspice applies a multiplier there; ammeters in
-series with the block's devices (ideal elements in a manufacturable
-module, and the simulator saves only the testbench's sources' currents);
-a bench and inputs named beside the spec in `ledare_block` (they are the
-spec's, whose benches build them); the operating point at every
-condition of the spec (the drops are held against the random spread at
-one, the nominal); passing a block whose spec names none, with its
-groups' drops reported as not checked (a spec that forgot to override
-`operating_point` would pass, with nothing but a line in the test's
-output to show it); failing it with no way out (a clocked comparator has
-no DC operating point to name, and its groups' pairs compare their
-wiring but for the pins of nets on the axis).
+**The hooks that a check reads are declared, never found by overriding a
+method or by a name, and a spec that answers neither way is an error; a
+block opts out of a check by naming the check, with a reason, in its
+BUILD.bazel.** Today a spec says whether its block has DC states:
+`@operating_point()` on each method that builds one, `(self, condition:
+Condition) -> Block`, exactly one of them `typical=True`, or
+`no_operating_point="why"` in its class statement; step 5 of
+proposals/electromigration.md adds `@activity` or `no_activity="why"`
+alike. The framework finds the methods by their decorator (`dc_states`,
+`typical_state`), and `Spec.__init_subclass__` fails, saying what to add,
+for neither, both, not exactly one typical, a hook on a base of the
+spec, or an empty reason; a misspelt decorator or keyword fails at
+import, and ty checks a state's signature and the keyword. A refusal is
+a fact of the circuit, not an excusal: a check that reads the hook fails
+unless the block lists what it leaves unchecked (`known_mismatches`).
+*Rejected:* `Spec.operating_point`, a method of the base class that
+returned None unless a spec overrode it (a misnamed override defined a
+method that nothing called, and the drops went unchecked); keeping it
+with a check that some spec overrides it (a misnamed override is still a
+new method); a default refusal (the omission that the rule is for);
+refusals in `ledare_block` (they describe the circuit; opting out of a
+check is the use's); the refusal as a class decorator (Python calls
+`__init_subclass__` before it applies one, so seeing it needs frame
+inspection); a lone state typical without its mark, or states read from
+a helper base (a default that decides where the drops are taken, or a
+hook that no line of the spec declares).
+
+**A spec's typical DC state is where the symmetry test takes the drops.**
+Each state's testbench places the block under test once, at inputs that
+its tests use (a current mirror's 10 µA in); the current DAC declares
+full scale both ways beside midcode, its typical state, for
+electromigration. The symmetry test and a sweep simulate the typical
+state at the nominal condition with the schematic under test, and the
+children test checks the blocks that every state's testbench places.
+Each device's current is that of a copy of it in a testbench of its own,
+its terminals held at the operating point's voltages, as ngspice gives
+currents only of voltage sources and both PDKs write their MOSFETs as
+subcircuits. A block whose groups ask for the drops fails its symmetry
+test unless `known_mismatches` lists them, where its spec refuses (a
+clocked comparator) or its typical state leaves the members off (below
+1 nA a finger), and the report says why they aren't checked: one
+function, `operating_point.unchecked_drops`, chooses the reason from the
+spec, and `mirror.compare_groups` and `check.symmetry_report` require it
+(`without=`).
+*Rejected:* a default reason (a caller that forgets it reports a wrong
+one); a device's current read inside its subcircuit (each PDK
+names it its own way, and applies a multiplier there); ammeters in series
+with the block's devices (ideal elements in a manufacturable module); a
+bench named beside the spec in `ledare_block` (it is the spec's); the
+drops at every condition or state (they are held against the random
+spread at one bias); passing a block that refuses, its drops reported as
+unchecked (the excusal is `known_mismatches`, which says why); failing it
+with no way out (a clocked comparator has no DC operating point).
 
 ## Gradients
 

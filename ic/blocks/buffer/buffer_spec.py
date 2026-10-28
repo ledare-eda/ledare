@@ -14,7 +14,10 @@ from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import Spec, expect, spec
 
 
-class BufferSpec(Spec[BufferParameters, BufferRequirements]):
+class BufferSpec(
+    Spec[BufferParameters, BufferRequirements],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+):
     def _bench(self, condition: Condition) -> BufferBench:
         return BufferBench(self.dut, condition)
 

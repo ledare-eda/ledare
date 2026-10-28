@@ -17,13 +17,22 @@ from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out
+from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, sigma
 
 
 class BiasedSpec(Spec[NoParameters, NoRequirements]):
-    def operating_point(self, condition: Condition) -> Block:
+    @spec_lib.operating_point(typical=True)
+    def biased(self, condition: Condition) -> Block:
         return self.dut  # The current simulation is replaced with known currents.
+
+
+class UnbiasedSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of the calibration: its block is never biased",
+):
+    pass
 
 
 def _fixture(pdk: pdk_lib.Pdk) -> tuple[Block, str, dict[str, dict[str, float]]]:
@@ -99,6 +108,7 @@ class CalibrationTest(unittest.TestCase):
             self.spice,
             self.dut.package,
             operating=mirror.OperatingPoint(self.currents, lambda unit, amperes: bound),
+            without=mirror.NO_SPEC,
         )
         for count in (1, 3, 16, 32):
             with self.subTest(count=count):
@@ -112,7 +122,10 @@ class CalibrationTest(unittest.TestCase):
                 )
                 self.assertEqual(
                     mirror.compare_groups(
-                        self.spice, self.dut.package, operating=measured
+                        self.spice,
+                        self.dut.package,
+                        operating=measured,
+                        without=mirror.NO_SPEC,
                     ),
                     expected,
                 )
@@ -138,7 +151,7 @@ class CalibrationTest(unittest.TestCase):
         calibration.collect(planned, batches, self.pdk, self.dut.package, self.spice)
 
     def test_no_operating_point_and_off_groups_need_no_samples(self) -> None:
-        for instance in (None, Spec(self.dut, self.pdk, NoParameters())):
+        for instance in (None, UnbiasedSpec(self.dut, self.pdk, NoParameters())):
             planned = calibration.plan(self.pdk, self.dut.package, self.spice, instance)
             self.assertFalse(planned.has_operating_point)
             self.assertIsNone(

@@ -55,6 +55,7 @@ from ic.ledare.schematic.schematic import (
     out,
 )
 from ic.ledare.sim import netlister
+from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition, nominal
 from ic.ledare.spec.spec import Spec
 
@@ -129,15 +130,19 @@ def _mirror_bench(dut: Block, condition: Condition) -> Block:
 
 
 class _MirrorSpec(Spec[NoParameters, NoRequirements]):
-    """A spec of `grouped_mirror` without tests, which names the operating
-    point of `_mirror_bench`."""
+    """A spec of `grouped_mirror` without tests, which declares the DC
+    state of `_mirror_bench`."""
 
-    def operating_point(self, condition: Condition) -> Block:
+    @spec_lib.operating_point(typical=True)
+    def fed(self, condition: Condition) -> Block:
         return _mirror_bench(self.dut, condition)
 
 
-class _MirrorSpecWithoutPoint(Spec[NoParameters, NoRequirements]):
-    """A spec of `grouped_mirror` that names no operating point."""
+class _MirrorSpecWithoutPoint(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of a spec that declares no DC state",
+):
+    """A spec of `grouped_mirror` that declares no DC state."""
 
 
 def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
@@ -850,7 +855,9 @@ ext2spice -o {netlist}
             _mirror_bench(block, condition), block, condition
         )
         operating = mirror.OperatingPoint(currents, lambda unit, amperes: 5e-3)
-        report = check.symmetry_report(self.pdk, spice, block.package, operating)
+        report = check.symmetry_report(
+            self.pdk, spice, block.package, operating, without=mirror.NO_SPEC
+        )
         summary = check.symmetry_summary(report)
         (group,) = report.groups
         (drops,) = group.rules
@@ -874,7 +881,7 @@ ext2spice -o {netlist}
     def test_the_symmetry_test_at_the_specs_operating_point(self) -> None:
         """`check symmetry` as `ledare_block` runs it, with the block's
         generator, spec and parameters: it builds the spec, measures the
-        operating point that the spec names, with a Monte Carlo of two
+        typical DC state that the spec declares, with a Monte Carlo of two
         units, and passes if the groups fall short of, or leave unchecked,
         exactly the rules that `--known` lists."""
         block = grouped_mirror(NoParameters(), self.pdk)
@@ -940,7 +947,7 @@ ext2spice -o {netlist}
         self.assertEqual(code, 1, printed)
         self.assertIn(
             "M1/M2 isn't checked for same drops, which known_mismatches doesn't "
-            f"list: {mirror.NO_OPERATING_POINT}",
+            f"list: {mirror.refused('a fixture of a spec that declares no DC state')}",
             printed,
         )
         code, printed, report = symmetry(

@@ -282,7 +282,7 @@ def _symmetry_simulations_impl(ctx):
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
-        # A block without a spec names no operating point and has no
+        # A block without a spec declares no DC state and has no
         # requirements.
         args = [
             "symmetry-plan",
@@ -299,8 +299,8 @@ def _symmetry_simulations_impl(ctx):
     )
 
 # The simulations of the symmetry test of `block`'s `layout`: the
-# calibration of the drops at the operating point that the block's spec
-# names, planned by `runner` on the layout's process from the block's
+# calibration of the drops at the typical DC state that the block's spec
+# declares, planned by `runner` on the layout's process from the block's
 # parameters and requirements there, with the symmetry test's schedule, all
 # of which it reads from the block's LedareBlockInfo, and from the layout's
 # circuit, which it reads from the layout's LedareLayoutInfo, and its

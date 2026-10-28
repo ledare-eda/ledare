@@ -16,8 +16,8 @@ after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
 The symmetry check is the one that the block's :double_tail_<pdk>_symmetry
 runs on the pictures' layout (`check symmetry` in ic/ledare/layout/check.py),
 on this layout's extraction, with the drops that its BUILD file gives as
-`--known`: the double tail's spec names no operating point, so the check
-needs no simulation.
+`--known`: the double tail's spec refuses DC states, so the check needs
+no simulation.
 """
 
 from __future__ import annotations

@@ -1,8 +1,9 @@
 """Characterize the Miller OTA with SKY130's independent passive corners.
 
-This exploration tool uses the block's normal sweep and specification, with
-additional phase-margin checks at the output endpoints. It leaves the PDK's
-standard MOSFET-only corners and the ordinary block spec unchanged.
+This exploration tool uses the block's normal sweep and specification,
+`MillerOtaSpec`, whose `test_output_swing` checks the phase margin at the
+output's endpoints. It leaves the PDK's standard MOSFET-only corners and
+the ordinary block spec unchanged.
 """
 
 from __future__ import annotations
@@ -17,25 +18,9 @@ from unittest.mock import patch
 from google.protobuf import text_format
 
 from ic.blocks.miller_ota import miller_ota_parameters
-from ic.blocks.miller_ota.miller_ota_bench import MillerOtaBench
-from ic.blocks.miller_ota.miller_ota_spec import MillerOtaSpec
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.spec.conditions import Condition, pvt
-from ic.ledare.spec.spec import expect, spec
 from ic.ledare.sweep import sweep
-
-
-class Sky130PassiveSpec(MillerOtaSpec):
-    @spec(pvt, benches=(MillerOtaSpec._output_swing_bench,))
-    def test_output_swing(self, condition: Condition, bench: MillerOtaBench) -> None:
-        """The standard gain checks and the phase margin at both endpoints."""
-        super().test_output_swing(condition, bench)
-        for name, level in zip(("low", "high"), self._output_range(condition)):
-            measured = bench.open_loop(level)
-            expect(
-                measured.phase_margin_deg, f"phase_margin_at_output_{name}", "deg"
-            ).at_least(self.requirements.min_phase_margin.degrees)
 
 
 def passive_corner(pdk: pdk_lib.Pdk, corner: str) -> pdk_lib.Pdk:

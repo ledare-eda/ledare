@@ -236,9 +236,10 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   and where each intent came from. See [Schematic intents](intents.md).
 * Geometry checks measure the declared properties from the drawn layout.
   Electrical checks measure the declared parasitic properties after extraction;
-  wiring drops additionally use the Spec's operating point and unit mismatch
-  calibration. These declarations add no new Spec runs. Existing spec tests
-  remain mandatory before and after layout. Geometric/electrical checks of
+  wiring drops additionally use the typical DC state that the spec
+  declares and unit mismatch calibration. These declarations add no new
+  Spec runs. Existing spec tests remain mandatory before and after
+  layout. Geometric/electrical checks of
   resistor, capacitor and instance matching are still unimplemented and
   reported as unchecked where applicable.
 * A port whose parent joins it at an edge of the cell says so:
@@ -339,7 +340,10 @@ What the block must do, as test methods run at each of their conditions,
 with the requirements' conditions and limits:
 
 ```python
-class InverterSpec(Spec[InverterParameters, InverterRequirements]):
+class InverterSpec(
+    Spec[InverterParameters, InverterRequirements],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+):
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
 
@@ -380,6 +384,10 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   checks every field that the spec reads.
 * Limits, and conditions of the use such as a load, go in the
   requirements, not in constants of the spec.
+* A spec derives from `Spec` directly, never from another spec, whose
+  tests it would override out of sight: another use states its limits in
+  a variant's requirements, and other tests are a spec of their own
+  ([decisions/specs.md](decisions/specs.md#a-specs-class)).
 * A bench declaration in `@spec(benches=...)` runs when the class is
   defined, before there is a `self`, so a measurement that takes a value
   of the requirements, such as the load, is declared by a bench factory
@@ -395,28 +403,37 @@ class InverterSpec(Spec[InverterParameters, InverterRequirements]):
   estimate at 50 samples, so a limit met by less than that margin needs more
   samples or more margin
   ([decisions/specs.md](decisions/specs.md#monte-carlo-statistics)).
-* A block with matched groups of MOSFETs at moderate or above names a
-  typical DC operating point, a testbench of one of its benches at the
-  inputs its tests use, by overriding `operating_point`. A bench that
-  builds its testbench inside the method that simulates it gets a method
-  that builds it, which both call, as the current mirror's
+* Every spec says whether its block has DC states, which checks of its
+  layout read: `@operating_point()` on each method, of any name, that
+  builds a testbench of the block at one, a testbench of one of its
+  benches at the inputs its tests use, exactly one of them, a lone one
+  too, `@operating_point(typical=True)`; or `no_operating_point="why"` in
+  its class statement, as the inverter's does (CMOS logic, no current at
+  rest but leakage). A spec that says neither, or both, or doesn't mark
+  exactly one state typical, fails when its class is defined. A bench
+  that builds its testbench inside the method that simulates it gets a
+  method that builds it, which both call, as the current mirror's
   `CurrentMirrorBench.testbench` is for its `output_current`:
 
   ```python
-  def operating_point(self, condition: Condition) -> Block:
+  @operating_point(typical=True)
+  def typical_input(self, condition: Condition) -> Block:
       # 10 uA in and the output at half the supply, as test_mismatch
       # simulates the mirror.
       bench = CurrentMirrorBench(self.dut, condition)
       return bench.testbench(10e-6, condition.vdd / 2)
   ```
 
-  The symmetry test simulates it at the nominal condition, with the
-  schematic under test, for each device's current, and compares the drops
-  in the groups' wiring at those currents. A block that has no DC
-  operating point, such as a clocked comparator, leaves it out, and lists
-  the drops of each such group in `known_mismatches` with why (see
+  The symmetry test simulates the typical state at the nominal
+  condition, with the schematic under test, for each device's current,
+  and compares the drops in the wiring of the block's matched groups of
+  MOSFETs at those currents; the children test checks the blocks that
+  every state's testbench places. A block that has no DC operating point,
+  such as a clocked comparator, refuses, and lists the drops of each
+  group that asks for them in `known_mismatches` with why (see
   [BUILD](#build)); otherwise its symmetry test fails, as it does when the
-  operating point leaves a group's members off.
+  typical state leaves a group's members off
+  ([decisions/specs.md](decisions/specs.md#hooks-and-dc-states)).
 
 ### Extracted wiring coupling
 
@@ -836,7 +853,8 @@ its mirror image's, and the nets that the mirrored pairs give no mirror
 image. `known_asymmetries` records why a layout is known to fail it, and
 tags it manual. The test also compares the members of each matched group
 of MOSFETs by their explicit electrical requirements: `WiringDropMatch`
-checks drops at the Spec's operating point (see [Spec](#spec));
+checks drops at the typical DC state that the spec declares (see
+[Spec](#spec));
 `EqualCouplingPerUnit` checks drain coupling to the nets they share.
 The moderate and precise helpers emit those requirements by default. It passes if the groups fall short of, or
 leave unchecked, exactly the parasitic rules that `known_mismatches`

@@ -235,19 +235,26 @@ The ordinary block spec uses nominal passive models. The independent
 passive characterization additionally uses `ll`, `lh`, `hl` and `hh`
 sections from the pinned SKY130 model library, retaining all five MOS
 corners, three temperatures and three supplies: 180 conditions before and
-after layout. It also checks at least 60° phase margin at both output
-endpoints, in addition to the ordinary midpoint check. Mismatch is measured
-at nominal passives, with the spec's 50 samples. These model corners and
+after layout. It runs the block's own spec, which checks at least 60°
+phase margin at both output endpoints (`test_output_swing`) as well as
+at the midpoint (`test_frequency_response`), on both PDKs. Mismatch is
+measured at nominal passives, with the spec's 50 samples. These model corners and
 samples are evidence of margin, not a production-yield guarantee.
 
 The ordinary nominal-passive specification also passes before and after
-layout on both PDKs, 543 measurements in each of the four
+layout on both PDKs, 633 measurements in each of the four
 schematic/extracted PDK columns. On SKY130, minimum midpoint phase margin
 is 74.18° before layout and, in the routing picture's layout, 73.43°
 after it, and minimum unity-gain frequency 84.74 and 80.35 MHz (the rows
 engine's layout, its pair and mirror kept clear: 73.20° and 80.34 MHz; see
-[Before and after](#before-and-after)). The stronger passive-corner
-checks below use the same gain, speed, current and area limits.
+[Before and after](#before-and-after)). The spec checks the phase margin
+at the output's ends too (`test_output_swing`), from the simulations of
+their gains: at least 74.41° (low) and 73.44° (high) before layout and,
+in the picture's layout, 73.69° and 72.81° after it, at sf and 125 °C;
+on GF180MCU 68.25° and 67.88° before and 66.57° and 66.25° after, at
+sf, 125 °C and 2.97 V, where its midpoint's is 68.17° and 66.51°. The
+stronger passive-corner checks below use the same gain, speed, current
+and area limits.
 
 The fixed selected geometry passes all 5048 functional measurements across
 the four passive corners, before and after layout, with no simulation
@@ -1363,15 +1370,15 @@ rows (see
 [Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
 
 After layout, the symmetry test compares the drops in the pair's and the
-mirror's wiring at the operating point that the spec names (the output
-where it idles, as `test_operating_point` and `test_offset` simulate the
-stage): in the pictures the pair's sources' mean potentials on `tail`
-are 0.315 µV apart on sky130A (limit 239 µV), the mirror's, nearest
-their limit on `x`, 2.97 µV (limit 157 µV). At precise it compares the coupling of each
-member's drain to the nets that the members share, per finger: the
-pair's drains, `x` and `y`, have no mirror image, and the pictures
-collect them on a track each in the channel below the pair, `x`'s between
-`y`'s and `tail`'s, so `x` couples 0.242 fF per finger to `tail` and `y`
+mirror's wiring at the typical DC state that the spec declares (`idle`:
+the output where it idles, as `test_operating_point` and `test_offset`
+simulate the stage): in the pictures the pair's sources' mean potentials
+on `tail` are 0.315 µV apart on sky130A (limit 239 µV), the mirror's,
+nearest their limit on `x`, 2.97 µV (limit 157 µV). At precise it
+compares the coupling of each member's drain to the nets that the
+members share, per finger: the pair's drains, `x` and `y`, have no
+mirror image, and the pictures collect them on a track each in the
+channel below the pair, `x`'s between `y`'s and `tail`'s, so `x` couples 0.242 fF per finger to `tail` and `y`
 0.215 fF on sky130A (0.316 and 0.279 fF on gf180mcuD; the rows engine's
 twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of
 0.013 fF, a shortfall that `known_mismatches` lists too. The mirror

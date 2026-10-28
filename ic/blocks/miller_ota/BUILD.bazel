@@ -144,7 +144,7 @@ py_binary(
     args = [
         "--block=//ic/blocks/miller_ota:miller_ota",
         "--generator=ic.blocks.miller_ota.miller_ota:miller_ota",
-        "--spec=ic.blocks.miller_ota.sky130_passive_sweep:Sky130PassiveSpec",
+        "--spec=ic.blocks.miller_ota.miller_ota_spec:MillerOtaSpec",
         "--layout=ic.blocks.miller_ota.miller_ota_layout:miller_ota_layout",
         "--magic=$(rlocationpath //tools/magic)",
         "--netgen=$(rlocationpath @eda//:netgen)",
@@ -161,7 +161,6 @@ py_binary(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
-        "//ic/ledare/spec",
         "//ic/ledare/sweep",
         "//tools/python:protobuf",
     ],

@@ -37,6 +37,7 @@ from ic.ledare.spec.spec import (
     expect,
     gradient_sensitivity,
     mean,
+    operating_point,
     sigma,
     spec,
 )
@@ -69,7 +70,8 @@ class OtaLowOffsetSpec(Spec[OtaParameters, OtaLowOffsetRequirements]):
             self.requirements.load.farads,
         )
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def follower(self, condition: Condition) -> Block:
         """The follower of the reference that test_operating_point measures:
         where the symmetry test compares the drops in the wiring of the
         pair and the load."""

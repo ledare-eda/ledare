@@ -1,9 +1,9 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); nothing is built, and nothing is recorded in
-decisions/ yet. A probe in `scratch/` built the network that
-it proposes and measured what the check would find
+([Decisions](#decisions)); step 1 is built (!233), its rule recorded in
+decisions/specs.md, and the rest isn't. A probe in `scratch/` built the
+network that it proposes and measured what the check would find
 ([What it would find today](#what-it-would-find-today)).
 
 ## Summary
@@ -19,8 +19,8 @@ says, which nothing verifies. This proposal adds:
 - **Hooks that a spec declares, first**: a spec states facts about the
   circuit and answers two questions, `@operating_point` on any method
   that builds a DC state of the block, one of them typical, or
-  `@no_operating_point("why")` on the class, and from step 5
-  `@activity` or `@no_activity("why")`; a spec that leaves either
+  `no_operating_point="why"` in its class statement, and from step 5
+  `@activity` or `no_activity="why"`; a spec that leaves either
   unanswered fails when its class is defined. `Spec.operating_point`,
   the one method that blocks override today, goes, and with it the
   silent default that a misnamed override falls back to.
@@ -68,38 +68,43 @@ depends on it. Step 1 records the rule that fixes this, as an entry of
 decisions/specs.md that replaces that one, with a few lines in
 decisions.md, as a change anywhere in Ledare could go wrong without it:
 
-> **The hooks that a check reads are declared with a decorator, never
-> found by overriding a method or by a name, and a spec that answers
-> neither way is an error; a block opts out of a check by naming the
-> check, with a reason, in its BUILD.bazel.**
+> **The hooks that a check reads are declared, never found by
+> overriding a method or by a name, and a spec that answers neither way
+> is an error; a block opts out of a check by naming the check, with a
+> reason, in its BUILD.bazel.**
 
 A spec states facts about the circuit, and answers two questions:
 whether it has DC states, `@operating_point` (one or more, one typical)
-or `@no_operating_point("why")`, and, from step 5, whether it switches,
-`@activity` or `@no_activity("why")`. As tests are declared with
-`@spec`:
+or `no_operating_point="why"`, and, from step 5, whether it switches,
+`@activity` or `no_activity="why"`. A hook is declared with a decorator
+on its method, as tests are with `@spec`, and its refusal with a keyword
+of the spec's class statement:
 
 ```python
-@no_activity("steered DC: nothing in it switches between code updates")
-class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
+class CurrentDacSpec(
+    Spec[CurrentDacParameters, CurrentDacRequirements],
+    no_activity="steered DC: nothing in it switches between code updates",
+):
     @operating_point(typical=True)
     def midcode(self, condition: Condition) -> Block:
         """Code 4, both outputs at the middle of the receiver's range."""
         return self._bench(condition).testbench(4, self._middle(condition))
 
     @operating_point()
-    def full_scale(self, condition: Condition) -> Block:
+    def full_scale_outp(self, condition: Condition) -> Block:
         """Code 7: every unit's current through outp."""
         return self._bench(condition).testbench(7, self._middle(condition))
 
     # And code 0, every unit's current through outn, alike.
 
 
-@no_operating_point(
-    "a clocked comparator: no DC state carries its current, which comes "
-    "from its activity"
-)
-class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
+class StrongArmSpec(
+    Spec[StrongArmParameters, StrongArmRequirements],
+    no_operating_point=(
+        "a clocked comparator: no DC state carries its current, which comes "
+        "from its activity"
+    ),
+):
     ...  # From step 5, an @activity method: a period of its use's clock.
 ```
 
@@ -107,10 +112,23 @@ class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
   a misspelt decorator fails at import, and ty checks a method's
   signature, `(self, condition: Condition) -> Block`, through the
   decorator's type.
+- A refusal is a keyword of the class statement, which
+  `Spec.__init_subclass__` takes as an argument, so that a misspelt one
+  fails at import too and ty checks its name and type. It isn't a class
+  decorator: Python applies a class's decorators after it calls
+  `__init_subclass__`, which then can't see them without frame
+  inspection.
 - `Spec.__init_subclass__` fails for a spec that leaves either question
   unanswered, saying what to add; for one that both declares and
-  refuses a hook; and for one with two states or more and none typical.
-  Until step 5 only the first question is asked.
+  refuses a hook; for one that doesn't mark exactly one state typical, a
+  lone state too, as nothing else says where the symmetry test takes the
+  drops; and for a hook declared on a base of the spec, as a spec's hooks
+  are its own. Until step 5 only the first question is asked.
+- A spec derives from `Spec` directly, never from another spec, which
+  `__init_subclass__` refuses (decisions/specs.md, "A spec derives from
+  `Spec` directly, never from another spec"), so no hook is inherited
+  and none needs a rule for what a subclass inherits, overrides or
+  contradicts.
 - The symmetry test's drops use the typical state, held against the
   random spread at it; electromigration takes, wire by wire, the worst
   of them all, as wear follows the largest current that a block
@@ -125,9 +143,10 @@ class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
   (below). Both refusals stay, so that the author of a block that is
   biased and also switches hard, as a charge pump is, can't skip the
   activity question.
-- `@activity` and `@no_activity("why")` (step 5) are the same scheme for
-  the period of activity that a switching block's currents come from;
-  `activity` is never a method of `Spec`.
+- `@activity` and `no_activity="why"` (step 5) are the same scheme for
+  the period of activity that a switching block's currents come from, a
+  decorator on the method and a keyword of the class statement, as
+  `no_operating_point` is; `activity` is never a method of `Spec`.
 
 Step 1 removes `Spec.operating_point` from the base class, so that
 nothing is left to override, and its readers read the declared states:
@@ -145,16 +164,16 @@ on main show, today's blocks answer so:
 
 | Specs | DC states | Activity (step 5) | `no_electromigration_check` |
 |---|---|---|---|
-| The ten above, voltage divider | `@operating_point` | `@no_activity`, each with its reason: biased at DC | none |
-| StrongARM, double tail | `@no_operating_point`: a clocked comparator, no DC state carries its current | `@activity`: a period of its use's clock | in steps 2 to 4: "unchecked until step 5 declares its activity" |
-| Inverter, buffer | `@no_operating_point`: CMOS logic, no current at rest but leakage | `@activity`: a rate in its requirements | the same, in steps 2 to 4 |
-| CDAC | `@no_operating_point`: capacitors only, no DC current | `@no_activity`: its plates switch when its parent drives them | "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked" |
-| RC low-pass | `@no_operating_point`: a resistor into an unloaded capacitor, no DC current | `@no_activity`: its current is its driver's signal | "no DC current, and no block places it, so its charging current is unchecked" |
+| The ten above, voltage divider | `@operating_point` | `no_activity=`, each with its reason: biased at DC | none |
+| StrongARM, double tail | `no_operating_point=`: a clocked comparator, no DC state carries its current | `@activity`: a period of its use's clock | in steps 2 to 4: "unchecked until step 5 declares its activity" |
+| Inverter, buffer | `no_operating_point=`: CMOS logic, no current at rest but leakage | `@activity`: a rate in its requirements | the same, in steps 2 to 4 |
+| CDAC | `no_operating_point=`: capacitors only, no DC current | `no_activity=`: its plates switch when its parent drives them | "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked" |
+| RC low-pass | `no_operating_point=`: a resistor into an unloaded capacitor, no DC current | `no_activity=`: its current is its driver's signal | "no DC current, and no block places it, so its charging current is unchecked" |
 
 Step 5 removes the comparators' and the logic blocks' entries, which
 their `@activity` makes stale. Ledare's own specs, in its fixtures and
-tests, declare or refuse too (the three tests that override
-`operating_point` today, in ic/ledare/layout's `calibration_test.py`,
+tests, declare or refuse too (the three tests that overrode
+`operating_point`, in ic/ledare/layout's `calibration_test.py`,
 `check_test.py` and `operating_point_test.py`, declare), and so do the
 examples in concepts.md, simulations.md and writing_a_block.md; from
 step 2, a fixture with a layout whose spec refuses, as
@@ -175,12 +194,12 @@ activity question is for).
 A target opts out of the check by naming it, with a reason, in its
 BUILD.bazel: `no_electromigration_check = "why"`, an attribute of
 `ledare_block` and `ledare_variant`. The double tail is the precedent:
-its spec names no operating point, a fact of the circuit, and its
+its spec refuses DC states, a fact of the circuit, and its
 BUILD.bazel lists the drops that it leaves unchecked in
 `known_mismatches` (`_CLOCKED`), the excusal.
 
 - **A plain string, not keyed by PDK.** Whether the check has anything
-  to read depends only on the spec's decorators, which are the same on
+  to read depends only on the spec's declarations, which are the same on
   every PDK. The `known_*` lists are keyed by PDK because they record a
   layout's shortfalls, and each PDK has its own layout; this entry
   records none.
@@ -201,9 +220,9 @@ refusal says that the check is off); the opt-out alone, without the
 refusals (a spec that declares an operating point but no activity would
 be checked at DC only, and nothing would say that its block doesn't
 switch: a charge pump); an opt-out keyed by PDK (it could only repeat
-one string, or disagree with itself); the opt-out as a spec decorator,
-`@no_electromigration_check` (the spec can't tell one use from
-another).
+one string, or disagree with itself); the opt-out in the spec, a
+keyword `no_electromigration_check` of its class statement (the spec
+can't tell one use from another).
 
 ## The temperature and the supplies
 
@@ -217,7 +236,7 @@ quietly. So both are requirements:
 - **A shared message**, beside `NoRequirements` in
   ic/ledare/parameters.proto, a field of each block's requirements
   message, which the check finds by its type (below), as the hooks are
-  found by their decorators, not by a name.
+  found by their declarations, not by a name.
 
   ```proto
   message Electromigration {
@@ -761,7 +780,7 @@ range).
 ## What it would find today
 
 The probe (in `scratch/`, outside git) built the network above from the
-drawn cells of the ten blocks whose specs name an operating point, took
+drawn cells of the ten blocks whose specs declare a DC state, took
 the currents in it at the temperatures and supplies that steps 2 and 4
 would state, 125 °C on gf180mcuD, at every corner and at 0.9, 1.0 and
 1.1 of the supply, and 90 °C on sky130A, at tt, ff and ss at the
@@ -824,13 +843,23 @@ OTA too.
 
 1. **Declared hooks**, a small MR of its own, as it changes the existing
    symmetry test: `@operating_point` (one typical) and
-   `@no_operating_point`, `Spec.__init_subclass__`'s errors,
+   `no_operating_point="why"`, `Spec.__init_subclass__`'s errors,
    `Spec.operating_point` removed and its readers changed, every spec of
    ic/blocks and ic/ledare declaring or refusing (above), the current
    DAC's full-scale states, the symmetry test's drops at the typical
    state; the rule quoted above recorded in decisions/specs.md,
    replacing "A spec names its block's operating point", with a few
-   lines in decisions.md.
+   lines in decisions.md. **Built** (!233): the hooks are in
+   ic/ledare/spec/spec.py (`dc_states`, `typical_state`), the current
+   DAC's states `midcode`, `full_scale_outp` and `full_scale_outn`, and
+   every symmetry test's result is unchanged. A refusal is a keyword of
+   the class statement, not a class decorator, which `__init_subclass__`
+   runs before; step 5's `no_activity` takes the same form. Exactly one
+   state is marked typical, a lone one too. A spec derives from `Spec`
+   directly and its hooks are its own, so none is inherited: the Miller
+   OTA's passive-corner spec, which derived from its spec, is gone, its
+   endpoint phase margins checked by the spec itself, and so is the
+   framework tests' derived inverter spec.
 2. **The DC check on GF180MCU, at one condition**: each state at tt and
    the nominal supply, the least that finds today's shortfalls (the
    other corners and supplies add at most 4 % on the folded cascode, its
@@ -862,9 +891,10 @@ OTA too.
    its picture, which draws it since !210 and can state a `width`
    (pictures.md), its shortfall fixed with one where a width reaches the
    wire that falls short, listed where none does.
-5. **Blocks that switch**: `@activity` and `@no_activity`, which every
-   spec then declares or refuses, the comparators' and the logic
-   blocks' `@activity` and the others' `@no_activity` (the table above);
+5. **Blocks that switch**: `@activity` and `no_activity="why"`, a
+   keyword of the class statement as `no_operating_point` is, which
+   every spec then declares or refuses, the comparators' and the logic
+   blocks' `@activity` and the others' `no_activity` (the table above);
    the comparators' and the logic blocks' `no_electromigration_check`
    removed, which their activities make stale; the 0 V sources, each
    wire's average in each direction and RMS over the period; the
@@ -884,10 +914,12 @@ The user decided these on the proposal; each is recorded in decisions/
 when its step is built.
 
 1. **A spec answers two questions about its circuit**: `@operating_point`
-   (one or more, one typical) or `@no_operating_point("why")`, and from
-   step 5 `@activity` or `@no_activity("why")`; one that leaves either
-   unanswered fails when its class is defined. The hooks are declared
-   with decorators, never found by overriding a method or by a name.
+   (one or more, one typical) or `no_operating_point="why"`, and from
+   step 5 `@activity` or `no_activity="why"`; one that leaves either
+   unanswered fails when its class is defined. The hooks are declared, a
+   hook with a decorator on its method and a refusal with a keyword of
+   the class statement, never found by overriding a method or by a name,
+   and as a spec derives from `Spec` directly, none is inherited.
    Both refusals stay, so that a block that is biased and also switches
    hard, as a charge pump is, can't skip the activity question.
    *Rejected:* overriding `Spec.operating_point` (a misnamed override
@@ -895,7 +927,10 @@ when its step is built.
    (they describe the circuit); dropping the refusals for an opt-out
    alone (a block checked at DC only, with nothing saying that it
    doesn't switch); inferring switching from `CLOCK` ports (a charge
-   pump's `UP` and `DN` are signal ports)
+   pump's `UP` and `DN` are signal ports); the refusal as a class
+   decorator, `@no_operating_point("why")` (Python applies it after
+   `__init_subclass__`, which then needs frame inspection to see it;
+   !233 first built it so, and the user chose the keyword)
    ([Hooks that a spec declares](#hooks-that-a-spec-declares)).
 2. **A target opts out of the check by naming it, with a reason, in
    BUILD.bazel**: `no_electromigration_check = "why"` on `ledare_block`
@@ -905,9 +940,9 @@ when its step is built.
    use, and whether the check has anything to read is the same on every
    PDK. *Rejected:* the two refusals alone as the opt-out (nothing there
    says that the check is off); an opt-out keyed by PDK (one string
-   repeated, or inconsistent); a spec decorator,
-   `@no_electromigration_check` (the spec can't tell one use from
-   another) ([The opt-out](#the-opt-out)).
+   repeated, or inconsistent); the opt-out in the spec,
+   `no_electromigration_check` in its class statement (the spec can't
+   tell one use from another) ([The opt-out](#the-opt-out)).
 3. **SKY130's source: the standard cells' tech LEF, read per cut, at its
    90 °C only**, the only set with vias, recorded as of undocumented
    origin, with the LEF format's per µm² and what the per-cut reading

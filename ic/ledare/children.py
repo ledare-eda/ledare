@@ -23,11 +23,11 @@ A module without a generator, such as a bench's, is its maker's, and the
 test looks inside it.
 
 The benches are those that the spec's tests declare, at each of their
-conditions, as the first stage of their measurements builds them, and the
-spec's operating point at the nominal condition: a block that a bench
-places is a use too. Nothing is simulated, so a later stage of a
-measurement, or an operating point at another condition, must not place a
-block that these don't.
+conditions, as the first stage of their measurements builds them, and
+every DC state that the spec declares (`@operating_point`) at the nominal
+condition: a block that a bench places is a use too. Nothing is simulated,
+so a later stage of a measurement, or a DC state at another condition,
+must not place a block that these don't.
 
 A sweep classifies each of its variants alike, with the same arguments,
 and reports what this test would fail for rather than failing
@@ -315,10 +315,11 @@ def differences(message: Message, other: Message, path: str = "") -> list[str]:
 
 def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
     """The benches of `instance`'s tests, at each of their conditions, as
-    the first stage of each measurement builds them, and its operating
-    point at the nominal condition, each with the name of what declares
-    it: "bench <test>/<condition>/<bench>/<sample>/<measurement>/<simulation>",
-    each a position, or "operating point"."""
+    the first stage of each measurement builds them, and each DC state
+    that its spec declares at the nominal condition, each with the name of
+    what declares it: "bench
+    <test>/<condition>/<bench>/<sample>/<measurement>/<simulation>", each a
+    position, or "operating point <method>"."""
     found: list[tuple[str, Block]] = []
     for entry in preparation.Catalog(instance).entries:
         method, call = entry.call.method(), entry.call
@@ -332,9 +333,10 @@ def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
         for number, simulation in enumerate(simulations):
             found.append((f"bench {entry.id}/{number}", simulation.bench))
     condition = next(iter(nominal.resolve(instance.pdk)))
-    operating_point = instance.operating_point(condition)
-    if operating_point is not None:
-        found.append(("operating point", operating_point))
+    for state in spec_lib.dc_states(type(instance)):
+        found.append(
+            (f"operating point {state.name}", state.testbench(instance, condition))
+        )
     return found
 
 

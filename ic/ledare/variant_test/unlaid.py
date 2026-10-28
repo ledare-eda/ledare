@@ -17,7 +17,10 @@ def unlaid(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.net("y")
 
 
-class UnlaidSpec(Spec[NoParameters, NoRequirements]):
+class UnlaidSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of variants, which simulates nothing",
+):
     @spec()
     def test_modules(self, condition: Condition) -> None:
         expect(len(self.dut.package.modules), "modules", "").at_least(1)

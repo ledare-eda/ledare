@@ -33,6 +33,7 @@ from ic.ledare.spec.spec import (
     Spec,
     expect,
     gradient_sensitivities,
+    operating_point,
     sigma,
     spec,
 )
@@ -81,7 +82,8 @@ class MirrorBankSpec(Spec[MirrorBankParameters, MirrorBankRequirements]):
             self.dut, condition, self.parameters.reference_current.amperes
         )
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def nominal_outputs(self, condition: Condition) -> Block:
         """The reference current in and the outputs at their nominal
         voltage, as test_ratios and test_matching simulate the bank: where
         the symmetry test compares the drops in the bank's wiring."""

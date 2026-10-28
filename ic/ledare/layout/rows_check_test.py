@@ -34,7 +34,7 @@ from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import symmetry
-from ic.ledare.layout import check, dummies, eda, gds, mos, verification_pb2
+from ic.ledare.layout import check, dummies, eda, gds, mirror, mos, verification_pb2
 from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
@@ -1350,7 +1350,9 @@ def _check(
         extracted = pex.read_text()
         result.unnamed = eda.naming_error(extracted) or ""
         if case.compared and not result.unnamed:
-            result.symmetry = check.symmetry_report(pdk, extracted, block.package)
+            result.symmetry = check.symmetry_report(
+                pdk, extracted, block.package, without=mirror.NO_SPEC
+            )
     if (
         drc.violations
         or not (lvs.netlists_match and lvs.properties_match)

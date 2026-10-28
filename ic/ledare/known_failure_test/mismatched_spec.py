@@ -7,7 +7,10 @@ from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, expect_true, spec
 
 
-class MismatchedSpec(Spec[NoParameters, NoRequirements]):
+class MismatchedSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a test block, which no bench biases",
+):
     @spec()
     def test_ports(self, condition: Condition) -> None:
         expect_true(self.dut.pins == ("a", "b", "g", "s"), "ports")

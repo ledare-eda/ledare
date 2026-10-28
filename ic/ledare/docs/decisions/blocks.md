@@ -403,8 +403,8 @@ short of is in `known_mismatches`, rule by rule, with a reason of its own
 (which nets' columns, which end of which run of diffusion, which picture
 would meet the rule and what it cost), and every matching test passes.
 The parasitic rules of step 5, which came before this step, hold the
-groups too: the spec of each block with a DC operating point names the
-one that its tests simulate (`operating_point`: the current mirror at
+groups too: the spec of each block with a DC operating point declares
+the one that its tests simulate (`@operating_point`: the current mirror at
 10 µA in, the OTAs as the followers that `test_operating_point`
 measures, the preamplifier with its inputs equal, the mirror bank at its
 reference current, the folded cascode with its output where it idles),
@@ -440,8 +440,8 @@ reason is what tells a reader what would fix it); one change per block,
 as proposals/done/matching.md planned (the same declarations and reasons nine
 times over, reviewed more easily together); the drops listed as
 unchecked in the blocks that have a DC operating point, rather than
-named (a spec that could name one and doesn't is what the symmetry test
-fails, so that a forgotten one shows, and the benches build the
+declared (a spec that could declare one and doesn't is what the symmetry
+test fails, so that a forgotten one shows, and the benches build the
 testbenches already).
 
 **The blocks offer their precise groups kept clear, and adopt it where it

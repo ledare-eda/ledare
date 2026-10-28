@@ -115,8 +115,8 @@ framework doesn't have yet are below.
 
 After layout, the symmetry test (`:resistor_preamp_sky130A_symmetry`)
 compares the pairs' parasitics, and the input pair's members by the
-parasitic rules of their level, at the operating point that the spec
-names (the inputs equal, at half the supply): none of the 808
+parasitic rules of their level, at the typical DC state that the spec
+declares (the inputs equal, at half the supply): none of the 808
 capacitances and resistances that it compares differs from its mirror
 image's by more than 0.15 of the tolerance (0.01 fF plus 1 %, 1 ohm
 plus 2 %), the largest the outputs' capacitance to `vss`, 3.513 against

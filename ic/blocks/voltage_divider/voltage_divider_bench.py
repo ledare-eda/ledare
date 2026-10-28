@@ -26,13 +26,18 @@ class VoltageDividerBench(Bench):
         self.dut = dut
         self.condition = condition
 
-    def _prepare_measure(self) -> Simulation:
-        vin = self.condition.vdd
+    def testbench(self) -> Block:
+        """The divider across the supply, its output unloaded, as
+        `measure` simulates it."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("DUT", self.dut, vin="vin", out="out", vss=GROUND)
-        netlist.add("VIN", parts.vsource(vin), p="vin", n=GROUND)
-        bench = netlist.build("testbench", [ground(GROUND)])
-        return Simulation(bench=bench, condition=self.condition, analyses=(Op(),))
+        netlist.add("VIN", parts.vsource(self.condition.vdd), p="vin", n=GROUND)
+        return netlist.build("testbench", [ground(GROUND)])
+
+    def _prepare_measure(self) -> Simulation:
+        return Simulation(
+            bench=self.testbench(), condition=self.condition, analyses=(Op(),)
+        )
 
     @measurement(prepare=_prepare_measure)
     def measure(self, data: MeasurementData) -> DividerMeasurement:

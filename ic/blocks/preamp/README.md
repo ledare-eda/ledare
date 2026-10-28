@@ -373,8 +373,8 @@ direction instead.
 
 After layout, the symmetry test (`:preamp_gf180mcuD_symmetry`) compares
 the pair's and the loads' members by the parasitic rules of their
-levels, at the operating point that the spec names (`operating_point` in
-`preamp_spec.py`: the inputs equal, at half the supply, as
+levels, at the typical DC state that the spec declares (`inputs_equal`
+in `preamp_spec.py`: the inputs equal, at half the supply, as
 `test_operating_point` simulates the preamplifier). Their drops are
 alike to well within a microvolt, the pair's sources on the tail (limit
 239 µV) and the loads' on `vdd` (938 µV). The pair's members are each

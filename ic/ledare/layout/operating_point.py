@@ -2,13 +2,14 @@
 drops in its matched groups' wiring (see mirror.py): each device's current,
 and the random spread of two units' gate voltages.
 
-A spec names a typical operating point of its block, a testbench of one of
-its benches with the inputs that the spec's tests use
-(`Spec.operating_point`). It is simulated at the nominal condition, with the
-block's schematic under test. ngspice gives the voltages of the block's
-nets, but the currents only of the testbench's voltage sources, and both
-PDKs write their MOSFETs as subcircuits, whose inner devices they name
-each their own way. So each device's current comes from a copy of it in a
+A spec declares the DC states of its block, testbenches of its benches
+with the inputs that the spec's tests use, one of them typical
+(`@operating_point`, ic/ledare/spec/spec.py). The typical one is
+simulated at the nominal condition, with the block's schematic under
+test. ngspice gives the voltages of the block's nets, but the currents
+only of the testbench's voltage sources, and both PDKs write their
+MOSFETs as subcircuits, whose inner devices they name each their own
+way. So each device's current comes from a copy of it in a
 testbench of its own, each terminal held by a voltage source at the
 voltage that the operating point gives its net: a device draws the same
 current at the same voltages.
@@ -38,7 +39,13 @@ from ic.ledare.schematic.schematic import (
 )
 from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
-from ic.ledare.spec.spec import Estimate, Spec, sigma
+from ic.ledare.spec.spec import (
+    Estimate,
+    Spec,
+    no_operating_point_reason,
+    sigma,
+    typical_state,
+)
 
 # Monte Carlo samples of two units: a standard deviation from 100 samples is
 # known to about 7 %.
@@ -238,14 +245,29 @@ def unit_difference(condition: Condition, bench: Block) -> float:
     return point.scalar_v("g1") - point.scalar_v("g2")
 
 
+def unchecked_drops(spec_class: type[Spec] | None) -> str:
+    """Why the drops of a block's matched groups go unchecked where no
+    operating point was measured, `without` of `mirror.compare_groups`:
+    the block has no spec (`spec_class` None), its spec refuses DC states,
+    with its reason, or it declares them and none was measured, which the
+    symmetry test and the sweep never leave so, as they measure the typical
+    state wherever a group asks for the drops."""
+    if spec_class is None:
+        return mirror.NO_SPEC
+    reason = no_operating_point_reason(spec_class)
+    return mirror.UNMEASURED if reason is None else mirror.refused(reason)
+
+
 def measure(spec: Spec, samples: int = SAMPLES) -> mirror.OperatingPoint | None:
-    """The operating point that `spec` names, of its block under test, at
-    the nominal condition; None if it names none. The units' spread is
+    """The typical DC state that `spec` declares, of its block under test,
+    at the nominal condition; None if it refuses them
+    (`no_operating_point` in its class statement). The units' spread is
     simulated when asked for, once for each unit and current."""
     condition = next(iter(nominal.resolve(spec.pdk)))
-    bench = spec.operating_point(condition)
-    if bench is None:
+    state = typical_state(type(spec))
+    if state is None:
         return None
+    bench = state.testbench(spec, condition)
     currents = device_currents(bench, spec.dut, condition)
     spreads: dict[tuple[bytes, float], float] = {}
 

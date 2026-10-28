@@ -16,13 +16,13 @@ test can read the same report. `symmetry` compares the parasitics of the
 extracted netlist's nets with those of their mirror images, by the
 schematic's symmetric and mirrored pairs (`--circuit`, a binary Package; see
 mirror.py), and the members of its matched groups by the parasitic rules of
-their levels, the drops at the operating point that the block's spec names
-(see operating_point.py). It passes if no parasitic differs from its mirror
-image's and the groups fall short of, or leave unchecked (the drops
-without an operating point), exactly the parasitic rules that `--known`
-lists, each as the group, its members joined by "/" in any order, the
-rule and why (`known_mismatches` in `ledare_block`); it leaves the other
-rules to the matching test.
+their levels, the drops at the typical DC state that the block's spec
+declares (see operating_point.py). It passes if no parasitic differs
+from its mirror image's and the groups fall short of, or leave unchecked
+(the drops without an operating point), exactly the parasitic rules that
+`--known` lists, each as the group, its members joined by "/" in any
+order, the rule and why (`known_mismatches` in `ledare_block`); it
+leaves the other rules to the matching test.
 Each writes its report (a DrcReport, LvsReport or SymmetryReport textproto) to
 Bazel's undeclared outputs, with Magic's DRC files or netgen's LVS report,
 and fails if the layout doesn't pass.
@@ -206,12 +206,15 @@ def symmetry_report(
     schematic: circuit_pb2.Package,
     operating: mirror.OperatingPoint | None = None,
     known: KnownMismatches | None = None,
+    *,
+    without: str,
 ) -> verification_pb2.SymmetryReport:
     """Compares the parasitics of the nets of the extracted netlist of
     `schematic`'s top module with those of their mirror images, and the
     members of its matched groups by the explicit electrical intents,
-    the drops at `operating`. `known` marks the rules that the groups are
-    known to fall short of."""
+    the drops at `operating`, or, without it, not, for the reason
+    `without` (see `mirror.compare_groups`). `known` marks the rules that
+    the groups are known to fall short of."""
     report = verification_pb2.SymmetryReport(
         cell=schematic.top, pdk=pdk.name, symmetric=mirror.symmetric(schematic)
     )
@@ -240,7 +243,9 @@ def symmetry_report(
     why = {
         (group_name(group), rule): text for (group, rule), text in (known or {}).items()
     }
-    for group in mirror.compare_groups(spice, schematic, cells, operating):
+    for group in mirror.compare_groups(
+        spice, schematic, cells, operating, without=without
+    ):
         entry = report.groups.add(
             group=group.group, level=group.level, not_checked=group.not_checked
         )
@@ -281,11 +286,11 @@ def known_mismatch_problems(
 ) -> list[str]:
     """What fails the comparison of `report`'s matched groups, by the
     shortfalls that `known` lists: a rule that a group falls short of, or
-    that the block leaves unchecked (the drops, if its spec names no
-    operating point or its members are off at it), and that `known`
-    doesn't list; and one that it lists that the group meets, or that the
-    group's level doesn't ask for, or of a group that isn't compared, or
-    that the block doesn't have."""
+    that the block leaves unchecked (the drops, if it has no spec or its
+    spec refuses DC states, or its members are off at the typical one),
+    and that `known` doesn't list; and one that it lists that the group
+    meets, or that the group's level doesn't ask for, or of a group that
+    isn't compared, or that the block doesn't have."""
     listed = {(group_name(group), rule) for group, rule in known}
     groups = {group.group: group for group in report.groups}
     problems: list[str] = []
@@ -326,8 +331,9 @@ def known_mismatch_problems(
                 )
             elif rule.not_checked:
                 # What the block leaves unchecked is to be listed, with why,
-                # as a shortfall is: a spec that forgot to name an
-                # operating point would otherwise pass.
+                # as a shortfall is: a block whose spec refuses DC states
+                # would otherwise pass, with nothing in its BUILD file to
+                # say that its drops go unchecked.
                 problems.append(
                     f"{group.group} isn't checked for {rule.rule}, which "
                     f"known_mismatches doesn't list: {rule.not_checked}"
@@ -502,6 +508,14 @@ def _import(reference: str) -> object:
     return getattr(importlib.import_module(module_name), attribute)
 
 
+def _spec_class(args: argparse.Namespace) -> type[Spec]:
+    """The block's spec's class, `--spec`."""
+    spec_class = _import(args.spec)
+    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
+        raise TypeError(f"{args.spec} is not a Spec")
+    return spec_class
+
+
 def _spec(
     args: argparse.Namespace,
     pdk: pdk_lib.Pdk,
@@ -513,11 +527,9 @@ def _spec(
     with its use's requirements, from `--requirements-file` (without one,
     as `Spec` has them when given none)."""
     generator = _import(args.generator)
-    spec_class = _import(args.spec)
+    spec_class = _spec_class(args)
     if not isinstance(generator, Generator):
         raise TypeError(f"{args.generator} is not a schematic generator")
-    if not (isinstance(spec_class, type) and issubclass(spec_class, Spec)):
-        raise TypeError(f"{args.spec} is not a Spec")
     params = parameters.parse(
         resolve(args.parameters_file).read_text(),
         generator.parameters_type,
@@ -581,7 +593,16 @@ def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
     elif args.spec and mirror.needs_operating_point(package):
         operating = operating_point.measure(_spec(args, pdk, package))
     known = known_mismatches(args.known)
-    report = symmetry_report(pdk, spice, package, operating, known)
+    report = symmetry_report(
+        pdk,
+        spice,
+        package,
+        operating,
+        known,
+        without=operating_point.unchecked_drops(
+            _spec_class(args) if args.spec else None
+        ),
+    )
     _write(report, outputs / "symmetry_report.textproto")
     print(symmetry_summary(report))
     problems = known_mismatch_problems(report, known)
@@ -658,7 +679,7 @@ def main(argv: Sequence[str]) -> int:
         command.add_argument("--extracted", required=True)
         command.add_argument("--circuit", required=True)
         # The block's generator, spec, parameters and requirements, for the
-        # operating point that its spec names.
+        # typical DC state that its spec declares.
         command.add_argument("--generator")
         command.add_argument("--spec")
         command.add_argument("--parameters-file")

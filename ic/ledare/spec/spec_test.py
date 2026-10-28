@@ -232,7 +232,10 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual(recording.measurements[-1].label, "nan")
 
 
-class _ExampleSpec(Spec[NoParameters, NoRequirements]):
+class _ExampleSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+):
     @spec(corners("ss", "tt", "ff"))
     def test_threshold(self, condition: Condition) -> None:
         value = {"ss": 0.4, "tt": 0.5, "ff": 0.7}[condition.corner]
@@ -252,11 +255,13 @@ class ParametersTypeTest(unittest.TestCase):
     def test_declared_type(self) -> None:
         self.assertIs(parameters_type(_ExampleSpec), NoParameters)
 
-    def test_inherited_declaration(self) -> None:
-        class Derived(_ExampleSpec):
-            pass
+    def test_no_spec_derives_the_declaration(self) -> None:
+        # A spec derives from Spec directly (hooks_test), so a declaration
+        # is never inherited.
+        with self.assertRaisesRegex(TypeError, "derives from _ExampleSpec, a spec"):
 
-        self.assertIs(parameters_type(Derived), NoParameters)
+            class Derived(_ExampleSpec):
+                pass
 
 
 class RunnerTest(unittest.TestCase):
@@ -462,7 +467,10 @@ def resistor_layout(p: NoParameters, layout: Layout) -> None:
     layout.resistors("R1")
 
 
-class _AreaSpec(Spec[NoParameters, NoRequirements]):
+class _AreaSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+):
     @spec()
     def test_area(self, condition: Condition) -> None:
         size = self.layout_size()
@@ -490,7 +498,10 @@ class _CountingLayout(LayoutGenerator[NoParameters]):
         return super().__call__(parameters, pdk)
 
 
-class _AreaAtConditionsSpec(Spec[NoParameters, NoRequirements]):
+class _AreaAtConditionsSpec(
+    Spec[NoParameters, NoRequirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+):
     """A test that measures the layout at nine conditions, which run at
     once, and one that doesn't measure it."""
 
@@ -687,7 +698,10 @@ class LayoutSizeTest(unittest.TestCase):
                 )
 
 
-class _RequirementsSpec(Spec[NoParameters, Requirements]):
+class _RequirementsSpec(
+    Spec[NoParameters, Requirements],
+    no_operating_point="a fixture of specs, which simulates nothing",
+):
     """A limit on the layout's area that the requirements give."""
 
     @spec()
@@ -703,11 +717,6 @@ class RequirementsTest(unittest.TestCase):
 
     def test_declared_type(self) -> None:
         self.assertIs(requirements_type(_RequirementsSpec), Requirements)
-
-        class Derived(_RequirementsSpec):
-            pass
-
-        self.assertIs(requirements_type(Derived), Requirements)
 
     def test_no_requirements(self) -> None:
         self.assertIs(requirements_type(_ExampleSpec), NoRequirements)

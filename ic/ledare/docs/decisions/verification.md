@@ -748,10 +748,10 @@ are reported as not compared, as is a group whose members are in
 parallel, which the extracted netlist can't tell apart. The drops aren't
 computed without an operating point, or with the members off at it,
 below 1 nA a finger, where no current sets them: the test then fails
-unless `known_mismatches` lists them (see "A spec names
-its block's operating point"). The report lists every group, with each
-rule's number of comparisons, the worst of them and those over their
-limits, and sweeps count, in their `sym` column, the rules that groups
+unless `known_mismatches` lists them (see "A spec's typical DC state
+is where the symmetry test takes the drops" in specs.md). The report
+lists every group, with each rule's number of comparisons, the worst of
+them and those over their limits, and sweeps count, in their `sym` column, the rules that groups
 fall short of (`1 short`) and those that a block leaves unchecked
 (`1 unchecked`), and show `-` where nothing was compared. With the groups
 that the blocks' authors would declare (step 4 of the proposal is
@@ -852,13 +852,13 @@ comparators their groups' drops, unchecked.
 precise pair whose halves, side by side, couple their drains
 unalike to the source that they share, lists the same coupling with its
 four geometric shortfalls, and the same drops, which it leaves
-unchecked, as its spec names no operating point; so `bazel test //...`
+unchecked, as its spec declares no DC state; so `bazel test //...`
 checks that each test gets its own entries from one dict. A temporary
 group on the current mirror, listed as falling short of the same drops
 with a reason holding `'` and `$`, failed its GF180MCU test as it
 should, naming the rule that it meets, with the reason intact;
-`check_test` runs the test so, with a spec that names an operating point
-and one that names none.
+`check_test` runs the test so, with a spec that declares a DC state and
+one that refuses.
 *Rejected:* `known_asymmetries`' form, by PDK only, with the test tagged
 manual (a block that accepts a shortfall would leave its other groups
 unchecked for as long as it keeps it); by group only (a listed group's
@@ -870,8 +870,8 @@ both tests read the same group's intents); the proposal's names, "the
 same drops" and "the same coupling" (one dict would name rules in two
 forms, and the matching test's departures from the proposal had already
 named these two `same drops` and `same coupling`); rejecting a listed
-rule that isn't checked (a clocked comparator could then neither name an
-operating point nor pass).
+rule that isn't checked (a clocked comparator could then neither declare
+a DC state nor pass).
 
 ## The matching test
 

@@ -648,10 +648,11 @@ fall short of the current direction instead.
 
 After layout, the symmetry test (`:double_tail_<pdk>_symmetry`) would
 compare the members of the input pair, the switches and the latches by
-the same drops, at the operating point that the spec names; but a
-clocked comparator has none, so the drops go unchecked, which
-`known_mismatches` lists. The symmetry test's pairs still compare the
-members' resistances as mirror images, and find every parasitic alike;
+the same drops, at the typical DC state that the spec declares; but a
+clocked comparator has none, so its spec refuses DC states and the drops
+go unchecked, which `known_mismatches` lists. The symmetry test's pairs
+still compare the members' resistances as mirror images, and find every
+parasitic alike;
 the input pair's same coupling is theirs too.
 
 ### Gradients

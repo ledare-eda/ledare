@@ -260,7 +260,10 @@ def _placing(p: MosfetSize, pdk: Pdk) -> Block:
 _PARENT = Generator("parent", MosfetSize, _placing, "ic.blocks.parent.parent")
 
 
-class _ParentSpec(Spec[MosfetSize, NoRequirements]):
+class _ParentSpec(
+    Spec[MosfetSize, NoRequirements],
+    no_operating_point="a fixture of sweeps, which simulates nothing",
+):
     @spec()
     def test_width(self, condition: Condition) -> None:
         expect(units.length_m(self.parameters.w), "width", "m").at_most(1e-5)
@@ -297,16 +300,29 @@ class _LoadBench(Bench):
         raise AssertionError("the sweep doesn't run test_loaded")
 
 
-class _LoadedSpec(_ParentSpec):
+class _LoadedSpec(
+    Spec[MosfetSize, NoRequirements],
+    no_operating_point="a fixture of sweeps, which simulates nothing",
+):
+    """`_ParentSpec`'s test, and a test whose bench places a load as long as
+    the parent's width, which the sweep doesn't run."""
+
     def _bench(self, condition: Condition) -> _LoadBench:
         return _LoadBench(self.dut, self.pdk, self.parameters.w, condition)
+
+    @spec()
+    def test_width(self, condition: Condition) -> None:
+        expect(units.length_m(self.parameters.w), "width", "m").at_most(1e-5)
 
     @spec(benches=((_bench, _LoadBench.value.call()),))
     def test_loaded(self, condition: Condition, bench: _LoadBench) -> None:
         raise AssertionError("the sweep doesn't run test_loaded")
 
 
-class _StageSpec(Spec[Length, NoRequirements]):
+class _StageSpec(
+    Spec[Length, NoRequirements],
+    no_operating_point="a fixture of sweeps, which simulates nothing",
+):
     @spec()
     def test_length(self, condition: Condition) -> None:
         expect(units.length_m(self.parameters), "length", "m").at_most(1e-6)

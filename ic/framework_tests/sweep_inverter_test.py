@@ -20,11 +20,8 @@ from python.runfiles import runfiles
 from ic.blocks.inverter import inverter_parameters
 from ic.blocks.inverter.inverter_layout import inverter_layout
 from ic.blocks.inverter.inverter_pb2 import InverterParameters
-from ic.blocks.inverter.inverter_spec import InverterSpec
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.spec import spec_report_pb2
-from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import expect, spec
 from ic.ledare.sweep import sweep, sweep_pb2
 
 MAGIC = ""
@@ -48,15 +45,17 @@ def _check_or_die(block: sweep.Block, plan: bytes, variant: bytes, _: Path) -> b
     return sweep_pb2.VariantReport(name=name).SerializeToString()
 
 
-class InverterAreaSpec(InverterSpec):
-    """The inverter's spec with a far looser limit on its layout's area than
+def _loose_requirements() -> Path:
+    """The inverter's requirements on gf180mcuD, as a requirements file
+    that the sweep reads, with a far looser limit on its layout's area than
     the inverter's own, 1000 um^2, so that what this test checks is the
     sweep, which must give the layout generator the variant's parameters to
     measure the area, rather than the inverter's limit."""
-
-    @spec()
-    def test_area(self, condition: Condition) -> None:
-        expect(self.layout_size().area, "area", "m^2").at_most(1e-9)
+    requirements = inverter_parameters.requirements("gf180mcuD")
+    requirements.max_area.square_meters = 1e-9
+    path = Path(tempfile.mkdtemp()) / "requirements.textproto"
+    path.write_text(text_format.MessageToString(requirements))
+    return path
 
 
 def _area(variant: sweep_pb2.VariantReport) -> float:
@@ -72,14 +71,12 @@ class SweepInverterTest(unittest.TestCase):
         block = sweep.Block(
             label="//ic/blocks/inverter:inverter",
             generator="ic.blocks.inverter.inverter:inverter",
-            spec=f"{__name__}:InverterAreaSpec",
+            spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
             },
-            requirements_files={
-                "gf180mcuD": inverter_parameters.requirements_file("gf180mcuD")
-            },
+            requirements_files={"gf180mcuD": _loose_requirements()},
             magic=_runfile(MAGIC),
             netgen=_runfile(NETGEN),
             klayout=_runfile(KLAYOUT),
@@ -119,10 +116,11 @@ class SweepInverterTest(unittest.TestCase):
                     ("test_delay", "energy_budget"),
                 ],
             )
-            # The area's limit is this test's own, the wide inverter is
-            # faster than the delay's limit asks, and every inverter takes
-            # at least its load's C V^2, the energy's floor. The energy's
-            # budget is the inverter's own, which this test leaves as it is:
+            # The area's limit is this test's requirements', the wide
+            # inverter is faster than the delay's limit asks, and every
+            # inverter takes at least its load's C V^2, the energy's floor.
+            # The energy's budget is the inverter's own, which this test's
+            # requirements leave as it is:
             # whether the variant meets it is the inverter's matter, not the
             # sweep's, so the test checks only how wiring changes it.
             for summary in spec_report.expectations[:3]:
@@ -163,14 +161,12 @@ class SweepInverterTest(unittest.TestCase):
         block = sweep.Block(
             label="//ic/blocks/inverter:inverter",
             generator="ic.blocks.inverter.inverter:inverter",
-            spec=f"{__name__}:InverterAreaSpec",
+            spec="ic.blocks.inverter.inverter_spec:InverterSpec",
             layout="ic.blocks.inverter.inverter_layout:inverter_layout",
             parameters_files={
                 "gf180mcuD": inverter_parameters.parameters_file("gf180mcuD")
             },
-            requirements_files={
-                "gf180mcuD": inverter_parameters.requirements_file("gf180mcuD")
-            },
+            requirements_files={"gf180mcuD": _loose_requirements()},
             magic=None,
             netgen=None,
             klayout=None,

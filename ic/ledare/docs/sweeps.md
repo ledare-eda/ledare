@@ -51,14 +51,14 @@ have the same parasitics and the members of matched groups what their
 levels' parasitic rules ask for (`ok`, or how many parasitics differ,
 `2 off`, how many rules the groups fall short of, `1 short`, and how many
 the block leaves unchecked, `1 unchecked`, such as the drops when its
-spec names no operating point; `-` if nothing was compared or left
+spec declares no DC state; `-` if nothing was compared or left
 unchecked: the schematic has no symmetric or mirrored pairs, and its
 groups' rules compared no members, as for groups of capacitors or
 resistors, which aren't compared yet). A sweep doesn't read the block's
 `known_mismatches`, so `short` counts the shortfalls that the block lists
 too, which its symmetry test accepts. Here the 3 are the drops of the
 StrongARM's input pair and latches, which a clocked comparator, with no
-operating point to name, leaves unchecked, and its `known_mismatches`
+DC state to declare, leaves unchecked, and its `known_mismatches`
 lists; every parasitic of a mirror image is alike. `report.textproto`
 lists what differs, and for each group's rule the worst comparison and
 those over their limits, with their values and limits.
@@ -193,7 +193,7 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   (which made simulating them about twice as slow). Leaving out slow tests
   (e.g. `--tests=test_decisions`, without the offset test) makes a first,
   broad sweep faster. A block with matched groups of MOSFETs also
-  simulates, for `sym`, the operating point that its spec names and a
+  simulates, for `sym`, the typical DC state that its spec declares and a
   Monte Carlo of two units for each unit and current per finger of its
   groups: seconds on GF180MCU, and up to about 80 s for the mirrors on
   SKY130.

@@ -58,7 +58,13 @@ _OFFSET_COMMON_MODE = 0.5
 _GRADIENT_SHARE = 0.1
 
 
-class StrongArmSpec(Spec[StrongArmParameters, StrongArmRequirements]):
+class StrongArmSpec(
+    Spec[StrongArmParameters, StrongArmRequirements],
+    no_operating_point=(
+        "a clocked comparator: no DC state carries its current, which comes "
+        "from its activity"
+    ),
+):
     def _bench(self, condition: Condition) -> StrongArmBench:
         return StrongArmBench(
             self.dut,

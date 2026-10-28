@@ -94,6 +94,14 @@ prepared measurements and cannot start simulations. Canonical requests
 share solver actions across callers.
 [Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel).
 
+**The hooks that a check reads are declared, never found by overriding a
+method or by a name.** A spec derives from `Spec` directly and says
+whether its block has DC states, its own `@operating_point` methods with
+one typical, or `no_operating_point="why"` in its class statement; one
+that says neither fails when defined. A block opts out of a check by
+naming it, with a reason, in its BUILD.bazel.
+[Details](decisions/specs.md#hooks-and-dc-states).
+
 **Every Bazel action and test uses one CPU unless it declares more.**
 Tools that would start threads of their own are capped to one (ty, Ruff,
 rustc, the linker, Rust's test harness, BLAS and OpenMP); a pool that

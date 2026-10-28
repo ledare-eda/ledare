@@ -29,6 +29,7 @@ from ic.ledare.spec.spec import (
     expect,
     gradient_sensitivity,
     mean,
+    operating_point,
     sigma,
     spec,
 )
@@ -73,7 +74,8 @@ class PreampSpec(Spec[PreampParameters, PreampRequirements]):
             * required.max_offset_3sigma_per_comparator_offset
         )
 
-    def operating_point(self, condition: Condition) -> Block:
+    @operating_point(typical=True)
+    def inputs_equal(self, condition: Condition) -> Block:
         """The inputs equal, at half the supply, as test_operating_point
         simulates the preamplifier: where the symmetry test compares the
         drops in the wiring of its pair and loads."""

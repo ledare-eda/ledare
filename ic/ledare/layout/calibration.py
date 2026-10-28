@@ -30,7 +30,7 @@ from ic.ledare.spec.bench import (
     use,
 )
 from ic.ledare.spec.conditions import nominal
-from ic.ledare.spec.spec import Spec, sigma
+from ic.ledare.spec.spec import Spec, sigma, typical_state
 
 
 def identity(pdk: pdk_lib.Pdk, package: circuit_pb2.Package, spice: str) -> bytes:
@@ -62,10 +62,11 @@ def plan(
     )
     if spec is None or not mirror.needs_operating_point(package):
         return result
-    (condition,) = nominal.resolve(pdk)
-    bench = spec.operating_point(condition)
-    if bench is None:
+    state = typical_state(type(spec))
+    if state is None:
         return result
+    (condition,) = nominal.resolve(pdk)
+    bench = state.testbench(spec, condition)
     result.has_operating_point = True
     if currents is None:
         currents = operating_point.device_currents(bench, spec.dut, condition)
@@ -87,6 +88,7 @@ def plan(
         package,
         eda.extracted_cells(pdk),
         mirror.OperatingPoint(currents, request),
+        without=operating_point.unchecked_drops(type(spec)),
     )
     return result
 
@@ -290,15 +292,15 @@ class _CalibrationBench(Bench):
 def catalog(
     pdk: pdk_lib.Pdk, package: circuit_pb2.Package, spice: str, spec: Spec | None
 ) -> preparation.Catalog:
-    bench = (
-        spec.operating_point(next(iter(nominal.resolve(pdk))))
+    state = (
+        typical_state(type(spec))
         if spec is not None and mirror.needs_operating_point(package)
         else None
     )
-    if bench is None:
+    if spec is None or state is None:
         result = preparation.Catalog.empty()
     else:
-        assert spec is not None
+        bench = state.testbench(spec, next(iter(nominal.resolve(pdk))))
         result = preparation.Catalog.for_bench(
             use(
                 _CalibrationBench(spec, package, spice, bench),
