@@ -74,7 +74,10 @@ def params() -> PreampParameters:
 # disagree, and after lines inserted between a crossing's tracks. Moved
 # alike to just right of A (22 to 24), or swapped alike with B (29), vdd's
 # column C (36), the nearest to the quad's lower row on its left, no longer
-# is, and the column that then is is ordered against that row instead.
+# is, and the column that then is is ordered against that row instead; and
+# alike on the right, its image W (152) moved to just left of Z (166, 167)
+# or swapped with Y (159), as the row is ordered against the nearest column
+# beyond its bracket on that side too, past what stands within it.
 EDITS = """
 ROUTING under COLUMNS
   ROUTING: 13 same, 2 symmetry, 164 misaligned
@@ -83,9 +86,9 @@ ROUTING under COLUMNS
   COLUMNS: 1 same, 361 misaligned
     moves and swaps: 2145 misaligned
   all alike: 30 same, 134 symmetry
-    moves and swaps: 33 symmetry, 4 changed
-    symmetry: insert_columns 20-45 49-60 70-82 93 94 114-128 138-169, delete_columns 20-28 35 50 59 61 81 93 107 127 129 138 160-168, insert_lines 8 9 11 12 15 16, move_column 29>(22-28 31) 49>(51) 60>(59) 72>(74 75) 82>(80 81) 94>(96) 106>(105 108 109) 116>(114 115) 128>(130) 139>(138) 152>(166 167) 159>(161-167), swap_columns 104>106 152>159
-    changed: move_column 36>(22-24) (orders lost 1, gained 1), swap_columns 29>36 (orders lost 1, gained 1)
+    moves and swaps: 30 symmetry, 7 changed
+    symmetry: insert_columns 20-45 49-60 70-82 93 94 114-128 138-169, delete_columns 20-28 35 50 59 61 81 93 107 127 129 138 160-168, insert_lines 8 9 11 12 15 16, move_column 29>(22-28 31) 49>(51) 60>(59) 72>(74 75) 82>(80 81) 94>(96) 106>(105 108 109) 116>(114 115) 128>(130) 139>(138) 159>(161-167), swap_columns 104>106
+    changed: move_column 36>(22-24) 152>(166 167) (orders lost 1, gained 1), swap_columns 29>36 152>159 (orders lost 1, gained 1)
     tolerated: insert_lines 10: wire.F.top-o3 left of wire.G.i0-quad1+1
 """
 

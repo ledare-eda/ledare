@@ -1210,14 +1210,17 @@ Techniques:
 
 The relative positions become spatial orders between neighbours that face
 each other and could conflict, layer by layer: on a line, each item and the
-next on it, and looking up from each item, every item that faces it in its
-columns on the nearest line above it where one does, a row among them and
-what stands on the row's line, such as a landing on its rail. Each order
-separates its items only on the layers where they face; against a rail, or
-between items that share no facing layer, it separates every layer, and
-against a row the row's own layers, its diffusion, poly, contacts and `m1`,
-which keep an item's `m1` `m1`'s spacing off the row and its other shapes on
-their side of it (see
+next on it, and a row and the nearest item beyond each of its brackets, past
+what stands within them or crosses one, such as a column over the row or a
+track that feeds a column beyond it, so that a column drawn beside a row
+stands beside it; and looking up from each item, every item that faces it
+in its columns on the nearest line above it where one does, a row among
+them and what stands on the row's line, such as a landing on its rail.
+Each order separates its items only on the layers where they face; against
+a rail, or between items that share no facing layer, it separates every
+layer, and against a row the row's own layers, its diffusion, poly,
+contacts and `m1`, which keep an item's `m1` `m1`'s spacing off the row and
+its other shapes on their side of it (see
 [routing.md](routing.md#orders-and-counterpart-construction)). Two vias that
 one column joins get no order: the column puts one below the other and joins
 their pads on its layer, which an order would keep a spacing apart, so two

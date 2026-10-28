@@ -421,19 +421,17 @@ class LayoutTest(unittest.TestCase):
             layout.state(clear("loads", "pair"))
 
 
-# Every edit of the cases' pictures that the tools accept, on gf180mcuD.
-# Deleting the loads' blank line leaves the outputs' columns facing the row
-# on its lines only beside their vias on the lower terminals' line, so the
-# row's order against P's column is against its via there, as a row's blank
-# line holds such an order in any picture.
+# Every edit of the cases' pictures that the tools accept, on gf180mcuD:
+# none changes the routing. The loads' row is ordered against the outputs'
+# columns past vdd's column and via within its brackets on each of its
+# lines, so that deleting its blank line, the only one where nothing stands
+# between them, keeps the order.
 EDITS = {
     "pair": """
 PAIR
-  PAIR: 21 same, 77 symmetry, 1 changed
+  PAIR: 22 same, 77 symmetry
     moves and swaps: 19 symmetry
     symmetry: insert_columns 12-34 37-59 61-79, delete_columns 12-14 35 36 43 53-55 76-78, move_column 19>(12-15 21-23) 45>(37 47 54) 71>(68-70 76-79), swap_columns 25>27 63>65
-    changed: delete_lines 4 (orders lost 1, gained 0)
-    tolerated: insert_lines 6: row.loads left of wire.P.loads+2-loads+6
 """,
     "chain": """
 CHAIN
@@ -445,7 +443,6 @@ BETWEEN
   BETWEEN: 21 same, 57 symmetry
     moves and swaps: 3 symmetry
     symmetry: insert_columns 12-30 35 41-50 57-71, delete_columns 12 13 21-24 58-61 69 70, move_column 41>(43), swap_columns 25>27 55>57
-    tolerated: insert_lines 10: row.loads left of wire.C.loads+2-nmos+1
 """,
 }
 

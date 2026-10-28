@@ -224,6 +224,32 @@ class BeyondTest(unittest.TestCase):
         self.assertFalse([items for items in orders if "row.vss" in items])
         self.assertIn(("wire.V.top-vss", "row.tail"), orders)
 
+    def test_a_column_beyond_the_brackets_is_ordered_against_its_row(
+        self,
+    ) -> None:
+        # tail's column T stands within the row's brackets on each of its
+        # lines, between the row and vss's right column W: the row is
+        # ordered against W past it, as against V, its neighbour on the
+        # left, and against nothing within its brackets.
+        text = BEYOND.replace(
+            "           ║    [ ibias.sd+g @ibias     ║                       ]    ║\n",
+            "           ║    [ ibias.sd+g @ibias     ║  vss.sd↓              ]    ║\n",
+        ).replace(
+            "           ║    [ vss.sd↓                                       ]    ║\n",
+            "",
+        )
+        self.assertNotEqual(text, BEYOND)
+        orders = [o.items for o in _expanded("beyond", text).graph.orders]
+        self.assertIn(("wire.V.top-vss", "row.tail"), orders)
+        self.assertIn(("row.tail", "wire.W.top-vss"), orders)
+        self.assertFalse(
+            [
+                items
+                for items in orders
+                if "row.tail" in items and "wire.T" in str(items)
+            ]
+        )
+
     def test_the_rails_m1_reaches_the_landings_as_tall_as_the_rail(self) -> None:
         for pdk in _PDKS:
             with self.subTest(pdk=pdk):

@@ -3745,6 +3745,24 @@ class _Expander:
                 return False
             return not a.touches(b)
 
+        def beside(a: _Item, b: _Item, layer: str) -> None:
+            # `a` left of `b` on a line, on `layer`, where they face.
+            if a.cols[1] >= b.cols[0] or not faces(a, b):
+                return
+            if self._one_track(a.ref, b.ref, layer):
+                return
+            # Rows of two frames on one line: their frames' places are
+            # placement's.
+            if a.band is not None and b.band is not None:
+                return
+            if a.band is not None or b.band is not None:
+                o, other = (a, b) if a.band is not None else (b, a)
+                assert o.band is not None
+                edge = bands[o.band]
+                if edge.left < other.cols[0] <= other.cols[1] < edge.right:
+                    return
+            add("left_to_right", a.right_ref or a.ref, b.left_ref or b.ref, layer)
+
         # Left to right on each line, layer by layer, between neighbours.
         for line in range(len(p.lines)):
             present = [i for i in items if i.lines[0] <= line <= i.lines[1]]
@@ -3757,26 +3775,24 @@ class _Expander:
                 row += outside
                 row.sort(key=lambda i: (i.cols[0], i.cols[1]))
                 for a, b in zip(row, row[1:]):
-                    if a.cols[1] >= b.cols[0] or not faces(a, b):
+                    beside(a, b, layer)
+                # A row's neighbour on a side may stand within its brackets
+                # or cross one, as a column over the row or a track that
+                # feeds a column beyond it does: the row is then ordered
+                # against the nearest item beyond its bracket there, past
+                # them, as it is against a neighbour that stands there.
+                for k, o in enumerate(row):
+                    if o.band is None:
                         continue
-                    if self._one_track(a.ref, b.ref, layer):
-                        continue
-                    # Rows of two frames on one line: their frames' places
-                    # are placement's.
-                    if a.band is not None and b.band is not None:
-                        continue
-                    if a.band is not None or b.band is not None:
-                        o, other = (a, b) if a.band is not None else (b, a)
-                        assert o.band is not None
-                        edge = bands[o.band]
-                        if edge.left < other.cols[0] <= other.cols[1] < edge.right:
-                            continue
-                    add(
-                        "left_to_right",
-                        a.right_ref or a.ref,
-                        b.left_ref or b.ref,
-                        layer,
-                    )
+                    after, before = row[k + 1 : k + 2], row[k - 1 : k] if k else []
+                    if after and after[0].cols[0] <= o.cols[1]:
+                        right = [i for i in row[k + 1 :] if i.cols[0] > o.cols[1]]
+                        if right:
+                            beside(o, right[0], layer)
+                    if before and before[0].cols[1] >= o.cols[0]:
+                        left = [i for i in row[:k] if i.cols[1] < o.cols[0]]
+                        if left:
+                            beside(max(left, key=lambda i: i.cols[1]), o, layer)
         # Bottom to top: each item and, on each of its layers, every item
         # that faces it in its columns on the nearest line above it where one
         # does. A row ends the scan at its last line, the first that the scan

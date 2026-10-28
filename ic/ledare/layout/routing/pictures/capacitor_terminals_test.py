@@ -439,7 +439,6 @@ EDITS = {
 OVER
   OVER: 77 same
     moves and swaps: 27 same
-    tolerated: insert_lines 7: row.rz left of wire.X.top-rz+2
 """,
     "among": """
 AMONG

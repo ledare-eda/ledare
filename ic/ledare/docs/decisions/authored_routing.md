@@ -1688,6 +1688,32 @@ which made the crossings case's latch infeasible on sky130A at its pinned
 gap; and the folded cascode's bias accesses moved 5.9 µm); ordering every
 pair drawn diagonally apart (below).
 
+**A row is ordered against the nearest item beyond each of its brackets,
+on each of its lines, past what stands within them or crosses one.** Left
+to right, the expansion orders each item on a line against the next, layer
+by layer, and a row sorts by its left bracket, so what stands within its
+brackets, such as a column over the row, comes between it and what the
+picture draws beyond its right bracket, and a track that feeds a column
+beyond either bracket, crossing it, between it and that column. Ordered
+against its neighbours only, the row kept no such column beside it, and a
+lowering was free to stand the column over the row, which the proof
+allowed and so `draw` didn't complete: the current DAC's `vss` and the
+bits' columns right of the sources' rows, past `ibias`'s column on the
+axis (a draft with two more `vss` columns stood all five over the rows'
+right dummies, 2.4 µm narrower than drawn, !206), and the Miller OTA's
+`out` column on gf180mcuD, 4.4 µm in from the right end of the second
+stage's rows, which the picture draws beside them. So where the item next
+to a row on a side stands within or across its bracket, the row is
+ordered against the nearest item beyond the bracket, as against a
+neighbour that stands there. An edit and its image across the axis then
+change the orders alike, where an edit on the side that the row sorts
+from could change them and its image not (the preamplifier's moves of a
+column past its neighbour beside its quad's lower row). *Rejected:*
+ordering the row against every item beyond its brackets (the nearest's
+orders imply the others'); ordering only columns (a via or a run that
+stands nearest says as much); leaving it to `draw` (the proof finds
+nothing to complete where a column over the row keeps its spacings).
+
 **A picture's layout completes its orders from the lowering's proof.** `draw()`
 lowers a picture's expansion. Where the separation proof lacks two drawn objects
 apart that no order relates on the layer of the proof's two shapes, it adds the

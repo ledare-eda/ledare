@@ -425,18 +425,16 @@ costs:
   Explain lowers nothing (`explain.py`), so it shows no free ranges; a
   golden shows that a drawing changed, not what moved, and only the
   framework tests' pins say that. !193 fixed one case, a point that is
-  its own image, which nothing held on its axis. A column drawn beyond a
-  row's bracket is ordered against the row only where nothing stands
-  between them on the row's lines: the current DAC's left `vss` column
-  (U) is ordered against each of its source rows, and its five columns
-  right of them (V, D, A, B and C), past the rows' feeds to V, against
-  none (explain's orders). In a draft with two more `vss` columns over
-  the array, the lowering stood all five over the rows' right dummies,
-  inside their brackets, 2.4 µm narrower than drawn, and `finish`, which
-  checks the rows kept clear, passed: they carry the rows' own nets. The
-  resistor-load preamplifier's `vss` straps, drawn left of the quad's
-  tracks' ends, stand over the tracks, 1.3 µm in from their ends
-  (!210): `m3` and `m2` share no layer, so nothing orders them. The
+  its own image, which nothing held on its axis, and a later change
+  another, a column drawn beyond a row's bracket, which nothing ordered
+  against the row where something stood within the bracket or crossed it
+  (decisions/authored_routing.md, "A row is ordered against the nearest
+  item beyond each of its brackets, ..."); `finish`, which checks the rows
+  kept clear, passed that case's draft, its columns over the rows being of
+  their own nets (!206). The resistor-load preamplifier's `vss` straps,
+  drawn left of the quad's tracks' ends, stand over the tracks, 1.3 µm in
+  from their ends (!210): `m3` and `m2` share no layer, so nothing orders
+  them. The
   Miller OTA's `x` column (!229), whose spines may stand anywhere in their
   collectors' gaps between `x`'s middle contacts, crossed the mirror's row
   over one of M3's gates on sky130A, 7.62 % of its gate area under `m3`
@@ -451,9 +449,7 @@ costs:
   it at those sizes only; the lane now passes CC's lines too.
   *Proposal:* explain lists the points that no constraint fixes, and the
   layout golden records the orders that `draw` completes, so that a
-  changed golden says which order changed; and a column drawn beyond a
-  row's bracket is ordered against the row on each line that it passes,
-  past the feeds between them. The tools under
+  changed golden says which order changed. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
 - **On sky130A, a full-height strap extracts more coupling with resistor
