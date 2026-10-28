@@ -260,12 +260,24 @@ message ElectromigrationReport {
   // whose limits hold at it, in degrees Celsius.
   double temperature_c = 4;
   double limits_c = 5;
-  // The condition at which the states were simulated, for people.
-  string condition = 6;
+  // The conditions at which the states were simulated, every MOSFET
+  // corner, with resistors and capacitors typical, at each supply that the
+  // use states, at its
+  // temperature, for people: "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3
+  // and 3.63 V".
+  string conditions = 6;
   // The DC states, by the names of the spec's methods that build them.
   repeated string states = 7;
-  // Each net that carries current, 1 pA or more, by name.
+  // Each net that carries current, 1 pA or more, by name, each of its
+  // figures the worst of every state at every condition.
   repeated NetCurrent nets = 8;
+  // What the check couldn't take as it is, a line each: the use, the
+  // layout or the circuit, where it measured nothing (a use that states no
+  // lifetime, say; `states` is empty); or current with no way out as drawn,
+  // into metal that no pin leads out of or diffusion that no contact joins
+  // to metal, beside what it measured. Empty where neither. The test fails
+  // on it, and a sweep's `em` column says "error".
+  string error = 9;
 }
 
 message NetCurrent {
@@ -312,9 +324,13 @@ message WireCurrent {
   // array.
   double x_um = 7;
   double y_um = 8;
-  // Where the current is this: the DC state, the set of resistances
-  // ("typical", "high" or "low") and where it leaves the net.
+  // Where the current is this: the DC state, the condition, as
+  // `Condition.describe` says it ("ff, 125 °C, vdd 3.63 V"), the set of
+  // resistances ("typical", "high" or "low") and where it leaves the net.
+  // The condition is words, not spec_report.proto's Condition, as that
+  // file imports this one.
   string state = 9;
+  string condition = 13;
   string resistances = 10;
   string exit = 11;
   // The drawn shapes of the net that a cross-section crosses, as their

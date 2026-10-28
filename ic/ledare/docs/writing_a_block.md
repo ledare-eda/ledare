@@ -156,8 +156,9 @@ max_area { square_meters: 30.5e-12 }
   electromigration = 7;`, where each use states where its chip runs for
   its lifetime, the junction temperature and the supplies, as fractions
   of the nominal supply: the electromigration test holds the layout's
-  wires and cuts to the PDK's limits at that temperature, and finds the
-  field by its type. A use on a PDK whose descriptor gives limits states
+  wires and cuts to the PDK's limits at that temperature, with the
+  currents of each of those supplies at every MOSFET corner, with
+  resistors and capacitors typical, and finds the field by its type. A use on a PDK whose descriptor gives limits states
   it (today gf180mcuD's, at 125 °C and supplies of 0.9, 1.0 and 1.1, each
   value's source in its comment, as `SAR_ADC` states the SAR ADC's
   blocks'), or the test fails, naming the target, the PDK and the field
@@ -447,9 +448,10 @@ class InverterSpec(
   condition, with the schematic under test, for each device's current,
   and compares the drops in the wiring of the block's matched groups of
   MOSFETs at those currents; the electromigration test simulates every
-  state at its use's temperature, as wear follows the largest current
-  that a block sustains (declare the states that carry it, as the
-  current DAC declares full scale both ways); the children test checks
+  state at its use's temperature and supplies, at every MOSFET corner, as wear
+  follows the largest current that a block sustains (declare the states
+  that carry it, as the current DAC declares full scale both ways); the
+  children test checks
   the blocks that every state's testbench places. A block that has no DC operating point,
   such as a clocked comparator, refuses, and lists the drops of each
   group that asks for them in `known_mismatches` with why (see
@@ -886,11 +888,13 @@ trivially.
 
 The electromigration test holds the current in the layout's wires and
 cuts, at each DC state that the spec declares, simulated at the
-junction temperature that the use's requirements state, to the PDK's
-limits there: per µm of a wire's drawn width, the current through each
-cross-section of its metal over its length, and per cut of a via or
-contact, with the current leaving at each pin alone, at either end or
-its middle, and at every pin joined (ic/ledare/layout/electromigration.py).
+junction temperature and each supply that the use's requirements state
+and every MOSFET corner, with resistors and capacitors typical, the
+worst of them, to the PDK's limits there: per µm
+of a wire's drawn width, the current through each cross-section of its
+metal over its length, and per cut of a via or contact, with the current
+leaving at each pin alone, at either end or its middle, and at every pin
+joined (ic/ledare/layout/electromigration.py).
 It passes if the wires over their limits are exactly on the nets and
 layers that `known_overcurrents` lists, by PDK, each with the worst
 ratio to its limit that it accepts and why:

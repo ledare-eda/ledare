@@ -5,12 +5,15 @@ limits at the junction temperature that its use states
 
 The currents are each device's at each DC state (`@operating_point`),
 simulated with the block's schematic under test at the use's temperature,
-at the typical corner and the nominal supply, as
-`operating_point.device_currents` gives them: the current into each
-terminal of a copy of the device held at its terminals' voltages. A
-MOSFET's is shared equally by its fingers, which `fingers.fingers` finds in
-the drawn cell with their source and drain; a resistor's by its strips, at
-their heads. A capacitor carries none at DC.
+at every MOSFET corner (`corners()`), with resistors and capacitors
+typical, and each supply that the use states (`conditions_of`), as
+`operating_point.device_currents` gives
+them: the current into each terminal of a copy of the device held at its
+terminals' voltages. A MOSFET's is shared equally by its fingers, which
+`fingers.fingers` finds in the drawn cell with their source and drain; a
+resistor's by its strips, at their heads (`Inlets`). A capacitor carries
+none at DC. The check takes, wire by wire, the worst of every state at
+every condition.
 
 Each net's current is split over its drawn metal by a resistor network
 built from the cell's shapes (`networks`). The union of the net's shapes on
@@ -51,14 +54,15 @@ their limit per cut.
 The check reports, for each net that carries current (1 pA or more), the
 worst cross-section of each layer of its metal, with the drawn shapes that
 it crosses, and the worst cut of each cut layer, against the limit at the
-use's temperature, and every wire (a straight run of cross-sections,
-`_wires`) and cut over its limit, which fails the test unless the block's
-`known_overcurrents` lists its net and layer with the worst ratio it
-accepts. The target of a block whose spec declares no DC state (or which
-has no spec) lists `no_electromigration_check = "why"` in its
-BUILD.bazel, and no other may: the check reports it as unchecked. So does
-it a block on a PDK whose descriptor gives no limits, and a cell that
-places others (`places_others`).
+use's temperature, each with the state, the condition, the set of
+resistances and the exit at which it is worst, and every wire (a straight
+run of cross-sections, `_wires`) and cut over its limit, which fails the
+test unless the block's `known_overcurrents` lists its net and layer with
+the worst ratio it accepts. The target of a block whose spec declares no
+DC state (or which has no spec) lists `no_electromigration_check = "why"`
+in its BUILD.bazel, and no other may: the check reports it as unchecked.
+So does it a block on a PDK whose descriptor gives no limits, and a cell
+that places others (`places_others`).
 
     electromigration check --cells=<rlocation> --circuit=<rlocation>
         --pdk=gf180mcuD --block=<label> --generator=module:function
@@ -88,7 +92,7 @@ from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
@@ -125,7 +129,7 @@ from ic.ledare.spec.bench import (
     measurement,
     use,
 )
-from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import (
     DcState,
     Spec,
@@ -147,12 +151,6 @@ def _full_name(message: type[Message]) -> str:
 # The full name of the message that a use's requirements state its
 # lifetime's temperature and supplies in, which the check finds by its type.
 REQUIREMENT = _full_name(Electromigration)
-
-# The DC states are simulated at the typical corner and the nominal supply:
-# step 2 of proposals/electromigration.md, which step 3 extends to every
-# corner and the use's supplies.
-CORNER = "tt"
-SUPPLY_SCALE = 1.0
 
 # How far the currents into a part of a net's metal that has no pin, or
 # into diffusion that no contact joins to metal, may be from adding up to
@@ -932,6 +930,18 @@ class _Builder:
 Currents = Mapping[str, Mapping[str, float]]
 
 
+class At(NamedTuple):
+    """A DC state, by the name of the spec's method that builds it, at a
+    condition, as `Condition.describe` says it: where the check takes a
+    block's currents."""
+
+    state: str
+    condition: str
+
+    def describe(self) -> str:
+        return f"{self.state} at {self.condition}" if self.condition else self.state
+
+
 _OPPOSITE: dict[fingers.Side, fingers.Side] = {
     "left": "right",
     "right": "left",
@@ -975,21 +985,70 @@ class Entering:
     gross: Mapping[int, float]
 
 
-def entering(
-    cell: Cell, package: circuit_pb2.Package, tech: Tech, currents: Currents
-) -> Entering:
-    """The current that enters each diffusion, tap and poly region of
-    `cell`'s nets (`regions`), at a DC state whose devices draw `currents`:
-    each MOSFET's at its source and drain, shared equally by its fingers,
-    and each resistor's at its heads, shared equally by its strips.
-    Raises ElectromigrationError for a device of another kind that draws
-    current, a resistor whose strips can't be found, and one that draws
-    current where the cell has none of its strips."""
+@dataclass(frozen=True)
+class Inlets:
+    """Where each device of a cell's circuit lets its current into the
+    cell's nets, found once from its shapes, for its currents at every
+    state and condition: each `(device, terminal, region, parts)`, a
+    region (`regions`) that a part of the terminal's current enters, one
+    of `parts` equal ones, as a MOSFET's is shared equally by its fingers,
+    at their sources and drains, and a resistor's by its strips, at their
+    heads."""
+
+    inlets: list[tuple[str, str, int, int]]
+    # Each device's kind, by its name in the circuit's top module, and the
+    # resistors that draw current only where the cell has their strips.
+    kinds: Mapping[str, str | None]
+    resistors: Mapping[str, circuit_pb2.PdkResistor]
+    drawn: frozenset[str]
+
+    def entering(self, currents: Currents) -> Entering:
+        """The current that enters each region at a DC state whose devices
+        draw `currents`. Raises ElectromigrationError for a device of
+        another kind than a MOSFET, a resistor or a capacitor that draws
+        current, and for a resistor that draws current where the cell has
+        none of its strips."""
+        for name, device in currents.items():
+            kind = self.kinds.get(name)
+            if kind in (None, "mosfet", "pdk_resistor", "pdk_capacitor"):
+                continue
+            if any(abs(amperes) > _FLOOR for amperes in device.values()):
+                raise ElectromigrationError(
+                    f"{name}, a {kind}, draws current, and the check knows only how "
+                    "MOSFETs' and resistors' enters their nets"
+                )
+        # Each strip is a resistor's, and each resistor that draws current
+        # has strips, or its current would enter nothing.
+        for name, device in sorted(self.resistors.items()):
+            if name not in self.drawn and any(
+                abs(amperes) > _FLOOR for amperes in currents.get(name, {}).values()
+            ):
+                raise ElectromigrationError(
+                    f"{name}, a resistor between {device.a} and {device.b}, draws "
+                    "current, and the cell has none of its strips, the bodies of "
+                    "the PDK's resistor cells between heads of its nets"
+                )
+        found: dict[int, float] = defaultdict(float)
+        gross: dict[int, float] = defaultdict(float)
+        for device, terminal, region, parts in self.inlets:
+            amperes = currents.get(device, {}).get(terminal, 0.0) / parts
+            # Into the net, out of the device.
+            found[region] -= amperes
+            gross[region] += abs(amperes)
+        return Entering(dict(found), dict(gross))
+
+
+def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
+    """Where each device of `package`'s top module, which `cell` draws,
+    lets its current into `cell`'s nets (`Inlets`). Raises
+    ElectromigrationError for a finger without diffusion beside its
+    channel, a resistor body without two heads, and resistor strips
+    between two nets that the module's resistors on them don't have as
+    many of."""
     shapes = list(cell.shapes)
     region_of = regions(shapes)
-    found: dict[int, float] = defaultdict(float)
-    gross: dict[int, float] = defaultdict(float)
     module = next(m for m in package.modules if m.name == cell.name)
+    found: list[tuple[str, str, int, int]] = []
     counted: dict[str, int] = defaultdict(int)
     every = fingers.fingers(cell, package)
     for finger in every:
@@ -998,34 +1057,22 @@ def entering(
     for finger in every:
         if finger.dummy:
             continue
-        device = currents.get(finger.name, {})
         source = finger.source or _ENDS[finger.direction][0]
         for terminal, side in (("s", source), ("d", _OPPOSITE[source])):
             beside = _beside(finger.channel, side, shapes)
-            amperes = device.get(terminal, 0.0) / counted[finger.name]
             if not beside:
                 raise ElectromigrationError(
                     f"{finger.name}'s finger at {finger.channel} has no diffusion "
                     f"on its {side}"
                 )
-            # Into the net, out of the device.
-            found[region_of[beside[0]]] -= amperes
-            gross[region_of[beside[0]]] += abs(amperes)
+            found.append(
+                (finger.name, terminal, region_of[beside[0]], counted[finger.name])
+            )
     resistors = {
         d.name: d.pdk_resistor
         for d in module.netlist.devices
         if d.WhichOneof("kind") == "pdk_resistor"
     }
-    kinds = {d.name: d.WhichOneof("kind") for d in module.netlist.devices}
-    for name, device in currents.items():
-        kind = kinds.get(name)
-        if kind in (None, "mosfet", "pdk_resistor", "pdk_capacitor"):
-            continue
-        if any(abs(amperes) > _FLOOR for amperes in device.values()):
-            raise ElectromigrationError(
-                f"{name}, a {kind}, draws current, and the check knows only how "
-                "MOSFETs' and resistors' enters their nets"
-            )
     strips = _strips(shapes, tech)
     by_nets: dict[frozenset[str], list[tuple[int, int]]] = defaultdict(list)
     for heads in strips:
@@ -1049,21 +1096,22 @@ def entering(
                     head = next(h for h in heads if shapes[h].net == net)
                     if device.a == device.b and terminal == "b":
                         head = heads[1]
-                    amperes = currents.get(name, {}).get(terminal, 0.0)
-                    found[region_of[head]] -= amperes / len(found_strips)
-                    gross[region_of[head]] += abs(amperes) / len(found_strips)
-    # Each strip is a resistor's, and each resistor that draws current has
-    # strips, or its current would enter nothing.
-    for name, device in sorted(resistors.items()):
-        if name not in drawn and any(
-            abs(amperes) > _FLOOR for amperes in currents.get(name, {}).values()
-        ):
-            raise ElectromigrationError(
-                f"{name}, a resistor between {device.a} and {device.b}, draws "
-                "current, and the cell has none of its strips, the bodies of "
-                "the PDK's resistor cells between heads of its nets"
-            )
-    return Entering(dict(found), dict(gross))
+                    found.append((name, terminal, region_of[head], len(found_strips)))
+    return Inlets(
+        found,
+        {d.name: d.WhichOneof("kind") for d in module.netlist.devices},
+        resistors,
+        frozenset(drawn),
+    )
+
+
+def entering(
+    cell: Cell, package: circuit_pb2.Package, tech: Tech, currents: Currents
+) -> Entering:
+    """The current that enters each diffusion, tap and poly region of
+    `cell`'s nets (`regions`), at a DC state whose devices draw `currents`
+    (`inlets`, `Inlets.entering`)."""
+    return inlets(cell, package, tech).entering(currents)
 
 
 def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int]]:
@@ -1110,12 +1158,12 @@ def _injected(
 
 
 def _contactless(
-    cell: Cell, state: str, found: Entering, built: Mapping[str, Network]
+    cell: Cell, at: At, found: Entering, built: Mapping[str, Network]
 ) -> list[str]:
     """What enters diffusion, a tap or poly that no contact joins to metal,
-    at `state`, and doesn't leave through it to other devices: the
-    currents into such a region, as series devices share one, add up to
-    nothing, within KCL_TOLERANCE of their sizes' sum."""
+    at a state and condition, `at`, and doesn't leave through it to other
+    devices: the currents into such a region, as series devices share one,
+    add up to nothing, within KCL_TOLERANCE of their sizes' sum."""
     contacted = {region for n in built.values() for region in n.contacts}
     problems = []
     shapes = list(cell.shapes)
@@ -1125,7 +1173,7 @@ def _contactless(
         if abs(amperes) > _FLOOR and abs(amperes) > KCL_TOLERANCE * found.gross[region]:
             shape = shapes[region]
             problems.append(
-                f"{state}: {amperes * 1e6:.4g} uA enters {shape.net}'s "
+                f"{at.describe()}: {amperes * 1e6:.4g} uA enters {shape.net}'s "
                 f"{shape.layer} at {shape.rect}, which no contact joins to metal"
             )
     return problems
@@ -1172,10 +1220,11 @@ def _currents(
     grounded: Sequence[int],
     conductances: npt.NDArray[np.float64],
     injected: Sequence[npt.NDArray[np.float64]],
-) -> list[npt.NDArray[np.float64]]:
-    """Each edge's current, from a to b, in amperes, for each vector of
-    `injected`, with the nodes of `grounded` at 0 V: of the edges of
-    `component`; 0 for the others."""
+) -> npt.NDArray[np.float64]:
+    """Each edge's current, from a to b, in amperes, a row, for each vector
+    of `injected`, a column, with the nodes of `grounded` at 0 V: of the
+    edges of `component`; 0 for the others. One factorization solves them
+    all."""
     within = np.zeros(network.nodes, dtype=bool)
     within[list(component)] = True
     unknown = within.copy()
@@ -1183,7 +1232,7 @@ def _currents(
     index = np.full(network.nodes, -1, dtype=np.int64)
     index[unknown] = np.arange(int(unknown.sum()))
     inside = within[network.a]
-    potentials = [np.zeros(network.nodes) for _ in injected]
+    potentials = np.zeros((network.nodes, len(injected)))
     size = int(unknown.sum())
     if size:
         i, j, g = (
@@ -1197,14 +1246,13 @@ def _currents(
         values = np.concatenate([g[i >= 0], g[j >= 0], -g[both], -g[both]])
         laplacian = sparse.csc_matrix((values, (rows, columns)), shape=(size, size))
         solver = sparse_linalg.splu(laplacian)
-        for vector, potential in zip(injected, potentials):
-            potential[unknown] = solver.solve(vector[unknown])
-    return [
-        np.where(
-            inside, conductances * (potential[network.a] - potential[network.b]), 0.0
-        )
-        for potential in potentials
-    ]
+        right = np.stack([vector[unknown] for vector in injected], axis=1)
+        potentials[unknown] = solver.solve(right).reshape(size, len(injected))
+    return np.where(
+        inside[:, None],
+        conductances[:, None] * (potentials[network.a] - potentials[network.b]),
+        0.0,
+    )
 
 
 def flows(
@@ -1224,12 +1272,13 @@ def flows(
         exit.nodes,
         network.conductances(tech, corner),
         [_injected(network, into)],
-    )[0]
+    )[:, 0]
 
 
 def through(network: Network, flow: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
     """The current through each cross-section of `network` (`sections`),
-    in amperes, across its line, of the edges' currents `flow`."""
+    in amperes, across its line, of the edges' currents `flow`, a vector,
+    or a matrix of them, a column each."""
     result: npt.NDArray[np.float64] = network.crossing @ flow[len(network.cuts) :]
     return result
 
@@ -1237,8 +1286,8 @@ def through(network: Network, flow: npt.NDArray[np.float64]) -> npt.NDArray[np.f
 @dataclass
 class _Worst:
     """For each cross-section and cut of a net, the most of its limit (or
-    of its value, without one) that a state, set of resistances and exit
-    puts through it, and which put it there."""
+    of its value, without one) that a state at a condition, a set of
+    resistances and an exit put through it, and which put it there."""
 
     section_key: npt.NDArray[np.float64]
     section_value: npt.NDArray[np.float64]
@@ -1246,14 +1295,16 @@ class _Worst:
     cut_key: npt.NDArray[np.float64]
     cut_value: npt.NDArray[np.float64]
     cut_by: npt.NDArray[np.int64]
-    # Each (state, set of resistances, exit) that `*_by` names.
-    by: list[tuple[str, str, str]] = field(default_factory=list)
+    # Each (state at a condition, set of resistances, exit) that `*_by`
+    # names.
+    by: list[tuple[At, str, str]] = field(default_factory=list)
 
 
 # How much larger a current must be than another to be another's worst, as
 # a fraction: more than the rounding of the solutions' arithmetic, so that
 # in a tree, where every set of resistances gives the same, the typical
-# one is named.
+# one is named, and where every corner gives the same, as through a
+# resistor, which the MOSFET corners don't vary, the typical corner.
 _ROUNDING = 1e-9
 
 
@@ -1262,21 +1313,19 @@ def measure(
     package: circuit_pb2.Package,
     tech: Tech,
     temperature_c: float,
-    states: Mapping[str, Currents],
+    states: Mapping[At, Currents],
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The current in each wire and cut of `cell`, the layout of `package`'s
-    top module, at each of `states`, by name, whose devices draw the
-    currents given (`entering`, `measure_entering`)."""
+    top module, at each of `states`, a DC state at a condition, whose
+    devices draw the currents given (`inlets`, `measure_entering`)."""
+    found = inlets(cell, package, tech)
     return measure_entering(
         cell,
         tech,
         temperature_c,
-        {
-            name: entering(cell, package, tech, currents)
-            for name, currents in states.items()
-        },
+        {at: found.entering(currents) for at, currents in states.items()},
         size,
         aspect,
     )
@@ -1286,28 +1335,29 @@ def measure_entering(
     cell: Cell,
     tech: Tech,
     temperature_c: float,
-    states: Mapping[str, Entering],
+    states: Mapping[At, Entering],
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
-    """The current in each wire and cut of `cell` at each of `states`, by
-    name, what enters its regions, against `tech`'s limits at a junction
-    of `temperature_c`, its metal meshed within `size` and `aspect`
-    (`networks`); and what the network can't carry as drawn: current into
-    metal that no pin leads out of, or into diffusion that no contact
-    joins to metal. A net that carries less than 1 pA isn't reported."""
+    """The current in each wire and cut of `cell` at each of `states`, a DC
+    state at a condition, what enters its regions, against `tech`'s limits
+    at a junction of `temperature_c`, its metal meshed within `size` and
+    `aspect` (`networks`), the worst of them taken wire by wire; and what
+    the network can't carry as drawn: current into metal that no pin leads
+    out of, or into diffusion that no contact joins to metal. A net that
+    carries less than 1 pA isn't reported."""
     column = tech.limit_column(temperature_c)
     report = verification_pb2.ElectromigrationReport(
         cell=cell.name,
         pdk=tech.name,
         temperature_c=temperature_c,
         limits_c=column.temperature.celsius,
-        states=list(states),
+        states=list(dict.fromkeys(at.state for at in states)),
     )
     built = networks(cell, tech, size, aspect)
     problems: list[str] = []
-    for name, found in states.items():
-        problems += _contactless(cell, name, found, built)
+    for at, found in states.items():
+        problems += _contactless(cell, at, found, built)
     limits: dict[tuple[str, str], float] = {}
 
     def limit(layer: str, below: str = "") -> float:
@@ -1326,11 +1376,9 @@ def measure_entering(
     }
     for net, network in built.items():
         injected = {
-            name: _injected(network, found.amperes) for name, found in states.items()
+            at: _injected(network, found.amperes) for at, found in states.items()
         }
-        sizes = {
-            name: _injected(network, found.gross) for name, found in states.items()
-        }
+        sizes = {at: _injected(network, found.gross) for at, found in states.items()}
         carried = max(
             (
                 max(float(v[v > 0].sum()), float(-v[v < 0].sum()))
@@ -1352,18 +1400,18 @@ def measure_entering(
         )
         for component in components(network):
             nodes = sorted(component)
-            vectors = {name: v for name, v in injected.items() if np.any(v[nodes])}
+            vectors = {at: v for at, v in injected.items() if np.any(v[nodes])}
             if not vectors:
                 continue
             leaving = exits(network, component)
             if not leaving:
-                for name, v in vectors.items():
+                for at, v in vectors.items():
                     left = float(v[nodes].sum())
-                    scale = float(sizes[name][nodes].sum())
+                    scale = float(sizes[at][nodes].sum())
                     if abs(left) > _FLOOR and abs(left) > KCL_TOLERANCE * scale:
                         problems.append(
-                            f"{name}: {left * 1e6:.4g} uA enters a piece of {net}'s "
-                            "metal that no pin leads out of"
+                            f"{at.describe()}: {left * 1e6:.4g} uA enters a piece of "
+                            f"{net}'s metal that no pin leads out of"
                         )
                 first = next(
                     node for node in nodes if any(v[node] for v in vectors.values())
@@ -1374,28 +1422,24 @@ def measure_entering(
                         "no pin, so what enters it leaves through its other terminals",
                     )
                 ]
-            for corner in RESISTANCES:
-                conductances = network.conductances(tech, corner)
+            ats = list(vectors)
+            for resistances in RESISTANCES:
+                conductances = network.conductances(tech, resistances)
                 for exit in leaving:
-                    names = list(vectors)
-                    for name, flow in zip(
-                        names,
+                    _record(
+                        network,
                         _currents(
                             network,
                             component,
                             exit.nodes,
                             conductances,
-                            [vectors[n] for n in names],
+                            [vectors[at] for at in ats],
                         ),
-                    ):
-                        _record(
-                            network,
-                            flow,
-                            worst,
-                            section_limits,
-                            cut_limits,
-                            (name, corner, exit.name),
-                        )
+                        worst,
+                        section_limits,
+                        cut_limits,
+                        [(at, resistances, exit.name) for at in ats],
+                    )
         entry = report.nets.add(net=net, amperes=carried)
         for layer, measured in sorted(
             _layers(network, worst, section_limits, cut_limits).items(),
@@ -1407,22 +1451,26 @@ def measure_entering(
 
 def _record(
     network: Network,
-    flow: npt.NDArray[np.float64],
+    flows: npt.NDArray[np.float64],
     worst: _Worst,
     section_limits: npt.NDArray[np.float64],
     cut_limits: npt.NDArray[np.float64],
-    by: tuple[str, str, str],
+    by: Sequence[tuple[At, str, str]],
 ) -> None:
-    """Each cross-section's and cut's current of `flow` against its limit,
-    kept where it is the most yet."""
-    index = len(worst.by)
-    worst.by.append(by)
+    """Each cross-section's and cut's current against its limit, of the
+    edges' currents `flows`, a column for each of `by`, kept where it is
+    the most yet: of the columns, the first within rounding of the most
+    (`_ROUNDING`), and only where it is more than what was kept beyond
+    rounding, so that an earlier state, condition, set of resistances and
+    exit is named where a later one puts as much through it."""
+    first = len(worst.by)
+    worst.by.extend(by)
     cuts = np.array([cut.cuts for cut in network.cuts], dtype=float)
-    cut_value = np.abs(flow[: len(network.cuts)]) * 1e3 / np.maximum(cuts, 1)
+    cut_value = np.abs(flows[: len(network.cuts)]) * 1e3 / np.maximum(cuts, 1)[:, None]
     section_value = (
-        np.abs(through(network, flow))
+        np.abs(through(network, flows))
         * 1e6
-        / np.array([s.length_nm for s in network.sections])
+        / np.array([s.length_nm for s in network.sections])[:, None]
     )
     for value, limits, key, kept, kept_by in (
         (
@@ -1434,11 +1482,21 @@ def _record(
         ),
         (cut_value, cut_limits, worst.cut_key, worst.cut_value, worst.cut_by),
     ):
-        current = np.where(limits > 0, value / np.where(limits > 0, limits, 1), value)
-        better = (current > key * (1 + _ROUNDING)) & (value > 0)
-        key[better] = current[better]
-        kept[better] = value[better]
-        kept_by[better] = index
+        if not len(value):
+            continue
+        current = np.where(
+            limits[:, None] > 0,
+            value / np.where(limits > 0, limits, 1)[:, None],
+            value,
+        )
+        most = current.max(axis=1)
+        column = np.argmax(current * (1 + _ROUNDING) >= most[:, None], axis=1)
+        rows = np.arange(len(value))
+        chosen, measured = current[rows, column], value[rows, column]
+        better = (chosen > key * (1 + _ROUNDING)) & (measured > 0)
+        key[better] = chosen[better]
+        kept[better] = measured[better]
+        kept_by[better] = first + column[better]
 
 
 def _layers(
@@ -1565,7 +1623,7 @@ def _section(
     k: int,
 ) -> verification_pb2.WireCurrent:
     section = network.sections[k]
-    state, corner, exit = worst.by[worst.section_by[k]]
+    at, resistances, exit = worst.by[worst.section_by[k]]
     x, y = section.middle
     return verification_pb2.WireCurrent(
         value_ma=worst.section_value[k],
@@ -1574,8 +1632,9 @@ def _section(
         width_um=section.length_nm / 1000,
         x_um=x / 1000,
         y_um=y / 1000,
-        state=state,
-        resistances=corner,
+        state=at.state,
+        condition=at.condition,
+        resistances=resistances,
         exit=exit,
         shapes=[str(r) for r in network.crossed(section)],
     )
@@ -1588,7 +1647,7 @@ def _cut(
     k: int,
 ) -> verification_pb2.WireCurrent:
     cut = network.cuts[k]
-    state, corner, exit = worst.by[worst.cut_by[k]]
+    at, resistances, exit = worst.by[worst.cut_by[k]]
     return verification_pb2.WireCurrent(
         value_ma=worst.cut_value[k],
         limit_ma=limits[k],
@@ -1597,8 +1656,9 @@ def _cut(
         below=cut.below,
         x_um=cut.x_nm / 1000,
         y_um=cut.y_nm / 1000,
-        state=state,
-        resistances=corner,
+        state=at.state,
+        condition=at.condition,
+        resistances=resistances,
         exit=exit,
     )
 
@@ -1699,17 +1759,23 @@ def _describe(wire: verification_pb2.WireCurrent, layer: str) -> str:
         text += f", {wire.ratio:.2f} of its limit, {wire.limit_ma:g}"
     else:
         text += ", which no source limits"
-    return text + f"; {wire.state}, {wire.resistances} resistances, {wire.exit}"
+    at = At(wire.state, wire.condition).describe()
+    return text + f"; {at}, {wire.resistances} resistances, {wire.exit}"
 
 
 def summary(report: verification_pb2.ElectromigrationReport) -> str:
     """What `report` says, for people."""
     if report.unchecked:
         return f"Electromigration of {report.cell} on {report.pdk}: unchecked: {report.unchecked}"
+    if not report.states:
+        # Nothing simulated or measured: the use, the layout or the circuit
+        # that the check couldn't take as they are.
+        return f"Electromigration of {report.cell} on {report.pdk}: not measured: {report.error}"
+    at = f" at {report.conditions}" if report.conditions else ""
     lines = [
         f"Electromigration of {report.cell} on {report.pdk}, at a junction of "
         f"{report.temperature_c:g} °C, held to the limits of {report.limits_c:g} °C; "
-        f"{', '.join(report.states)} at {report.condition}"
+        f"{', '.join(report.states)}{at}"
     ]
     wires = cuts = 0
     for net in report.nets:
@@ -1740,6 +1806,9 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
         f"  {wires} wire{'' if wires == 1 else 's'} and {cuts} "
         f"cut{'' if cuts == 1 else 's'} over their limits"
     )
+    if report.error:
+        lines.append("  Current with no way out as drawn:")
+        lines += [f"    {line}" for line in report.error.splitlines()]
     return "\n".join(lines)
 
 
@@ -1789,6 +1858,18 @@ def find_use(requirements: Message, target: str, pdk: str) -> Electromigration:
         raise ElectromigrationError(
             f"{where}: its requirements' {only.name} states no supply_scales"
         )
+    for k, scale in enumerate(use.supply_scales):
+        if not scale > 0:
+            raise ElectromigrationError(
+                f"{where}: its requirements' {only.name}.supply_scales states "
+                f"{scale:g}, which is no supply: each is a fraction of the "
+                "nominal supply, above 0"
+            )
+        if scale in use.supply_scales[:k]:
+            raise ElectromigrationError(
+                f"{where}: its requirements' {only.name}.supply_scales states "
+                f"{scale:g} twice: each supply once"
+            )
     return use
 
 
@@ -1820,22 +1901,43 @@ def opt_out_problem(
     return None
 
 
-def condition_of(spec: Spec[Any, Any], tech: Tech, target: str) -> Condition | None:
-    """The condition at which the check simulates the DC states that
-    `spec` declares: the typical corner and the nominal supply, at the
-    junction temperature that the use states. None where the check
-    measures nothing: the spec declares no DC state, or the PDK gives no
-    limits. Raises ElectromigrationError for a use that states no
-    temperature, or one that no limits cover."""
+def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Condition]:
+    """The conditions at which the check simulates the DC states that
+    `spec` declares: every MOSFET corner (`corners()`, the typical first),
+    with resistors and capacitors typical, at each supply that the use
+    states, at the junction
+    temperature that it states. None (`[]`) where the check measures
+    nothing: the spec declares no DC state, or the PDK gives no limits.
+    Raises
+    ElectromigrationError for a use that states no lifetime, and TechError
+    for one that no limits cover."""
     if not dc_states(type(spec)) or not tech.current_limits:
-        return None
+        return []
     use = find_use(spec.requirements, target, tech.name)
     tech.limit_column(use.temperature.celsius)
-    return Condition(
-        pdk=spec.pdk,
-        corner=CORNER,
-        temperature_c=use.temperature.celsius,
-        supply_scale=SUPPLY_SCALE,
+    stated = (
+        corners() * temperatures(use.temperature.celsius) * supplies(*use.supply_scales)
+    )
+    return list(stated.resolve(spec.pdk))
+
+
+def described(conditions: Sequence[Condition]) -> str:
+    """`conditions`, every combination of their corners, temperatures and
+    supplies, for people: "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and
+    3.63 V"."""
+
+    def listed(items: Sequence[str]) -> str:
+        unique = list(dict.fromkeys(items))
+        return (
+            f"{', '.join(unique[:-1])} and {unique[-1]}"
+            if len(unique) > 1
+            else "".join(unique)
+        )
+
+    return (
+        f"{listed([c.corner for c in conditions])}, "
+        f"{listed([f'{c.temperature_c:g} °C' for c in conditions])}, "
+        f"vdd {listed([f'{c.vdd:.4g}' for c in conditions])} V"
     )
 
 
@@ -1846,7 +1948,8 @@ def _state(spec: Spec[Any, Any], name: str) -> DcState:
 class _DcCurrents(Bench):
     """The devices' currents at a block's DC states, at one condition: the
     operating point, then a copy of each device held at its terminals'
-    voltages (operating_point.py)."""
+    voltages (operating_point.py). The check declares one for each of its
+    conditions (`catalog`)."""
 
     def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
         self.spec = spec
@@ -1901,18 +2004,100 @@ class _DcCurrents(Bench):
 
 
 def catalog(
-    spec: Spec[Any, Any] | None, condition: Condition | None
+    spec: Spec[Any, Any] | None, conditions: Sequence[Condition]
 ) -> preparation.Catalog:
-    """The simulations of the DC states that `spec` declares, at
-    `condition` (`condition_of`); none without either."""
-    if spec is None or condition is None:
+    """The simulations of the DC states that `spec` declares, at each of
+    `conditions` (`conditions_of`), a bench each; none without either."""
+    if spec is None or not conditions:
         return preparation.Catalog.empty()
+    calls = [_DcCurrents.currents.call(state.name) for state in dc_states(type(spec))]
     return preparation.Catalog.for_bench(
-        use(
-            _DcCurrents(spec, condition),
-            *(_DcCurrents.currents.call(state.name) for state in dc_states(type(spec))),
-        )
+        *(use(_DcCurrents(spec, condition), *calls) for condition in conditions)
     )
+
+
+def _read(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Currents]:
+    """Each DC state's currents at each condition, from `catalog`'s benches,
+    prepared. Raises ElectromigrationError where two benches are at one
+    condition, as `Condition.describe` says it, whose currents one entry
+    would keep."""
+    states = [state.name for state in dc_states(type(spec))]
+    ats: list[tuple[At, _DcCurrents]] = []
+    for bench in benches:
+        assert isinstance(bench, _DcCurrents)
+        ats += [(At(state, bench.condition.describe()), bench) for state in states]
+    found = {at: bench for at, bench in ats}
+    if len(found) != len(ats):
+        twice = sorted(
+            {at.describe() for at, _ in ats if sum(a == at for a, _ in ats) > 1}
+        )
+        raise ElectromigrationError(
+            f"the DC states are simulated twice at one condition: {', '.join(twice)}"
+        )
+    return {at: bench.currents(at.state) for at, bench in found.items()}
+
+
+def simulated(
+    spec: Spec[Any, Any], conditions: Sequence[Condition]
+) -> dict[At, Currents]:
+    """Each DC state's currents at each of `conditions`, simulated in
+    process, as many at once as LEDARE_WORKERS allows (`preparation.local`),
+    as a sweep simulates them, and the test without its pool."""
+    found = catalog(spec, conditions)
+    if not found.entries:
+        return {}
+    with tempfile.TemporaryDirectory(prefix="ledare-electromigration-") as directory:
+        planned, results = preparation.local(found, Path(directory))
+        return _read(spec, found.bind(("bench", 0), planned, results))
+
+
+def measure_layout(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    spec: Spec[Any, Any] | None,
+    target: str,
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Currents]],
+    no_check: str = "",
+) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+    """The current in the wires and cuts of `cell`, the layout of `package`,
+    by `target`, whose block's spec is `spec` (None for a block without
+    one), on `tech`'s PDK, at every state at every condition
+    (`conditions_of`), whose currents `simulate` gives; and what the
+    network can't carry as drawn (`measure_entering`), which the report's
+    `error` says too. Reported as unchecked: a target that opts out
+    (`no_check`), a block without a DC state, a PDK without limits and a
+    cell that places others (`places_others`). Raises ValueError
+    (ElectromigrationError, or TechError) for a use that states no
+    lifetime, or that no limits cover, and for a layout or a circuit that
+    the check can't measure."""
+    report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
+    if no_check:
+        report.unchecked = no_check
+    elif spec is None:
+        report.unchecked = f"{target} has no spec"
+    elif not dc_states(type(spec)):
+        report.unchecked = (
+            f"its spec declares no DC state: {no_operating_point_reason(type(spec))}"
+        )
+    elif not tech.current_limits:
+        report.unchecked = f"{tech.name}'s descriptor gives no electromigration limits"
+    elif cell.instances:
+        report.unchecked = f"{cell.name} {places_others(cell)}"
+    if report.unchecked:
+        return report, []
+    assert spec is not None
+    conditions = conditions_of(spec, tech, target)
+    measured, problems = measure(
+        cell,
+        package,
+        tech,
+        conditions[0].temperature_c,
+        simulate(spec, conditions),
+    )
+    measured.conditions = described(conditions)
+    measured.error = "\n".join(problems)
+    return measured, problems
 
 
 def check(
@@ -1924,42 +2109,35 @@ def check(
     target: str,
     no_check: str,
     known: Mapping[tuple[str, str], Known],
-    simulate: Callable[[Spec[Any, Any], Condition], Mapping[str, Currents]],
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Currents]],
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The electromigration check of `cell`, the layout of `package`, by
     `target`, whose block's spec is `spec` (of `spec_class`, both None for a
     block without one), on `tech`'s PDK; its report and what fails it.
-    `simulate` gives each DC state's currents at a condition. Reports as
-    unchecked a target that opts out, a PDK without limits and a cell that
-    places others (`places_others`)."""
+    `simulate` gives each DC state's currents at each condition. Its
+    target's opt-out (`no_check`) must say what the spec does
+    (`opt_out_problem`); a shortfall must be what `known` lists, and a
+    listed one is stale where the check measures nothing
+    (`measure_layout`)."""
     report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
     problem = opt_out_problem(spec_class, no_check, target)
     if problem is not None:
         return report, [problem]
-    if no_check:
-        report.unchecked = no_check
-    elif not tech.current_limits:
-        report.unchecked = f"{tech.name}'s descriptor gives no electromigration limits"
-    elif cell.instances:
-        report.unchecked = f"{cell.name} {places_others(cell)}"
-    if report.unchecked:
-        stale = [
-            f"known_overcurrents lists {layer} of {net}, which the check doesn't "
-            f"measure on {tech.name}: {report.unchecked}"
-            for net, layer in sorted(known)
-        ]
-        return report, stale
-    assert spec is not None
     try:
-        condition = condition_of(spec, tech, target)
-        assert condition is not None
-        measured, problems = measure(
-            cell, package, tech, condition.temperature_c, simulate(spec, condition)
+        measured, problems = measure_layout(
+            cell, package, tech, spec, target, simulate, no_check
         )
     except ValueError as error:
         # ElectromigrationError, or TechError for a use that no limits cover.
+        report.error = str(error)
         return report, [str(error)]
-    measured.condition = condition.describe()
+    if measured.unchecked:
+        stale = [
+            f"known_overcurrents lists {layer} of {net}, which the check doesn't "
+            f"measure on {tech.name}: {measured.unchecked}"
+            for net, layer in sorted(known)
+        ]
+        return measured, stale
     return measured, problems + known_problems(measured, known)
 
 
@@ -2020,16 +2198,6 @@ def _spec(
     return spec_class(schematic, pdk, params, requirements=requirements)
 
 
-def _simulated(spec: Spec[Any, Any], condition: Condition) -> dict[str, Currents]:
-    """Each DC state's currents, simulated in process."""
-    return {
-        state.name: operating_point.device_currents(
-            state.testbench(spec, condition), spec.dut, condition
-        )
-        for state in dc_states(type(spec))
-    }
-
-
 def run_check(args: argparse.Namespace) -> bool:
     pdk = pdk_lib.load(args.pdk)
     tech = Tech(pdk)
@@ -2043,10 +2211,12 @@ def run_check(args: argparse.Namespace) -> bool:
     spec_class = _spec_class(args.spec) if args.spec else None
     spec = _spec(args, pdk, package, _runfile) if args.spec else None
 
-    def simulate(spec: Spec[Any, Any], condition: Condition) -> Mapping[str, Currents]:
+    def simulate(
+        spec: Spec[Any, Any], conditions: Sequence[Condition]
+    ) -> Mapping[At, Currents]:
         if not args.simulation_manifest:
-            return _simulated(spec, condition)
-        found = catalog(spec, condition)
+            return simulated(spec, conditions)
+        found = catalog(spec, conditions)
         planned = preparation_pb2.Preparation.FromString(
             _runfile(args.simulation_manifest).read_bytes()
         )
@@ -2054,11 +2224,7 @@ def run_check(args: argparse.Namespace) -> bool:
             args.simulation_results, args.simulation_mismatch_results
         )
         found.validate(planned, complete=True)
-        (bench,) = found.bind(("bench", 0), planned, results)
-        assert isinstance(bench, _DcCurrents)
-        return {
-            state.name: bench.currents(state.name) for state in dc_states(type(spec))
-        }
+        return _read(spec, found.bind(("bench", 0), planned, results))
 
     report, problems = check(
         cell,
@@ -2093,14 +2259,14 @@ def run_plan(args: argparse.Namespace) -> bool:
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
     library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
     spec = _spec(args, pdk, package, Path) if args.spec else None
-    condition = None
+    conditions: list[Condition] = []
     if spec is not None and not from_library(library).instances:
         try:
-            condition = condition_of(spec, tech, args.block)
+            conditions = conditions_of(spec, tech, args.block)
         except ValueError:
             # The test reports it: ElectromigrationError, or TechError.
-            condition = None
-    found = catalog(spec, condition)
+            conditions = []
+    found = catalog(spec, conditions)
     previous = (
         preparation_pb2.Preparation.FromString(
             Path(args.simulation_previous).read_bytes()

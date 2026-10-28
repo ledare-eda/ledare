@@ -1188,7 +1188,8 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 ## The electromigration test
 
 **A layout's wires and cuts are held to the PDK's electromigration limits
-by a test per block and PDK, at the DC states that its spec declares.**
+by a test per block and PDK, at the DC states that its spec declares, at
+every MOSFET corner and each supply that its use states.**
 `:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration.py),
 which `_layout_checks` in ledare.bzl makes beside the symmetry and
 matching tests for every block with a layout, reads the cells and the
@@ -1202,23 +1203,38 @@ under test, then each device held at its terminals' voltages
 writes its arguments from LedareBlockInfo and LedareLayoutInfo, as the
 symmetry test's. It isn't a case of the spec: it changes nothing that a
 spec measures, and a block that fails it isn't a known post-layout
-failure. It simulates each state at the use's junction temperature
-(specs.md, "A use states where its chip runs for its lifetime, ..."),
-at the typical corner and the nominal supply, the least that finds
-today's shortfalls (proposals/electromigration.md, step 2; the other
-corners and supplies add at most 4 % on the folded cascode), and takes,
-wire by wire, the worst of the states. Its ElectromigrationReport
-(verification.proto) has, for each net that carries current, 1 pA or
-more (less is leakage), its largest current; for each layer of its
-metal, its worst cross-section against the limit, with its length (the
-wire's width), place and the drawn shapes that it crosses, and for each
-cut layer its worst cut, each with the state, set of resistances and
-exit that put the most through it; and every wire and cut over its
-limit (below). The test takes 2 to 5 s. *Rejected:* a case of the spec
-(as above); drawing the layout again, as the matching test once did (the
-folded cascode's takes 363 s);
+failure. It simulates each state at the use's junction temperature and
+each supply that the use states, at every MOSFET corner, with resistors
+and capacitors typical (specs.md, "A use states where its chip runs for
+its lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only"):
+`corners()`, the typical first, a bench of the pool each
+(`conditions_of`, `catalog`). It takes, wire by wire, the worst of every
+state at every condition, as wear follows the largest current that a
+block sustains, which the corner and the supply move, and not alike for
+every net (proposals/electromigration.md, step 3). Its
+ElectromigrationReport (verification.proto) has, for each net that
+carries current, 1 pA or more (less is leakage), its largest current;
+for each layer of its metal, its worst cross-section against the limit,
+with its length (the wire's width), place and the drawn shapes that it
+crosses, and for each cut layer its worst cut, each with the state, the
+condition, the set of resistances and the exit that put the most through
+it; and every wire and cut over its limit (below). Where several put as
+much through it within rounding, it names the earliest in the order that
+the check takes them: the sets of resistances, typical first, then the
+exits, then the conditions, the typical corner first and the use's
+supplies in its order, then the states, in the spec's order; so a
+current that the corners don't vary, as a resistor's, names the typical
+corner. *Rejected:* a case of the spec (as above); drawing the layout
+again, as the matching test once did (the folded cascode's takes 363 s);
 the symmetry test's nominal operating point at 27 °C (the limits are the
-use's temperature's, and the currents change with it).
+use's temperature's, and the currents change with it); the typical
+corner and the nominal supply alone, as step 2 simulated them (they miss
+shortfalls that other conditions find; proposals/electromigration.md,
+step 3); the corners that move a block's currents most, as tt, ff and ss
+(which corners count is the PDK's models', not the check's: a use can't
+choose its die's corner); one bench whose measurements take the corner
+and the supply as arguments (a bench is at one condition, whose PDK
+`preparation.local` simulates with).
 
 **The limits and the resistances are the PDK descriptor's, as its sources
 give them.** `Pdk.electromigration` (pdk.proto), beside `layout`, as no
@@ -1381,12 +1397,23 @@ that it misses).
 
 ## Deferred
 
-* **Electromigration beyond one condition.** The electromigration test
-  (above) simulates each DC state at the typical corner and the nominal
-  supply, holds sky130A's blocks to no limit, and checks no switching
-  block and no block of blocks:
+* **Electromigration beyond GF180MCU's DC states.** The electromigration
+  test (above) holds sky130A's blocks to no limit, and checks no
+  switching block and no block of blocks:
   [proposals/electromigration.md](../proposals/electromigration.md)'s
-  steps 3 to 6, decided and not built.
+  steps 4 to 6, decided and not built.
+* **Electromigration at the resistors' and capacitors' corners.** The
+  electromigration test simulates every MOSFET corner with resistors and
+  capacitors typical, as the conditions have no dimension of passive
+  corners yet (pdks_and_tools.md, "Corners vary MOSFETs only"), though
+  both PDKs' models define them: GF180MCU's `res_ff` and `res_ss`
+  sections, SKY130's `ll`, `hh`, `hl` and `lh`. A resistor's current
+  moves with them: at `res_ff` the voltage divider draws 306 µA rather
+  than 246 µA at 1.1 of the supply, its worst wire 1.99 of its limit
+  rather than 1.60, and wires and cuts within their limits at typical
+  resistors fall short, its two-and-two variant's `m3` straps at 1.22
+  (proposals/electromigration.md, step 3): the proposal's step 8, planned
+  and not built, adds them.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

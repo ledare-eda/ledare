@@ -44,9 +44,11 @@ from ic.ledare import child as child_lib
 from ic.ledare import children as children_lib
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.child import Child, Other
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     check,
     dummies,
+    electromigration,
     extracted,
     matching,
     mirror,
@@ -54,6 +56,7 @@ from ic.ledare.layout import (
     verification_pb2,
 )
 from ic.ledare.layout import gds as gds_lib
+from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
@@ -309,6 +312,9 @@ def _check_variant(
     # other sizes, which no test of its own checks, is reported, not refused
     # (its instances in `undeclared`, above).
     report.matching.CopyFrom(matching.report(cell, schematic.package, pdk.name))
+    report.electromigration.CopyFrom(
+        electromigration_report(cell, schematic.package, pdk, instance, block.label)
+    )
     report.drc.CopyFrom(
         check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
     )
@@ -359,6 +365,34 @@ def _check_variant(
             without=operating_point.unchecked_drops(spec_class),
         )
     )
+
+
+def electromigration_report(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    pdk: pdk_lib.Pdk,
+    instance: spec_lib.Spec,
+    target: str,
+) -> verification_pb2.ElectromigrationReport:
+    """The current in the wires and cuts of a variant's layout, `cell`, the
+    layout of `package`, whose spec is `instance`, at every DC state that the
+    spec declares at every condition that the block's electromigration test
+    simulates (`electromigration.measure_layout`), simulated in process, as
+    many at once as the variant's workers. Without the target's
+    `no_electromigration_check` and `known_overcurrents`, which a sweep
+    doesn't read: a spec that declares no DC state is reported as
+    unchecked, and every shortfall counts. What kept it from measuring, an
+    exception too, is its `error`, not the variant's: its other checks
+    stand."""
+    try:
+        report, _ = electromigration.measure_layout(
+            cell, package, Tech(pdk), instance, target, electromigration.simulated
+        )
+    except Exception:  # noqa: BLE001 - reported, and the variant checked.
+        return verification_pb2.ElectromigrationReport(
+            cell=cell.name, pdk=pdk.name, error=traceback.format_exc()
+        )
+    return report
 
 
 def _check_serialized(
@@ -576,6 +610,21 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
     return str(count) if count else "ok"
 
 
+def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
+    """How many of the layout's nets' layers have a wire or a cut over its
+    electromigration limit, at any state and condition, as
+    `known_overcurrents` would list them, the block's known shortfalls
+    too: "ok" if none; "-" if nothing was measured (a spec without a DC
+    state, a PDK without limits, a block of blocks); "error" if the check
+    couldn't measure (`report.error` says why)."""
+    if report.error:
+        return "error"
+    if report.unchecked:
+        return "-"
+    count = sum(1 for net in report.nets for layer in net.layers if layer.over)
+    return str(count) if count else "ok"
+
+
 def _undeclared(found: sweep_pb2.UndeclaredInstance) -> str:
     """An instance that no target declares, in the children test's words
     (`children.wording`): its path, what made it, and how it differs from
@@ -591,11 +640,11 @@ def _undeclared(found: sweep_pb2.UndeclaredInstance) -> str:
 
 
 def table(report: sweep_pb2.SweepReport) -> str:
-    """A table of the variants: layout size, DRC, LVS, symmetry and
-    matching, how many cells that no target declares each places, if any
-    does, or "error" if they couldn't be found, and each expectation's worst
-    value in the schematic and post-layout; then those cells' instances,
-    and why they couldn't be found."""
+    """A table of the variants: layout size, DRC, LVS, symmetry, matching
+    and electromigration, how many cells that no target declares each
+    places, if any does, or "error" if they couldn't be found, and each
+    expectation's worst value in the schematic and post-layout; then those
+    cells' instances, and why they couldn't be found."""
     expectations: list[tuple[str, str]] = []
     for variant in report.variants:
         for spec_report in (variant.schematic, variant.extracted):
@@ -612,7 +661,7 @@ def table(report: sweep_pb2.SweepReport) -> str:
         for variant in report.variants
         if variant.undeclared_error
     ]
-    header = ["variant", "size µm", "DRC", "LVS", "sym", "match"]
+    header = ["variant", "size µm", "DRC", "LVS", "sym", "match", "em"]
     header += ["undeclared"] if listed else []
     header += [label for _, label in expectations]
     rows = [header]
@@ -634,6 +683,9 @@ def table(report: sweep_pb2.SweepReport) -> str:
             else "-",
             _symmetry(variant.symmetry) if variant.HasField("symmetry") else "-",
             _matching(variant.matching) if variant.HasField("matching") else "-",
+            _electromigration(variant.electromigration)
+            if variant.HasField("electromigration")
+            else "-",
         ]
         if listed:
             count = len(variant.undeclared)

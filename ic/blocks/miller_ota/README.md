@@ -1689,15 +1689,17 @@ pins, like every other current. The supply current is 0.6 % lower after
 layout on both PDKs; the spec sees nothing else of it. The pictures that
 draw it since !229 draw the same widths, and the electromigration test
 (`:miller_ota_gf180mcuD_electromigration`) finds what they carry at
-125 °C, at the typical corner and the nominal supply, against GF180MCU's
-limits: `vdd`'s `m3` strap, 0.28 µm, 1.83 mA per µm where a parent joins
-it at one end, 2.74 of its limit, `vss`'s 2.63; one `via1` and `via2`
-where a `vdd` strap lands on the top rail, 0.422 mA, 2.35; `vss`'s and
-`out`'s vias, 0.372 mA, 2.07; the supplies' `m2` tracks and `out`'s
-strap, 1.98; and the supplies' `m1` rails, 0.38 µm, 1.60 and 1.46.
-`known_overcurrents` lists them, with those figures, until the pictures
-state widths (`width`), which a change of its own will. On sky130A, whose
-descriptor gives no limits yet, the test reports the OTA as unchecked.
+125 °C against GF180MCU's limits, the most at ff and 1.1 of the supply,
+1.5 % more than at tt and the nominal supply: `vdd`'s `m3` strap,
+0.28 µm, 1.86 mA per µm where a parent joins it at one end, 2.78 of its
+limit, `vss`'s 2.67; one `via1` and `via2` where a `vdd` strap lands on
+the top rail, 0.429 mA, 2.38; `vss`'s and `out`'s vias, 0.377 mA, 2.10;
+the supplies' `m2` tracks and `out`'s strap, 2.01; the supplies' `m1`
+rails, 0.38 µm, 1.63 and 1.48; and `out`'s `m2` track, which carries half
+its current to the strap, 1.01. `known_overcurrents` lists them, with
+those figures, until the pictures state widths (`width`), which a change
+of its own will. On sky130A, whose descriptor gives no limits yet, the
+test reports the OTA as unchecked.
 
 ### 8. No dummies
 

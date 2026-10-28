@@ -1,8 +1,9 @@
-// Requirements messages for electromigration_test.py: how the check finds a
-// use's lifetime by its type.
+// Requirements messages of Ledare's electromigration fixtures
+// (electromigration_case.py), which electromigration_test.py also uses to
+// test how the check finds a use's lifetime by its type.
 edition = "2023";
 
-package ledare.electromigration_test;
+package ledare.electromigration_case;
 
 import "ic/ledare/parameters.proto";
 

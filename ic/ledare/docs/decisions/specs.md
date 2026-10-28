@@ -216,14 +216,15 @@ such fields, none on a target that doesn't list
 `no_electromigration_check`, one that the use's file doesn't set
 (`HasField`, so that a stated 0 °C stays apart from none), and one
 without a temperature or supplies fail the test, naming the target, the
-PDK and the field. The test takes its limits and simulates its currents
-at that temperature; the corners are all that it chooses, as a use can't
-choose its die's (until step 3 of proposals/electromigration.md, it
-simulates the typical corner and the nominal supply only, the use's
-supplies read but not yet simulated). Each use states both, each value's source in its
-comment; a family of blocks shares them through a `.bzl` constant, as
-`SAR_ADC` states its blocks'. No product here states its lifetime or its
-supply, so today's uses on gf180mcuD state 125 °C, the hottest
+PDK and the field. The test takes its limits at that temperature and
+simulates its currents there, at each supply that the use states and
+every MOSFET corner, with resistors and capacitors typical (`corners()`);
+the corners are all that it chooses, as a use can't choose its die's.
+Two equal supplies, or one not above 0, fail the test too. Each use
+states both, each value's source in its comment; a family of blocks
+shares them through a `.bzl` constant, as `SAR_ADC` states its blocks'.
+No product here states its lifetime or its supply, so today's uses on
+gf180mcuD state 125 °C, the hottest
 temperature at which any block's spec checks that it works, at which the
 folded cascode's parameter file reckons its widths, and supplies of 0.9,
 1.0 and 1.1, `pvt`'s tolerance, with comments that say so; the field
@@ -294,10 +295,20 @@ then places a cell that no target declares, which the sweep reports and
 checks all the same (schematics.md, "A parent names its children's
 targets, ...").
 Each variant runs in a process of its own, as many at once as the CPUs and
-memory allow, and the report keeps every measurement. *Rejected:* a sweep
+memory allow, and the report keeps every measurement. A variant's layout
+is held to the electromigration limits as the block's test holds it, at
+every DC state at every condition (verification.md, "A layout's wires
+and cuts are held to the PDK's electromigration limits ..."), and its
+`em` column counts the nets' layers over their limits, as `match` counts
+the rules that the matched groups fall short of: a sweep reads neither
+the block's `known_overcurrents` nor its target's
+`no_electromigration_check`, so it counts the block's listed shortfalls
+too, and a spec that declares no DC state reads `-`. *Rejected:* a sweep
 with its own conditions or figures of merit, which would drift from the
 spec; a Bazel target per variant, which builds one at a time and can't be
-generated from a grid.
+generated from a grid; counting the wires and cuts over their limits (a
+net's layer that falls short would count once for each, where
+`known_overcurrents` lists it once).
 
 ## Area, power and delay
 
@@ -712,8 +723,9 @@ Each state's testbench places the block under test once, at inputs that
 its tests use (a current mirror's 10 µA in); the current DAC declares
 full scale both ways beside midcode, its typical state, for
 electromigration, whose test simulates every state at the use's
-temperature and takes, wire by wire, the worst (verification.md). The
-symmetry test and a sweep simulate the typical
+temperature, at each of its supplies and every MOSFET corner, and
+takes, wire by wire, the worst (verification.md). The symmetry test and a sweep's
+`sym` simulate the typical
 state at the nominal condition with the schematic under test, and the
 children test checks the blocks that every state's testbench places.
 Each device's current is that of a copy of it in a testbench of its own,

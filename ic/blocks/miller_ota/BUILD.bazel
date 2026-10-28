@@ -50,68 +50,76 @@ _MISMATCHES = {
 
 # The wires and vias of the pictures that carry more current than
 # GF180MCU's limits at the use's 125 C allow, at the DC state that the
-# spec declares (ic/ledare/layout/electromigration.py), each with the
-# worst ratio to its limit that the electromigration test accepts: the
-# pictures draw the supplies' and the output's straps, rails and tracks at
-# their layers' least widths, with one via where each lands, and the second
-# stage's 0.372 mA and the supplies' 0.493 to 0.513 mA overload them. The
-# pictures can state widths (`width`), which step 7 of
+# spec declares, at every MOSFET corner and supply of the use
+# (ic/ledare/layout/electromigration.py), each with the worst ratio to its
+# limit that the electromigration test accepts: the pictures draw the
+# supplies' and the output's straps, rails and tracks at their layers'
+# least widths, with one via where each lands, and the second stage's
+# 0.377 mA and the supplies' 0.501 to 0.521 mA overload them, the most at
+# ff and 1.1 of the supply, 1.5 % more than at tt and the nominal supply.
+# The pictures can state widths (`width`), which step 7 of
 # proposals/electromigration.md does in a change of its own.
+_AT = " at ff and 1.1 of the supply"
+
 _FIX = "; the pictures state no width yet"
 
 _OVERCURRENTS = {
     "out": {
+        "m2": {
+            "at_most": 1.05,
+            "why": "a track, 0.28 um, m2's least width, carries half the second stage's current to its strap, 0.674 mA per um, 1.01 of its limit" + _AT + _FIX,
+        },
         "m3": {
-            "at_most": 2.0,
-            "why": "its strap, 0.28 um, m3's least width, carries the second stage's 0.372 mA, 1.33 mA per um, 1.98 of its limit" + _FIX,
+            "at_most": 2.05,
+            "why": "its strap, 0.28 um, m3's least width, carries the second stage's 0.377 mA, 1.35 mA per um, 2.01 of its limit" + _AT + _FIX,
         },
         "via2": {
             "at_most": 2.1,
-            "why": "one via2 where the second stage's drains reach its strap carries 0.372 mA, 2.07 of its limit" + _FIX,
+            "why": "one via2 where the second stage's drains reach its strap carries 0.377 mA, 2.10 of its limit" + _AT + _FIX,
         },
     },
     "vdd": {
         "m1": {
             "at_most": 1.65,
-            "why": "its top rail, 0.38 um, carries 1.07 mA per um toward a strap, 1.60 of its limit" + _FIX,
+            "why": "its top rail, 0.38 um, carries 1.09 mA per um toward a strap, 1.63 of its limit" + _AT + _FIX,
         },
         "m2": {
-            "at_most": 2.0,
-            "why": "a track, 0.28 um, m2's least width, carries 1.33 mA per um where it meets the top rail, 1.98 of its limit" + _FIX,
+            "at_most": 2.05,
+            "why": "a track, 0.28 um, m2's least width, carries 1.35 mA per um where it meets the top rail, 2.01 of its limit" + _AT + _FIX,
         },
         "m3": {
             "at_most": 2.8,
-            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.513 mA where it is joined at one end, 1.83 mA per um, 2.74 of its limit" + _FIX,
+            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.521 mA where it is joined at one end, 1.86 mA per um, 2.78 of its limit" + _AT + _FIX,
         },
         "via1": {
             "at_most": 2.4,
-            "why": "one via1 where a strap lands on the top rail carries 0.422 mA, 2.35 of its limit" + _FIX,
+            "why": "one via1 where a strap lands on the top rail carries 0.429 mA, 2.38 of its limit" + _AT + _FIX,
         },
         "via2": {
             "at_most": 2.4,
-            "why": "one via2 where a strap lands on the top rail carries 0.422 mA, 2.35 of its limit" + _FIX,
+            "why": "one via2 where a strap lands on the top rail carries 0.429 mA, 2.38 of its limit" + _AT + _FIX,
         },
     },
     "vss": {
         "m1": {
             "at_most": 1.5,
-            "why": "a rail, 0.38 um, carries 0.979 mA per um toward a strap, 1.46 of its limit" + _FIX,
+            "why": "a rail, 0.38 um, carries 0.993 mA per um toward a strap, 1.48 of its limit" + _AT + _FIX,
         },
         "m2": {
-            "at_most": 2.0,
-            "why": "a track, 0.28 um, m2's least width, carries 1.33 mA per um, 1.98 of its limit" + _FIX,
+            "at_most": 2.05,
+            "why": "a track, 0.28 um, m2's least width, carries 1.35 mA per um, 2.01 of its limit" + _AT + _FIX,
         },
         "m3": {
             "at_most": 2.7,
-            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.493 mA where it is joined at one end, 1.76 mA per um, 2.63 of its limit" + _FIX,
+            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.501 mA where it is joined at its middle, 1.79 mA per um, 2.67 of its limit" + _AT + _FIX,
         },
         "via1": {
             "at_most": 2.1,
-            "why": "one via1 where a strap lands on a rail carries 0.372 mA, 2.07 of its limit" + _FIX,
+            "why": "one via1 where a strap lands on a rail carries 0.377 mA, 2.10 of its limit" + _AT + _FIX,
         },
         "via2": {
             "at_most": 2.1,
-            "why": "one via2 where a strap lands on a rail carries 0.372 mA, 2.07 of its limit" + _FIX,
+            "why": "one via2 where a strap lands on a rail carries 0.377 mA, 2.10 of its limit" + _AT + _FIX,
         },
     },
 }

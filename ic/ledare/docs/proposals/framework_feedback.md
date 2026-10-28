@@ -2,7 +2,7 @@
 
 Status: a list, not one design. It collects what the agents who built
 !188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230,
-!233, !234, !237 and !238 reported about Ledare itself (gaps, footguns,
+!233, !234, !237, !238 and !249 reported about Ledare itself (gaps, footguns,
 error messages, ergonomics, tooling and docs), each claim about the code
 checked against `main`, and the work that those merge requests left in
 flight. Each item is small enough for a merge request of its own, or
@@ -34,6 +34,7 @@ An item names the merge requests whose authors raised it:
 | !234 | A port marked `↕` exports its whole column, and the Miller OTA's inputs' and the inverter stage's output's pins so |
 | !237 | A spec check as build actions that write its reports, which its test only reads, and the qualification tables checked against them |
 | !238 | The electromigration check's DC states on GF180MCU at one condition (electromigration.md's step 2) |
+| !249 | The electromigration check at every MOSFET corner and the use's supplies, and a sweep's `em` column (electromigration.md's step 3) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -47,11 +48,12 @@ and functions rather than lines, which move.
   figures are under way.
 - **An electromigration check**: designed in
   [electromigration.md](electromigration.md), which the user has
-  decided. Its steps 1 and 2 are built (!233, !238): the declared hooks,
-  and the DC check on GF180MCU at one condition; every corner and
-  supply, SKY130's limits, switching blocks and blocks of blocks aren't,
-  nor step 7, which fixes every listed shortfall or records here what
-  Ledare lacks to fix it. The Miller OTA's and the voltage divider's
+  decided. Its steps 1 to 3 are built (!233, !238, !249): the declared
+  hooks, and the DC check on GF180MCU at every MOSFET corner, with
+  resistors and capacitors typical, and each supply of the use, with a
+  sweep's `em` column; SKY130's limits, switching blocks and blocks of
+  blocks aren't, nor the resistors' corners (step 8), nor step 7, which fixes every listed
+  shortfall or records here what Ledare lacks to fix it. The Miller OTA's and the voltage divider's
   pictures fall short at their least widths and list it
   (`known_overcurrents`) until step 7 states their widths.
 - **Gap 20, a collector of one side of a row's bundle**
@@ -419,6 +421,20 @@ costs:
   reads no deck; the conformance tests check simulation only.
   *Proposal:* a test per descriptor that compares the rules it states
   with the deck's.
+- **No dimension of conditions for the resistors' and capacitors'
+  corners** (!249). decisions/pdks_and_tools.md, "Corners vary MOSFETs
+  only", says that they "will be a separate dimension of conditions";
+  none exists, so no spec and no check simulates GF180MCU's `res_ff` and
+  `res_ss` sections or SKY130's `ll`, `hh`, `hl` and `lh`, though a
+  resistor's current moves with them. The electromigration check holds
+  the voltage divider to its limits with typical resistors: at `res_ff`,
+  its MOSFETs at tt, it draws 1.243 times as much (306 µA at 125 °C and
+  1.1 of the supply), its worst wire 1.99 of its limit rather than 1.60,
+  and wires and cuts that pass at typical resistors would fall short
+  (electromigration.md, "What it would find today"). *Proposal:* the
+  dimension that the decision names, each descriptor giving its sections,
+  which specs and the electromigration check could then take:
+  electromigration.md's step 8 plans it for the check.
 
 ## Footguns
 
@@ -602,6 +618,23 @@ costs:
   *Proposal:* the union of a net's shapes on a layer, as rectangles on
   the shapes' own edges, in geometry.py, for a check that measures
   metal.
+- **`corners()` is a constant, not the PDK's list** (!249).
+  `conditions.corners()` returns `ALL_CORNERS` and doesn't read the
+  descriptor's `simulation.corners`; pdk_test.py pins every descriptor's
+  list to the same five, so a PDK with another list fails there. But
+  `Conditions.resolve(pdk)` has the PDK, and electromigration.md said
+  "the descriptor's `corners`, which `corners()` reads", until !249's
+  review. *Proposal:* `corners()` resolved against the descriptor, or
+  its docstring naming the test that pins the two together.
+- **A field of a check's report redraws every block's layout** (!249).
+  spec_report.proto imports verification.proto for `LvsReport` alone,
+  and every block's code depends on `//ic/ledare/spec:spec`, whose
+  reports are spec_report.proto's, so its layout action's closure holds
+  every report of verification.proto, the symmetry, matching and
+  electromigration tests' too: !249's fields of `ElectromigrationReport`
+  reran all 49 layout actions and the checks that read them, which no
+  layout reads. *Proposal:* `LvsReport` in a proto of its own, which
+  spec_report.proto imports instead.
 
 ## Usability and ergonomics
 
@@ -967,6 +1000,17 @@ costs:
 - **`lowering.py` is about 2,770 lines**, `_lower` about 1,140 of them
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
+- **A solver action's start outweighs a session on gf180mcuD** (!249).
+  Each session of a pool is an action of its own (`_solve` in
+  ic/ledare/spec/simulation.bzl), most of whose time on gf180mcuD is the
+  kernel's start, Python and its imports, not ngspice's, so the
+  electromigration check's sessions cost several times the proposal's
+  estimate (electromigration.md, step 3, gives the figures); on sky130A,
+  whose sessions take about 13 s, the start doesn't matter, and loading
+  the models does, which electromigration.md's steps 9 and 10 plan to
+  cut. *Proposal:* if gf180mcuD's pools' cost comes to matter, a solver
+  action that runs several of a stage's requests, trading a request's own
+  cache entry for fewer starts.
 
 ## What works well
 

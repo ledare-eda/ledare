@@ -37,10 +37,10 @@ It prints progress, then a table with one row per variant (this one took
 about three minutes):
 
 ```
-variant  size µm    DRC  LVS  sym          match  area               width            correct_decisions  decision_time  energy          energy_budget    reset_level  offset_3sigma    offset_mean
-base     13.5x19.1  0    ok   3 unchecked  10     257µm^2 / 257µm^2  13.5µm / 13.5µm  1 / 1              526ps / 695ps  833fJ / 1.01pJ  1.27pJ / 1.51pJ  3.3V / 3.3V  18.5mV / 16.3mV  1.08mV / 746µV
-tail3    13.5x18.6  0    ok   3 unchecked  10     250µm^2 / 250µm^2  13.5µm / 13.5µm  1 / 1              553ps / 713ps  802fJ / 977fJ   1.22pJ / 1.45pJ  3.3V / 3.3V  16.7mV / 14.7mV  1.02mV / 1.9mV
-tail6    13.5x20.1  0    ok   3 unchecked  10     271µm^2 / 271µm^2  13.5µm / 13.5µm  1 / 1              505ps / 682ps  887fJ / 1.07pJ  1.34pJ / 1.6pJ   3.3V / 3.3V  21.4mV / 15.2mV  1.56mV / 1.15mV
+variant  size µm    DRC  LVS  sym          match  em  area               width            correct_decisions  decision_time  energy          energy_budget    reset_level  offset_3sigma    offset_mean
+base     13.5x19.1  0    ok   3 unchecked  10     -   257µm^2 / 257µm^2  13.5µm / 13.5µm  1 / 1              526ps / 695ps  833fJ / 1.01pJ  1.27pJ / 1.51pJ  3.3V / 3.3V  18.5mV / 16.3mV  1.08mV / 746µV
+tail3    13.5x18.6  0    ok   3 unchecked  10     -   250µm^2 / 250µm^2  13.5µm / 13.5µm  1 / 1              553ps / 713ps  802fJ / 977fJ   1.22pJ / 1.45pJ  3.3V / 3.3V  16.7mV / 14.7mV  1.02mV / 1.9mV
+tail6    13.5x20.1  0    ok   3 unchecked  10     -   271µm^2 / 271µm^2  13.5µm / 13.5µm  1 / 1              505ps / 682ps  887fJ / 1.07pJ  1.34pJ / 1.6pJ   3.3V / 3.3V  21.4mV / 15.2mV  1.56mV / 1.15mV
 ```
 
 Each cell is the expectation's worst value over all the spec's conditions,
@@ -85,6 +85,23 @@ area and 6 % more energy a decision (1.6 against 1.51 pJ), within the
 limits of 321 µm² and 1.89 pJ, a quarter more than the 4 µm tail took.
 A floor's cell, such as `energy`'s, is its least value, nearest its
 limit: a decision takes more than its output's load's C V² (54 fJ).
+
+`em` says whether the layout's wires and cuts carry no more current than
+the PDK's electromigration limits allow, as the block's electromigration
+test holds them (see [Checks](layout.md#checks)): at every DC state that
+the spec declares, at the junction temperature and each supply that its
+use states and every MOSFET corner, with resistors and capacitors
+typical. It is `ok`, or how many of the nets' layers
+have a wire or a cut over its limit, with those that
+`known_overcurrents` lists (a sweep doesn't read them); `-` if nothing
+was measured: a spec that declares no DC state, as the StrongARM's here,
+a PDK whose descriptor gives no limits (sky130A's, so far), or a cell
+that places others; `error` if the check couldn't measure, which
+`report.textproto` explains (a use that states no lifetime, say).
+`report.textproto` has each net's worst wire and cut on each layer, with
+their values against their limits and the state and the condition at
+which each is worst, so a sweep of a supply's width shows what each
+width buys.
 
 A spec that measures its offset under gradients across the die
 (`Gradients`, as the StrongARM's and the other specs of the blocks
@@ -196,16 +213,18 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   simulates, for `sym`, the typical DC state that its spec declares and a
   Monte Carlo of two units for each unit and current per finger of its
   groups: seconds on GF180MCU, and up to about 80 s for the mirrors on
-  SKY130.
+  SKY130. And a block whose spec declares DC states simulates each, for
+  `em`, at every MOSFET corner and each supply of its use: seconds on
+  GF180MCU.
 
 ## Results
 
 In the output directory:
 
 * `report.textproto`: a `ledare.SweepReport`. For each variant, its complete
-  parameters, layout size, matching, DRC, LVS and symmetry reports and two
-  `SpecReport`s (schematic and extracted) with **every measurement at every
-  condition**, not only the worst. To see why a variant fails, look for its
+  parameters, layout size, matching, electromigration, DRC, LVS and
+  symmetry reports and two `SpecReport`s (schematic and extracted) with
+  **every measurement at every condition**, not only the worst. To see why a variant fails, look for its
   measurements with `passed: false`, or render a point with
   `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.textproto`.
   Use `--output` to write a generated table, and `--check` to check it
@@ -251,10 +270,10 @@ lists them after it (this sweep took six minutes, with
 `--jobs=2 --workers=2`):
 
 ```
-variant      size µm   DRC  LVS  sym  match  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold
-base         5.2x11.3  0    ok   -    -      -           58.5µm^2 / 58.5µm^2  390fJ / 415fJ  401fJ / 425fJ  182ps / 233ps  190ps / 272ps  1.62V / 1.62V  654µV / 804µV   60.9 / 63.2  988mV / 988mV
-second_wide  5.2x13.0  0    ok   -    -      1           67.2µm^2 / 67.2µm^2  401fJ / 428fJ  413fJ / 439fJ  180ps / 243ps  183ps / 268ps  1.62V / 1.62V  730µV / 1.19mV  60.9 / 63.7  988mV / 988mV
-first_x3     5.2x11.3  0    ok   -    -      -           58.5µm^2 / 58.5µm^2  405fJ / 436fJ  420fJ / 449fJ  136ps / 191ps  153ps / 226ps  1.62V / 1.62V  654µV / 804µV   57.5 / 60.6  651mV / 651mV
+variant      size µm   DRC  LVS  sym  match  em  undeclared  area                 energy         energy_budget  falling_delay  rising_delay   output_high    output_low      peak_gain    switching_threshold
+base         5.2x11.3  0    ok   -    -      -   -           58.5µm^2 / 58.5µm^2  390fJ / 415fJ  401fJ / 425fJ  182ps / 233ps  190ps / 272ps  1.62V / 1.62V  654µV / 804µV   60.9 / 63.2  988mV / 988mV
+second_wide  5.2x13.0  0    ok   -    -      -   1           67.2µm^2 / 67.2µm^2  401fJ / 428fJ  413fJ / 439fJ  180ps / 243ps  183ps / 268ps  1.62V / 1.62V  730µV / 1.19mV  60.9 / 63.7  988mV / 988mV
+first_x3     5.2x11.3  0    ok   -    -      -   -           58.5µm^2 / 58.5µm^2  405fJ / 436fJ  420fJ / 449fJ  136ps / 191ps  153ps / 226ps  1.62V / 1.62V  654µV / 804µV   57.5 / 60.6  651mV / 651mV
 
 Worst value over the spec's conditions: schematic / post-layout. '!n': fails at n conditions.
 
