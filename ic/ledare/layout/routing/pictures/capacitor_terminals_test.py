@@ -357,18 +357,23 @@ class DrawTest(unittest.TestCase):
                     )
 
 
-def _paired(pdk: pdks.Pdk) -> Block:
-    """A pair of transistors, with two capacitors that the schematic pairs
-    too, from their drains, x and y, to ground."""
+def _paired(pdk: pdks.Pdk, capacitors: bool = True) -> Block:
+    """A pair of transistors, with two capacitors from their drains, x and
+    y, to ground, which the schematic pairs too; or, if not `capacitors`,
+    one capacitor between the drains, C1, its own mirror image."""
     core = pdk.device_class("core")
     device = core.nmos(w=units.um(2), l=core.min_length_nm)
     cap = pdk.capacitor_class("mim").capacitor(w=units.um(6), l=units.um(5))
     netlist = Netlist()
     netlist.add("M1", device, d="x", g="i1", s="g", b="g")
     netlist.add("M2", device, d="y", g="i2", s="g", b="g")
-    netlist.add("C1", cap, a="x", b="g")
-    netlist.add("C2", cap, a="y", b="g")
-    netlist.add_intents(Symmetric(("M1", "M2")), Symmetric(("C1", "C2")))
+    netlist.add_intents(Symmetric(("M1", "M2")))
+    if capacitors:
+        netlist.add("C1", cap, a="x", b="g")
+        netlist.add("C2", cap, a="y", b="g")
+        netlist.add_intents(Symmetric(("C1", "C2")))
+    else:
+        netlist.add("C1", cap, a="x", b="y")
     return netlist.build(
         "paired", [inout("x"), inout("y"), inout("i1"), inout("i2"), ground("g")]
     )
@@ -410,20 +415,36 @@ class LayoutTest(unittest.TestCase):
 
     def test_the_schematics_pairs_are_mirrored(self) -> None:
         # A row of one capacitor has no axis, so a capacitor that the
-        # schematic pairs can't be drawn in one.
+        # schematic pairs can't be drawn in one, whether or not another row
+        # has an axis; without one, the pair of transistors in a row without
+        # an axis isn't checked, as a common centroid row is symmetric
+        # another way, beside a capacitor that the schematic doesn't pair.
         pdk = pdks.load("gf180mcuD")
-        layout = Layout(_paired(pdk), pdk)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"capacitors\('C1', name='c1', contacts='left'\): the schematic pairs "
-            "C1 with C2, but C1 is in no row with an axis",
-        ):
-            layout.place_rows(
+
+        def placed(pair_row: str) -> None:
+            Layout(_paired(pdk), pdk).place_rows(
                 capacitors("C1", name="c1", contacts="left"),
                 capacitors("C2", name="c2", contacts="right"),
-                row("M1 | M2", name="pair", sd="up"),
+                row(pair_row, name="pair", sd="up"),
                 tap("g", name="ground"),
             )
+
+        for pair_row in ("M1 | M2", "M1 M2"):
+            with self.subTest(pair_row=pair_row):
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    r"capacitors\('C1', name='c1', contacts='left'\): the "
+                    "schematic pairs C1 with C2, but a row of a capacitor has no "
+                    "axis: draw paired capacitors with Layout.capacitor",
+                ) as raised:
+                    placed(pair_row)
+                if pair_row == "M1 M2":
+                    self.assertNotIn("M1", str(raised.exception))
+        Layout(_paired(pdk, capacitors=False), pdk).place_rows(
+            capacitors("C1", name="c1", contacts="left"),
+            row("M1 M2", name="pair", sd="up"),
+            tap("g", name="ground"),
+        )
 
     def test_clear_keeps_rows_of_transistors_clear(self) -> None:
         layout, _ = _placed("among")

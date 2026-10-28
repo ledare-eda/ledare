@@ -592,16 +592,6 @@ costs:
   when it reaches the variant; one variant read 33.73 mV, its rerun
   33.76. AGENTS.md and sweeps.md say so. *Proposal:* have a sweep
   snapshot its sources or warn.
-- **Whether a declared pair is checked depends on another row's axis**
-  (!216). `Layout._check_pairs` returns early where no row has an axis,
-  so that a common-centroid row, which mirrors no pair, passes
-  (`layout_test`, `test_pictures_without_an_axis_are_not_checked`); so a
-  capacitor that the schematic pairs, in a row of its own, which can't
-  mirror it, is refused only where another row has an axis:
-  `capacitor_terminals_test` adds a mirrored transistor row to see the
-  refusal. Two resistor rows of one resistor each pass alike.
-  *Proposal:* refuse a declared pair drawn in passive rows without an
-  axis whatever the other rows.
 - **A lowering given no object spaces says to add an order** (!216).
   Pictures pass `native.object_spaces`; authored code that passes
   `object_layers` alone, as the double tail's authored layout and

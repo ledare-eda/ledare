@@ -58,19 +58,26 @@ the layout mirrors to match it, but whose diode is on one side; either
 way, their parasitics are then checked, as far as the circuit allows.
 Without the check, a symmetric circuit drawn with an axis but without
 pairs in its schematic passed its symmetry test without comparing
-anything, and so did the OTA, whose pairs it couldn't declare. Rows
-without an axis aren't checked: a common centroid row (`M1 M2 M2 M1`) is
-symmetric another way. But nothing then makes their wiring mirror
-images: the preamplifier's input pair, drawn by the rows engine as a
-common-centroid quad without an axis (`M1 M2 M2 M1` over `M2 M1 M1 M2`),
-had 18 parasitics that differed from their mirror images' on GF180MCU,
-resistances by up to 22 % and capacitances by up to a factor of 2.9;
-drawn as a cross-coupled quad with an axis (`M1 M2 | M1 M2` over
-`M2 M1 | M2 M1`), it is common-centroid and mirror symmetric, and passed
-the symmetry test. *Rejected:* filling in a row's right half from the
-pairs (a row is a drawing of the layout, to be read); allowing undeclared
-mirroring where it is no symmetry, as the first version did (nothing was
-compared for such rows).
+anything, and so did the OTA, whose pairs it couldn't declare. Rows of
+transistors without an axis aren't checked where no row has one: a
+common centroid row (`M1 M2 M2 M1`) is symmetric another way. But
+nothing then makes their wiring mirror images: the preamplifier's input
+pair, drawn by the rows engine as a common-centroid quad without an axis
+(`M1 M2 M2 M1` over `M2 M1 M1 M2`), had 18 parasitics that differed from
+their mirror images' on GF180MCU, resistances by up to 22 % and
+capacitances by up to a factor of 2.9; drawn as a cross-coupled quad
+with an axis (`M1 M2 | M1 M2` over `M2 M1 | M2 M1`), it is
+common-centroid and mirror symmetric, and passed the symmetry test. A
+device that the schematic pairs, in a passive row without an axis, as a
+row of a capacitor always is, is refused whatever the other rows: a
+passive row names each device once, so one without an axis mirrors no
+pair, and whether a device is refused doesn't depend on rows that don't
+draw it. *Rejected:* filling in a row's right half from the pairs (a row
+is a drawing of the layout, to be read); allowing undeclared mirroring
+where it is no symmetry, as the first version did (nothing was compared
+for such rows); refusing a device in a passive row only where another row
+has an axis, as the check first did (!216's `capacitor_terminals_test`
+added a mirrored row of transistors to see the refusal).
 
 **The rows' pairs are completed into a symmetry.** The rows draw the
 transistors, and the resistors of their passive rows, so a symmetry often
