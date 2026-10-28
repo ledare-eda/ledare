@@ -13,7 +13,7 @@ from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.plan import PlanError, RowsError, row, tap
+from ic.ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
@@ -226,7 +226,7 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 with self.assertRaisesRegex(
-                    PlanError,
+                    DeclarationError,
                     "vdd is the bulk of PMOS transistors, so these are a well's "
                     "taps, but no PMOS row is in their well; put the row next to "
                     "a PMOS row, or to a well's taps next to one, with no passive "
@@ -273,7 +273,7 @@ class PlacementTest(unittest.TestCase):
     ) -> None:
         # The tap below the resistors is rows[4], the fifth row that
         # place_rows takes, though the fourth of the transistors' and taps',
-        # and the listing has the resistors' row too, which a plan can't.
+        # and the listing has the resistors' row too.
         tech = testing.tech("gf180mcuD")
         rows: tuple[native.Native, ...] = (
             row("MN", name="nmos", sd="up"),
@@ -282,7 +282,7 @@ class PlacementTest(unittest.TestCase):
             native.resistors("R1 R2", name="middle"),
             tap("vdd", name="power"),
         )
-        with self.assertRaises(PlanError) as raised:
+        with self.assertRaises(DeclarationError) as raised:
             _place(tech, rows)
         self.assertEqual([p.path for p in raised.exception.problems], ["rows[4]"])
         problem, listing = str(raised.exception).split("\n\n", 1)
@@ -352,7 +352,7 @@ class PlacementTest(unittest.TestCase):
                 with self.assertRaisesRegex(RowsError, message):
                     _place(tech, rows, multipliers)
         # A tap row with no transistors is no more placed beside resistors.
-        with self.assertRaisesRegex(PlanError, "no row has transistors"):
+        with self.assertRaisesRegex(DeclarationError, "no row has transistors"):
             _place(tech, (loads, tap("vss", name="ground")))
 
 

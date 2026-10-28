@@ -20,7 +20,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.rows.plan import CellRow, RowsError, Transistors, located
+from ic.ledare.layout.rows.declarations import CellRow, RowsError, Transistors, located
 
 
 def images(rows: Sequence[CellRow]) -> dict[str, tuple[str, int]]:

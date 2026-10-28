@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.plan import (
+from ic.ledare.layout.rows.declarations import (
     RowsError,
     Source,
     Taps,

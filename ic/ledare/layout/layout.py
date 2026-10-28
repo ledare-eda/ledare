@@ -49,8 +49,8 @@ schematic's.
 Block code may import this module and the public `ic.ledare.layout.routing`
 package. This module re-exports what a block needs to declare its rows:
 `row` and `tap`, rows of transistors and of taps (`Transistors`, `Taps`,
-either a `CellRow`, turned as `Sd` says), `PlanError`, which `row` raises
-for a row that isn't one; `resistors`, a row of resistors for
+either a `CellRow`, turned as `Sd` says), `DeclarationError`, which `row`
+raises for a row that isn't one; `resistors`, a row of resistors for
 `place_rows` (`Resistors`), and `capacitors`, a row of a capacitor
 (`Capacitors`), any of them a `Native` row; `frame`, rows that
 `place_frames` places side by side with others (`Frame`), aligned as
@@ -89,6 +89,18 @@ from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows import native as native_rows
+from ic.ledare.layout.rows.declarations import (
+    CellRow,
+    DeclarationError,
+    Edge,
+    RowsError,
+    Sd,
+    Taps,
+    Transistors,
+    located,
+    row,
+    tap,
+)
 from ic.ledare.layout.rows.native import (
     Align,
     AtLeast,
@@ -107,18 +119,6 @@ from ic.ledare.layout.rows.native import (
     capacitors,
     frame,
     resistors,
-)
-from ic.ledare.layout.rows.plan import (
-    CellRow,
-    Edge,
-    PlanError,
-    RowsError,
-    Sd,
-    Taps,
-    Transistors,
-    located,
-    row,
-    tap,
 )
 from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
@@ -148,13 +148,13 @@ __all__ = [
     "capacitors",
     "Cell",
     "CellRow",
+    "DeclarationError",
     "Devices",
     "Instance",
     "Layout",
     "LayoutError",
     "LayoutGenerator",
     "Pin",
-    "PlanError",
     "Rect",
     "Sd",
     "Shielded",

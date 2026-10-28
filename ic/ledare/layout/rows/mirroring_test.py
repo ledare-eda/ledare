@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.rows import mirroring, testing
-from ic.ledare.layout.rows.plan import RowsError, Transistors
+from ic.ledare.layout.rows.declarations import RowsError, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 
@@ -107,7 +107,7 @@ class ImagesTest(unittest.TestCase):
             mirroring.images([row])
 
     def test_halves_of_different_lengths_are_refused(self) -> None:
-        """Rather than leave names out: only a plan written in code can have
+        """Rather than leave names out: only rows declared in code can have
         them (`parse` refuses a picture's), and the error starts with the
         row's source, this file's line, as a picture's starts with its
         line."""

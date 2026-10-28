@@ -31,8 +31,8 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.rows.declarations import CellRow, Transistors
 from ic.ledare.layout.rows.native import Capacitors, Native, Resistors, own_nets
-from ic.ledare.layout.rows.plan import CellRow, Transistors
 from ic.ledare.layout.tech import Tech
 
 # The rows' active layers, whose bands are the rows.

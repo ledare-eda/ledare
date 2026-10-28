@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows.plan import RowsError, located, tap_item
+from ic.ledare.layout.rows.declarations import RowsError, located, tap_item
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow, in_well
 from ic.ledare.layout.tech import Tech
 

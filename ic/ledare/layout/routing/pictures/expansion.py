@@ -76,6 +76,7 @@ from ic.ledare.layout.routing.pictures.picture import (
 from ic.ledare.layout.routing.pictures.picture import attachments as attachments
 from ic.ledare.layout.routing.pictures.picture import kept_label as _drawn
 from ic.ledare.layout.routing.transforms import transformed_side
+from ic.ledare.layout.rows.declarations import Transistors
 from ic.ledare.layout.rows.native import (
     Capacitors,
     NativeContact,
@@ -84,7 +85,6 @@ from ic.ledare.layout.rows.native import (
     PassiveRow,
     Resistors,
 )
-from ic.ledare.layout.rows.plan import Transistors
 from ic.ledare.layout.techniques import Spaced, Stated, Widened, stated_problem
 
 Transform = Literal["mirror_x", "mirror_y", "half_turn"]

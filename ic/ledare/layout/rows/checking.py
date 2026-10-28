@@ -35,7 +35,7 @@ from collections.abc import Collection, Mapping, Sequence
 from typing import get_args
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.rows.plan import CellRow, Problem, Sd, Taps, Transistors
+from ic.ledare.layout.rows.declarations import CellRow, Problem, Sd, Taps, Transistors
 from ic.ledare.layout.rows.planning import in_well
 
 

@@ -32,7 +32,7 @@ from ic.ledare.layout.layout import (
 )
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.rows.plan import RowsError
+from ic.ledare.layout.rows.declarations import RowsError
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.intents import (
@@ -1040,11 +1040,14 @@ class NativeRowsTest(unittest.TestCase):
         packages (and the routing package), which re-exports what a block
         declares rows with and reads of their placement."""
         from ic.ledare.layout import layout as layout_module
+        from ic.ledare.layout.rows import declarations as declarations_module
         from ic.ledare.layout.rows import native as native_module
-        from ic.ledare.layout.rows import plan as plan_module
 
         for module, names in (
-            (plan_module, "CellRow PlanError Sd Taps Transistors row tap"),
+            (
+                declarations_module,
+                "CellRow DeclarationError Sd Taps Transistors row tap",
+            ),
             (
                 native_module,
                 "Align AtLeast Capacitors Frame Gap Native NativeContact "

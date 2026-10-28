@@ -15,7 +15,7 @@ from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.rows.plan import CellRow, Taps, Transistors
+from ic.ledare.layout.rows.declarations import CellRow, Taps, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import ParasiticSymmetry, Symmetric

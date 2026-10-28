@@ -16,7 +16,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import passives
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.plan import PlanError, RowsError, row, tap
+from ic.ledare.layout.rows.declarations import DeclarationError, RowsError, row, tap
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
@@ -236,7 +236,7 @@ class PlacementTest(unittest.TestCase):
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
                 with self.assertRaisesRegex(
-                    PlanError,
+                    DeclarationError,
                     "vdd is the bulk of PMOS transistors, so these are a well's "
                     "taps, but no PMOS row is in their well; put the row next to "
                     "a PMOS row, or to a well's taps next to one, with no passive "
@@ -254,7 +254,7 @@ class PlacementTest(unittest.TestCase):
                     )
                 # A PMOS row below it, whose well's taps stand above it.
                 with self.assertRaisesRegex(
-                    PlanError,
+                    DeclarationError,
                     r"no `?tap\(\"vdd\"\)`? row reaches these PMOS transistors' bulk "
                     r"in their well; add `?tap\(\"vdd\"\)`? in their well, next to "
                     "this row or to another in it, with no passive row between "
@@ -321,7 +321,7 @@ class PlacementTest(unittest.TestCase):
         # A tap row with no transistors is no more placed beside a capacitor:
         # a problem of the rows as a whole, which the error lists, the
         # capacitor's row among them.
-        with self.assertRaises(PlanError) as raised:
+        with self.assertRaises(DeclarationError) as raised:
             _place(tech, (cc, tap("vss", name="ground")))
         self.assertEqual([p.path for p in raised.exception.problems], [""])
         self.assertEqual(

@@ -4,7 +4,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 package(default_visibility = ["//visibility:public"])
 
 # The rows' placement, which Layout.place_rows and place_frames draw with
-# (native.py): the rows' declarations (plan.py), their own rules
+# (native.py): the rows' declarations (declarations.py), their own rules
 # (checking), and the stages that place rows of transistors and taps, and
 # passive rows among them, without routing them: mirror images, finger
 # groups, each row's shapes, the rows' y, implants and wells, and the taps'
@@ -14,9 +14,9 @@ py_library(
     srcs = [
         "building.py",
         "checking.py",
+        "declarations.py",
         "mirroring.py",
         "native.py",
-        "plan.py",
         "planning.py",
         "stacking.py",
         "taps.py",
@@ -47,9 +47,9 @@ py_library(
 )
 
 py_test(
-    name = "plan_test",
+    name = "declarations_test",
     size = "small",
-    srcs = ["plan_test.py"],
+    srcs = ["declarations_test.py"],
     deps = [":placement"],
 )
 
