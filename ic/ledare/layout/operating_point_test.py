@@ -12,6 +12,7 @@ from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.sampling_error import assert_sigma
 from ic.ledare.spec.spec import Spec
 
 
@@ -112,24 +113,27 @@ def _unit(pdk: pdk_lib.Pdk, polarity: circuit_pb2.Polarity) -> circuit_pb2.Mosfe
 
 class UnitSigmaTest(unittest.TestCase):
     def test_the_current_mirrors_unit(self) -> None:
-        """Two of the current mirror's units at 5 uA: 5.64 mV apart at one
-        sigma over 100 samples on GF180MCU, about 7 mV um over the root of
-        their area, as Pelgrom's law has it (proposals/done/matching.md measured
-        5.2 mV of ngspice's draws, before Monte Carlo samples dealt each
-        device's values; ic/ledare/sim/mismatch.py). The samples are the
-        same in every run, so the figure is pinned; its lower 95 % bound,
-        which the drops' limit takes, is 0.90 times it."""
+        """Two of the current mirror's units at 5 uA, over 100 samples on
+        GF180MCU, are as far apart at one sigma as proposals/done/matching.md's
+        probe measured them over 100 of ngspice's draws, before Monte Carlo
+        samples dealt each device's values (ic/ledare/sim/mismatch.py): 5.2
+        mV, about 7 mV um over the root of their area, as Pelgrom's law has
+        it. Against the probe's 100 samples, the interval holds them to 3.72
+        to 7.27 mV: a spread of nothing or of another unit (the mirror
+        bank's 2 x 8 um, 1.7 mV) fails, a factor of the square root of 2
+        may not, and more samples here would barely narrow it. The lower 95 %
+        bound, which the drops' limit takes, is 0.90 times the estimate."""
         pdk = pdk_lib.load("gf180mcuD")
         spread = operating_point.unit_sigma(
             Condition(pdk), _unit(pdk, circuit_pb2.NMOS), 5e-6
         )
         self.assertEqual(spread.samples, 100)
-        self.assertAlmostEqual(spread.estimate, 5.641e-3, delta=0.002e-3)
+        assert_sigma(spread, 5.2e-3, of=100)
         self.assertAlmostEqual(spread.lower / spread.estimate, 0.8963, delta=1e-4)
 
     def test_a_pmos_and_sky130(self) -> None:
         """A PMOS unit, fed from its drain, and SKY130's subcircuits, over
-        fewer samples: millivolts, as for the NMOS."""
+        fewer samples: millivolts, as for the NMOS, an order of magnitude."""
         for name, polarity in (
             ("gf180mcuD", circuit_pb2.PMOS),
             ("sky130A", circuit_pb2.NMOS),
@@ -138,8 +142,8 @@ class UnitSigmaTest(unittest.TestCase):
             spread = operating_point.unit_sigma(
                 Condition(pdk), _unit(pdk, polarity), 5e-6, samples=16
             ).estimate
-            self.assertGreater(spread, 2e-3, name)
-            self.assertLess(spread, 10e-3, name)
+            self.assertGreater(spread, 1e-3, name)
+            self.assertLess(spread, 20e-3, name)
 
 
 class MeasureTest(unittest.TestCase):

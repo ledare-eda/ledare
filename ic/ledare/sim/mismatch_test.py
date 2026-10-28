@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import math
-import statistics
 import unittest
 from statistics import NormalDist
 
 from ic.ledare.sim import mismatch
 from ic.ledare.sim.mismatch import Dealer, Draw
+from ic.ledare.spec.sampling_error import assert_mean, assert_sigma
+from ic.ledare.spec.spec import sigma
 
 
 class MismatchTest(unittest.TestCase):
@@ -22,8 +23,8 @@ class MismatchTest(unittest.TestCase):
 
     def test_values_are_standard_normal(self) -> None:
         values = [mismatch.normal(seed, "M1#0:vth0") for seed in range(1, 4001)]
-        self.assertAlmostEqual(statistics.fmean(values), 0, delta=0.05)
-        self.assertAlmostEqual(statistics.stdev(values), 1, delta=0.03)
+        assert_mean(values, 0)
+        assert_sigma(sigma(values), 1)
 
     def test_a_device_is_its_units_sum_over_the_root_of_their_number(self) -> None:
         units = tuple(mismatch.unit("M1", i, "vth0") for i in range(4))
@@ -34,7 +35,7 @@ class MismatchTest(unittest.TestCase):
         self.assertEqual(draw.value(5), float(f"{draw.value(5):.12g}"))
         # Still standard normal.
         values = [draw.value(seed) for seed in range(1, 2001)]
-        self.assertAlmostEqual(statistics.stdev(values), 1, delta=0.05)
+        assert_sigma(sigma(values), 1)
 
     def test_the_uniform_value_never_reaches_one(self) -> None:
         """At the hash's largest and smallest values, which a 64-bit uniform

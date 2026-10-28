@@ -107,7 +107,8 @@ py_proto_library(
         # Large: SKY130's models take seconds to load in each simulation,
         # of which the test runs over a hundred. Its twelve workers are as
         # many as the gradients' simulations, which run at once. On
-        # sky130A it took 117 s at a load average of 3 to 7. Before it
+        # sky130A it took 117 s at a load average of 3 to 7, and 112 s once
+        # the parallel devices' test took 64 samples rather than 24. Before it
         # began its Monte Carlo cases with each session's first sample,
         # its workers mostly waited on one another, two sessions
         # simulating at a time, and four of its tests simulated one
@@ -131,6 +132,7 @@ py_proto_library(
             "//ic/ledare/sim:session_py_pb2",
             "//ic/ledare/sim:simulator",
             "//ic/ledare/spec",
+            "//ic/ledare/spec:sampling_error",
         ],
     )
     for pdk in PDKS

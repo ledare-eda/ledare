@@ -78,7 +78,11 @@ py_test(
     name = "mismatch_test",
     size = "small",
     srcs = ["mismatch_test.py"],
-    deps = [":mismatch"],
+    deps = [
+        ":mismatch",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:sampling_error",
+    ],
 )
 
 py_library(
