@@ -869,14 +869,19 @@ class Layout:
         transistors and taps, each with the line that declared it as its
         source, which a problem of a row starts with, then its declaration;
         `passive`, its passive rows, whose problems start with the row: a
-        capacitor row's capacitor is in a row without an axis."""
+        capacitor row's capacitor is in a row without an axis. Where no row
+        has an axis, rows of transistors aren't checked, as a common centroid
+        row is symmetric another way; but a device that the schematic pairs,
+        in a passive row without an axis, is refused whatever the other rows,
+        as a passive row names each device once and so one without an axis
+        mirrors no pair."""
         cells: tuple[CellRow, ...] = tuple(rows)
         listed: tuple[CellRow | PassiveRow, ...] = (*cells, *passive)
         pictured = rows_mirroring.images(cells)
         for k, passive_row in enumerate(passive, start=len(cells)):
             for device, image in passive_row.images().items():
                 pictured.setdefault(device, (image, k))
-        if not pictured:
+        if not pictured and not passive:
             return
         mirrors = "the rows mirror"
 
@@ -905,10 +910,11 @@ class Layout:
                         f"{paired}",
                     )
                 )
-        # Each device drawn, and the first row it is in.
+        # Each device drawn, and the first row it is in: where no row has an
+        # axis, the passive rows' only.
         drawn: dict[str, int] = {}
         for k, r in enumerate(listed):
-            if isinstance(r, Transistors):
+            if isinstance(r, Transistors) and pictured:
                 for name in r.left + (r.right or ()):
                     drawn.setdefault(name, k)
             elif isinstance(r, PassiveRow):
@@ -917,15 +923,23 @@ class Layout:
         for device, k in sorted(drawn.items()):
             for pairs, verb in kinds:
                 if device in pairs and device not in pictured:
+                    why = (
+                        "a row of a capacitor has no axis: draw paired capacitors "
+                        "with Layout.capacitor"
+                        if isinstance(listed[k], Capacitors)
+                        else f"{device} is in no row with an axis"
+                    )
                     problems.append(
                         at(
                             k,
                             f"the schematic {verb} {device} with {pairs[device]}, "
-                            f"but {device} is in no row with an axis",
+                            f"but {why}",
                         )
                     )
         if problems:
             raise RowsError("; ".join(problems))
+        if not pictured:
+            return
         problems += self._turned(
             [r for r in passive if isinstance(r, Resistors)], declared, mirrored_pairs
         )

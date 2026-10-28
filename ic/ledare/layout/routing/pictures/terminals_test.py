@@ -388,18 +388,26 @@ class LayoutTest(unittest.TestCase):
             layout.resistors("R1")
 
     def test_the_schematics_pairs_are_mirrored(self) -> None:
+        # Whether or not another row has an axis: a row of resistors names
+        # each once, so one without an axis mirrors no pair.
         pdk = pdks.load("gf180mcuD")
-        layout = Layout(pair(pdk), pdk)
-        with self.assertRaisesRegex(
-            LayoutError,
-            r"resistors\('R1 R2', name='loads'\): the schematic pairs R1 with R2, "
-            "but R1 is in no row with an axis",
-        ):
-            layout.place_rows(
-                resistors("R1 R2", name="loads"),
-                row("M1 | M2", name="pair", sd="up"),
-                tap("vss", name="vss"),
-            )
+        for pair_row in ("M1 | M2", "M1 M2"):
+            with self.subTest(pair_row=pair_row):
+                layout = Layout(pair(pdk), pdk)
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    r"resistors\('R1 R2', name='loads'\): the schematic pairs R1 "
+                    "with R2, but R1 is in no row with an axis",
+                ) as raised:
+                    layout.place_rows(
+                        resistors("R1 R2", name="loads"),
+                        row(pair_row, name="pair", sd="up"),
+                        tap("vss", name="vss"),
+                    )
+                # Where no row has an axis, the pair of transistors isn't
+                # checked.
+                if pair_row == "M1 M2":
+                    self.assertNotIn("M1", str(raised.exception))
 
     def test_a_mirrored_pair_is_declared(self) -> None:
         pdk = pdks.load("gf180mcuD")
