@@ -266,7 +266,7 @@ devices: more than the rows' diffusion, poly and `m1` need, but the
 descriptors give no rules between the capacitor's layers and theirs, which
 the clearance stands for; `capacitor_cases.py`'s fixtures pass DRC and LVS
 so. `NativeRows.plates` gives each capacitor's top plates, which `finish`
-counts. *Rejected:* `capacitor(...)`, proposals/composition.md's sketch,
+counts. *Rejected:* `capacitor(...)`, proposals/done/composition.md's sketch,
 which `layout.py` exported as the rows engine's passive (`passive_stack`)
 until step 9 deleted it, where `capacitors`, the devices that the row
 draws, reads as `resistors` does; several capacitors in a row (no drawing
@@ -320,7 +320,7 @@ unique across the frames, as a picture names them. `align`, `"top"`,
 placement takes what it places stated ("Expose native rows before
 authored routing, with explicit spacing"), and none is the natural one
 (the Miller OTA's frames align at their tops on gf180mcuD, and at its
-ground rail and its resistor's tap's on sky130A, proposals/composition.md,
+ground rail and its resistor's tap's on sky130A, proposals/done/composition.md,
 decision 3). Named rows, each a tap row or a resistor row with its tap,
 stand with their rails' middles level, so that a run along one line joins
 them: aligned at their bottoms, a resistor's rail stands above a tap
@@ -345,8 +345,8 @@ its own shapes, as their diffusion's bands overlap across frames, and a
 `clear` keeps rows of one frame clear. `frame_cases.py`'s three cases, three
 frames each, aligned at their tops and at their bottoms, and PAIRS pass
 DRC and LVS on both PDKs, at the gaps that the lowering derives and at
-the pinned ones that proposals/composition.md's step 5 stated.
-*Rejected:* another name than proposals/composition.md's `frame` for the
+the pinned ones that proposals/done/composition.md's step 5 stated.
+*Rejected:* another name than proposals/done/composition.md's `frame` for the
 declaration, which its section 1 left open: `stack`, `column` and
 `group` were the rows engine's or are a picture's already, and `frame`
 clashed with no name that `layout.py` exported, as `capacitor` did in
@@ -438,7 +438,7 @@ tried); the error's room for widening (above); trying gaps by trial (a
 lowering a try, and no least); choosing orientations by topology search;
 adding a joint placement/routing solver before a concrete need (rows'
 order, x and fingers stay placement's); gaps between frames pinned only,
-as proposals/composition.md's step 5 had them (the Miller OTA's
+as proposals/done/composition.md's step 5 had them (the Miller OTA's
 `stage_gap` is a least, and its author would find the rest by trial);
 keeping the frames at the room's gaps without placing them again (the
 rules between them at their new heights would go unchecked, and WIDE's
@@ -717,7 +717,7 @@ frame as far left; it reports the gaps between frames beside each frame's
 rows', as `place_frames` and the frames take them, saying of each pinned one
 that needs room that it is pinned. Keeping the aligned rows, rather than the
 first frame's bottom row with the aligned rows tied to it, which the frames'
-room, a metric solve, could state as well, is the choice of proposals/
+room, a metric solve, could state as well, is the choice of proposals/done/
 composition.md's steps 5 and 6: the gaps are the same wherever the rows
 stand across them, and across x the room and placement both keep the first
 frame at x = 0, so the room differs only where something stands fixed at
@@ -1219,7 +1219,7 @@ counts and alternatives that lock a picture against sweeps, where the user
 prefers a general means, a picture-editing tool, deferred:
 proposals/framework_feedback.md, "A picture can't be edited structurally,
 ..."); the bottom terminals' labels on the last line before the rail only,
-as proposals/composition.md drew them (a line inserted there, which the edit
+as proposals/done/composition.md drew them (a line inserted there, which the edit
 tools accept, would make the picture wrong); making the edit tools refuse a
 line inserted between a bottom terminal's label and its rail (the tools read
 one picture's text, which doesn't say which rows are rows of resistors, nor
@@ -1345,7 +1345,7 @@ moves it, as the rules set a pinned one again at the frames' new heights
 (a gap between frames before it, or between the rows of a frame up to the
 one after it), so `draw` refuses a group whose members stand on its two
 sides in unequal shares, naming those gaps, which no declaration pairs
-(symmetry across frames waits for a block that needs it, proposals/
+(symmetry across frames waits for a block that needs it, proposals/done/
 composition.md, decision 6). *Rejected:* measuring the
 centroids in each draw (the matching test does at the block's own sizes;
 the check holds at every size that the declarations do); requiring a
@@ -1623,7 +1623,7 @@ side sharing their inputs, draws so on both PDKs and passes DRC and LVS.
 column by one capital, 26 at most, and the frames' spans are the
 picture's already); a declaration without `frame=` holding the whole
 picture of frames (symmetry across frames, which waits for a block that
-needs it, designed as placement's, proposals/composition.md, decision 6);
+needs it, designed as placement's, proposals/done/composition.md, decision 6);
 the frame's span alone, without the gaps either side (a lane in a gap,
 the image of a point in the frame, would pass unreported, as would its
 missing image).

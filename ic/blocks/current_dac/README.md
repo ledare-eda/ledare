@@ -299,7 +299,7 @@ layout choices. The picture draws one layout, the parameter files'
 choices, and their fields (`placement`, `dummies`, `turning`,
 `clear_columns`) are removed from the parameters, so that a sweep or a
 parameter file that names one fails to parse rather than drawing the same
-layout for each of its variants (proposals/composition.md, decision 7).
+layout for each of its variants (proposals/done/composition.md, decision 7).
 The sweeps measured them on the rows engine's layout.
 
 `PAIRS_FACING` kept the explicit reference picture: two facing active

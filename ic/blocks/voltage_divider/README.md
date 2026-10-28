@@ -21,7 +21,7 @@ written as code: the chains follow from the parameters.
   `connect` joins. See [Layout](#layout).
 * `voltage_divider_authored_layout.py`: the authored construction, which
   was the layout until the pictures (step 3 of
-  [proposals/composition.md](../../ledare/docs/proposals/composition.md)),
+  [proposals/done/composition.md](../../ledare/docs/proposals/done/composition.md)),
   kept beside them as Ledare's small example of authored routing on
   resistor terminals, without rows: `Layout.resistors` places the units
   and their tap, and straight M1 wires authored with the

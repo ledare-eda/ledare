@@ -19,7 +19,7 @@ implemented column spacing through `Stack.spacing`, checked from the drawn
 metal; [Step 3 as built](#step-3-as-built) records it. Step 4
 used the classifications to complete the column-placement order deterministically
 ([Step 4 as built](#step-4-as-built)). !230 deleted steps 2 to 4 with the
-rows engine (step 9 of [composition.md](composition.md)); pictures state
+rows engine (step 9 of [composition.md](done/composition.md)); pictures state
 shields and spacings as techniques, which `finish` checks in the drawn cell
 ([pictures.md](../pictures.md#techniques)). Step 5 remains a proposal. These
 statements extended a stack's local routing in the `Plan`/`Stack` model,

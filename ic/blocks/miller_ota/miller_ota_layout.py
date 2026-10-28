@@ -1,7 +1,7 @@
 """The Miller OTA's layout: frames of rows side by side, placed natively
 (`place_miller_ota`), routed from one picture of them all, a picture per
 PDK (ROUTING_GF180MCUD, ROUTING_SKY130A), as
-ic/ledare/docs/proposals/composition.md's section 3 draws them.
+ic/ledare/docs/proposals/done/composition.md's section 3 draws them.
 
 On gf180mcuD, three frames aligned at their top rows: the core, the first
 stage in mirror image about its axis (the tail M5 with its diode M8 at its

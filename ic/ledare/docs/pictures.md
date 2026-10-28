@@ -458,7 +458,7 @@ ground              [──── vss ──────────•───
 - **A symmetry declaration holds one frame**, which its `frame=` names
   (see [Symmetry](#symmetry)): `expand` refuses one without it, as
   symmetry across frames waits for a block that needs it
-  ([proposals/composition.md](proposals/composition.md), decision 6).
+  ([proposals/done/composition.md](proposals/done/composition.md), decision 6).
 - **The edit tools** read the margin's fields and edit the picture as any
   other; a move refuses a column, or a label that goes along, that would
   move from one frame's columns, or a gap between two, to another's (see

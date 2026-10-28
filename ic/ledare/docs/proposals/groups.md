@@ -1,7 +1,7 @@
 # Groups: explicit plans and composition
 
 Status: the rows engine, on which this proposal built, was deleted in !230
-(step 9 of [composition.md](composition.md)), and with it plans, stacks,
+(step 9 of [composition.md](done/composition.md)), and with it plans, stacks,
 their composition and groups; native rows keep its row items (`row(...)`,
 `tap(...)`), and pictures compose frames of rows side by side instead
 ([pictures.md](../pictures.md#frames-side-by-side)). The rest of this
@@ -21,7 +21,7 @@ post-layout specification passed; SKY130's candidate passed the electrical
 specs but was 7.7% larger and added a well-edge mismatch, so the single
 stack stayed its layout there. Both are gone: no block's layout draws a
 plan since the Miller OTA draws from routing pictures
-(proposals/composition.md, step 7, !229), and step 9 of
+(proposals/done/composition.md, step 7, !229), and step 9 of
 routing_pictures.md deletes the rows engine's routing. Instance
 attachments, hidden child-access exports and shared-well construction
 remain follow-ups.
@@ -1102,26 +1102,26 @@ nested call at its own line, a string given directly as an argument at
 its own line, and a tuple of strings as one constant at the tuple's
 first line.
 
-A third, also in the MR's description, ran the rule of
-[Where a message points](#where-a-message-points) under the same
-Python: a holding call found its position from its caller's frame
-(`f_lasti` in `co_positions()`), and the `ast.Call` at that position in
-the file read through `linecache`. Every item took its own line: strings
-before and after a starred argument, a string held in a variable, the
-two rows of a helper spread with `*` (the helper's line), a group's
-`rows=` tuple with a starred helper in it, and a group whose `rows=` is
-a helper's call. With two starred arguments, the items they gave fell
-back to the call's line and their index, and a string after them took
-its own line.
+A third, also in the MR's description, ran the original proposal's rule
+of where a message points under the same Python: a holding call found
+its position from its caller's frame (`f_lasti` in `co_positions()`),
+and the `ast.Call` at that position in the file read through
+`linecache`. Every item took its own line: strings before and after a
+starred argument, a string held in a variable, the two rows of a helper
+spread with `*` (the helper's line), a group's `rows=` tuple with a
+starred helper in it, and a group whose `rows=` is a helper's call. With
+two starred arguments, the items they gave fell back to the call's line
+and their index, and a string after them took its own line.
 
 A fourth, also in the MR's description, ran the repository's ty (0.0.84,
 with warnings as errors, as the repository runs it) over `group`'s and
-`ringed`'s overloads as [The Python types](#the-python-types-planpy) and
-[Helpers](#helpers-that-write-a-techniques-rows-and-arrangements-step-7-gate-open)
-sketch them, on stand-ins for the types. It accepted the forms that the
-proposal writes: rows written out with or without `claim=` and `ring=`,
-a helper's value as `rows=` with `extent=` or `columns=`, one between a
-ring's tap rows, and `ringed` with either. It refused each of these:
+`ringed`'s overloads as the original proposal's Python types and helpers
+sketched them (its helpers, step 7, are now under [Pattern claims,
+helpers and dummies](#pattern-claims-helpers-and-dummies)), on stand-ins
+for the types. It accepted the forms that the original proposal wrote:
+rows written out with or without `claim=` and `ring=`, a helper's value
+as `rows=` with `extent=` or `columns=`, one between a ring's tap rows,
+and `ringed` with either. It refused each of these:
 `claim=` beside a `Claimed` given as `rows=`, beside one among a tuple's
 items, and beside a tuple typed as able to hold one, for `group` and for
 `ringed`; `ring=` beside a `Claimed` given as `rows=`; and a string as

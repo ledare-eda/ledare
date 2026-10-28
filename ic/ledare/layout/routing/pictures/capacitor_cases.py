@@ -2,7 +2,7 @@
 terminals' labels (pictures.md, "Passive terminals"):
 
 - OVER: a MIM capacitor over a resistor, in series, as a Miller
-  compensation's are, joined as proposals/composition.md draws the Miller
+  compensation's are, joined as proposals/done/composition.md draws the Miller
   OTA's: a run on the capacitor's terminals' metal from its terminal a
   straight down out of its row to a via that lands on the resistor's upper
   terminal, which stands under the capacitor. The capacitor's terminal b,

@@ -18,7 +18,7 @@ output's side: `out` rises when `inp` rises above `inn`. The ports are
 Its layout was the first written in the rows engine's Python items from
 the start, and the production case for the groups proposal's independent
 composition: its second stage, compensation and bias have no mirror image
-in the circuit. Since proposals/composition.md's step 7 it is drawn from
+in the circuit. Since proposals/done/composition.md's step 7 it is drawn from
 routing pictures, a picture per PDK, the last block that the rows engine
 drew: on gf180mcuD three frames of rows side by side, the matched core,
 the second stage in a well of its own and the compensation; on sky130A
@@ -585,7 +585,7 @@ than 7.31 mV.
 ## Layout
 
 The layouts are routing pictures of frames of rows side by side, a
-picture per PDK (`miller_ota_layout.py`; proposals/composition.md,
+picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
 section 3 and step 7): **63.23 × 30.31 µm (1916 µm²) on gf180mcuD** and
 **40.32 × 30.76 µm (1240 µm²) on sky130A**, 12.0 % and 14.1 % smaller
 than the rows engine's layouts, 2177 and 1443 µm², which the sections
@@ -1523,8 +1523,9 @@ bottom plate: RZ to `y`'s column, 40.8 µm of `m4` on sky130A (47.6 µm of
 `m5` on gf180mcuD); CC to `out`'s column, 12.9 µm (21.8 µm). Of `y`'s
 wire, 26.9 µm (26.75 µm) run beside the rows, from RZ under CC's far
 edge to the lane between CC and the rows and up it, which is the block's
-placing of RZ (see [The rows drawn](#the-rows-drawn): under CC's near
-edge it would be 18.4 µm (16.0 µm) shorter, for 1.1 fF (1.9 fF) and
+placing of RZ (see
+[The single-stack rows drawn](#the-single-stack-rows-drawn): under CC's
+near edge it would be 18.4 µm (16.0 µm) shorter, for 1.1 fF (1.9 fF) and
 0.21° (0.08°)); the rest, 13.9 µm (20.9 µm) along `y`'s track to its
 column, 12.5 µm (19.5 µm) of it over the rows, is the rows' placing of
 the column. `y`'s wiring, 24.71 fF (17.31 fF), is worth 0.26° (1.34°) of
