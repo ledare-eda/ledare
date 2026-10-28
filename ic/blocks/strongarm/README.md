@@ -22,7 +22,7 @@ nodes while the clock is low. `outp` ends high when `inp` is above `inn`.
   the contract below.
 * `strongarm_four_tracks_layout.py`: the alternative,
   `strongarm_four_tracks_layout`, the picture with its outputs crossing on
-  four tracks, as the rows engine crosses them, on the default's rows and
+  four tracks, as the rows engine crossed them, on the default's rows and
   with its tail's column, which it imports from `strongarm_layout.py`; see
   [The picture's layout](#the-pictures-layout). `strongarm_layout_test.py`
   tests both layouts, and `ic/framework_tests/strongarm_picture_test.py`
@@ -233,7 +233,7 @@ both PDKs. Until it did, the rows engine drew the layout, and this section
 and those after it, up to The picture's layout, are about the rows-engine
 layout, which stayed as the alternative until it was removed, as the
 blocks are to exercise Ledare's API with one layout each and the rows
-engine's routing is to give way to pictures: it drew the quad, the pair
+engine's routing was to give way to pictures: it drew the quad, the pair
 kept clear, and the pins and the outputs' crossing that the parameters
 chose, by fields that went with it, as the picture draws its own: the
 plain pair, pins at the edges a parent joins, and the outputs crossing on
@@ -271,8 +271,8 @@ tap vss
 * The inputs' pins at the bottom edge, towards the DAC, the outputs' at the
   top, towards the SAR logic, and the clock away from the inputs.
 
-The rows engine draws that picture, but at the final sizes, with every pin
-over the cell's height, it decides in 880 ps at worst on sky130A and fails
+The rows engine drew that picture, but at the final sizes, with every pin
+over the cell's height, it decided in 880 ps at worst on sky130A and failed
 at 5 of the 20 conditions (with the pins at the edges that the parameter
 files chose, 588 ps, too slow at 1: see "The quad, crossing next to it").
 Crossing the quad's nets is what costs: the inputs and the internal nodes
@@ -282,7 +282,7 @@ above the PMOS, which their columns reach from the quad over the whole
 cell; the cell is 14.6 × 26.7 µm, and each output has 8.7 fF of wiring
 (2.7 fF of it to the other), each internal node 11.6 fF. The picture can't
 say the rest either: dummies, which nets to keep apart (see the findings
-below); the pins at an edge, the schematic and the plan now say (see
+below); the pins at an edge, the schematic and the plan later said (see
 "Pins"), and where the quad's pairs cross, the rows' items (see "The quad,
 crossing next to it", which the parameters offered). The picture drawn bends
 it to a plain mirrored pair:
@@ -350,8 +350,8 @@ in 363 ps.
 In a SAR ADC, the capacitor DAC below the comparator joins its inputs at
 the cell's bottom edge, and the SAR logic above it its outputs and its
 clock at the top, which the schematic declares on the ports
-(`edge="bottom"`, `edge="top"`). The rows engine draws every pin over the
-cell's height, so that a parent can join it anywhere; three parameters
+(`edge="bottom"`, `edge="top"`). The rows engine drew every pin over the
+cell's height, so that a parent could join it anywhere; three parameters
 chose otherwise: how far the outputs' pins reach (`outputs_reach`:
 `FULL`, or `TOP`, from the NMOS latch's drains, in the channel between
 the pair and the NMOS latch, up to the top edge), how far the inputs'
@@ -405,12 +405,12 @@ rather than 0.049 fF on gf180mcuD, one path of the outputs' kickback to
 the DAC, which the spec doesn't measure. The inputs' shorter pins free
 their x above the pair's gates, which the columns of the internal nodes
 (`M1.d` and `M10.d`), placed after them, can then take: the rows'
-description (`layout.describe()`) puts the internal nodes' columns at
+description (`layout.describe()`) put the internal nodes' columns at
 ±2.085 rather than ±3.345 µm on sky130A, above the inputs' pins at
 ±2.32 µm, and the tail's, vss's and vdd's columns, placed after the
 internal nodes', each 1.26 µm nearer the axis, so the cell is 9.9 rather
 than 12.0 µm wide (155 rather than 188 µm²). On gf180mcuD the pair's row
-sets the width either way; the description puts the internal nodes'
+sets the width either way; the description put the internal nodes'
 columns further out, at ±3.04 rather than ±2.48 µm, above the inputs'
 pins at ±3.06 µm, and vdd's columns, placed after them, at ±2.24 rather
 than ±3.92 µm, 0.24 µm nearer the axis than the internal nodes' were,
@@ -420,8 +420,8 @@ than 0.63 fF), so that the outputs have 3.57 rather than 3.51 fF with
 the inputs' pins reaching the bottom too, for 1 ps.
 
 Both columns of each output as pins, as before one pin per crossing net
-(see "A net that crosses the axis has one pin" in
-[decisions/rows.md](../../ledare/docs/decisions/rows.md)), cost the most over the
+(the rows engine's decision "A net that crosses the axis has one pin",
+deleted with it in !230), cost the most over the
 cell's height: each output's second pin runs beside the other output's
 first one over the whole cell, so the outputs couple 2.53 rather than
 1.37 fF on sky130A, and the worst decision takes 504 ps, too slow at one
@@ -580,14 +580,14 @@ behavioral limits in the ordinary Spec.
 
 ### Electrical contract and crossing choice
 
-The plain pair retains its characterized clock routing through explicit Plan
+The plain pair retained its characterized clock routing through explicit Plan
 choices: its column-placement order, the input-channel track order, and the
-PDK-specific output-channel track order. These choices preserve the nominal
+PDK-specific output-channel track order. These choices preserved the nominal
 layouts under the framework's sensitive/unclassified/aggressor default
 priority. Reusing that default changed the clock/load cancellation and failed
-the retained GF180 numerical-refinement checks. The override uses ordinary
+the retained GF180 numerical-refinement checks. The override used ordinary
 `with_columns` and `with_tracks` edits; the electrical contract, crossing-style
-choices and numerical limits remain unchanged. Size variants still undergo
+choices and numerical limits remained unchanged. Size variants underwent
 normal validation and golden checks.
 
 StrongARM keeps its five structural `Symmetric` pairs and every matching
@@ -640,7 +640,7 @@ two tracks saved 2.9 % area but increased worst delay by 0.8 %, energy by
 The two-track SKY130 history probe also showed that a ramp's bracket
 does not bound every preceding-input sequence.
 
-The rows engine's unset default remains four tracks. The numerical
+The rows engine's unset default remained four tracks. The numerical
 refinement test selected both styles, so adoption didn't replace its
 four-track reference cases.
 
@@ -756,11 +756,9 @@ picture wanted (`input_pair: CROSS_COUPLED_QUAD`), below a substrate tap
 row under the NMOS latch, and they chose where its two pairs of nets,
 the inputs and its drains, the internal nodes `M1.d` and `M10.d`, cross
 the axis (`quad_crossings`): above the rows, where the rows engine
-crosses every pair (`ABOVE_ROWS`); between the quad's rows
+crossed every pair (`ABOVE_ROWS`); between the quad's rows
 (`BETWEEN_QUAD_ROWS`); or below them, above the tail (`BELOW_QUAD`),
-where `crossing("inp")` and `crossing("M1.d")` items put them (see
-"Where a pair crosses" in
-[layout.md](../../ledare/docs/layout.md#where-a-pair-crosses)). The
+where `crossing("inp")` and `crossing("M1.d")` items put them. The
 quad needs the pair's fingers to split between its four places, so it
 could be drawn on sky130A, whose pair has eight multipliers, and not on
 gf180mcuD, whose pair has six. The parameter files stated the plain pair
@@ -813,8 +811,8 @@ parameter files stated the plain pair (see "Plain pair or quad").
 ### Keeping columns off the pair
 
 The parameters offered the input pair's rows in a group whose columns
-are clear (`input_pair_columns: CLEAR`; see "Groups and columns kept clear"
-in [layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
+are clear (`input_pair_columns: CLEAR`; a picture states it with `clear`,
+see "Techniques" in [pictures.md](../../ledare/docs/pictures.md#techniques)):
 only the pair's own nets' columns, its gates', drains', tail's and the
 substrate's, cross its rows, and the library stands the others beside
 its diffusion, the clock's and the supply's pins among them. The
@@ -1103,7 +1101,7 @@ equalizing the supplies' moved it the other way, by 2.58 to 3.03 mV and
 difference in their total capacitance to the supplies (77 and 68 aF). The
 layout met the spec's 1.5 mV only as one asymmetry cancelled another, and
 on gf180mcuD the clock's difference alone would have failed it. (The
-rows-engine layout's two tracks on gf180mcuD cancel too, with a clock
+rows-engine layout's two tracks on gf180mcuD cancelled too, with a clock
 difference of 10.9 aF, within the symmetry test's tolerance; see
 "Two-track crossing experiment".) These didn't:
 - the tracks between the tap and the PMOS row, `outn`'s beside the tap and
@@ -1121,9 +1119,9 @@ difference of 10.9 aF, within the symmetry test's tolerance; see
   gates' column, so that both columns end alike: the symmetry test passed,
   but the supplies' difference, no longer cancelled, put the threshold at
   0.6 to 2.8 mV on gf180mcuD, where the worst decision took 706 ps;
-- four tracks, as the rows engine crosses (decisions/rows.md, "Nets that
-  cross the axis"), with each output's top and bottom tracks joined by a
-  column of its own, as a picture can't draw the rows engine's stubs,
+- four tracks, as the rows engine crossed (decisions/authored_routing.md,
+  "Nets that cross the axis"), with each output's top and bottom tracks
+  joined by a column of its own, as a picture can't draw the rows engine's stubs,
   whose far ends join nothing:
   - with the joining columns between the trunks and the axis, five `m3`
     columns didn't fit between the PMOS row's internal-node landings on
@@ -1742,10 +1740,11 @@ plain pair at eight:
 
 ## Layout findings
 
-Each is something the rows engine decides, what it costs this block, and
-whether a different decision would be better for every block
-(engine-bug), depends on the block's target (trade-off), needs something
-the engine isn't told (intent), or can't be said in a picture
+Each is something the rows engine decided when it drew this block (!230
+deleted it), what it costs this block, and whether a different decision
+would be better for every block (engine-bug), depends on the block's
+target (trade-off), needs something the engine wasn't told (intent), or
+can't be said in a picture
 (picture-vocabulary). A cost is that of the part of the layout the
 decision makes, measured by cutting that part out of the layout and
 extracting it again, or by taking its capacitance or resistance out of the
@@ -1797,7 +1796,8 @@ Distances between columns and pins are from centre to centre.
    -40 °C and 0.8, 359 rather than 369 ps. The clock's and the supplies'
    pins span the cell too. *Decision:* which columns are pins: every
    port's, over every row, so that a parent's `connect` can join it at any
-   height (see "A net that crosses the axis has one pin" in decisions/rows.md).
+   height (the rows engine's decision "A net that crosses the axis has one
+   pin", deleted with it in !230).
    *Classification:* trade-off: the SAR logic would join the outputs
    above the cell and the DAC the inputs below it, but another parent may
    want them elsewhere, and only the parent knows. Since then the
@@ -1825,9 +1825,9 @@ Distances between columns and pins are from centre to centre.
    its own tracks those of finding 11. *Decision:* the crossing's channel,
    above the top row. *Classification:* trade-off: in the preamplifier,
    whose crossing nets are in its upper rows, the channel above the rows
-   did best (see decisions/rows.md); here the nets that cross are in the bottom
+   did best; here the nets that cross are in the bottom
    rows, and a crossing next to them would keep their columns short.
-   Since then a plan states the channel and a `crossing(...)` item places
+   Since then a plan stated the channel and a `crossing(...)` item placed
    it, and the parameters offered the quad crossing next to it, until the
    rows-engine layout was removed: with the pins at their edges, 405
    rather than 588 ps (see "The quad, crossing next to it").
@@ -1924,7 +1924,7 @@ Distances between columns and pins are from centre to centre.
    gf180mcuD, has as many of each way. The models see neither, so neither
    has a cost the spec can measure. *Decision:* a picture's rows hold
    only the schematic's devices and taps, and its axis mirrors one half
-   onto the other (see "A picture's axis mirrors the schematic's pairs"
+   onto the other (see "A row's axis mirrors the schematic's pairs"
    in decisions/rows.md). *Classification:* picture-vocabulary. Since step 6
    of [proposals/done/matching.md](../../ledare/docs/proposals/done/matching.md) a
    row states dummies at its ends (`row(..., dummies=1)`), which the
@@ -1968,8 +1968,8 @@ Distances between columns and pins are from centre to centre.
     the symmetry test's tolerance, the same for every capacitance, whatever
     swings across it, which ranks this difference below those of the
     outputs' static capacitances to vdd and vss. *Classification:*
-    engine-bug: decisions/rows.md rejected crossing on eight tracks in a
-    common-centroid order, which would cancel what is below and above the
+    engine-bug: decisions/authored_routing.md rejected crossing on eight
+    tracks in a common-centroid order, which would cancel what is below and above the
     crossing to first order, because "what remains is already well within
     the tolerance"; what remains is what costs here, as the net beside it
     is the clock. A tolerance that weighs a coupling by how far the other
@@ -1997,8 +1997,8 @@ Distances between columns and pins are from centre to centre.
     couplings, 29 ps in favour of two tracks as extracted and 10 ps in
     favour of four with the couplings equal. *Decision:* nets that cross
     the axis cross on four `m2` tracks (see "Nets that cross the axis" in
-    decisions/rows.md). *Classification:* trade-off: symmetry against
-    capacitance; here, about 2 % of the worst decision on sky130A for
+    decisions/authored_routing.md). *Classification:* trade-off: symmetry
+    against capacitance; here, about 2 % of the worst decision on sky130A for
     crossings that the symmetry test passes.
 12. **Columns go to the median of their terminals, in whole pitches.** On
     sky130A the columns are at x = 0 (`clk`), ±0.675 µm (the outputs'

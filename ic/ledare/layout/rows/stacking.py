@@ -8,9 +8,7 @@ gap between two rows is from the lower row's `top` to the upper's
 close above the one below as all of these allow:
 
 * the gap asked for below it: native placement's stated gap
-  (`Layout.place_rows`), or the rows engine's channel, its tracks with a
-  `Dimensions.margin` from each row's edge to the centre of the track
-  nearest it (`drawing.stack`);
+  (`Layout.place_rows`);
 * the rules between their shapes: the space of a layer, and the rules
   between two layers, from the highest edge of each layer's shapes in the
   row below to the lowest edge of each in the row above, wherever they are

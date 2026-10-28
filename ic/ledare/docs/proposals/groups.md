@@ -1,7 +1,13 @@
 # Groups: explicit plans and composition
 
-Status: the single-stack migration (!91) and the independent-stack/own-region
-slice are implemented. `Plan` owns a `Stack` or nested `Beside` composition,
+Status: the rows engine, on which this proposal built, was deleted in !230
+(step 9 of [composition.md](composition.md)), and with it plans, stacks,
+their composition and groups; native rows keep its row items (`row(...)`,
+`tap(...)`), and pictures compose frames of rows side by side instead
+([pictures.md](../pictures.md#frames-side-by-side)). The rest of this
+proposal describes what it built as it was. The single-stack
+migration (!91) and the independent-stack/own-region
+slice were implemented. `Plan` owns a `Stack` or nested `Beside` composition,
 with local routing, typed references and plan-local IDs. Composed stacks have
 independent axes, dimensions and row counts, explicit local body membership
 and tap coverage, and module-wide finger allocation. Bounded terminal/rail
@@ -192,10 +198,10 @@ attachment demands, as described below. The `well(...)`
 shared-band API remains proposed: the evaluator rejects cross-stack
 body membership instead of silently joining same-net wells.
 
-`layout/composition_test.py` covers graph ownership, storage and edit history,
+`layout/composition_test.py` covered graph ownership, storage and edit history,
 module-wide allocation, explicit body/coverage failures, translation,
 overlapping attribution, missing fingers/taps/contacts and accidental well
-joining. `composition_check_test_{sky130A,gf180mcuD}` runs DRC, LVS and
+joining. `composition_check_test_{sky130A,gf180mcuD}` ran DRC, LVS and
 extracted-name checks on unequal inverters (both alignments), nested frames,
 a schematic pair folded between frames, and translated crossings with
 dummies. Their GDS files are ordinary test outputs. These prove primitives;
@@ -666,8 +672,8 @@ cannot select another terminal or a different side. Multiple access names
 may reach the same net, such as separate signal and compensation exits.
 They are internal geometry, not module pins or new schematic nets.
 
-The first connection slice is exercised in
-[`connection_cases.py`](../../layout/connection_cases.py). Once connections
+The first connection slice was exercised in `connection_cases.py`, until
+!230 deleted it. Once connections
 are declared, every access must participate and every net shared by stacks
 must have a declared connecting path. Internal nets receive only their local
 routing and bounded exits; they are not promoted to full-height local ports.
@@ -772,10 +778,10 @@ this limitation on both PDKs; a declared local detour remains a future extension
 All six newly failing GF180 Miller size perturbations have authored repairs
 through the existing API: corridor lane order, a different named ground tap,
 a different terminal of the same signal net, or resistor orientation.
-`ic/framework_tests/miller_ota_routing_test.py` retains each default failure and repaired plan
-through serialization, DRC, LVS and extraction-name checks. These demonstrate
-physical expressiveness without automatic rescue; they do not establish
-electrical or matching qualification at those changed sizes.
+`ic/framework_tests/miller_ota_routing_test.py` retained each default failure and repaired plan
+through serialization, DRC, LVS and extraction-name checks, until !230 deleted
+it. These demonstrate physical expressiveness without automatic rescue; they
+do not establish electrical or matching qualification at those changed sizes.
 
 ## From declarations to geometry
 
@@ -859,10 +865,10 @@ instances, equal-looking foreign references, stale owners, duplicate
 placement and wrong endpoint/lane ownership. The probe tests the reference
 semantics, not geometric feasibility, static type checking, serialization or
 the whole-plan editing implementation. The single-stack ownership, selector, stale-reference and deterministic
-storage cases are now production regressions in `rows/graph_test.py`.
-Cross-stack and route reference, edit, storage and geometry cases are now
-production regressions in `layout/connection_test.py`; the probe itself is
-not production code.
+storage cases became production regressions in `rows/graph_test.py`.
+Cross-stack and route reference, edit, storage and geometry cases became
+production regressions in `layout/connection_test.py`, until !230 deleted
+them; the probe itself is not production code.
 
 ## Checks and composition scope
 

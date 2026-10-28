@@ -1,4 +1,4 @@
-"""Native row placement for authored routing, without generating a routing plan.
+"""Native row placement for authored routing: the rows placed, none of them routed.
 
 The rows are rows of transistors (`row`), of taps (`tap`), of resistors
 (`resistors`) and of a capacitor (`capacitors`), from the top down. A
@@ -33,7 +33,7 @@ from ic.ledare.layout.cell import CellError, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.native_ports import vertical_window
 from ic.ledare.layout.rows import building, checking, mirroring, planning, stacking
-from ic.ledare.layout.rows.plan import PlanError, RowsError, Stack, Taps, Transistors
+from ic.ledare.layout.rows.plan import PlanError, RowsError, Taps, Transistors
 from ic.ledare.layout.rows.planning import MosRow
 from ic.ledare.layout.rows.planning import Row as PlannedRow
 from ic.ledare.layout.rows.taps import check_distances, nearest
@@ -518,9 +518,8 @@ def own_nets(
     rows: Sequence[Transistors | Taps], devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> set[str]:
     """The nets of `rows`, whose metal may cross them where they are kept
-    clear: their devices' terminals and bulks (of `devices`), and their tap
-    rows' nets, as a group's whose columns are clear are
-    (`routing.keep_outs`)."""
+    clear (`Cleared`): their devices' terminals and bulks (of `devices`),
+    and their tap rows' nets."""
     nets = {row.net for row in rows if isinstance(row, Taps)}
     for row in rows:
         if isinstance(row, Transistors):
@@ -1068,15 +1067,9 @@ def _place(
         elif 0 < seen < len(cells):
             breaks.add(seen)
     if cells or not passive:
-        problems = checking.native_problems(cells, devices, (), breaks=breaks)
+        problems = checking.native_problems(cells, devices, breaks=breaks)
         if problems:
-            raise PlanError.invalid_native(
-                rows,
-                Stack(name="native", rows=tuple(cells)),
-                problems,
-                frame,
-                index,
-            )
+            raise PlanError.invalid_native(rows, cells, problems, frame, index)
     # The same, bottom up, as the placed rows are: above the row below.
     rising = {len(cells) - k for k in breaks}
     if gaps and len(gaps) != len(rows) - 1:

@@ -44,8 +44,7 @@ from ic.ledare.layout.techniques import (
 _SPACED = glyphs.layer_index("m2")
 
 # The lowest layer whose vertical runs are columns: m1's are a contact's
-# stubs and straps, and m2's steps between tracks. The rows engine shields
-# its m3 columns, which are all its columns.
+# stubs and straps, and m2's steps between tracks.
 _COLUMNS = glyphs.layer_index("m3")
 
 # What the expansion joins into one conductor: a run, by its index; a via

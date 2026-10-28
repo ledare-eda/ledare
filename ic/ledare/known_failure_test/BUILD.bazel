@@ -22,6 +22,7 @@ ledare_block(
     layout = "unfinished:unfinished_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "unfinished_spec:UnfinishedSpec",
+    deps = ["//ic/ledare/layout/routing/pictures"],
 )
 
 # A block that would use it.
@@ -63,6 +64,7 @@ ledare_block(
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
+    deps = ["//ic/ledare/layout/routing/pictures"],
 )
 
 # The arguments that known_mismatches_args gives _MISMATCHES, for a test of

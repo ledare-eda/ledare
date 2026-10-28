@@ -5,7 +5,10 @@ which have no places, and a block under test's places
 from its cell, drawn or read from what its layout action wrote, asked for
 when first needed. Every block's post-layout spec test finds its
 extracted devices in its drawn cell too (see ic/ledare/spec/runner.py),
-and check_test does on extractions of its own."""
+and check_test does on extractions of its own.
+
+The pair's rows are placed natively and not routed: places reads the
+fingers' channels, which routing doesn't change."""
 
 from __future__ import annotations
 
@@ -13,11 +16,11 @@ import unittest
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import fingers
-from ic.ledare.layout.layout import Item, Layout, layout, row, tap
-from ic.ledare.layout.rows.plan import stack
+from ic.ledare.layout.layout import Layout, Native, row, tap
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -35,8 +38,17 @@ from ic.ledare.sim.gradient import Place
 
 PDKS = ("gf180mcuD", "sky130A")
 
-QUAD = ("M1 M2 | M1 M2", "M2 M1 | M2 M1", "M0 | M0", tap("vss"))
-PLAIN = ("M1 | M2", "M0 | M0", tap("vss"))
+QUAD = (
+    row("M1 M2 | M1 M2", name="quad1", sd="up"),
+    row("M2 M1 | M2 M1", name="quad2", sd="up"),
+    row("M0 | M0", name="tail", sd="down"),
+    tap("vss", name="vss"),
+)
+PLAIN = (
+    row("M1 | M2", name="pair", sd="up"),
+    row("M0 | M0", name="tail", sd="down"),
+    tap("vss", name="vss"),
+)
 
 
 @generator(
@@ -91,19 +103,20 @@ def loaded_pair(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     netlist.add_intents(Symmetric(("M1", "M2")), Symmetric(("R1", "R2")))
 
 
-@layout(schematic=pair)
-def plain_pair(p: NoParameters, layout: Layout) -> None:
-    layout.rows(stack("core", rows=(*PLAIN,)))
-
-
 def _pair(pdk: Pdk) -> Block:
     return pair(NoParameters(), pdk)
 
 
-def _drawn(block: Block, pdk: Pdk, *items: Item) -> Cell:
+def _drawn(block: Block, pdk: Pdk, *rows: Native) -> Cell:
+    """The cell of `block` with `rows` placed natively, unrouted, and the
+    dummies that they drew reported in it, named as `Layout.finish` names
+    them; frozen, as a finished cell is."""
     layout = Layout(block, pdk)
-    layout.rows(stack("core", rows=(*items,)))
-    return layout.finish()
+    layout.place_rows(*rows)
+    for k, mosfet in enumerate(layout.dummies, start=1):
+        layout.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
+    layout.cell.freeze()
+    return layout.cell
 
 
 def _centroids(found: Sequence[Place]) -> dict[str, tuple[float, float]]:
@@ -328,9 +341,9 @@ class DummiesTest(unittest.TestCase):
         self.pdk = pdk_lib.load("gf180mcuD")
         self.block = _pair(self.pdk)
         dummied = (
-            row("M1 | M2", dummies=1),
-            row("M0 | M0", dummies=1),
-            tap("vss"),
+            row("M1 | M2", name="pair", sd="up", dummies=1),
+            row("M0 | M0", name="tail", sd="down", dummies=1),
+            tap("vss", name="vss"),
         )
         self.cell = _drawn(self.block, self.pdk, *dummied)
         self.fingers = fingers(self.cell, self.block.package)
@@ -368,7 +381,8 @@ class DummiesTest(unittest.TestCase):
 class AttachTest(unittest.TestCase):
     """A block under test gets its places from its cell, which it asks for
     when a simulation first asks for them: the cells that its layout
-    action drew, read, or the cell that its layout generator draws."""
+    action drew, read, or the cell that its layout generator draws, here
+    the pair's rows, placed."""
 
     def setUp(self) -> None:
         self.pdk = pdk_lib.load("gf180mcuD")
@@ -383,7 +397,7 @@ class AttachTest(unittest.TestCase):
     def test_the_places_of_the_drawn_cell(self) -> None:
         block = _pair(self.pdk)
         calls: list[str] = []
-        drawn = plain_pair(NoParameters(), self.pdk)
+        drawn = _drawn(block, self.pdk, *PLAIN)
         attached = places.attach(
             block, self._cell(calls, drawn), block.package, self.pdk
         )
@@ -398,7 +412,7 @@ class AttachTest(unittest.TestCase):
         """A cell made from what a layout action wrote, its Library, has the
         drawn cell's places."""
         block = _pair(self.pdk)
-        drawn = plain_pair(NoParameters(), self.pdk)
+        drawn = _drawn(block, self.pdk, *PLAIN)
         read = from_library(drawn.library(self.pdk.name))
         attached = places.attach(block, lambda: read, block.package, self.pdk)
         assert attached.places is not None
@@ -415,7 +429,7 @@ class AttachTest(unittest.TestCase):
         ):
             attached.places()
 
-    def test_a_block_that_the_layout_generator_doesnt_lay_out(self) -> None:
+    def test_a_block_whose_cell_it_isnt(self) -> None:
         netlist = Netlist()
         netlist.add(
             "M1",
@@ -429,7 +443,7 @@ class AttachTest(unittest.TestCase):
         pair = _pair(self.pdk)
         block = places.attach(
             other,
-            lambda: plain_pair(NoParameters(), self.pdk),
+            lambda: _drawn(pair, self.pdk, *PLAIN),
             pair.package,
             self.pdk,
         )

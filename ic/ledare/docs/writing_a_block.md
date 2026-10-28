@@ -244,9 +244,9 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   reported as unchecked where applicable.
 * A port whose parent joins it at an edge of the cell says so:
   `out("y", edge="top")`, `inp("a", edge="bottom")`, or `"left"` or
-  `"right"`, which a picture's pins reach but the rows' don't. That is intent, like
-  the pairs: the layout's pins must reach that edge (`finish` checks), and
-  only then may a plan make them reach no further than it (see
+  `"right"`, which a picture's arrows reach. That is intent, like the
+  pairs: the layout's pins must reach that edge (`finish` checks), and
+  only then may they reach no further than it (see
   [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).
   A port without an edge may be joined anywhere along the cell's height.
   The edge is part of the circuit, so declaring one changes the module's
@@ -734,9 +734,7 @@ def inverter_layout(p: InverterParameters, layout: Layout) -> None:
   (`resistors("R1 | R2", name="loads")`, `capacitors("CC", name="cc",
   contacts="left")`) draws them where a picture routes their terminals (see
   [Passive terminals](pictures.md#passive-terminals)); `layout.add`, `via` and
-  `pin` draw shapes directly. Blocks not yet drawn from pictures place and
-  route their rows automatically, with `layout.rows(...)` (see
-  [Rows](layout.md#rows)).
+  `pin` draw shapes directly.
 * A layout error names the nets of a short or an open, and shows the rows'
   description; see [When a layout fails](layout.md#when-a-layout-fails).
 * The layout is one cell named after the schematic's module, with the cells

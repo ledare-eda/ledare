@@ -10,18 +10,15 @@ transistor row if it is on the row's bulk net and no row between them is
 in a well if the row isn't, or outside one if it is (SKY130's LU.2
 measures the distance around wells).
 
-Before the rows are routed, the rows' bulk nets are checked: that they
-share them as the substrate and the wells join them, and that a tap row
-reaches every transistor row. The generator checks a partial plan's rows
-once they are planned and drawn in their own coordinates, with the errors
-that pictures have always had (`validating.check_taps`, which uses
-`reaching`); `draw` checks a plan's rows before they are built, as
-validation does, with a plan's problems (`validating.validate`). Once the rows are placed, `draw` checks
-that the nearest tap row that reaches each transistor row is within the
-PDK's `max_tap_distance_nm`, if it has one, from the middle of the tap's
-diffusion, where its contacts are, to the furthest edge of the row's.
-Errors start with the row's source: the line of code that wrote it, or,
-in the tests, a picture's "line 4".
+Before the rows are placed, their bulk nets are checked: that they share
+them as the substrate and the wells join them, and that a tap row reaches
+every transistor row (`checking.native_problems`). Once the rows are
+placed, native placement checks that the nearest tap row that reaches
+each transistor row is within the PDK's `max_tap_distance_nm`, if it has
+one, from the middle of the tap's diffusion, where its contacts are, to
+the furthest edge of the row's (`check_distances`). Errors start with the
+row's source: the line of code that declared it, or, in the tests, a
+picture's "line 4".
 """
 
 from __future__ import annotations
@@ -99,8 +96,8 @@ def check_distances(
     """Checks that the nearest tap row that reaches each transistor row of
     the `placed` rows is within the PDK's latch-up distance, if it has one,
     a well ending at each of `breaks` (see `reaching`). The rows must have
-    passed validation's checks of their taps and bulks
-    (`validating.validate`, or the generator's `validating.check_taps`)."""
+    passed the checks of their taps and bulks
+    (`checking.native_problems`)."""
     limit = tech.rules.max_tap_distance_nm
     if not limit:
         return

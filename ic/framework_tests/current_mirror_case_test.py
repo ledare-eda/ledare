@@ -1,13 +1,12 @@
 """Integration of authored routing with native placement and Layout.finish,
-on the current mirror and its m3 variant: nothing automatic draws them, the
-m3 variant moves only the output's collector, the picture joins every gate
-bar of odd finger counts, and native placement names an output that its
-places can't split evenly."""
+on the current mirror and its m3 variant: the native rows draw none of the
+routing, the m3 variant moves only the output's collector, the picture
+joins every gate bar of odd finger counts, and native placement names an
+output that its places can't split evenly."""
 
 from __future__ import annotations
 
 import unittest
-from unittest.mock import patch
 
 from ic.blocks.current_mirror.current_mirror_layout import (
     ROUTING,
@@ -23,29 +22,15 @@ PDKS = current_mirror_case.PROCESSES
 
 
 class CurrentMirrorCaseTest(unittest.TestCase):
-    def test_complete_routing_without_automatic_routing(self) -> None:
+    def test_native_rows_draw_none_of_the_routing(self) -> None:
         for pdk in PDKS:
             for layer in current_mirror_case.LAYERS:
                 with self.subTest(pdk=pdk, layer=layer):
-                    with (
-                        patch(
-                            "ic.ledare.layout.rows.generating.complete",
-                            side_effect=AssertionError("automatic completion called"),
-                        ),
-                        patch(
-                            "ic.ledare.layout.rows.drawing.draw",
-                            side_effect=AssertionError("automatic drawing called"),
-                        ),
-                        patch(
-                            "ic.ledare.layout.rows.routing.routed",
-                            side_effect=AssertionError("automatic routing called"),
-                        ),
-                    ):
-                        case = current_mirror_case.build(
-                            pdks.load(pdk),
-                            current_mirror_case.params(pdk),
-                            layer=layer,
-                        )
+                    case = current_mirror_case.build(
+                        pdks.load(pdk),
+                        current_mirror_case.params(pdk),
+                        layer=layer,
+                    )
                     self.assertEqual(case.native.fingers, {"M1": 2, "M2": 4})
                     self.assertEqual(
                         {p.net for p in case.cell.pins}, {"iin", "iout", "vss"}

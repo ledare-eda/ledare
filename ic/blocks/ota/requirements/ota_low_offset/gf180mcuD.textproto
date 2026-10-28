@@ -65,5 +65,5 @@ max_supply_current { amperes: 33e-6 }
 # where it goes. 1.25 times the 1033 um^2 (27.96 x 36.93 um) that
 # its cell took when the limit was set, a quarter more, so that a search
 # pays for the area that it adds, which a lower offset tends to want, and
-# a change of the rows engine that makes cells a little larger passes.
+# a change of the layout that makes the cell a little larger passes.
 max_area { square_meters: 1291.25e-12 }

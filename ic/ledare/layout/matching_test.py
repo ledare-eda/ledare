@@ -1,9 +1,9 @@
 """Tests matching.py: for each rule, a picture that passes it and one that
-fails it, drawn with rows where the rows can draw both, and with shapes
-where they can't; blocks placed under a parent's wire, as the cells that
-their own tests check and as others, of the parent's own code or of another
-block's, which fail; whose code a placed module is; the report's text; and
-`known_mismatches`, both ways."""
+fails it, placed as native rows where rows can place both, and drawn with
+shapes where they can't; blocks placed under a parent's wire, as the cells
+that their own tests check and as others, of the parent's own code or of
+another block's, which fail; whose code a placed module is; the report's
+text; and `known_mismatches`, both ways."""
 
 from __future__ import annotations
 
@@ -22,9 +22,16 @@ from ic.ledare.layout import matching, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Item, Layout, layout, row, tap
-from ic.ledare.layout.layout import group as rows_group
-from ic.ledare.layout.rows.plan import stack
+from ic.ledare.layout.layout import (
+    Gap,
+    Layout,
+    Native,
+    auto,
+    layout,
+    row,
+    tap,
+)
+from ic.ledare.layout.routing.pictures import clear, draw, expand, parse
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -107,10 +114,19 @@ def _pair(
     return netlist.build("pair", _PAIR_PORTS)
 
 
-def _drawn(block: Block, pdk: Pdk, *items: Item) -> Cell:
+def _drawn(block: Block, pdk: Pdk, *rows: Native, gaps: Sequence[Gap] = ()) -> Cell:
+    """The cell of `block` with `rows` placed natively, `gaps` apart (by
+    default as near as the rules let them be), unrouted, and the dummies
+    that they drew reported in it, named as `Layout.finish` names them;
+    frozen, as a finished cell is. The rules measure the fingers and the
+    dummies, and only the metal ones the routing, which `routed_layout`
+    draws."""
     layout_ = Layout(block, pdk)
-    layout_.rows(stack("core", rows=(*items,)))
-    return layout_.finish()
+    layout_.place_rows(*rows, gaps=gaps)
+    for k, mosfet in enumerate(layout_.dummies, start=1):
+        layout_.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
+    layout_.cell.freeze()
+    return layout_.cell
 
 
 def _measured(
@@ -126,35 +142,58 @@ def _verdicts(rules: dict[str, verification_pb2.MatchingRule]) -> dict[str, bool
     return {name: rule.passed for name, rule in rules.items()}
 
 
-# Pictures of the pair: rows from the top down.
-QUAD = ("M1 M2 | M1 M2", "M2 M1 | M2 M1", "M0 | M0", tap("vss"))
-PLAIN = ("M1 | M2", "M0 | M0", tap("vss"))
-QUAD_APART = ("M1 M2 | M1 M2", "M0 | M0", "M2 M1 | M2 M1", tap("vss"))
-MIRRORED = ("M1 M2 | M1 M2", "M0 | M0", tap("vss"))
+# Pictures of the pair: rows from the top down, the pair's above the tail's
+# and the tap.
+_TAIL = row("M0 | M0", name="tail", sd="down")
+_TAP = tap("vss", name="vss")
 
 
-def _one_row(order: str) -> tuple[Item, ...]:
-    return (order, "M0", tap("vss"))
+def _quad(dummies: int = 0) -> tuple[Native, ...]:
+    """The pair as a cross-coupled quad, with `dummies` at its rows' ends."""
+    return (
+        row("M1 M2 | M1 M2", name="quad1", sd="up", dummies=dummies),
+        row("M2 M1 | M2 M1", name="quad2", sd="up", dummies=dummies),
+        row("M0 | M0", name="tail", sd="down", dummies=dummies),
+        _TAP,
+    )
+
+
+QUAD = _quad()
+PLAIN = (row("M1 | M2", name="pair", sd="up"), _TAIL, _TAP)
+QUAD_APART = (
+    row("M1 M2 | M1 M2", name="quad1", sd="up"),
+    _TAIL,
+    row("M2 M1 | M2 M1", name="quad2", sd="up"),
+    _TAP,
+)
+# The tail's row 2 um from each of the quad's halves in QUAD_APART.
+_APART: list[Gap] = [2000, 2000, auto]
+MIRRORED = (row("M1 M2 | M1 M2", name="pair", sd="up"), _TAIL, _TAP)
+
+
+def _one_row(order: str, dummies: int = 0) -> tuple[Native, ...]:
+    return (
+        row(order, name="pair", sd="up", dummies=dummies),
+        row("M0", name="tail", sd="down"),
+        _TAP,
+    )
 
 
 class RowsTest(unittest.TestCase):
-    """The pictures that the rules tell apart, drawn by the rows engine,
-    on both PDKs."""
+    """The pictures that the rules tell apart, placed as native rows, on
+    both PDKs."""
 
     def test_quad_and_plain_pair(self) -> None:
         """A cross-coupled quad meets every rule of precise but dummies,
-        nothing being beside its rows' ends, and on some PDKs no unrelated
-        metal, as the rows run columns over the gates. A plain pair, side
-        by side, has its centroids more than half the group's extent
-        apart."""
+        nothing being beside its rows' ends. A plain pair, side by side,
+        has its centroids more than half the group's extent apart."""
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             with self.subTest(pdk=pdk_name, picture="quad"):
                 block = _pair(pdk, 4)
                 rules = _measured(block, _drawn(block, pdk, *QUAD), pdk_name)
                 failing = {r for r, rule in rules.items() if not rule.passed}
-                self.assertLessEqual(failing, {"dummies", "no unrelated metal"})
-                self.assertIn("dummies", failing)
+                self.assertEqual(failing, {"dummies"})
                 self.assertEqual(rules["common centroid"].value, 0)
                 self.assertEqual(rules["interdigitation"].value, 0)
             with self.subTest(pdk=pdk_name, picture="plain pair"):
@@ -168,39 +207,6 @@ class RowsTest(unittest.TestCase):
                 self.assertTrue(verdicts["gate direction"])
                 self.assertTrue(verdicts["distance"])
                 self.assertTrue(verdicts["dispersion"])
-
-    def test_a_clear_group_keeps_other_nets_metal_off_the_gates(self) -> None:
-        """The plain pair in a group whose columns are clear, on sky130A,
-        where the tail's gate's column, bias, runs between its halves over
-        1.25 % of each member's gate: clear keeps it beside the pair, and
-        the pair meets no unrelated metal. A quad kept clear doesn't: its
-        own inputs' columns cross each other's gates, which the rule counts
-        as they aren't the member's own terminals."""
-        pdk = pdk_lib.load("sky130A")
-        block = _pair(pdk, 4)
-        tail = ("M0 | M0", tap("vss"))
-        for columns, value, detail in (
-            (
-                "any",
-                1.25,
-                "1.25 % of M1's gate area under m3 of bias, and 1.25 % of M2's "
-                "under m3 of bias",
-            ),
-            ("clear", 0, "no other nets' metal over the gates"),
-        ):
-            with self.subTest(columns):
-                pair = rows_group(name="pair", columns=columns, rows=("M1 | M2",))
-                rules = _measured(block, _drawn(block, pdk, pair, *tail), "sky130A")
-                self.assertAlmostEqual(rules["no unrelated metal"].value, value)
-                self.assertEqual(rules["no unrelated metal"].detail, detail)
-        quad = rows_group(name="quad", columns="clear", rows=QUAD[:2])
-        rules = _measured(block, _drawn(block, pdk, quad, *tail), "sky130A")
-        self.assertFalse(rules["no unrelated metal"].passed)
-        self.assertEqual(
-            rules["no unrelated metal"].detail,
-            "16.5 % of M1's gate area under m3 of inn, and 16.5 % of M2's under m3 "
-            "of inp",
-        )
 
     def test_one_row(self) -> None:
         """In one row: ABBA is a common centroid whose members' second
@@ -298,8 +304,7 @@ class RowsTest(unittest.TestCase):
                 plain = _measured(
                     block, _drawn(block, pdk, *_one_row("M1 M2 M2 M1")), pdk_name
                 )
-                items = (row("M1 M2 M2 M1", dummies=1), "M0", tap("vss"))
-                cell = _drawn(block, pdk, *items)
+                cell = _drawn(block, pdk, *_one_row("M1 M2 M2 M1", dummies=1))
                 self.assertTrue(cell.dummies)
                 rules = _measured(block, cell, pdk_name)
                 self.assertTrue(rules["dummies"].passed, rules["dummies"].detail)
@@ -320,15 +325,9 @@ class RowsTest(unittest.TestCase):
                 )
             with self.subTest(pdk=pdk_name, picture="quad"):
                 block = _pair(pdk, 4)
-                items = (
-                    row("M1 M2 | M1 M2", dummies=1),
-                    row("M2 M1 | M2 M1", dummies=1),
-                    row("M0 | M0", dummies=1),
-                    tap("vss"),
-                )
-                rules = _measured(block, _drawn(block, pdk, *items), pdk_name)
+                rules = _measured(block, _drawn(block, pdk, *_quad(1)), pdk_name)
                 failing = {r for r, rule in rules.items() if not rule.passed}
-                self.assertLessEqual(failing, {"dummies", "no unrelated metal"})
+                self.assertEqual(failing, {"dummies"})
                 self.assertEqual(
                     rules["dummies"].detail,
                     "at a diffusion's end: 2 of M1's 4 fingers and 2 of M2's 4",
@@ -345,7 +344,8 @@ class RowsTest(unittest.TestCase):
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             block = _mirror(pdk)
-            cell = _drawn(block, pdk, "M2 M1 M2", tap("vss"))
+            mirror = row("M2 M1 M2", name="mirror", sd="up")
+            cell = _drawn(block, pdk, mirror, _TAP)
             rules = _measured(block, cell, pdk_name)
             with self.subTest(pdk=pdk_name):
                 self.assertTrue(rules["interdigitation"].passed)
@@ -353,14 +353,15 @@ class RowsTest(unittest.TestCase):
                 self.assertGreater(rules["same diffusion lengths"].value, 50)
 
     def test_quad_with_a_row_between(self) -> None:
-        """The tail's row between the quad's halves puts its fingers in the
-        quad's array, and its halves more than 5 um apart: still a common
-        centroid, but not compact."""
+        """The tail's row between the quad's halves, 2 um from each, puts
+        its fingers in the quad's array, and its halves more than 5 um
+        apart: still a common centroid, but not compact."""
         for pdk_name in PDKS:
             pdk = pdk_lib.load(pdk_name)
             block = _pair(pdk, 4)
             with self.subTest(pdk=pdk_name):
-                rules = _measured(block, _drawn(block, pdk, *QUAD_APART), pdk_name)
+                cell = _drawn(block, pdk, *QUAD_APART, gaps=_APART)
+                rules = _measured(block, cell, pdk_name)
                 self.assertTrue(rules["common centroid"].passed)
                 self.assertTrue(rules["dispersion"].passed)
                 compactness = rules["compactness"]
@@ -989,23 +990,24 @@ class PlacedTest(unittest.TestCase):
         )
 
     def test_connect_over_a_block(self) -> None:
-        """A block drawn with rows, placed by `Layout.instance`, under the
-        parent's `connect` wire of its bias across its quad's upper row:
-        both members have as many fingers under it, so its group meets the
-        same metal. One of the block's own columns is another net's metal
-        over its gates, in its own cell, and the wire adds to it: that
-        shortfall is the parent's."""
+        """A block on native rows, routed from a picture that keeps its
+        pair's row clear of other nets' metal (`clear`), so that its group
+        meets no unrelated metal by itself, placed by `Layout.instance`
+        under the parent's `connect` wire of its bias across the pair's
+        row: both members have as many fingers under it, so its group meets
+        the same metal, and the wire is another net's metal over their
+        gates, which falls short of no unrelated metal: that shortfall is
+        the parent's."""
         pdk = pdk_lib.load("gf180mcuD")
-        layout_ = Layout(quads(NoParameters(), pdk), pdk)
-        x1 = layout_.instance("X1", quad_layout)
-        upper = max(
-            f.channel.cy
-            for f in fingers(x1.cell, quad(NoParameters(), pdk).package)
-            if f.device == "M1"
+        layout_ = Layout(biased(NoParameters(), pdk), pdk)
+        x1 = layout_.instance("X1", routed_layout)
+        package = routed(NoParameters(), pdk).package
+        (own,) = matching.report(x1.cell, package, "gf180mcuD").groups
+        self.assertTrue(_rules_of(own)["no unrelated metal"].passed)
+        middle = max(
+            f.channel.cy for f in fingers(x1.cell, package) if f.device == "M1"
         )
-        for net in ("inp", "inn", "outn", "outp", "vss"):
-            layout_.connect(net)
-        layout_.connect("bias", y=upper)
+        layout_.connect("bias", y=middle)
         cell = layout_.finish()
         report = matching.report(
             cell, layout_.schematic.package, "gf180mcuD", tested=[x1.cell]
@@ -1015,7 +1017,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(group.name, "X1:M1/M2")
         self.assertTrue(rules["same metal"].passed, rules["same metal"].detail)
         unrelated = rules["no unrelated metal"]
-        self.assertIn("m3 of inn and m4 of bias", unrelated.detail)
+        self.assertIn("under m4 of bias", unrelated.detail)
         self.assertEqual((unrelated.passed, unrelated.inner), (False, False))
         self.assertEqual(
             matching.problems(report),
@@ -1027,32 +1029,67 @@ class PlacedTest(unittest.TestCase):
 
 
 @generator(parameters=NoParameters, ports=_PAIR_PORTS)
-def quad(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+def routed(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """The pair, precise, of 4 fingers each."""
     _add_pair(pdk, netlist, 4, "precise")
 
 
-@layout(schematic=quad)
-def quad_layout(p: NoParameters, layout: Layout) -> None:
-    layout.rows(stack("core", rows=(*QUAD,)))
+# PLAIN's rows routed: each port's pin a column to the top edge, beside the
+# pair's row but for the outputs', which rise from their tracks above it,
+# and vss's the rail; the pair's tails and the tail's joined by a column
+# beside the rows (T), and the row of the pair kept clear of other nets'
+# metal (`clear`), which `finish` checks.
+ROUTING = """
+            I       X                               O        T   N   B
+top         ↑       ↑                               ↑            ↑   ↑
+            ║@inp   ║@outn                     @outp║        @inn║   ║@bias
+pair        ║  [    •━━ outn.sd↑         outp.sd↑ ━━•    ]       ║   ║    # M1 | M2
+            ║  [  tail.sd↑ ━━━━━━━━━━━━━━━━━━━ tail.sd↑ •]━━━•   ║   ║
+            ║  [      inp.g                   inn.g      ]   ║   ║   ║
+            ║           │                       │            ║   ║   ║
+            •━━━━━━━━━━━•                       •━━━━━━━━━━━━║━━━•   ║
+                            bias.g↑ •━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━•
+tail           [    vss.sd↓                              ]   ║            # M0 | M0
+               [  tail.sd↓ ━━━━━━━━━━━━━━━━━━━ tail.sd↓ •]━━━•
+vss            [─────────────── @vss ────────────────────]
+"""
 
 
-@generator(parameters=NoParameters, ports=_PAIR_PORTS)
-def quads(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """The quad, placed."""
+@layout(schematic=routed)
+def routed_layout(p: NoParameters, layout: Layout) -> None:
+    """The pair's rows as PLAIN places them, routed from `ROUTING`."""
+    native = layout.place_rows(*PLAIN)
+    expansion = expand(
+        parse(ROUTING), native, name="routed", techniques=(clear("pair"),)
+    )
+    draw(layout, expansion, native)
+
+
+@generator(parameters=NoParameters, ports=[])
+def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """The routed pair, placed, its nets the holder's own."""
     netlist.add(
         "X1",
-        quad(NoParameters(), pdk),
+        routed(NoParameters(), pdk),
         **{port.name: port.name for port in _PAIR_PORTS},
     )
 
 
-@layout(schematic=quads)
-def quads_layout(p: NoParameters, layout: Layout) -> None:
-    """The quad, placed, its pins joined."""
-    layout.instance("X1", quad_layout)
-    for port in _PAIR_PORTS:
-        layout.connect(port.name)
+@layout(schematic=holder)
+def holder_layout(p: NoParameters, layout: Layout) -> None:
+    """The routed pair, placed."""
+    layout.instance("X1", routed_layout)
+
+
+@generator(parameters=NoParameters, ports=[bias("bias")])
+def biased(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
+    """The routed pair, placed, its bias the port of the block that places
+    it."""
+    netlist.add(
+        "X1",
+        routed(NoParameters(), pdk),
+        **{port.name: port.name for port in _PAIR_PORTS},
+    )
 
 
 # --- Whose code a placed module is -------------------------------------------
@@ -1150,7 +1187,8 @@ class ForeignModulesTest(unittest.TestCase):
 
 
 class MainTest(unittest.TestCase):
-    """The test, from its arguments, of a layout that places the quad."""
+    """The test, from its arguments, of a layout that places the routed
+    pair."""
 
     def _run(self, *extra: str) -> tuple[int, str]:
         """The test's exit code and what it prints, with `extra`
@@ -1163,7 +1201,7 @@ class MainTest(unittest.TestCase):
             with contextlib.redirect_stdout(printed):
                 code = matching.main(
                     [
-                        f"--layout={__name__}:quads_layout",
+                        f"--layout={__name__}:holder_layout",
                         f"--parameters-file={empty}",
                         "--pdk=gf180mcuD",
                         *(
@@ -1175,11 +1213,11 @@ class MainTest(unittest.TestCase):
         return code, " ".join(printed.getvalue().split())
 
     def test_a_cell_of_another_blocks_code(self) -> None:
-        """The quad, another block's code, placed as the cell that its own
+        """The pair, another block's code, placed as the cell that its own
         test draws, passes; placed as a cell that no test draws, it fails
         the test."""
-        other = f"--other=//ic/ledare/layout:quad|{__name__}:quad|"
-        tested = f"--tested={__name__}:quad_layout|<empty>"
+        other = f"--other=//ic/ledare/layout:routed|{__name__}:routed|"
+        tested = f"--tested={__name__}:routed_layout|<empty>"
         untested = "is placed as a cell that no test of its own checks"
         code, printed = self._run(other, tested)
         self.assertEqual(code, 0, printed)
@@ -1188,12 +1226,12 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn(
             "The layout fails the matching test: "
-            f"X1, made by {__name__}:quad, the code of //ic/ledare/layout:quad, "
+            f"X1, made by {__name__}:routed, the code of //ic/ledare/layout:routed, "
             + untested,
             printed,
         )
         # Told of no other block, as a test of a layout that a package keeps
-        # may be, the quad is the block's own; its shortfalls are this
+        # may be, the pair is the block's own; its shortfalls are this
         # block's then, but for those of the cell that its test draws.
         code, printed = self._run()
         self.assertEqual(code, 1)
@@ -1206,33 +1244,33 @@ class MainTest(unittest.TestCase):
         them rather than drawing the layout, and cells of another module
         than the layout generator's schematic's are an error."""
         pdk = pdk_lib.load("gf180mcuD")
-        other = f"--other=//ic/ledare/layout:quad|{__name__}:quad|"
-        tested = f"--tested={__name__}:quad_layout|<empty>"
+        other = f"--other=//ic/ledare/layout:routed|{__name__}:routed|"
+        tested = f"--tested={__name__}:routed_layout|<empty>"
 
         def library(cell: Cell) -> bytes:
             return cell.library(pdk.name).SerializeToString(deterministic=True)
 
         with tempfile.TemporaryDirectory() as directory:
             cells = Path(directory) / "cells.binpb"
-            cells.write_bytes(library(quads_layout(NoParameters(), pdk)))
+            cells.write_bytes(library(holder_layout(NoParameters(), pdk)))
             read = self._run(other, tested, f"--cells={cells}")
             self.assertEqual(read, self._run(other, tested))
             self.assertEqual(read[0], 0, read[1])
-            # Cells of the module that place the quad drawn as a plain pair,
+            # Cells of the module that place the pair drawn as a quad,
             # which the layout generator doesn't draw: the test measures
             # them, a cell that no test of its own checks.
-            parent = Cell(quads(NoParameters(), pdk).name)
-            parent.place("X1", _drawn(quad(NoParameters(), pdk), pdk, *PLAIN))
+            parent = Cell(holder(NoParameters(), pdk).name)
+            parent.place("X1", _drawn(routed(NoParameters(), pdk), pdk, *QUAD))
             parent.freeze()
             cells.write_bytes(library(parent))
             code, printed = self._run(other, tested, f"--cells={cells}")
             self.assertEqual(code, 1)
             self.assertIn("is placed as a cell that no test of its own checks", printed)
-            cells.write_bytes(library(quad_layout(NoParameters(), pdk)))
+            cells.write_bytes(library(routed_layout(NoParameters(), pdk)))
             with self.assertRaisesRegex(
                 ValueError,
-                r"has the cells of quad_\w+, not of the module that "
-                r"quads_layout lays out from these parameters, quads_\w+",
+                r"has the cells of routed_\w+, not of the module that "
+                r"holder_layout lays out from these parameters, holder_\w+",
             ):
                 self._run(f"--cells={cells}")
 

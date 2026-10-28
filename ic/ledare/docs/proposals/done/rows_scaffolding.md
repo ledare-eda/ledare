@@ -1,8 +1,8 @@
 # Proposal: a plan format for the rows engine, with three producers and one compiler
 
 The API examples in this earlier proposal predate the explicit `Plan` and
-`Stack` migration. See [layout.md](../../layout.md#plans) for the implemented
-API and [groups.md](../groups.md) for the current composition design.
+`Stack` migration; !230 deleted that API and the rows engine, and
+[groups.md](../groups.md) has the composition design that it implemented.
 
 **Status: complete.** All numbered steps (1–6) are implemented, with
 the SKY130 resistor-load preamplifier in !92 completing step 6 (see
@@ -19,11 +19,12 @@ far each port's pins reach, the intent it keeps and a check of both from
 the drawn cell: see [Pins as built](#pins-as-built). It follows decisions
 agreed on 2026-10-15, and the answers to four of its open questions
 agreed for step 1 (see [Open questions](#open-questions)). Implementation
-decisions are recorded in [decisions/rows.md](../../decisions/rows.md) and the as-built
-sections below. The code it describes as today's is `main` before
-step 1a, with MR !32 (`t3code/rows-tier-rank`, which changes how
-`channels.assign_tracks` ranks tiered tracks) and the golden hashes (!35,
-`t3code/layout-golden`) merged, on which the work is based.
+decisions were recorded in [decisions/rows.md](../../decisions/rows.md), most
+of which !230 deleted with the rows engine, and in the as-built sections
+below. The code it describes as today's is `main` before step 1a, with MR
+!32 (`t3code/rows-tier-rank`, which changes how `channels.assign_tracks`
+ranks tiered tracks) and the golden hashes (!35, `t3code/layout-golden`)
+merged, on which the work is based.
 
 Step 2's `TWO_TRACKS` option is now built, with mixed-style and
 between-row cases through DRC, LVS and extraction on both PDKs, and a
@@ -523,7 +524,7 @@ message RowsPlan {
 
     enum Style {
       STYLE_UNSPECIFIED = 0;
-      // Four tracks of the pair's own (see decisions/rows.md): each net crosses
+      // Four tracks of the pair's own (see decisions/authored_routing.md): each net crosses
       // the axis on a middle track, and the lowest and highest tracks are
       // mirror images.
       FOUR_TRACKS = 1;
@@ -1283,8 +1284,9 @@ where it gets none, and its entry is then skipped.
 
 The library accepts any two nets without an image as twins; the generator
 pairs those that the rows map only to each other. So a plan may pair two
-nets of a larger group, which the generator doesn't (decisions/rows.md:
-"which two pair is arbitrary"), and measure it.
+nets of a larger group, which the generator doesn't (the rows engine's
+decisions, deleted with it in !230: "which two pair is arbitrary"), and
+measure it.
 
 ### Tests
 
@@ -1362,9 +1364,9 @@ nets of a larger group, which the generator doesn't (decisions/rows.md:
 ### Step 1c as built
 
 Step 1c (!44) is as above, but for these, each recorded in decisions/rows.md
-("Blocks draw plans", "A plan is validated before anything is drawn",
-"Plans that the generator doesn't make are drawn at random in the
-tests"):
+until !230 deleted them with the rows engine ("Blocks draw plans", "A plan
+is validated before anything is drawn", "Plans that the generator doesn't
+make are drawn at random in the tests"):
 
 - **Three more rules.** Mirror images have as many fingers per place,
   which `planning` refuses for a picture but the table above left out; a
@@ -1504,9 +1506,10 @@ measure it again with today's crossings; `rows_check_test` gets a quad
 with it.
 
 Pins on the other side, the rising net's right column and the falling
-net's left, which "A net that crosses the axis has one pin" measured as a
-near-tie (9.4 fF rather than 9.1 on GF180MCU, 12.2 rather than 12.3 on
-SKY130), would be a third `Pins` value, when a block needs it.
+net's left, which "A net that crosses the axis has one pin" (the rows
+engine's decision, deleted with it in !230) measured as a near-tie
+(9.4 fF rather than 9.1 on GF180MCU, 12.2 rather than 12.3 on SKY130),
+would be a third `Pins` value, when a block needs it.
 
 In the vocabulary:
 
@@ -1731,8 +1734,9 @@ returns the completed plan, and `Layout.rows(*items)` draws it;
 choices, including columns and track orders. This is how a block turns
 a row and gets routing for that turning. Editing a completed plan with
 `with_row` still changes only that statement: it does not complete the
-plan again. See [Completing a partial plan](../../layout.md#completing-a-partial-plan)
-and decisions/rows.md, "Blocks write their rows in Python".
+plan again. layout.md's "Completing a partial plan" and decisions/rows.md's
+"Blocks write their rows in Python" described it, until !230 deleted them
+with the rows engine.
 
 ## Later
 

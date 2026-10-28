@@ -1,11 +1,11 @@
 """Ledare's pictures, routing and lowering on the resistor-load
 preamplifier's picture, its layout
 (ic/blocks/resistor_preamp/resistor_preamp_layout.py): its rows, a row of
-resistors among them, drawn without the rows engine, its symmetry check's
-report, what explain shows of the overlay, the gaps that draw() derives
-and the orders that it completes, the quad kept clear, which expand and
-finish check, that names move nothing, and that it keeps its routing
-through every edit that the edit tools accept.
+resistors among them, its symmetry check's report, what explain shows of
+the overlay, the gaps that draw() derives and the orders that it
+completes, the quad kept clear, which expand and finish check, that names
+move nothing, and that it keeps its routing through every edit that the
+edit tools accept.
 
 The block's own layout tests are in
 ic/blocks/resistor_preamp/resistor_preamp_layout_test.py.
@@ -138,29 +138,13 @@ ROUTING under COLUMNS
 class ResistorPreampPictureTest(unittest.TestCase):
     maxDiff = None
 
-    def test_drawn_without_automatic_routing(self) -> None:
+    def test_drawn_on_native_rows(self) -> None:
         # Native rows, the loads a row of resistors among them, with a dummy
-        # at each end of each row of transistors, and authored routing:
-        # neither the rows engine's completion, drawing nor routing draws
-        # any of it, and the native placement draws none of the routing's
-        # layers.
-        with (
-            mock.patch(
-                "ic.ledare.layout.rows.generating.complete",
-                side_effect=AssertionError("automatic completion called"),
-            ),
-            mock.patch(
-                "ic.ledare.layout.rows.drawing.draw",
-                side_effect=AssertionError("automatic drawing called"),
-            ),
-            mock.patch(
-                "ic.ledare.layout.rows.routing.routed",
-                side_effect=AssertionError("automatic routing called"),
-            ),
-        ):
-            drawn_ = resistor_preamp_layout.resistor_preamp_layout.draw(
-                params(), pdks.load(PDK)
-            )
+        # at each end of each row of transistors, and authored routing: the
+        # native placement draws none of the routing's layers.
+        drawn_ = resistor_preamp_layout.resistor_preamp_layout.draw(
+            params(), pdks.load(PDK)
+        )
         native = drawn_.native_rows
         assert native is not None
         self.assertEqual(native.strips, {"R1": 2, "R2": 2})

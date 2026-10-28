@@ -50,7 +50,7 @@ from ic.ledare.schematic.schematic import (
         # Both crossing styles keep all other parasitic comparisons.
         # Output-to-supply capacitances may differ: the ordinary Spec
         # bounds their circuit effect (README.md, "Electrical contract
-        # and crossing choice"). This contract is independent of the plan.
+        # and crossing choice"). This contract is independent of the layout.
         ParasiticSymmetry(
             exclude_capacitances=(("outp", "vdd"), ("outp", "vss")),
         ),

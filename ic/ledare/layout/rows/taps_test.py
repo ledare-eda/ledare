@@ -9,7 +9,8 @@ import unittest
 from collections.abc import Sequence
 
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows import RowsError, building, taps, testing, validating
+from ic.ledare.layout.rows import building, taps, testing
+from ic.ledare.layout.rows.plan import RowsError
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk_pb2
 
@@ -47,8 +48,7 @@ class DistanceTest(unittest.TestCase):
     def test_a_tap_reaches_as_far_as_the_pdk_allows(self) -> None:
         """From the middle of the tap to the far edge of the row's
         diffusion, the PDK's limit is allowed and a grid step more isn't,
-        whether the tap is below the row or above it; before the rows are
-        placed, distances aren't checked."""
+        whether the tap is below the row or above it."""
         for name in testing.PDKS:
             tech = testing.tech(name)
             limit = tech.rules.max_tap_distance_nm
@@ -61,7 +61,6 @@ class DistanceTest(unittest.TestCase):
                     far = limit + tech.grid
                     with self.assertRaisesRegex(RowsError, _too_far(tech, line, far)):
                         taps.check_distances(tech, rows, _apart(drawn, far))
-                    validating.check_taps(rows, _apart(drawn, far))
 
     def test_the_nearest_tap_that_reaches_counts(self) -> None:
         """MN's tap below is too far, and the one above, nearer, is beyond

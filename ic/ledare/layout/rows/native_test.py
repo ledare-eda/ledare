@@ -6,7 +6,7 @@ import dataclasses
 import unittest
 
 from ic.ledare.layout.rows import native, testing
-from ic.ledare.layout.rows.plan import RowsError, row, tap
+from ic.ledare.layout.rows.plan import RowsError, Transistors, row, tap
 
 
 class NativeTest(unittest.TestCase):
@@ -222,7 +222,11 @@ class NativeTest(unittest.TestCase):
         for declarations, gaps, message in (
             ((), (), "no row has transistors"),
             ((row("M1 M2", sd="down"), ground), (), "requires each row"),
-            ((row("M1 M2", name="mirror"), ground), (), "requires sd"),
+            (
+                (Transistors(("M1", "M2"), sd=None, name="mirror"), ground),
+                (),
+                "requires sd",
+            ),
             ((transistors, tap("vss", name="mirror")), (), "repeats row name"),
             ((transistors,), (), "tap"),
             ((transistors, ground), (0, 0), "one gap"),

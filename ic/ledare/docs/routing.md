@@ -9,11 +9,10 @@ Depend on `//ic/ledare/layout/routing` in Bazel.
 A routing picture states such a construction as a drawing, which expands into
 these calls: see [pictures.md](pictures.md).
 
-This is an additional routing interface. `Layout.rows` still supplies its usual
-automatic placement and routing. `Layout.place_rows` supplies native
-placement of transistors, resistors and capacitors for authored routing,
-and `Layout.place_frames` frames of such rows side by side, alongside
-placed passive terminals and other explicit metal windows.
+`Layout.place_rows` supplies native placement of transistors, resistors
+and capacitors for authored routing, and `Layout.place_frames` frames of
+such rows side by side, alongside placed passive terminals and other
+explicit metal windows.
 Device geometry, taps, wells and guard rings belong to the surrounding
 layout construction.
 
@@ -245,10 +244,11 @@ run's variants ([sweeps.md](sweeps.md), "Things to know"). Its
 [qualification](../../blocks/voltage_divider/qualification/README.md) gives
 its results when it was the divider's layout.
 
-`place_rows` takes one flat picture, top to bottom. Each row and tap needs a
-unique name (letters, digits and underscores); transistor rows must state `sd`.
-The existing `|` mirror picture, diffusion sharing, finger splitting and
-`dummies` work as in automatic rows. The returned result resolves a row through
+`place_rows` takes one flat list of rows, top to bottom. Each row and tap
+needs a unique name (letters, digits and underscores); transistor rows must
+state `sd`. The `|` axis of a mirrored row, diffusion sharing, finger
+splitting and `dummies` work as layout.md's [Rows](layout.md#rows) says.
+The returned result resolves a row through
 its original Python declaration, not an equal copy. Contacts have stable names,
 real M1 landing windows, supporting rectangles and escape directions; `.sources`
 selects bundle bindings in physical left-to-right order. Tap rails are also named
@@ -330,9 +330,8 @@ a = native.row(cc).terminal("CC", "a")  # over the top plates, kind "terminal"
   proof keeps it from the plate itself, whatever the other metal's net, as
   metal that touched the plate would be part of it.
 
-A passive row needs no transistors; the rows engine (`Layout.rows`)
-doesn't take one. A frame of passive rows stands beside frames of
-transistors (see [Frames side by side](#frames-side-by-side)).
+A passive row needs no transistors. A frame of passive rows stands beside
+frames of transistors (see [Frames side by side](#frames-side-by-side)).
 
 A tap row's `m1` rail is the least that holds a via's pad either way,
 unless `place_rows(..., rail_widths={"mid": nm})` states how tall to draw
@@ -344,8 +343,7 @@ theirs, wide metal's beyond the layer's wide width, and the lowering takes
 the rail as it is drawn: a landing's pads within it, an array of cuts
 across its height, and a wire that continues it as tall
 (`continues=True`). Where the lowering widens the gaps, the rows placed
-again keep their rails' widths. The rows engine (`Layout.rows`) draws its
-rails at their least.
+again keep their rails' widths.
 
 `gaps` says how far apart neighbouring native row envelopes stand, top to
 bottom. Normally every gap is `auto` (from `ic.ledare.layout.layout`), which
@@ -483,19 +481,17 @@ for every layer. A bounding box can contain empty space; native
 shapes in the Layout remain the physical clearance obstacles. The result also
 exposes the native shapes, actual row envelopes and finger/dummy accounting.
 
-The rows engine validates devices, body topology and mirrored pairs before any
-shapes are added. Layout registers real and dummy fingers, retains the picture
-for errors, and checks promised dummy placement, port exports, device counts and
-connectivity in `finish`. As with automatic rows, one cell gets one row picture.
-`Stack`, groups, crossings and completed plans are rejected by this placement
-entry point: their routing directives would otherwise be silently discarded.
-A native result has no automatic routing `Plan` and adds nothing to `Layout.plans`.
-Instead, `Layout.state` takes statements of techniques on the native rows,
+Placement checks devices, body topology and mirrored pairs (the rows' own
+rules, `rows/checking.py`, and the schematic's pairs) before any shapes are
+added. Layout registers real and dummy fingers, keeps the rows' description
+for errors, and checks promised dummy placement, port exports, device counts
+and connectivity in `finish`. One cell gets one set of rows. `Layout.state`
+takes statements of techniques on the native rows,
 `shield(net, by=...)`, `clear(*rows)` and `spacing(a, b, times=k)` from
 `ic.ledare.layout.layout`, which `finish` checks from the drawn cell; a
 routing picture's `draw` states its own so (see
 [pictures.md](pictures.md#techniques)). It refuses them, and states none, on
-rows that aren't placed, in a rows-engine layout, after `finish`, for a shield
+rows that aren't placed, after `finish`, for a shield
 that isn't a supply or ground port, a net shielded by two, a spacing of a net
 that isn't the schematic's, or of a net from its own shield.
 
@@ -928,8 +924,7 @@ inspection now use the public native-placement and lowering results described ab
 The comparator still needs separate default qualification; see
 [proposals/done/routing.md](proposals/done/routing.md).
 
-Native placement is owned by `rows/native.py`, using the same device builders,
-body validation and spacing calculation as automatic rows. It does not run the
-automatic planner/router and discard its wires. The automatic rows goldens remain
-unchanged. Adoption as a block default follows its own parameter and electrical
+Native placement is owned by `rows/native.py`, with the rows' device
+builders, body validation and spacing calculation (`//ic/ledare/layout/rows:placement`).
+Adoption as a block default follows its own parameter and electrical
 qualification.

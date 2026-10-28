@@ -28,8 +28,8 @@ gates' contacts are at +-6.85 um on gf180mcuD and one on the axis on
 sky130A, so no one order of the picture's could land X on them.
 
 The inputs cross the axis on four m2 tracks above the pair, i3 to i0, as
-the preamplifier's do (decisions/rows.md, "Nets that cross the axis cross
-on four m2 tracks"): each side has a column for each input, standing on
+the preamplifier's do (decisions/authored_routing.md, "Nets that cross the
+axis cross on four m2 tracks"): each side has a column for each input, standing on
 the upper row's gate, E (inp) and G (inn) on the left, and each falls
 through that row to a feed below it, which reaches the lower row's gate of
 its input on its side, under the other column: E's to inp's under G, G's

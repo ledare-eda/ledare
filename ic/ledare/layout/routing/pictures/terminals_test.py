@@ -406,8 +406,8 @@ class LayoutTest(unittest.TestCase):
         layout = Layout(_unpaired(pdk), pdk)
         with self.assertRaisesRegex(
             LayoutError,
-            r"the plan mirrors \(M1, M2\), which with \(R1, R2\) is a symmetry|"
-            r"the plan mirrors \(M1, M2\), \(R1, R2\), which is a symmetry",
+            r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a symmetry|"
+            r"the rows mirror \(M1, M2\), \(R1, R2\), which is a symmetry",
         ):
             layout.place_rows(
                 resistors("R1 | R2", name="loads"),

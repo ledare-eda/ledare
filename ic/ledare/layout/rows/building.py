@@ -2,7 +2,7 @@
 coordinates, centred on x = 0 with its sources and drains up
 (`build_mos`), and each tap row 1 um wide from x = 0 (`upright`, both);
 then turned over for sources and drains down (`turned`, and `facing` for
-every row as its plan turns it) and moved into place (`shifted`).
+every row as its declaration turns it) and moved into place (`shifted`).
 
 A row that isn't mirrored is centred on the middle of its diffusion,
 rounded down to the grid. A symmetric row is drawn half by half, each from
@@ -10,17 +10,17 @@ its own transistors and ending at x = 0, the axis, and the right half is
 mirrored (x to -x): the halves' shapes are mirror images, with each half's
 own nets, where they share diffusion alike, which they may not where nets
 have no image. Where the halves' diffusion doesn't meet at the axis, their
-straps nearest it keep `Dimensions.axis` from it, so that mirror images'
-tracks can share an index. A row's dummies (`MosRow.dummies`) stand at its
+straps nearest it keep `axis_clearance` from it, so that mirror images'
+tracks above them can share a height. A row's dummies (`MosRow.dummies`) stand at its
 outer ends: both ends of a row that isn't mirrored, and each half's end
 away from the axis, so that the halves are still mirror images.
 
 A row's terminals (`mos.Terminal`) are where its straps end at its edges,
 on the side of its sources and drains ("sd") or of its gates; turned and
-moved with the row, they are where routing goes on from. The tap checks,
-routing and stacking need only a tap row's height, which doesn't depend
-on its width, so tap rows are drawn across the cell only once the rows
-are placed (see `drawing`).
+moved with the row, they are where routing goes on from. The tap checks
+and stacking need only a tap row's height, which doesn't depend on its
+width, so tap rows are drawn across the rows only once those are placed
+(see `native.place`).
 """
 
 from __future__ import annotations
@@ -29,12 +29,21 @@ from collections import defaultdict
 from collections.abc import Sequence
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import mos
+from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.rows.planning import MosRow, Row
 from ic.ledare.layout.tech import Tech
+
+
+def axis_clearance(tech: Tech) -> int:
+    """How far from the axis the straps of a mirrored row's halves keep,
+    where their diffusion doesn't meet at it: far enough for "m2" tracks
+    that reach half a via pad past mirror images' straps, x and -x, towards
+    the axis to keep the space of "m2" across it, on the grid."""
+    via1 = primitives.via_pad(tech, "m2", "via1", horizontal=True)
+    via2 = primitives.via_pad(tech, "m2", "via2", horizontal=True)
+    return tech.snap_up(max(via1.width, via2.width) // 2 + -(-tech.space("m2") // 2))
 
 
 def _mirrored(shapes: list[Shape]) -> list[Shape]:
@@ -89,7 +98,7 @@ def build_mos(tech: Tech, row: MosRow) -> mos.Row:
     join = last.mosfet.g == image_last.mosfet.g and (
         _head_run(row.groups) == _head_run(row.images)
     )
-    clearance = dimensions(tech).axis
+    clearance = axis_clearance(tech)
     halves = []
     for groups in (row.groups, row.images):
         half = mos.mos_row(

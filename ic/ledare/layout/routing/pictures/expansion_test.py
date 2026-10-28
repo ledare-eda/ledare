@@ -446,7 +446,7 @@ class PadsTest(unittest.TestCase):
         # Q's column lands on its rows' q contacts through an m2 run from its
         # via to each contact's access (•━• q.sd↑), whose pads overlap. A
         # wire of m2's minimum area alone held it 0.24 um (gf180mcuD) and
-        # 0.345 um (sky130A) off its contacts; the rows engine stands its
+        # 0.345 um (sky130A) off its contacts; the rows engine stood its
         # crossing columns 0.09 and 0.19 um off theirs, one m2 pad over both
         # vias. On gf180mcuD the two vias' pads and the wire meet m2's
         # minimum area from 0.14 um on, which holds the column there; on

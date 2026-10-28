@@ -15,15 +15,12 @@ py_library(
     deps = [
         ":abutment",
         ":cells",
-        ":connections",
-        ":frames",
         ":pinning",
         ":techniques",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/rows",
         "//ic/ledare/layout/rows:placement",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -31,104 +28,21 @@ py_library(
     ],
 )
 
+# An inverter on native rows, routed from a picture: a finished cell of
+# transistors for Ledare's tests (see inverter_case.py).
 py_library(
-    name = "connections",
-    srcs = ["connections.py"],
-    deps = [
-        ":cells",
-        "//ic/ledare/circuit",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:placement",
-    ],
-)
-
-py_library(
-    name = "frames",
-    srcs = ["frames.py"],
-    deps = [
-        ":cells",
-        ":fingers",
-        ":pinning",
-        ":techniques",
-        "//ic/ledare/circuit",
-        "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:placement",
-    ],
-)
-
-py_library(
-    name = "composition_cases",
+    name = "inverter_case",
     testonly = True,
-    srcs = ["composition_cases.py"],
+    srcs = ["inverter_case.py"],
     deps = [
         ":layout",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_library(
-    name = "connection_cases",
-    testonly = True,
-    srcs = ["connection_cases.py"],
-    deps = [
-        ":layout",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "connection_test",
-    size = "small",
-    srcs = ["connection_test.py"],
-    deps = [
-        ":cells",
-        ":composition_cases",
-        ":connection_cases",
-        ":connections",
-        ":layout",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:plan_py_pb2",
-        "//ic/ledare/layout/rows:testing",
-    ],
-)
-
-py_test(
-    name = "attachment_test",
-    size = "small",
-    srcs = ["attachment_test.py"],
-    deps = [
-        ":cells",
-        ":connection_cases",
-        ":connections",
-        ":frames",
-        ":layout",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:testing",
-    ],
-)
-
-py_test(
-    name = "composition_test",
-    size = "small",
-    srcs = ["composition_test.py"],
-    deps = [
-        ":cells",
-        ":composition_cases",
-        ":frames",
-        ":layout",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
+        "//ic/ledare/layout/routing/pictures",
     ],
 )
 
 # Checks of a cell's pins, from what was drawn: the edges where the
-# schematic says that a parent joins its ports, and what the rows' plan
-# states of their pins.
+# schematic says that a parent joins its ports, and where along them the
+# layout states their pins.
 py_library(
     name = "pinning",
     srcs = ["pinning.py"],
@@ -148,10 +62,10 @@ py_library(
     ],
 )
 
-# Checks of the techniques that a cell's rows state in their plan, or that
-# authored routing states on native rows (Layout.state), from what was
-# drawn: where each pair of nets that cross the axis crosses, shields, rows
-# kept clear, nets kept a distance apart.
+# Checks of the techniques that a cell's native rows state, or that
+# authored routing states on them (Layout.state), from what was drawn: the
+# rows' dummies, shields, rows kept clear, nets kept a distance apart and
+# wires drawn wide.
 py_library(
     name = "techniques",
     srcs = ["techniques.py"],
@@ -173,8 +87,8 @@ py_proto_library(
 )
 
 # Cells, and the primitives, rows of transistors and of taps (mos), resistors
-# and capacitors that draw them from a PDK's rules. The rows engine, which
-# lays out rows of transistors with these, is a package of its own,
+# and capacitors that draw them from a PDK's rules. The rows' placement,
+# which places rows of transistors with these, is a package of its own,
 # //ic/ledare/layout/rows, which depends on this library and not the other
 # way round.
 py_library(
@@ -420,11 +334,13 @@ py_test(
         ":generate",
         ":golden",
         ":golden_py_pb2",
+        ":inverter_case",
         ":layout",
         ":matching",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -782,6 +698,8 @@ py_test(
         "//ic/ledare:child",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -801,16 +719,15 @@ py_library(
         ":cells",
         ":check",
         ":dummies",
-        ":eda",
         ":gds",
+        ":inverter_case",
         ":layout",
-        ":mirror",
         ":verification_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
-        "//ic/ledare/circuit",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
@@ -819,8 +736,9 @@ py_library(
     ],
 )
 
-# Recognises the fingers of the rows engine's pictures and of
-# rows_check_test's layouts, and of transistors drawn with shapes.
+# Recognises the fingers of the rows of the placement's tests, placed
+# natively, and of rows_check_test's layouts, and of transistors drawn with
+# shapes.
 py_test(
     name = "fingers_test",
     size = "small",
@@ -832,7 +750,7 @@ py_test(
         ":rows_check_cases",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
@@ -851,6 +769,7 @@ py_test(
         ":layout",
         ":places",
         "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -864,12 +783,14 @@ py_test(
     size = "small",
     srcs = ["layout_test.py"],
     deps = [
+        ":cells",
+        ":inverter_case",
         ":layout",
-        ":names",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
@@ -884,12 +805,11 @@ py_test(
     srcs = ["pinning_test.py"],
     deps = [
         ":cells",
+        ":inverter_case",
         ":layout",
         ":pinning",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -906,41 +826,11 @@ py_test(
         ":layout",
         ":techniques",
         "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout/rows",
+        "//ic/ledare/layout/rows:placement",
         "//ic/ledare/layout/rows:testing",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
-    ],
-)
-
-py_test(
-    name = "shields_test",
-    size = "small",
-    srcs = ["shields_test.py"],
-    deps = [
-        ":cells",
-        ":layout",
-        ":techniques",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
-    ],
-)
-
-py_test(
-    name = "spacings_test",
-    size = "small",
-    srcs = ["spacings_test.py"],
-    deps = [
-        ":cells",
-        ":layout",
-        ":techniques",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/layout/rows:testing",
-        "//ic/ledare/pdk",
-        "//ic/ledare/schematic",
     ],
 )
 
@@ -980,7 +870,7 @@ py_test(
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
-            "//ic/ledare/layout/rows",
+            "//ic/ledare/layout/routing/pictures",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/pdk:pdk_py_pb2",
@@ -1000,12 +890,15 @@ py_test(
     ]
 ]
 
-# Lays out rows of transistors of many kinds and sizes, via stacks and wires
-# between blocks, and checks each with DRC and LVS, on each PDK.
+# Places rows of transistors of many kinds and sizes, unrouted, and checks
+# each with DRC; and via stacks and wires between blocks with DRC and LVS;
+# on each PDK.
 [
     py_test(
         name = "rows_check_test_" + pdk,
-        # Runs Magic, netgen and KLayout on each of its layouts, four at a time.
+        # Medium: running the PDK's DRC decks on each of its 35 layouts, and
+        # Magic's extraction and netgen on the two routed ones, four at a
+        # time, took 14 to 19 s with other jobs running.
         size = "medium",
         srcs = ["rows_check_test.py"],
         args = [
@@ -1025,16 +918,15 @@ py_test(
             ":cells",
             ":check",
             ":dummies",
-            ":eda",
             ":gds",
+            ":inverter_case",
             ":layout",
-            ":mirror",
             ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",
             "//ic/ledare:units_py_pb2",
-            "//ic/ledare/circuit",
-            "//ic/ledare/layout/rows",
+            "//ic/ledare/circuit:circuit_py_pb2",
+            "//ic/ledare/layout/rows:placement",
             "//ic/ledare/layout/rows:testing",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
@@ -1055,10 +947,10 @@ py_test(
     srcs = ["hierarchy_test.py"],
     deps = [
         ":cells",
+        ":inverter_case",
         ":layout",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
-        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -1171,36 +1063,3 @@ py_test(
         "@pypi//numpy",
     ],
 )
-
-[
-    py_test(
-        name = "composition_check_test_" + pdk,
-        size = "medium",
-        srcs = ["composition_check_test.py"],
-        args = [
-            pdk,
-            "$(rlocationpath //tools/magic)",
-            "$(rlocationpath @eda//:netgen)",
-            "$(rlocationpath //tools/klayout:strmrun)",
-        ],
-        data = [
-            "//tools/klayout:strmrun",
-            "//tools/magic",
-            "@eda//:netgen",
-        ],
-        main = "composition_check_test.py",
-        tags = ["cpu:4"],
-        deps = [
-            ":composition_cases",
-            ":connection_cases",
-            ":layout",
-            ":rows_check_cases",
-            "//ic/ledare/pdk",
-            "//ic/ledare/pdk:" + pdk,
-        ],
-    )
-    for pdk in [
-        "gf180mcuD",
-        "sky130A",
-    ]
-]

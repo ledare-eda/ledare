@@ -49,7 +49,6 @@ class DoubleTailAuthoredLayoutTest(unittest.TestCase):
                     any(s.layer in ("m2", "m3", "m4") for s in native.shapes)
                 )
                 cell = authored.finish()
-                self.assertFalse(authored.plans)
                 self.assertEqual(
                     tuple(cell.shapes[: len(native.shapes)]), native.shapes
                 )

@@ -1,8 +1,8 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229 and
-!233 reported about Ledare itself (gaps, footguns, error messages,
+!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230
+and !233 reported about Ledare itself (gaps, footguns, error messages,
 ergonomics, tooling and docs), each claim about the code checked against
 `main`, and the work that those merge requests left in flight. Each item
 is small enough for a merge request of its own, or names the proposal
@@ -29,6 +29,7 @@ An item names the merge requests whose authors raised it:
 | !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
 | !220 | The gaps between frames derived, the frames placed again by the rules at their new heights (composition.md's step 6) |
 | !229 | Symmetry declarations within one frame (`frame=`), and the Miller OTA's pictures (composition.md's step 7) |
+| !230 | The rows engine's routing deleted, its tests ported to native rows (composition.md's step 9) |
 | !233 | A spec's DC states declared by `@operating_point`, or refused by `no_operating_point="why"` in its class statement (electromigration.md's step 1) |
 
 An item that several raised bit more than once. Citations name files
@@ -61,20 +62,6 @@ and functions rather than lines, which move.
   lowerings rather than 40 for the folded cascode) are done. Left are
   the lowerings that `draw` still repeats and the solves that the
   lowering's queries and tie-breaks make (gap 21's *Left*).
-- **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
-  `Corridor`, `Route`). Its design, [composition.md](composition.md), is
-  agreed (!197); its step 1, rows of resistors among a stack's rows, which
-  a picture routes through their terminals' labels, is built (!209), and
-  so are its step 2, the resistor-load preamplifier's picture (!210), its
-  step 3, the voltage divider's pictures (!213), its step 4, rows of a
-  capacitor (!216), its step 5, frames of rows side by side (!217), its
-  step 6, the gaps between them derived (!220), and its step 7, symmetry
-  declared within a frame and the Miller OTA's pictures (!229); step 9,
-  deleting the rows engine's routing, isn't.
-- **Deleting the rows engine's routing** (routing_pictures.md, "Next",
-  step 9): no block's layout uses it since the last, `miller_ota`, draws
-  from pictures (!229); the current DAC and the resistor-load
-  preamplifier do since !206 and !210.
 - **Dummies at the current mirror's ends: deferred.** Its area limit
   was its reason for none. With `auto` gaps a mirror with a dummy at
   each end fits (50.4 µm² against 65.5 on gf180mcuD, 37.3 against 45.75
@@ -182,9 +169,9 @@ costs:
   side of a row's bundle ([In flight](#in-flight)), would draw the folded
   cascode's and the resistor-load preamplifier's quad's fingers at any count
   in the notation. The rows engine stated a crossing's style as a plan
-  statement that parameters could set (layout.md, "Crossing styles"); a
-  picture draws one, so the StrongARM's crossing on four tracks is a layout
-  of its own (`strongarm_four_tracks_layout.py`), which a sweep selects for
+  statement that parameters could set; a picture draws one, so the
+  StrongARM's crossing on four tracks is a layout of its own
+  (`strongarm_four_tracks_layout.py`), which a sweep selects for
   all its variants or none ("Only a whole sweep draws another layout that a
   block keeps, and no variant", whose remedy is the cheaper one there).
   Authors wrote generators for their pictures in scratch code instead: four
@@ -338,17 +325,40 @@ costs:
   "rz")`). *Proposal:* no order between two runs that the column between
   them joins, at the column's cells.
 - **A port's pin is the wire that its label touches, so a pin that
-  reaches one edge past vias is short** (!229). The Miller OTA's inputs
-  rise from their gates to the top edge through their crossing's vias,
-  so their pins are the columns above the crossing, 0.33 µm tall on
+  reaches one edge past vias is short** (!229, !230). The Miller OTA's
+  inputs rise from their gates to the top edge through their crossing's
+  vias, so their pins are the columns above the crossing, 0.33 µm tall on
   gf180mcuD and 0.315 µm on sky130A, as short as the lowering can make
   them, where the rows engine's ran from the pair's gates: too short for
   `Layout.connect`, whose trunk's via needs its pad on the pin (the
   sky130A `ibias` pin, 6.76 µm, finds no free height for the trunk across
   the compensation's `m4`). A port marked
   `↕` exports a column through vias, but only one from the top edge to
-  the bottom. *Proposal:* `↕` on a column that reaches one edge exports
-  it from that edge to its far end, as the rows engine's `reach="top"`.
+  the bottom. So two inverters side by side, one's output at the top and
+  the next's input at the bottom, can't be joined by `connect`: the
+  output's pin starts at the PMOS's drain, above the next's input's top,
+  and `rows_check_test`'s chain of such stages, which the engine drew,
+  went with it (!230); Ledare's `inverter_case.draw_stage` draws `y`'s
+  pin itself, an `m3` rectangle from the NMOS's drain to the top edge.
+  *Proposal:* `↕` on a column that reaches one edge exports it from that
+  edge to its far end, as the rows engine's `reach="top"`.
+- **Nothing routes rows that no picture was written for** (!230). The
+  rows engine routed any rows; a picture routes the rows it was drawn
+  for. So the tests over a matrix of devices now check placement alone:
+  `rows_check_test`'s 41 cases (one to four fingers, widths from the
+  narrowest to 10 µm, lengths to 2 µm, multipliers split across rows,
+  mirrored halves drawn unalike, dummies at rows that end on other nets
+  than their bulk) pass DRC unrouted, `m1`'s least area exempted on the
+  contacts, and the checks of `finish` that an open cell can pass, but
+  no LVS, so an extraction of devices at those sizes is checked only
+  where a block draws them; dummies tied where they are keep LVS on rows
+  of their own (`routing/pictures/dummy_cases.py`), and a dummy whose
+  gate is routed only in the resistor-load preamplifier, on sky130A; and
+  `fingers_test`'s 400 random pictures per PDK, which the engine drew
+  whole, are placed only. *Proposal:* the quick automatic default that
+  decisions.md's "Routing is authored on placed terminals, ..." leaves
+  to be built, first for a row of transistors and its taps, a column per
+  net, which the matrix needs.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -447,6 +457,22 @@ costs:
   past the feeds between them. The tools under
   [Tooling](#tooling-and-iteration-time) that describe a layout would
   show the rest.
+- **On sky130A, a full-height strap extracts more coupling with resistor
+  networks than without** (!230). `check_test`'s `STAGE`, two NMOS over
+  their tap with `g`'s pin a strap from the bottom edge to the top
+  (`@g↕`), extracted 0.80 fF from `g` to `s` with networks and 0.62 fF
+  without; Ledare's inverter fixture's `vdd` 0.90 against 0.80 fF to
+  `vss`. With `g`'s pin its column's top wire, both give 0.62 fF, and so
+  does the extraction without networks of `eda._flat`'s flattened copy,
+  so the labels aren't the cause; gf180mcuD agrees in every case.
+  `check_test`'s capacitance test now draws that pin as the top wire
+  (`CHAIN`, whose comment has the numbers), and
+  `test_extraction_of_a_strap_pins_capacitance` pins the strap's ratio
+  between 1.1 and 1.5 on sky130A, so that it fails once the difference
+  is fixed, or if it grows. The inverter block's supplies are such
+  straps, so its post-layout netlist may count the difference too.
+  *Proposal:* find which of Magic's steps adds it, then fix it or record
+  it in decisions/verification.md.
 - **A port that declares no edge may be drawn to one edge, without a
   word** (!210). The rows engine refused a port's pins that reach one
   edge where the schematic declares none, as a parent may then join the
@@ -692,17 +718,23 @@ costs:
   !190 conflicted in nine files. Neither layout reads an option from
   it now (those fields are reserved). *Proposal:* when a layout next
   needs an option, it gets a message of its own.
-- **An option for native rows only has no place on `tap()`** (!188).
-  `plan_test` requires every field of the plan's Python types, `Taps`
-  among them, to reach the plan's proto
-  (`test_test_plans_set_every_field_of_the_python_types`), so a tap
-  row's settings split between `tap()` and
-  `place_rows(rail_widths=...)`. *Proposal:* let a field be marked
-  native-only.
+- **A tap row's rail width is an argument of `place_rows`, not of
+  `tap()`** (!188). It was kept off `tap()` because the rows engine's plan
+  proto had to hold every field of `Taps`; since !230 nothing does, so a
+  tap row's settings split between `tap()` and
+  `place_rows(rail_widths=...)` for no reason left. *Proposal:*
+  `tap(..., rail_width=nm)`.
+- **`rows/plan.py` holds no plan** (!230). It keeps the rows'
+  declarations (`row`, `tap`, `Transistors`, `Taps`) and their errors,
+  but its name, `PlanError` (raised for a declaration that isn't a row)
+  and its import by every placement module, the pictures' expansion and
+  `layout.py` still say "plan", a concept that is gone. The name stayed
+  so that the deletion changed no import. *Proposal:* rename it
+  (`rows/declarations.py`, `RowError`), a mechanical change of its own.
 - **`finish` numbers native rows without their passive rows**
   (`techniques.undummied`, from `Layout.finish`). Where a row's drawn
-  dummies differ from what it states, the message names the row by
-  `Stack.row_name`, among the rows of transistors and taps only, so with a
+  dummies differ from what it states, the message names the row as
+  `rows[k]` among the rows of transistors and taps only, so with a
   passive row above it its `rows[k]` isn't the one that `place_rows` was
   given; the row's repr beside it says which. Native placement's own
   error numbers them as `place_rows` takes them. *Proposal:* the same
@@ -817,12 +849,14 @@ costs:
   back. *Proposal:* a golden test of Ledare's fixtures' drawings, a golden
   per case and PDK, which `golden_update` updates as it does the blocks'.
 - **A golden keeps each error in full, so a message's wording changes
-  it** (!229). Rebased onto main, the Miller OTA's size-variants golden
-  changed twice in wording alone, !219's `Rows:` listing and !222's frame
-  names, 7 of its 24 entries each time and every hash the same; each
-  took a run with `--update` and a fixup of the commit that adds the
-  golden. *Proposal:* the golden keeps an error's first paragraph, what
-  can't hold, and leaves the placement's listing out.
+  it** (!229, !230). Rebased onto main, the Miller OTA's size-variants
+  golden changed twice in wording alone, !219's `Rows:` listing and
+  !222's frame names, 7 of its 24 entries each time and every hash the
+  same; each took a run with `--update` and a fixup of the commit that
+  adds the golden. !230's "places in the rows", where the message said
+  "in the plan", changed 30 entries of nine size-variants goldens.
+  *Proposal:* the golden keeps an error's first paragraph, what can't
+  hold, and leaves the placement's listing out.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
@@ -878,6 +912,28 @@ costs:
   record states it beside its command, and a variant, which runs its
   block's layout, can't select one. *Proposal:* a sweep file's field, or
   a variant's, naming another of the block's layout generators.
+- **A comment in a block's Python reruns its spec's simulations** (!230).
+  Bazel keys an action on its inputs' contents, and the actions that
+  measure a block's spec run a tool that imports its generator
+  (`--generator=ic.blocks.strongarm.strongarm:strongarm`), so every file
+  of the block's code is in the tool's runfiles. !230 changed only
+  comments and docstrings in five blocks' sources (`strongarm.py`,
+  `strongarm_four_tracks_layout.py`, `folded_cascode_layout.py`,
+  `ota_low_offset_layout.py`, `preamp_layout.py`), for the rows engine's
+  deletion; for each of those blocks that reruns every
+  measurement of its spec, before and after layout, and of its symmetry
+  test (328 `LedarePlan` actions for the StrongARM), its layout action
+  and the tests whose runfiles hold its code, the DRC and LVS of its
+  alternative layouts among them (`strongarm_four_tracks_check_test`,
+  which draws the layout itself), though nothing drawn or simulated
+  changes. The layout action draws the same GDS, so the default layout's
+  DRC, LVS and extraction, which take the GDS and the netlist, stay
+  cached. A requirements file's comments cost nothing: the genrule that
+  checks it writes the values without them, so what reads them is
+  unchanged. *Proposal:* the measuring actions take the circuit, built
+  from the block's code by an action of its own, as DRC, LVS and the
+  extraction take the GDS, so that an edit that changes neither reruns
+  only that action.
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.
@@ -904,6 +960,10 @@ costs:
 - One picture drew everything that the rows engine drew, on both
   PDKs, and the mirror bank's full symmetry could be stated with the
   tools there were.
+- Deleting the rows engine's routing (!230), 33,600 lines of code and
+  tests, changed no block's golden: its placement had been a target of
+  its own (`:placement`) that imported nothing of the routing, so the
+  routing went whole, and ty named every import of what went.
 - The strict check of known mismatches caught rules that a port came
   to meet, and the goldens showed that a change moved no layout.
 - `draw` fails in about a second, naming each constraint of a conflict
@@ -1015,7 +1075,7 @@ costs:
   `spacing.clearance` keeps no space between* (!217, refuted in its
   review): it places each cell beside the box of those before it,
   implants included (`Cell.bbox`), before it moves it by the clearance,
-  and the rows engine's `Beside` starts at the box too. Only
+  and the rows engine's `Beside` started at the box too. Only
   `place_frames` starts a frame at the one before's envelope, which leaves
   the rows' implants out, so it keeps n+ and p+ apart itself
   (`native._IMPLANTS`), where on gf180mcuD they would overlap by up to

@@ -25,7 +25,7 @@ table below, and read its guide and its area decisions. Of an area file in
 | Write, edit or expand a routing picture | [pictures.md](ic/ledare/docs/pictures.md) | [Authored routing, Routing pictures](ic/ledare/docs/decisions/authored_routing.md#routing-pictures) |
 | Place native rows or frames | [routing.md, Native transistor rows](ic/ledare/docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](ic/ledare/docs/decisions/authored_routing.md#native-rows-and-frames) |
 | Write or lower authored routing in Python | [routing.md](ic/ledare/docs/routing.md) | [Authored routing](ic/ledare/docs/decisions/authored_routing.md) |
-| Change the automatic rows engine | [layout.md, Rows](ic/ledare/docs/layout.md#rows) | [Rows engine](ic/ledare/docs/decisions/rows.md) |
+| Change the rows' placement: row and tap declarations, fingers, taps, dummies | [layout.md, Rows](ic/ledare/docs/layout.md#rows) | [Rows' placement](ic/ledare/docs/decisions/rows.md) |
 | Change DRC, LVS, extraction or matching checks | [layout.md, Checks](ic/ledare/docs/layout.md#checks) | [Verification](ic/ledare/docs/decisions/verification.md) |
 | Explore parameters with a sweep | [sweeps.md](ic/ledare/docs/sweeps.md) | [specs.md, Sweeps](ic/ledare/docs/decisions/specs.md#sweeps) |
 | Refresh qualification tables or published areas | [Qualification tables](ic/ledare/docs/writing_a_block.md#qualification-tables) | [specs.md, Qualification tables](ic/ledare/docs/decisions/specs.md#qualification-tables) |
@@ -115,8 +115,8 @@ image. To zoom in, see "Looking at a layout" in
 A test of a block (its rules, its bench, a layout that it keeps) goes in
 the block's package. A test of Ledare goes in `ic/ledare`, with a fixture of
 Ledare's own that copies no block, or, where it needs a real block as a
-specimen (explain, edit invariance, what the rows engine or the lowering
-completes on a block), in `ic/framework_tests` (see its README.md).
+specimen (explain, edit invariance, what the lowering completes on a
+block), in `ic/framework_tests` (see its README.md).
 `ic/ledare` never depends on `ic/blocks`, nor `ic/blocks` on
 `ic/framework_tests`; visibility enforces it. `//ic/ledare/...`
 doesn't run the framework tests: after a change to Ledare, run

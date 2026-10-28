@@ -1,6 +1,6 @@
-"""rows_check_test's crossing cases, drawn from routing pictures with their
-outputs crossing on four tracks (crossing_cases.py), pass DRC, LVS and the
-parasitic-symmetry check on a PDK, as the rows engine's layouts of them do.
+"""The crossing cases (crossing_cases.py), blocks whose nets cross the axis
+on four tracks, drawn from routing pictures, pass DRC, LVS and the
+parasitic-symmetry check on a PDK.
 
 Usage: crossings_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>

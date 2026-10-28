@@ -263,23 +263,6 @@ py_test(
     ],
 )
 
-# The rows engine completing a partial plan, on the preamplifier's rows,
-# which the block draws from a picture (ic/ledare/docs/layout.md,
-# "Completing a partial plan").
-py_test(
-    name = "preamp_plan_test",
-    size = "small",
-    srcs = ["preamp_plan_test.py"],
-    deps = [
-        "//ic/blocks/preamp",
-        "//ic/blocks/preamp:preamp_parameters",
-        "//ic/blocks/preamp:preamp_py_pb2",
-        "//ic/ledare/layout",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-    ],
-)
-
 # That real blocks' Monte Carlo samples deal the same units before and
 # after layout, the buffer's inverters and the preamplifier's quads.
 py_test(
@@ -406,37 +389,6 @@ py_test(
     ],
 )
 
-# Resizing repairs of a plan of the rows engine's over the Miller OTA's
-# schematic, the composition that its layout drew until it drew from
-# pictures, stated in the plan API, through DRC and LVS.
-py_test(
-    name = "miller_ota_routing_test",
-    size = "medium",
-    srcs = ["miller_ota_routing_test.py"],
-    args = [
-        "$(rlocationpath //tools/magic)",
-        "$(rlocationpath @eda//:netgen)",
-        "$(rlocationpath //tools/klayout:strmrun)",
-    ],
-    data = [
-        "//tools/klayout:strmrun",
-        "//tools/magic",
-        "@eda//:netgen",
-    ],
-    tags = ["cpu:4"],
-    deps = [
-        "//ic/blocks/miller_ota",
-        "//ic/blocks/miller_ota:miller_ota_parameters",
-        "//ic/blocks/miller_ota:miller_ota_py_pb2",
-        "//ic/ledare/layout",
-        "//ic/ledare/layout:block_golden",
-        "//ic/ledare/layout:rows_check_cases",
-        "//ic/ledare/layout/rows",
-        "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-    ],
-)
-
 # The StrongARM's two pictures (ic/blocks/strongarm), in three shards, a
 # test class each (the default's, the four tracks' and the edits'): they
 # draw the pictures on both PDKs, lowering them again for each order that
@@ -459,7 +411,6 @@ py_test(
         "//ic/ledare/layout/routing:renaming",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/layout/routing/pictures:testing",
-        "//ic/ledare/layout/rows",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

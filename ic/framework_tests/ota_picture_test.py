@@ -324,44 +324,39 @@ class OtaPictureTest(unittest.TestCase):
                 )
 
     def test_drawn_on_the_native_rows_alone(self) -> None:
-        # Neither the rows engine nor a plan draws any of it; the routing
-        # replays from its Python, states every order that the lowering
-        # needs, and leaves the native rows as it placed them again, as far
-        # apart as it needs (their gaps are auto), shape for shape.
+        # The native rows draw no routing; the routing replays from its
+        # Python, states every order that the lowering needs, and leaves the
+        # native rows as it placed them again, as far apart as it needs
+        # (their gaps are auto), shape for shape.
         for name in PDKS:
             with self.subTest(pdk=name):
                 pdk = pdks.load(name)
                 p = params(name)
                 target = Layout(ota(p, pdk), pdk)
-                with (
-                    patch.object(Layout, "rows", side_effect=AssertionError),
-                    patch.object(Layout, "plan", side_effect=AssertionError),
-                ):
-                    native = place_ota(target)
-                    before = tuple(target.cell.shapes)
-                    self.assertFalse(target.cell.pins)
-                    self.assertFalse(any(s.layer in ("m2", "m3") for s in before))
-                    expansion = expand(
-                        parse(ROUTING),
-                        native,
-                        name="ota",
-                        symmetry=[SYMMETRY],
-                        techniques=TECHNIQUES,
-                    )
-                    program = expansion.routing
-                    namespace: dict[str, object] = {}
-                    exec(program.python(), namespace)
-                    replay = cast(Callable[[], Routing], namespace["build"])()
-                    self.assertEqual(replay.graph(), program.graph())
-                    result = draw(target, expansion, native)
-                    self.assertEqual(result.completed, ())
-                    cell = target.finish()
-                    self.assertEqual(cell.proto(), ota_layout(p, pdk).proto())
+                native = place_ota(target)
+                before = tuple(target.cell.shapes)
+                self.assertFalse(target.cell.pins)
+                self.assertFalse(any(s.layer in ("m2", "m3") for s in before))
+                expansion = expand(
+                    parse(ROUTING),
+                    native,
+                    name="ota",
+                    symmetry=[SYMMETRY],
+                    techniques=TECHNIQUES,
+                )
+                program = expansion.routing
+                namespace: dict[str, object] = {}
+                exec(program.python(), namespace)
+                replay = cast(Callable[[], Routing], namespace["build"])()
+                self.assertEqual(replay.graph(), program.graph())
+                result = draw(target, expansion, native)
+                self.assertEqual(result.completed, ())
+                cell = target.finish()
+                self.assertEqual(cell.proto(), ota_layout(p, pdk).proto())
                 self.assertEqual(len(result.native.shapes), len(before))
                 self.assertEqual(
                     tuple(target.cell.shapes[: len(before)]), result.native.shapes
                 )
-                self.assertEqual(target.plans, ())
                 # The picture states its symmetry as correspondences.
                 self.assertTrue(expansion.graph.correspondences)
                 self.assertTrue(any(isinstance(n, Bundle) for n in replay.definitions))

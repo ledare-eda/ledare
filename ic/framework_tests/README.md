@@ -15,17 +15,15 @@ What belongs here, for any block:
   binary);
 - that every edit that the edit tools accept on a block's pictures keeps
   their routing (`assert_edits_keep_routing`);
-- what the rows engine or the lowering completes, or `finish` reports, on
-  a block's layout: a partial plan completed, the orders that `draw`
-  completes, a shield checked in the drawn cell, a replay of the routing,
-  the symmetry check's report, an error that Ledare raises for the block's
-  parameters;
+- what the lowering completes, or `finish` reports, on a block's layout:
+  the orders that `draw` completes, a shield checked in the drawn cell, a
+  replay of the routing, the symmetry check's report, an error that Ledare
+  raises for the block's parameters;
 - that a block's layout draws the same whatever its objects or its
   picture's columns are called;
-- variants of a block's picture or plan that the block doesn't draw, over
-  its schematic and placement, as `current_mirror_case.py`'s m3 collector
-  and `miller_ota_routing_test.py`'s repaired plans are, with their DRC,
-  LVS and golden;
+- variants of a block's picture that the block doesn't draw, over its
+  schematic and placement, as `current_mirror_case.py`'s m3 collector is,
+  with their DRC, LVS and golden;
 - a block's layout at sizes that no block declares: the size variants of
   the picture layouts and of the double tail's authored construction
   (`<layout>_size_variants_golden`, made by `layout_golden_test` with

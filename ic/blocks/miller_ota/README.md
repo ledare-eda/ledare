@@ -807,8 +807,9 @@ clear (`pair_columns`, `load_columns`), and the extra room before the
 compensation (`compensation_extra_gap`). Those fields went with them
 (decisions/blocks.md, "A parameter that no layout of the block draws is
 deleted from its proto"), and with them the composition sweeps, whose
-results are below; the repaired plans are
-`ic/framework_tests/miller_ota_routing_test.py`'s own.
+results are below; the repaired plans were
+`ic/framework_tests/miller_ota_routing_test.py`'s own, until !230 deleted
+the engine, its API (`Layout.rows`, `Layout.stack`, plans) and that test.
 
 ### Complete composition at fixed device sizes
 
@@ -887,9 +888,9 @@ The selected GF180 composition was qualified at its fixed device sizes. Several
 size variants (`block_golden.variants`, which the layout golden pinned until it
 pinned the parameters only) report corridor arm/via conflicts;
 the evaluator does not search for a repair. All six newly failing variants
-have explicit repairs using the existing plan API, retained in
-[`ic/framework_tests/miller_ota_routing_test.py`](../../framework_tests/miller_ota_routing_test.py),
-a test of the plan API rather than of this block:
+had explicit repairs using the plan API, retained in
+`ic/framework_tests/miller_ota_routing_test.py`, a test of the plan API
+rather than of this block, until !230 deleted both:
 
 | Size variant | Authored repair |
 |---|---|
@@ -907,9 +908,9 @@ terminal geometry without changing its circuit. These edits use object
 references and orientation/order choices, without coordinate wiring or
 size-dependent repair logic in the production generator.
 
-The regression reproduces each default conflict, serializes and restores the
-edited plan, then checks `finish`, zero DRC violations, matching LVS device
-properties and extracted net names. This establishes physical routing
+The regression reproduced each default conflict, serialized and restored the
+edited plan, then checked `finish`, zero DRC violations, matching LVS device
+properties and extracted net names. This established physical routing
 expressiveness for these six cases; it does not qualify the resized circuits'
 electrical specifications or matching. The production parameters, selected
 layout and full fixed-size qualification above stay unchanged. Other
@@ -1011,9 +1012,9 @@ layout.rows(
 )
 ```
 
-This sketch is historical, not current API. The maintained groups proposal
-composes independent stacks instead. The selected GF180 layout above implements
-that model with separate wells and declared RZ/CC attachments.
+This sketch is historical, not current API. The groups proposal composed
+independent stacks instead, as the GF180 layout above did, with separate wells
+and declared RZ/CC attachments.
 
 ### The single-stack rows drawn
 
@@ -1050,7 +1051,7 @@ left edge, nearer the rows, `y`'s wire would be 18.4 µm shorter on sky130A
 rather than 17.31 fF), and the phase margin at the condition where it is
 least after layout 66.77° rather than 66.56° (66.68° rather than 66.60°),
 as a variant extracted in scratch code measures. A block parameter,
-`second_stage`, puts M7 and M6 at the ends of the tail's and the mirror's
+`second_stage`, put M7 and M6 at the ends of the tail's and the mirror's
 rows instead (`"M7 M5 M8 | M8 M5 M7"`, `"M6 M3 M4 | M3 M4 M6"`), which
 [finding 1](#layout-findings) compares. Two more, `pair_columns` and
 `load_columns`, put the pair's row and the mirror's in groups whose
@@ -1076,12 +1077,12 @@ Where the rows drawn differ from those wanted, and why:
   and the mirror kept clear, beside them). So their wires cross half the
   core (finding 2).
 * **The input pair is turned with its gates up**, `row("M1 M2 | M1 M2",
-  sd="down")`. The rows engine turns it the other way, its gates towards
+  sd="down")`. The rows engine turned it the other way, its gates towards
   the mirror, which takes the inputs' columns down beside `out`'s wire
   (finding 3).
 * **The inputs' and `ibias`'s pins reach the top edge only**, as the
   schematic says that the parent joins them there: over the cell's height,
-  as the engine plans every pin, the inputs' pins run beside `out`'s wire
+  as the engine planned every pin, the inputs' pins run beside `out`'s wire
   too (finding 4).
 * **Tap rows for the latch-up distance.** Without the `tap("vdd")` row
   below the pair, the pair is 15.5 µm from its tap on sky130A (15 µm
@@ -1094,9 +1095,9 @@ Where the rows drawn differ from those wanted, and why:
 
 The parameter files put the input pair's row and the mirror's each in a
 group whose columns were clear (`pair_columns: CLEAR`, `load_columns:
-CLEAR`, fields that went with the rows engine's layouts; see "Groups and
-columns kept clear" in
-[layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
+CLEAR`, fields that went with the rows engine's layouts; a picture states
+it with `clear`, see "Techniques" in
+[pictures.md](../../ledare/docs/pictures.md#techniques)):
 only the group's own nets' columns cross its row, the pair's (the
 inputs', `x`'s, `y`'s, `tail`'s and `vdd`'s, its bulk's) and the
 mirror's (`x`'s, `y`'s and `vss`'s), and the library stands the others
@@ -1159,8 +1160,9 @@ The layout is 47.93 × 32.22 µm (1544 µm²) on sky130A and 60.48 ×
 48.44 µm (2930 µm²) on gf180mcuD, and passes DRC, LVS, the symmetry test
 and the matching test on both, but for the shortfalls that
 `known_mismatches` lists (see [Matching](#matching)). Its rows on sky130A
-(`layout.describe()`, the channels' tracks left out but those of the top
-channel, above the top tap row, where the inputs cross the axis):
+(the rows engine's `layout.describe()`, the channels' tracks left out but
+those of the top channel, above the top tap row, where the inputs cross the
+axis):
 
 ```text
     tracks: inn(X) inp(X) | inn(X) inp(X) | inn(X) inp(X) | inn(X) inp(X)
@@ -1412,7 +1414,8 @@ block's sweep through the spec before and after layout (`second_stage`).
 On sky130A the costs in the spec's terms, phase margins, frequencies,
 slew rates and settling times, are at the stage's 1 pF load; the
 geometry, the areas and the couplings don't depend on the load. The rows
-engine is `main`'s at 1803ba2, the merge of the groups proposal's train.
+engine, which !230 deleted, is `main`'s at 1803ba2, the merge of the groups
+proposal's train.
 
 ### 1. The second stage has no place beside the first stage's rows
 
@@ -1574,9 +1577,9 @@ made it one keyword.
 `ibias` at the top edge, and the engine is told so (`Layout.rows` gets
 the ports' edges and refuses a plan whose pins don't reach them), but it
 plans every pin over the cell's height whatever edge the port names.
-decisions/rows.md keeps "full" as the generator's default so that the golden
-hashes stay unchanged, a reason of migration, not of design; pins that
-reach the edge the schematic names would be better for every block that
+The rows engine's decisions kept "full" as the generator's default so that
+the golden hashes stayed unchanged, a reason of migration, not of design;
+pins that reach the edge the schematic names would be better for every block that
 names one, as !33/2, !38/2, !36/3 and !40/4 measured too. The plan's
 `Port` states the reach.*
 
@@ -1634,7 +1637,7 @@ the PDK's own extraction gives.
 its rows.*
 
 The block is the first to draw resistors and capacitors around its rows,
-from `DrawnRows`' column positions, as layout.md describes. It needed
+from `DrawnRows`' column positions, as layout.md described. It needed
 three things that `DrawnRows` doesn't give, and worked them out:
 
 * **A column's extent.** `column(net)` gives a column's x; a port's pin
@@ -1697,9 +1700,9 @@ after layout would have to show, as the mirror bank's did.
 ### 9. The inputs cross the axis at the top of the cell, beside `out`'s columns
 
 *Picture-vocabulary when measured: the rows put every crossing in the
-channel above the top row. Since !56 a block's items can place it
+channel above the top row. From !56 a block's items could place it
 (`crossing("inp")`, the groups proposal's step 2), which this block
-doesn't try; not rows beside rows.*
+didn't try; not rows beside rows.*
 
 The pair's row, `M1 M2 | M1 M2`, puts each input on both sides of the
 axis, so the inputs cross it, and the rows put the crossing in the top
@@ -1726,8 +1729,8 @@ the larger coupling): without it, the inputs' couplings to `out` differ
 by 0.039 fF on sky130A, 2.7 times the tolerance, as the other order puts
 all of `inp`'s columns on the compensation's side. *Decision:* the
 crossing stays above the top row, where the rows put a pair that no item
-places; decisions/rows.md rejected the channel nearest the rows as the
-engine's rule on other blocks' measurements
+places; the rows engine's decisions rejected the channel nearest the rows
+as its rule on other blocks' measurements
 (a quad's row pushed past the latch-up distance, outputs coupled more
 next to their own tracks). Here a crossing in the
 channel at the pair's gates would leave above the pair only the inputs'
@@ -1774,19 +1777,19 @@ pictures taught about Ledare is in
   shared row, the turned pair, is a variable (`pair = row(...)`), which
   keeps its own line in messages.
 * **Stating one decision costs one keyword.** The pair's turning
-  (finding 3) is `row(..., sd="down")`, and the engine decides the rest
+  (finding 3) is `row(..., sd="down")`, and the engine decided the rest
   for it; the pins' reach (finding 4) is a loop of `plan.port(net,
   reach="top")` over the completed plan. Before step 1, the turning would
   have been an edit of the completed plan, `with_row`, and a restatement
   of its columns and tracks.
 * **Messages point at the line.** The pair too far from its tap named
-  the line of its `row(...)` (`miller_ota_layout.py:46` today), and the
+  the line of its `row(...)` (`miller_ota_layout.py:46` then), and the
   distance against the PDK's;
   a short between the compensation's wires named both nets and where they
   touch, in µm, with the rows' description after it. Each took one run to
-  fix. The golden file pins those lines: moving the code moved one error
+  fix. The golden file pinned those lines: moving the code moved one error
   entry's line (`gf180mcuD bias width*3/2`), which `--update` rewrote.
-* **`describe()` gives the columns' x**, which is what drawing beside the
+* **`describe()` gave the columns' x**, which is what drawing beside the
   rows needs first.
 
 What was not:
@@ -1799,8 +1802,8 @@ What was not:
 * **Drawing beside the rows needs what `DrawnRows` doesn't give**: a
   column's extent, the rows' extents and where the gates are (finding 6).
   The two helpers that work them out from the tracks are the block's
-  most fragile code, and a change to how the engine spaces channels could
-  break them where no test of the engine looks.
+  most fragile code, and a change to how the engine spaced channels could
+  break them where no test of the engine looked.
 * **Which metals are free over the rows is the block's to know.** The
   rows use `m1` to `m3` and a parent's wires `m4`, and nothing states
   either: the block takes its metal from the capacitor's terminal

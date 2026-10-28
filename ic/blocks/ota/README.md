@@ -808,7 +808,7 @@ picture's.
     the symmetry test can't compare `x` and `out`, which have no mirror
     image. What the quads buy, immunity to gradients across the die, is
     in no model the tests run. Decision: none of the engine's; the
-    engine and the checks aren't told how well the pairs must match, or
+    engine and the checks weren't told how well the pairs must match, or
     against what. Intent. Since the schematic's matched groups have
     levels, the checks are told: the low-offset OTA's pair and load are
     precise (see Matching), and drawn as the plain pair its matching test
@@ -821,7 +821,7 @@ picture's.
     checks on both PDKs, with a plain pair in the quads' places, that its
     figures are at least a hundred times the quads', and that it fails
     the limit that the spec's assumed gradients set on sky130A only (see
-    Gradients). The engine still isn't told.
+    Gradients). The engine was never told; !230 deleted it.
 11. **The quad's inputs couple to each other.** `inn` and `inp` couple
     2.13 fF (gf180mcuD) and 8.48 fF (sky130A), against 0.02 and 0.03 fF in
     the base OTA, and in the plain pair at the same sizes. Each input

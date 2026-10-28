@@ -32,7 +32,7 @@ by a test per block and PDK, from the drawn cell" and the two after it,
 wiring at the block's operating point" and "The symmetry test reads the
 parasitic rules of `known_mismatches`, and the matching test the
 others"; in specs.md, "A spec names its block's operating point"; in
-rows.md, "A row's dummies are a statement of its plan"; and in
+rows.md, "A row's dummies are a statement of its declaration"; and in
 blocks.md, "Blocks declare their groups at the levels their targets ask
 for, and list what their layouts fall short of, each with why" and "The
 mirror bank's dummies are the rows'". Step 7, gates clear of columns, isn't
@@ -877,10 +877,10 @@ The measurements point at two options of the plan (after !28's step 1c):
 - **Gates clear of columns**: a row whose gates no `m3` column crosses but
   its own nets' (the library placing crossing columns over its source and
   drain regions, or beside it). Not built: groups.md's step 10
-  took its place, a group whose columns are clear, built in !69
-  (decisions/rows.md, "A group whose columns are clear keeps other nets'
-  columns beside its rows"). When this was written, every port's column
-  spanned the cell as its pin, by a library rule that a parent's
+  took its place, a group whose columns are clear, built in !69 (the rows
+  engine's decision "A group whose columns are clear keeps other nets'
+  columns beside its rows", deleted with it in !230). When this was
+  written, every port's column spanned the cell as its pin, by a library rule that a parent's
   `Layout.connect` relied on. Since !49, how far a port's pin reaches is a
   plan statement (`Port(net, reach=)`), bounded by the edge that the
   schematic declares on the port, and `connect` joins pins where they
@@ -1329,7 +1329,7 @@ SKY130 (84 × 15 µm) for nothing that a gradient along either reaches.
   netlist that LVS compares, and to nothing else; post-layout simulation
   has them from extraction, as devices that stay off and load the net of
   the region they share (decisions/rows.md, "A row's dummies are a statement
-  of its plan", which rejects telling the PDKs' netgen setups to ignore
+  of its declaration", which rejects telling the PDKs' netgen setups to ignore
   devices whose terminals are all on one net: a dummy's terminals are on
   one net only where its row ends on the bulk, and netgen matches the
   others when they are in the netlist that it compares).

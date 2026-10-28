@@ -1,12 +1,12 @@
 """Ledare's pictures, routing and lowering on the Miller OTA's pictures, its
 layout (ic/blocks/miller_ota/miller_ota_layout.py), a picture per PDK:
 frames of rows side by side, a row of a capacitor and one of resistors
-among them, drawn without the rows engine; its symmetry check's report,
-each declaration within the core's frame (`frame="core"`); the gaps
-between the rows and between the frames that draw() derives and the
-orders that it completes; the input pair and the mirror kept clear, which
-expand and finish check; that names move nothing; and that it keeps its
-routing through every edit that the edit tools accept.
+among them; its symmetry check's report, each declaration within the
+core's frame (`frame="core"`); the gaps between the rows and between the
+frames that draw() derives and the orders that it completes; the input
+pair and the mirror kept clear, which expand and finish check; that names
+move nothing; and that it keeps its routing through every edit that the
+edit tools accept.
 
 The block's own layout tests are in
 ic/blocks/miller_ota/miller_ota_layout_test.py.
@@ -229,28 +229,13 @@ def _gaps(native: NativeRows) -> tuple[tuple[int, ...], tuple[int, ...]]:
 class MillerOtaPictureTest(unittest.TestCase):
     maxDiff = None
 
-    def test_drawn_without_automatic_routing(self) -> None:
+    def test_drawn_on_native_frames(self) -> None:
         # Native frames, the compensation's capacitor and resistor rows
-        # among them, and authored routing: neither the rows engine's
-        # completion, drawing nor routing draws any of it, and the native
-        # placement draws none of the routing's layers but the capacitor's.
+        # among them, and authored routing: the native placement draws none
+        # of the routing's layers but the capacitor's.
         for name in PDKS:
             with self.subTest(pdk=name):
-                with (
-                    mock.patch(
-                        "ic.ledare.layout.rows.generating.complete",
-                        side_effect=AssertionError("automatic completion called"),
-                    ),
-                    mock.patch(
-                        "ic.ledare.layout.rows.drawing.draw",
-                        side_effect=AssertionError("automatic drawing called"),
-                    ),
-                    mock.patch(
-                        "ic.ledare.layout.rows.routing.routed",
-                        side_effect=AssertionError("automatic routing called"),
-                    ),
-                ):
-                    layout = miller_ota_layout.draw(params(name), pdks.load(name))
+                layout = miller_ota_layout.draw(params(name), pdks.load(name))
                 native = layout.native_rows
                 assert native is not None
                 self.assertEqual(

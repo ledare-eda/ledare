@@ -178,10 +178,10 @@ before layout. Querying a net that is not sensitive is an error. Extracted
 blocks retain source-schematic metadata so internal names and images remain
 available. A child's classifications remain local to that child.
 
-Classifications select a measurement and the default column-placement priority:
-sensitive units first, unclassified next, aggressors last, with sensitivity
-taking precedence for a mirror pair or twins with both roles. Completed plans
-keep their explicit order. These classifications carry no numerical acceptance
+Classifications select a measurement. They selected the rows engine's
+default column-placement priority too (sensitive units first, unclassified
+next, aggressors last), until it was deleted (!230); a picture states its
+columns' order. These classifications carry no numerical acceptance
 limit, geometric spacing guarantee or waiver of another intent. The Spec
 explicitly records any coupling bound and supplies swings or other weights. There is no automatic
 coverage check requiring a bound for every sensitive net. Behavioral benches

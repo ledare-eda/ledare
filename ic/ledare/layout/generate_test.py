@@ -28,19 +28,20 @@ from ic.ledare.layout import (
     matching,
 )
 from ic.ledare.layout.cell import from_library
+from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
     LayoutGenerator,
     layout,
+    row,
     tap,
 )
-from ic.ledare.layout.rows.plan import stack
+from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic.intents import Symmetric, moderate_match
+from ic.ledare.schematic.intents import moderate_match
 from ic.ledare.schematic.schematic import (
     Netlist,
-    bias,
     generator,
     ground,
     inp,
@@ -63,49 +64,41 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    )
+    draw_inverter(layout)
 
 
 @generator(
     parameters=units_pb2.Length,
-    ports=[
-        inp("inp"),
-        inp("inn"),
-        out("outn"),
-        out("outp"),
-        bias("bias"),
-        ground("vss"),
-    ],
+    ports=[inp("inp"), inp("inn"), out("outn"), out("outp"), ground("vss")],
 )
 def pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """A differential pair, M1 and M2, of two fingers `p` wide each, a
-    group at moderate, and its tail M0."""
+    """A pair, M1 and M2, of one finger `p` wide each, a group at
+    moderate, sharing their source."""
     core = pdk.device_class("core")
-    width = units.length_nm(p)
+    nmos = core.nmos(w=units.length_nm(p), l=500)
     for name, d, g in (("M1", "outn", "inp"), ("M2", "outp", "inn")):
-        nmos = core.nmos(w=2 * width, l=500, fingers=2)
-        netlist.add(name, nmos, d=d, g=g, s="tail", b="vss")
-    netlist.add(
-        "M0", core.nmos(w=4000, l=500, fingers=4), d="tail", g="bias", s="vss", b="vss"
-    )
-    netlist.add_intents(Symmetric(("M1", "M2")))
+        netlist.add(name, nmos, d=d, g=g, s="vss", b="vss")
     netlist.add_intents(*moderate_match(("M1", "M2")))
+
+
+# The gates' and the drains' pins on m2 to the left and right edges, and
+# the sources strapped to the tap's rail, the first strap vss's pin.
+PAIR = """
+        ←━@inp━━━• inp.g↑    inn.g↑ •━━━@inn━━→
+pair     [  vss.sd↓ @vss                    ]  # M1 M2
+        ←━@outn━━• outn.sd↓ outp.sd↓ •━━@outp━→
+ground   [────────────── vss ───────────────]
+"""
 
 
 @layout(schematic=pair)
 def pair_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The pair in one row, ABBA, above its tail."""
-    layout.rows(stack("core", rows=("M1 M2 M2 M1", "M0", tap("vss"))))
+    """The pair side by side in one row, above its tap, routed from
+    `PAIR`."""
+    native = layout.place_rows(
+        row("M1 M2", name="pair", sd="down"), tap("vss", name="ground")
+    )
+    draw(layout, expand(parse(PAIR), native, name="pair"), native)
 
 
 @generator(parameters=units_pb2.Length, ports=_PORTS)
@@ -120,16 +113,21 @@ def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
     first = layout.instance("X1", inverter_layout)
     second = layout.instance("X2", inverter_layout)
     layout.side_by_side(first, second)
-    for net in ("vss", "a", "mid", "y"):
-        layout.connect(net)
+    layout.connect("vss")
     layout.connect("vdd", width=1000)
+    for net in ("a", "mid", "y"):
+        layout.connect(net)
 
 
 @layout(schematic=inverter)
 def broken_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The inverter without the tap of its NMOS's bulk, which `rows`
+    """The inverter without the tap of its NMOS's bulk, which `place_rows`
     refuses."""
-    layout.rows(stack("core", rows=(tap("vdd"), "MP", "MN")))
+    layout.place_rows(
+        tap("vdd", name="vdd"),
+        row("MP", name="pmos", sd="up"),
+        row("MN", name="nmos", sd="down"),
+    )
 
 
 def _generate(directory: Path, pdk: str, reference: str) -> dict[str, Path]:
@@ -206,7 +204,7 @@ class GenerateTest(unittest.TestCase):
                 [golden.golden(e) for e in read], [golden.golden(e) for e in entries]
             )
             description = read[0].drawing.description if read[0].drawing else ""
-            self.assertIn("nmos MN", description)
+            self.assertIn('row("MN", sd="down", name="nmos")', description)
             self.assertEqual(unrecognised, [])
             # A shard reads its share only.
             self.assertEqual(
@@ -277,7 +275,7 @@ class GenerateTest(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as d,
             contextlib.redirect_stderr(printed),
-            self.assertRaisesRegex(LayoutError, r'no `tap\("vss"\)` row reaches'),
+            self.assertRaisesRegex(LayoutError, r'no tap\("vss"\) row reaches'),
         ):
             _generate(Path(d), "gf180mcuD", "broken_layout")
         self.assertIn(

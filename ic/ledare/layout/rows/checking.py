@@ -1,9 +1,9 @@
-"""The rows' own rules (`native_problems`), which rows must keep to be
-placed at all, before anything is routed: native rows
-(`native.place`, for `Layout.place_rows`) and a plan's rows, whose
-validation checks them as the first of its stages (`validating`). Each
-broken rule is a `Problem` that names the row by its number among the
-cell's rows ("rows[k]"), says what is wrong and what would be valid.
+"""The rows' own rules (`native_problems`), which native rows
+(`native.place`, for `Layout.place_rows` and `Layout.place_frames`) must
+keep to be placed at all, before anything is routed. Each broken rule is
+a `Problem` that names the row by its number among the rows of
+transistors and taps ("rows[k]"), says what is wrong and what would be
+valid.
 
 The rules: at least one row of transistors, each naming at least one,
 and a mirrored row as many on each side, turned up or down, its dummies a
@@ -15,8 +15,7 @@ transistors, and a well's taps in a well with a PMOS row; a row's
 transistors on one bulk net, a well's rows on one (with its taps), and
 the rows outside wells on one, the substrate's; a tap row of each
 transistor row's bulk that reaches it, outside wells for NMOS and in its
-well for PMOS; and, once the taps are as they must be, every port on a
-transistor or tap of the rows.
+well for PMOS.
 
 Native placement's passive rows, of resistors or of a capacitor, which
 aren't among the rows here, are outside wells, as NMOS rows are, and so
@@ -26,8 +25,7 @@ The taps and bulks are checked only once every row names devices, a
 mirrored row as many on each side, all core MOSFETs of the schematic, a
 row's of one polarity. Then the tap rows' nets are checked first; once
 they are right, the well taps' wells and each row's bulk net; once those
-are, the bodies' nets; once those agree, the taps' reach; and once the
-taps are right, the ports.
+are, the bodies' nets; once those agree, the taps' reach.
 """
 
 from __future__ import annotations
@@ -44,8 +42,6 @@ from ic.ledare.layout.rows.planning import in_well
 def native_problems(
     rows: Sequence[CellRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
-    ports: Sequence[str],
-    global_places: Mapping[str, int] | None = None,
     breaks: Collection[int] = (),
 ) -> list[Problem]:
     """Device, orientation, finger, symmetry and body checks before routing.
@@ -91,17 +87,7 @@ def native_problems(
                 )
             )
             drawable = False
-        if row.sd is None:
-            problems.append(
-                Problem(
-                    path,
-                    "its turning is open",
-                    "a plan to draw states every turning: layout.plan "
-                    "completes a partial plan, and layout.rows(plan) draws a "
-                    "complete one",
-                )
-            )
-        elif row.sd not in get_args(Sd):
+        if row.sd not in get_args(Sd):
             problems.append(
                 Problem(
                     path,
@@ -123,11 +109,10 @@ def native_problems(
         if found:
             problems += [Problem(path, *wrong) for wrong in found]
             drawable = False
-    problems += _fingers(transistors, devices, global_places)
-    problems += _mirrored(transistors, devices, global_places)
+    problems += _fingers(transistors, devices)
+    problems += _mirrored(transistors, devices)
     if drawable and transistors:
-        taps = _taps(rows, devices, breaks)
-        problems += taps or _ports(rows, devices, ports)
+        problems += _taps(rows, devices, breaks)
     return problems
 
 
@@ -175,7 +160,6 @@ def _devices(
 def _fingers(
     transistors: Sequence[tuple[int, Transistors]],
     devices: Mapping[str, circuit_pb2.Mosfet],
-    global_places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """The devices whose fingers (fingers x multiplier) can't be split
     evenly between their places, each at the first row it is in."""
@@ -186,7 +170,6 @@ def _fingers(
             own |= {a for a, b in zip(row.left, reversed(row.right)) if a == b}
     problems: list[Problem] = []
     for name, count in places.items():
-        count = count if global_places is None else global_places[name]
         if name not in devices:
             continue
         total = devices[name].fingers * devices[name].multiplier
@@ -195,7 +178,7 @@ def _fingers(
                 Problem(
                     f"rows[{first[name]}]",
                     f"{name} has {_count(total, 'finger')}, which can't be split "
-                    f"evenly between its {count} places in the plan",
+                    f"evenly between its {count} places in the rows",
                     _split(total, count, name in own),
                 )
             )
@@ -254,14 +237,11 @@ def _ordinal(n: int) -> str:
 def _mirrored(
     transistors: Sequence[tuple[int, Transistors]],
     devices: Mapping[str, circuit_pb2.Mosfet],
-    global_places: Mapping[str, int] | None = None,
 ) -> list[Problem]:
     """The problems of the mirrored rows' pairs: a device mirrored to two,
     and mirror images that differ in size or in fingers per place, each at
     the row where it is found."""
     places, _ = _places(transistors)
-    if global_places is not None:
-        places = dict(global_places)
     found: dict[str, str] = {}
     seen: set[frozenset[str]] = set()
     problems: list[Problem] = []
@@ -306,7 +286,7 @@ def _mirrored(
                     Problem(
                         path,
                         f"{a} and {b} are mirror images but have {places[a]} and "
-                        f"{places[b]} places in the plan, so "
+                        f"{places[b]} places in the rows, so "
                         f"{total // places[a]} and {total // places[b]} fingers "
                         "per place",
                         "give them as many places, so that mirrored places hold "
@@ -534,30 +514,6 @@ def _reach(
     return problems
 
 
-def _ports(
-    rows: Sequence[CellRow],
-    devices: Mapping[str, circuit_pb2.Mosfet],
-    ports: Sequence[str],
-) -> list[Problem]:
-    """The ports on no transistor or tap of the rows."""
-    nets = {row.net for row in rows if isinstance(row, Taps)}
-    for row in rows:
-        if isinstance(row, Transistors):
-            for name in row.left + (row.right or ()):
-                m = devices[name]
-                nets.update((m.d, m.g, m.s))
-    return [
-        Problem(
-            "",
-            f"port {port} is not on any transistor or tap in the rows",
-            "a port must be a source, drain or gate of the rows' transistors, or a "
-            "tap row's net",
-        )
-        for port in dict.fromkeys(ports)
-        if port not in nets
-    ]
-
-
 # --- Messages ---------------------------------------------------------------
 
 
@@ -578,7 +534,7 @@ def _or(items: Sequence[str]) -> str:
 
 
 def _literal(value: object) -> str:
-    """A choice as plan.py writes it, "up", or the value as Python prints
+    """A choice as a declaration writes it, "up", or the value as Python prints
     it if it isn't a string."""
     if isinstance(value, str) and '"' not in value and "\\" not in value:
         return f'"{value}"'

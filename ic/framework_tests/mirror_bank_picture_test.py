@@ -1,11 +1,10 @@
 """Ledare's pictures, routing and lowering on the mirror bank
 (ic/blocks/mirror_bank): its native rows, dummies included, and their
-routing drawn without the rows engine, the orders that `draw` completes,
-its shield, which expand and finish check, its symmetry report, and its
-routing kept through every edit that the edit tools accept, on both PDKs,
-but for the edits that change what its symmetry check finds, which it pins;
-the edit tool swaps its output columns, and names don't move what it
-draws.
+routing, the orders that `draw` completes, its shield, which expand and
+finish check, its symmetry report, and its routing kept through every edit
+that the edit tools accept, on both PDKs, but for the edits that change
+what its symmetry check finds, which it pins; the edit tool swaps its
+output columns, and names don't move what it draws.
 
 The block's own layout tests are in
 ic/blocks/mirror_bank/mirror_bank_layout_test.py.
@@ -14,7 +13,6 @@ ic/blocks/mirror_bank/mirror_bank_layout_test.py.
 import re
 import unittest
 from collections.abc import Sequence
-from unittest.mock import patch
 
 from ic.blocks.mirror_bank import mirror_bank_layout as bank_layout
 from ic.blocks.mirror_bank import mirror_bank_parameters
@@ -108,28 +106,13 @@ ROUTING
 
 
 class BankPictureTest(unittest.TestCase):
-    def test_drawn_without_automatic_routing(self) -> None:
+    def test_drawn_on_native_rows(self) -> None:
         # Native rows with a dummy at each end, tied where the rows end on
-        # vss, and authored routing: neither the rows engine's completion,
-        # drawing nor routing draws any of it, and the native placement
-        # draws none of the routing's layers.
+        # vss, and authored routing: the native placement draws none of the
+        # routing's layers.
         for name in mirror_bank_parameters.PROCESSES:
             with self.subTest(pdk=name):
-                with (
-                    patch(
-                        "ic.ledare.layout.rows.generating.complete",
-                        side_effect=AssertionError("automatic completion called"),
-                    ),
-                    patch(
-                        "ic.ledare.layout.rows.drawing.draw",
-                        side_effect=AssertionError("automatic drawing called"),
-                    ),
-                    patch(
-                        "ic.ledare.layout.rows.routing.routed",
-                        side_effect=AssertionError("automatic routing called"),
-                    ),
-                ):
-                    drawn = mirror_bank_layout.draw(params(name), pdks.load(name))
+                drawn = mirror_bank_layout.draw(params(name), pdks.load(name))
                 native = drawn.native_rows
                 assert native is not None
                 self.assertEqual(sum(d.mosfet.fingers for d in drawn.cell.dummies), 12)

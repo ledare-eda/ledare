@@ -1,7 +1,7 @@
 # Ledare design decisions: the layout library
 
 What a layout is, resistors and capacitors, hierarchy and pins, GDS, and
-golden tests. The automatic rows engine is in [rows.md](rows.md), authored
+golden tests. The rows' placement is in [rows.md](rows.md), authored
 routing in [authored_routing.md](authored_routing.md), and DRC, LVS and
 extraction in [verification.md](verification.md).
 
@@ -17,27 +17,27 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 **The layout engine stays in Python until its model holds; then its
 geometric core moves to Rust, whole.** In Python, a block's author can
 read and step through the code that draws the block, and speed is no
-reason yet. The stages remain functions of plain data, the plan format
-stores no Python-only object, and validation returns structured problems
-for Python to render. A port is justified when the model has survived
-several new blocks, plan enumeration makes geometry the bottleneck, or
-type-related bugs justify the move. Golden hashes gate a mechanical port
-against the Python reference.
+reason yet. The stages remain functions of plain data, and the rows'
+checks return structured problems for Python to render. A port is
+justified when the model has survived several new blocks, layout
+enumeration makes geometry the bottleneck, or type-related bugs justify
+the move. Golden hashes gate a mechanical port against the Python
+reference.
 
 Rust then owns geometric computation, behind an in-process Python
 extension: first the core (`tech`, `geometry`, `primitives`, `mos`, the
-rows engine, `connectivity`, and `cell`'s `Shape` and `Pin`), then
-`passives` and `Layout`'s wiring and spacing (`connect`'s via stacks,
-`side_by_side`, the clearances), which call the core through the
-extension until they move. Python retains block APIs, GDS writing and
-external-tool orchestration; the extension includes type stubs for its
-public types.
-*Rejected:* porting only the rows engine (duplicates shared geometry);
-a subprocess for each geometry call (repeats setup on a fine-grained
-API); moving before the model stabilizes (requires porting it twice);
-staying in Python for good (enumeration and a solver need the speed, and
-Rust's types show what Python's don't, such as which stage changes data
-that other stages read).
+rows' placement, the routing's lowering, `connectivity`, and `cell`'s
+`Shape` and `Pin`), then `passives` and `Layout`'s wiring and spacing
+(`connect`'s via stacks, `side_by_side`, the clearances), which call the
+core through the extension until they move. Python retains block APIs,
+GDS writing and external-tool orchestration; the extension includes type
+stubs for its public types.
+*Rejected:* porting only the rows' placement (duplicates shared
+geometry); a subprocess for each geometry call (repeats setup on a
+fine-grained API); moving before the model stabilizes (requires porting
+it twice); staying in Python for good (enumeration and a solver need the
+speed, and Rust's types show what Python's don't, such as which stage
+changes data that other stages read).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell
 of rectangles on named layers, each with the net it belongs to, in integer
@@ -88,8 +88,8 @@ metal by one.
 
 **Layout techniques are to be stated, not drawn, each with a rule, a check
 and something that rewards it.** The layout vocabulary, above all the
-rows' plans, grows so that a block can state most of the techniques that
-designers use: mirror symmetry, common centroid, interdigitation, dummies,
+routing pictures, grows so that a block can state most of the techniques
+that designers use: mirror symmetry, common centroid, interdigitation, dummies,
 crossing styles, pin placement, guard rings. A block offers its
 alternatives as choices in its parameters, and a sweep compares them
 after layout. An agent, perhaps with a solver, can then explore a block's
@@ -117,10 +117,10 @@ with a scorecard, and models of what techniques buy) is listed in
 each to be proposed on its own.
 *Rejected:* inferring constraints from the netlist and leaving placement
 and routing to an algorithm (ALIGN's and MAGICAL's way, and the automatic
-placement that "The rows engine places and routes stated rows" rejects:
-the technique is then the algorithm's, and a designer's constraints mean
-something only relative to its other choices, as "The rows' decisions are
-a plan" says of overrides that an engine re-solves around); a designer's
+placement that the rows engine rejected: the technique is then the
+algorithm's, and a designer's constraints mean something only relative
+to its other choices, as overrides mean only relative to an engine that
+re-solves around them); a designer's
 procedure as code (BAG's way, rejected for sizing in "Optimizers live
 outside generators": each generator's placing and routing code is a
 technique of its own, which another block can't choose and which nothing
@@ -364,16 +364,18 @@ tested, and the format's readers already handle both kinds).
 **Pins are the ports of a block's cell, on its edges' reach.** A pin is a
 rectangle of a port's net on a conductor; the cell's pins are what a block
 placing it connects to, by net (`Instance.pins("y")`), without knowing how
-it is drawn inside. Rows put every port's pin on a column over the whole
-height of the cell, on `m3`, and leave `m4` and above free, so a block
-placing cells side by side can join any of their pins with one `m4` wire
-across them (`Layout.connect`), which is in turn a pin of its own cell. A
-net that crosses the axis has a column on each side, and one pin (see
-"A net that crosses the axis has one pin"). A plan may make a pin reach
-only the top or the bottom edge, where the schematic says that a parent
-joins its port, and both of a crossing port's columns pins (see "A
-port's pins reach over the cell's height, or from what they join to one
-edge, as the plan states").
+it is drawn inside. A picture's pin is the wire that a port's label
+exports, of either direction, on any metal: a horizontal `m2` wire (the
+current mirror's `iout`, the mirror bank's `outa` and `outb`), a wire
+that an arrow ends at any edge, or a strap from the bottom edge to the
+top (layout.md, "Pins"). A block placing cells side by side joins their
+vertical pins below `m4`, over the cells' height or reaching the edge
+where the schematic says that a parent joins the port, with one `m4`
+wire across them (`Layout.connect`), which is in turn a pin of its own
+cell; it joins a pin of another shape where its via's pad fits within
+it, and a parent draws its own route to one that `connect` can't join.
+(The rows engine put every port's pin on an `m3` column over the cell's
+height.)
 `finish` checks that every pin is on a shape of its net.
 *Rejected:* pins at points (a parent's wire must then go to that point,
 around whatever is in the way); a general router for blocks of blocks (not
@@ -415,7 +417,7 @@ shapes inside the blocks); keep-outs around capacitors carried in the cell's
 data (a new kind of shape, where the rules already say it from the shapes).
 
 **Where a parent joins a port is the schematic's, on the port, and a
-plan's pins must keep it.** A port declares the edge where a parent
+layout's pins must keep it.** A port declares the edge where a parent
 joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`,
 `BOTTOM`, `LEFT` or `RIGHT`); a port that declares none may be joined
 anywhere along the cell's height. The edges are the cell's own, before a
@@ -430,22 +432,16 @@ the module of the block it places (`Block.edges`), as it reads the
 ports. It is part of the circuit and its hash, so a block that declares
 other edges is another module, with a cell of its own: two parents that
 join one block at different edges get two cells, as "A module has one
-layout" requires. Validation refuses a reach that doesn't keep the
-edge, naming both (stage 2, with the twins and crossings): `"top"` keeps
-only `edge="top"`, `"bottom"` only `edge="bottom"`, and `"full"`, which
-reaches both, either, an undeclared one included; the rows refuse a port
-joined at the left or right (see "The rows refuse a port joined at the
-left or right edge"). `finish` checks from the
-drawn cell that each port with an edge has a pin that reaches it,
-whoever drew the pins (rows, `column`, `pin` or `connect`), so a block
+layout" requires. `finish` checks from the drawn cell that each port
+with an edge has a pin that reaches it, whoever drew the pins (a
+picture, `column`, `pin` or `connect`), so a block
 that draws above its rows, or a block of blocks whose port is a
 `connect` wire across it, can't declare an edge that its pins don't
 reach. `connect` already put its wire at a height that all the pins it
 joins reach; `hierarchy_test` joins two inverters whose outputs' pins
 reach the top and inputs' the bottom, side by side, the first's output
 and the second's input between the first's NMOS drain and the second's
-gates, and `rows_check_test`'s `chain_at_edges` checks such a chain with
-DRC and LVS. Pins that don't overlap are refused as before, with where
+gates. Pins that don't overlap are refused as before, with where
 each runs (`hierarchy_test` raises one inverter beside the other, so that
 its output's pin, reaching the top, starts above the other's input's).
 *Rejected:* the edge in the layout generator, as an argument of `@layout`
@@ -456,43 +452,25 @@ intent that is to bound it); the parent saying where it joins each
 instance (a block's cell is drawn once, from its own module, for every
 instance); an `Intent` in the circuit, as pairs are (a port has one edge, and on the
 port nothing needs checking: no second declaration, no port that
-doesn't exist); a port without a declared edge as one that a plan may
-shorten to either edge (a search would then cut every block's pins
+doesn't exist); a port without a declared edge as one whose pins a
+layout may shorten to either edge (a search would then cut every block's pins
 toward edges that no parent asked for, and pins that reach opposite
 edges may leave a parent no height where `connect` can join them; a
 block whose parent is known declares the edge in one word).
 
 **`finish` checks the pins from the drawn cell.** `pinning.unreached`
 checks that each port with an edge has a pin that reaches that edge of
-the cell's bounding box. `pinning.unplanned` checks that the pins that
-the rows drew are what their plan states: a `"full"` pin spans the rows'
-height; a `"top"` pin reaches their top, and its other end is exactly
-where its column ends at its lowest cut to the metal below, half the
-pin's width or the cut's pad on the pin's layer past the cut's centre,
-as `primitives.via` draws the pad from the PDK's rules, a twin's cuts on
-the mirrored column counting with half the width (`"bottom"` likewise);
-and a crossing port's pins are on the sides that its `pins` say. It
-reads the pins and the cell's cuts and the plan's statements, not the
-routing's data, so that it holds whoever chose the technique, and takes
-milliseconds, so it runs on every cell. Writing it found that a twin
-port's pin runs past its own last cut, to its twin's, as twins' columns
-reach as far as each other's vias; the check counts the twin's. On
-`plans_test`'s random plans, now with random reaches (mirror images' and
-twins' alike) and pins on one side or both, it finds nothing, and the
-rows' pins and twins' columns end where the `m3` drawn before them does;
-`pinning_test` changes pins to break each rule (a pin short of its edge,
-or past or short of its column's end, by one grid step too, a twin
-port's pin short of its twin's cut, a pin over no cut, a crossing port's
-pins on the wrong sides) and it finds each, and adds a via stack under a
-pin's column below its end, joined to the column and its track, which
-`finish` refuses for the pin alone.
-*Rejected:* checking in `draw` (the library would check what it just
-drew from its own data, which a check from the cell is meant not to
-trust); a Bazel test per block (the check needs the plan, which isn't
-stored, and takes milliseconds); the reach that `DrawnRows.reach` reports
-(what the routing says, not what the cell has); a grid step of slack at
-a pin's end (no layout drawn needs it, and it would pass a pin one step
-too long or too short).
+the cell's bounding box, and `pinning.misplaced` that a pin whose place
+the parameters state (`Layout.pins_at`) is centred there. They read the
+cell's pins, not the routing's data, so that they hold whoever chose the
+technique, and take milliseconds, so they run on every cell.
+`pinning_test` changes pins to break each rule (a pin short of its top,
+bottom, left or right edge) and finds each, and `finish` finds it
+whoever drew the pin.
+*Rejected:* checking in the code that draws the pins (it would check
+what it just drew from its own data, which a check from the cell is
+meant not to trust); a Bazel test per block (the check takes
+milliseconds).
 
 ## Composition
 
@@ -631,13 +609,12 @@ not a check, and tests are for checks).
 
 ## Golden tests
 
-**Golden hashes pin the blocks' layouts and the rows engine's pictures.**
-So that a change meant to draw the same, such as splitting the rows engine
-into a generator of plans and a library that draws them, or a port, can
-show that it does, golden tests draw their entries (every block's layout
-from its parameters, which its layout action draws and its golden test
-reads, the picture layouts' size variants, and pictures of rows: see the
-next three decisions, and "The rows engine's golden test" in rows.md, for
+**Golden hashes pin the blocks' layouts.**
+So that a change meant to draw the same, such as a refactoring, a
+deletion of code that no layout uses, or a port, can show that it does,
+golden tests draw their entries (every block's layout from its
+parameters, which its layout action draws and its golden test reads, and
+the picture layouts' size variants: see the next three decisions for
 what they pin, and what they don't) and put each in a canonical form
 (`Drawing` in `golden.proto`: the cells, sorted by name, each with its
 shapes sorted by layer, net and rectangle, its placements by name and its
@@ -647,8 +624,8 @@ what was drawn of each device; the bounding box; and
 line: the SHA-256 of the Drawing without its description, the numbers of
 shapes, pins and cells, the bounding box in um and the SHA-256 of the
 description; or the error of an entry that can't be drawn. The
-description is hashed apart so that a change that rewords it, as the split
-may, changes only the description's hashes, and the others still show
+description is hashed apart so that a change that rewords it changes only
+the description's hashes, and the others still show
 that nothing drawn changed; only an entry that `Layout.finish` fails would
 show another error, as `finish` puts the description below what is wrong,
 and none of the pinned errors is one of those. A cell's name is part of
@@ -685,13 +662,13 @@ so that a mistake in it doesn't first show when the golden files are
 needed.
 *Rejected:* hashing GDS bytes (they follow the order in which shapes were
 added, which a refactor may change without changing the layout, and say
-nothing of the fingers drawn or the plan); checking in GDS files (binary
+nothing of the fingers drawn or the rows' description); checking in GDS files (binary
 diffs that say nothing, of megabytes); the drawings themselves as golden
 files (hundreds of thousands of lines to review, where a hash with facts
 says which layouts changed and `--dump` how); hashing only the shapes (a
-change to the fingers drawn or to the plan's description would pass); one
-hash of the drawing and its description (rewording the plan would change
-the hash of every entry with rows, and the update would accept any shape
+change to the fingers drawn or to the rows' description would pass); one
+hash of the drawing and its description (rewording the description would
+change the hash of every entry with rows, and the update would accept any shape
 that the same change moved); pinning only an error's type (a picture that
 fails for another reason, another net shorted or another rule broken,
 would pass); hashing an error's message apart, as the description is (the
@@ -841,9 +818,7 @@ none: it refuses other finger counts than its parameter file's
 (proposals/routing_pictures.md, gap 20), which leaves twice the length,
 and of that, a probe found the input pair's, the sinks' and the mirror's
 contacts moved past the picture's orders, and the tail's bias devices'
-drawn, in about 10 s, as each draw of it takes (gap 21). The rows engine's
-blocks have none, as their routing is to be rebuilt on authored routing;
-the rows engine's own golden test pins its pictures.
+drawn, in about 10 s, as each draw of it takes (gap 21).
 *Rejected:* all six changes (twice the entries, for nothing more that the
 goldens showed); two changes, one more finger and twice the fingers
 (eight of the nine, every variant at the gates' pitch) or one more finger
@@ -851,9 +826,7 @@ and widths 2/3 as wide (six); varying `Length` and number fields too (a
 width, a spacing, a resistor's length and a ratio look alike to a test
 that doesn't know the block); combinations of changes (their number
 grows as a power of the changes', and each does what its parts do);
-random sizes (an entry's name wouldn't say what was changed); variants of
-the rows engine's blocks (their routing is going away, and its own golden
-test pins its pictures).
+random sizes (an entry's name wouldn't say what was changed).
 
 **One tool updates every golden file, finding the tests by their tag.**
 After a change meant to draw something else, `bazel run
@@ -927,14 +900,9 @@ form; decisions.md, "Routing is authored on placed terminals, ...").
   netlists is deferred in netlists_and_simulation.md, and extracting large
   hierarchies cell by cell in verification.md.
 
-* **Pinning the remaining layout test cases.** The rows golden test now
-  pins the shared latch in a row, taps between devices and inverter below
-  its tap. It doesn't draw the other pictures that the rows engine's
-  stages' tests draw inline, nor all the layouts of the layout package's
-  tests: the other cases of
-  `layout/rows_check_test.py`, and what `layout_test`, `hierarchy_test`,
-  `check_test`, `passives_test`, `passives_check_test` and
-  `primitives_test` draw. Moving them into `testing`, or where a golden
-  test can draw them, would pin them too, so that a change meant to draw
-  the same needn't compare them by
-  hand (see "The rows engine's golden test").
+* **Pinning the layout test cases.** No golden test draws the layouts of
+  the layout package's tests: what `rows_check_test`, `layout_test`,
+  `hierarchy_test`, `check_test`, `passives_test`, `passives_check_test`
+  and `primitives_test` draw. Moving them where a golden test can draw
+  them would pin them too, so that a change meant to draw the same
+  needn't compare them by hand.

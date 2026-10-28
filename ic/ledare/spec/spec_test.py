@@ -16,8 +16,8 @@ from google.protobuf import text_format
 from ic.ledare import requirements, units
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout, tap
-from ic.ledare.layout.rows.plan import stack
+from ic.ledare.layout.inverter_case import draw_inverter
+from ic.ledare.layout.layout import Cell, Layout, LayoutGenerator, layout
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.requirements_test_pb2 import Requirements
@@ -445,17 +445,8 @@ def inverter(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 
 def _inverter_rows(p: NoParameters, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    )
+    """The inverter's rows, routed from a picture (`draw_inverter`)."""
+    draw_inverter(layout)
 
 
 inverter_layout = layout(schematic=inverter)(_inverter_rows)

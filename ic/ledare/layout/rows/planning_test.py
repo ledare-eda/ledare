@@ -10,8 +10,8 @@ import unittest
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos
-from ic.ledare.layout.rows import RowsError, mirroring, planning, testing
-from ic.ledare.layout.rows.plan import Taps, Transistors
+from ic.ledare.layout.rows import mirroring, planning, testing
+from ic.ledare.layout.rows.plan import RowsError, Taps, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 
@@ -270,14 +270,12 @@ class PlanTest(unittest.TestCase):
             [["vss", "outd"], ["outd", "vss"], ["vss", "outd"]],
         )
         self.assertEqual(row.ends(), ["vss", "vss"])
-        self.assertEqual(planning.sides(row), ({"vss", "outd"}, {"ibias"}))
         two = {"M5": testing.mosfet("a", "vss", g="g", fingers=2)}
         for dummies, ends in ((0, ["a", "a"]), (1, ["vss", "vss"])):
             with self.subTest(dummies=dummies):
                 single = (Transistors(("M5",), sd="up", dummies=dummies),)
                 row = _mos_row(planning.plan(single, two, {}, {})[0])
                 self.assertEqual(row.ends(), ends)
-                self.assertEqual(planning.sides(row), ({"a", "vss"}, {"g"}))
         apart = {
             "M6": testing.mosfet("vss", "a", g="g"),
             "M7": testing.mosfet("vss", "b", g="g"),
@@ -285,8 +283,6 @@ class PlanTest(unittest.TestCase):
         both = (Transistors(("M6", "M7"), sd="up", dummies=1),)
         row = _mos_row(planning.plan(both, apart, {}, {})[0])
         self.assertEqual([g.regions for g in row.groups], [["a", "vss"], ["vss", "b"]])
-        # Its dummies' gates, on the bulk, are terminals at the ends a and b.
-        self.assertEqual(planning.sides(row), ({"a", "vss", "b"}, {"g", "vss"}))
 
     def test_tap_kinds_come_from_the_bulks(self) -> None:
         planned = self._plan(testing.INVERTER, testing.inverter(self.pdk))
@@ -338,25 +334,6 @@ class PlanTest(unittest.TestCase):
             [k for k in ("nmos", "pmos", "ptap", "ntap") if planning.in_well(k)],
             ["pmos", "ntap"],
         )
-
-    def test_sides_are_the_nets_of_both_halves(self) -> None:
-        """The pair's row has o2 and i2 only right of the axis."""
-        planned = self._plan(testing.PAIR, testing.pair(self.pdk))
-        self.assertEqual(
-            planning.sides(_mos_row(planned[2])), ({"t", "o1", "o2"}, {"i1", "i2"})
-        )
-
-    def test_lost_nets_are_those_of_mirrored_rows_without_an_image(self) -> None:
-        """The mirror's diode M1 and output M2 are mirror images, so iin
-        would mirror to both iin and iout: neither has an image. M3's nets
-        have none either, but its row isn't mirrored."""
-        devices = {
-            "M1": testing.mosfet("vss", "iin", g="iin"),
-            "M2": testing.mosfet("vss", "iout", g="iin"),
-            "M3": testing.mosfet("vss", "z", g="w"),
-        }
-        planned, image = testing.planned("M3\nM1 | M2\ntap vss", devices)
-        self.assertEqual(planning.lost_nets(planned, image), {"iin", "iout"})
 
 
 if __name__ == "__main__":

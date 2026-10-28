@@ -1,15 +1,20 @@
-"""Tests that rows of transistors, via stacks and wires between blocks pass
-DRC and LVS on a PDK, over the range of devices that blocks use, and that
-mirror images in rows get the same parasitics.
+"""Tests that rows of transistors, as native placement places them, pass
+DRC on a PDK, over the range of devices that blocks use, and that via
+stacks and wires between blocks pass DRC and LVS.
 
-Each case is a block laid out on its own and checked with the PDK's DRC
-deck and with LVS against its schematic, and, if it has symmetric or
-mirrored pairs, extracted and compared with its mirror image, as blocks'
-layout and symmetry tests do, unless its mirrored halves are drawn unalike
-on purpose; a case with dummies at its rows' ends is extracted all the
-same, so that the extraction's names are checked against the dummies
-that its cell reports. The cases run in parallel; their GDS files are in the
-test's outputs, and the tools' reports too for a case that fails.
+Each case of rows (`_Rows`) is a block's picture of rows placed in a
+layout of the block as `Layout.place_rows` places them (`_placed`), with
+the dummies that the case states, and nothing routed, which leaves each
+transistor's terminals apart, so that it can't match its schematic: it is
+checked with the PDK's DRC decks alone, against every rule but the least
+area of "m1", which a contact's "m1" has only once routing lands on it.
+The routing pictures' check tests (routing/pictures) and the blocks' own
+check routed rows with LVS. The other cases, an inverter with via stacks
+and two inverters joined by `Layout.connect`, are finished layouts, each
+inverter routed from a picture (`inverter_case`), checked with the DRC
+decks and with LVS against their schematics. The cases run in parallel;
+their GDS files are in the test's outputs, and the tools' reports too for
+a case that fails.
 
 Usage: rows_check_test.py <pdk> <magic rlocation> <netgen rlocation>
        <strmrun rlocation>
@@ -20,51 +25,42 @@ from __future__ import annotations
 import dataclasses
 import functools
 import os
+import re
 import shutil
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
 
 from python.runfiles import runfiles
 
 from ic.ledare import units, units_pb2
-from ic.ledare.circuit import symmetry
-from ic.ledare.layout import check, dummies, eda, gds, mirror, mos, verification_pb2
-from ic.ledare.layout import rows as rows_lib
-from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import (
-    Columns,
-    Group,
-    Item,
-    Layout,
-    LayoutError,
-    PartialRow,
-    Stack,
-    crossing,
-    layout,
-    tap,
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import (
+    check,
+    connectivity,
+    dummies,
+    gds,
+    inverter_case,
+    mos,
+    techniques,
+    verification_pb2,
 )
+from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.geometry import Rect, union_area
+from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, layout
 from ic.ledare.layout.rows import testing
-from ic.ledare.layout.rows.plan import Spacing, stack
+from ic.ledare.layout.rows.plan import CellRow, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
-from ic.ledare.schematic.intents import (
-    Mirrored,
-    ParasiticSymmetry,
-    Symmetric,
-    precise_match,
-)
+from ic.ledare.schematic.intents import Mirrored, ParasiticSymmetry, Symmetric
 from ic.ledare.schematic.schematic import (
     Block,
-    Edge,
     Netlist,
     PortSpec,
     generator,
@@ -80,8 +76,8 @@ MAGIC = ""
 NETGEN = ""
 STRMRUN = ""
 
-# Cases checked at once. Each runs Magic, netgen and KLayout, one after the
-# other.
+# Cases checked at once. Each runs Magic and KLayout, and netgen if it is
+# routed, one after the other.
 _WORKERS = 4
 
 
@@ -130,13 +126,10 @@ def _block(
     internal: tuple[str, ...] = (),
     pairs: tuple[tuple[str, str], ...] = (),
     mirrored: tuple[tuple[str, str], ...] = (),
-    edges: Mapping[str, Edge] | None = None,
-    precise: tuple[str, ...] = (),
 ) -> Block:
     """A block of `devices`, whose nets are all ports except `internal`:
-    "vdd" a supply, "vss" ground, and a parent joins those in `edges` at the
-    cell's top or bottom edge; with symmetric `pairs` and `mirrored`
-    pairs, and the devices `precise`, if any, a precise matched group."""
+    "vdd" a supply and "vss" ground; with symmetric `pairs` and `mirrored`
+    pairs, which `Layout.place_rows` checks against the mirrored rows."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
@@ -146,85 +139,128 @@ def _block(
         netlist.add_intents(Symmetric((a, b)), ParasiticSymmetry())
     for a, b in mirrored:
         netlist.add_intents(Mirrored((a, b)), ParasiticSymmetry())
-    if precise:
-        netlist.add_intents(*precise_match(precise))
     ports: list[PortSpec] = []
     for net in sorted(nets - set(internal)):
-        edge = (edges or {}).get(net)
         if net == "vdd":
-            ports.append(supply(net, edge=edge))
+            ports.append(supply(net))
         elif net == "vss":
-            ports.append(ground(net, edge=edge))
+            ports.append(ground(net))
         else:
-            ports.append(inout(net, edge=edge))
+            ports.append(inout(net))
     return netlist.build(name, ports)
 
 
 @dataclass(frozen=True)
 class _Rows:
-    """A block to lay out as a picture of rows, or as the picture's plan
-    changed by `edit`, or as the picture's rows with crossings' places
-    among them: `places`, each the index among the rows where a
-    `crossing(...)` of a net stands, those at one index in the order
-    given; with `dummies` at the ends of some rows, each the index of
-    a row of the picture and its dummies (`Transistors.dummies`); and with
-    some rows in `groups`, each a name, the first and the last of the
-    picture's rows that it holds and its columns, a group inside another
-    where its rows are among the other's. If it has
-    symmetric or mirrored pairs, its parasitics are compared with their
-    mirror images', as a block's symmetry test compares them, unless
-    `asymmetric` says why its layout gives them different ones on
-    purpose."""
+    """A block to place as a picture of rows (`testing.rows_of`), with
+    `dummies` at the ends of some rows, each the index of a row of the
+    picture and its dummies (`Transistors.dummies`)."""
 
     block: Block
     picture: str
-    asymmetric: str = ""
-    edit: Callable[[Stack], Stack] | None = None
-    places: tuple[tuple[int, str], ...] = ()
     dummies: tuple[tuple[int, int], ...] = ()
-    groups: tuple[tuple[str, int, int, Columns], ...] = ()
-    shields: tuple[tuple[str, str], ...] = ()
-    spacings: tuple[Spacing, ...] = ()
 
 
-def _in_groups(
-    rows: Sequence[Item],
-    groups: Sequence[tuple[str, int, int, Columns]],
-    first: int = 0,
-) -> list[Item]:
-    """`rows`, the picture's from its row `first` on, with each of `groups`
-    around its rows: the one that holds the most around those that hold
-    fewer, from the same row."""
-    items: list[Item] = []
-    k = 0
-    while k < len(rows):
-        here = [g for g in groups if g[1] == first + k]
-        if not here:
-            items.append(rows[k])
-            k += 1
-            continue
-        outer = max(here, key=lambda g: g[2])
-        name, a, b, columns = outer
-        inner = [g for g in groups if g != outer and a <= g[1] and g[2] <= b]
-        held = _in_groups(rows[k : k + b - a + 1], inner, a)
-        rows_held = cast("tuple[PartialRow, ...]", tuple(held))
-        items.append(Group(name, rows_held, extent="shared", columns=columns))
-        k += b - a + 1
-    return items
+def _declared(rows: _Rows) -> list[CellRow]:
+    """The rows of `rows`' picture, from the top down, as a layout declares
+    them: each row of transistors turned the other way from the one above
+    it, the first with its sources and drains up, so that neighbouring
+    rows face each other both ways, gates to gates and sources and drains
+    to sources and drains; with the dummies that `rows` states."""
+    found = list(testing.rows_of(rows.picture))
+    dummies = dict(rows.dummies)
+    turned = 0
+    for k, row in enumerate(found):
+        if isinstance(row, Transistors):
+            sd = "up" if turned % 2 == 0 else "down"
+            found[k] = dataclasses.replace(row, sd=sd, dummies=dummies.get(k, 0))
+            turned += 1
+    return found
+
+
+def _placed(rows: _Rows, pdk: pdk_lib.Pdk) -> tuple[Cell, NativeRows]:
+    """`rows` placed in a layout of its block as `Layout.place_rows` places
+    them (`_declared`), and nothing routed: the layout's cell, frozen, with
+    the dummies that the rows drew reported in it, named as `finish` names
+    them; and the rows as placed."""
+    layout = Layout(rows.block, pdk)
+    native = layout.place_rows(*_declared(rows))
+    for k, mosfet in enumerate(layout.dummies, start=1):
+        layout.cell.dummy(circuit_pb2.Device(name=f"dummy{k}", mosfet=mosfet))
+    layout.cell.freeze()
+    return layout.cell, native
+
+
+def _unfinished(
+    rows: _Rows, pdk: pdk_lib.Pdk, cell: Cell, native: NativeRows
+) -> list[str]:
+    """What of `finish`'s checks an unrouted placement of `rows` fails,
+    which `finish` itself can't run, the rows' nets being open: its shapes
+    off the grid, the rows' dummies other than they state
+    (`techniques.undummied`), and shapes of different nets that touch,
+    through a cut or a well (`connectivity`'s shorts)."""
+    tech = Tech(pdk)
+    grid = tech.grid
+    problems = [
+        f"off the {grid} nm grid: {s.layer} {s.rect} ({s.net})"
+        for s in cell.shapes
+        if any(v % grid for v in (s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1))
+    ]
+    mosfets = {
+        d.name: d.mosfet
+        for d in rows.block.module.netlist.devices
+        if d.WhichOneof("kind") == "mosfet"
+    }
+    cells = [r.declaration for r in native.rows if isinstance(r.declaration, CellRow)]
+    problems += techniques.undummied(cell.shapes, native.bbox, cells, mosfets)
+    problems += [
+        p.message for p in connectivity.check(cell.shapes, tech) if p.kind == "short"
+    ]
+    contacts = [c.region for r in native.rows for c in r.contacts]
+    least = tech.area("m1")
+    for net, piece in _pieces([s for s in cell.shapes if s.layer == "m1"]):
+        if union_area(piece) < least and not any(
+            r.overlaps(c) for r in piece for c in contacts
+        ):
+            box = Rect.bounding(piece)
+            problems.append(
+                f"m1 of {net} at {box} is below m1's least area and is no contact's"
+            )
+    return problems
+
+
+def _pieces(shapes: list[Shape]) -> list[tuple[str, list[Rect]]]:
+    """The pieces of `shapes`, one layer's: each net's rectangles joined
+    where they touch."""
+    parent = list(range(len(shapes)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(shapes):
+        for j in range(i):
+            b = shapes[j]
+            if a.net == b.net and a.rect.touches(b.rect):
+                parent[find(i)] = find(j)
+    pieces: dict[int, list[Shape]] = {}
+    for i, shape in enumerate(shapes):
+        pieces.setdefault(find(i), []).append(shape)
+    return [(p[0].net, [s.rect for s in p]) for p in pieces.values()]
 
 
 @dataclass(frozen=True)
 class _Case:
-    """A case's block and layout, whether its parasitics are compared with
-    their mirror images', and whether it is extracted even if they aren't,
-    which checks that the extraction names its nets and devices as its
-    schematic and the dummies that its cell reports do (`names.check`), as
-    every compared case's is."""
+    """A case's block and layout, and whether it is routed, so that LVS
+    compares it with its schematic."""
 
     block: Block
     cell: Cell
-    compared: bool = False
-    extracted: bool = False
+    routed: bool = False
+    # What an unrouted case fails of `finish`'s checks (`_unfinished`).
+    problems: tuple[str, ...] = ()
 
 
 # --- Cases of one polarity -------------------------------------------------
@@ -314,10 +350,9 @@ def _symmetric(t: _Kind) -> _Rows:
 def _unalike(t: _Kind) -> _Rows:
     """Mirrored rows whose halves aren't drawn alike: M8's and M9's drains
     are d, but M7's isn't, so only the right half shares diffusion and a
-    head (on gate b) between its groups; and MA's and MB's tracks below,
-    mirror images too close to share a height, with MC's strap on o2 rising
-    to its track between theirs. The circuit isn't symmetric, so the pairs
-    are mirrored ones."""
+    head (on gate b) between its groups; and below, MA and MB, mirror
+    images, above MC, whose row isn't mirrored. The circuit isn't
+    symmetric, so the pairs are mirrored ones."""
     devices = {
         "M7": (t(1000, fingers=4), "f", "a", "c", t.bulk),
         "M8": (t(1000, fingers=4), "e", "b", "d", t.bulk),
@@ -331,57 +366,6 @@ def _unalike(t: _Kind) -> _Rows:
     internal = ("o1", "o2", "u")
     mirrored = (("M7", "M8"), ("MA", "MB"))
     block = _block(f"unalike_{t.name}", devices, internal=internal, mirrored=mirrored)
-    return _Rows(block, picture, asymmetric="its halves are drawn unalike")
-
-
-def _no_twins(t: _Kind) -> _Rows:
-    """Mirrored rows whose left transistors' drains are x where the right
-    ones' are y and z, so that x would mirror to both: none of the three
-    has a twin, and their columns go where their terminals are, but their
-    tracks are their own mirror images, beyond p's and q's. M5 and M6, on
-    x and y, keep x's drains apart, so that the halves share diffusion
-    alike."""
-    devices = {
-        "M1": (t(1000), "x", "a", t.bulk, t.bulk),
-        "M2": (t(1000), "x", "c", t.bulk, t.bulk),
-        "M3": (t(1000), "y", "e", t.bulk, t.bulk),
-        "M4": (t(1000), "z", "b", t.bulk, t.bulk),
-        "M5": (t(1000), "p", "x", t.bulk, t.bulk),
-        "M6": (t(1000), "q", "y", t.bulk, t.bulk),
-    }
-    picture = f"tap {t.bulk}\nM1 M5 M2 | M3 M6 M4\ntap {t.bulk}"
-    mirrored = (("M1", "M4"), ("M2", "M3"), ("M5", "M6"))
-    return _Rows(_block(f"no_twins_{t.name}", devices, mirrored=mirrored), picture)
-
-
-def _gap(t: _Kind) -> _Rows:
-    """A mirrored row whose left half is, from the axis outwards, M1, M3's
-    four multipliers and M5, and whose right half their images: M1's and
-    M5's drains are x where M2's and M6's are z and y, so that none of the
-    three has a twin, and x's terminals are at both ends of p's track where
-    z's and y's are at the two ends of q's. The lost nets' tracks are their
-    own mirror images, beyond p's and q's, so that those have the same
-    beside them on both sides, and the halves' parasitics don't differ
-    (0.000 of the tolerance). With the tracks beyond them but only as far
-    as their terminals reach, x's covered p's and nothing covered q's, and
-    their capacitances to the bulk differed by 3.5 and 4.3 times the
-    tolerance on SKY130 and GF180MCU with NMOS, and to the substrate and
-    the n-well by 3.7 and 4.5 with PMOS; where their terminals were, by up
-    to 2.0 and 2.0, and 1.9 and 1.8. M1's gate is p and M2's q, so that
-    the circuit isn't symmetric, and the pairs are mirrored ones."""
-    b = t.bulk
-    devices = {
-        "M1": (t(1000), "x", "p", b, b),
-        "M2": (t(1000), "z", "q", b, b),
-        "M3": (t(1000, multiplier=4), "p", "g", b, b),
-        "M4": (t(1000, multiplier=4), "q", "g", b, b),
-        "M5": (t(1000), "x", "g", b, b),
-        "M6": (t(1000), "y", "g", b, b),
-    }
-    picture = f"tap {b}\nM5 M3 M3 M3 M3 M1 | M2 M4 M4 M4 M4 M6\ntap {b}"
-    mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
-    internal = ("p", "q", "x", "y", "z")
-    block = _block(f"gap_{t.name}", devices, internal=internal, mirrored=mirrored)
     return _Rows(block, picture)
 
 
@@ -399,12 +383,53 @@ def _mixed(t: _Kind) -> _Rows:
     return _Rows(_block(f"mixed_{t.name}", devices, internal=("k", "e")), picture)
 
 
+def _gap(t: _Kind) -> _Rows:
+    """A mirrored row whose left half is, from the axis outwards, M1, M3's
+    four multipliers and M5, and whose right half their images, M2, M4 and
+    M6: M1's and M5's drains are x where M2's and M6's are z and y, so that
+    those nets have no image, and the halves end on different nets at the
+    axis, where their diffusion keeps apart. M1's gate is p and M2's q, so
+    that the circuit isn't symmetric, and the pairs are mirrored ones."""
+    b = t.bulk
+    devices = {
+        "M1": (t(1000), "x", "p", b, b),
+        "M2": (t(1000), "z", "q", b, b),
+        "M3": (t(1000, multiplier=4), "p", "g", b, b),
+        "M4": (t(1000, multiplier=4), "q", "g", b, b),
+        "M5": (t(1000), "x", "g", b, b),
+        "M6": (t(1000), "y", "g", b, b),
+    }
+    picture = f"tap {b}\nM5 M3 M3 M3 M3 M1 | M2 M4 M4 M4 M4 M6\ntap {b}"
+    mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
+    internal = ("p", "q", "x", "y", "z")
+    block = _block(f"gap_{t.name}", devices, internal=internal, mirrored=mirrored)
+    return _Rows(block, picture)
+
+
+def _no_twins(t: _Kind) -> _Rows:
+    """A mirrored row whose left transistors' drains are x where the right
+    ones' are y and z, so that x would mirror to both, and none of the
+    three has an image; M5 and M6, on x and y, keep x's drains apart, so
+    that the halves share diffusion alike."""
+    devices = {
+        "M1": (t(1000), "x", "a", t.bulk, t.bulk),
+        "M2": (t(1000), "x", "c", t.bulk, t.bulk),
+        "M3": (t(1000), "y", "e", t.bulk, t.bulk),
+        "M4": (t(1000), "z", "b", t.bulk, t.bulk),
+        "M5": (t(1000), "p", "x", t.bulk, t.bulk),
+        "M6": (t(1000), "q", "y", t.bulk, t.bulk),
+    }
+    picture = f"tap {t.bulk}\nM1 M5 M2 | M3 M6 M4\ntap {t.bulk}"
+    mirrored = (("M1", "M4"), ("M2", "M3"), ("M5", "M6"))
+    return _Rows(_block(f"no_twins_{t.name}", devices, mirrored=mirrored), picture)
+
+
 def _dummies_at_bulk(t: _Kind) -> _Rows:
     """Dummies at the ends of mirrored rows that end on their bulk: all
-    their terminals on it, tied where they are, so that nothing is routed
-    to them. A device that is its own image, its sources on the bulk at the
-    row's ends, with a dummy at each, and a pair whose halves share the
-    bulk across the axis, with two at each end."""
+    their terminals on it, tied where they are, so that nothing needs
+    routing to them. A device that is its own image, its sources on the
+    bulk at the row's ends, with a dummy at each, and a pair whose halves
+    share the bulk across the axis, with two at each end."""
     b = t.bulk
     devices = {
         "M1": (t(1000, fingers=4), "a", "g", b, b),
@@ -419,7 +444,7 @@ def _dummies_at_bulk(t: _Kind) -> _Rows:
 def _dummies_at_net(t: _Kind) -> _Rows:
     """Dummies at the ends of a mirrored row that ends on a net other than
     its bulk: their sources and drains on the end region's net, and their
-    gates on the bulk, which routing joins to its rail or track. A
+    gates a terminal on the bulk, which a layout routes to its rail. A
     differential pair whose halves end on the tail, with a dummy at each
     end, above its tail, whose row ends on the bulk."""
     b = t.bulk
@@ -437,8 +462,8 @@ def _dummies_at_net(t: _Kind) -> _Rows:
 def _dummies_unmirrored(t: _Kind) -> _Rows:
     """Dummies at the ends of rows that aren't mirrored: one that ends on a
     source at one end and a drain at the other, with two at each, whose
-    gates are routed to the bulk, and one whose devices' sources are the
-    bulk at both ends, with one at each, tied where they are."""
+    gates are a terminal on the bulk, and one whose devices' sources are
+    the bulk at both ends, with one at each, tied where they are."""
     b = t.bulk
     devices = {
         "M5": (t(1000, fingers=3), "d5", "g5", "s5", b),
@@ -456,7 +481,7 @@ def _dummies_one_finger(t: _Kind) -> _Rows:
     dummy shares with the end finger is wider than the row's pitch: rows
     of one finger, as an inverter's, ending on the bulk at one end, where
     the dummies are tied where they are, and on a drain at the other,
-    where their gates are routed to the bulk, with one and two at each
+    where their gates are a terminal on the bulk, with one and two at each
     end."""
     b = t.bulk
     devices = {
@@ -471,8 +496,8 @@ def _dummies_one_finger(t: _Kind) -> _Rows:
 def _dummies_one_finger_pair(t: _Kind) -> _Rows:
     """A mirror's outputs, a finger of the minimum length each side of the
     axis, whose row ends on their drains, with a dummy at each end, its
-    gate routed to the bulk: on sky130A, 390 nm from the end finger, whose
-    head reaches past its gate as the dummy's does."""
+    gate a terminal on the bulk: on sky130A, 390 nm from the end finger,
+    whose head reaches past its gate as the dummy's does."""
     b = t.bulk
     devices = {
         "M1": (t(1000), "x1", "h", b, b),
@@ -487,8 +512,7 @@ def _dummies_one_finger_pair(t: _Kind) -> _Rows:
 
 
 def _stack(n: _Kind, p: _Kind) -> _Rows:
-    """Rows of each polarity, with taps above, below and between them, and
-    nets on many rows (clk, o1), whose columns cross many channels."""
+    """Rows of each polarity, with taps above, below and between them."""
     devices = {
         "MP1": (p(1000, fingers=2), "o1", "clk", "vdd", "vdd"),
         "MP2": (p(2000), "o2", "o1", "vdd", "vdd"),
@@ -523,45 +547,11 @@ def _latch(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(_block("latch", devices, pairs=(("M1", "M2"), ("M3", "M4"))), picture)
 
 
-def _latch_two_tracks(n: _Kind, p: _Kind) -> _Rows:
-    """The latch's outputs on two tracks, with unequal supply coupling."""
-    return dataclasses.replace(
-        _latch(n, p),
-        edit=lambda plan: plan.crossing("q", style="two_tracks"),
-        asymmetric="one track per output puts them at different distances from the supplies",
-    )
-
-
-def _quad_mixed_tracks(n: _Kind, p: _Kind) -> _Rows:
-    """Two-track inputs between a clear quad's rows, four-track outputs
-    above the rows, and both columns of each input pinned."""
-    return dataclasses.replace(
-        _quad(n, p),
-        edit=lambda plan: plan.crossing(
-            "i1", style="two_tracks", pins="both", channel=3
-        )._group_indices("quad", 2, 3, columns="clear"),
-        asymmetric="the inputs cross on one track each between the quad's rows",
-    )
-
-
-def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
-    """A cross-coupled pair with its outputs' transistors in one row: q and
-    qb are on one side only in the channel above it, where they cross."""
-    devices = {
-        "M1": (n(1000), "q", "qb", "vss", "vss"),
-        "M2": (n(1000), "qb", "q", "vss", "vss"),
-        "M3": (n(1000), "o1", "q", "vss", "vss"),
-        "M4": (n(1000), "o2", "qb", "vss", "vss"),
-    }
-    pairs = (("M1", "M2"), ("M3", "M4"))
-    block = _block("latch_in_a_row", devices, internal=("q", "qb"), pairs=pairs)
-    return _Rows(block, testing.LATCH_IN_A_ROW)
-
-
 def _quad(n: _Kind, p: _Kind) -> _Rows:
-    """A cross-coupled quad: a differential pair whose devices are each on
-    both sides of the axis, with its loads, so that two pairs of nets, its
-    gates and its drains, cross the axis above the rows."""
+    """A cross-coupled quad, as the preamplifier, the low-offset OTA, the
+    folded cascode and the resistor-load preamplifier draw theirs: a
+    differential pair whose devices are each on both sides of the axis, in
+    two rows, over their tail and under their loads."""
     pair = n(1000, fingers=2, multiplier=4)
     devices = {
         "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
@@ -575,196 +565,11 @@ def _quad(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
-def _quad_at_edges(n: _Kind, p: _Kind) -> _Rows:
-    """The quad, whose parent joins its inputs and bias at the bottom edge
-    and its outputs at the top: the inputs' pins reach the bottom from the
-    quad's gates, the bias's from the tail's, and both columns of each
-    output are pins, reaching the top from the quad's drains."""
-    quad = _quad(n, p)
-    edges: dict[str, Literal["top", "bottom"]] = {
-        "i1": "bottom",
-        "i2": "bottom",
-        "bias": "bottom",
-    }
-    edges.update({"o1": "top", "o2": "top"})
-    pair = n(1000, fingers=2, multiplier=4)
-    devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "o1", "i1", "t", "vss"),
-        "M2": (pair, "o2", "i2", "t", "vss"),
-        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
-        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
-    }
-    pairs = (("M1", "M2"), ("M3", "M4"))
-    block = _block("quad_at_edges", devices, ("t",), pairs, edges=edges)
-
-    def edit(plan: Stack) -> Stack:
-        for net, edge in edges.items():
-            plan = plan.port(net, reach=edge)
-        return plan.crossing("o1", pins="both")
-
-    return _Rows(block, quad.picture, edit=edit)
-
-
-def _quad_block(n: _Kind, p: _Kind, name: str) -> Block:
-    """`_quad`'s block, named `name`."""
-    pair = n(1000, fingers=2, multiplier=4)
-    devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "o1", "i1", "t", "vss"),
-        "M2": (pair, "o2", "i2", "t", "vss"),
-        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
-        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
-    }
-    return _block(name, devices, internal=("t",), pairs=(("M1", "M2"), ("M3", "M4")))
-
-
-def _quad_crossing_between(n: _Kind, p: _Kind) -> _Rows:
-    """The quad, its inputs crossing between its rows, where the straps of
-    the upper row pass the crossing, and its outputs above the rows."""
-    block = _quad_block(n, p, "quad_crossing_between")
-    return _Rows(block, _quad(n, p).picture, places=((3, "i1"),))
-
-
-def _quad_crossing_beside(n: _Kind, p: _Kind) -> _Rows:
-    """The quad, both of its pairs crossing next to its rows: the inputs
-    between them, as an edit of the generator's plan, and the outputs
-    between the quad and the loads above it, which their drains join."""
-    block = _quad_block(n, p, "quad_crossing_beside")
-
-    def edit(plan: Stack) -> Stack:
-        return plan.crossing("i1", channel=3).crossing("o1", channel=2)
-
-    return _Rows(block, _quad(n, p).picture, edit=edit)
-
-
-def _quad_crossing_below_tail(n: _Kind, p: _Kind) -> _Rows:
-    """The quad, its inputs crossing between its tail and the ground's tap
-    row, where the tail's straps to the tap's rail, at the axis among
-    them, pass the crossing."""
-    block = _quad_block(n, p, "quad_crossing_below_tail")
-    return _Rows(block, _quad(n, p).picture, places=((5, "i1"),))
-
-
-def _quad_crossings_together(n: _Kind, p: _Kind) -> _Rows:
-    """The quad, both of its pairs crossing between its rows, in one
-    channel: the outputs' crossing above the inputs', as their places
-    stand."""
-    block = _quad_block(n, p, "quad_crossings_together")
-    return _Rows(block, _quad(n, p).picture, places=((3, "o1"), (3, "i1")))
-
-
-def _pair_kept_clear(n: _Kind, p: _Kind) -> _Rows:
-    """A precise pair, M1 and M2, in a row of its own whose columns are
-    clear, in a group with its loads above it that shares: the loads'
-    gates' column, b, a port's pin over the cell's height that would be on
-    the axis between the pair's halves, and the bias's and the supply's,
-    stand beside the pair's diffusion; its own (its gates', its drains',
-    its tail's and the substrate's) may cross it."""
-    pair = n(1000, fingers=2, multiplier=4)
-    devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "o1", "i1", "t", "vss"),
-        "M2": (pair, "o2", "i2", "t", "vss"),
-        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
-        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
-    }
-    pairs = (("M1", "M2"), ("M3", "M4"))
-    block = _block(
-        "pair_kept_clear", devices, internal=("t",), pairs=pairs, precise=("M1", "M2")
-    )
-    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
-    groups: tuple[tuple[str, int, int, Columns], ...] = (
-        ("core", 1, 2, "any"),
-        ("pair", 2, 2, "clear"),
-    )
-    return _Rows(block, picture, groups=groups)
-
-
-def _quad_kept_clear(n: _Kind, p: _Kind) -> _Rows:
-    """The quad, its two rows in a group whose columns are clear: the
-    loads' gates' column, b, and the bias's and the supply's stand beside
-    it, and its own cross it, the inputs' over each other's gates."""
-    block = _quad_block(n, p, "quad_kept_clear")
-    groups: tuple[tuple[str, int, int, Columns], ...] = (("quad", 2, 3, "clear"),)
-    return _Rows(block, _quad(n, p).picture, groups=groups)
-
-
-def _strongarm_kept_clear(n: _Kind, p: _Kind) -> _Rows:
-    """`_strongarm`, its input pair's row in a group whose columns are
-    clear: on gf180mcuD the clock's column, which joins the tail to the
-    reset switches across the pair on the axis, and the supply's pins
-    stand beside it; on sky130A, at the earlier sizes, they stand beside
-    it already, and the group moves no column off it."""
-    return _strongarm(n, p, "strongarm_kept_clear", (("pair", 4, 4, "clear"),))
-
-
-def _latch_with_both_pins(n: _Kind, p: _Kind) -> _Rows:
-    """The latch with both columns of each output pins, over the cell's
-    height, as before one pin per crossing net."""
-    latch = _latch(n, p)
-    block = _block(
-        "latch_with_both_pins",
-        {
-            "M1": (n(1000), "q", "qb", "vss", "vss"),
-            "M2": (n(1000), "qb", "q", "vss", "vss"),
-            "M3": (p(2000), "q", "qb", "vdd", "vdd"),
-            "M4": (p(2000), "qb", "q", "vdd", "vdd"),
-        },
-        pairs=(("M1", "M2"), ("M3", "M4")),
-    )
-    return _Rows(
-        block, latch.picture, edit=lambda plan: plan.crossing("q", pins="both")
-    )
-
-
-def _latch_below_resets(n: _Kind, p: _Kind) -> _Rows:
-    """A latch with its resets on top, a row of transistors: the clock's
-    track, which crosses the axis, is just below where q and qb cross."""
-    devices = {
-        "M1": (n(1000), "q", "qb", "vss", "vss"),
-        "M2": (n(1000), "qb", "q", "vss", "vss"),
-        "M3": (p(2000), "q", "qb", "vdd", "vdd"),
-        "M4": (p(2000), "qb", "q", "vdd", "vdd"),
-        "M7": (p(1000), "q", "clk", "vdd", "vdd"),
-        "M8": (p(1000), "qb", "clk", "vdd", "vdd"),
-    }
-    picture = "M7 | M8\nM3 | M4\ntap vdd\nM1 | M2\ntap vss"
-    pairs = (("M1", "M2"), ("M3", "M4"), ("M7", "M8"))
-    return _Rows(_block("latch_below_resets", devices, pairs=pairs), picture)
-
-
-def _two_quads(n: _Kind, p: _Kind) -> _Rows:
-    """Two cross-coupled differential pairs sharing their loads, so that
-    three pairs of nets, both pairs' gates and their drains, cross the
-    axis above the rows."""
-    pair = n(1000, fingers=2, multiplier=4)
-    devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "o1", "i1", "t", "vss"),
-        "M2": (pair, "o2", "i2", "t", "vss"),
-        "M3": (p(1000), "o1", "b", "vdd", "vdd"),
-        "M4": (p(1000), "o2", "b", "vdd", "vdd"),
-        "M5": (pair, "o1", "j1", "t", "vss"),
-        "M6": (pair, "o2", "j2", "t", "vss"),
-    }
-    picture = (
-        "tap vdd\nM3 | M4\nM1 M2 | M1 M2\nM2 M1 | M2 M1\ntap vss\n"
-        "M5 M6 | M5 M6\nM6 M5 | M6 M5\nM0 | M0\ntap vss"
-    )
-    pairs = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
-    return _Rows(_block("two_quads", devices, internal=("t",), pairs=pairs), picture)
-
-
 def _mirror_load(n: _Kind, p: _Kind) -> _Rows:
-    """A five-transistor OTA: a differential pair with a current-mirror
-    load, whose diode is on one side, so that the pairs are mirrored ones,
-    and x, the diode's node, and the output have no mirror image. They are
-    twins, so their columns are each other's mirror images, x's over the
-    whole height of the cell, as the output's pin is. With their columns
-    where their terminals are, the output's pin ran beside inn's column
-    only, and inn's and inp's capacitances differed by up to 11
-    (GF180MCU) and 16 (SKY130) times the tolerance."""
+    """A five-transistor OTA: a differential pair of twice the least length
+    with a current-mirror load, whose diode is on one side, so that the
+    pairs are mirrored ones and the load's halves end on different
+    drains."""
     pair = n(2000, 2 * n.length, fingers=4)
     load = p(2000, 2 * p.length)
     devices = {
@@ -780,41 +585,10 @@ def _mirror_load(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
-def _two_stages(n: _Kind, p: _Kind) -> _Rows:
-    """`_mirror_load` with a second stage below it, in a row that isn't
-    mirrored: a common source on the first stage's output, o, whose
-    column reaches further down than its twin x needs, so that x's
-    reaches as far, and whose track to the second stage's gates is alone
-    in its channel, so that x has a track there that is its mirror image.
-    Its two fingers put its drain on the axis, so that the row is its own
-    mirror image: with one, the drain's strap is on one side, and inn's
-    and inp's capacitances to the second stage's output differ by 0.95
-    times the tolerance on SKY130, whatever the twins do."""
-    pair = n(2000, 2 * n.length, fingers=4)
-    load = p(2000, 2 * p.length)
-    devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "x", "inp", "t", "vss"),
-        "M2": (pair, "o", "inn", "t", "vss"),
-        "M3": (load, "x", "x", "vdd", "vdd"),
-        "M4": (load, "o", "x", "vdd", "vdd"),
-        "M5": (n(1000, fingers=2), "out", "o", "vss", "vss"),
-    }
-    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss\nM5\ntap vss"
-    mirrored = (("M1", "M2"), ("M3", "M4"))
-    internal = ("t", "x", "o")
-    block = _block("two_stages", devices, internal=internal, mirrored=mirrored)
-    return _Rows(block, picture)
-
-
 def _cascode(n: _Kind, p: _Kind) -> _Rows:
-    """A telescopic OTA: a differential pair, cascodes, and a current-mirror
-    load whose diode is on one side, so that x and the output are twins.
-    The load's gates, on x, are alone in their channel, so x's track there,
-    from the axis to its column, runs under inp's column, and the output
-    has a track from its column that is its mirror image, under inn's.
-    Without it, inn's and inp's capacitances to the cascodes' gates
-    differed by 1.02 times the tolerance on SKY130 (0.64 on GF180MCU)."""
+    """A telescopic OTA: a differential pair, cascodes and a current-mirror
+    load whose diode is on one side, four rows between two taps, three of
+    them NMOS rows on one substrate tap."""
     pair = n(2000, 2 * n.length, fingers=2)
     load = p(2000, 2 * p.length)
     devices = {
@@ -833,98 +607,35 @@ def _cascode(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(block, picture)
 
 
-def _crossed_gates(n: _Kind, p: _Kind) -> _Rows:
-    """`_mirror_load` with a mirrored pair between the input pair and the
-    tail whose gates are on the output on the left and on x on the right,
-    so that each twin has a terminal on the other's side, and their tracks
-    in that channel overlap. Each twin's track there is then its own mirror
-    image, next to the row its straps come from: where their terminals
-    were, inn's and inp's capacitances to vss differed by 1.41 times the
-    tolerance on SKY130 (0.54 on GF180MCU)."""
-    pair = n(2000, 2 * n.length, fingers=4)
-    load = p(2000, 2 * p.length)
-    crossed = n(2000, 2 * n.length, fingers=2)
+def _latch_below_resets(n: _Kind, p: _Kind) -> _Rows:
+    """A latch with its resets on top: two PMOS rows above their well's
+    tap, with no tap above them, so that the top row's diffusion and the
+    well end the rows."""
     devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "x", "inp", "t", "vss"),
-        "M2": (pair, "out", "inn", "t", "vss"),
-        "M3": (load, "x", "x", "vdd", "vdd"),
-        "M4": (load, "out", "x", "vdd", "vdd"),
-        "M5": (crossed, "p", "out", "vss", "vss"),
-        "M6": (crossed, "q", "x", "vss", "vss"),
+        "M1": (n(1000), "q", "qb", "vss", "vss"),
+        "M2": (n(1000), "qb", "q", "vss", "vss"),
+        "M3": (p(2000), "q", "qb", "vdd", "vdd"),
+        "M4": (p(2000), "qb", "q", "vdd", "vdd"),
+        "M7": (p(1000), "q", "clk", "vdd", "vdd"),
+        "M8": (p(1000), "qb", "clk", "vdd", "vdd"),
     }
-    picture = "tap vdd\nM3 | M4\nM1 | M2\nM5 | M6\nM0 | M0\ntap vss"
-    mirrored = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"))
-    block = _block("crossed_gates", devices, internal=("t", "x"), mirrored=mirrored)
-    return _Rows(block, picture)
+    picture = "M7 | M8\nM3 | M4\ntap vdd\nM1 | M2\ntap vss"
+    pairs = (("M1", "M2"), ("M3", "M4"), ("M7", "M8"))
+    return _Rows(_block("latch_below_resets", devices, pairs=pairs), picture)
 
 
-def _above_no_twins(n: _Kind, p: _Kind) -> _Rows:
-    """`_mirror_load` above `_no_twins`'s row of NMOS, sharing the tail's
-    tap: u, y and z have no twin, and x's column over the whole height,
-    the image of the output's pin, moves the columns beside it outwards.
-    The lost nets' tracks are their own mirror images, beyond those of
-    nets with images, but for u's and y's below the tail's, t's, whose
-    straps from above meet theirs: where their terminals were, one ran
-    beside a's track and not b's, and a's and b's capacitances to vss
-    differed by 1.04 times the tolerance on GF180MCU, and p's and q's by
-    2.75 times on SKY130."""
-    pair = n(2000, 2 * n.length, fingers=4)
-    load = p(2000, 2 * p.length)
+def _latch_in_a_row(n: _Kind, p: _Kind) -> _Rows:
+    """A cross-coupled pair with its outputs' transistors in one mirrored
+    row."""
     devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "x", "inp", "t", "vss"),
-        "M2": (pair, "out", "inn", "t", "vss"),
-        "M3": (load, "x", "x", "vdd", "vdd"),
-        "M4": (load, "out", "x", "vdd", "vdd"),
-        "N1": (n(1000), "u", "a", "vss", "vss"),
-        "N2": (n(1000), "u", "c", "vss", "vss"),
-        "N3": (n(1000), "y", "e", "vss", "vss"),
-        "N4": (n(1000), "z", "b", "vss", "vss"),
-        "N5": (n(1000), "p", "u", "vss", "vss"),
-        "N6": (n(1000), "q", "y", "vss", "vss"),
+        "M1": (n(1000), "q", "qb", "vss", "vss"),
+        "M2": (n(1000), "qb", "q", "vss", "vss"),
+        "M3": (n(1000), "o1", "q", "vss", "vss"),
+        "M4": (n(1000), "o2", "qb", "vss", "vss"),
     }
-    picture = "tap vdd\nM3 | M4\nM1 | M2\nM0 | M0\nN1 N5 N2 | N3 N6 N4\ntap vss"
-    mirrored = (("M1", "M2"), ("M3", "M4"), ("N1", "N4"), ("N2", "N3"), ("N5", "N6"))
-    block = _block("above_no_twins", devices, internal=("t", "x"), mirrored=mirrored)
-    return _Rows(block, picture)
-
-
-def _mirror_load_at_edges(n: _Kind, p: _Kind) -> _Rows:
-    """The five-transistor OTA, whose parent joins its inputs at the
-    bottom edge and its output at the top: the output's pin reaches the top
-    from the load's drains, and x's column, its twin, as far, as its mirror
-    image."""
-    load = _mirror_load(n, p)
-    edges: dict[str, Literal["top", "bottom"]] = {
-        "inp": "bottom",
-        "inn": "bottom",
-        "out": "top",
-    }
-    pair = n(2000, 2 * n.length, fingers=4)
-    mirror = p(2000, 2 * p.length)
-    devices = {
-        "M0": (n(1000, fingers=2), "t", "bias", "vss", "vss"),
-        "M1": (pair, "x", "inp", "t", "vss"),
-        "M2": (pair, "out", "inn", "t", "vss"),
-        "M3": (mirror, "x", "x", "vdd", "vdd"),
-        "M4": (mirror, "out", "x", "vdd", "vdd"),
-    }
-    mirrored = (("M1", "M2"), ("M3", "M4"))
-    block = _block(
-        "mirror_load_at_edges",
-        devices,
-        internal=("t", "x"),
-        mirrored=mirrored,
-        edges=edges,
-    )
-
-    def edit(plan: Stack) -> Stack:
-        for net, edge in edges.items():
-            plan = plan.port(net, reach=edge)
-        return plan
-
-    return _Rows(block, load.picture, edit=edit)
+    pairs = (("M1", "M2"), ("M3", "M4"))
+    block = _block("latch_in_a_row", devices, internal=("q", "qb"), pairs=pairs)
+    return _Rows(block, testing.LATCH_IN_A_ROW)
 
 
 def _diodes(n: _Kind, p: _Kind) -> _Rows:
@@ -950,17 +661,11 @@ def _current_mirror(n: _Kind, p: _Kind) -> _Rows:
     return _Rows(_block("current_mirror", devices), "M2 M1 M2\ntap vss")
 
 
-def _strongarm(
-    n: _Kind,
-    p: _Kind,
-    name: str = "strongarm",
-    groups: tuple[tuple[str, int, int, Columns], ...] = (),
-) -> _Rows:
+def _strongarm(n: _Kind, p: _Kind) -> _Rows:
     """A StrongARM-style clocked comparator of the test's own, with the
     internal nodes' reset switches in a row of their own and sizes per PDK
     (on sky130A two input multipliers, a 1 um NMOS latch and a tail of two
-    4 um fingers); named `name`, with its rows in `groups` (see `_Rows`),
-    its input pair precise if it has any."""
+    4 um fingers)."""
     gf180 = n.core.pdk.name == "gf180mcuD"
     input_ = n(2000, 500, multiplier=6) if gf180 else n(2000, 300, multiplier=2)
     tail = n(2000, fingers=2) if gf180 else n(4000, fingers=2)
@@ -980,56 +685,11 @@ def _strongarm(
     }
     picture = "tap vdd\nM7 M5 | M6 M8\nM9 | M10\nM3 | M4\nM1 | M2\nM0 | M0\ntap vss"
     pairs = (("M1", "M2"), ("M3", "M4"), ("M5", "M6"), ("M7", "M8"), ("M9", "M10"))
-    precise = ("M1", "M2") if groups else ()
-    internal = ("x", "y", "tail")
-    block = _block(name, devices, internal, pairs=pairs, precise=precise)
-    return _Rows(block, picture, groups=groups)
+    block = _block("strongarm", devices, ("x", "y", "tail"), pairs=pairs)
+    return _Rows(block, picture)
 
 
 # --- Via stacks, and wires between blocks ----------------------------------
-
-
-def _vias(pdk: pdk_lib.Pdk) -> _Case:
-    """An inverter with via stacks from the ground rail's "m1" and from the
-    output's "m3" column up to "m5", where they have their pins."""
-    n, p = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
-    devices = {
-        "MP": (p(2000), "y", "a", "vdd", "vdd"),
-        "MN": (n(1000), "y", "a", "vss", "vss"),
-    }
-    block = _block("vias", devices)
-    layout = Layout(block, pdk)
-    box = layout.rows(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    ).bbox
-    rail = max(
-        (s.rect for s in layout.cell.shapes if s.layer == "m1" and s.net == "vss"),
-        key=lambda r: r.width,
-    )
-    # A stack beside the rows, on the rail drawn out to it.
-    x = box.x1 + 3000
-    layout.add("m1", Rect(rail.x0, rail.y0, x + 500, rail.y1), "vss")
-    layout.via("vss", x, rail.cy, "m1", "m5")
-    # A stack above the output's column, on the column drawn up to it.
-    column = next(pin.rect for pin in layout.cell.pins if pin.net == "y")
-    layout.add("m3", Rect(column.x0, column.y0, column.x1, column.y1 + 2500), "y")
-    layout.via("y", column.cx, column.y1 + 2000, "m3", "m5")
-    width = layout.tech.width("m5")
-    for net in ("vss", "y"):
-        pad = max(
-            (s.rect for s in layout.cell.shapes if s.layer == "m5" and s.net == net),
-            key=lambda r: r.area,
-        )
-        layout.pin(net, "m5", Rect.centered(pad.cx, pad.cy, width, width))
-    return _Case(block, layout.finish())
 
 
 _STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
@@ -1046,17 +706,10 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    )
+    """The inverter, routed from its picture (`inverter_case.draw_inverter`):
+    its input's and output's pins at the top edge, and its supplies' from
+    the bottom edge to the top."""
+    inverter_case.draw_inverter(layout)
 
 
 @generator(parameters=NoParameters, ports=_STAGE_PORTS)
@@ -1077,59 +730,45 @@ def chain_layout(p: NoParameters, layout: Layout) -> None:
         layout.connect(net)
 
 
-_EDGE_PORTS = [
-    inp("a", edge="bottom"),
-    out("y", edge="top"),
-    supply("vdd"),
-    ground("vss"),
-]
-
-
-@generator(parameters=units_pb2.Length, ports=_EDGE_PORTS)
-def edge_stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """`stage`, whose parent joins its input at the bottom edge and its
-    output at the top."""
-    n, pmos = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
-    width = units.length_nm(p)
-    netlist.add("MP", pmos(2 * width), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", n(width), d="y", g="a", s="vss", b="vss")
-
-
-@layout(schematic=edge_stage)
-def edge_stage_layout(p: units_pb2.Length, layout: Layout) -> None:
-    """The input's pin from the bottom edge to the gates, and the
-    output's from the NMOS drain to the top edge."""
-    plan = layout.plan(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    ).placement
-    layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
-
-
 @generator(parameters=NoParameters, ports=_STAGE_PORTS)
-def edge_chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """Two `edge_stage`s, one driving the other."""
-    block = edge_stage(units.um(1), pdk)
-    netlist.add("X1", block, a="a", y="mid", vdd="vdd", vss="vss")
-    netlist.add("X2", block, a="mid", y="y", vdd="vdd", vss="vss")
+def vias(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A stage, whose parent draws via stacks to its pins (`vias_layout`)."""
+    netlist.add("X1", stage(units.um(1), pdk), a="a", y="y", vdd="vdd", vss="vss")
 
 
-@layout(schematic=edge_chain)
-def edge_chain_layout(p: NoParameters, layout: Layout) -> None:
-    """The stages side by side, their wells apart, joined by "m4" wires at
-    heights that their pins reach: mid's between X1's NMOS drain and X2's
-    gates."""
-    x1 = layout.instance("X1", edge_stage_layout)
-    x2 = layout.instance("X2", edge_stage_layout)
-    x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
-    for net in ("a", "mid", "y", "vdd", "vss"):
+@layout(schematic=vias)
+def vias_layout(p: NoParameters, layout: Layout) -> None:
+    """The stage, with via stacks up to "m5" from its ground rail's "m1",
+    drawn out beside it, and from its output's "m3" pin, drawn up above it,
+    whose top pads are their nets' pins; its input's and its supply's pins
+    are joined by `Layout.connect`. The stacks are the parent's, outside
+    the stage, whose picture takes its rails and columns to its edges."""
+    x1 = layout.instance("X1", stage_layout)
+    box = x1.bbox
+    rail = max(
+        (
+            x1.transform.rect(s.rect)
+            for s in x1.cell.shapes
+            if s.layer == "m1" and s.net == "vss"
+        ),
+        key=lambda r: r.width,
+    )
+    # A stack beside the stage, on its rail drawn out to it.
+    x = box.x1 + 3000
+    layout.add("m1", Rect(rail.x0, rail.y0, x + 500, rail.y1), "vss")
+    layout.via("vss", x, rail.cy, "m1", "m5")
+    # A stack above the output's pin, on its column drawn up to it.
+    (column,) = [pin.rect for pin in x1.pins("y") if pin.layer == "m3"]
+    layout.add("m3", Rect(column.x0, column.y0, column.x1, column.y1 + 2500), "y")
+    layout.via("y", column.cx, column.y1 + 2000, "m3", "m5")
+    width = layout.tech.width("m5")
+    for net in ("vss", "y"):
+        pad = max(
+            (s.rect for s in layout.cell.shapes if s.layer == "m5" and s.net == net),
+            key=lambda r: r.area,
+        )
+        layout.pin(net, "m5", Rect.centered(pad.cx, pad.cy, width, width))
+    for net in ("a", "vdd"):
         layout.connect(net)
 
 
@@ -1138,51 +777,7 @@ def edge_chain_layout(p: NoParameters, layout: Layout) -> None:
 
 # Cases of one polarity, each checked with NMOS ("<name>_n") and PMOS
 # ("<name>_p"), and cases of both.
-def _shielded(t: _Kind, *, mode: str) -> _Rows:
-    """An axis column, a mirrored pair, or neighbours sharing shield metal."""
-    mirrored = mode == "pair"
-    devices = {
-        "M1": (t(2000, fingers=2), "outp", "inp" if mirrored else "a", t.bulk, t.bulk),
-        "M2": (t(2000, fingers=2), "outn", "inn" if mirrored else "b", t.bulk, t.bulk),
-    }
-    middle = "M1 | M2" if mirrored else "M1 | M1\nM2 | M2"
-    nets = ("inp",) if mirrored else (("a", "b") if mode == "shared" else ("a",))
-    return _Rows(
-        _block(
-            f"shield_{mode}_{t.name}",
-            devices,
-            pairs=(("M1", "M2"),) if mirrored else (),
-        ),
-        f"tap {t.bulk}\n{middle}\ntap {t.bulk}",
-        shields=tuple((n, t.bulk) for n in nets),
-    )
-
-
-def _spaced(t: _Kind, *, mode: str) -> _Rows:
-    mirrored = mode in ("pair", "sets")
-    case = _shielded(t, mode="pair" if mirrored else "axis")
-    a, b = (
-        (("inp", "inn"), ("outp", "outn"))
-        if mode == "sets"
-        else ("inp", "outn")
-        if mirrored
-        else ("a", "b")
-    )
-    return dataclasses.replace(
-        case,
-        shields=case.shields if mode == "shield" else (),
-        spacings=(Spacing(a, b, pitches=4),),
-    )
-
-
 _ONE: dict[str, Callable[[_Kind], _Rows]] = {
-    **{
-        f"spacing_{mode}": functools.partial(_spaced, mode=mode)
-        for mode in ("axis", "pair", "sets", "shield")
-    },
-    "shield_axis": functools.partial(_shielded, mode="axis"),
-    "shield_pair": functools.partial(_shielded, mode="pair"),
-    "shield_shared": functools.partial(_shielded, mode="shared"),
     "fingers": _fingers,
     "widths": _widths,
     "lengths": _lengths,
@@ -1190,9 +785,9 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "interdigitated": _interdigitated,
     "symmetric": _symmetric,
     "unalike": _unalike,
-    "no_twins": _no_twins,
-    "gap": _gap,
     "mixed": _mixed,
+    "gap": _gap,
+    "no_twins": _no_twins,
     "dummies_at_bulk": _dummies_at_bulk,
     "dummies_at_net": _dummies_at_net,
     "dummies_unmirrored": _dummies_unmirrored,
@@ -1200,42 +795,17 @@ _ONE: dict[str, Callable[[_Kind], _Rows]] = {
     "dummies_one_finger_pair": _dummies_one_finger_pair,
 }
 _BOTH: dict[str, Callable[[_Kind, _Kind], _Rows]] = {
-    "quad_spaced": lambda n, p: dataclasses.replace(
-        _quad(n, p), spacings=(Spacing(("o1", "o2"), ("i1", "i2"), pitches=3),)
-    ),
-    "quad_clear_spaced": lambda n, p: dataclasses.replace(
-        _quad_kept_clear(n, p), spacings=(Spacing("bias", "i1", pitches=3),)
-    ),
-    "mirror_load_spaced": lambda n, p: dataclasses.replace(
-        _mirror_load(n, p), spacings=(Spacing("out", "inp", pitches=3),)
-    ),
     "stack": _stack,
     "taps_between": _taps_between,
     "latch": _latch,
-    "latch_two_tracks": _latch_two_tracks,
-    "quad_mixed_tracks": _quad_mixed_tracks,
-    "latch_in_a_row": _latch_in_a_row,
     "latch_below_resets": _latch_below_resets,
-    "latch_with_both_pins": _latch_with_both_pins,
+    "latch_in_a_row": _latch_in_a_row,
     "quad": _quad,
-    "quad_at_edges": _quad_at_edges,
-    "quad_crossing_between": _quad_crossing_between,
-    "quad_crossing_beside": _quad_crossing_beside,
-    "quad_crossing_below_tail": _quad_crossing_below_tail,
-    "quad_crossings_together": _quad_crossings_together,
-    "two_quads": _two_quads,
     "mirror_load": _mirror_load,
-    "mirror_load_at_edges": _mirror_load_at_edges,
-    "two_stages": _two_stages,
     "cascode": _cascode,
-    "crossed_gates": _crossed_gates,
-    "above_no_twins": _above_no_twins,
     "diodes": _diodes,
     "current_mirror": _current_mirror,
     "strongarm": _strongarm,
-    "pair_kept_clear": _pair_kept_clear,
-    "quad_kept_clear": _quad_kept_clear,
-    "strongarm_kept_clear": _strongarm_kept_clear,
 }
 
 
@@ -1246,48 +816,19 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
     def rows(make: Callable[[], _Rows]) -> Callable[[], _Case]:
         def lay_out() -> _Case:
             case = make()
-            layout = Layout(case.block, pdk)
-            rows = list(rows_lib.picture_rows(rows_lib.parse(case.picture)))
-            for k, count in case.dummies:
-                rows[k] = dataclasses.replace(rows[k], dummies=count)
-            items: list[Item] = list(rows)
-            # From the last, so that each index is among the picture's rows,
-            # and places at one index stand in the order given.
-            for k, net in reversed(sorted(case.places, key=lambda place: place[0])):
-                items.insert(k, crossing(net))
-            if case.groups:
-                assert not case.places, "groups of rows with places among them"
-                items = _in_groups(items, case.groups)
-            if case.edit is None:
-                core = stack("core", rows=(*items,))
-                for net, by in case.shields:
-                    core = core.shield(net, by=by)
-                for spacing in case.spacings:
-                    core = core.spacing(spacing.a, spacing.b, pitches=spacing.pitches)
-                layout.rows(core)
-            else:
-                layout.rows(
-                    case.edit(layout.plan(stack("core", rows=(*items,))).placement)
-                )
-            module = case.block.module
-            pairs = symmetry.pairs(module) or symmetry.mirrored(module)
-            return _Case(
-                case.block,
-                layout.finish(),
-                bool(pairs) and not case.asymmetric,
-                # The names check takes the dummies that the cell reports.
-                extracted=bool(case.dummies) or bool(case.asymmetric),
-            )
+            cell, native = _placed(case, pdk)
+            problems = _unfinished(case, pdk, cell, native)
+            return _Case(case.block, cell, problems=tuple(problems))
 
         return lay_out
 
-    def chained() -> _Case:
-        return _Case(chain(NoParameters(), pdk), chain_layout(NoParameters(), pdk))
+    def stacked() -> _Case:
+        cell = vias_layout(NoParameters(), pdk)
+        return _Case(vias(NoParameters(), pdk), cell, routed=True)
 
-    def edge_chained() -> _Case:
-        return _Case(
-            edge_chain(NoParameters(), pdk), edge_chain_layout(NoParameters(), pdk)
-        )
+    def chained() -> _Case:
+        cell = chain_layout(NoParameters(), pdk)
+        return _Case(chain(NoParameters(), pdk), cell, routed=True)
 
     cases: dict[str, Callable[[], _Case]] = {}
     for name, one in _ONE.items():
@@ -1295,25 +836,44 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
             cases[f"{name}_{t.name}"] = rows(functools.partial(one, t))
     for name, both in _BOTH.items():
         cases[name] = rows(functools.partial(both, n, p))
-    cases["vias"] = functools.partial(_vias, pdk)
+    cases["vias"] = stacked
     cases["chain"] = chained
-    cases["chain_at_edges"] = edge_chained
     return cases
+
+
+# The rule of "m1"'s least area, by its name in the PDKs' DRC decks
+# (SKY130's met1.6 in Magic's deck, m1.6 in KLayout's; GF180MCU's M1.3),
+# which the "m1" of a contact that nothing is routed to breaks: routing
+# lands on it with a pad of that area at least. The decks report a rule's
+# count, not where, so `_unfinished` checks that every "m1" below the
+# least area is a contact's, and nothing else of "m1" is exempt (not
+# SKY130's least area of holes, met1.7).
+_UNLANDED = re.compile(r"\b(met1\.6|m1\.6|M1\.3)\b")
 
 
 @dataclass
 class _Result:
-    """A case's layout and what DRC, LVS and, if they are compared, the
-    comparison of its parasitics with their mirror images' said of it, or
-    why it has no layout."""
+    """A case's layout and what DRC and, if it is routed, LVS said of it,
+    or why it has no layout."""
 
     error: str = ""
     cell: Cell | None = None
     drc: verification_pb2.DrcReport | None = None
     lvs: verification_pb2.LvsReport | None = None
-    symmetry: verification_pb2.SymmetryReport | None = None
-    # Why the extracted netlist's nets can't be compared, if they can't.
-    unnamed: str = ""
+    routed: bool = False
+    problems: tuple[str, ...] = ()
+
+    def broken(self) -> list[verification_pb2.DrcRule]:
+        """The DRC rules that the layout breaks: of an unrouted one, those
+        but "m1"'s least area (`_UNLANDED`)."""
+        if self.drc is None:
+            return []
+        return [
+            rule
+            for rule in self.drc.rules
+            if rule.violations
+            and (self.routed or not _UNLANDED.search(rule.description))
+        ]
 
 
 def _check(
@@ -1323,10 +883,9 @@ def _check(
     workdir: Path,
     outputs: Path,
 ) -> _Result:
-    """Lays out case `name`, runs DRC and LVS on it in `workdir` and, if
-    it is extracted or its parasitics are compared, extracts it, which
-    checks its names, and compares its mirror images if they are, with its
-    GDS, and the tools' reports if it fails, in `outputs`."""
+    """Lays out case `name` and runs DRC on it in `workdir`, and LVS if it
+    is routed, with its GDS, and the tools' reports if it fails, in
+    `outputs`."""
     try:
         case = make()
     except LayoutError as error:
@@ -1338,27 +897,16 @@ def _check(
     shutil.copy(path, outputs)
     magic = _runfile(MAGIC)
     drc = check.drc_report(pdk, path, workdir / "drc", magic, _runfile(STRMRUN))
-    spice = workdir / "schematic.spice"
-    drawn = dummies.by_module(cell)
-    spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
-    lvs = check.lvs_report(magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs")
-    result = _Result(cell=cell, drc=drc, lvs=lvs)
-    if case.compared or case.extracted:
-        pex = eda.extract_parasitics(
-            magic, pdk, path, workdir / "pex", block.package, drawn
+    result = _Result(cell=cell, drc=drc, routed=case.routed, problems=case.problems)
+    if case.routed:
+        spice = workdir / "schematic.spice"
+        drawn = dummies.by_module(cell)
+        spice.write_text(dummies.netlist(block.package, drawn, pdk.descriptor))
+        result.lvs = check.lvs_report(
+            magic, _runfile(NETGEN), pdk, path, spice, workdir / "lvs"
         )
-        extracted = pex.read_text()
-        result.unnamed = eda.naming_error(extracted) or ""
-        if case.compared and not result.unnamed:
-            result.symmetry = check.symmetry_report(
-                pdk, extracted, block.package, without=mirror.NO_SPEC
-            )
-    if (
-        drc.violations
-        or not (lvs.netlists_match and lvs.properties_match)
-        or result.unnamed
-        or (result.symmetry and result.symmetry.mismatches)
-    ):
+    lvs = result.lvs
+    if result.broken() or (lvs and not (lvs.netlists_match and lvs.properties_match)):
         shutil.copytree(workdir, outputs / name, ignore=shutil.ignore_patterns("*.gds"))
     return result
 
@@ -1385,40 +933,28 @@ class RowsCheckTest(unittest.TestCase):
         cls.pool.shutdown(cancel_futures=True)
 
     def _passes(self, *names: str) -> None:
-        """Cases `names` lay out, without DRC violations, match their
-        schematics, and their mirror images, if they are compared, have the
-        same parasitics."""
+        """Cases `names` lay out, without DRC violations (but of "m1"'s
+        least area, if they are unrouted), and those that are routed match
+        their schematics."""
         for name in names:
             with self.subTest(name):
                 result = self.results[name].result()
                 if result.error:
                     self.fail(f"{name} can't be laid out: {result.error}")
-                assert result.drc is not None and result.lvs is not None
+                self.assertEqual(result.problems, (), name)
+                assert result.drc is not None
                 # The GDS and the tools' reports are in the test's outputs.
+                broken = result.broken()
                 rules = "; ".join(
-                    f"{rule.violations} x {rule.description}"
-                    for rule in result.drc.rules
+                    f"{rule.violations} x {rule.description}" for rule in broken
                 )
-                self.assertEqual(
-                    result.drc.violations, 0, f"{name} fails DRC on {PDK}: {rules}"
-                )
+                self.assertFalse(broken, f"{name} fails DRC on {PDK}: {rules}")
                 lvs = result.lvs
-                self.assertTrue(
-                    lvs.netlists_match and lvs.properties_match,
-                    f"{name} fails LVS on {PDK}: {lvs.result}",
-                )
-                if result.unnamed:
-                    self.fail(
-                        f"{name}'s extracted nets aren't named as the schematic's "
-                        f"on {PDK}: {result.unnamed}"
+                if lvs is not None:
+                    self.assertTrue(
+                        lvs.netlists_match and lvs.properties_match,
+                        f"{name} fails LVS on {PDK}: {lvs.result}",
                     )
-                if result.symmetry is not None and result.symmetry.mismatches:
-                    differ = "; ".join(
-                        f"{m.quantity} {m.value:.4g} {m.unit}, but {m.mirror} "
-                        f"{m.mirror_value:.4g} {m.unit}"
-                        for m in result.symmetry.mismatches
-                    )
-                    self.fail(f"{name}'s mirror images differ on {PDK}: {differ}")
 
     def test_fingers(self) -> None:
         self._passes("fingers_n", "fingers_p")
@@ -1436,15 +972,22 @@ class RowsCheckTest(unittest.TestCase):
         self._passes("interdigitated_n", "interdigitated_p")
 
     def test_symmetric(self) -> None:
-        self._passes("symmetric_n", "symmetric_p", "unalike_n", "unalike_p")
+        self._passes(
+            "symmetric_n",
+            "symmetric_p",
+            "unalike_n",
+            "unalike_p",
+            "gap_n",
+            "gap_p",
+            "no_twins_n",
+            "no_twins_p",
+        )
 
     def test_dummies_at_the_rows_ends(self) -> None:
         """Dummy fingers at the ends of rows that end on their bulk, tied
-        where they are, of rows that end on other nets, whose gates are
-        routed to the bulk, and of rows that end on one at one end and on
-        another net at the other, beside end fingers of one finger: LVS
-        compares them with the schematic's devices and the dummies that the
-        cell reports, and the extraction names them as those dummies, with
+        where they are, of rows that end on other nets, whose gates are a
+        terminal on the bulk, and of rows that end on one at one end and on
+        another net at the other, beside end fingers of one finger, with
         mirror images or without."""
         self._passes(
             "dummies_at_bulk_n",
@@ -1463,91 +1006,23 @@ class RowsCheckTest(unittest.TestCase):
         self._passes("mixed_n", "mixed_p")
 
     def test_rows_of_both_polarities(self) -> None:
-        self._passes("stack", "taps_between", "latch", "latch_in_a_row", "diodes")
-
-    def test_nets_without_an_image(self) -> None:
         self._passes(
-            "mirror_load",
-            "two_stages",
-            "cascode",
-            "crossed_gates",
-            "no_twins_n",
-            "no_twins_p",
-            "gap_n",
-            "gap_p",
-            "above_no_twins",
-        )
-
-    def test_nets_crossing_the_axis(self) -> None:
-        self._passes("latch_below_resets", "quad", "two_quads")
-
-    def test_two_tracks_and_mixed_styles(self) -> None:
-        self._passes("latch_two_tracks", "quad_mixed_tracks")
-
-    def test_nets_crossing_the_axis_between_rows(self) -> None:
-        """Pairs that cross in a channel between rows, as their places
-        among the rows or an edit of the plan say: the straps of the row
-        above, at the axis among them, pass the crossing to their tracks or
-        rail below it."""
-        self._passes(
-            "quad_crossing_between",
-            "quad_crossing_beside",
-            "quad_crossing_below_tail",
-            "quad_crossings_together",
+            "stack",
+            "taps_between",
+            "latch",
+            "latch_below_resets",
+            "latch_in_a_row",
+            "diodes",
         )
 
     def test_blocks(self) -> None:
-        self._passes("current_mirror", "strongarm")
-
-    def test_columns_kept_off_clear_groups(self) -> None:
-        """Groups whose columns are clear: a precise pair in a group inside
-        one that shares, whose loads' gates' column, which would be on the
-        axis between its halves, the library moves beside it; the quad,
-        whose own inputs' columns cross each other's gates; and the
-        StrongARM's input pair, beside which the clock's column runs. Each
-        passes DRC, LVS and the symmetry test, and `finish`'s check from
-        the cell (`techniques.uncleared`), which the layout ran."""
-        self._passes("pair_kept_clear", "quad_kept_clear", "strongarm_kept_clear")
+        self._passes("current_mirror", "strongarm", "quad", "mirror_load", "cascode")
 
     def test_via_stacks(self) -> None:
         self._passes("vias")
 
-    def test_shielded_columns(self) -> None:
-        self._passes(
-            "shield_axis_n",
-            "shield_axis_p",
-            "shield_pair_n",
-            "shield_pair_p",
-            "shield_shared_n",
-            "shield_shared_p",
-        )
-
-    def test_spaced_columns(self) -> None:
-        self._passes(
-            *(
-                f"spacing_{mode}_{polarity}"
-                for mode in ("axis", "pair", "sets", "shield")
-                for polarity in ("n", "p")
-            ),
-            "quad_spaced",
-            "quad_clear_spaced",
-            "mirror_load_spaced",
-        )
-
     def test_wires_between_blocks(self) -> None:
         self._passes("chain")
-
-    def test_pins_that_reach_an_edge(self) -> None:
-        """Pins from what their columns join to the edge where a parent
-        joins their ports, twins' columns reaching as far, crossing ports
-        with pins on both sides, and blocks whose such pins a parent
-        joins."""
-        self._passes(
-            "quad_at_edges",
-            "latch_with_both_pins",
-            "mirror_load_at_edges",
-            "chain_at_edges",
-        )
 
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart

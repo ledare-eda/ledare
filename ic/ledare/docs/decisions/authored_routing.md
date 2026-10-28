@@ -21,9 +21,10 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 ## Authored routing
 
 **Routing is authored on placed terminals, and automatic routing is to be
-rebuilt on top of it.** The rows engine routes automatically, tuned by
+rebuilt on top of it.** The rows engine routed automatically, tuned by
 editing its plan, but its routing was often inefficient, and neither fixes
-nor more ways to tune it made it good (!101). `ic.ledare.layout.routing`
+nor more ways to tune it made it good (!101); it was deleted once no block
+drew with it (!230). `ic.ledare.layout.routing`
 instead records a chosen construction: layout Python names terminals,
 wires, vias, paths and transformed groups by typed objects, not
 coordinates, and states their topology, layers and local spatial orders
@@ -46,9 +47,8 @@ physical choices. Higher-level helpers, including ones that take hints from
 intents, and a quick automatic default are to be built on this API; routing
 pictures, which expand into it, are the first (blocks.md, "A block's
 default layout is a routing picture wherever pictures can draw it, ...").
-Blocks adopt it one at a time, each qualified against its unchanged spec,
-and keep their existing generators (`Layout.rows` for transistor rows)
-until then.
+Blocks adopted it one at a time, each qualified against its unchanged
+spec, and kept their rows-engine layouts until then.
 *Rejected:* further tuning of the automatic router; topology search inside
 lowering; a joint placement and routing solver before a concrete need;
 adopting blocks without their own qualification.
@@ -110,13 +110,14 @@ make the IR package depend on its own front end.
 `Layout.place_rows` consumes the existing named `row` and `tap` objects,
 and passive rows, of resistors and of a capacitor (`resistors` and
 `capacitors`, below), top to bottom, with stated transistor orientations.
-It shares device building, native row validation, implant/well
-construction and the spacing calculation with `Layout.rows`, but never
-completes a routing plan. Public results resolve the
+It shared device building, native row validation, implant/well
+construction and the spacing calculation with the rows engine
+(`Layout.rows`, deleted in !230), and never completed a routing plan.
+Public results resolve the
 original declaration objects and expose real terminal windows, supporting metal,
 active regions, envelopes and named bindings. Layout owns finger/dummy
 registration and preserves schematic pair checks, tap reach, dummy placement and
-normal finish checks. The automatic routing geometry goldens are unchanged.
+normal finish checks.
 A row of resistors is a passive row, the drawing that `Layout.resistors`
 makes of matched resistors, placed among the rows, as a row of a capacitor
 is the drawing that `Layout.capacitor` makes ("A row of a capacitor is
@@ -131,9 +132,9 @@ resistors turned over by name, as `Layout.resistors` takes them: one form,
 which the voltage divider's alternate turns need. Its terminals are the
 rows' contacts of a kind of their own (`"terminal"`), their windows the
 terminals' metal, and its tap's rail its `rail`; its resistors' strips are
-`NativeRows.strips`. The rows engine doesn't take one, and its proto doesn't
-hold one. Rows so placed are one frame, about one axis; frames of them
-stand side by side through `Layout.place_frames` ("Frames of rows stand
+`NativeRows.strips`. The rows engine took none, and its proto held none.
+Rows so placed are one frame, about one axis; frames of them stand side
+by side through `Layout.place_frames` ("Frames of rows stand
 side by side, ...").
 *Rejected:* drawing automatic routes merely to recover placement; allowing groups,
 stacks or completed plans while ignoring their routing directives; duplicating
@@ -141,11 +142,12 @@ MOS/tap geometry in the routing package; registering devices from block code via
 private Layout fields; passives as frames of their own only (the
 resistor-load preamplifier's loads stand on its transistors' axis, as its
 schematic pairs them); the rows engine's `PassiveStack`, whose straight
-joins and side accesses are routing statements in placement, which a
+joins and side accesses were routing statements in placement, which a
 picture draws instead; `flipped=True` for every resistor of a row (a
 second form, and a chain turns every other one); a field of `row(...)`
-or `tap(...)` (the rows engine's plan statements, whose proto round trip
-every field keeps).
+or `tap(...)` (they were the rows engine's plan statements too, whose
+proto round trip every field had to keep: a reason that lapsed with the
+engine, !230, so that such a field may be reconsidered).
 
 **A row of resistors is centred on the axis, a mirrored one's halves
 mirror images, and stacks among the rows by the rules between their shapes
@@ -164,7 +166,7 @@ its bounding box (`passives.Drawing.clearance`, its markers' largest
 space), as `Devices.clearance` asks of other devices: the descriptors give
 no rules between the markers and other layers, which the clearance stands
 for. Two rows of resistors keep the larger clearance between their boxes,
-as the rows engine's passive stacks do. It draws its own implants and
+as the rows engine's passive stacks did. It draws its own implants and
 markers, so the rows' runs of one implant and of one well end at it, their
 implants and wells reaching past their diffusion by their own enclosures
 there, which the clearance keeps from it; wells either side of it keep the
@@ -237,7 +239,7 @@ terminal's window. The heads' own `m1` is 230 nm across on both PDKs
 via's pad that overhangs its window (the lowering holds a pin's pads
 within its window, as a rail's, and the proof would need the overhang
 apart from what faces it); a via that a short `m1` escape joins to the
-head, as the rows engine's side accesses (a picture's via that touches a
+head, as the rows engine's side accesses had (a picture's via that touches a
 terminal lands on it).
 
 **A row of a capacitor is drawn as `Layout.capacitor` draws one, the side
@@ -265,8 +267,8 @@ descriptors give no rules between the capacitor's layers and theirs, which
 the clearance stands for; `capacitor_cases.py`'s fixtures pass DRC and LVS
 so. `NativeRows.plates` gives each capacitor's top plates, which `finish`
 counts. *Rejected:* `capacitor(...)`, proposals/composition.md's sketch,
-which `layout.py` exports as the rows engine's passive (`passive_stack`)
-until step 9 deletes it, where `capacitors`, the devices that the row
+which `layout.py` exported as the rows engine's passive (`passive_stack`)
+until step 9 deleted it, where `capacitors`, the devices that the row
 draws, reads as `resistors` does; several capacitors in a row (no drawing
 of capacitors side by side is a matched one: `Layout.capacitor` draws one,
 and arrays place their units one by one, layout_library.md, "Capacitor
@@ -344,24 +346,23 @@ its own shapes, as their diffusion's bands overlap across frames, and a
 frames each, aligned at their tops and at their bottoms, and PAIRS pass
 DRC and LVS on both PDKs, at the gaps that the lowering derives and at
 the pinned ones that proposals/composition.md's step 5 stated.
-*Rejected:* another name
-than proposals/composition.md's `frame` for the declaration, which its
-section 1 left open: `stack`, `column` and
-`group` are the rows engine's or a picture's already, and `frame` clashes
-with no name that `layout.py` exports, as `capacitor` did in step 4, only
-with the rows engine's `frames.py`, whose frames are the same idea, stacks
-side by side, and which step 9 deletes; one frame through `place_frames`
-(it is `place_rows`); a default alignment; the gaps between frames as the
-rows engine's `Corridor` lanes, counted before the routing (the picture
-states what stands in a gap); alignment by the frames' drawn extents,
-routing included, as `Beside` aligns them (the routing comes after
-placement); named rows aligned at their envelopes (a resistor row's holds
-the implant, not the rail) or rows without a rail (nothing to join), or
-the names in any order (each names one frame's row, left to right, as the
-gaps do); a rail drawn taller to meet another's middle (`rail_widths`, a
-number for one PDK's implant); frames apart by their envelopes' clearance
-alone (they would stand apart by their widest rows' wells wherever any of
-their rows face).
+*Rejected:* another name than proposals/composition.md's `frame` for the
+declaration, which its section 1 left open: `stack`, `column` and
+`group` were the rows engine's or are a picture's already, and `frame`
+clashed with no name that `layout.py` exported, as `capacitor` did in
+step 4, only with the rows engine's `frames.py`, whose frames were the
+same idea, stacks side by side, and which step 9 deleted; one frame
+through `place_frames` (it is `place_rows`); a default alignment; the
+gaps between frames as the rows engine's `Corridor` lanes, counted
+before the routing (the picture states what stands in a gap); alignment
+by the frames' drawn extents, routing included, as `Beside` aligned them
+(the routing comes after placement); named rows aligned at their
+envelopes (a resistor row's holds the implant, not the rail) or rows
+without a rail (nothing to join), or the names in any order (each names
+one frame's row, left to right, as the gaps do); a rail drawn taller to
+meet another's middle (`rail_widths`, a number for one PDK's implant);
+frames apart by their envelopes' clearance alone (they would stand apart
+by their widest rows' wells wherever any of their rows face).
 
 **A gap between native rows is pinned, or at least a value, which the
 lowering widens to the room that the routing needs; normally `auto`.** A gap
@@ -461,8 +462,12 @@ and the lowering takes the rail as drawn: a landing's pads within it, an
 array across its height, and a wire that continues it as tall. *Rejected:* the lowering widening the
 rail (it can't move the rows that the rail stands between); `width`
 covering rails (they are the rows', placed before the routing); a field of
-`tap(...)` (it is the rows engine's plan statement too, whose proto
-round trip every field keeps, and whose rails are at their least).
+`tap(...)` (it was the rows engine's plan statement too, whose proto
+round trip every field had to keep, and whose rails were at their least:
+a reason that lapsed with the engine, !230, so that `tap(...,
+rail_width=nm)` may replace `rail_widths`, proposals/framework_feedback.md,
+"A tap row's rail width is an argument of `place_rows`, not of
+`tap()`").
 
 ## Adoption and assistance
 
@@ -645,7 +650,7 @@ the wire alone suffices; the pads of vias between the ends, and wires that
 leave them, are left out, which errs only long. Pads that stop within a
 spacing of each other get the fill between two pads on one run, as before.
 *Rejected:* one pad over both vias, sized to the area and centred between
-them, as the rows engine draws, or the run's metal extended past its ends
+them, as the rows engine drew, or the run's metal extended past its ends
 where it is short (their edges would follow the run's length, which the
 solve chooses, and need orders of their own against what faces the pads);
 pads sized to the area at every run's ends (larger wherever the run is
@@ -839,7 +844,7 @@ and the vias and bends on the way need it too).
 
 **A spacing keeps two sets of nets a whole number of each layer's least
 spacing apart, which the IR carries and the lowering keeps.** A picture
-states orders, not distances, and the rows engine's `Stack.spacing` counts
+states orders, not distances, and the rows engine's `Stack.spacing` counted
 pitches, which the lowering doesn't keep. `spacing(a, b, times=k)` (and
 `Design.spacing` in authored routing) asks that, on each metal from `m2` up,
 every shape of a net of one set stay at least k times that layer's least
@@ -861,7 +866,7 @@ stands within room for another wire of it: a spacing contradicts that once
 it asks for the room (from 3 times the least spacing where a layer's wires
 are as wide as its spacing) and short of it only narrows it, so stating both
 is contradictory or close to redundant. *Rejected:* `apart`, the audit's name (the field and the
-rows engine say spacing); nm (one picture serves PDKs whose rules differ, and
+rows engine said spacing); nm (one picture serves PDKs whose rules differ, and
 each layer's spacing differs); pitches (the picture's wires and pads aren't
 on a grid, so a distance between centres would depend on drawn widths); room
 for n more wires (coarse, about three spacings for one, and no double
@@ -871,7 +876,7 @@ clock's tracks, not its column, were nearest the outputs on gf180mcuD); a
 least distance on the orders that the expansion writes (it misses the pairs
 that no order names, which the proof finds, and authored routing would have
 no statement); a distance per layer (nothing yet separates layers); images
-added implicitly, as `Stack.spacing` adds them (a picture's `shield` names
+added implicitly, as `Stack.spacing` added them (a picture's `shield` names
 one net, and the correspondences carry the geometry across). *Deferred:* one
 set against every other net, as a clock's non-default rule is, and factors
 that aren't whole numbers.
@@ -918,6 +923,86 @@ needed a line more); the edge as the first column after the margin (pictures
 start further right, and the leftmost drawn column mirrors the rightmost);
 checking edges only in `finish` (it names the cell, not the picture's line).
 
+**Nets that cross the axis cross on four `m2` tracks, between two that
+are mirror images.** Two nets that swap sides can't be mirror images of
+each other where they cross the axis: the axis is its own image, so both
+would have to cross it at the same places on the same layers. Crossing
+once, on two tracks at different distances from the rail of the tap row
+below, gave the StrongARM's outputs up to 16 % different capacitances to
+vdd and to vss. So each pair crosses on four tracks of its own, as the
+rows engine drew it and pictures draw it, with runs that end at nothing
+(below): one net runs on the lowest from its left column to just short
+of the axis, steps up to the second track there and runs on it across
+the axis to its right column; the other does the same turned half a
+turn, from its right column on the highest track, down to the third just
+right of the axis and across it to its left column. Each also runs on
+the other's tracks from its columns towards the axis, ending clear of
+the other's step, so that each side's column meets the tracks its mirror
+image's does. Neither passes the other (each crosses the axis on a track
+of its own), so it is all `m2`. The four tracks turned half a turn, with
+the nets swapped, are their own image, and the lowest and highest, next
+to whatever is below and above the crossing, are mirror images, apart by
+`m2`'s spacing at the axis; only the middle two and the steps aren't,
+and they are a track further from what is below and above. In the rows
+engine's drawings, whose columns of nets that cross kept 0.89 µm
+(GF180MCU) and 0.675 µm (SKY130) from the axis, the StrongARM's outputs'
+capacitances differed by at most 0.50 (GF180MCU, to vss) and 0.36
+(SKY130, to vdd) of the symmetry test's tolerance, and in the engine's
+drawings of rows_check_test's cases (a latch, a latch below its resets,
+so that the clock's track is just below the crossing, a cross-coupled
+quad, and two quads sharing their loads, with three pairs crossing),
+which crossing_cases.py now draws from pictures, by at most 0.51
+(GF180MCU, between the clock and an output in the latch below its
+resets). In the preamplifier's rows-engine layout
+(`ic/blocks/preamp`, drawn from a picture since), a cross-coupled quad
+whose inputs and outputs both crossed above its top tap row, they
+differed by at most 0.58 (GF180MCU), in the inputs' capacitances to vdd:
+the inputs' crossing was the lower one, next to the tap row's rail.
+Several pairs cross one above the other, each on four tracks of its own,
+so that each net's two tracks are as near its image's as can be. That
+was rejected while the crossings passed under each other on `m1`, when
+the pairs' couplings to each other differed by up to 0.83 of the
+tolerance; on four `m2` tracks, each pair's lowest and highest tracks
+are mirror images, so pairs next to each other couple as mirror images
+(in the two quads, with three pairs, within the 0.51 above). The cost is
+the four tracks per pair: 1.0 fF (GF180MCU) and 0.7 fF (SKY130) more
+capacitance on each of the StrongARM's outputs, almost all of it between
+them, and decisions 7 to 10 % (GF180MCU) and 4 to 7 % (SKY130) slower
+post-layout, than with one crossing; in the preamplifier, with the sizes
+it first had, 1.5 % (GF180MCU) and 3 % (SKY130) of the post-layout
+bandwidth. *Rejected:* one crossing (above); a crossing on two tracks
+that twists at the axis, each net on the lower track on one side and on
+the upper one on the other, which leaves one net to pass under the other
+on `m1` between vias either side of the axis (`m1`, nearer the
+substrate, has twice the capacitance per area of `m2` on GF180MCU: the
+outputs differed by 0.11 fF to vss, 6.1 times the tolerance, whichever
+track the `m1` ran along, and by 0.09 fF, 4.3 times, on SKY130); two
+such crossings joined in parallel, the second the first turned half a
+turn with the nets swapped, so that each net passes under the other once
+(how they crossed at first: the StrongARM passed, but the lowest and
+highest tracks each had one net's `m2` across the axis, so that a net
+just below the crossing coupled more to one than to the other, 1.2 times
+the tolerance on SKY130 for the clock in the latch below its resets and
+for the loads' gates in the quads; it cost 1.2 fF on SKY130's outputs,
+and decisions up to 14 % slower; and its variants were worse: the second
+crossing the first's mirror image rather than turned, 1.1 to 1.9 times
+the tolerance, or only near the axis, 0.65 of the resistance's tolerance
+for as much capacitance); `m3` for one net's crossing (ports' columns
+run through the channel, such as the StrongARM's clock on the axis on
+GF180MCU and its inputs' 0.58 µm from it on SKY130); a spare track
+between the crossing and the tracks below it instead (it only weakens
+the coupling to what is below the crossing, for a track too); several
+pairs' crossings nested, each pair's outer tracks as far below and above
+the middle of them all as its inner ones, so that turning them all half
+a turn turns each pair's crossing into itself (how they crossed while
+both columns of a port that crosses were pins; with one pin, an outer
+pair's nets join their columns six tracks apart, and in the quads their
+resistances differed by 2.35 ohms on GF180MCU, more than the tolerance);
+three tracks (both nets would cross the axis on the middle one); eight
+tracks per pair in a common-centroid order, which would cancel what is
+below and above to first order (what remains is already well within the
+tolerance).
+
 **A picture's run may end at nothing where its mirror image holds it.** A hollow
 dot, `◦` (ASCII `.`), as a run's last cell ends the run at nothing (`━━━◦`).
 Such an end needs an image under one of the picture's symmetry declarations, a
@@ -925,8 +1010,9 @@ via, a bend or another end of the renamed net, or `expand` refuses it; the
 correspondence holds it there. The intent is the schematic's
 `ParasiticSymmetry`: an end lets a net run on another net's track as far as that
 net's image does, so that each side's column meets the tracks its mirror image's
-does, as the rows engine's crossing on four tracks does with its stubs
-(decisions/rows.md). Without ends a picture couldn't draw that crossing: every
+does, as the crossing on four tracks does with its stubs ("Nets that
+cross the axis cross on four `m2` tracks, ...", above). Without ends a
+picture couldn't draw that crossing: every
 run ended at something, since a free end has no position and the lowering
 shortens it to its column, and !128's "four-track" variants of the StrongARM
 joined the outer tracks by columns instead. The lowering draws each end as near
@@ -1142,7 +1228,7 @@ terminal's label on any line (a top terminal's run could then be drawn below
 a bottom one's); a run of one cell between two terminals' labels refused
 (deleting a column, which the edit tools accept, makes one); a via from
 below that lands beside a capacitor's plate, as the rows engine's side
-accesses reach a terminal (the terminals stand over the plate, and a run out
+accesses reached a terminal (the terminals stand over the plate, and a run out
 of the row says where the via stands); a capacitor's terminals' labels on
 given lines, as a resistor's are (its terminals span its height).
 
@@ -1163,7 +1249,7 @@ capacitance between one output and ground than the other, 2.46 against
 both rows' contacts on one track.** There a `↓` label names the row above and
 a `↑` label the row below, so `t.sd↓ ━━━ t.sd↑` names both rows' bundle, and
 the track takes both rows' contacts, each escaping towards it on its label's
-side, as the rows engine collects the two quads' lower quad's `t` and the
+side, as the rows engine collected the two quads' lower quad's `t` and the
 tail's. The track's contacts are both rows' together, left to right as each
 PDK places them, and the first, last and middle rules apply to them: the via
 at a label is the track's end contact, whichever row's it is. So which label
@@ -1183,7 +1269,7 @@ of its own (the two labels' arrows name the rows already, and `↕` is a
 join); the rules over each label's own row's contacts (a via at a label
 wouldn't be at the track's end where the other row's contacts reach further,
 and a mirror image would mean something else); one via for two contacts
-nearer than a via's pitch, as the rows engine shares one between close
+nearer than a via's pitch, as the rows engine shared one between close
 straps (gap 8; a collector's vias would no longer be its contacts); the
 pitch computed in the expansion from the rules (it has none, and would copy
 the lowering's pads and joins, which change, as gap 9 changed them); letting
@@ -1273,8 +1359,9 @@ another middle, or over rows unlike their images, holds nothing).
 
 **A picture states its techniques, which `expand` checks against the picture
 and `finish` against the drawn cell.** `shield(net, by=...)` and `clear(*rows)`,
-passed to `expand` beside the symmetry declarations, are the rows engine's
-`Stack.shield` and `group(columns="clear")` for pictures. A picture could draw a
+passed to `expand` beside the symmetry declarations, do for pictures what
+the rows engine's `Stack.shield` and `group(columns="clear")` did for its
+plans. A picture could draw a
 shielded column or rows kept clear, but nothing said so: nothing checked it, an
 edit could undo it unseen, and an agent couldn't see or change the intent
 (concepts.md, "Where layout is going"). `expand` checks the text and names the
@@ -1288,13 +1375,14 @@ one, but while explaining, when explain lists it. `draw` states them with
 placed blocks' (`techniques.unshielded_columns`, `uncleared_rows`), so that
 they hold whoever drew it: a layout that draws pins over the cell's height
 after its picture's routing can't state the rows clear that its picture
-keeps. They keep the rows engine's meanings where it has them (a supply
+keeps. They keep the rows engine's meanings where it had them (a supply
 or ground as the shield, a row's own nets its devices' terminals and bulks and
 its taps' nets, the span its diffusion), and depart where pictures differ.
-The rows engine's columns are all on `m3`, which it shields; a picture's may be
-on any layer, so a column is a vertical run on `m3` or above (`m1`'s are
-stubs, `m2`'s steps between tracks), and the aggressors that a shield keeps
-off include other nets' columns on the neighbouring layers: one right over the
+The rows engine's columns were all on `m3`, which it shielded; a
+picture's may be on any layer, so a column is a vertical run on `m3` or
+above (`m1`'s are stubs, `m2`'s steps between tracks), and the
+aggressors that a shield keeps off include other nets' columns on the
+neighbouring layers: one right over the
 shielded column is as much its neighbour as one beside it. The shield is the nearest
 metal, as the lowering keeps no pitch, and `finish` bounds its gap to less than
 room for another wire of the layer. It may reach a rail through a feed or a
@@ -1306,9 +1394,10 @@ the picture (a supply's column that happens to stand beside a net isn't a
 shield, and the statement is the intent that edits must keep); checking only in
 `expand` (what a block draws after the picture would break them unseen) or
 only in `finish` (it names rectangles, not cells, and explain couldn't list it);
-the plan's `Shield` and `Group` themselves (a plan's statements, with its
-images and its pitch); a shield of the column's layer alone (an aggressor one
-layer up could stand right over the column).
+the rows engine's `Shield` and `Group` themselves (they were a plan's
+statements, with its images and its pitch); a shield of the column's
+layer alone (an aggressor one layer up could stand right over the
+column).
 
 **A block's pictures are module-level constants that its `*_layout.py`
 files parse,** each in the file of the layout that draws it; a picture that

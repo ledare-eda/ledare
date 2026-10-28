@@ -5,10 +5,10 @@ reports and explanations, what an overlay refuses after an edit of the
 picture below alone, `about=` naming a dotted net, the default's stated
 spacing of the clock from the outputs and what refuses its pair kept
 clear, the orders that draw() completes on each PDK, the four tracks'
-ends drawn with the rows engine's gaps, that names move nothing, and that
-each keeps its routing through every edit that the edit tools accept, on
-both PDKs, but for the edits that change what its symmetry check finds,
-which the test pins.
+ends drawn a spacing of m2 from what faces them, that names move nothing,
+and that each keeps its routing through every edit that the edit tools
+accept, on both PDKs, but for the edits that change what its symmetry
+check finds, which the test pins.
 
 The block's own layout tests are in
 ic/blocks/strongarm/strongarm_layout_test.py.
@@ -67,7 +67,6 @@ from ic.ledare.layout.routing.renaming import (
     relabelled_fingerprints,
     relabelling,
 )
-from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from tools.python import sharded_unittest
@@ -622,7 +621,7 @@ class FourTracksPictureTest(unittest.TestCase):
             "end.T+6.high+2 (L6C77) under half_turn 1",
         )
 
-    def test_draws_the_crossing_with_the_rows_engines_gaps(self) -> None:
+    def test_draws_the_crossing_a_spacing_apart(self) -> None:
         # The orders draw() completes, by PDK, once it has widened the rows
         # and drawn again, each on the layers that the proof names: as the
         # three levels' picture's (StrongArmPictureTest), but for its step,
@@ -703,12 +702,11 @@ class FourTracksPictureTest(unittest.TestCase):
                 at_y = {n: y for n, _, y in drawn.lowered.points}
                 shapes = {owner: s.rect for owner, s in drawn.lowered.shapes}
                 axis = (at["via.G.low"] + at["via.H.low"]) // 2
-                rows = dimensions(Tech(pdk))
-                # The rows engine's tracks are as wide as a via's pad, which
-                # on sky130A is wider than m2's least width that the
-                # picture draws, so the metal's edges are compared: on the
-                # outer tracks, each step and the end at its image across
-                # the axis as far apart as rows/crossing.py puts them...
+                tech = Tech(pdk)
+                space = tech.space("m2")
+                # The metal's edges: on the outer tracks, each step and the
+                # end at its image across the axis half m2's spacing from
+                # it, rounded up to the grid...
                 for step, end in (
                     ("wire.low.G-E+4", "wire.low.T+3-H"),
                     ("wire.high.G-E+4", "wire.high.T+3-H"),
@@ -716,7 +714,7 @@ class FourTracksPictureTest(unittest.TestCase):
                     left, right = shapes[step], shapes[end]
                     self.assertEqual(left.x1 + right.x0, 2 * axis, (step, end))
                     gap = right.x0 - left.x1
-                    self.assertEqual(gap, 2 * (rows.jog - rows.track // 2))
+                    self.assertEqual(gap, 2 * tech.snap_up(-(-space // 2)))
                 # ...and on the middle tracks, each stub a spacing short of
                 # the other's step.
                 for left, right in (
@@ -724,7 +722,7 @@ class FourTracksPictureTest(unittest.TestCase):
                     ("wire.high+2.N-T+3", "wire.high+2.T+6-P"),
                 ):
                     gap = shapes[right].x0 - shapes[left].x1
-                    self.assertEqual(gap, rows.track_space, (left, right))
+                    self.assertEqual(gap, space, (left, right))
                 # The four tracks are a pitch of m2 apart, the middle two
                 # too, whose vias on N and on P one column joins: their m3
                 # pads, which are wider, aren't kept a spacing apart.
