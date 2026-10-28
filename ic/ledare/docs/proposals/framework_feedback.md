@@ -737,10 +737,14 @@ costs:
   drawn at a variant's sizes takes a binary and an explain test of its
   own. *Proposal:* allow several overlays, and an `expand` per
   composition, as `symmetry` may be.
-- **A picture doesn't show where `m2` tracks land over a row's narrower
-  fingers** (!192), inside the row's outline, as in the folded
-  cascode's cascode rows. *Proposal:* explain marks a track that lands
-  over fingers narrower than its row's widest.
+- **Explain doesn't mark a collector over a row's narrower fingers**
+  (!192). It marks an access on a finger narrower than its row's widest
+  whose landing nothing orders beyond the row ("on a finger narrower than
+  the row's widest"), as the landing and a track there may stand inside
+  the row's outline, as the folded cascode's tracks from MB6's and MB2's
+  drains do; a collector whose contacts all stop short of the widest's,
+  and whose track nothing orders beyond the row, may sink the same way,
+  unmarked. *Proposal:* mark it too.
 - **A finger doesn't say which diffusion its source and drain are**
   (!238). `fingers.Finger` gives the side of its channel that its source
   is on, and `fingers._beside` finds the diffusion on a side but returns

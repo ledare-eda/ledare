@@ -127,6 +127,18 @@ Annotations, the last three, have no position: which line of the band or
 channel they're on, and in what order, means nothing. Their straps aren't
 drawn, even where they cross a channel's tracks.
 
+**An access on a narrower finger.** Where a row's fingers differ in
+width, a contact on a narrower one stops short of the widest's on the side
+that it escapes to. An access's landing there, drawn on the nearest line
+beside the row in its columns, is ordered beyond the row's bound, as
+anything there is (see [What the expansion adds](#what-the-expansion-adds));
+drawn further out, past what stands nearer in other columns, nothing may
+order it beyond the row, and then it, and a track there, may stand inside
+the row's outline, over the narrower fingers: the folded cascode's tracks
+from MB6's and MB2's drains run over their fingers in the NMOS cascodes'
+row. Explain says so in the access's note ("on a finger narrower than the
+row's widest, and nothing orders its landing beyond the row").
+
 **Which vias are drawn.** A collector's label stands for its contacts, each
 with its escape and its via, and none of those is drawn. A `•` on a collector
 is the contact that something else connects to: a spine rising to a column, a
@@ -1613,9 +1625,10 @@ stacked pictures, lines run on through all of them.
   covers them (see [Composing pictures](#composing-pictures)), then what
   each of its elements became, by line and
   column (a collector's contacts, which contact a `•` is, where an access
-  lands, what a port exports), the rows' contacts with their x, each
-  column beside rows that have none of its layers and within others'
-  brackets (see [What the expansion adds](#what-the-expansion-adds)), each
+  lands and whether it may stand inside its row over narrower fingers,
+  what a port exports), the rows' contacts with their x, each column
+  beside rows that have none of its layers and within others' brackets
+  (see [What the expansion adds](#what-the-expansion-adds)), each
   symmetry declaration with the number of pairs of points that it maps onto
   each other and of points that it holds on its axis, the symmetry check's
   report, each statement of a technique and

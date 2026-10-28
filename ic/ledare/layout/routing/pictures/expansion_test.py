@@ -14,6 +14,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
+from ic.ledare.layout import layout as layouts
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import Layout, NativeRows
 from ic.ledare.layout.routing import Lack, Unproven
@@ -31,6 +32,7 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.layout.routing.pictures import expansion as expansions
 from ic.ledare.layout.routing.pictures.crossing_cases import CASES
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.schematic.schematic import Netlist, ground, inout, supply
 
 
 def _rows() -> NativeRows:
@@ -738,6 +740,86 @@ top               ↑
                   ║
                   •
 """
+
+
+def _mixed_rows() -> NativeRows:
+    """A PMOS row and an NMOS row, each of a device 2 µm wide, whose drain
+    is q, and one 1 µm wide, whose drain is qb: the PMOS row's contacts
+    escape up, the NMOS row's down."""
+    pdk = pdks.load("gf180mcuD")
+    devices = pdk.device_class("core")
+    netlist = Netlist()
+    for name, make, w, d, rail in (
+        ("M3", devices.pmos, 2000, "q", "vdd"),
+        ("M4", devices.pmos, 1000, "qb", "vdd"),
+        ("M1", devices.nmos, 2000, "q", "vss"),
+        ("M2", devices.nmos, 1000, "qb", "vss"),
+    ):
+        netlist.add(
+            name, make(w=w, l=devices.min_length_nm), d=d, g="g", s=rail, b=rail
+        )
+    block = netlist.build(
+        "mixed", [supply("vdd"), ground("vss"), inout("q"), inout("qb"), inout("g")]
+    )
+    return Layout(block, pdk).place_rows(
+        layouts.tap("vdd", name="vdd"),
+        layouts.row("M3 M4", name="pmos", sd="up"),
+        layouts.row("M1 M2", name="nmos", sd="down"),
+        layouts.tap("vss", name="vss"),
+    )
+
+
+# An access to each drain of _mixed_rows, above the PMOS row and below the
+# NMOS row, on the nearest lines; and with qb's a line further out than
+# q's, which stand in other columns.
+NEAREST = """
+top
+vdd     [──────── vdd ─────────]
+          • q.sd↑   • qb.sd↑
+pmos    [                      ]
+nmos    [                      ]
+          • q.sd↓   • qb.sd↓
+vss     [──────── vss ─────────]
+"""
+FARTHER = """
+top
+vdd     [──────── vdd ─────────]
+                    • qb.sd↑
+          • q.sd↑
+pmos    [                      ]
+nmos    [                      ]
+          • q.sd↓
+                    • qb.sd↓
+vss     [──────── vss ─────────]
+"""
+
+
+class FingersTest(unittest.TestCase):
+    def test_an_access_on_a_narrower_finger_that_nothing_keeps_out_is_marked(
+        self,
+    ) -> None:
+        # qb's contacts, on the 1 µm fingers, stop short of q's, on the
+        # 2 µm ones, on the side they leave. On the nearest line beside its
+        # row, qb's landing is ordered beyond the row. A line further out,
+        # above the PMOS row, past q's in other columns, nothing orders it
+        # above the row, whose scan up stops at q's line: it, and a track
+        # there, may stand inside the row's outline. Below the NMOS row, its
+        # own scan up meets the row past q's, which orders it below. q's
+        # contacts reach the row's widest.
+        mark = (
+            ", on a finger narrower than the row's widest, and nothing orders "
+            "its landing beyond the row: it, and a track there, may stand "
+            "inside the row's outline, over the narrower fingers"
+        )
+        rows = _mixed_rows()
+        for text, marked in ((NEAREST, set()), (FARTHER, {"qb.sd↑"})):
+            expanded = expand(parse(text), rows, name="test")
+            notes = [t for _, t in expanded.notes if ": access " in t]
+            with self.subTest(marked=marked):
+                self.assertEqual(len(notes), 4, notes)
+                self.assertEqual(
+                    {t.split(":")[0] for t in notes if t.endswith(mark)}, marked
+                )
 
 
 class OverlayTest(unittest.TestCase):
