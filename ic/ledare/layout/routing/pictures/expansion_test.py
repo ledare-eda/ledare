@@ -2,9 +2,10 @@
 unordered, on the latch's rows (crossing_cases.py): a collector whose labels
 name two rows, a landing with the rail drawn on both sides of it, two vias
 that one column or one track joins, whose pads may overlap, as they do where
-the latch's crossing columns land on their contacts, and an overlay's column
+the latch's crossing columns land on their contacts, an overlay's column
 on a collector's or an access's via, or passing over a via that it doesn't
-join."""
+join, and a via of one layer that a run of another passes beside, as a
+column drawn a cell out of line passes its via."""
 
 from __future__ import annotations
 
@@ -72,6 +73,51 @@ TRACKS = """
           •━━━━━━━━━━•
           ║          ║
 vdd     [─•── vdd ───•───]
+pmos    [                ]
+nmos    [                ]
+vss     [──────── vss ───]
+"""
+
+
+# A column drawn a cell right of the via at a track's end: it passes the
+# via without joining it, and lands on vdd's rail.
+COLUMN_BESIDE = """
+                    ║
+          •━━━━━━━━•║
+          ║         ║
+vdd     [─•── vdd ──•─]
+pmos    [             ]
+nmos    [             ]
+vss     [──────── vss ]
+"""
+
+# The via at a track's end with nothing beside it: its column left out.
+ALONE = """
+          •━━━━━━━━•
+          ║
+vdd     [─•── vdd ────]
+pmos    [             ]
+nmos    [             ]
+vss     [──────── vss ]
+"""
+
+# An overlay's column from the top edge beside ALONE's via at its track's
+# end, drawn below a line named top, to a landing on vdd's rail.
+BESIDE_ALONE = """
+top                 ↑
+                    ║
+                    ║
+                    •
+"""
+
+# A track drawn a line below the via that it was to join in a column: it
+# passes under the column.
+TRACK_BELOW = """
+                    ║
+                    •
+          •━━━━━━━━━║━━•
+          ║         ║  ║
+vdd     [─•── vdd ──•──•─]
 pmos    [                ]
 nmos    [                ]
 vss     [──────── vss ───]
@@ -273,6 +319,35 @@ class ColumnTest(unittest.TestCase):
             (order.direction, order.items, order.layers),
             ("left_to_right", ("via.A.L1", "via.B.L1"), ("via2", "m3")),
         )
+
+    def test_a_via_of_one_layer_names_a_run_that_passes_beside_it(self) -> None:
+        # As a column or a track drawn a cell out of line does, where the
+        # via is refused rather than the misalignment.
+        refused = {
+            COLUMN_BESIDE: "line 2, column 20: a via joins two layers; this one "
+            "has one, m2, and an m3 run passes beside it without joining it, at "
+            "line 2, column 21: draw that run in the via's column, if they are "
+            "to join",
+            TRACK_BELOW: "line 2, column 21: a via joins two layers; this one "
+            "has one, m3, and an m2 run passes beside it without joining it, at "
+            "line 3, column 21: draw that run on the via's line, if they are to "
+            "join",
+            # Nothing passes beside it.
+            ALONE: "line 1, column 20: a via joins two layers; this one has one",
+        }
+        for text, message in refused.items():
+            with (
+                self.subTest(message=message),
+                self.assertRaisesRegex(PictureError, "^" + re.escape(message) + "$"),
+            ):
+                _expanded(text)
+        # An overlay's run beside it would join it with a via of its own: it
+        # isn't one that the via left.
+        with self.assertRaisesRegex(
+            PictureError,
+            "^line 2, column 20: a via joins two layers; this one has one$",
+        ):
+            _expanded_over(ALONE.replace("\n", "\ntop\n", 1), BESIDE_ALONE)
 
 
 def _latch() -> tuple[Layout, NativeRows, Expansion]:

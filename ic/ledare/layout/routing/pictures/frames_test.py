@@ -150,8 +150,9 @@ class MarginTest(unittest.TestCase):
             redrawn(0, "top, top2  ", "top, top2, "): "a margin leaves its trailing "
             "empty fields out",
             # The second frame's row goes on in other columns.
-            redrawn(3, "║ [            ]", "║  [           ]"): "mid2: brackets move "
-            "between lines",
+            redrawn(3, "║ [            ]", "║  [           ]"): "line 4, column 42: "
+            "mid2: brackets move between lines: its \\[ stands in column 42, where "
+            "the row's first line, line 3, has it in column 41",
             # A row of the first frame, in its columns, with no field naming it.
             redrawn(5, ", low       ", ", low     [ ]"): "a row's first line needs "
             "its name, in its frame's field of the margin",
@@ -170,6 +171,18 @@ class MarginTest(unittest.TestCase):
                 self.assertRaisesRegex(PictureError, message),
             ):
                 parse(text)
+        # A pair in a frame's columns beside its row going on unmoved: a row
+        # that the margin doesn't name, not the row's brackets moving.
+        with self.assertRaisesRegex(
+            PictureError,
+            "^line 3, column 22: a row's first line needs its name, in its "
+            "frame's field of the margin$",
+        ):
+            parse(
+                "top, top2   [─── vdd ──────]   [── vdd ──]\n"
+                "mid, mid2   [      ]           [         ]\n"
+                "            [      ] [ ]       [         ]\n"
+            )
         with self.assertRaisesRegex(
             PictureError, "the margin's field 2 names no row: each frame starts a row"
         ):
@@ -241,7 +254,14 @@ class MarginTest(unittest.TestCase):
         , top2           [─── @vdd ───]
         top         [──── vdd ────]
         """
-        with self.assertRaisesRegex(PictureError, "top2: brackets move between lines"):
+        with self.assertRaisesRegex(
+            PictureError,
+            re.escape(
+                "line 2, column 13: top2: brackets move between lines: its [ and ] "
+                "stand in columns 13 and 27, where the row's first line, line 1, has "
+                "them in columns 18 and 31"
+            ),
+        ):
             parse(text)
         overlapping = """
         a, b   [   ]       [    ]

@@ -622,18 +622,6 @@ costs:
   writing_a_block.md asks for such a method; nothing checks that a bench
   has one. The six refusing blocks' benches have none, which step 5's
   activities will need.
-- **A misaligned column fails far from its cause** (!213, !215). A column
-  drawn a cell out of line breaks where `parse` or `expand` meets its
-  consequence, not at the misalignment: two hand-drawn drafts of the voltage
-  divider's pictures were refused at the via that the column left with one
-  layer, "a via joins two layers; this one has one" (!213); and a row's
-  bracket out of line gives "chain: brackets move between lines", the line
-  and the cell of its left bracket, but not whether the left or the right
-  one moved, nor the columns where the row's first line has them, which four
-  of !215's hand-typed drafts and fixtures failed with, each found by
-  counting columns. *Proposal:* the bracket's error names the bracket and
-  the column where the row's first line has it, and a via of one layer whose
-  column's line continues a cell to one side says so.
 - **The edit tools refuse an edit that moves one label's word past another's
   on another line**, though the expansion orders neither (!215). Which
   elements' columns overlap from one line to another is part of what an edit

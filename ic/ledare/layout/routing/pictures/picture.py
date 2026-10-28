@@ -55,6 +55,32 @@ class Band:
     frame: int = 0
 
 
+def _moved(line: int, pair: tuple[int, int], band: Band) -> PictureError:
+    """Row ``band``'s brackets drawn on ``line`` in other columns, ``pair``,
+    than on its lines so far: at the first that moved, saying which moved,
+    and where the row's first line has them."""
+    moved = [
+        (bracket, col, was)
+        for bracket, col, was in (("[", pair[0], band.left), ("]", pair[1], band.right))
+        if col != was
+    ]
+    first = f"the row's first line, line {band.lines[0] + 1},"
+    if len(moved) == 1:
+        [(bracket, col, was)] = moved
+        where = (
+            f"its {bracket} stands in column {col + 1}, where {first} has it in "
+            f"column {was + 1}"
+        )
+    else:
+        where = (
+            f"its [ and ] stand in columns {pair[0] + 1} and {pair[1] + 1}, "
+            f"where {first} has them in columns {band.left + 1} and {band.right + 1}"
+        )
+    return _error(
+        (line, moved[0][1]), f"{band.name}: brackets move between lines: {where}"
+    )
+
+
 @dataclass(frozen=True)
 class Node:
     """A joint of runs: a via between layers, or a bend within one layer."""
@@ -625,9 +651,7 @@ class _Reader:
                     previous.right,
                 )
                 if (left, right) != (previous.left, previous.right):
-                    raise _error(
-                        (line, left), f"{band.name}: brackets move between lines"
-                    )
+                    raise _moved(line, (left, right), previous)
                 self.bands[-1] = band
             else:
                 if any(b.name == name for b in self.bands):
@@ -683,10 +707,8 @@ class _Reader:
                     )
                 if k in starting:
                     continue
-                if k in previous:
-                    raise _error(
-                        (line, left), f"{previous[k].name}: brackets move between lines"
-                    )
+                if k in previous and k not in here:
+                    raise _moved(line, (left, right), previous[k])
                 raise _error(
                     (line, left),
                     "a row's first line needs its name, in its frame's field of the "

@@ -1582,6 +1582,18 @@ something else.
   the first or last line, a label's `↑` or `↓` written a space from its
   word, over or under a column's line, could end the label or the column,
   and is refused: write it against its word.
+- **A column or a bracket drawn a cell out of line** (see [Wires](#wires)
+  and [Lines](#lines)) is refused where it breaks something, which its
+  error names. A column drawn beside the via that it was to join, along
+  its whole length, passes the via, which then has one layer: "a via joins
+  two layers; this one has one, m2, and an m3 run passes beside it without
+  joining it, at line 2, column 21: draw that run in the via's column, if
+  they are to join"; for a track drawn a line off its via, "draw that run
+  on the via's line". A column out of line for part of its length ends at
+  nothing there. A row's bracket drawn out of line is named with its
+  column on the row's first line: "chain: brackets move between lines: its
+  [ stands in column 14, where the row's first line, line 3, has it in
+  column 13".
 
 ## Reading and editing
 

@@ -609,6 +609,33 @@ class ErrorTest(unittest.TestCase):
     def test_rows_need_names(self) -> None:
         self.assert_error("x [ a.sd ^ --*  ]\n\n  [ b.sd ^ --*  ]", "needs its name")
 
+    def test_a_moved_bracket_is_named_with_where_the_rows_first_line_has_it(
+        self,
+    ) -> None:
+        # A bracket drawn a cell out of line: which one moved, and its
+        # column on the row's first line, which its other lines keep.
+        rows = "top  [── vss ──]\nmid  [         ]\n{}\n"
+        moved = "mid: brackets move between lines: its "
+        for line, message in (
+            (
+                "      [        ]",
+                "line 3, column 7: " + moved + "[ stands in column 7, where the "
+                "row's first line, line 2, has it in column 6",
+            ),
+            (
+                "     [          ]",
+                "line 3, column 17: " + moved + "] stands in column 17, where the "
+                "row's first line, line 2, has it in column 16",
+            ),
+            (
+                "      [         ]",
+                "line 3, column 7: " + moved + "[ and ] stand in columns 7 and 17, "
+                "where the row's first line, line 2, has them in columns 6 and 16",
+            ),
+        ):
+            with self.subTest(line=line):
+                self.assert_error(rows.format(line), "^" + re.escape(message) + "$")
+
     def test_a_lines_name_names_what_is_drawn_on_it_alone(self) -> None:
         # The expansion names elements after the lines they are on
         # (naming.py), so a name is a word that no other line has and that
