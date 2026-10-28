@@ -922,8 +922,8 @@ class _Reader:
     def _word(self, line: int, start: int, end: int, word: str) -> None:
         row = self.grid.rows[line]
         if word.startswith("@"):
-            # A port marked ↕ (ASCII :) against its word exports the strap
-            # it stands beside, from the cell's top edge to its bottom.
+            # A port marked ↕ (ASCII :) against its word exports the whole
+            # column it stands beside, from end to end.
             if row[end + 1 : end + 2] in (glyphs.BOTH, glyphs.ASCII_BOTH):
                 self.text[(line, end + 1)] = word
                 self.labels.append(

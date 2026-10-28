@@ -367,8 +367,10 @@ placing it connects to, by net (`Instance.pins("y")`), without knowing how
 it is drawn inside. A picture's pin is the wire that a port's label
 exports, of either direction, on any metal: a horizontal `m2` wire (the
 current mirror's `iout`, the mirror bank's `outa` and `outb`), a wire
-that an arrow ends at any edge, or a strap from the bottom edge to the
-top (layout.md, "Pins"). A block placing cells side by side joins their
+that an arrow ends at any edge, or the whole of a column that a port
+marked `↕` is on, such as a strap from the bottom edge to the top
+(layout.md, "Pins"; authored_routing.md, "A port marked `↕` exports its
+whole column, end to end; ..."). A block placing cells side by side joins their
 vertical pins below `m4`, over the cells' height or reaching the edge
 where the schematic says that a parent joins the port, with one `m4`
 wire across them (`Layout.connect`), which is in turn a pin of its own
@@ -565,7 +567,8 @@ layers already keep `m4` and above free over their cells ("Pins are the
 ports of a block's cell, on its edges' reach"). A picture draws a rail on
 to the edge with an arrow on its line, `←` or `→`, and exports it by
 naming it as a port (`── @vss ──`), and a strap with a port marked `↕`
-beside its column (pictures.md, "Rails to the cell's edges", "Straps").
+beside its column (pictures.md, "Rails to the cell's edges", "Whole
+columns").
 *Rejected:* supplies as signal pins over the cell's height (a parent's
 wire then runs over the cell, and every block's supply columns cost a
 column each); a ring around each cell (a parent can abut two rings only

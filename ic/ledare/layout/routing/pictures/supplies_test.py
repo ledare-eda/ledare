@@ -1,7 +1,8 @@
 """Supplies that compose by abutment and straps: a tap row's rail drawn on
 to the cell's left and right edges (← →), named as a port (`@vss`) to
-export it there; a strap from the cell's top edge to its bottom through
-vias, exported whole (`@vss↕`); the boundary rule of a cell that abuts its
+export it there; a column exported whole (`@vss↕`), a strap from the
+cell's top edge to its bottom through vias or a column from where it ends
+to an edge; the boundary rule of a cell that abuts its
 neighbours (Layout.abut), which the lowering keeps and finish checks; and
 pins whose places along their edges the parameters state (Layout.pins_at),
 which the lowering fixes and finish checks. With the routing IR beneath
@@ -385,16 +386,59 @@ class StrapTest(unittest.TestCase):
                 self.assertEqual(part.rect.y1, short.cell.bbox.y1)
                 self.assertGreater(part.rect.y0, short.cell.bbox.y0)
 
-    def test_a_strap_reaches_both_edges(self) -> None:
-        # Without its arrow at the bottom, the column ends at the landing.
-        lines = STRAP.split("\n")
-        for i in (-3, -2):
-            lines[i] = lines[i][:27] + " " + lines[i][28:]
+    def test_a_column_is_one_pin_from_where_it_ends(self) -> None:
+        """Without its arrow at the bottom, the strap's column ends at its
+        landing on the ground rail: its port, marked ↕, exports it whole,
+        from there up to the top edge, through the via where vss's track
+        joins it, where the unmarked port's wire ends."""
+        column = _without_bottom_arrow(STRAP)
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                layout, _ = _drawn(name, column)
+                box = layout.cell.bbox
+                (pin,) = _pins(layout, "vss")
+                # The pin is the column's wire at its x, all of it, down to
+                # the landing, whose pad reaches below the wire's end.
+                metal = [
+                    s.rect
+                    for s in layout.cell.shapes
+                    if (s.layer, s.net) == (pin.layer, "vss")
+                    and (s.rect.x0, s.rect.x1) == (pin.rect.x0, pin.rect.x1)
+                ]
+                lowest = min(r.y0 for r in metal)
+                self.assertLessEqual(lowest, pin.rect.y0)
+                self.assertLess(pin.rect.y0 - lowest, layout.tech.width(pin.layer))
+                self.assertEqual(pin.rect.y1, box.y1)
+                self.assertGreater(pin.rect.y0, box.y0)
+                short, _ = _drawn(name, column.replace("@vss↕", "@vss "))
+                (part,) = _pins(short, "vss")
+                self.assertGreater(part.rect.y0, pin.rect.y0)
+                self.assertEqual(
+                    connectivity.check(layout.cell.shapes, layout.tech), []
+                )
+
+    def test_the_explanation_says_where_the_column_ends(self) -> None:
         layout, native = _placed("gf180mcuD")
-        with self.assertRaisesRegex(
-            PictureError, "@vss↕ exports a strap, .* a column that isn't one"
-        ):
-            _expanded(layout, native, "\n".join(lines))
+        strap = _expanded(layout, native, STRAP).explain()
+        self.assertRegex(
+            strap,
+            r"@vss: port vss, exporting the whole column through \S+, from "
+            r"the cell's bottom edge to the cell's top edge",
+        )
+        column = _expanded(layout, native, _without_bottom_arrow(STRAP)).explain()
+        self.assertRegex(
+            column,
+            r"@vss: port vss, exporting the whole column through \S+, from "
+            r"ground\.landing to the cell's top edge",
+        )
+
+
+def _without_bottom_arrow(picture: str) -> str:
+    """STRAP with its column S ending at its landing on the ground rail."""
+    lines = picture.split("\n")
+    for i in (-3, -2):
+        lines[i] = lines[i][:27] + " " + lines[i][28:]
+    return "\n".join(lines)
 
 
 class AbutmentTest(unittest.TestCase):

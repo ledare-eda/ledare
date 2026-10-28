@@ -240,7 +240,7 @@ Files are under `ic/ledare/layout/` unless the path says otherwise.
 
 | Technique | For | Ledare today | Status | Checked by | Findings |
 |---|---|---|---|---|---|
-| Pin placement for a parent | Pins where the parent joins them, on the edge facing it and in a consistent order, so that the parent's wiring is short and doesn't cross the block | Schematic (!49): a port's `edge` (`out("y", edge="top")`) says that a parent joins it at the cell's top, bottom, left or right edge; without one, anywhere. A routing picture exports a wire as a port's pin (`@out`) and ends it at any edge with an arrow (`↑@out`), takes a tap's rail on to the left or the right edge (`←`, `→`), and marks a column from the bottom edge to the top as one pin (`║@vss↕`) (pictures.md, "Pins at the cell's edge"), as authored routing's `boundary` and `export(..., run=True)` do (routing.md); the pins' order along an edge is the picture's columns', left to right. Where along its edge a pin stands, a block's parameters state (`repeated ledare.EdgePin pins`, `Layout.pins_at`, layout.md, "Stated pin positions"), which the lowering fixes: the StrongARM states its inputs', where the DAC under it meets them, and its picture ends its outputs' pins at the top edge and its inputs' at the bottom. A parent's `connect` joins pins where they overlap. A picture's pin is the wire that its label touches, so a column's whole run, from the contact where it starts to an edge, can't be one pin, as the rows engine's `reach="top"` made it: two stages side by side, an output at the top and the next's input at the bottom, don't overlap for `connect` without a pin drawn by hand (`inverter_case.draw_stage`; proposals/framework_feedback.md, "A port's pin is the wire that its label touches, ..."). Raw shapes put pins anywhere (`pin`, `column` in `layout.py`). The rows engine's pins were `m3` columns at the x that its routing chose, over the cell's height or, by its plan's `Port` (!49), from what each joined to the top or the bottom edge, which the StrongARM chose through its parameters | partly: picture | pins (`finish`, from the drawn cell: each port's pins reach its edge, and stated pins are where stated); post (a pin's capacitance is the block's: the StrongARM's sweep, !49); the parent's own post for its wiring | !33/2, !34/5, !34/8, !36/3, !36/11, !38/2, !38/5 |
+| Pin placement for a parent | Pins where the parent joins them, on the edge facing it and in a consistent order, so that the parent's wiring is short and doesn't cross the block | Schematic (!49): a port's `edge` (`out("y", edge="top")`) says that a parent joins it at the cell's top, bottom, left or right edge; without one, anywhere. A routing picture exports a wire as a port's pin (`@out`) and ends it at any edge with an arrow (`↑@out`), takes a tap's rail on to the left or the right edge (`←`, `→`), and marks a column as one pin whole (`║@vss↕`), from the bottom edge to the top or from the contact where it starts to an edge (pictures.md, "Pins at the cell's edge" and "Whole columns"), as authored routing's `boundary` and `export(..., run=True)` do (routing.md); the pins' order along an edge is the picture's columns', left to right. Where along its edge a pin stands, a block's parameters state (`repeated ledare.EdgePin pins`, `Layout.pins_at`, layout.md, "Stated pin positions"), which the lowering fixes: the StrongARM states its inputs', where the DAC under it meets them, and its picture ends its outputs' pins at the top edge and its inputs' at the bottom. A parent's `connect` joins pins where they overlap, with a trunk where its `m4` finds room: so two stages side by side, an output at the top and the next's input at the bottom, overlap for `connect` (`inverter_case.draw_stage`), as the rows engine's `reach="top"` made them; but a trunk across the Miller OTA on sky130A finds no room below its top edge, where its compensation's `m4` stands, and a parent that runs its top-edge nets across it draws its own route (proposals/framework_feedback.md, "On sky130A, a parent's `connect` across the Miller OTA finds no room for its top-edge pins"). Raw shapes put pins anywhere (`pin`, `column` in `layout.py`). The rows engine's pins were `m3` columns at the x that its routing chose, over the cell's height or, by its plan's `Port` (!49), from what each joined to the top or the bottom edge, which the StrongARM chose through its parameters | yes | pins (`finish`, from the drawn cell: each port's pins reach its edge, and stated pins are where stated); post (a pin's capacitance is the block's: the StrongARM's sweep, !49); the parent's own post for its wiring | !33/2, !34/5, !34/8, !36/3, !36/11, !38/2, !38/5 |
 | Aspect ratio | A cell of the shape its parent's floorplan needs, without empty area | Picture: the number of rows, a device's places spread over rows, and frames of rows side by side (`Layout.place_frames`); finger counts in the schematic set the rows' widths. The widest row sets its frame's width, which its tap rows, implants and wells span (`rows/stacking.py`), and the columns that a routing picture draws beside the rows add to it. In the rows engine, every port and every net in more than one place added an `m3` column | partly: picture | post, and the spec before layout, which measures the same cell: every block's spec limits its cell's area (`Spec.layout_size`), and the comparators' and the preamplifier's its width, no wider than the capacitor array whose column they stand in; as no block's README gives it a floorplan, the areas are what the cells took when the limits were set, with a quarter more, but for the Miller OTA's, its alternative's for the same stage (`ic/blocks/README.md`, "Area and power"); a sweep reports each variant's size | !33/9, !34/11, !36/11, !38/6, !38/8 |
 | Floorplan of several groups | Groups beside each other as well as above (a bias beside a pair, two stages each with its own axis), each where its nets want it | Picture: frames of rows side by side (`Layout.place_frames`, proposals/done/composition.md, steps 5 and 6), each a stack about its own axis, aligned at their top or bottom rows, one picture drawing them all, its lanes in the gaps, which the lowering widens to the room that they need, as the Miller OTA's core, second stage and compensation stand on gf180mcuD and its stack and compensation on sky130A; resistors and capacitors among them as rows (`resistors`, `capacitors`). A symmetry declaration holds one frame (`frame=`); frames that are each other's mirror images wait for a block (composition.md, decision 6) | partly: picture | post | !33/9, !36/1, !36/3, !38/8 |
 | Decoupling of supplies and bias nets | Capacitance from a block's supply to its ground, or from a bias net to the rail it is referred to, beside the circuits that draw current from them, often in area that the layout leaves empty | Schematic devices only, which no block has: a MIM capacitor, drawn with `capacitor` and placed by the generator outside the rows, or as a row of its own among them (`capacitors("CC", name="cc", contacts="left")`), whose terminals a picture routes, or a transistor with its gate on one net and its source, drain and body on the other, which a picture places as any other (the PDKs' own MOS capacitors aren't in the descriptors, below). A capacitor's row is a row of its own among the rows, so it can't fill the area beside a short row (about half of the fast OTA is empty, !38/8), but it can stand in a frame of its own beside the others (`Layout.place_frames`), as the Miller OTA's compensation does | partly: picture | post for a bias net, where the spec measures it; none for the supplies (the benches' supplies are ideal sources, `parts.vsource`) | |
@@ -291,22 +291,21 @@ besides, which analog blocks use.
 | MOSFETs: building the devices | 4 | 1 | 3 | 0 |
 | Routing | 13 | 2 | 10 | 1 |
 | Isolation | 5 | 1 | 2 | 2 |
-| The cell as a whole | 8 | 1 | 6 | 1 |
+| The cell as a whole | 8 | 2 | 5 | 1 |
 | Resistors | 5 | 2 | 3 | 0 |
 | MIM capacitors | 6 | 5 | 1 | 0 |
 | Other devices | 4 | 0 | 1 | 3 |
-| All | 62 | 19 | 33 | 10 |
+| All | 62 | 20 | 32 | 10 |
 
-The 43 techniques that aren't a plain yes have gaps: library in 26 of
-them, picture in 15, intent in 10 and out of scope in 5 (a technique can
+The 42 techniques that aren't a plain yes have gaps: library in 26 of
+them, picture in 14, intent in 10 and out of scope in 5 (a technique can
 have more than one). What the rows engine's routing and its plans
 expressed, a routing picture expresses now, by what it draws and the
 symmetry and techniques that it states, but for the order of columns
-that the engine took from the nets' classes and a pin over a column's
-whole run from a contact to an edge; so the cross-coupled quad, which
-four blocks' pictures draw with its crossings, and wiring that balances
-an asymmetric circuit, which a picture's symmetry declaration states,
-are yes, and the pins' placement is partly. The metal over matched
+that the engine took from the nets' classes; so the cross-coupled quad,
+which four blocks' pictures draw with its crossings, wiring that
+balances an asymmetric circuit, which a picture's symmetry declaration
+states, and the pins' placement are yes. The metal over matched
 devices is a gap of the picture alone: a routing picture keeps every
 other net's metal off a group's rows (`clear`) and puts the group's own
 nets' columns where it draws them, and what remains is a statement of
@@ -500,10 +499,9 @@ techniques above:
   stated pins are where stated; and the extraction gives the spec the
   capacitance that a shorter pin saves. The rows engine's plan stated how
   far a port's pins reached (`Port`, !49), as the StrongARM's
-  `outputs_reach` and `inputs_reach` chose for its rows-engine layout;
-  they went with it, and a picture can't yet state a pin over a column's
-  whole run, from a contact to an edge, as `reach="top"` did (the table's
-  row).
+  `outputs_reach` and `inputs_reach` chose for its rows-engine layout; a
+  picture states it by the wire that its port exports, or by the whole
+  column, from a contact to an edge, which a port marked `↕` exports.
 * **Where a pair crosses the axis: all four, its check the symmetry
   test.** A routing picture draws the crossing's four tracks in the
   channel where the pair is to cross, with runs that end at nothing,

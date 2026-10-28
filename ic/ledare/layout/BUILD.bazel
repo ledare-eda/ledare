@@ -810,6 +810,7 @@ py_test(
         ":pinning",
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:sky130A_descriptor",
@@ -896,9 +897,9 @@ py_test(
 [
     py_test(
         name = "rows_check_test_" + pdk,
-        # Medium: running the PDK's DRC decks on each of its 35 layouts, and
-        # Magic's extraction and netgen on the two routed ones, four at a
-        # time, took 14 to 19 s with other jobs running.
+        # Medium: running the PDK's DRC decks on each of its 44 layouts, and
+        # Magic's extraction and netgen on the three routed ones, four at a
+        # time, took 7 to 9 s alone and 21 to 26 s with other jobs running.
         size = "medium",
         srcs = ["rows_check_test.py"],
         args = [

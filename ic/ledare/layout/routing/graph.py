@@ -92,8 +92,9 @@ class Segment:
 class Export:
     """A port pin on a selected segment, or on a Pin node's native window.
     With ``run``, the pin is the whole straight run that the segment is in,
-    as the lowering draws it: a strap that spans the cell through vias is
-    one pin, not one per segment."""
+    as the lowering draws it: a column through vias, a strap that spans the
+    cell or a column from a contact to an edge, is one pin, not one per
+    segment."""
 
     net: str
     segment: str

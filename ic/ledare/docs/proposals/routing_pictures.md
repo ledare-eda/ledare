@@ -1190,10 +1190,10 @@ What a picture can't draw, from the ports and from the plan's statements
    column as one pin; in the IR, an export of a straight run of segments,
    whose shape is the run's. **Done, for ports that say so:** a port marked
    `↕` (`║@vss↕`) exports the strap, through `Design.export(...,
-   run=True)` (pictures.md, "Straps"). Every such port, as proposed,
+   run=True)` (pictures.md, "Whole columns"). Every such port, as proposed,
    changed the crossing cases' pins and failed the latch's symmetry check
-   on sky130A (decisions/authored_routing.md, "A strap is one pin only
-   where its port says so"). A port that isn't a strap and that the
+   on sky130A (decisions/authored_routing.md, "A port marked `↕`
+   exports its whole column, end to end; ..."). A port that isn't a strap and that the
    schematic gives no edge may still be drawn to one edge, which the rows
    engine refused and nothing checks now: the resistor-load
    preamplifier's picture drew its inputs and `ibias` to the bottom edge

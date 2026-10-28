@@ -516,7 +516,8 @@ top       ↑@out
   a column with `↑` at its top reaches from its via to the top edge. A pin
   is still the one wire a port exports: a column from `↓` to `↑` through a
   via reaches over the cell's height, but as two wires, unless the port is
-  marked as a strap's (see [Straps](#straps)).
+  marked `↕`, which exports the whole column (see
+  [Whole columns](#whole-columns)).
 - `draw` checks the picture against the schematic before lowering: a port
   that the schematic says a parent joins at an edge (`out("out",
   edge="top")`, see [layout.md](layout.md#pins-and-the-edges-a-parent-joins))
@@ -642,16 +643,14 @@ sources' straps, a landing over a strap's foot and one within `m1`'s
 spacing of a strap, and pins beyond the row, which
 `:landings_check_test_<pdk>` checks with DRC and LVS.
 
-### Straps
+### Whole columns
 
-A port marked `↕` against its word (ASCII `:`), standing beside a column
-that runs in one layer from an arrow at the picture's top edge to one at
-its bottom, through vias, exports the whole column as one pin: a strap
-that spans the cell, which a parent's power grid can land on at any
-height. `expand` refuses the mark beside anything else. The inverter's
-supplies are straps (`ic/blocks/inverter/inverter_layout.py`), and
-`ic/ledare/layout/routing/pictures/supplies_test.py` tests the mark on a
-specimen.
+A port marked `↕` against its word (ASCII `:`), on a column, exports the
+whole column as one pin: the column's layer, straight up and down from
+the port through the vias and joints on it, to where it ends either way,
+at an arrow, a via or a contact, a bend, or `◦`. A column from an arrow
+at the picture's top edge to one at its bottom is a strap that spans the
+cell, which a parent's power grid can land on at any height:
 
 ```text
                    S
@@ -662,6 +661,50 @@ ground   [──── vss ─•──────]
                    ║
 bot                ↓
 ```
+
+A column from a contact to one edge is a pin from where the column
+starts to that edge, and a column that reaches no edge is a pin too. So
+two stages side by side join on one `m4` wire of `Layout.connect`: the
+first's output, y, rises from its NMOS's drain, below the gates, through
+the PMOS's drain to the top edge, and the second's input, a, from the
+bottom edge to its gates, so that the two overlap between the first's
+NMOS drain and the second's gates (`ic/ledare/layout/inverter_case.py`,
+`STAGE`):
+
+```text
+                A     V            Y         W
+top                   ↑            ↑         ↑
+                      ║@vdd↕       ║@y↕ @vss↕║
+vdd                   •─[─ vdd ────║─────────║─]
+pmos          [       ║ vdd.sd↑    ║         ║ ]  # MP
+              [       ║      y.sd↓ •         ║ ]
+              [       ║  a.g       ║         ║ ]
+                      ║   │        ║         ║
+                •━━━━━║━━━•        ║         ║
+                ║     ║   │        ║         ║
+nmos          [ ║     ║  a.g       ║         ║ ]  # MN
+              [ ║     ║      y.sd↓ •         ║ ]
+              [ ║     ║ vss.sd↓              ║ ]
+vss           [─║─────║── vss ─────────────]─•
+                ║@a   ║                      ║
+bottom          ↓     ↓                      ↓
+```
+
+Unmarked, the port exports the one wire that it is on, from the top edge
+to the PMOS's drain, which ends above the second stage's gates. The pin
+is the column's wire as the lowering draws it, from the end of its lowest
+wire to the end of its highest: at an arrow, the cell's edge; at a via,
+the wire's end over it, which the via's pad may reach past. Explain notes
+each such port with what its column ends at (`@y: port y, exporting the
+whole column through wire.Y.top-pmos+1, from nmos.y.sd.access.via to the
+cell's top edge`). `expand` refuses the mark where the port is on no
+column: on a track, on a rail's name, or after an annotation's label. The
+inverter's supplies are straps (`ic/blocks/inverter/inverter_layout.py`),
+the Miller OTA's inputs are columns from their gates to the top edge,
+through their crossing's vias
+(`ic/blocks/miller_ota/miller_ota_layout.py`), and
+`ic/ledare/layout/routing/pictures/supplies_test.py` tests the mark on a
+specimen.
 
 ## Ends at nothing
 
@@ -1455,7 +1498,7 @@ explains.
 | `^`, `v`, `:` | `↑`, `↓`, `↕`, against the label's word |
 | `^`, `v`, `<`, `>` alone at a run's end | `↑`, `↓`, `←`, `→`: the run goes on to the cell's edge |
 | `<`, `>` at a rail's end | `←`, `→`: the rail goes on to the cell's edge |
-| `:` against a port's word | `↕`: the port exports the strap it stands beside |
+| `:` against a port's word | `↕`: the port exports the whole column it stands beside |
 | `.` alone at a run's end | `◦`: the run it touches ends there at nothing |
 
 Labels, ports, `+g` and comments are the same in both forms. An arrow may be

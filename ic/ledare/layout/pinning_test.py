@@ -12,8 +12,14 @@ from ic.ledare import units, units_pb2
 from ic.ledare.layout import pinning
 from ic.ledare.layout.cell import Pin
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.inverter_case import draw_inverter, draw_stage
+from ic.ledare.layout.inverter_case import (
+    STAGE,
+    draw_inverter,
+    draw_stage,
+    place_inverter,
+)
 from ic.ledare.layout.layout import Layout, LayoutError
+from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
     Edge,
@@ -98,6 +104,30 @@ class EdgesTest(unittest.TestCase):
                     ],
                 )
 
+    def test_a_stages_output_is_its_whole_column(self) -> None:
+        """The stage's output's pin, which its picture marks ↕, is the whole
+        of its column, from the NMOS's drain, below the gates, through the
+        PMOS's drain to the top edge, so that it reaches below its input's,
+        which rises from the bottom edge to the gates."""
+        for name in _PDKS:
+            with self.subTest(name):
+                layout = _layout(pdk_lib.load(name))
+                native = place_inverter(layout)
+                expansion = expand(parse(STAGE), native, name="stage")
+                self.assertIn(
+                    "@y: port y, exporting the whole column through "
+                    "wire.Y.top-pmos+1, from nmos.y.sd.access.via to the cell's "
+                    "top edge",
+                    expansion.explain(),
+                )
+                draw(layout, expansion, native)
+                cell = layout.finish()
+                box = cell.bbox
+                (a,) = [pin.rect for pin in cell.pins if pin.net == "a"]
+                (y,) = [pin.rect for pin in cell.pins if pin.net == "y"]
+                self.assertEqual((a.y0, y.y1), (box.y0, box.y1))
+                self.assertLess(y.y0, a.y1)
+
     def test_a_pin_short_of_its_edge(self) -> None:
         box = Rect(0, 0, 10_000, 20_000)
         pins = [
@@ -138,11 +168,11 @@ class EdgesTest(unittest.TestCase):
         )
         self.assertEqual(pinning.unreached(pins, box, {"a": "right", "y": "left"}), [])
 
-    def test_finish_checks_the_edges_whoever_drew_the_pins(self) -> None:
+    def test_finish_checks_the_edges_of_a_pictures_pins(self) -> None:
         """The stage's pins reach the edges where its schematic says that a
-        parent joins them: a's, which its picture exports, the bottom, and
-        y's, which `draw_stage` draws, the top. Metal drawn above them
-        makes the cell taller than y's pin reaches."""
+        parent joins them: a's the bottom, and y's, its whole column, the
+        top. Metal drawn above them makes the cell taller than y's pin
+        reaches."""
         pdk = pdk_lib.load("gf180mcuD")
         layout = _layout(pdk)
         draw_stage(layout)
@@ -157,6 +187,51 @@ class EdgesTest(unittest.TestCase):
             ),
         ):
             layout.finish()
+
+    def test_finish_checks_the_edges_of_a_pin_drawn_by_hand(self) -> None:
+        """A block that draws a port's pin itself (`Layout.pin`), its
+        picture leaving the port out, is checked alike: y's pin over its
+        column, from the NMOS's drain up to the top edge, as `draw_stage`
+        drew it before the picture could, passes, and one that stops short
+        of the edge doesn't."""
+        unexported = STAGE.replace("║@y↕ @vss↕║", "║    @vss↕║")
+        self.assertNotEqual(unexported, STAGE)
+        for short in (0, 500):
+            with self.subTest(short=short):
+                layout = _layout(pdk_lib.load("gf180mcuD"))
+                native = place_inverter(layout)
+                draw(layout, expand(parse(unexported), native, name="stage"), native)
+                box = layout.cell.bbox
+                self.assertEqual([p for p in layout.cell.pins if p.net == "y"], [])
+                (column,) = [
+                    s.rect
+                    for s in layout.cell.shapes
+                    if (s.layer, s.net) == ("m3", "y") and s.rect.y1 == box.y1
+                ]
+                bottom = min(
+                    s.rect.y0
+                    for s in layout.cell.shapes
+                    if (s.layer, s.net) == ("m3", "y")
+                    and (s.rect.x0, s.rect.x1) == (column.x0, column.x1)
+                )
+                # A pin is on one shape of its net: the column's metal is two
+                # wires, joined at the PMOS's drain, so the pin's is drawn too.
+                pin = Rect(column.x0, bottom, column.x1, box.y1 - short)
+                layout.add("m3", pin, "y")
+                layout.pin("y", "m3", pin)
+                if not short:
+                    layout.finish()
+                    continue
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    re.escape(
+                        f"port y's pins don't reach the cell's top edge, at y = "
+                        f"{box.y1 / 1000:g} um, where the schematic says that a "
+                        f"parent joins it: they reach y = {pin.y1 / 1000:g} um at "
+                        "most"
+                    ),
+                ):
+                    layout.finish()
 
 
 if __name__ == "__main__":
