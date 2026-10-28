@@ -1394,6 +1394,33 @@ def _error(cell: Cell, message: str) -> PictureError:
     return PictureError(f"line {cell[0] + 1}, column {cell[1] + 1}: {message}")
 
 
+def _one_layer(cell: Cell, layers: Sequence[str], runs: Sequence[Run]) -> PictureError:
+    """A via at ``cell`` that joins ``layers``, one or none, saying where a
+    run of another layer passes a cell beside it without joining it, as a
+    column drawn a cell out of line passes its via; but not an overlay's,
+    which would join it with a via of its own."""
+    message = f"a via joins two layers; this one has {'one' if layers else 'none'}"
+    line, col = cell
+    for run in runs if layers else ():
+        if run.overlaid or run.layer in layers:
+            continue
+        across = "on the via's line" if run.horizontal else "in the via's column"
+        sides = (
+            ((line - 1, col), (line + 1, col))
+            if run.horizontal
+            else ((line, col - 1), (line, col + 1))
+        )
+        for at in sides:
+            if at in run.cells:
+                message += (
+                    f", {layers[0]}, and an {run.layer} run passes beside it "
+                    f"without joining it, at line {at[0] + 1}, column {at[1] + 1}: "
+                    f"draw that run {across}, if they are to join"
+                )
+                return _error(cell, message)
+    return _error(cell, message)
+
+
 Orderable = Point | Wire | Obstacle
 
 
@@ -3424,7 +3451,7 @@ class _Expander:
             if node.via:
                 layers = node.layers
                 if len(layers) < 2:
-                    raise _error(cell, "a via joins two layers; this one has one")
+                    raise _one_layer(cell, layers, p.runs)
                 point: Point = self.design.via(
                     self.unique(self.naming.via(cell)),
                     bottom=_layer(layers[0]),
