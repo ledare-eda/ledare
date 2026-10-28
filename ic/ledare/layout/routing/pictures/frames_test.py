@@ -175,13 +175,73 @@ class MarginTest(unittest.TestCase):
         ):
             parse("a, , c   [   ]   [   ]")
 
+    def test_a_missing_pair_that_could_be_the_first_frames_is_refused(self) -> None:
+        # A pair fewer than the rows that the fields start, the first pair
+        # left of every other frame's rows: it could be the first frame's,
+        # its field a row's name, or the next named frame's, its field the
+        # line's, which the count of pairs alone would decide.
+        for text, named, first, second, pairs in (
+            # The first rows' line: top's brackets left out.
+            ("top, top2   [   ]", "top, top2", "top", "top2", "1 pair"),
+            # The second frame's rows above it, the pair left of them.
+            (
+                ",    top2              [   ]\nmid, mid2   [   ]",
+                "mid, mid2",
+                "mid",
+                "mid2",
+                "1 pair",
+            ),
+            # Below the first frame's rows, the pair outside their columns.
+            (
+                "top, top2   [   ]          [   ]\nx, y              [ ]",
+                "x, y",
+                "x",
+                "y",
+                "1 pair",
+            ),
+            ("a, b, c   [  ]  [  ]", "a, b, c", "a", "b", "2 pairs"),
+        ):
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(
+                    PictureError,
+                    re.escape(
+                        f"its margin starts rows {named}, but the line draws "
+                        f"{pairs} of brackets for them, the first of which could "
+                        f"be {first}'s or {second}'s: draw each row's brackets, "
+                        f"or, where {first} names the line, leave its field "
+                        f"empty, and the line is named after {second}"
+                    ),
+                ),
+            ):
+                parse(text)
+        # Left of a frame's rows that stands between the two, the pair is the
+        # first frame's, and the row that the next field names has none.
+        with self.assertRaisesRegex(
+            PictureError,
+            "its margin starts rows a, c, but the line draws no brackets for "
+            "some of them",
+        ):
+            parse(", b                  [   ]\na, , c      [   ]")
+        # Where the pair stands right of another frame's rows, or in their
+        # columns, it can't be the first frame's, and the first field names
+        # the line.
+        for text in (
+            ", top2          [   ]\ndeep, mid2            [   ]\nlow        [ ]",
+            ", top2          [   ]\ndeep, mid2      [   ]\nlow        [ ]",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(parse(text).line_names, {1: "deep"})
+
     def test_frames_stand_left_to_right_apart(self) -> None:
-        # The second frame's rows reaching into the first's columns.
+        # The first frame's row reaching into the columns of the second's
+        # above it: a pair in them is the second frame's, its row going on
+        # in other columns.
         text = """
-        top, top2   [──── vdd ────]
-                         [─── @vdd ───]
+        , top2           [─── @vdd ───]
+        top         [──── vdd ────]
         """
-        with self.assertRaisesRegex(PictureError, "brackets move between lines"):
+        with self.assertRaisesRegex(PictureError, "top2: brackets move between lines"):
             parse(text)
         overlapping = """
         a, b   [   ]       [    ]

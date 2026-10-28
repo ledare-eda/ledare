@@ -505,18 +505,6 @@ costs:
   extraction lists each port's resistance to each device terminal on its
   net, which a block with a ratio or a sense point reads, as the symmetry
   test reads couplings.
-- **On the line where frames' first rows start, a missing pair makes the
-  first field the line's name** (!217). Until a frame has rows, `parse`
-  gives a line's pairs of brackets to its non-empty fields in order, and
-  where there is one pair fewer than fields, reads the first field as the
-  line's name, as a channel line is named; so `top, top2` drawn with one
-  pair reads `top` as a line and gives the pair to `top2`, and the error
-  comes lines later, as the frames' spans overlapping or brackets moving.
-  Once a frame has rows, a pair in their columns is its own, and the error
-  is on the line ("its margin starts row mid2, but the line draws no
-  brackets for it"). *Proposal:* where no frame has rows yet, refuse the
-  case that the count alone decides, asking for the pair, or for the
-  line's name on a line of its own.
 - **In a gap between frames, `─` beyond a blank is `m1`, not a broken
   rail** (!217). A rail goes on into a gap only from its row's bracket,
   through `─`, its landings and the columns across it; `─` beyond a
