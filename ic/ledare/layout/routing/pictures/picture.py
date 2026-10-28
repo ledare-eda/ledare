@@ -1578,8 +1578,9 @@ class _Reader:
     def _frame_rail_labels(self) -> None:
         """`_rail_labels` where frames stand side by side: each row's rail
         is named by a word beside it on its line, and in its frame's
-        columns, which hold no other m1 on that line; another frame's, or a
-        gap between frames, may."""
+        columns, which hold no other m1 on that line; another frame's may,
+        and a gap beside the rail's frame only where the m1 goes on from
+        the bracket of a row on the line with no rail there."""
         rails: dict[tuple[str, int], list[Cell]] = {}
         for cell, band in self.rail_of.items():
             rails.setdefault((band.name, cell[0]), []).append(cell)
@@ -1589,6 +1590,23 @@ class _Reader:
             for band in self.bands
             if band.name == name
         }
+        # On a rail's line, the columns of the gaps beside its frame, with
+        # the frame's edge there, and the brackets of the line's rows with
+        # no rail there.
+        gaps: dict[int, list[tuple[str, range, int]]] = {}
+        brackets: dict[int, set[int]] = {}
+        for band in self.bands:
+            for line in band.lines:
+                if (band.name, line) not in rails:
+                    brackets.setdefault(line, set()).update((band.left, band.right))
+                    continue
+                left, right = self.spans[band.frame]
+                if band.frame > 0:
+                    columns = range(self.spans[band.frame - 1][1] + 1, left)
+                    gaps.setdefault(line, []).append((band.name, columns, left))
+                if band.frame + 1 < len(self.spans):
+                    columns = range(right + 1, self.spans[band.frame + 1][0])
+                    gaps.setdefault(line, []).append((band.name, columns, right))
         for run in self.runs:
             if not run.horizontal or run.layer != "m1":
                 continue
@@ -1596,6 +1614,25 @@ class _Reader:
             for (at, frame), (lo, hi) in owned.items():
                 if at == line and any(lo <= c <= hi for _, c in run.cells):
                     raise _error(run.first, "m1 shares a line with a rail; move one")
+            if any(c in brackets.get(line, ()) for _, c in run.cells):
+                continue
+            beside = [
+                (abs(cell[1] - edge), cell, name)
+                for name, columns, edge in gaps.get(line, ())
+                for cell in run.cells
+                if cell[1] in columns
+            ]
+            if beside:
+                _, cell, name = min(beside)
+                raise _error(
+                    cell,
+                    f"m1 in the gap beside {name}'s rail, on its line, would "
+                    "stand beside the rail: in a gap between frames, a rail goes "
+                    "on from its row's bracket, unbroken but by its landings and "
+                    "the columns across it, and other m1 on its line only from "
+                    "the bracket of a row with no rail there; take the rail on "
+                    "to the wire, or draw the wire on another line or layer",
+                )
         for cell in self.rail_cells:
             self.rails[cell] = ""
         for i, label in enumerate(self.labels):

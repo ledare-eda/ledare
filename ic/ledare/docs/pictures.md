@@ -458,9 +458,14 @@ ground              [──── vss ──────────•───
   last frame's to its right), every one of them as in a picture of one
   frame, and in a gap between frames those that go on from its row's
   bracket, unbroken but by its landings and the columns across it. Another
-  frame may draw `m1` on that line, or a gap; `parse` refuses two rows'
-  rails that meet, which stand at their own heights: join them on another
-  layer, between landings, as `power` and `power2` are joined above.
+  frame may draw `m1` on that line in its columns, and so may a gap that
+  isn't beside the rail's frame. In a gap beside it, `parse` refuses
+  `m1` on the rail's line but for a run that goes on from the bracket of a
+  row on the line with no rail there: it would stand beside the rail,
+  where a picture of one frame reads every `─` on the line as the rail. It
+  refuses two rows' rails that meet, which stand at their own heights:
+  join them on another layer, between landings, as `power` and `power2`
+  are joined above.
 - **The picture draws the frames placed**: as many, each one's rows in its
   columns, top to bottom as placed, which `expand` checks.
 - **A symmetry declaration holds one frame**, which its `frame=` names

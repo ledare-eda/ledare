@@ -296,6 +296,48 @@ class RailTest(unittest.TestCase):
         with self.assertRaisesRegex(PictureError, "m1 shares a line with a rail"):
             parse("top, mid    [ == vss == a.sd-1-b.sd ]   [   ]")
 
+    def test_m1_in_a_gap_beside_a_rail_is_refused(self) -> None:
+        # A wire beside the rail on its line, which a one-frame picture would
+        # read as the rail, broken: in the gap beside the rail's row's frame,
+        # on either side, in the kept form or in ASCII.
+        message = "m1 in the gap beside top's rail, on its line, would stand beside"
+        for text, column in (
+            ("top, mid    [── vss ──]  •──•     [ a.sd ]", 27),
+            ("mid, top    [ a.sd ]  •──•     [── vss ──]", 25),
+            ("top, mid    [== vss ==]  *-1-*    [ a.sd ]", 27),
+        ):
+            with (
+                self.subTest(text=text),
+                self.assertRaisesRegex(
+                    PictureError, f"line 1, column {column}: {re.escape(message)}"
+                ),
+            ):
+                parse(text)
+        # A run that goes on from the bracket of the other frame's row, which
+        # has no rail on the line, is that row's, a column crossing it or
+        # not, as written or in the kept form; and a gap that isn't beside
+        # the rail's frame may hold m1.
+        crossed = """
+                                    •
+                                    ║
+        top, mid    [── vss ──]  •──{}──[─a.sd ]
+                                    ║
+                                    •
+        """
+        for text in (
+            "top, mid    [── vss ──]   •───[─a.sd ]",
+            crossed.format("║"),
+            crossed.format("╫"),
+            "top, mid, low    [── vss ──]   [ a.sd ]   •──•   [ b.sd ]",
+        ):
+            with self.subTest(text=text):
+                p = parse(text)
+                self.assertEqual(set(p.rail_rows.values()), {"top"})
+        p = parse("top, mid    [── vss ──]   •───[─a.sd ]")
+        gap = {(0, col) for col in range(27, 30)}
+        self.assertTrue(any(r.layer == "m1" and gap <= set(r.cells) for r in p.runs))
+        self.assertFalse(gap & set(p.rail_rows))
+
     def test_rails_of_two_rows_dont_meet(self) -> None:
         text = """
         top, top2   [── vss ──]────────[── vss ──]
