@@ -1509,6 +1509,10 @@ class _Expander:
     beside_rows: dict[tuple[tuple[int, int], _Along], _Beside] = field(
         default_factory=dict
     )
+    # The accesses on narrower fingers, by their notes' indexes, landings,
+    # rows and sides, which _mark_narrower marks where nothing keeps them
+    # beyond the row.
+    narrower: list[tuple[int, str, Band, EscapeSide]] = field(default_factory=list)
     # The wire that each port label exports, by the label's start.
     port_wires: dict[Cell, str] = field(default_factory=dict)
     # What labels and annotations join besides runs and vias, and each
@@ -1664,6 +1668,7 @@ class _Expander:
         self._widths(techniques)
         routing = self.design.finish()
         graph = routing.graph()
+        self._mark_narrower(graph.orders)
         correspondences = list(graph.correspondences)
         # An element is asymmetric if no declared symmetry matches it: the
         # bank's symmetries each cover part of it.
@@ -2600,7 +2605,70 @@ class _Expander:
             f"{self.which(bundle, terminal)}, leaving {side} to {self.at(cell)} on "
             f"{top}",
         )
+        if self._on_narrower_finger(band, terminal, side):
+            self.narrower.append((len(self.notes) - 1, access.landing.name, band, side))
         self.note(cell, f"• landing of {access.name}")
+
+    def _on_narrower_finger(
+        self, band: Band, terminal: Terminal, side: EscapeSide
+    ) -> bool:
+        """Whether ``terminal``'s contact, escaping to ``side``, stops short
+        there of the furthest of its row's contacts of its kind, as a
+        narrower finger's does among wider ones."""
+        row = self._row(band)
+        mine = next((c for c in row.contacts if c.name == terminal.source), None)
+        if mine is None or mine.up != (side == "up"):
+            return False
+        rects = [c.shape.rect for c in row.contacts if c.kind == mine.kind]
+        if side == "up":
+            return mine.shape.rect.y1 < max(r.y1 for r in rects)
+        return mine.shape.rect.y0 > min(r.y0 for r in rects)
+
+    def _mark_narrower(self, orders: Sequence[SpatialOrder]) -> None:
+        """Ends the note of each access on a narrower finger (`narrower`)
+        whose landing nothing in ``orders`` keeps beyond its row, by line,
+        through what stands between them, nor any run from it: it, and a
+        track there, may then stand inside the row's outline, over the
+        narrower fingers, which the picture doesn't show."""
+        above: dict[str, set[str]] = {}
+        for order in orders:
+            if order.direction == "left_to_right":
+                continue
+            chain = order.items
+            if order.direction == "top_to_bottom":
+                chain = tuple(reversed(chain))
+            for low, high in zip(chain, chain[1:]):
+                above.setdefault(low, set()).add(high)
+
+        def reached(starts: set[str]) -> set[str]:
+            seen, todo = set(starts), list(starts)
+            while todo:
+                for name in above.get(todo.pop(), ()):
+                    if name not in seen:
+                        seen.add(name)
+                        todo.append(name)
+            return seen
+
+        for index, landing, band, side in self.narrower:
+            ends = {landing}
+            for item in self.items:
+                if landing in item.ends:
+                    ends |= {item.ref.name, self._against(item).name}
+            row = {self.obstacles[band.name].name}
+            if band.name in self.rail_obstacles:
+                row.add(self.rail_obstacles[band.name].name)
+            kept = (
+                bool(reached(row) & ends) if side == "up" else bool(reached(ends) & row)
+            )
+            if not kept:
+                cell, text = self.notes[index]
+                self.notes[index] = (
+                    cell,
+                    f"{text}, on a finger narrower than the row's widest, and "
+                    "nothing orders its landing beyond the row: it, and a track "
+                    "there, may stand inside the row's outline, over the narrower "
+                    "fingers",
+                )
 
     def _own_contact(self, label: Label, band: Band, bundle: Bundle) -> Terminal:
         """One contact of a bundle: the only one, or, where a row's bundle is
