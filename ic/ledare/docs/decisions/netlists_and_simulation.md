@@ -332,8 +332,9 @@ toolchains, which bring Python and the protobuf runtime, and it holds rules
 that never reach the key). The pinned names carry the exec platform's, so
 the test runs on Linux x86-64 alone.
 
-**A simulation pool's actions have no deadline of their own.** Planning,
-merging and solver actions run until they finish, and a command's outer
+**A simulation pool's actions and a spec check's report actions have no
+deadline of their own.** Planning, merging, solver and report actions run
+until they finish, and a command's outer
 timeout (AGENTS.md, "Bazel") stops one that hangs, which Bazel's progress
 lines list among the longest-running actions; what finished stays cached. Bazel bounds no build
 action (it drops `timeout` from Starlark's `execution_requirements`, and
@@ -352,20 +353,58 @@ simulation as a timeout (a build action that fails fails its test to
 build, whatever ends it); writing a result that says so, for the test to
 report (it would cache the failure).
 
-**Prepared-data spec checks share one target per circuit and PDK.**
-Each schematic or post-layout circuit has one check target, defaulting to
-one shard and small size. Solver sessions run in separate actions, so
-check scheduling concerns result processing alone. Whole-target
-`shard_count` and `size` remain available for expensive reductions;
-simulation stages and planning batches belong to `simulation_schedule`.
-Method selection uses the runner's repeatable `--test` argument after
-the shared simulation pool is built.
-*Rejected:* per-method targets without a measured processing need (repeat
-startup and catalog construction); removing whole-target sharding
-(prevents parallel reductions); solver timeouts on checks (cannot bound
-their build dependencies).
+**A spec check is a build action per shard, which writes its report, and
+its test only reads the reports.** Each schematic or post-layout circuit
+has one check, `<check>_report` (ic/ledare/spec/report.bzl), whose methods
+at their conditions are dealt to `shard_count` actions (default one), each
+on one CPU, round-robin in name order; solver sessions run in actions of
+their own, so the shards concern result processing alone. Each action
+writes a SpecReport textproto, whether or not the block meets its spec,
+with what fails the same in every run: an expectation that fails, a test
+that raises at a condition (its traceback) or makes no expectation there,
+a generator that gives another circuit when it builds the block again in
+the action's process, and a layout whose fingers a gradient can't place.
+What keeps the check from running at all fails the action, and so the test
+fails to build: arguments or files that it can't read, simulations that
+aren't the spec's (so does a generator that builds another circuit in
+another process, whose simulations' identity differs, at `SpecRun`'s
+construction), a layout that fails LVS (verification.md, "A generated
+layout that fails LVS fails the build"), a block that can't be built, a
+spec without tests. So does an `OSError` or a `MemoryError` that a test
+raises, or raises another error from (`runner.TRANSIENT`): too many open
+files or a full memory says something of the machine, which a rerun may
+not repeat, and Bazel caches no failed action. The test, `<check>`, small,
+reads the shards' reports (ic/ledare/spec/reading.py) and fails on any
+failure, printing the worst of each expectation, then each failed
+measurement with its condition, value and limit, and each error; its
+`--test` selects the methods that it judges, from reports that hold all of
+them, and judges the check's own errors (`reports.CHECKS`) whichever it
+selects. A report has no timestamps, its tracebacks name files by paths
+that don't say where the action ran and no object by its address
+(`runner.portable`), and its action runs with a fixed `PYTHONHASHSEED`, so
+that a message that prints a set of names prints it in one order: it is
+the same wherever it is made, and what reads it is cached. So the check
+runs once for its test, the block's qualification table and anything else
+that reads its report (specs.md, "Qualification tables"). The cost is that
+a check has a test's timeout and retries no more: one that hangs is stopped
+by the command's outer timeout ("A simulation pool's actions and a spec
+check's report actions have no deadline of their own"), and `bazel build`
+of a test runs its check. Simulation stages and planning batches belong to
+`simulation_schedule`.
+*Rejected:* the check in the test, which wrote its report to the test's
+undeclared outputs (another target can't read a test's outputs, so a table
+could be checked only by hand, from `bazel-testlogs`, which keeps the last
+report that passed after a check fails to build); a check that raises
+failing its action, whatever it raised (one broken measurement would fail
+the build of the block's reports and table, and lose its other results),
+and one that records whatever it raised (a failure of the machine's, such
+as too many open files, would be cached as the block's in the action and
+disk caches, failing its test until an input changed, as a timed-out
+simulation's result would, "... have no deadline of their own"); per-method
+targets without a measured processing need (repeat startup and catalog
+construction); removing sharding (prevents parallel reductions).
 
-**A spec check's simulations and arguments are rules that read the block's
+**A spec check's simulations and reports are rules that read the block's
 LedareBlockInfo, and its planner is the check's own program.** A spec check
 of a block on a process, before layout or after it, is four targets, which
 `_spec_check` in ledare.bzl makes. `<check>_simulations` (`spec_simulations`
@@ -374,29 +413,24 @@ in ic/ledare/spec/simulation.bzl) plans and simulates from the block's
 process, and `simulations` schedule, all from the provider; and for a block
 with a layout, before layout too, from the cells that its layout action
 drew, `name_<pdk>_layout`'s LedareLayoutInfo (`spec_cells`; specs.md,
-"Area, power and delay"). `<check>_arguments` writes the test's arguments,
-one a line, from the same providers and the pool, which says how many
-stages it has, and has the files that they name in its runfiles; an
-argument that is empty or has a
-line break, which a line can't carry (any character at which Python's
-`str.splitlines()`, with which argparse reads the file, breaks a line:
-`\n`, `\r`, `\v`, `\f`, `\x1c` to `\x1e`, U+0085, U+2028 and U+2029), or
-that starts with `@`, which argparse would read as another file's path from
-the working directory, fails the build. Each runner reads the file with
-ic/ledare/arguments.py. The test, a py_test
-of ic/ledare/spec/runner.py, gets `@<its path in the runfiles>`, and
-`--test` after it. The planner, `<check>_simulations_plan`, is the runner
-as a binary with the test's dependencies (the block's `name`, its PDK, the
-runner), which the macro makes beside the test and the pool takes as its
-`runner`. So what is chosen when BUILD files load stays there (each
-check's name, the test's size, shards and tags, the PDK's models), the
-number of stages is known only at analysis time, and a check made in
-another package depends on the block's targets, never its sources, as a
-variant's do (blocks.md, "A variant is made from its block's target,
-..."). The symmetry test's
-pool, `symmetry_simulations`, plans its calibration alike, with a planner
-and a schedule of its own (verification.md, "The symmetry and matching
-tests' simulations and arguments are rules ...").
+"Area, power and delay"). `<check>_report` (`spec_report` in
+ic/ledare/spec/report.bzl) checks the spec from the same providers and the
+pool, which says how many stages it has, in its shards' actions, each
+given the files by their paths (`--input-paths`). The test, a py_test of
+ic/ledare/spec/reading.py, gets the reports' paths in the runfiles,
+`$(rlocationpaths)` of `<check>_report`, as their number, the shards', is
+chosen when BUILD files load. The planner, `<check>_simulations_plan`, is
+the runner (ic/ledare/spec/runner.py) as a binary that depends on the
+block's `name`, its PDK and the runner, which the macro makes beside the
+check, and the pool and the reports take as their `runner`. So what is
+chosen when BUILD files load stays there (each check's name, its shards
+and tags, the PDK's models), the number of stages is known only at
+analysis time, and a check made in another package depends on the block's
+targets, never its sources, as a variant's do (blocks.md, "A variant is
+made from its block's target, ..."). The symmetry test's pool,
+`symmetry_simulations`, plans its calibration alike, with a planner and a
+schedule of its own (verification.md, "The symmetry and matching tests'
+simulations and arguments are rules ...").
 *Rejected:* the planners in the provider (a cycle, testonly, and their
 PDKs in the closure of everything that depends on a block: blocks.md, "A
 block's name is a rule that forwards its code and returns
@@ -404,17 +438,10 @@ LedareBlockInfo"); a planner that depends only on the PDK's descriptor, so
 that one per block could be there (planning lowers each request through
 the simulator, which finds the PDK's root (its `PDK_ROOT`, in the PDK's
 repository) to put the kernel's placeholder in its place, so every request
-would be made otherwise, to save a binary beside a test that the macro
-makes per process anyway, with its PDK); the arguments' file written by
-the pool, three targets per check rather than four (the pool's files are
-its simulations, which `bazel build` of it makes, and `$(rlocationpath)`
-names a target of one file, so the file would need a target of its own
-anyway, a filegroup of an output group); the test's `args` naming a target
-per stage, as they did (the stages would have to be known when BUILD files
-load, which another package can't know of a block); a test rule of
-Ledare's that runs the runner with arguments built at analysis time
-(rules_python's launcher, runfiles, sharding and coverage would be
-Ledare's to keep alike).
+would be made otherwise, to save a binary beside a check that the macro
+makes per process anyway, with its PDK); the reports written by the pool,
+three targets per check rather than four (the pools' rules share `_pool`
+with the symmetry test's, which has no report).
 
 ## In-process worker budgets
 

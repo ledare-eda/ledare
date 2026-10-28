@@ -95,15 +95,15 @@ checks' pools what they measure, rather than drawing the layout again
 and `name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, one
 a line, from the layout's provider and LVS's (`LedareLvsInfo`), with the
 files that they name in their runfiles; the tests, py_tests of
-ic/ledare/layout/check.py, get `@<its path in the runfiles>`, as the spec
-checks do. The tools that the actions run (lvs.py, extract.py, Magic,
-netgen) are the rules' own attributes, alike on every process, and carry
-the files of the PDKs that they read, so no PDK's files come with the block
+ic/ledare/layout/check.py, get `@<its path in the runfiles>`. The tools
+that the actions run (lvs.py, extract.py, Magic, netgen) are the rules'
+own attributes, alike on every process, and carry the files of the PDKs
+that they read, so no PDK's files come with the block
 or reach what depends on it; the DRC test's PDK, whose decks it runs, is a
 dependency that the macro gives the test. What is chosen when BUILD files
 load stays there: whether the block has a layout, which decides whether
 these targets exist; the targets' names and their outputs', which other
-targets name as files (the spec test after layout and the render; the
+targets name as files (the spec check after layout and the render; the
 symmetry test names the layout and the extraction, below); the tests'
 sizes and dependencies; and a known
 post-layout failure, whose reason, which mustn't be blank, `name_<pdk>_gds`
@@ -119,7 +119,7 @@ would have to draw its own); checks that take the block and the process
 and find the layout's files by their names (each would repeat what the
 layout states, and could name another process's files); outputs that the
 rules declare from their own names (the targets that name the files as
-labels, the spec test after layout and the render, would have to read them
+labels, the spec check after layout and the render, would have to read them
 from the providers instead); the DRC and LVS tests'
 arguments in their `args`, from the files' labels (they would name the
 layout's files by the macro's names for them rather than by the layout
@@ -140,7 +140,7 @@ layout is another block's, or the extraction another layout's. Its
 planner, `name_<pdk>_symmetry_plan_tool`, is check.py as a binary with the
 test's dependencies, which the macro makes beside the test and the pool
 takes as its runner, as a spec check's is (netlists_and_simulation.md, "A
-spec check's simulations and arguments are rules that read the block's
+spec check's simulations and reports are rules that read the block's
 LedareBlockInfo, ...").
 `name_<pdk>_symmetry_arguments` and `name_<pdk>_matching_arguments` write
 the tests' arguments, one a line, from the same providers and the pool,
@@ -197,18 +197,33 @@ makes the block, for sweeps and scratch code. A post-layout `SpecReport`
 holds the LVS report, and datasheets mark one without a passing report
 **UNVERIFIED**. In Bazel, LVS is a build action, `name_<pdk>_lvs_report`,
 which writes its report whether or not the netlists match; the LVS test
-and the post-layout spec test read it, so LVS runs once and alongside
-extraction, and the spec test fails without simulating when the layout
-doesn't pass. The cost is that simulation also waits for LVS, which is
-quick next to it. *Rejected:* LVS and extraction in one action, one after
-the other (slower builds for large circuits); simulation as build actions
-with a test that only reads their results, so that it needn't wait for LVS
-(loses what Bazel gives tests: timeouts, sharding, retries,
-`--test_filter`, and `bazel build` would simulate); an LVS report as an
+and the post-layout spec check read it, so LVS runs once and alongside
+extraction. The check's planning reads it too, as it builds the block from
+the extracted netlist (`extracted.block`), which needs a passing LVS report
+of the same GDS; when the layout doesn't pass, planning and the check's
+report actions fail without simulating, naming the LVS test (next entry).
+The cost is that simulation also waits for LVS, which is quick next to it.
+*Rejected:* LVS and extraction in one action, one after the other (slower
+builds for large circuits); planning that doesn't wait for LVS (it can't
+build the block without a verified extraction); an LVS report as an
 argument without the GDS hash (nothing ties it to the netlist); wrapping
 the extracted netlist in a proto with the hash (it would no longer be a
 SPICE file to read in `bazel-bin`); checking only in sweeps (Bazel's
 post-layout tests and scratch code would still skip LVS).
+
+**A generated layout that fails LVS fails the build.** Ledare draws a
+block's layout from its schematic, so a layout that doesn't match it is an
+error of Ledare's, a gap in its model of the layout that `finish` or a check
+before LVS should catch, and is closed there, not a failure of the block's
+design. So it fails the post-layout spec check's planning and report
+actions, and so the check and the block's qualification table fail to
+build, beside the LVS test, which fails; that it is obnoxious is the point.
+The datasheet still marks a post-layout report without a passing LVS
+report UNVERIFIED, for the sweeps' and scratch code's, which make their
+reports in process. *Rejected:* recording the LVS failure in the post-layout
+report, its column marked UNVERIFIED, so that the check's test fails rather
+than its build (it would file a framework error among the block's spec
+failures, in its test and its table).
 
 **A known post-layout failure is a manual test, not a red one.** When a
 block meets its spec in the schematic but not post-layout, the design needs
@@ -216,7 +231,11 @@ work that may take a while, but `bazel test //...` must stay green.
 `known_postlayout_failures` in `ledare_block` (or in `ledare_variant`,
 whose reasons are its own) tags such a test manual, with the reason in the
 BUILD file; the test still runs by name, and its report
-still shows what fails. So that a known failure can't go unnoticed, the
+still shows what fails. A block that publishes a qualification table
+(`qualification_table`) has its table's check tagged manual too, as it
+reads the known failure's report, so that `bazel test //...` doesn't run
+the known failure's check through it; the table can still be written from
+the reports, the failure among them. So that a known failure can't go unnoticed, the
 layout can't be used either: a block's layout targets are private to its
 package, the layout is used elsewhere only through `name_<pdk>_gds`, and for
 a known failure that target fails to build, printing the reason. (It is
@@ -502,9 +521,10 @@ finger's place, after checking that the finger is of the schematic
 device on the device's nets. A device in no channel, two devices in one,
 a device of other nets than its channel's device, a device without a
 point and a channel without a device are errors that name them. The
-post-layout spec test of every block with a layout generator has a test
+post-layout spec check of every block with a layout generator has a
 case, `Places`, that finds them, whether or not the spec simulates a
-gradient, so every extraction that a post-layout test makes is checked:
+gradient, and records an error in its report if it can't, so every
+extraction that a post-layout check makes is checked:
 on both PDKs for the blocks that have parameters for both, on gf180mcuD
 only for the folded cascode and the preamplifier, and for the double
 tail on sky130A, whose post-layout test is a known failure and so
@@ -581,8 +601,8 @@ that `names.check` finds on the wrong devices, but it doesn't fail the
 extraction: the netlist keeps Magic's names and says why
 (`eda.naming_error`), and the post-layout and symmetry tests fail with it.
 A layout that doesn't pass LVS rarely has the schematic's nets, and its
-post-layout test says that it doesn't pass LVS, as before, rather than the
-build failing with the names. Post-layout
+post-layout check fails saying that it doesn't pass LVS, as before, rather
+than with the names. Post-layout
 results stayed the same, to the last digit, for the inverter, the buffer and
 the StrongARM on both PDKs, and a test checks that a layout's net labels
 change none of its resistors and capacitors. *Rejected:* extracting with the

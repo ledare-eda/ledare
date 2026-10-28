@@ -34,6 +34,8 @@ ledare_block(
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
     parameters_files = _PARAMETERS_FILES,
+    # Its spec reports' worst cases (README.md, "Layout").
+    qualification_table = "qualification.md",
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",

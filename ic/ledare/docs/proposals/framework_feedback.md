@@ -2,12 +2,12 @@
 
 Status: a list, not one design. It collects what the agents who built
 !188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230,
-!233 and !234 reported about Ledare itself (gaps, footguns, error messages,
-ergonomics, tooling and docs), each claim about the code checked against
-`main`, and the work that those merge requests left in flight. Each item
-is small enough for a merge request of its own, or names the proposal
-that holds its design, or says that the user has deferred it. When one
-is done, remove it here and record any decision in
+!233, !234 and !237 reported about Ledare itself (gaps, footguns, error
+messages, ergonomics, tooling and docs), each claim about the code
+checked against `main`, and the work that those merge requests left in
+flight. Each item is small enough for a merge request of its own, or
+names the proposal that holds its design, or says that the user has
+deferred it. When one is done, remove it here and record any decision in
 [decisions/](../decisions/); git keeps this list's history.
 
 An item names the merge requests whose authors raised it:
@@ -32,6 +32,7 @@ An item names the merge requests whose authors raised it:
 | !230 | The rows engine's routing deleted, its tests ported to native rows (composition.md's step 9) |
 | !233 | A spec's DC states declared by `@operating_point`, or refused by `no_operating_point="why"` in its class statement (electromigration.md's step 1) |
 | !234 | A port marked `↕` exports its whole column, and the Miller OTA's inputs' and the inverter stage's output's pins so |
+| !237 | A spec check as build actions that write its reports, which its test only reads, and the qualification tables checked against them |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -508,17 +509,6 @@ costs:
   extraction lists each port's resistance to each device terminal on its
   net, which a block with a ratio or a sense point reads, as the symmetry
   test reads couplings.
-- **After a spec's simulations fail to build, the last report stays in
-  `bazel-testlogs`** (!210). A simulation action that fails makes the
-  post-layout test fail to build, and its
-  `test.outputs/spec_report.textproto` is then the last one that passed,
-  of the layout before; one of this port's tables was read from such a
-  report before the failure was seen. A post-layout report already names
-  the GDS that it measured, by its LVS report's `gds_sha256`
-  (`SpecReport.lvs`), but nothing compares that with the layout.
-  *Proposal:* whatever reads reports for a README, such as the datasheet
-  (`//ic/ledare/spec:datasheet`), refuses a report whose GDS isn't the
-  one that the layout builds now.
 - **On the line where frames' first rows start, a missing pair makes the
   first field the line's name** (!217). Until a frame has rows, `parse`
   gives a line's pairs of brackets to its non-empty fields in order, and
@@ -635,6 +625,14 @@ costs:
 
 ## Usability and ergonomics
 
+- **A datasheet calls every error raised** (!237). Below its table it
+  says "N test evaluation(s) raised errors; see the test logs" (`render`
+  in datasheet.py), then lists each error with its whole message; but a
+  report's errors include what raised nothing: a test that made no
+  expectation at a condition, which reports record since !237, a
+  generator that isn't deterministic, and fingers that a gradient can't
+  place. *Proposal:* count them as errors, and drop the pointer to the
+  logs, which print the messages that the list already gives.
 - **A bench that builds its testbench only inside its preparation has
   none to declare** (!233). A DC state returns a testbench without
   simulating it, so a bench needs a method that builds it, which its
@@ -965,6 +963,37 @@ costs:
   from the block's code by an action of its own, as DRC, LVS and the
   extraction take the GDS, so that an edit that changes neither reruns
   only that action.
+- **A change to how a spec check records its results reruns every block's
+  planning** (!237). A check's report actions and its pool's planning run
+  one program, `<check>_simulations_plan` (ic/ledare/spec/runner.py as a
+  binary), so a change to the runner's recording, or to reports.py, which
+  it imports, reruns every planning action of every block with a spec,
+  though no request changes and no simulation reruns. Rewording one
+  message in runner.py reran 348 `LedarePlan` actions of the five blocks
+  that !237 tested, 320 of them the StrongARM's (16 batches over 5
+  rounds, before and after layout on both PDKs): 1907 s of action time,
+  at a load average of about 30, against 113 s for their 18 report
+  actions. !237 keeps how the spec test and the datasheet read and print
+  reports in reading.py, which the runner doesn't import, so a change to
+  the test's output reruns only the tests; what the runner itself records
+  still reruns planning. It is "A comment in a block's Python reruns its
+  spec's simulations", above, for Ledare's own code; and the program's
+  name says only that it plans. *Proposal:* planning in a program of its
+  own, which imports what planning runs (the spec, its benches,
+  preparation.py) but not how a check records its results, and the
+  check's program named for it.
+- **A check's action can be rerun only from its command line** (!237).
+  To time a spec check's report action, or to step through a check in
+  it, its arguments come from `bazel aquery --output=jsonproto
+  'mnemonic(LedareSpecReport, <check>_report)'`, run in `bazel info
+  execution_root`. Bazel's cached test times carry no load, and a
+  profile's action times (`--profile`) include the sandbox and what ran
+  beside it: the Miller OTA's sky130A check took 6.9 s in a build beside
+  30 planning actions and 0.84 s alone. !237 compared main's runner with
+  its own by running main's runner.py through a copy of the binary's
+  runfiles. *Proposal:* a `bazel run` target per check that runs its
+  report actions' commands in process and prints the test's log, each
+  shard's time and the load average.
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.
@@ -977,6 +1006,11 @@ costs:
 
 ## What works well
 
+- Moving a spec check from its test into build actions (!237) changed
+  nothing of the pools' rule: `spec_report` reads the LedareBlockInfo
+  and SimulationsInfo that the pool does, and the reports, deterministic
+  already, came out the same byte for byte as main's runner wrote them,
+  so `cmp` checked the move on 18 checks of five blocks.
 - `frame=` (!229) was a few lines in the expansion: the lowering already
   moved a correspondence's centre across with its contacts' frame
   (`$frame.<name>`), so each frame of the Miller OTA's and of

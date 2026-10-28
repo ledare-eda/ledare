@@ -64,6 +64,8 @@ ledare_block(
     },
     layout = "miller_ota_layout:miller_ota_layout",
     parameters_files = _PARAMETERS_FILES,
+    # Its spec reports' worst cases (README.md, "Before and after").
+    qualification_table = "qualification.md",
     # What the SAR ADC states about the switched-capacitor stage in front
     # of it, whose amplifier this is (ic/blocks/cdac/requirements/sar_adc.bzl):
     # the load, the converter's resolution, the settling time, the

@@ -740,16 +740,14 @@ is placement's to refuse.
 ### Before and after
 
 The pictures' current spec results, before and after layout, are in the
-generated [qualification table](qualification.md). Refresh it after
-running the block's tests:
+generated [qualification table](qualification.md), which
+`:miller_ota_qualification_table_check` checks against the spec checks'
+reports. Refresh it from them, which this builds first:
 
 ```sh
-bazel run //ic/ledare/spec:datasheet -- \
-    --output ic/blocks/miller_ota/qualification.md \
-    bazel-testlogs/ic/blocks/miller_ota/miller_ota_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+bazel run //ic/blocks/miller_ota:miller_ota_qualification_table -- --update
 ```
 
-Append `--check` to check the published table against those reports.
 The table below records the port: the worst value of each of the spec's
 measurements after layout over its conditions, at the parameter files'
 sizes, from the block's own spec tests: the rows engine's layouts (on

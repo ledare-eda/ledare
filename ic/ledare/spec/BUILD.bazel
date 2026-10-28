@@ -10,6 +10,7 @@ package(default_visibility = ["//visibility:public"])
 
 exports_files([
     "gradient_cases.bzl",
+    "report.bzl",
     "simulation.bzl",
 ])
 
@@ -48,6 +49,7 @@ py_library(
     deps = [
         ":preparation",
         ":preparation_py_pb2",
+        ":reports",
         ":spec",
         "//ic/ledare:arguments",
         "//ic/ledare:parallel",
@@ -67,8 +69,53 @@ py_library(
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
-        "//tools/python:sharded_unittest",
         "@rules_python//python/runfiles",
+    ],
+)
+
+# What a spec check's report holds beside its measurements and errors,
+# which the runner fills in. It is all that the runner imports of reports,
+# so that a change to how they are read reruns no planning.
+py_library(
+    name = "reports",
+    srcs = ["reports.py"],
+    deps = [":spec_report_py_pb2"],
+)
+
+# Reading a spec check's reports: the spec test, which judges a check by
+# them, and how they are described and combined, for it and the datasheet.
+# It imports no block code and no PDK, so that the test is small.
+py_library(
+    name = "reading",
+    srcs = ["reading.py"],
+    deps = [
+        ":reports",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "reports_test",
+    # It runs a check in five processes of its own, under four hash seeds,
+    # each about a second.
+    size = "small",
+    srcs = ["reports_test.py"],
+    deps = [
+        ":reading",
+        ":reports",
+        ":runner",
+        ":spec",
+        ":spec_report_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/layout:places",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:gradient",
+        "//tools/python:protobuf",
     ],
 )
 
@@ -78,6 +125,9 @@ py_test(
     srcs = ["spec_test.py"],
     deps = [
         ":preparation",
+        ":preparation_py_pb2",
+        ":reading",
+        ":reports",
         ":runner",
         ":spec",
         "//ic/ledare:parameters_py_pb2",
@@ -92,7 +142,6 @@ py_test(
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//tools/python:protobuf",
-        "//tools/python:sharded_unittest",
     ],
 )
 
@@ -165,8 +214,34 @@ py_binary(
     srcs = ["datasheet.py"],
     deps = [
         ":prefixes",
+        ":reading",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//ic/ledare/sweep:sweep_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The main of a block's qualification check and of the binary that updates
+# its table (`qualification_table` in `ledare_block`).
+py_library(
+    name = "qualification",
+    srcs = ["qualification.py"],
+    deps = [
+        ":datasheet",
+        ":reading",
+        ":spec_report_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+py_test(
+    name = "qualification_test",
+    size = "small",
+    srcs = ["qualification_test.py"],
+    deps = [
+        ":qualification",
+        ":spec_report_py_pb2",
         "//tools/python:protobuf",
     ],
 )
@@ -177,6 +252,7 @@ py_test(
     srcs = ["datasheet_test.py"],
     deps = [
         ":datasheet",
+        ":reading",
         "//ic/ledare/spec:spec_report_py_pb2",
         "//ic/ledare/sweep:sweep_py_pb2",
         "//tools/python:protobuf",
@@ -240,6 +316,7 @@ py_test(
     deps = [
         ":preparation",
         ":preparation_py_pb2",
+        ":reading",
         ":runner",
         ":spec",
         ":spec_report_py_pb2",

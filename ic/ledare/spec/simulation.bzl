@@ -42,8 +42,8 @@ def block_arguments(info, pdk):
 
     The runner is ic/ledare/spec/runner.py, which plans a pool's simulations
     and checks the spec. These are the arguments that every spec check of
-    the block on `pdk` passes it, in planning and in the test, but for the
-    files, which each passes by its own kind of path (the layout's cells
+    the block on `pdk` passes it, in planning and in its report's actions
+    (ic/ledare/spec/report.bzl), but for the files (the layout's cells
     among them: `spec_cells`).
 
     Args:

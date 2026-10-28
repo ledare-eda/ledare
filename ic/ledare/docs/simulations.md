@@ -222,35 +222,42 @@ what the solver doesn't need in a session's plan instead. Waveforms are
 persisted with volatile headers removed.
 Failed or missing analyses fail their action; no error becomes a successful
 sample.
-Post-layout spec planning still requires verified extraction.
+Post-layout spec planning still requires verified extraction: for a layout
+that doesn't pass LVS it fails, and so does the check.
 
-Each block/PDK has one schematic check target and, with a layout, one
-post-layout check target. They read prepared data and default to one shard and
-`size = "small"`. `ledare_block.shard_count` and `size` can adjust a whole
-check target when its result processing warrants it. They do not control
-simulation execution; `simulations` owns that scheduling.
+Each block/PDK has one schematic check and, with a layout, one post-layout
+check. A check is a build action per shard, `<check>_report`, which runs the
+spec on the prepared results and writes a `SpecReport` textproto whether or
+not the block meets its spec; its test, `<check>`, only reads the reports, is
+small, and fails on any failed expectation or error, printing each. The
+reports are what the block's qualification table is checked against
+(writing_a_block.md, "Qualification tables"), and what a sweep or optimizer
+can read as data, from targets that build them, never from `bazel-bin`.
+`ledare_block.shard_count` deals a check's method/condition cases to that many
+report actions, each on one CPU, when its result processing warrants it. It
+doesn't control simulation execution; `simulations` owns that scheduling.
 
-The pool, `<check>_simulations`, and the check's arguments, `<check>_arguments`,
-are rules that read the block's `name` target (its LedareBlockInfo, see
+The pool, `<check>_simulations`, and the reports, `<check>_report`, are rules
+that read the block's `name` target (its LedareBlockInfo, see
 `ic/ledare/block_info.bzl`): the generator, spec and layout generator, the built
 parameters and requirements on the PDK, and `simulations`. The number of stages,
-and so the results that the check reads, is known only when Bazel analyses the
-pool, so the check reads its arguments from that file, `@<path in the
-runfiles>`, not from its `args`. The pool plans with `<check>_simulations_plan`,
-the runner as a binary with the check's own dependencies, which `ledare_block`
-makes beside each check (see "A spec check's simulations and arguments are rules
-that read the block's LedareBlockInfo, ..." in
-[decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
+and so the results that the reports read, is known only when Bazel analyses the
+pool, which is why they are rules. The pool plans, and the reports check, with
+`<check>_simulations_plan`, the runner as a binary with the check's own
+dependencies, which `ledare_block` makes beside each check (see "A spec check's
+simulations and reports are rules that read the block's LedareBlockInfo, ..."
+in [decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md)).
 
-Select a method without adding BUILD targets:
+Judge a method alone without adding BUILD targets:
 
 ```sh
 bazel test //ic/blocks/ota:ota_gf180mcuD --test_arg=--test=test_offset
 ```
 
-The runner's `--test` option can be repeated. It selects checks after their
-build dependencies, so a cold selected-method run still prepares the entire
-pool. There are no per-method measurement batches or inline worker settings.
+The test's `--test` option can be repeated. It selects what the test judges
+from the reports, which hold every method, so a cold run still prepares the
+entire pool and checks every method. There are no per-method measurement
+batches or inline worker settings.
 Symmetry calibration uses the same solver kernel through its voltage,
 held-device and mismatch stages.
 
@@ -260,6 +267,7 @@ solver directly to validate the kernel and model behavior.
 
 Standalone preparation gives each solver session a finite 3600-second deadline,
 allowing the existing slow extracted DC sweeps. Tools using `prepare(use(...))`
-can override it with `timeout=...`; Bazel pools' actions have none (see
-decisions/netlists_and_simulation.md, "A simulation pool's actions have no
-deadline of their own").
+can override it with `timeout=...`; the actions of Bazel's pools and spec
+checks' reports have none (see decisions/netlists_and_simulation.md, "A
+simulation pool's actions and a spec check's report actions have no deadline
+of their own").

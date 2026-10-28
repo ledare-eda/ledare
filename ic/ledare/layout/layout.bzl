@@ -7,9 +7,9 @@ its parameters on the process, all of which it reads from the block's `name`
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
 the layout's LedareLayoutInfo, as the symmetry test's pool and the spec
-checks' pools do (ic/ledare/spec/simulation.bzl), and so do the rules that
-write the DRC, LVS, symmetry, matching, golden and spec tests' arguments
-(ledare.bzl): the checks that measure the layout read what this drew
+checks' pools and reports do (ic/ledare/spec/simulation.bzl, report.bzl),
+and so do the rules that write the DRC, LVS, symmetry, matching and golden
+tests' arguments (ledare.bzl): the checks that measure the layout read what this drew
 rather than drawing it again. So a block's layout targets can be made in
 any package, from the block's target alone, as `ledare_variant` makes a
 variant's.
@@ -57,7 +57,7 @@ extracted from, against which a check that reads both checks it
 
 LedareLvsInfo = provider(
     doc = """LVS of a block's layout, as `layout_lvs` runs it: a build
-action, whose report the LVS test and the spec test after layout read.""",
+action, whose report the LVS test and the spec check after layout read.""",
     fields = {
         "netgen_report": "The File of netgen's report.",
         "report": """The File of the LvsReport, binary, written whether or
@@ -209,7 +209,7 @@ def _layout_lvs_impl(ctx):
 
 # LVS of a layout against its schematic, `name_<pdk>_lvs_report`
 # (ic/ledare/layout/lvs.py): a build action rather than a test, so that the
-# spec test after layout can depend on its report. Its tools carry the files
+# spec check after layout can depend on its report. Its tools carry the files
 # of the PDKs that they read, every PDK's, so it needs none of its process's.
 layout_lvs = rule(
     implementation = _layout_lvs_impl,

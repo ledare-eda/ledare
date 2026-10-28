@@ -5,11 +5,9 @@ from __future__ import annotations
 import contextlib
 import io
 import math
-import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from google.protobuf import text_format
 
@@ -30,7 +28,13 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
-from ic.ledare.spec import preparation, runner, spec_report_pb2
+from ic.ledare.spec import (
+    preparation,
+    reading,
+    reports,
+    runner,
+    spec_report_pb2,
+)
 from ic.ledare.spec.conditions import (
     Condition,
     corners,
@@ -54,7 +58,6 @@ from ic.ledare.spec.spec import (
     sigma,
     spec,
 )
-from tools.python.sharded_unittest import shard_tests
 
 
 def _sky130() -> pdk_lib.Pdk:
@@ -195,7 +198,7 @@ class EstimateTest(unittest.TestCase):
         expect(1.0, "plain").at_most(2.0)
         self.assertFalse(recording.measurements[-1].HasField("sampled"))
         self.assertEqual(
-            runner.describe_value(upper),
+            reading.describe_value(upper),
             "1.3 V (the 95% bound of 10 samples' estimate 1 V)",
         )
 
@@ -277,17 +280,13 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(run.tests(), ["test_raises", "test_threshold"])
 
     def test_method_selection_keeps_every_selected_condition(self) -> None:
-        def ids(suite: unittest.TestSuite) -> list[str]:
-            result = []
-            for case in suite:
-                assert isinstance(case, unittest.TestCase)
-                result.append(case.id())
-            return result
+        def ids(cases: list[runner.Case]) -> list[str]:
+            return [case.name for case in cases]
 
         run, _ = self._run()
-        raises = ids(run.condition_cases(tests=["test_raises"]))
-        threshold = ids(run.condition_cases(tests=["test_threshold"]))
-        original = ids(run.condition_cases())
+        raises = ids(run.cases(tests=["test_raises"]))
+        threshold = ids(run.cases(tests=["test_threshold"]))
+        original = ids(run.cases())
         self.assertEqual(len(raises), 2)
         self.assertEqual(len(threshold), 3)
         self.assertEqual(
@@ -299,16 +298,16 @@ class RunnerTest(unittest.TestCase):
     def test_unknown_method_selection_fails(self) -> None:
         run, _ = self._run()
         with self.assertRaisesRegex(ValueError, "has no test test_missing"):
-            run.condition_cases(tests=["test_missing"])
+            run.cases(tests=["test_missing"])
 
     def test_shards_partition_method_condition_cases(self) -> None:
         seen: list[tuple[str, str, float]] = []
         nonempty = 0
         for index in range(4):
             run, report = self._run()
-            suite = shard_tests(run.condition_cases(), shard_count=4, shard_index=index)
-            nonempty += bool(suite.countTestCases())
-            suite.run(unittest.TestResult())
+            cases = runner.shard(run.cases(), 4, index)
+            nonempty += bool(cases)
+            runner.run_cases(cases, report)
             seen.extend(
                 (m.test, m.condition.corner, m.condition.supply)
                 for m in report.measurements
@@ -326,12 +325,13 @@ class RunnerTest(unittest.TestCase):
 
     def test_failures_and_report(self) -> None:
         run, report = self._run()
-        failures = run.run_test("test_threshold")
+        failures = reading.failures(run.run_test("test_threshold"))
         self.assertEqual(len(failures), 1)
         self.assertIn(
-            "[ff, 27 °C, vdd 1.8 V] threshold = 0.7 V, limit <= 0.6", failures[0]
+            "test_threshold [ff, 27 °C, vdd 1.8 V] threshold = 0.7 V, limit <= 0.6",
+            failures[0],
         )
-        runner.summarize(report)
+        reports.summarize(report)
         (summary,) = report.expectations
         self.assertFalse(summary.passed)
         self.assertEqual((summary.evaluations, summary.failures), (3, 1))
@@ -347,13 +347,13 @@ class RunnerTest(unittest.TestCase):
                 relative_margin=value,
                 passed=value > 0,
             )
-        runner.summarize(report)
+        reports.summarize(report)
         self.assertNotEqual(report.expectations[0].worst.value, 1.0)
         self.assertNotEqual(report.expectations[0].worst.value, 0.5)
 
     def test_errors_are_failures(self) -> None:
         run, report = self._run()
-        failures = run.run_test("test_raises")
+        failures = reading.failures(run.run_test("test_raises"))
         self.assertEqual(len(failures), 1)
         self.assertIn("simulation failed", failures[0])
         self.assertEqual(len(report.errors), 1)
@@ -368,10 +368,10 @@ def resistor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 class PostLayoutRunnerTest(unittest.TestCase):
     """The runner refuses an extracted netlist whose layout fails LVS."""
 
-    def test_layout_that_fails_lvs_is_not_simulated(self) -> None:
-        directory = Path(tempfile.mkdtemp())
-        outputs = directory / "outputs"
-        outputs.mkdir()
+    def _failing_lvs(self, directory: Path, *mode: str) -> tuple[int, str]:
+        """The runner's exit code and what it prints, for the resistor whose
+        layout fails LVS, writing the report or, with planning's arguments,
+        planning."""
         name = resistor(NoParameters(), _sky130()).name
         (directory / "parameters.textproto").write_text("")
         (directory / "extracted.spice").write_text(
@@ -385,17 +385,8 @@ class PostLayoutRunnerTest(unittest.TestCase):
                 gds_sha256="5c1e",
             ).SerializeToString()
         )
-        environment = {
-            "TEST_UNDECLARED_OUTPUTS_DIR": str(outputs),
-            "TEST_SHARD_STATUS_FILE": str(directory / "shard_status"),
-            "TEST_TOTAL_SHARDS": "2",
-            "TEST_SHARD_INDEX": "1",
-        }
         printed = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, environment),
-            contextlib.redirect_stdout(printed),
-        ):
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
             code = runner.main(
                 [
                     f"--generator={__name__}:resistor",
@@ -405,20 +396,53 @@ class PostLayoutRunnerTest(unittest.TestCase):
                     "--block=//test:resistor",
                     f"--extracted={directory / 'extracted.spice'}",
                     f"--lvs={directory / 'lvs.binarypb'}",
+                    *mode,
                 ]
             )
-        self.assertEqual(code, 1)
-        self.assertIn("Not simulated: the layout of", printed.getvalue())
-        self.assertIn("See //test:resistor_sky130A_lvs", printed.getvalue())
-        self.assertTrue((directory / "shard_status").exists())
-        report = text_format.Parse(
-            (outputs / "spec_report_1.textproto").read_text(),
-            spec_report_pb2.SpecReport(),
-        )
-        self.assertEqual(report.netlist, spec_report_pb2.SpecReport.EXTRACTED)
-        self.assertEqual(report.lvs.result, "Netlists do not match.")
-        self.assertEqual(len(report.errors), 1)
-        self.assertEqual(len(report.measurements), 0)
+        return code, printed.getvalue()
+
+    def test_layout_that_fails_lvs_fails_the_check(self) -> None:
+        """Planning and the report fail, without simulating, naming the LVS
+        test: a generated layout that fails LVS is a gap in what `finish`
+        catches, not a spec failure, so no report records it."""
+        directory = Path(tempfile.mkdtemp())
+        out = directory / "report.textproto"
+        requests = directory / "requests"
+        for mode in (
+            (f"--report={out}",),
+            (
+                f"--simulation-plan-out={directory / 'plan.binpb'}",
+                f"--simulation-requests-out={requests}",
+            ),
+        ):
+            with self.subTest(mode=mode):
+                code, printed = self._failing_lvs(directory, *mode)
+                self.assertEqual(code, 1)
+                self.assertIn("Not simulated: the layout of", printed)
+                self.assertIn("See //test:resistor_sky130A_lvs", printed)
+        self.assertFalse(out.exists())
+        self.assertFalse((directory / "plan.binpb").exists())
+
+    def test_a_run_plans_or_reports(self) -> None:
+        for mode in (
+            (),
+            ("--report=r", "--simulation-plan-out=p", "--simulation-requests-out=q"),
+        ):
+            with (
+                self.subTest(mode=mode),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                runner.main(
+                    [
+                        "--generator=m:f",
+                        "--spec=m:S",
+                        "--parameters-file=p",
+                        "--pdk=sky130A",
+                        "--block=//b",
+                        *mode,
+                    ]
+                )
 
     def test_extracted_needs_lvs(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -430,6 +454,7 @@ class PostLayoutRunnerTest(unittest.TestCase):
                     "--pdk=sky130A",
                     "--block=//b",
                     "--extracted=e",
+                    "--report=r",
                 ]
             )
 
@@ -602,17 +627,18 @@ class LayoutSizeTest(unittest.TestCase):
 
     def _main(self, directory: Path, cells: Cell, *planning: str) -> tuple[int, str]:
         """The runner's exit code and what it prints, checking
-        `_AreaSpec` on the inverter with `cells` as its layout action's;
-        or with `planning` arguments, planning its simulations, which
-        take the files by their paths."""
+        `_AreaSpec` on the inverter with `cells` as its layout action's,
+        into the report `spec_report.textproto` in `directory`; or with
+        `planning` arguments, planning its simulations, which take the
+        files by their paths."""
         (directory / "parameters.textproto").write_text("")
         printed = io.StringIO()
+        mode = list(planning)
+        if not any(arg.startswith("--simulation-plan-out=") for arg in mode):
+            mode.append(f"--report={directory / 'spec_report.textproto'}")
         with (
-            mock.patch.dict(
-                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(directory)}
-            ),
             contextlib.redirect_stdout(printed),
-            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stderr(printed),
         ):
             code = runner.main(
                 [
@@ -622,7 +648,7 @@ class LayoutSizeTest(unittest.TestCase):
                     "--pdk=sky130A",
                     "--block=//test:inverter",
                     f"--cells={_cells(directory, cells)}",
-                    *planning,
+                    *mode,
                 ]
             )
         return code, printed.getvalue()
@@ -632,6 +658,7 @@ class LayoutSizeTest(unittest.TestCase):
             (directory / "spec_report.textproto").read_text(),
             spec_report_pb2.SpecReport(),
         )
+        self.assertEqual(list(report.errors), [])
         (area,) = [m for m in report.measurements if m.label == "area"]
         return area
 
@@ -641,8 +668,8 @@ class LayoutSizeTest(unittest.TestCase):
             directory, inverter_layout(NoParameters(), _sky130())
         )
         self.assertEqual(code, 0, printed)
-        self.assertIn("PASS test_area/area", printed)
         self.assertAlmostEqual(self._area(directory).value / _inverter_area(), 1)
+        self.assertTrue(self._area(directory).passed)
 
     def test_runner_reads_the_cells_rather_than_drawing(self) -> None:
         """The area is that of the cells given, not of the layout that the
@@ -740,9 +767,6 @@ class RequirementsTest(unittest.TestCase):
     def _main(self, directory: Path, *requirements_file: str) -> int:
         (directory / "parameters.textproto").write_text("")
         with (
-            mock.patch.dict(
-                os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(directory)}
-            ),
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
@@ -753,6 +777,7 @@ class RequirementsTest(unittest.TestCase):
                     f"--parameters-file={directory / 'parameters.textproto'}",
                     "--pdk=sky130A",
                     "--block=//test:inverter",
+                    f"--report={directory / 'spec_report.textproto'}",
                     "--cells="
                     + str(
                         _cells(directory, inverter_layout(NoParameters(), _sky130()))

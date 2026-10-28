@@ -229,7 +229,8 @@ fields ic/ledare/block_info.bzl lists: what the block states, its built
 files on each process, and the binaries that run its code in build
 actions. A check can then be a rule that builds its actions at analysis
 time from what the block states, as every check of a block's is (the
-spec checks' pools, `spec_simulations`, the layout's rule, `block_layout`,
+spec checks' pools, `spec_simulations`, and reports, `spec_report`, the
+layout's rule, `block_layout`,
 the symmetry test's pool, `symmetry_simulations`, and the rules that write
 the tests' arguments, the matching test's through an aspect too;
 verification.md, "A block's layout, LVS and extraction are rules that read
@@ -252,8 +253,9 @@ spec's and the symmetry test's simulations aren't among them: each is a
 `py_binary` that `ledare_block` (and `ledare_variant`) makes, depending on
 the block's `name`, its target rather than its sources, and the check's
 pool takes it as its own runner (`spec_simulations` for the spec checks,
-netlists_and_simulation.md, "A spec check's simulations and arguments are
-rules that read the block's LedareBlockInfo, ...", and
+whose reports run it too, netlists_and_simulation.md, "A spec check's
+simulations and reports are rules that read the block's LedareBlockInfo,
+...", and
 `symmetry_simulations` for the symmetry test). In the provider, a planner
 would be a cycle
 (`name` would depend on what depends on it), it is testonly, which `name`
@@ -285,7 +287,8 @@ targets' names, the block's processes and whether it has a layout, which
 decide which targets exist, whether it has a spec, which a block may
 lack and without which it has no spec checks and no sweep, and can't be
 used (specs.md, "A block may lack a spec; ..."), the
-spec checks' size and shards, and the known post-layout failures and
+spec checks' shards, the layout's tests' size, the qualification table,
+and the known post-layout failures and
 asymmetries, which tag tests manual (a known
 failure's reason is what `name_<pdk>_gds` fails with). A parent's children are in its LedareBlockInfo, which its children
 test reads, and from which a variant's parameters are built
@@ -333,8 +336,8 @@ variant has no code, binaries or purity test of its own, and in another
 package it depends on the block's targets, never on its sources. What
 BUILD files choose when they load is the variant's own, as they can't
 read another package's: its processes, the keys of its dicts; whether
-its block has a layout (`has_layout`, below); its spec checks' size and
-shards; and its known failures, with Ledare's defaults.
+its block has a layout (`has_layout`, below); its spec checks' shards and
+its layout's tests' size; and its known failures, with Ledare's defaults.
 No reason is the block's, as each is a claim about sizes (the current
 mirror's "the cell 31 % larger, past its area limit" isn't true of its
 `ratio1`), and a known post-layout failure makes the variant's `name`

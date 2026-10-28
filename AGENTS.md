@@ -68,11 +68,12 @@ decision findable:
   bazel test ...`. `timeout`'s default, SIGTERM, can crash the Bazel
   server. To resume a stopped build or test, run the same command again;
   the cache keeps what finished. A stopped sweep starts over.
-- A simulation pool's actions have no deadline of their own, so that
-  timeout is what stops one that hangs; Bazel's progress lines list the
-  longest-running actions with their time. Give it longer than the longest
-  action, which a stopped run starts again from nothing: the low-offset
-  OTA's extracted DC sweeps take over 900 s.
+- A simulation pool's actions, and a spec check's report actions, have no
+  deadline of their own, so that timeout is what stops one that hangs;
+  Bazel's progress lines list the longest-running actions with their
+  time. Give it longer than the longest action, which a stopped run
+  starts again from nothing: the low-offset OTA's extracted DC sweeps
+  take over 900 s.
 - Trust Bazel's cache; do not force cached tests to rerun.
 - `bazel test //...` builds, type checks (ty) and tests everything.
 

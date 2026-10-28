@@ -208,9 +208,10 @@ In the output directory:
   condition**, not only the worst. To see why a variant fails, look for its
   measurements with `passed: false`, or render a point with
   `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.textproto`.
-  Use `--output` to publish a generated table, and `--check` to check it
+  Use `--output` to write a generated table, and `--check` to check it
   against those reports (see
-  [Qualification tables](writing_a_block.md#qualification-tables)).
+  [Qualification tables](writing_a_block.md#qualification-tables), which
+  says how a block publishes its own spec checks' table).
   `error` says why a variant couldn't be checked (e.g. invalid parameters,
   or an exception in the layout generator). `undeclared` lists the cells
   that the variant places that no target declares (see
