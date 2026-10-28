@@ -252,13 +252,20 @@ class Expansion:
     # with the port that it touches alone, or "": draw names an end that
     # nothing places, with what would place it (_unanchored).
     free_ends: Mapping[str, str] = field(default_factory=dict)
+    # Each column ordered beside rows that have none of its layers and
+    # standing within other rows' brackets, by side, where it first stands
+    # beside one: the orders keep it beyond the first rows' ends at every
+    # size, and the others' items within theirs, which fails where the
+    # first grow past the others (_Expander._held).
+    beside_rows: tuple[tuple[Cell, str], ...] = ()
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
         they draw on, and where an overlay covers the picture below without
         connecting; what each of its elements became, the rows' contacts and
         which elements take them, the claims that the contacts contradict
-        (left to right, and side by side), each symmetry declaration with the
+        (left to right, and side by side), what stands beside a row that has
+        none of its layers, each symmetry declaration with the
         number of pairs it maps, what the symmetry check found, each
         statement of a technique and whether it holds, and the orders
         generated: for checking a reading of the picture. ``pdk`` is named in
@@ -275,6 +282,17 @@ class Expansion:
             heading = "Claims that the contacts contradict:"
             out.append(heading if found else f"{heading} none")
             out += [f"  {text}" for text in found]
+            heading = "Beside rows that have none of their layers"
+            out.append(
+                f"{heading}, and within others' brackets, by column and side "
+                "(where the rows beside it grow past the others, its orders "
+                "fail; drawn within their brackets too, it may stand over "
+                "them):"
+                if self.beside_rows
+                else f"{heading}: none"
+            )
+            for cell, text in sorted(self.beside_rows):
+                out.append(f"  {contacts.at(cell)}  {text}")
         out.append("Symmetry:" if self.symmetry else "Symmetry: none declared")
         for i, (declared, pairs, own) in enumerate(self.symmetry):
             counted = f"{pairs} pair" + ("" if pairs == 1 else "s")
@@ -1447,6 +1465,18 @@ class _Item:
 
 
 @dataclass
+class _Beside:
+    """What is drawn in one column, on one side of rows that have none of
+    its layers (_Expander._beside_row): the line where it first stands
+    beside one, its layers and nets, and each row by its first line there."""
+
+    line: int
+    layers: set[str] = field(default_factory=set)
+    nets: set[str] = field(default_factory=set)
+    rows: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
 class _Expander:
     picture: Picture
     native: NativeRows
@@ -1474,6 +1504,11 @@ class _Expander:
     taken: list[tuple[str, Cell, str]] = field(default_factory=list)
     elements: dict[str, tuple[Cell, str]] = field(default_factory=dict)
     free_ends: dict[str, str] = field(default_factory=dict)
+    # What stands beside rows that have none of its layers, by its columns
+    # and side, for Expansion.beside_rows.
+    beside_rows: dict[tuple[tuple[int, int], _Along], _Beside] = field(
+        default_factory=dict
+    )
     # The wire that each port label exports, by the label's start.
     port_wires: dict[Cell, str] = field(default_factory=dict)
     # What labels and annotations join besides runs and vias, and each
@@ -1696,6 +1731,16 @@ class _Expander:
             self.joined,
             self.track_members,
             self.free_ends,
+            tuple(
+                (
+                    (beside.line, cols[0]),
+                    f"{_drawn_layers(beside.layers)}, {side} of "
+                    f"{_row_names(beside.rows)}, within the brackets of "
+                    f"{_row_names(held)}",
+                )
+                for (cols, side), beside in self.beside_rows.items()
+                if (held := self._held(cols, beside))
+            ),
         )
 
     def _spacings(self, techniques: Sequence[Stated]) -> None:
@@ -3788,6 +3833,7 @@ class _Expander:
                 edge = bands[o.band]
                 if edge.left < other.cols[0] <= other.cols[1] < edge.right:
                     return
+                self._beside_row(edge, other, "right" if o is a else "left")
             add("left_to_right", a.right_ref or a.ref, b.left_ref or b.ref, layer)
 
         # Left to right on each line, layer by layer, between neighbours.
@@ -3886,6 +3932,44 @@ class _Expander:
         ``layer`` is the track's, where their pads are its metal."""
         one, two = self.track_landings.get(a.name), self.track_landings.get(b.name)
         return one is not None and one == two and one[1] == layer
+
+    def _beside_row(self, band: Band, item: _Item, side: _Along) -> None:
+        """Notes ``item``, ordered on ``side`` of row ``band``, where it has
+        none of the row's own layers (`NativeRows.object_layers`): the order
+        keeps it beyond the row's end at every size, though nothing of the
+        row is on its layers, so that drawn within the row's brackets it
+        might stand over the row; with what else is in its columns on that
+        side (Expansion.beside_rows)."""
+        own = self.native.object_layers.get(self.rows[band.name].obstacle)
+        if own is None or item.layers & set(own):
+            return
+        line = max(item.lines[0], band.lines[0])
+        beside = self.beside_rows.setdefault((item.cols, side), _Beside(line))
+        beside.line = min(beside.line, line)
+        beside.layers |= item.layers
+        beside.nets.add(item.net)
+        beside.rows[band.name] = min(beside.rows.get(band.name, line), line)
+
+    def _held(self, cols: tuple[int, int], beside: _Beside) -> dict[str, int]:
+        """The rows, by their first line, within whose brackets the column
+        of ``beside`` (what is drawn in ``cols`` of its nets) stands on
+        their lines, other than those it stands beside: what the picture
+        draws there, ordered left to right on their lines, holds it within
+        their ends, as a column drawn beside a narrower row that stands over
+        a wider one is held, and the orders beside the first fail where they
+        grow past the others. A column that nothing holds is moved out with
+        the rows that it stands beside, as it is by rows of another frame,
+        whose frames placement puts apart."""
+        spans = [i.lines for i in self.items if i.cols == cols and i.net in beside.nets]
+        frames = {b.frame for b in self.picture.bands if b.name in beside.rows}
+        return {
+            band.name: band.lines[0]
+            for band in self.picture.bands
+            if band.name not in beside.rows
+            and band.frame in frames
+            and band.left < cols[0] <= cols[1] < band.right
+            and any(lo <= line <= hi for lo, hi in spans for line in band.lines)
+        }
 
     def _joined(self) -> dict[frozenset[str], frozenset[str]]:
         """The pairs of vias that a run joins, from one to the other, a
@@ -4362,6 +4446,17 @@ def _layers(ref: Orderable) -> set[str]:
     if isinstance(ref, Junction | Wire):
         return {ref.layer}
     return set()
+
+
+def _drawn_layers(layers: Collection[str]) -> str:
+    """Layers as a picture draws them, bottom up: "m2/m3"."""
+    return "/".join(sorted(layers, key=glyphs.layer_index))
+
+
+def _row_names(lines: Mapping[str, int]) -> str:
+    """Rows by a line of each, top down: "row pmos", "rows pmos, nmos"."""
+    names = sorted(lines, key=lambda name: (lines[name], name))
+    return ("row " if len(names) == 1 else "rows ") + ", ".join(names)
 
 
 def _layer(layer: str) -> Layer:

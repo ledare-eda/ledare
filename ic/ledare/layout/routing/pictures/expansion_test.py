@@ -64,6 +64,28 @@ vss     [────── vss ───•────────]
 """
 
 
+# A column of vdd from the first line to the last, beyond the rows'
+# brackets, landing on vdd's rail where it goes on beyond its bracket.
+BESIDE = """
+                           ║
+vdd     [──────── vdd ───]─•
+pmos    [                ] ║
+nmos    [                ] ║
+vss     [──────── vss ───] ║
+"""
+
+# A column of vdd from the first line to the last, landing on vdd's rail
+# and crossing vss's within their brackets, beyond the narrower PMOS and
+# NMOS rows'.
+HELD = """
+                          ║
+vdd     [──────── vdd ────•──]
+pmos    [               ] ║
+nmos    [               ] ║
+vss     [──────── vss ────║──]
+                          ║
+"""
+
 # Two vdd tracks between two columns, which rise from landings on vdd's
 # rail: each column joins its landing and its two tracks' vias.
 TRACKS = """
@@ -195,6 +217,41 @@ class FacingTest(unittest.TestCase):
             for via in pair:
                 with self.subTest(row=row, via=via):
                     self.assertIn(("bottom_to_top", (row, via)), orders)
+
+    def test_explain_notes_a_column_beside_narrower_rows_within_wider_ones(
+        self,
+    ) -> None:
+        # HELD's column, m3, lands on vdd's rail and crosses vss's within
+        # their brackets, and stands right of the narrower PMOS and NMOS
+        # rows, which have no m3: ordered beyond their ends at every size,
+        # and held within the wider rows' by what it lands on there.
+        heading = "Beside rows that have none of their layers"
+
+        def listed(text: str, native: NativeRows) -> list[str]:
+            explained = expand(parse(text), native, name="test").explain()
+            return explained.split(heading)[1].split("\nSymmetry")[0].split("\n")
+
+        rows = _rows()
+        self.assertEqual(
+            listed(HELD, rows)[1:],
+            [
+                "  L3C27  m3, right of rows pmos, nmos, within the brackets of "
+                "rows vdd, vss"
+            ],
+        )
+        # BESIDE's column, beside every row it passes, is moved out with them;
+        # MIDDLE's stands within the rows' brackets, ordered against none; and
+        # rows that have m3 are none that HELD's has none of the layers of.
+        m3 = replace(
+            rows,
+            object_layers={
+                name: (*layers, "m3") if name in ("row.pmos", "row.nmos") else layers
+                for name, layers in rows.object_layers.items()
+            },
+        )
+        for text, native in ((BESIDE, rows), (MIDDLE, rows), (HELD, m3)):
+            with self.subTest(text=text):
+                self.assertEqual(listed(text, native), [": none"])
 
 
 class ColumnTest(unittest.TestCase):

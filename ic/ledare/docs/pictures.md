@@ -1234,7 +1234,14 @@ a rail, or between items that share no facing layer, it separates every
 layer, and against a row the row's own layers, its diffusion, poly,
 contacts and `m1`, which keep an item's `m1` `m1`'s spacing off the row and
 its other shapes on their side of it (see
-[routing.md](routing.md#orders-and-counterpart-construction)). Two vias that
+[routing.md](routing.md#orders-and-counterpart-construction)). So a
+column drawn beside a row that has none of its layers, such as an `m3`
+column beside a row of transistors, stands beyond the row's end at every
+size, where one drawn within the row's brackets may stand over it. Where
+it also stands within a wider row's brackets, which hold it there, a size
+at which the narrower row grows past the wider breaks the order, which
+nothing says before that size; explain lists such columns ("Beside rows
+that have none of their layers, and within others' brackets"). Two vias that
 one column joins get no order: the column puts one below the other and joins
 their pads on its layer, which an order would keep a spacing apart, so two
 tracks that rise to one column of their net are as close as their other
@@ -1607,6 +1614,8 @@ stacked pictures, lines run on through all of them.
   each of its elements became, by line and
   column (a collector's contacts, which contact a `•` is, where an access
   lands, what a port exports), the rows' contacts with their x, each
+  column beside rows that have none of its layers and within others'
+  brackets (see [What the expansion adds](#what-the-expansion-adds)), each
   symmetry declaration with the number of pairs of points that it maps onto
   each other and of points that it holds on its axis, the symmetry check's
   report, each statement of a technique and
