@@ -2,18 +2,14 @@
 
 Netlisting, the simulator, how Monte Carlo samples deal each device's
 mismatch, and how bench measurements, Monte Carlo populations and gradient
-cases run in Bazel. The entries under
-"Superseded" describe how measurements were scheduled before bench
-measurements declared their solver work; each note says what is gone.
-How a spec uses gradients is in [specs.md](specs.md).
+cases run in Bazel. How a spec uses gradients is in
+[specs.md](specs.md).
 
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Its sections are by topic: a change reads the one for it, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## Netlists
 
@@ -281,8 +277,6 @@ headers removed. Model files and initialization remain explicit solver inputs;
 post-layout planning still requires verified extraction. A fixed BUILD stage
 capacity bounds adaptive action expansion; request counts use map_directory.
 The shared pool means a cold method-specific test builds the pool's simulations.
-This supersedes the earlier scalar measurement batching and inline scheduling
-choices under "Superseded" below.
 *Rejected:* replaying specs to discover requests (can repeat expensive arbitrary
 computation); method names as orchestration strings (poor navigation and typing);
 serializing arbitrary domain objects (unnecessary restrictions on bench results);
@@ -332,22 +326,18 @@ simulation as a timeout (a build action that fails fails its test to
 build, whatever ends it); writing a result that says so, for the test to
 report (it would cache the failure).
 
-**Prepared-data spec checks share one target per circuit and PDK.** With solver
-sessions in independent build actions, per-method scheduling no longer separates
-expensive computation. The migrated check targets took about 1 to 4 seconds
-each, while splitting methods and conditions repeated Python startup and bench
-catalog construction. Remove `test_schedule` and `spec_test`: each schematic or
-post-layout circuit has one check target, defaulting to one shard and small size.
-Whole-target `shard_count` and `size` remain available for expensive result
-processing; existing simulation-era overrides are removed. Simulation stages
-and planning batches remain in `simulation_schedule`. Method selection uses the
-runner's repeatable `--test` argument after the shared pool is built. This
-supersedes the per-method check scheduling choices under "Superseded" below.
-*Rejected:* retaining old method targets and timeouts for hypothetical future
-processing costs (adds BUILD/API complexity and repeated work without a measured
-need); removing whole-target sharding (unnecessarily prevents parallelizing
-large waveform reductions); moving solver timeouts back onto checks (checks
-cannot bound their build dependencies).
+**Prepared-data spec checks share one target per circuit and PDK.**
+Each schematic or post-layout circuit has one check target, defaulting to
+one shard and small size. Solver sessions run in separate actions, so
+check scheduling concerns result processing alone. Whole-target
+`shard_count` and `size` remain available for expensive reductions;
+simulation stages and planning batches belong to `simulation_schedule`.
+Method selection uses the runner's repeatable `--test` argument after
+the shared simulation pool is built.
+*Rejected:* per-method targets without a measured processing need (repeat
+startup and catalog construction); removing whole-target sharding
+(prevents parallel reductions); solver timeouts on checks (cannot bound
+their build dependencies).
 
 **A spec check's simulations and arguments are rules that read the block's
 LedareBlockInfo, and its planner is the check's own program.** A spec check
@@ -400,232 +390,47 @@ Ledare's that runs the runner with arguments built at analysis time
 (rules_python's launcher, runfiles, sharding and coverage would be
 Ledare's to keep alike).
 
+## In-process worker budgets
+
+**Every Bazel action and test uses one CPU unless it declares more.**
+Bazel counts an action or test as one CPU, so a tool that spreads over
+the machine in each of its concurrent actions oversubscribes it. Tests
+get `LEDARE_WORKERS=1` and one BLAS/OpenMP thread (`OMP_NUM_THREADS`,
+`OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`) from .bazelrc; simulation and
+planning actions reserve `cpu: 1` with the same environment
+(single_cpu.bzl, simulation.bzl); ty runs with `TY_MAX_PARALLELISM=1`,
+the Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets
+`codegen_units=1`, LLD `--threads=1` in the target and exec
+configurations, and the schematic parser's Rust test `--test-threads=1`.
+A new action, test or tool is capped alike, and a test that needs more
+declares it with `parallel_py_test` (next entry).
+*Rejected:* tools' default thread counts (each would claim the whole
+machine); larger test sizes or timeouts to absorb oversubscription
+(they don't fix the accounting).
+
+**In-process worker pools share a bounded CPU budget.**
+`parallel_py_test(workers=N)` sets both `LEDARE_WORKERS=N` and the shard's
+CPU reservation. Nested `map_conditions` calls reuse the caller's worker;
+a single-item outer call leaves its inner work able to use the pool.
+Each call isolates its recording context, including serial calls. CPU
+tags describe the actual bound; they do not impose an OS quota or
+compensate for scheduler heuristics. Standalone sweeps choose their own
+job and worker limits outside Bazel's scheduler. *Rejected:* unbounded
+nested pools (multiply concurrency); inflated CPU tags (misstate the work
+and couple it to one scheduler).
+
+**Gradient case order is shared by planning and reduction.**
+`gradient_cases.bzl` defines the cases and writes them, in their stable
+order, as the Python constant from which `Gradients` plans a population
+and `gradient_sensitivities` reduces it (no Starlark reads them since
+BUILD files stopped batching gradient cases). Declared gradient
+populations and their reducers use the complete set; scheduling cannot
+change a population, seed or statistical reduction.
+*Rejected:* a case count or order of planning's or reduction's own (can
+drift from the other).
+
 ## Deferred
 
 * **Simulating a parent with some blocks' extracted netlists** in place
   of their schematics, which `Block.instance` and `ExternalSpice` modules
   allow.
-
-## Superseded
-
-> The entry below is superseded in part by "Bench measurements declare solver
-> work before checks run" and "Prepared-data spec checks share one target per
-> circuit and PDK": `test_schedule`, `spec_test` and the per-method spec targets are
-> gone, and a spec check has one shard by default, not eight. "Gradient cases
-> and symmetry calibration use single-CPU Bazel actions" removed `symmetry_workers`.
-> `parallel_py_test` and `LEDARE_WORKERS` remain.
-
-**Bazel schedules spec conditions; an action uses one CPU unless it declares
-more.** A spec test has one unittest case per method and condition, spread
-over eight single-CPU Bazel shards by default (`ledare_block.shard_count`).
-Blocks declare expensive methods in `test_schedule`, using
-`spec_test(shard_count=..., workers=..., size=...)`: each method gets its
-own target, with that many condition shards, each reserving `workers`
-CPUs. Other methods remain single-CPU actions. The public spec label is a
-test suite containing every group, before and after layout. Explicitly
-testing that label still checks every method; stale method names fail at
-runtime. This lets block writers balance PVT conditions independently and
-keep useful sample parallelism for Monte Carlo statistics and gradients,
-without charging their CPU budget to cheap conditions. A statistic still
-uses every sample, and a finite difference every paired measurement; their
-seeds, limits and reductions are unchanged. Each shard writes its own
-partial report, and the datasheet merges groups and shards by block, PDK,
-module and netlist, keeping the worst margin and summing counts.
-
-`parallel_py_test(workers=N)` sets `LEDARE_WORKERS=N` and `cpu:N` together;
-spec groups, standalone parallel tests and `symmetry_workers` use it.
-Nested evaluations share the budget: an inner evaluation runs in its
-caller's worker, unless the outer evaluation has only one condition, in
-which case the inner one can use the pool. Thus eight workers cannot turn
-into sixty-four simulators. PDK conformance keeps twelve gradient workers,
-comparator benches four bounded workers, and `check.extract_verified` runs
-LVS and PEX concurrently only within the same budget (two CPUs for its
-integration tests). Symmetry calibration and expensive statistics use
-eight workers where declared by the blocks. The rows checks keep their
-four workers and `cpu:4`, and the sweep integration test has two
-single-worker variants and `cpu:2`. Increasing a test's size changes its
-timeout and memory estimate, independently of its CPU reservation.
-CPU reservations inform Bazel's scheduler; they are not OS CPU quotas.
-The pinned Bazel resource manager deliberately allows some overallocation
-(it checks that 60 % of an incoming CPU request fits, then accounts for the
-full request). The action's worker bound still holds. Inflating CPU tags to
-compensate would misstate the resources and couple declarations to that
-scheduler heuristic, so the tags state the actual worker limit.
-Standalone sweeps explicitly choose their own `--jobs` and `--workers`,
-outside Bazel's action scheduler. `LEDARE_WORKERS` defaults to one in other
-Bazel tests. Each evaluation inherits and isolates its context,
-also when serial, so recording and the nested-worker marker stay local.
-Type checking, linting, Rust code generation and linking are also capped
-at one worker: `TY_MAX_PARALLELISM=1`, a Ruff launcher that sets
-`RAYON_NUM_THREADS=1`, `rules_rust`'s `codegen_units=1`, and LLD's
-`--threads=1` in both target and exec configurations. Rust's test harness
-gets `--test-threads=1`. The BLAS/OpenMP test limits remain in place.
-*Rejected:* serializing every sample (would make the large Monte Carlo and
-gradient cases substantially slower); sizing every spec action for eight
-CPUs (large reservations keep cheap conditions waiting); sharding whole
-methods only (a PVT test's conditions would still occupy one shard);
-automatically splitting arbitrary statistics across Bazel actions (Bazel
-cannot infer their reduction or capture a Python callback; it would need a
-new measurement and reduction protocol); changing timeout sizes to cover
-oversubscription (doesn't fix resource accounting); declaring extra CPUs
-without bounding nested pools (eight workers could still spawn eight each).
-
-> The entry below is superseded by "Bench measurements declare solver work
-> before checks run": `@spec(measurements=...)`, `spec_test(batches=...)` and
-> `MeasuredValues` are gone. A Monte Carlo population is now declared in
-> `@spec(benches=...)`, as `MonteCarlo((bench, call), n)`, and Bazel runs each
-> solver session as an action.
-
-**Monte Carlo measurements can be declared build actions, with the complete
-statistic checked by a test.** `@spec(measurements=MonteCarlo("measure", n))`
-names a pure measurement method and its sampling plan; the test receives
-`MeasuredValues`, every sample in sample-number order. A measurement returns
-a scalar or a string-keyed mapping of numbers. `spec_test(batches=N)` creates
-N independent single-CPU actions with declared binary protobuf outputs,
-followed by the method's one-CPU check shards. N is a BUILD choice, not a
-worker limit of eight, so local scheduling and future remote execution can
-distribute much larger sample populations. Each action constructs only its
-own samples. Sessions, rather than individual samples, are distributed
-round-robin across batches over all outer conditions: SKY130 loads its
-models once per eight seeds, and splitting those seeds between actions
-would repeat the whole session. Sample k still has seed k, with no change
-to limits, sample counts, ddof or aggregation. The final check validates the
-plan/circuit identity, batch coordinates, session ownership, and complete,
-unique sample coverage before applying the original statistic. Expectations
-inside measurement methods are errors: only checks record expectations.
-Simulation exceptions fail their build action, allowing retries instead of
-caching an error as a successful sample artifact. No action has a
-deadline of its own (see "A simulation pool's actions have no deadline of
-their own"). Each action reserves one CPU and an estimated 512 MB locally.
-Runfiles carry the hermetic Python/simulator/PDK tools, and parameters,
-extraction and LVS reports are explicit action inputs in the target
-configuration. The executable uses the execution configuration. Post-layout
-measurements verify LVS before simulating, as the previous runner did.
-
-The OTA variants and mirror bank use this path first, exercising scalar
-and keyed results and multiple PVT conditions. Other worker pools retain their correct CPU accounting. Gradients and
-symmetry calibration move to build actions in the following decision. Sweeps evaluate the declared plan in process under their own
-worker budget. The cost is that sample simulations are build dependencies:
-`bazel build` of the test computes them, and test filters apply afterwards.
-The method targets retain useful selection granularity. More batches can
-also add startup overhead and empty actions once there are fewer sessions
-than batches, so BUILD files choose the granularity.
-*Rejected:* serializing all samples (loses useful parallelism); more
-in-process workers as the only scaling mechanism (one action cannot span
-remote workers); averaging per-batch deviations or checking batches
-separately (changes the statistical claim); passing test undeclared outputs
-between shards (they are not declared build dependencies); capturing arbitrary
-Python callbacks (Bazel's action graph is declared before tests execute,
-and callbacks do not declare their reduction); one action per sample without
-respecting simulator sessions (duplicates model loading and simulations).
-
-> The entry below is superseded in part by "Bench measurements declare solver
-> work before checks run" and "Prepared-data spec checks share one target per
-> circuit and PDK": `gradient_test()`, `MeasuredValues` and `symmetry_batches` are
-> gone, and gradient cases are `Gradients(...)` populations
-> in `@spec(benches=...)`. The symmetry calibration's planning action
-> remains; `symmetry_batch_timeout` is gone (see "A simulation pool's
-> actions have no deadline of their own").
-
-**Gradient cases and symmetry calibration use single-CPU Bazel actions.**
-`Gradients("measure")` declares the sixteen cases that `per_gradient` already
-uses: both parameters and polarities, both axes and signs. The named method
-returns a scalar or keyed values, and the check reduces all cases with
-`MeasuredValues.gradient()` or `.gradients()`. These share the existing
-callback path's case construction and finite-difference reduction. Case IDs
-identify outputs without changing Monte Carlo seeds. The six block gradient
-methods use `gradient_test()` instead of eight in-process workers;
-outer conditions remain declared, budgets and reference gradients unchanged.
-Adaptive simulator calls within a measurement remain sequential. Sweeps
-execute the same plan under their explicit worker budget.
-
-Symmetry requires a run-time planning phase: each group's calibration depends
-on the currents at the operating point named by the block's spec. A declared
-single-CPU action computes those currents and records exactly the distinct
-(unit geometry, current per finger) requests that the existing group
-comparison makes. It runs that comparison with a collecting sigma callback;
-the provisional results are discarded. Request selection depends only on
-the devices, currents and extracted connectivity, never on sigma, so this
-reuses the existing rules for off and parallel-merged groups instead of
-maintaining a second selector. The plan is a binary protobuf bound to the
-PDK descriptor, circuit and extracted netlist. The generator/package equality
-and extraction naming checks remain in force.
-
-`symmetry_batches` (default one; sixteen for blocks previously using eight
-workers) distributes complete simulator sessions across all calibrations.
-Each action uses one worker and CPU.
-The generic batch executable depends on the framework and PDK, not block
-code; target-configuration inputs and hermetic execution tools are declared.
-The final single-CPU symmetry test validates plan identity, batch ownership,
-and complete unique seed coverage, computes each full 100-sample standard
-deviation in seed order with ddof=1, and runs the original comparisons and
-known-shortfall checks. Missing samples and simulation failures cannot produce
-a passing or cached-error calibration. Blocks without an operating point or
-active calibration requests have empty batches. This adds planning/startup
-overhead, but allows different geometries and biases to run concurrently as
-well as samples within each calibration. Samples that share a SKY130 session
-stay together to avoid duplicated model loading.
-*Rejected:* serializing the gradient and calibration simulations (loses useful
-parallelism); retaining wide worker pools as the only scaling mechanism
-(cannot distribute one action across remote workers); declaring every
-possible unit/current in BUILD (currents are simulation results); a separate
-group-selection implementation (can drift from the actual symmetry checks);
-combining partial deviations or omitting samples (changes limits); splitting
-adaptive iterations between actions (later simulations depend on earlier
-results); generating Bazel targets after planning (the static batch actions
-can read a dynamic manifest without changing the action graph).
-
-> The entry below is superseded by "Prepared-data spec checks share one target
-> per circuit and PDK": `gradient_test()` is gone. `gradient_cases.bzl` still
-> defines the cases' order.
-
-**Gradient scheduling defaults come from the framework's case definition.**
-Blocks identify a gradient method with `"test_gradient": gradient_test()`;
-they need not repeat the number of gradient cases in BUILD. The shared
-`gradient_cases.bzl` defines their stable order once, exports it to the Bazel
-helper, and writes the typed Python constant consumed by both declared and
-callback measurements. The default is one batch per case (sixteen today),
-so a nominal-only method gets one case per action. For multiple outer
-conditions or different startup costs, `gradient_test(batches=N)` overrides
-the grouping while preserving all required cases. The required measurement
-population and the scheduling choice are separate. Symmetry calibration is
-a different Monte Carlo plan and retains its own batching controls.
-*Rejected:* repeating a fixed `batches=16` in every block (duplicates framework
-knowledge); a second independent case count in Starlark (can drift from
-Python); making all `spec_test` entries batched by default (ordinary methods
-have no measurement plan); discovering Python decorators during Bazel
-analysis (requires executing block code before its dependencies are built).
-
-> The entry below is superseded by "Bench measurements declare solver work before
-> checks run" and "Prepared-data spec checks share one target per circuit and
-> PDK": `test_schedule`, `spec_test` and `@spec(measurements=...)` are gone.
-
-**Declared measurements require an explicit Bazel scheduling choice.** A
-method with `@spec(measurements=MonteCarlo(...))` or `Gradients(...)` must
-choose `batches` or explicitly choose `workers` in `test_schedule`.
-`gradient_test()` supplies the framework's default batch count. A value of
-one is valid: `spec_test(batches=1)` creates one single-CPU measurement
-action; `spec_test(workers=1)` deliberately evaluates measurements in the
-check's process. `spec_test` distinguishes an omitted worker count from an
-explicit one, while both still reserve one CPU by default. A bare
-`spec_test()` or a shard-only override cannot accidentally enable inline
-measurements. The macro passes inline permission only to the selected
-method's runner when `workers` was explicitly set and there are no batches.
-
-The Bazel runner validates selected methods before loading parameters,
-building the circuit, or partitioning tests into shards, so an empty shard
-cannot hide a missing choice. The error names the spec, its unscheduled
-methods and the BUILD entries to add. Methods assigned to other targets
-are excluded from this check. Sweeps and standalone `run_spec` keep their
-in-process evaluation path and explicit worker budgets. Callback-based
-`evaluate` and nested evaluations retain the existing default of one
-worker; no new scheduling requirement applies to callbacks. This catches
-forgotten BUILD declarations without forbidding deliberate serial work.
-*Rejected:* silently computing declared measurements inline (a forgotten
-entry can turn a distributed calculation into an unexpectedly slow test);
-requiring multiple workers or batches (serial execution is a valid choice);
-requiring batches alone (an explicit in-process worker budget is also a
-valid choice); treating every scheduling entry as permission to run inline
-(a shard or timeout override says nothing about sample execution);
-enforcing the requirement in `SpecRun` or `evaluate` (would also reject
-sweeps, standalone callers and legitimate serial nested evaluations).

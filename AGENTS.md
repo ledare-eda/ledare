@@ -3,20 +3,49 @@
 ## Before changing Ledare
 
 Read [ic/ledare/docs/concepts.md](ic/ledare/docs/concepts.md) and
-[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the decisions that
-every change must respect. Before changing an area (routing pictures or
-authored routing, the rows engine, extraction, a block or adding one, ...),
-also read its file in [ic/ledare/docs/decisions/](ic/ledare/docs/decisions/);
-decisions.md lists them.
+[ic/ledare/docs/decisions.md](ic/ledare/docs/decisions.md), the ideas and
+the decisions that every change must respect. Then find the change in the
+table below, and read its guide and its area decisions. Of an area file in
+[ic/ledare/docs/decisions/](ic/ledare/docs/decisions/), read:
+
+- the sections that the file's opening says every change there reads,
+  and the section for your change (the table names some): for a block,
+  "All blocks" and the block's own section in blocks.md;
+- any other entry whose title governs your change: every entry opens with
+  its decision in bold, so `grep -n '^\*\*' <file>` lists them;
+- the entries that the ones you read cite.
+
+| Kind of change | Guide | Area decisions |
+|---|---|---|
+| Add a block, change its parameters or requirements, or declare a variant | [writing_a_block.md](ic/ledare/docs/writing_a_block.md) | [blocks.md](ic/ledare/docs/decisions/blocks.md), [specs.md](ic/ledare/docs/decisions/specs.md) |
+| Draw or edit a schematic | [schematic_syntax.md](ic/ledare/docs/schematic_syntax.md) | [schematics.md](ic/ledare/docs/decisions/schematics.md) |
+| Declare symmetry, matching or coupling intent | [intents.md](ic/ledare/docs/intents.md) | [schematics.md, Intents](ic/ledare/docs/decisions/schematics.md#intents) and [Symmetry and matching](ic/ledare/docs/decisions/schematics.md#symmetry-and-matching), [Verification](ic/ledare/docs/decisions/verification.md) for its checks |
+| Write a bench, spec or simulation preparation | [simulations.md](ic/ledare/docs/simulations.md) | [specs.md](ic/ledare/docs/decisions/specs.md), [Netlists and simulation](ic/ledare/docs/decisions/netlists_and_simulation.md) |
+| Place passives or child blocks, or change cells and pins | [layout.md](ic/ledare/docs/layout.md) | [Layout library](ic/ledare/docs/decisions/layout_library.md) |
+| Write, edit or expand a routing picture | [pictures.md](ic/ledare/docs/pictures.md) | [Authored routing, Routing pictures](ic/ledare/docs/decisions/authored_routing.md#routing-pictures) |
+| Place native rows or frames | [routing.md, Native transistor rows](ic/ledare/docs/routing.md#native-transistor-rows) | [Authored routing, Native rows and frames](ic/ledare/docs/decisions/authored_routing.md#native-rows-and-frames) |
+| Write or lower authored routing in Python | [routing.md](ic/ledare/docs/routing.md) | [Authored routing](ic/ledare/docs/decisions/authored_routing.md) |
+| Change the automatic rows engine | [layout.md, Rows](ic/ledare/docs/layout.md#rows) | [Rows engine](ic/ledare/docs/decisions/rows.md) |
+| Change DRC, LVS, extraction or matching checks | [layout.md, Checks](ic/ledare/docs/layout.md#checks) | [Verification](ic/ledare/docs/decisions/verification.md) |
+| Explore parameters with a sweep | [sweeps.md](ic/ledare/docs/sweeps.md) | [specs.md, Sweeps](ic/ledare/docs/decisions/specs.md#sweeps) |
+| Refresh qualification tables or published areas | [Qualification tables](ic/ledare/docs/writing_a_block.md#qualification-tables) | [specs.md, Qualification tables](ic/ledare/docs/decisions/specs.md#qualification-tables) |
+| Change PDK descriptors or EDA tooling | [layout.md, Adding a PDK](ic/ledare/docs/layout.md#adding-a-pdk) | [PDKs and tools](ic/ledare/docs/decisions/pdks_and_tools.md) |
+| Anything else (the netlister, the circuit format or parser, the build macros, golden tests, ...) | The guide that covers it | The files that [decisions.md](ic/ledare/docs/decisions.md)'s table names for it |
 
 ## Recording decisions
 
-Every agent reads concepts.md and decisions.md before every change, so keep
-them short:
+Every agent reads concepts.md and decisions.md before every change, and
+of an area file what governs its change, so keep them short and each
+decision findable:
 
 - Record a design decision in its area's file in `ic/ledare/docs/decisions/`,
-  with the reason and the rejected alternatives. A decision is a choice that
-  later changes must respect, not an account of what a change did.
+  in the section for its topic, with the reason and the rejected
+  alternatives. Open it with the decision as one bold sentence, so that
+  its title alone tells a reader whether it governs their change. A
+  decision is a choice that later changes must respect, not an account of
+  what a change did.
+- A decision that every change in an area must respect goes in a section
+  that the file's opening names for every change to read.
 - Add a decision to decisions.md only if a change anywhere in Ledare could go
   wrong without it, and then in a few lines that link to the full entry. One
   that matters only within one area or for one block never goes there.
@@ -57,21 +86,10 @@ conditions. See [ic/ledare/docs/sweeps.md](ic/ledare/docs/sweeps.md).
 Don't edit a block's sources while a sweep of it runs: it reads some of
 them as it goes, so some later variants would run the edited code.
 
-## Writing a layout
+## When a layout fails
 
-Read [ic/ledare/docs/layout.md](ic/ledare/docs/layout.md) first. Transistors
-are placed in rows (`Layout.place_rows`) and routed from routing pictures
-([pictures.md](ic/ledare/docs/pictures.md)), with authored routing
-([routing.md](ic/ledare/docs/routing.md)) for what a picture can't state;
-the layout not yet ported (miller_ota) still uses the rows engine
-(`Layout.rows`).
-Blocks of blocks use `Layout.instance` and `Layout.connect`. Resistors and
-capacitors that stand among the rows, or that a picture routes, are rows of
-`place_rows` (`resistors(...)`, `capacitors(...)`); others are drawn with
-`Layout.resistors` and `Layout.capacitor`. The `LayoutError` that
-`finish` raises names the nets of a short or an open and where they are; fix
-the picture or the code that drew the shape before running DRC and LVS
-(layout.md, "When a layout fails").
+Fix the shorts and opens that `Layout.finish` names before running DRC
+and LVS; see [When a layout fails](ic/ledare/docs/layout.md#when-a-layout-fails).
 
 ## Editing a routing picture
 

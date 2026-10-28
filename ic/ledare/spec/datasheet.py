@@ -4,11 +4,15 @@
         bazel-testlogs/ic/blocks/inverter/inverter_sky130A/test.outputs/spec_report*.textproto \\
         bazel-testlogs/ic/blocks/inverter/inverter_gf180mcuD/test.outputs/spec_report*.textproto
 
+Pass test.outputs directories to include shards recursively. --output writes a
+generated qualification file; --check with --output checks it without writing.
+--sweep-variant NAME reads that variant from SweepReports instead of SpecReports.
 Relative paths are taken from the directory `bazel run` was started in.
 """
 
 from __future__ import annotations
 
+import argparse
 import math
 import os
 import sys
@@ -18,8 +22,11 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare.spec import prefixes, spec_report_pb2
+from ic.ledare.sweep import sweep_pb2
 
 _PREFIXES = (
+    (1e-18, "a"),
+    (1e-15, "f"),
     (1e-12, "p"),
     (1e-9, "n"),
     (1e-6, "µ"),
@@ -110,6 +117,16 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
     """The Markdown datasheet of `reports`, which are of one block."""
     reports = _merge_shards(reports)
     blocks = sorted({report.block for report in reports})
+    if len(blocks) != 1:
+        raise ValueError("a datasheet needs reports of exactly one block")
+    reports.sort(key=lambda report: (report.pdk, report.netlist, report.module))
+    columns = [(report.pdk, report.netlist) for report in reports]
+    if len(set(columns)) != len(columns) or len({_column(r) for r in reports}) != len(
+        reports
+    ):
+        raise ValueError(
+            "different modules share a PDK/netlist column; render variants separately"
+        )
     lines = [f"# {', '.join(blocks)}", ""]
     header = ["Test", "Expectation"]
     for report in reports:
@@ -127,7 +144,9 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
         for report in reports:
             summary = by_column.get(_column(report))
             if summary is None:
-                cells.append("")
+                cells.append(
+                    "**ERROR**" if any(e.test == test for e in report.errors) else ""
+                )
                 continue
             worst = summary.worst
             status = "pass" if summary.passed else "**FAIL**"
@@ -163,25 +182,162 @@ def render(reports: Sequence[spec_report_pb2.SpecReport]) -> str:
             "UNVERIFIED post-layout results come without a passing LVS report, "
             "so they may not describe the block."
         )
-    errors = [error for report in reports for error in report.errors]
+    errors = [(_column(report), error) for report in reports for error in report.errors]
     if errors:
         lines.append("")
         lines.append(
             f"{len(errors)} test evaluation(s) raised errors; see the test logs."
         )
+        lines.append("")
+        for column, error in errors:
+            detail = error.message.replace("|", "\\|").replace("\n", "<br>")
+            lines.append(f"- {column}, {error.test}: {detail}")
     return "\n".join(lines) + "\n"
 
 
-def main(argv: Sequence[str]) -> int:
-    if not argv:
-        print(__doc__, file=sys.stderr)
-        return 2
-    base = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
-    reports = [
-        text_format.Parse((base / path).read_text(), spec_report_pb2.SpecReport())
-        for path in argv
+def render_variant(reports: Sequence[sweep_pb2.SweepReport], name: str) -> str:
+    """A sweep point's checks and electrical results, across its PDKs."""
+    if len({report.pdk for report in reports}) != len(reports):
+        raise ValueError("supply one SweepReport per PDK")
+    specs: list[spec_report_pb2.SpecReport] = []
+    lines = [
+        f"# {name}",
+        "",
+        "| PDK | Size (µm) | DRC violations | LVS | Matching shortfalls | Parasitic checks |",
+        "|---|---|---|---|---|---|",
     ]
-    sys.stdout.write(render(reports))
+    for report in sorted(reports, key=lambda r: r.pdk):
+        found = [variant for variant in report.variants if variant.name == name]
+        if len(found) != 1:
+            raise ValueError(f"{report.pdk}: expected one variant named {name}")
+        variant = found[0]
+        layout = variant.HasField("drc")
+        size = f"{variant.width_um:g} × {variant.height_um:g}" if layout else "—"
+        drc = str(variant.drc.violations) if layout else "—"
+        lvs = "—"
+        if variant.HasField("lvs"):
+            lvs = (
+                "pass"
+                if variant.lvs.netlists_match and variant.lvs.properties_match
+                else "**FAIL**"
+            )
+        matching = "—"
+        if variant.HasField("matching"):
+            matching = (
+                "**ERROR**"
+                if variant.matching.error
+                or variant.matching.unknown
+                or variant.matching.untested
+                else str(
+                    sum(
+                        not rule.passed
+                        for group in variant.matching.groups
+                        for rule in group.rules
+                    )
+                )
+            )
+            unchecked = sum(bool(group.unchecked) for group in variant.matching.groups)
+            if unchecked:
+                matching += f"; {unchecked} groups unchecked"
+        symmetry = "—"
+        if variant.HasField("symmetry"):
+            rules = [rule for group in variant.symmetry.groups for rule in group.rules]
+            short = sum(bool(rule.shortfalls) for rule in rules)
+            unchecked = sum(bool(rule.not_checked) for rule in rules) + sum(
+                bool(group.not_checked) for group in variant.symmetry.groups
+            )
+            symmetry = f"{len(variant.symmetry.mismatches)} mismatches of {variant.symmetry.compared} mirror comparisons; {short} shortfalls; {unchecked} unchecked"
+        lines.append(
+            f"| {report.pdk} | {size} | {drc} | {lvs} | {matching} | {symmetry} |"
+        )
+        if variant.error or variant.undeclared_error or variant.undeclared:
+            raise ValueError(
+                f"{report.pdk}/{name}: variant has errors or undeclared children; inspect its SweepReport"
+            )
+        for field in ("schematic", "extracted"):
+            if variant.HasField(field):
+                spec = spec_report_pb2.SpecReport()
+                spec.CopyFrom(getattr(variant, field))
+                if spec.block != report.block or spec.pdk != report.pdk:
+                    raise ValueError(
+                        f"{report.pdk}/{name}: spec identity differs from sweep"
+                    )
+                if field == "extracted" and spec.lvs != variant.lvs:
+                    raise ValueError(f"{report.pdk}/{name}: inconsistent LVS reports")
+                specs.append(spec)
+    lines.extend(
+        [
+            "",
+            "Matching and parasitic checks count every reported shortfall, including known exceptions. Missing checks are marked —. These results describe this sweep point; adopting it still requires the block's tests.",
+            "",
+            render(specs),
+        ]
+    )
+    return "\n".join(lines)
+
+
+def _sources(base: Path, names: Sequence[str]) -> list[Path]:
+    """Expand output directories, deduplicating overlapping shard paths."""
+    paths: set[Path] = set()
+    for name in names:
+        path = base / name
+        found = (
+            sorted(path.rglob("spec_report*.textproto")) if path.is_dir() else [path]
+        )
+        if not found:
+            raise ValueError(f"{name}: no spec reports found")
+        paths.update(p.resolve() for p in found)
+    return sorted(paths)
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reports", nargs="+")
+    parser.add_argument(
+        "--output", help="write a generated Markdown qualification file"
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="fail if --output is stale"
+    )
+    parser.add_argument("--sweep-variant", help="read this variant from SweepReports")
+    args = parser.parse_args(argv)
+    if args.check and not args.output:
+        parser.error("--check requires --output")
+    base = Path(os.environ.get("BUILD_WORKING_DIRECTORY", "."))
+    try:
+        paths = _sources(base, args.reports)
+        if args.sweep_variant:
+            sweeps = [
+                text_format.Parse(path.read_text(), sweep_pb2.SweepReport())
+                for path in paths
+            ]
+            rendered = render_variant(sweeps, args.sweep_variant)
+        else:
+            reports = [
+                text_format.Parse(path.read_text(), spec_report_pb2.SpecReport())
+                for path in paths
+            ]
+            rendered = render(reports)
+        if args.output:
+            rendered = (
+                "<!-- Generated by //ic/ledare/spec:datasheet; do not edit by hand. -->\n\n"
+                + rendered
+            )
+            output = base / args.output
+            if args.check:
+                if not output.exists() or output.read_text() != rendered:
+                    print(
+                        f"{args.output}: stale; rerun this command without --check",
+                        file=sys.stderr,
+                    )
+                    return 1
+            else:
+                output.write_text(rendered)
+        else:
+            sys.stdout.write(rendered)
+    except (OSError, ValueError, text_format.ParseError) as error:
+        print(error, file=sys.stderr)
+        return 1
     return 0
 
 

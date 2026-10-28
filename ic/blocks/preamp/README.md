@@ -329,7 +329,10 @@ means are one draw: the standard error of a mean of 50 samples is
 ## Matching
 
 The schematic's matched groups (`intents=` in `preamp.py`; see
-"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+"Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
 
 * the input pair M1 and M2, precise, as a comparator's input pair is: in
   front of the StrongARM, the preamplifier's offset is the comparator's

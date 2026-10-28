@@ -8,188 +8,66 @@ taps, wells and dummies) is shared with `Layout.place_rows`; its routing
 is what authored routing ([authored_routing.md](authored_routing.md)) is
 to replace.
 
-Entries that name `RowsPlan` (and `ledare.RowsPlan.Group.Columns`) or
-`Layout.plan_rows` predate their replacement by `Plan` and `Stack`
-(`ledare.Stack.Group.Columns`), `Layout.plan` and `Layout.stack`.
-Mentions of layout.md mean the usage guide, [../layout.md](../layout.md).
-
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Every change to the engine reads "Rows and pictures" and "Plans"; the
+other sections are by topic: read the one for your change, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## Rows and pictures
 
-**Transistors are drawn in rows, from a picture.** A picture lists rows of
-schematic devices and taps from the top down, with `|` for the axis of a
-symmetric layout (see layout.md). From it, Ledare splits fingers between a
-device's places, turns each group to share diffusion with its neighbours,
-turns each row to put its nets' terminals in as few channels as possible
-(trying every combination), and routes by net: `m1` straps to `m2` tracks
-in the channels between rows (ordered so that straps from the rows above
-and below don't meet), `m3` columns joining a net's channels and taps, and
-a full-height column for every port, which is its pin. Where a channel's
-straps would cross each other's tracks however they are ordered, it turns
-the rows the next best way, up to 256 ways. Sizes come from the schematic.
-A picture is short, reviewable and easy to change, and says what designers
-decide (order, matching, symmetry); the rest is mechanical. (Blocks now
-write the same rows as Python items; see "Blocks write their rows in
-Python" below.)
-*Rejected:* automatic placement (ALIGN-style: unpredictable, and large);
-placing each device in code (glayout-style: long, and fragile when sizes
-change); tracks over the transistors (denser, but gates can't reach them);
-giving up at the best way of turning the rows (a fifth of random pictures
-of two or three rows did, and all of them routed turned another way);
-turning rows in the picture (one more thing to write, which only the
-routing needs).
+**The rows engine places and routes stated rows.** Row items list device
+places and taps from the top down, with a local symmetry axis where
+needed. Sizes come from the schematic. The engine splits fingers among
+their places, chooses diffusion-sharing flips and completes unstated row
+turnings and local routing choices. It routes straps on `m1`, channel
+tracks on `m2` and joining columns on `m3`. If the preferred turnings
+cannot route, completion tries other allowed combinations, up to its
+bounded search limit.
+*Rejected:* automatic device placement (hides the author's arrangement);
+rectangle-by-rectangle placement (fragile when sizes change); tracks over
+the transistors (denser, but gates can't reach them); giving up on the
+first turning (other allowed turnings can route).
 
 **Blocks write their rows in Python, as items that state a partial plan,
-which the generator completes.** A block gives `Layout.rows` its rows
-from the top down as items: a row string, `"M5 M6 | M6 M5"`, is a row of
-transistors, device names from left to right and `|` the axis;
-`tap("vdd")` is a row of taps; and `row("M5 M6 | M6 M5", sd="down")` is a
-row of transistors with options, here its turning. The user's reason:
-nesting, names and options are plain Python, so that anyone who knows
-Python, every engineer and every agent, reads them without docs; only the
-row string has a syntax of its own, the device names and the axis.
-Groups, rows side by side and what attaches to them (the groups
-proposal, !46, whose first step this is) become Python calls and
-keywords, `group("pair", ring="vss", rows=(...))`, rather than more
-syntax; a technique's name is a Python function that returns rows. The
-items are a partial plan: the plan's own statements, `Taps` and
-`Transistors`, with a row's turning open (`Transistors.sd` None) where a
-row string leaves it, and the twins, the crossings, the columns' order
-and the channels' tracks open. `generating.complete` completes it,
-keeping what it states: the search tries only the ways of turning the
-open rows, which are the ways of turning every row, in their order, less
-those that turn a stated row otherwise, so that stating the generator's
-own turning changes nothing (`generating_test` checks it on the tests'
-pictures and 100 random ones on each PDK), and the 12 rows that it can
-turn count the open ones; the rest is decided for those turnings as
-before. `Layout.plan_rows(*items)` returns the completed plan,
-`Layout.rows(*items)` draws it, and `Layout.rows(plan)` draws a complete
-plan alone (its overloads say so to the type checker, and at run time a
-plan among items is an error after the call's line); validation refuses
-a plan with a turning open, naming the row and its line, and `to_proto`
-refuses to store one, as a stored plan is complete. So a block that
-wants a row turned otherwise states it and gets the columns and the
-tracks decided for it, which `with_row` on a completed plan leaves stale
-(proposals/done/rows_scaffolding.md's "Completing a partial plan"; the preamplifier's
-tail row turned up, as layout.md writes it, completes and draws on
-GF180MCU, which `ic/framework_tests/preamp_plan_test` checks). A turning
-stays optional, as the reason that the picture had for leaving it out
-holds for most rows: it is one more thing to write, which only the routing
-needs.
-CLAUDE.md (a link to AGENTS.md) still says that transistors are drawn
-"from a picture of rows (`Layout.rows`)" and to "fix the picture": it is
-the coding agents' instructions, which are the user's to change, as the
-1c entry left its note on the description; "from rows written in Python
-(`Layout.rows`)" and "fix the rows or the code that drew the shape"
-would say it.
+which the generator completes.** Row strings name devices and a symmetry
+axis; `tap` and `row` add typed options, and `group` nests rows. An omitted
+turning remains open, while a stated turning constrains completion. The
+engine preserves stated choices and completes only the open ones.
+`Layout.stack(*items)` returns the completed local `Stack` without drawing;
+`Layout.rows(*items)` completes and draws it. A graph built explicitly
+with `stack(name, rows=...)` is completed through `Layout.plan`.
 
-A picture is a partial plan whose turnings are all open: `generate`
-completes a picture's rows, for the tests, whose corpora (the rows golden
-test's pictures, the stages' inline ones, the layout package's tests')
-stay pictures, read by `rows/testing.py`, which blocks can't import. Each
-block's picture moved to items row for row, and so did the known-failure
-test's block. Every golden hash is unchanged. A scratch probe recorded
-every drawing and error that `drawing.draw` made in the layout package's
-tests and the golden tests on `main` and on this change, sources taken
-out: each of the 4,039 that `main` made (3,099 drawings and 940 errors,
-in 24 tests) came out the same with the change, before its messages were
-reworded (below), and only the new tests made more.
-
-Messages name rows as blocks write them, as no block can write a picture
-any more: a tap row as `tap("vss")` (``the nearest `tap("vss")` row``,
-``no `tap("vdd")` row reaches``, `tap("vdd") is a well's tap`, and in a
-channel's name in validation's messages and `describe`'s comments,
-`channels[1] (below tap("vdd"))`), and a device's places as "in the
-rows" where they were "in the picture"; a pair check says "the rows
-mirror" where it said "the picture mirrors". That moves 38 golden error
-entries and no drawn one: 28 blocks' entries that a device's fingers
-can't be split evenly between its places; nine of the rows golden
-test's, whose pictures still write `tap vss`; and the preamplifier's
-`input width*3/2`, which also named the picture's line (`line 4: the
-nearest tap vss row is 21.11 um away`) and named `preamp_layout.py:28`
-after it, so lines added above a row string in a block's file can move that
-block's golden errors. Printing statements as items write them, the rest
-of the groups proposal's step 1, was left to a change of its own, as it
-moves plan_test's listings and about 40 of validating_test's expected
-messages, and the pins change (!49) changes plan.py too. That change is
-built now (see "Statements list as the items that make them" below).
-
-A row string has no call of its own to take a line from. Its source is
-its line in the call that holds it: the call's position, which Python
-3.12 keeps for every instruction (PEP 657) unless it runs with `-X
-no_debug_ranges` or `PYTHONNODEBUGRANGES`, finds the call in its file's
-syntax tree, read through `linecache` as a traceback reads lines and
-parsed once per file's text, and the string's argument there gives the
-line. The file is read, and the call found, at every call of
-`Layout.rows` and `plan_rows` with items, not only when a message names
-a row, as a statement's source is a plain string, which every stage
-formats into its messages and which the plan's statements carry. It is
-the framework that reads the file, as a traceback would, not block
-code, which still does no I/O (its purity test checks the block's own
-code); and what it reads is the block's own source, which the block's
-targets carry. The call is found by where it ends, as Python moves a
-method call's start to the method's name when that is on a later line
-(`plan_test` checks a call written so). A string in a tuple or list
-written out after `*` has its own line too; of the others, those before
-the first `*` of anything else are counted from the front and those
-after the last from the end. A string that a helper returns behind such
-a `*`, one written between two of them, one in code without a file, and
-any where the file can't be read, no longer holds the call as it ran (a
-string that differs, or more items than the call's arguments show, as
-from a `functools.partial`) or Python keeps no positions, is named by
-the call's line and its place among the items, counted from 0
-(`ota_layout.py:24, item 3`, the fourth). So a golden error that names
-a row string's line depends on the block's file being readable and on
-the positions: without them, the preamplifier's rows-engine layout's
-would have named `preamp_layout.py:25, item 2`. Bazel runs the tests
-with both. The bytecode alone wouldn't give the line, as Python folds a
-tuple of strings into one constant at one line. A string that isn't a
-row fails at once, after its line: a second `|`, sides of different
-lengths, no names, several lines (a picture given whole), `tap ...` or
-`#`. So does
-a turning given to `row(..., sd=...)` that is none of "up", "down" and
-None, which the generator would otherwise take for down. `row(...)`
-raises a `PlanError`; within `Layout.rows` and `plan_rows`, it is a
-`LayoutError` that names the block, as is every error of the rows
-there.
-*Rejected:* the picture text (a string with a syntax of its own: in a
-line, nothing shows which words are keywords and which are names, or
-which belong together, as the groups proposal's first version's
-`group pair_well: ring tail, cross_coupled_quad M1 M2` showed; every
-technique would add a keyword and a rule, a language for every engineer
-and agent to learn, with a parser to keep and to port, and no editor or
-type checker that knows it); S-expressions (`(group pair (ring vss)
-(rows (tap tail) "M1 M2 | M1 M2"))`: nesting without Python's keywords,
-so names and options are told apart by position; still a language to
-learn and a parser to keep and port, and its errors are the parser's,
-not Python's with their lines); a builder object (`b.tap("vdd")`,
-`b.row("M3 | M4")`, `with b.group("pair", ring="vss"):`: rows as calls
-on an object that keeps state, rather than values, so a helper can't
-return rows for a block to put among its own, nesting is a `with`
-block's indentation rather than data that a function can take and
-return, and a mistake in the order of calls shows only when the builder
-is finished); the picture beside the items for blocks (two ways to write
-the same rows, to learn and to keep, and two kinds of message for one
-mistake); a call for every row, never a bare string (the commonest item
-would cost a call each, and a bare string's line is found anyway); a
-row's options in its string (`"M1 M2 | M1 M2 sd=up"`: the picture's
-keywords again); partial rows as types of their own (two sets of row
-types to keep in step; an open `sd` costs one `None`, which validation
-refuses in a plan to draw); a bare string's line from the bytecode
-(above); reading the block's file only when a message names a row
-string, as the groups proposal had it (a statement's source would have
-to become a value that is formatted late, in every statement and every
-message of the rows); keeping the picture's words in messages where
-golden files pin them (`tap vss`, "in the picture": a block's author
-would meet two forms of one row, one of which `rows_of` refuses, and the
-golden files pin errors to show such changes, not to prevent them).
+Source locations are diagnostic metadata, separate from equality and
+stored choices. A row string takes its line from the enclosing call's
+syntax tree, using Python's instruction positions and source through
+`linecache`, at every call with items. A string written as an argument
+(or in the `rows=` tuple of `group` or `stack`), or in a tuple or list
+written out after `*`, gets its own line; past a `*` of anything else,
+only those before the first such `*` and after the last are placed,
+counted from the front and from the end. Any other string, or any where
+the file can't be read or doesn't hold the call as it ran or Python keeps
+no positions, is named by the call's line and its index among the items
+(`ota_layout.py:24, item 3`). So a golden error that names a row's line
+moves when lines are added above it, and needs the positions, which
+`-X no_debug_ranges` drops. The framework reads sources as tracebacks do;
+block code still performs no I/O. Errors print the same item forms that
+authors write. Test-only picture corpora are parsed into these same items.
+*Rejected:* another grammar for nesting and options (Python already
+provides it); a builder object (`b.tap("vdd")`: rows as calls on an
+object that keeps state, so a helper can't return rows for a block to put
+among its own); the picture beside the items for blocks (two ways to
+write the same rows, and two kinds of message for one mistake); partial
+rows as types of their own (two sets of row types to keep in step); a
+call for every row (the commonest item would cost a call); forcing
+authors to state turnings that only routing needs; letting completion
+silently replace a stated choice; a string's line from the bytecode
+(Python folds a tuple of strings into one constant at one line); reading
+the block's file only when a message names a row string (a statement's
+source would become a value formatted late, in every statement and
+message); treating unavailable source text as a reason to reject an
+otherwise valid layout.
 
 **A picture's axis mirrors the schematic's pairs.** The pairs and the `|` of
 a rows picture say the same thing twice, so `Layout.rows` checks that they
@@ -314,7 +192,7 @@ distances once the rows are placed, against the PDK's latch-up distance,
 is `taps`', beside the tap rows that reach a row (`reaching`), which both
 use (none of these is planning); and `__init__` holds only the
 documentation and the public API (`generate`, `draw`, `parse`,
-`picture_rows`, `images`, `DrawnRows`, `Line`, `Row`, `RowsPlan`,
+`picture_rows`, `images`, `DrawnRows`, `Line`, `Row`, `Stack`, `Plan`,
 `RowsError`). Names used across modules have no underscore; tests may use
 the modules. It is a Bazel package of its own,
 `//ic/ledare/layout/rows`, so that it has its own targets and tests, and
@@ -403,9 +281,9 @@ builds. A plan's `Transistors(..., dummies=n)` (plan.proto's `uint32
 dummies = 4`, 0 for none) puts n dummy fingers at each outer end of the
 row's diffusion, each half's outer end in a mirrored row, so that the
 halves stay mirror images; a block writes it as `row("M4 M4 | M4 M4",
-dummies=1)`, and an edit as `plan.with_row(k, dummies=1)`; `row`,
-`with_row` and `to_proto` refuse at once, with their line, dummies that
-aren't a whole number from 0, and validation a plan that has them, with
+dummies=1)`, and an edit as `core.with_row(core.row("tail"), dummies=1)`;
+`row`, `with_row` and `to_proto` refuse at once, with their line, dummies
+that aren't a whole number from 0, and validation a plan that has them, with
 the row's line (stage 1). The generator keeps a row's dummies and never
 adds any: choosing them from a group's level would change every block
 drawn from such rows, a decision of its own, with measurements across
@@ -1189,147 +1067,56 @@ rows is a partial plan's, as an open turning is); the crossings by channel
 in a map rather than one list (a channel's crossings stand in the plan's
 order, which a map would have to state again).
 
-**Two-track crossings were introduced as an explicit, unused option, measured
-before adoption.** `RowsPlan.Crossing.Style.TWO_TRACKS = 2`
-(`"two_tracks"`) gives each net one straight `m2` track of its own above
-the channel's other tracks, the rising net lower. Four tracks remain
-the default and keep their enum value and geometry. Mixed styles stack
-by their actual track counts, and the two-track pair's columns need
-`Dimensions.axis` from the axis rather than room for the four-track
-steps (`Dimensions.twist`). The generator, validation and drawing use
-the same column placement, including the groups' keep-outs. The check
-from the drawn cell reads each net's highest `m2` across the axis in
-its channel and the horizontal metal at those heights and one track
-outside them: four tracks have both nets on all four heights, two
-tracks each net only on its own axis track. It reads no router track
-counts. Random plans mix styles, channels, rising nets, pin choices and
-clear groups; DRC, LVS and extraction check a two-track latch and a
-mixed-style quad with its columns clear on both PDKs. Sixteen new
-golden entries pin the option, without changing an existing entry.
+**Two-track crossings are an explicit plan choice that retains the
+block's electrical checks.** `ledare.Stack.Crossing.Style.TWO_TRACKS`
+(`"two_tracks"` in Python) gives each net its own straight `m2` track above
+the channel's other tracks, with the rising net lower. Mixed styles stack
+by actual track counts; two-track columns use the axis clearance rather
+than the room a four-track crossing needs for steps. Geometry checks read
+the drawn metal, independently of router track counts.
 
-The StrongARM offered the option by a parameter of the plan's enum,
-`outputs_crossing`, until the parameter went with the block's rows-engine
-layout, as did the sweeps that compared it. Its README's "Two-track
-crossing experiment" records what the option bought and the asymmetries
-it introduced. The gf180mcuD sweep passes every existing
-spec before and after layout: the worst decision falls from 695.3 to
-653.2 ps, the area from 257.09 to 240.66 µm², and the greatest energy
-from 1.508 to 1.468 pJ. Two of 120 parasitics fail the unchanged
-symmetry tolerance, both capacitances from the outputs to a supply;
-none of the resistance comparisons fail. A decision-based scratch
-probe without mismatch, resolving to ±12.5 µV over five corners, three
-temperatures and two common modes, finds less systematic offset with
-two tracks, although its clock coupling differs by more, 10.89 rather
-than 6.07 aF. At tt, 27 °C and a common mode of 0.8 of the supply,
-its +237.5 µV becomes -1362.5 µV with only the clock couplings made
-equal in the extracted netlist, +1612.5 µV with only the supply
-couplings equal, and -12.5 µV with both equal. The supply-load imbalance
-partly cancels the clock's effect. Those edited extracts diagnose the
-mechanism; they are not physical layouts or new signoff results.
-
-On sky130A both styles also pass the existing specs, but two tracks
-take 388.8 rather than 385.6 ps and 0.4108 rather than 0.4034 pJ, for
-150.28 rather than 154.83 µm². Its two symmetry failures are again
-output capacitances to the supplies. The outputs' closer pin columns
-displace the clock from the axis to two columns at ±3.15 µm; its
-wiring grows from 4.067 to 6.938 fF and a channel gains a track, while
-the outputs' mutual capacitance grows from 1.368 to 1.425 fF despite
-the shorter crossing. This is a choice of geometry whose consequences
-depend on the circuit and the PDK, not a universally faster default.
-
-No schematic intent or universal symmetry grade is added. A
-`SymmetryPair` says which parts form a circuit symmetry and determines
-the net correspondence; a separate `NetSymmetry` with a generic
-`STRICT` or `RELAXED` tolerance would describe a different concept
-without establishing an electrical budget. Matching's levels select
-physical checks, while the extraction already measures the parasitics
-here and the circuit decides their effect (proposals/coupling.md,
-"Not a level"). The current tolerances remain a useful regression
-check, not a claim that every difference within one percentage has the
-same cost. Intentional acceptance should be scoped to actual
-comparisons, keep all others checked, and leave behavioral budgets in
-the spec. The experiment initially left its representation open; !83's
-explicit intents and "StrongARM accepts unequal output-to-supply
-capacitances through its electrical contract" in blocks.md now resolve it and
-adopt two tracks on GF180. The one-layout-per-hierarchy part of
-proposals/done/rows_scaffolding.md's step 4 is now built separately (see
-"A module has one layout within a hierarchy").
+The StrongARM's [crossing experiment](../../../blocks/strongarm/README.md#two-track-crossing-experiment)
+shows that area and delay trade-offs depend on the circuit and PDK, and
+that supply-load and clock-coupling imbalances can partly cancel. A
+crossing style supplies no electrical waiver: intentional asymmetry is
+accepted through the schematic's explicitly scoped electrical contract,
+with unchanged remaining comparisons and behavioral spec limits.
 *Rejected:* restoring the old packing of crossing tracks with the
 channel's other tracks (would compare packing and crossing geometry
-together, and leave their order to the columns); changing the default
-crossing (would move every existing layout before its block chose it);
-loosening the symmetry tolerance globally, or automatically when the
-plan selects two tracks (would let the technique change its own
-requirement); a new pair of universal electrical grades inferred from
-this circuit's passing spec (the measured cancellation contradicts
-ranking its imbalances by a common percentage); marking the entire
-StrongARM symmetry test manual (would stop checking the other
-comparisons); treating its Monte Carlo mean alone as the systematic
-offset (30 samples leave random sampling error, and the current
-statistic covers only nominal conditions at half-supply).
+together, and leave their order to the columns); changing the default,
+four tracks, for all blocks together (would move every existing layout
+before its block chose it); loosening symmetry tolerances when a plan
+selects a style (the implementation would weaken its own requirement);
+universal electrical grades inferred from one circuit; using a small
+Monte Carlo mean as systematic-offset evidence.
 
 ## Plans
 
-**The rows' decisions are a plan, stored as a proto.** The rows engine
-makes every decision beyond its rules in private: which way each row is
-turned, which nets without an image are twins, which pair of crossing nets
-crosses lower and which net of a pair rises, the order in which columns
-are placed, and each channel's track order. Each time a block needed one
-of them otherwise (twins for the OTA, the four-track crossing for the
-StrongARM, one pin per crossing net for the preamplifier), it took a
-change to the engine that every other block then had to keep passing. So
-the decisions become data, a plan (`RowsPlan`, in `rows/plan.py`, stored
-as `rows/plan.proto`), which the engine is to be split around: a
-generator, today's heuristics, that makes a plan from a picture; a block's
-layout generator, which may edit a generated plan or write its own; and a
-library that draws any plan that validates, by rules that change only for
-DRC, a new PDK or a bug. The format came first, in step 1a, before the
-split, which is step 1b (see "The rows engine is split into a generator
-and a library" below).
-A plan states relations, not positions: each row of transistors, its
-devices from left to right and which way it is turned (`sd`); the twins,
-any two nets without an image; the crossings from the lowest up, each
-with its rising net, its style and its pins; the segments whose columns
-are placed, in placing order; and each channel's tracks from the bottom
-up, cut into bands whose tracks don't share indices with other bands'.
-Probes ran the engine over six layout generators (the OTA's, the
-StrongARM's as it was before its PMOS shared one row, the
-preamplifier's, the current mirror's and the inverter's, and a scratch
-prototype of a SKY130 resistor-load preamplifier, which isn't in the
-repository) at their parameters and at sweep-style changes of sizes, on
-both PDKs where they lay out. The turning, the twins, the
-crossings and the columns' placing order were the same at every size in
-75 of the 76 size variants (the 76th, the prototype with a replica, has
-`M6` and `M7` in its bottom row and is turned another way), and on both
-PDKs in 38 of 38 comparisons, where the columns' order from left to right
-changed with sizes in 29 of the 76, their x in column pitches in 38 and
-the flips in 27; so fingers per place, flips, the columns' x and track
-indices are the library's. Track orders hold less well, as they follow
-the straps, which move with sizes: each channel's order, in bands, was the
-same at every size in 66 of the 76 and on both PDKs in 36 of the 38, and
-the base's orders, applied at the other sizes, were valid in 451 of 459
-channels and drew what the engine draws in 449. An order that holds at
-every size often exists where the engine's, chosen at one size, doesn't
-(in the StrongARM's channel below `M9 | M10`, the engine puts `vdd`'s
-track below `M1.d`'s, which two of the sizes forbid, and the other order
-is valid at all 12 sizes on both PDKs), so a plan written by hand has to
-choose its orders to hold. An order in bands, each track packed on the
-lowest index above the bands below and above the earlier tracks it
-overlaps or whose straps meet its own, gave the engine's tracks in all
-10,562 channels probed; without bands, 65 of the 9,734 channels of
-pictures broke the rule that tracks of different tiers never share an
-index.
-*Rejected:* a plan without a proto (a solver's plans are to be stored,
-and a sweep's report should say what was drawn); a checked-in textproto
-per block as the way blocks write plans (what varies with parameters
-needs code, and block code can't read files); overrides that the engine
-re-solves around, engine versions per block, and hints on `rows()` (each
-means something only relative to the engine's other choices, which then
-can't change); track orders without bands (they miss tiers), with literal
-indices (they change with the extents at every size), or with a tier on
-each track (numbers that suggest an order the straps can overrule);
-columns by their order from left to right or their x in pitches, and
-flips (they change with sizes).
+**The rows' decisions are a plan, stored as a proto.** Each time a block
+needed one of the engine's private decisions otherwise (twins for the
+OTA, the four-track crossing for the StrongARM), it took an engine change
+that every other block then had to keep passing. So `Plan` owns a
+placement graph, and each `Stack` its rows, turnings, twins, crossings,
+ports, columns in placing order and channel track bands. Completion
+chooses what the author leaves open; the library validates and draws the
+stated choices. The same model supports generated, edited and fully
+authored plans. Its rules change only for DRC, a new PDK or a bug.
+
+A plan states relations instead of coordinates. Finger splitting,
+diffusion-sharing flips, column positions and packed track indices follow
+from device sizes and library rules. Authored orders must hold at the
+sizes where the block claims support. Track bands preserve separation
+between tiers that cannot share an index. The probes that chose these
+relations are in proposals/done/rows_scaffolding.md, "Relations, not
+positions" and "Tracks: an order in bands".
+*Rejected:* plans without a stored proto (solvers and tools need an exact
+exchange format); checked-in per-block plan files (parameter-dependent
+choices need code); hints re-solved around other heuristics, or engine
+versions per block (have no independent meaning); track orders with a
+tier on each track (numbers that suggest an order the straps can
+overrule); columns by their order from left to right or their x in
+pitches, literal column coordinates, flips or track indices (change with
+sizes).
 
 **A plan numbers its rows and channels from the top.** A plan lists rows
 and channels from the top, as a picture lists rows, and its messages name
@@ -1346,7 +1133,7 @@ the error would edit a different channel).
 
 **A plan's Python types are frozen dataclasses beside its proto, kept in
 step by tests.** The statements are frozen dataclasses (`Taps`,
-`Transistors`, `Twins`, `Crossing`, `Channel` and `RowsPlan`, and `Port`
+`Transistors`, `Twins`, `Crossing`, `Channel`, `Stack` and `Plan`, and `Port`
 since !49) and a `NamedTuple`, `Seg`, with `Literal` choices, as
 `cell.py`'s `Shape` and `Pin` are beside cell.proto, rather than the
 generated messages: the engine keys dicts and sets by segment, and a
@@ -1416,7 +1203,7 @@ labels, and so is an empty band in a string of bands (`"a /"`), which is
 surely a slip; a `Channel` with an empty band can still be made directly,
 and validation decides about it. A block that offers one of the plan's
 choices as a parameter, such as how its outputs cross, declares it with
-the plan's enum (`ledare.RowsPlan.Crossing.Style`, from plan.proto), so
+the plan's enum (`ledare.Stack.Crossing.Style`, from plan.proto), so
 that a sweep names the choice as a stored plan does; `style_from_proto`,
 `pins_from_proto` and `reach_from_proto` give the plan's choice for the
 parameter's value, an int at run time, and refuse the unspecified value
@@ -1477,32 +1264,19 @@ schematic (above); checking duplicates in `segs` and `tracks` too (`segs`
 doesn't know what its segments are for, and a plan made directly is
 validated whole, as a stored one is).
 
-**`describe` lists a plan as the code that makes it.** `describe` gives
-the plan as code, a statement per line, and `plan_test` evaluates each
-test plan's listing back to the plan, so that a plan written by hand can
-start from a generated one's. Where a label can't name a segment
-(`Seg("a b")`) or a band is empty, the listing has the `Seg(...)` or
-`Channel(...)` that makes it, and the rows' names in its comments are
-string literals, so that this holds whatever the names. It isn't the
-description that `Layout.describe()` shows: that lists the rows as drawn,
-each channel's tracks index by index, and stays as it is while the golden
-hashes pin it. Here and in the rows package, a plan is a `RowsPlan`, what
-`Layout.describe()` shows is the rows' description, and the rows that the
-stage `planning` gives (`planning.plan`) are planned rows, not a plan.
-layout.md, writing_a_block.md, layout.py and golden.proto called the
-description the rows' plan while it was the only plan there was, and call
-it the rows' description since step 1c made plans usable by blocks, whose
-authors meet both. The note on writing a layout in CLAUDE.md (a link to
-AGENTS.md) still calls it the plan: it is the coding agents' instructions,
-which are the user's to change, not those of the agents that wrote 1c,
-and the change, "plan" to "description", is left to the user.
-*Rejected:* `describe` as a listing for messages only (an emitter costs
-one test, and a plan written by hand can start from it); another name for
-the format, so that the description could keep "plan" (the proto's
-message is `RowsPlan`, and the design's three producers each make a
-plan); renaming the description in those docs before 1c (until then,
-their readers met only the description: `Layout.rows` returned
-`DrawnRows` from 1b, and its `plan` was left out of those docs).
+**`describe` lists a plan as the code that makes it.** `Plan.describe()`
+and `Stack.describe()` emit constructors that evaluate back to their
+choices, a statement per line. Where compact labels cannot represent a
+value, the listing uses its typed constructor. Sources stay outside the
+listing; stored protobufs retain logical edit identities, while a listing
+recreates equivalent choices with fresh identities.
+
+`Layout.describe()` separately describes the rows actually drawn, with
+physical positions and track indices. Its description hash is pinned
+apart from the golden hash of geometry.
+*Rejected:* diagnostic-only listings (a reconstructible listing lets an
+author start from a generated plan); one name for both the construction
+and the physical description (they answer different questions).
 
 **Validation's problems are plain data, which `PlanError` renders.** The
 validator (`validating.validate`, from step 1c) returns `Problem`s, a
@@ -1551,16 +1325,18 @@ turns each row as its `sd` says, `routing.resolve` places the columns in
 the plan's order and packs each channel's tracks in the plan's order
 (`channels.pack_tracks`), the pins are the sides that the crossings pin
 (`routing.pins`), and the crossings are the plan's, in its order
-(`crossing.twists`). `Layout.rows(picture)` is `draw(generate(picture))`
-and returns what it drew (`DrawnRows`, which layout.py re-exports): the
-bounding box it returned before, the columns' x, the tracks' y by the
-plan's channels, the plan and the description, so that a block can draw
-beside the rows from where they are rather than by reading pins back out of
-the cell. Until step 1c a block could read a plan but neither name its
-type nor draw one, and layout.md left out `DrawnRows.plan`; `DrawnRows`
-had its `plan` from 1b all the same, so that the type that `Layout.rows`
-returns didn't change in 1c, and so that the tests check what was drawn
-against the plan it was drawn from. The generator runs the library's steps on the picture's rows
+(`crossing.twists`). `Layout.rows(*items)` is `draw` of what the
+generator's `complete` makes of the items' stack (the tests draw
+`generate(picture)` alike), and returns what it drew (`DrawnRows`,
+which layout.py re-exports): the bounding box it returned before, the
+columns' x, the tracks' y by the plan's channels, the plan and the
+description, so that a block can draw beside the rows from where they are
+rather than by reading pins back out of the cell. Until step 1c a block
+could read a plan but neither name its type nor draw one, and layout.md
+left out `DrawnRows.plan`; `DrawnRows` had its `plan` from 1b all the
+same, so that the type that `Layout.rows` returns didn't change in 1c,
+and so that the tests check what was drawn against the plan it was drawn
+from. The generator runs the library's steps on the picture's rows
 (`routing.segments`, `place_columns`, `channel_extents`), which carry their
 lines as sources (`picture_rows`), so it decides from the geometry that is
 drawn and raises a picture's errors itself, in their order and with their
@@ -1630,45 +1406,31 @@ checks of the taps and the ports until plans are validated (it would draw a
 plan without a tap or with a port off the rows, where the routing assumes
 neither).
 
-**Blocks draw plans: a picture's, edited, or their own.** From step 1c,
-`Layout.plan_rows(picture)` gives the generator's plan of a picture for
-the block's schematic and PDK, once it has checked the picture's mirrored
-pairs as `rows` does, and draws nothing; `Layout.rows` takes a picture or
-a plan, and draws one set of rows per cell. A plan's ports are those on
-its rows' transistors and taps, as a picture's are. Block code may import
-only `ic.ledare.layout.layout` of the layout packages, so it re-exports
-what a block needs to write or read a plan: `RowsPlan`, `Taps`,
-`Transistors`, `Twins`, `Crossing`, `Channel`, `Seg`, `segs`, `tracks`,
-`PlanError` (which an edit raises at once), `style_from_proto` and
-`pins_from_proto`, and also the choices' types (`Sd`, `Style`, `Pins`), a
-segment's side (`Part`) and `Row`, so that a block's helpers can name what
-they take and return; since !49, `Port`, `Reach` and `reach_from_proto`
-too. A plan's mirrored pairs are checked as a picture's are
-(`_check_pairs`, on its rows), but once it is drawn, as drawing
-validates it first, so that the check reads the images only of rows that
-validation has passed (as many devices on each side of the axis, each
-mirrored to one), and before anything is added to the cell, so that a plan
-refused leaves the cell as it was. Each of its problems starts with the
-row's source and statement where a picture's starts with its line, and
-says "the plan mirrors" where a picture's says "the picture mirrors". A
-plan whose pairs are wrong costs a drawing before that is found, and a row
-of it too far from its tap is reported before its pairs. layout.md's
-section on plans states the library's rules as the contract that every
-plan relies on, with an edited plan (the preamplifier's crossings the
-other way up) and one written in full (the inverter's).
-*Rejected:* checking a plan's pairs before validating it (`images` would
-have to refuse what validation refuses, with other words, in another
-order); blocks importing `ic.ledare.layout.rows` (they would reach the
-generator's and the library's stages, which aren't theirs to call); only
-the names that the design listed for blocks (a helper that returns a row
-or a choice couldn't name its type). (A block's items have taken the
-picture's place since; see "Blocks write their rows in Python".)
+**Blocks draw completed, edited or authored plans through the public API.**
+`Layout.stack(*items)` completes one `Stack`; `Layout.plan(stack_or_plan)`
+completes a placement graph, and `Layout.rows` draws it. Stack editors
+change local row and routing choices; `Plan.with_placement` replaces a
+placement while preserving its retained identities. The public
+`ic.ledare.layout.layout` module exports the constructors, typed choices
+and editors that block code needs. Internal rows stages remain outside
+block code's import boundary; authored routing has its own public packages.
+
+`Layout.rows` validates a plan, its ports included, and computes its
+geometry (`draw`); then it checks the plan's mirrored pairs, so that the
+check reads the images only of rows that validation passed; and only then
+adds anything to the cell, so that a refused plan leaves the cell as it
+was. A plan whose pairs are wrong costs a drawing before that is found.
+Diagnostics name the source and item that failed. The
+[plan guide](../layout.md#plans) gives the library contract and examples.
+*Rejected:* blocks importing private rows stages; checking pair geometry
+before structural validation (would duplicate validation with another
+error order); leaving an edited choice as a hint that completion may erase.
 
 **Statements list as the items that make them, with constructors for what
 the items can't hold.** This finishes the groups proposal's step 1
 ("1, rest"): a tap row's `repr` is `tap("vdd")`, a transistor row's
 `row("M3 | M4", sd="up")`, and an open turning's `row("M3 | M4")`.
-`RowsPlan.describe` lists those forms, and messages that name a statement
+`Stack.describe` lists those forms, and messages that name a statement
 use them too, so that an author sees the form that a block writes. A
 listing still evaluates back to its plan, partial and invalid plans
 included. A row lists as `row(...)` only when the row parser gives back
@@ -1773,22 +1535,15 @@ would carry the validator's state): validation repeats `place`'s first
 four lines instead, and shares its last step; a picture's text for a
 plan's taps and ports (above).
 
-**A plan owns explicit placement nodes; the first migration has one stack.**
-`Plan(placement=Stack(...))` replaces `RowsPlan`. `stack(name, rows=...)`
-reads row items; `Layout.plan` completes a `Stack` or `Plan`, and
-`Layout.rows` draws a completed plan or completes a stack. The stack owns
-its local turnings, twins, crossings, ports, columns and channels. Existing
-blocks, protobuf enum references, queries, edits and tests migrate together.
-The local geometry algorithms and their golden cells stay unchanged. The old
-reader and `RowsPlan` format are removed. This provides
-one production model to extend with independent stacks rather than making
-composition an alternative execution path. Partial routing is rejected;
-completion validates a completed plan without overwriting authored choices.
-*Rejected:* compatibility adapters and parallel old/new plan formats (no
-compatibility requirement, and two paths would need ongoing reconciliation);
-implementing side-by-side row parts on a global axis first (the intended unit
-is a stack with its own frame, including a one-row stack); introducing GDS
-hierarchy or schematic modules to represent placement groups.
+**A plan owns explicit placement nodes.** `Plan.placement` is a `Stack`
+or a `Beside` composition of local frames; each stack owns its local
+routing choices. `Layout.plan` completes this model, and `Layout.rows`
+validates and draws it through the same production path. Partial routing
+is rejected, and completion preserves authored choices. Placement groups
+are geometry within a module, not new schematic or GDS hierarchy.
+*Rejected:* parallel flat and graph plan formats (two paths to reconcile);
+a single global axis for independent stacks (destroys local ownership);
+new circuit modules solely to express placement groups.
 
 **Simple blocks need not spell out their placement graph.** Variadic
 `layout.rows(*items)` completes and draws one stack named `core`.
@@ -1805,7 +1560,7 @@ graph where ownership and composition matter.
 *Rejected:* requiring an explicit stack wrapper and plan replacement in every
 block (boilerplate unrelated to its layout choices); forwarding every stack
 editor onto `Plan` (duplicates the local API and becomes ambiguous with
-multiple stacks); restoring `RowsPlan` or a second execution path.
+multiple stacks); restoring a parallel flat format or a second execution path.
 
 **References are objects selected within a stack, not global names.**
 Rows and taps have optional labels. `core.row("load")`, `core.tap("well_top")`
@@ -1819,7 +1574,7 @@ resolution wait for the composition evaluator. Constructors register nothing.
 *Rejected:* unresolved dotted paths, dynamic attributes and a hidden active
 plan; `rows["load"]` (overloads an existing ordered heterogeneous tuple);
 index-based public row edits (insertion changes what an index selects).
-Local track/channel indices remain in this migration, to be replaced by
+Local track/channel indices remain within a stack; use
 row-relative references in the composition API where they cross boundaries.
 
 **Logical IDs survive immutable edits and storage, without mutable handles.**
@@ -1855,7 +1610,7 @@ output's wiring (!33/2), the fast OTA's output pin 28 % of its own
 its outputs' swing to its inputs (!36/3), and the folded cascode's output
 and its twin run 53 µm below their terminals, beside the inputs (!40/4).
 So a plan states how far each port's pins reach: `Port(net, reach=...)`
-in `RowsPlan.ports`, each port of the rows once, `"full"` over the cell's
+in `Stack.ports`, each port of the rows once, `"full"` over the cell's
 height, `"top"` from the lowest place that its column joins up to the
 cell's top edge, `"bottom"` from the highest down to its bottom. The
 generator states `"full"` for every port, so every plan that it makes
@@ -1943,53 +1698,24 @@ step 10 with the ringed case built ahead of rings (step 9 is gated on a
 measure of substrate coupling, which nothing has, and a ring needs own
 extent); a keep-out without groups, on a row (below).
 
-**A plan's rows may be groups, and the cell's rows are theirs in their
-places.** A group (`Group`, written `group(name="pair", rows=(...))`) is
-a statement among a plan's rows, which holds rows of its own, groups
-among them, as the groups proposal designs it (plan.proto's `Group
-group = 3` in `Row`'s `oneof`, with `name = 1`, `rows = 2`, `extent = 3`
-and `columns = 5`; 4 and 6 are the design's ring and claim, which come
-with their steps). Its extent is `"shared"`, the only one until own
-extent: the rows around it and its own are drawn as if it weren't a
-group. The cell's rows (`RowsPlan.cell_rows`, `plan.cell_of`) are the
-plan's rows with each group's in their places, and every stage takes
-them: the generator, validation, the library's stages, `Layout`'s ports
-and pairs and the checks from the cell; so channels, crossings' channels
-and `with_row` count the cell's rows, a plan whose rows are put in a
-group keeps its channels, and a plan without groups is the same plan,
-stored in the same bytes and drawn the same: every golden hash held, the
-blocks' and the rows engine's. A group's rows are items, read as a
-call's (`rows_of`): a row string's source is its line in the `rows=`
-tuple, as among a call's arguments. `group` refuses at once a name that
-isn't letters, digits and `_`, a choice that isn't one, and rows that
-aren't a tuple, with `rows=("M1 | M2",)` suggested for a string, where a
-tuple of one row's comma was forgotten; validation refuses those too,
-and a name that another group has and a group without a row of
-transistors. The edits `group_rows` (the cell's rows `first` to `last`,
-neighbours in one list of the plan, in a new group) and `with_group`
-change groups, and `group`, `row_of` and `row_name` read them. A problem
-names a statement by its path into the plan (`rows[2].rows[1]`), adding
-the cell's row where it differs (`(the cell's row 3)`); a group by its
-name (`group(name="pair", ...)`); and a channel by the cell's rows and
-the group it is in. `describe` lists a group over several lines, its
-rows inside it, and its listing gives the plan back. `DrawnRows.groups`
-has each group's region, its rows across the cell, and the rows'
-description a line per group at its end, only for plans that have
-groups. The shared-group oracle, which `plans_test` runs on `testing`'s
-pictures and 40 random ones on each PDK: a run of rows, and a run of
-those inside it, put in groups, draws the same shapes, pins, columns and
-tracks, the description differing only by the groups' lines.
-*Rejected:* groups as spans over flat rows (the groups proposal's
-reasons: every composition shifts the spans, spans overlap in part, and
-neither a listing nor the items could show a group's rows inside it);
-paths numbered by the cell's rows only (a group's own statement has no
-row of the cell, and the items nest); naming a row as "row 1 of group
-pair" (a path reads back into the plan, and the cell's row is what
-channels count); a group's description line among the rows' (the
-oracle's description would then differ by more than the group's lines);
-`group_rows` and `with_group` taking the extent and columns as required
-keywords, as the plan's choices are (an edit, as `with_row`, changes
-what it names, and `group_rows`' defaults are `group`'s).
+**A stack's rows may be groups, and its cell rows expand those groups in
+place.** `Group` holds typed row items, including nested groups. Its
+extent is `"shared"`, the only one (own extent isn't built yet): the rows
+around it and its own are drawn as if it weren't a group.
+`Stack.cell_rows()` provides the flattened rows used by local channels,
+crossings, placement and checks. Editors select current row or group
+objects; diagnostic paths retain their place in the authored tree as well
+as a flattened row index where needed.
+
+Names are validated and unique within the stack, and a group must contain
+transistors. `describe` recreates nested groups, while `DrawnRows.groups`
+records their physical regions and the rows' description includes them.
+The shared-group oracle checks that regrouping the same rows preserves
+shapes, pins, columns and tracks.
+*Rejected:* groups represented by spans over flat rows (composition shifts
+the spans and loses nesting); diagnostics using only flattened indices
+(cannot identify a group's own statement); stale or equal-looking objects
+as edit targets (can select a different occurrence).
 
 **A group whose columns are clear keeps other nets' columns beside its
 rows.** A group states `columns="clear"` (plan.proto's
@@ -2262,22 +1988,6 @@ searching for a gap that passes a matching metric; trusting generated frame
 bounds when actual well or passive geometry extends into the declared gap.
 
 ## Coupling techniques
-
-**The coupling proposal passes plan constraints separately from row
-items.** In [proposals/coupling.md](../proposals/coupling.md), shields and
-spacing are proposed through a keyword-only `constraints=` sequence on
-`Layout.rows` and `Layout.plan_rows`. Rows, taps and crossing places stay
-positional items: their order says where something is drawn, whereas
-shielding and spacing constrain named nets across the whole plan. The
-keyword keeps that difference visible in Python, as the proposed proto
-already does with separate `shields` and `spacings` fields beside
-`rows`. Completion uses the constraints before deciding routing; edits
-to a completed plan still leave its other decisions alone. This changes
-the proposal only; the API additions remain unbuilt.
-*Rejected:* shields and spacing among positional items (their position
-would have no meaning in a sequence whose other positions name rows or
-channels); adding them only after completion (the routing would already
-have been decided without them).
 
 **Column shields are stack-local routing requirements checked from metal.**
 `Shield(net, by=...)` is stored in `Stack.shields`, independently of ordered

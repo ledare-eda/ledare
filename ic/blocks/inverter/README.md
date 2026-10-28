@@ -77,14 +77,18 @@ pushes the gates' via up, and these 20 nm keep the buffer's stages
 joining up to a second stage 4.95 times as wide as the first
 ([buffer](../buffer)), rather than 4.9.
 
-The layout passes DRC and LVS on both PDKs. Its spec, the worst over each
-test's conditions, before and after layout:
+The layout passes DRC and LVS on both PDKs. Its current spec results,
+before and after layout, are in the generated
+[qualification table](qualification.md). Refresh it after running the
+block's tests:
 
-| | sky130A | sky130A post-layout | gf180mcuD | gf180mcuD post-layout |
-|---|---|---|---|---|
-| Delay driving 10 fF (at most 72.1 and 85.4 ps) | 47.1 ps | 57.7 ps | 64.5 ps | 68.3 ps |
-| Energy a cycle (at most 64.8 and 218 fJ) | 42.2 fJ | 46.6 fJ | 170 fJ | 181 fJ |
-| Area (at most 30.5 and 38.3 µm²) | 2.52 × 5.405 µm, 13.6 µm² | | 3.42 × 6.50 µm, 22.2 µm² | |
+```sh
+bazel run //ic/ledare/spec:datasheet -- \
+    --output ic/blocks/inverter/qualification.md \
+    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+```
+
+Append `--check` to check the published table against those reports.
 
 The delay after layout is 22 % (sky130A) and 6 % (gf180mcuD) longer than
 in the schematic, which has the transistors' junction capacitance but no

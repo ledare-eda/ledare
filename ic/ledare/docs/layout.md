@@ -1601,9 +1601,9 @@ golden test recognises the fingers of every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
 The matching test, `:<block>_<pdk>_matching`, measures the schematic's
-matched groups (matching presets in `intents=`; see "Symmetry and matching" in
-[concepts.md](concepts.md#symmetry-and-matching)) from those fingers, by
-the rules that each group's level asks for, and says which fall short. It
+matched groups (matching presets in `intents=`; see
+[intents.md](intents.md#matching-helpers-and-overrides)) from those fingers, by
+the geometric properties that each group declares, and says which fall short. It
 reads the cells that the block's layout action drew, as the golden test
 reads its Drawing, so it takes about a second however long the layout
 takes to draw, without PDK files or extraction:
@@ -1668,12 +1668,13 @@ because a quad is too slow, lists the rules in its block's BUILD file, by
 PDK and group, with why (`known_mismatches`; see
 [writing_a_block.md](writing_a_block.md#build)); the test passes if the
 rules that fall short are exactly those, so a group's other rules stay
-checked. The levels' parasitic rules are the symmetry test's
+checked. The groups' electrical properties are the symmetry test's
 (`:<block>_<pdk>_symmetry`, `ic/ledare/layout/mirror.py`): in the
 extracted netlist, the members' drops in the wiring at the operating
-point that the spec names, from moderate up, and at precise their
-drains' coupling to the nets that they share, where the pairs don't
-compare it; `known_mismatches` lists those as it lists the others, and
+point that the spec names (`moderate_match` and `precise_match` ask for
+them by default), and their drains' coupling to the nets that they
+share, where the pairs don't compare it (`precise_match`'s default);
+`known_mismatches` lists those as it lists the others, and
 the symmetry test reads them. Where the rules and their tolerances come
 from is in [proposals/done/matching.md](proposals/done/matching.md).
 

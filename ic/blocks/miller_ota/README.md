@@ -1059,7 +1059,10 @@ The measurements in this section are from the original SKY130 sizing.
 Current mismatch acceptance is reported in Results above.
 
 The schematic's matched groups (`intents=` in `miller_ota.py`; see
-"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+"Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
 
 * the input pair M1 and M2, and the mirror M3 and M4, precise: the
   offset from mismatch is theirs, and the spec holds it to 1 % of the

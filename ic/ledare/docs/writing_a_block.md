@@ -1310,12 +1310,61 @@ many variants at once, through layout and post-layout simulation, and
 prints a table of every expectation before and after layout. See
 [sweeps.md](sweeps.md).
 
-To compare a block across PDKs, render the reports as a datasheet:
+## Qualification tables
+
+Publish the current spec results in a generated file beside the block's
+README, and link to it from the README. Keep design reasons and historical
+experiments in prose; refresh the generated file after a change to the
+block or the framework. This avoids copying the current figures into
+several tables.
+
+First run the block's tests, including any recorded post-layout failure
+whose results you want to publish. Then render the reports as a datasheet:
 
 ```sh
 bazel run //ic/ledare/spec:datasheet -- \
-    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}/test.outputs/spec_report*.textproto
+    --output ic/blocks/inverter/qualification.md \
+    bazel-testlogs/ic/blocks/inverter/inverter_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
 ```
 
-The datasheet combines a block's reports, including any shards, into one column,
-summing evaluation and failure counts and keeping the worst margin across them.
+Directories include `spec_report*.textproto` recursively, including all
+shards. Overlapping paths count once. The datasheet combines the shards
+into one column per PDK and netlist, summing evaluation and failure counts
+and keeping the worst margin. Monte Carlo rows show both the estimate and
+its confidence bound. Failures, test errors and post-layout results
+without passing LVS remain visible. Different blocks or variants in one
+column are refused, so that one cannot silently replace another.
+
+Repeat the same command with `--check` to fail if the published file differs
+from the supplied reports, without writing it. This checks the document
+against those reports; run the tests first to make the reports current.
+Omit `--output` to print a datasheet instead.
+
+For a sizing or routing qualification point from a sweep, use
+`--sweep-variant` with its name and supply the `SweepReport` files:
+
+```sh
+bazel run //ic/ledare/spec:datasheet -- \
+    --sweep-variant base --output scratch/mirror_qualification.md \
+    scratch/mirror_qualification/{sky130A,gf180mcuD}/report.textproto
+```
+
+The table includes the point's dimensions, DRC, LVS, geometric matching
+and parasitic checks, followed by the same electrical tables. Missing
+checks and known shortfalls stay visible. A variant with errors or
+undeclared children is refused; inspect the full report before publishing
+it. Run separate commands for variants with different names.
+
+The measured area column in [the blocks' overview](../../blocks/README.md#area-and-power)
+comes from the committed layout goldens, rounded to whole µm². Its Bazel
+test runs without layouts or simulation:
+
+```sh
+bazel test //ic/blocks:area_table_check
+bazel run //ic/blocks:area_table -- --update
+```
+
+After updating goldens for an intended layout change, run the updater and
+commit the README with them. It changes only the measured areas; budgets,
+power figures and the reasons for limits remain authored. A new table row
+needs its source golden in `_AREA_GOLDENS` in `ic/blocks/BUILD.bazel`.

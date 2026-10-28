@@ -1,4 +1,4 @@
-"""The gradient case order, shared by Python and Bazel scheduling."""
+"""The gradient case order, which spec.py reads as a generated Python constant."""
 
 GRADIENT_CASES = tuple([
     (parameter, polarity, axis, sign)

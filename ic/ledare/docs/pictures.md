@@ -958,6 +958,44 @@ width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1
   the lines between them, between the outermost brackets of their transistor
   rows. The rows engine draws only its `m3` columns over a group's rows, and
   a picture may draw any layer there, so `clear` covers every layer.
+
+  A precise group's **no unrelated metal** rule allows at most 1 % of
+  *each member's* gate area under other nets' metal, on all conductors
+  together (`li`, the metals and capacitor top plates). A column centred
+  on a source/drain contact can cover the gates beside it even when it
+  lands only on the contact. For native rows at the least contact-to-gate
+  spacing, the pinned PDK descriptors give:
+
+  | PDK | Least `m3` width | Contact width | Contact edge to gate | Contact centre to gate | A centred `m3` column's gate overlap |
+  |---|---|---|---|---|---|
+  | sky130A | 300 nm | 170 nm | 55 nm | 140 nm | 10 nm into each adjacent gate |
+  | gf180mcuD | 280 nm | 220 nm | 150 nm | 260 nm | None; 120 nm from either gate |
+
+  The overlap is `max(0, column_width / 2 - (contact_width / 2 +
+  contact_to_gate))`. For a column crossing the full finger width,
+  each covered gate edge contributes
+  `overlap / (member_finger_count × gate_length)` of the member's gate
+  area. For example, one
+  SKY130 column between two gates of a 16-finger member with 150 nm
+  gates covers `2 × 10 / (16 × 150) = 0.83 %` of its gate area.
+  Crossing another row at two more edges covers 1.67 % in total, over
+  the precise limit. Count only edges of the member for which the
+  column's net is unrelated; overlapping metal counts once. Wider
+  columns or via pads can cover more; a column over a gate rather than
+  a contact can fail on either PDK.
+
+  Keep unrelated columns beside a precise pair's brackets when that
+  budget is tight, as the
+  [resistor-load preamplifier](../../blocks/resistor_preamp/README.md#layout)
+  does with its inputs and outputs. `clear` permits the rows' combined
+  terminal nets, whereas the matching rule permits each member's own
+  terminals and bulk: another member's gate or drain can be unrelated
+  even if `clear` accepts it. Check the drawn result with
+  `:<block>_<pdk>_matching`; its report names the nets and the percentage
+  over each member's gates. The
+  [descriptor files](../pdk/) supply the widths and contact spacings, and
+  [matching.py](../layout/matching.py) measures the union of the covered
+  gate area.
 - **`spacing(a, b, times=k)`.** Two disjoint sets of nets, each a net or a
   tuple of nets, and a whole number `k` of at least 2. On each metal from
   `m2` up, every shape of a net of one set stays at least `k` times that

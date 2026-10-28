@@ -1,23 +1,22 @@
 # Ledare design decisions: authored routing
 
-Authored routing on placed terminals; routing pictures, which state it as
-drawings and are a block's default layout wherever they can draw it (their
-syntax, expansion, edit tools and explain: most of the entries from "A
-picture's arrow ends a run at the cell's edge" on); and native row
+Authored routing on placed terminals: its principles, native row
 placement (`Layout.place_rows`, and `Layout.place_frames` for frames of
-rows side by side). See
+rows side by side), the lowering, the statements that the routing IR
+carries, and routing pictures, which state it as drawings and are a
+block's default layout wherever they can draw it (their syntax,
+expansion, edit tools and explain). See
 [routing.md](../routing.md) and [pictures.md](../pictures.md) for their
 use, and [proposals/done/routing.md](../proposals/done/routing.md) and
 [proposals/routing_pictures.md](../proposals/routing_pictures.md) for which
 blocks use them and what remains.
 
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Every change here reads "Authored routing", the principles; the other
+sections are by topic: read the one for your change, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## Authored routing
 
@@ -77,6 +76,35 @@ finished specimens. The constructor exporter uses supported module paths, withou
 promising to recover arbitrary original Python. *Rejected:* making geometric
 reflection an electrical-matching claim; changing solver objectives during a
 package extraction; treating unchanged bounding boxes as equivalent geometry.
+
+**The routing IR states no coordinate; typed objects place what is
+given.** A coordinate that a block's parameters or its native geometry
+give comes from a typed object, not from a number in the graph: a
+boundary that ends a port's exported wire at the edge where the schematic
+joins the port stands where the parameters state its pin (`Layout.pins_at`,
+by port and edge), and a wire that continues a terminal starts at the
+terminal's end (`continues=True`). The lowering derives both, in the
+block's own solve. *Rejected:* a general fixed coordinate in the IR
+(`Design.fix`, which this replaced: an escape hatch from typed objects to
+numbers that a picture or an agent could place anything with, against
+"Routing is authored on placed terminals": layout names typed objects,
+not coordinates).
+
+**Allow block authors to import the public routing package.** The purity
+boundary (decisions.md, "Strict scope, enforced by the build") admits
+exactly `ic.ledare.layout.routing` and `ic.ledare.layout.routing.pictures`,
+alongside `layout.layout`; the routing `Path` is a routing object, not a
+filesystem path. Internal layout imports and filesystem `Path` remain
+forbidden. *Rejected:* allowing all layout internals, or making block
+authors bypass the purity check to use the supported construction API.
+
+**Block code imports the pictures package as it imports the routing package.**
+`ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
+layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.
+*Rejected:* re-exporting the pictures from `ic.ledare.layout.routing`, which would
+make the IR package depend on its own front end.
+
+## Native rows and frames
 
 **Expose native rows before authored routing, with explicit spacing.**
 `Layout.place_rows` consumes the existing named `row` and `tap` objects,
@@ -409,6 +437,24 @@ wider, would stand 2260 nm apart derived and 860 nm stated); the rules
 between the frames' shapes as constraints of the room (which shapes they
 hold between depends on the heights that it solves for).
 
+**A tap row's rail is as tall as `place_rows` states, a choice of native
+placement.** A supply's rail that rows' sources strap to carries their
+current, and a picture doesn't draw it, so `width` can't size it:
+`Layout.place_rows(..., rail_widths={name: nm})` states how tall it draws a
+tap row's `m1` rail, by the row's name, at least the least that holds a
+via's pad, an even number of grid steps (a wire that continues it is
+centred on its middle); placement keeps the rows the space that its `m1`
+needs, wide metal's beyond the layer's wide width; the rows placed again
+wider, where a lowering widens their gaps, keep it (`NativeRows.rail_widths`);
+and the lowering takes the rail as drawn: a landing's pads within it, an
+array across its height, and a wire that continues it as tall. *Rejected:* the lowering widening the
+rail (it can't move the rows that the rail stands between); `width`
+covering rails (they are the rows', placed before the routing); a field of
+`tap(...)` (it is the rows engine's plan statement too, whose proto
+round trip every field keeps, and whose rails are at their least).
+
+## Adoption and assistance
+
 **Adopt authored routing one complete block at a time.** The interleaved current
 mirror owns its native-row/M1/M2 construction and uses it by default. Its
 framework specimens (`ic/framework_tests/current_mirror_case.py`) draw the
@@ -474,6 +520,8 @@ electrical qualification before changing defaults; the archived comparator's
 selected measurements are not full qualification. *Rejected:* promoting the
 archived private row reconstruction with these optional helpers, or bundling
 unqualified whole-block migrations into a diagnostic facility.
+
+## The lowering
 
 **Budget metric CPU work separately from scheduling delay.** A metric lowering
 keeps a 60 CPU-second work limit and a 300 wall-second outer limit, with each MILP
@@ -710,6 +758,33 @@ apart on none, as it did (as safe, at the cost of proofs sought on sides that
 can't hold); solving every proof again without presolve (a second solve for
 each of them); trusting the solver.
 
+**A native row's bound stands for the row's own layers.** `lower(...,
+object_layers=)` gives some placed objects layers, and an order keeps an
+item's shapes from such an object as from shapes on those layers: by the
+rules' space between the two layers, else by a grid, so that the item stays
+on its side. An object without layers stands for every layer, and keeps every
+shape the graph's largest space from it. `NativeRows.object_layers` gives each
+row's bound the layers that its shapes conduct on or join (not its wells and
+implants), and pictures and authored code pass them: on every layer, a column
+beside a row kept `m3`'s space from diffusion that `m3` never meets, which made
+pictures infeasible and cost channels height (proposals/routing_pictures.md,
+gap 5, and !140 measure it). Where a row's spacing kept two routes apart by
+accident, the proof asks for orders, which `draw` completes and authored code
+states; and the lowering fills a notch between an access's pad and other
+native metal of its net across its lane, as it fills the one between a pad and
+its own bar, refusing a fill narrower than the layer's least width. Rails,
+contacts' supports and per-net boxes still stand for every layer.
+*Rejected:* an order against a row that leaves the shapes off its layers free
+(a picture's columns moved over its rows, no longer where it draws them, the
+authored double tails lacked proofs, and solves slowed); the layers as part of
+`objects`' values (every reader of a row's bound would change); inferring a
+row's layers in the lowering from the shapes inside its bound (objects are
+names for bounds, and the proof reads the shapes); for the notch, what "The
+lowering fills the notch between a pad and the native metal that its run
+leaves" rejects.
+
+## Routing statements
+
 **Export a native terminal as a port without a wire.** `Design.export` accepts a
 `Terminal` as well as a `Wire`; the port's pin is then the terminal's placed
 window, which already carries the net. Lowering accepts such a terminal without
@@ -750,6 +825,70 @@ far (routing may extend beyond it); the pin's length in the objective; reflectin
 edges; the bottom and left edges at their greatest values in the difference solve,
 which would keep other wires where they were (it takes the larger cell on a tie,
 and the vias and bends on the way need it too).
+
+**A spacing keeps two sets of nets a whole number of each layer's least
+spacing apart, which the IR carries and the lowering keeps.** A picture
+states orders, not distances, and the rows engine's `Stack.spacing` counts
+pitches, which the lowering doesn't keep. `spacing(a, b, times=k)` (and
+`Design.spacing` in authored routing) asks that, on each metal from `m2` up,
+every shape of a net of one set stay at least k times that layer's least
+spacing from every shape of a net of the other, edge to edge. The factor is
+the unit of routers' non-default rules ("double spacing"): it means the same
+on every PDK and layer, so one picture's text serves both PDKs, and it maps
+one to one onto the separation proof, which works in gaps. It covers every
+routed shape from `m2` up, tracks as well as columns, on one layer at a
+time, and not the rows' own metal, which the lowering can't move. The IR
+holds it as a statement on nets: every order between their items keeps the
+distance where they face on a layer, and the proof asks it of every pair of
+their shapes on a layer, so that `draw` completes an order for two that no
+order relates, which keeps it too; a conflict's order lines name it. As
+`shield` does, it names what it keeps apart and not its images. The
+lowering keeps each spacing of the IR for `finish`, which checks the drawn
+cell, so that authored routing (`Design.spacing`) is checked as pictures
+are, on native rows or not. A net isn't spaced from its own shield, which
+stands within room for another wire of it: a spacing contradicts that once
+it asks for the room (from 3 times the least spacing where a layer's wires
+are as wide as its spacing) and short of it only narrows it, so stating both
+is contradictory or close to redundant. *Rejected:* `apart`, the audit's name (the field and the
+rows engine say spacing); nm (one picture serves PDKs whose rules differ, and
+each layer's spacing differs); pitches (the picture's wires and pads aren't
+on a grid, so a distance between centres would depend on drawn widths); room
+for n more wires (coarse, about three spacings for one, and no double
+spacing); columns only (a picture draws either direction on any layer, so an
+aggressor drawn sideways would dodge it: on the StrongARM's picture, the
+clock's tracks, not its column, were nearest the outputs on gf180mcuD); a
+least distance on the orders that the expansion writes (it misses the pairs
+that no order names, which the proof finds, and authored routing would have
+no statement); a distance per layer (nothing yet separates layers); images
+added implicitly, as `Stack.spacing` adds them (a picture's `shield` names
+one net, and the correspondences carry the geometry across). *Deferred:* one
+set against every other net, as a clock's non-default rule is, and factors
+that aren't whole numbers.
+
+**A width is a statement on nets, `width(nets, nm)`, which the lowering
+draws exactly, with arrays of cuts where wide wires meet.** A designer sizes
+a path that carries current, not a layer, so a picture states a width of
+nets beside its other techniques (`Design.width` in the IR): their routed
+wires from `m2` up are that wide, `m1`'s, in the contacts' lanes, their
+least. The width is an exact nm, from the block's parameters, and the
+lowering never chooses one; a via that no stated width meets is drawn as
+before, so what draws without widths draws the same. A net's images under
+the picture's declarations are stated as wide, and `finish` checks the
+drawn cell. How the lowering draws it is routing.md's ("Wire widths").
+*Rejected:* a width per layer, in `parse` or `draw`, which the audit
+proposed (gap 10: it widens every net's wires on the layer, costing every
+channel room and coupling for nets that carry nothing); a mark per run in
+the text (a cell has no room for a number, columns aren't to scale, and an
+image would need it twice; a width over some of a net's lines, `within=`,
+is deferred until a net needs it); a multiple of the least width (`m3`'s
+least is twice `m2`'s on sky130A, and a current needs an absolute width);
+a width derived from a current and the PDK's electromigration limits (the
+lowering would choose, and the pinned PDKs carry none); "at least" a width
+(the lowering would choose); a width per layer of a net (no block needs
+one yet); arrays wherever a via's pads have room, without a stated width
+(every layout would change, and the routing wouldn't say it).
+
+## Routing pictures
 
 **A picture's arrow ends a run at the cell's edge.** `↑`, `↓`, `←` or `→` (ASCII
 `^`, `v`, `<`, `>`) standing alone as a run's last cell, pointing out of it,
@@ -925,19 +1064,6 @@ process needs: one that doesn't stack vias would fail every m1-to-m3 via
 anyway); the glyphs `♦` and `▪` (emoji forms, two
 columns wide in some terminals) and `⬥` (neutral width, but in few
 monospace fonts).
-
-**The routing IR states no coordinate; typed objects place what is
-given.** A coordinate that a block's parameters or its native geometry
-give comes from a typed object, not from a number in the graph: a
-boundary that ends a port's exported wire at the edge where the schematic
-joins the port stands where the parameters state its pin (`Layout.pins_at`,
-by port and edge), and a wire that continues a terminal starts at the
-terminal's end (`continues=True`). The lowering derives both, in the
-block's own solve. *Rejected:* a general fixed coordinate in the IR
-(`Design.fix`, which this replaced: an escape hatch from typed objects to
-numbers that a picture or an agent could place anything with, against
-"Routing is authored on placed terminals": layout names typed objects,
-not coordinates).
 
 **A passive row's labels are its devices' terminals, by the schematic's
 names.** In a row of resistors' band, `R1.a` and `R1.b` are R1's terminals,
@@ -1159,98 +1285,6 @@ the plan's `Shield` and `Group` themselves (a plan's statements, with its
 images and its pitch); a shield of the column's layer alone (an aggressor one
 layer up could stand right over the column).
 
-**A spacing keeps two sets of nets a whole number of each layer's least
-spacing apart, which the IR carries and the lowering keeps.** A picture
-states orders, not distances, and the rows engine's `Stack.spacing` counts
-pitches, which the lowering doesn't keep. `spacing(a, b, times=k)` (and
-`Design.spacing` in authored routing) asks that, on each metal from `m2` up,
-every shape of a net of one set stay at least k times that layer's least
-spacing from every shape of a net of the other, edge to edge. The factor is
-the unit of routers' non-default rules ("double spacing"): it means the same
-on every PDK and layer, so one picture's text serves both PDKs, and it maps
-one to one onto the separation proof, which works in gaps. It covers every
-routed shape from `m2` up, tracks as well as columns, on one layer at a
-time, and not the rows' own metal, which the lowering can't move. The IR
-holds it as a statement on nets: every order between their items keeps the
-distance where they face on a layer, and the proof asks it of every pair of
-their shapes on a layer, so that `draw` completes an order for two that no
-order relates, which keeps it too; a conflict's order lines name it. As
-`shield` does, it names what it keeps apart and not its images. The
-lowering keeps each spacing of the IR for `finish`, which checks the drawn
-cell, so that authored routing (`Design.spacing`) is checked as pictures
-are, on native rows or not. A net isn't spaced from its own shield, which
-stands within room for another wire of it: a spacing contradicts that once
-it asks for the room (from 3 times the least spacing where a layer's wires
-are as wide as its spacing) and short of it only narrows it, so stating both
-is contradictory or close to redundant. *Rejected:* `apart`, the audit's name (the field and the
-rows engine say spacing); nm (one picture serves PDKs whose rules differ, and
-each layer's spacing differs); pitches (the picture's wires and pads aren't
-on a grid, so a distance between centres would depend on drawn widths); room
-for n more wires (coarse, about three spacings for one, and no double
-spacing); columns only (a picture draws either direction on any layer, so an
-aggressor drawn sideways would dodge it: on the StrongARM's picture, the
-clock's tracks, not its column, were nearest the outputs on gf180mcuD); a
-least distance on the orders that the expansion writes (it misses the pairs
-that no order names, which the proof finds, and authored routing would have
-no statement); a distance per layer (nothing yet separates layers); images
-added implicitly, as `Stack.spacing` adds them (a picture's `shield` names
-one net, and the correspondences carry the geometry across). *Deferred:* one
-set against every other net, as a clock's non-default rule is, and factors
-that aren't whole numbers.
-
-**A width is a statement on nets, `width(nets, nm)`, which the lowering
-draws exactly, with arrays of cuts where wide wires meet.** A designer sizes
-a path that carries current, not a layer, so a picture states a width of
-nets beside its other techniques (`Design.width` in the IR): their routed
-wires from `m2` up are that wide, `m1`'s, in the contacts' lanes, their
-least. The width is an exact nm, from the block's parameters, and the
-lowering never chooses one; a via that no stated width meets is drawn as
-before, so what draws without widths draws the same. A net's images under
-the picture's declarations are stated as wide, and `finish` checks the
-drawn cell. How the lowering draws it is routing.md's ("Wire widths").
-*Rejected:* a width per layer, in `parse` or `draw`, which the audit
-proposed (gap 10: it widens every net's wires on the layer, costing every
-channel room and coupling for nets that carry nothing); a mark per run in
-the text (a cell has no room for a number, columns aren't to scale, and an
-image would need it twice; a width over some of a net's lines, `within=`,
-is deferred until a net needs it); a multiple of the least width (`m3`'s
-least is twice `m2`'s on sky130A, and a current needs an absolute width);
-a width derived from a current and the PDK's electromigration limits (the
-lowering would choose, and the pinned PDKs carry none); "at least" a width
-(the lowering would choose); a width per layer of a net (no block needs
-one yet); arrays wherever a via's pads have room, without a stated width
-(every layout would change, and the routing wouldn't say it).
-
-**A tap row's rail is as tall as `place_rows` states, a choice of native
-placement.** A supply's rail that rows' sources strap to carries their
-current, and a picture doesn't draw it, so `width` can't size it:
-`Layout.place_rows(..., rail_widths={name: nm})` states how tall it draws a
-tap row's `m1` rail, by the row's name, at least the least that holds a
-via's pad, an even number of grid steps (a wire that continues it is
-centred on its middle); placement keeps the rows the space that its `m1`
-needs, wide metal's beyond the layer's wide width; the rows placed again
-wider, where a lowering widens their gaps, keep it (`NativeRows.rail_widths`);
-and the lowering takes the rail as drawn: a landing's pads within it, an
-array across its height, and a wire that continues it as tall. *Rejected:* the lowering widening the
-rail (it can't move the rows that the rail stands between); `width`
-covering rails (they are the rows', placed before the routing); a field of
-`tap(...)` (it is the rows engine's plan statement too, whose proto
-round trip every field keeps, and whose rails are at their least).
-
-**Allow block authors to import the public routing package.** The purity
-boundary (decisions.md, "Strict scope, enforced by the build") admits
-exactly `ic.ledare.layout.routing` and `ic.ledare.layout.routing.pictures`,
-alongside `layout.layout`; the routing `Path` is a routing object, not a
-filesystem path. Internal layout imports and filesystem `Path` remain
-forbidden. *Rejected:* allowing all layout internals, or making block
-authors bypass the purity check to use the supported construction API.
-
-**Block code imports the pictures package as it imports the routing package.**
-`ic.ledare.layout.routing.pictures` is a front end to the routing IR, made for
-layout code, so the purity boundary admits it beside `ic.ledare.layout.routing`.
-*Rejected:* re-exporting the pictures from `ic.ledare.layout.routing`, which would
-make the IR package depend on its own front end.
-
 **A block's pictures are module-level constants that its `*_layout.py`
 files parse,** each in the file of the layout that draws it; a picture that
 two layouts share stays in the default's file, which the other imports
@@ -1373,31 +1407,6 @@ anyway (its box gains fall from 2.3 and 5.3 % to 0.6 and 1.3 %, and the SKY130
 bank's to none); for two vias that one column joins, an order on their other
 layers (where the vias face on them, the orders of the tracks that they join
 already keep those apart, and `draw` adds one where nothing does).
-
-**A native row's bound stands for the row's own layers.** `lower(...,
-object_layers=)` gives some placed objects layers, and an order keeps an
-item's shapes from such an object as from shapes on those layers: by the
-rules' space between the two layers, else by a grid, so that the item stays
-on its side. An object without layers stands for every layer, and keeps every
-shape the graph's largest space from it. `NativeRows.object_layers` gives each
-row's bound the layers that its shapes conduct on or join (not its wells and
-implants), and pictures and authored code pass them: on every layer, a column
-beside a row kept `m3`'s space from diffusion that `m3` never meets, which made
-pictures infeasible and cost channels height (proposals/routing_pictures.md,
-gap 5, and !140 measure it). Where a row's spacing kept two routes apart by
-accident, the proof asks for orders, which `draw` completes and authored code
-states; and the lowering fills a notch between an access's pad and other
-native metal of its net across its lane, as it fills the one between a pad and
-its own bar, refusing a fill narrower than the layer's least width. Rails,
-contacts' supports and per-net boxes still stand for every layer.
-*Rejected:* an order against a row that leaves the shapes off its layers free
-(a picture's columns moved over its rows, no longer where it draws them, the
-authored double tails lacked proofs, and solves slowed); the layers as part of
-`objects`' values (every reader of a row's bound would change); inferring a
-row's layers in the lowering from the shapes inside its bound (objects are
-names for bounds, and the proof reads the shapes); for the notch, what "The
-lowering fills the notch between a pad and the native metal that its run
-leaves" rejects.
 
 **A picture's elements are named after its own names for columns and
 lines.** What a label draws is named after its bundle; a via or a bend after

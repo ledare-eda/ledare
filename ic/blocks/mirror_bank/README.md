@@ -541,7 +541,10 @@ as did `ibias_shield`, as the picture states its shield (see
 ## Matching
 
 The schematic's matched groups (`intents=` in `mirror_bank.py`; see
-"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+"Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
 
 * the bank, M0 to M4, 2 : 2 : 2 : 4 : 8 units, precise, as a DAC's
   current sources are: the picture was drawn for the bank as a

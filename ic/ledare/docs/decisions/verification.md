@@ -3,13 +3,11 @@
 DRC, LVS, extraction, post-layout specs, and the symmetry and matching
 tests.
 
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Its sections are by topic: a change reads the one for it, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## DRC and LVS
 
@@ -617,11 +615,15 @@ a device with multipliers make the choice arbitrary).
 
 **The mirror images of nets must have the same parasitics.**
 `name_<pdk>_symmetry` compares the extracted netlist through the schematic's
-mirror map (see `mirror.py`): each capacitance between two nets (or a net and
-the substrate) with that between their mirror images, and each resistance
-between two terminals of a net's network (a device's, as `M1.d`, or the
-pin's) with that between the terminals' mirror images. The copies of a
-device with multipliers are compared as sorted lists. A part's two ends are
+mirror map (see `mirror.py`), where the module's own `ParasiticSymmetry`
+intents ask for it (capacitances, resistances or both, on the nets that
+they name if they name any, less the capacitances that they exclude;
+schematics.md, "Schematic intents compose through `intents=`"): each
+capacitance between two nets (or a net and the substrate) with that
+between their mirror images, and each resistance between two terminals
+of a net's network (a device's, as `M1.d`, or the pin's) with that
+between the terminals' mirror images. The copies of a device with
+multipliers are compared as sorted lists. A part's two ends are
 one terminal there, as either may be on a net's mirror image. The bulk terminals are
 left out, as no current flows through them, and so are pins of nets on the
 axis, which are on one side where the parent connects them. Terminals that
@@ -643,13 +645,13 @@ shared tie ring made the StrongARM's outputs differ, and resistances by 1 ohm
 plus 2 %. A test extracts a mirrored pair and finds no difference, and one
 with a 5 µm wire on one drain and finds it. The test runs for every block
 with a layout, also one that is known to fail post-layout, and passes
-trivially without symmetric or mirrored pairs, or matched groups, which it
-compares too. Sweeps report it too, in column `sym`. Its report keeps
-every comparison with its limit, passing or not (`comparisons`), rather
-than only the one nearest its limit, which a group's rule keeps: an
-author tuning a layout follows particular pairs (the StrongARM's clock's
-coupling to each output). The StrongARM drawn
-with rows failed it at first: its latch's outputs crossed once, on two
+trivially without `ParasiticSymmetry` intents, or matched groups with
+electrical properties, which it compares too. Sweeps report it too, in
+column `sym`. Its report keeps every comparison with its limit, passing
+or not (`comparisons`), rather than only the one nearest its limit, which
+a group's rule keeps: an author tuning a layout follows particular
+pairs (the StrongARM's clock's coupling to each output). The StrongARM
+drawn with rows failed it at first: its latch's outputs crossed once, on two
 tracks at different distances from the vdd
 rail, which gave them up to 16 % different capacitances to vdd and to vss
 (all else matched within 0.011 fF and 0.17 %). With the outputs crossing on
@@ -702,11 +704,15 @@ doesn't need, and long wires would still be many nodes).
 **The symmetry test compares the members of matched groups, by their
 wiring at the block's operating point.** For each matched group of
 MOSFETs in the block's own module, the symmetry test compares its members
-by the parasitic rules of the group's level (proposals/done/matching.md, "From
-the extracted parasitics"), also in a block without pairs, where it used
-to compare nothing (the current mirror). It compares two members on each
-net that they share, every member's gate or one of every member's source
-and drain. From moderate up, the same drops: each member's mean, over
+by the electrical properties that the group declares
+(proposals/done/matching.md, "From the extracted parasitics";
+`moderate_match` asks for the same drops by default, and `precise_match`
+for the same coupling too;
+[intents.md](../intents.md#matching-helpers-and-overrides)), also in a
+block without pairs, where it used to compare nothing (the
+current mirror). It compares two members on each net that they share,
+every member's gate or one of every member's source and drain. The same
+drops (`WIRING_DROP_MATCH`): each member's mean, over
 its fingers in the extracted netlist, of the potential of its terminal
 on the net, with every device's current at the block's operating point
 (above) flowing into the net at its terminals and out at the net's pin,
@@ -724,24 +730,25 @@ tenth of the random one widens the offset's spread by half a percent. The
 drops compare members that are each other's mirror image too. The net
 that they share is then its own image, whose
 pin the pairs leave out, as it is on one side where a parent connects
-it; so the pairs compare the resistances between the members' terminals
-and other devices' on it, but never the members' drops to the pin, where
+it; so the pairs compare at most the resistances between the members'
+terminals and other devices' on it, never the members' drops to the pin, where
 the current that a mirror load's sources draw from the supply comes in.
 With 300 ohms to one of an OTA load's sources and 3 to the other, the
 pairs find nothing, and the drops find the sources 3 mV apart at 10 µA.
-At precise, the same coupling too: each member's drain's capacitance to
-the net per unit finger, within the capacitances' 0.01 fF plus 1 %; a
-member whose drain is on a net that the members share is left out, as a
-diode's is, on the gates' net, whose capacitance is every member's
-gate's; and two members that are each other's mirror image are left to
-the pairs, which compare the capacitances between their drains' nets and
-the net within the same tolerance, unless the mirrored pairs give one of
-those nets no image (`x` and `out` of an OTA). Groups of resistors,
-capacitors and instances are reported as not compared, as is a group
-whose members are in parallel, which the extracted netlist can't tell
-apart. The drops aren't computed without an operating point, or with the
-members off at it, below 1 nA a finger, where no current sets them: the
-test then fails unless `known_mismatches` lists them (see "A spec names
+The same coupling (`EQUAL_COUPLING_PER_UNIT`): each member's drain's
+capacitance to the net per unit finger, within the capacitances' 0.01 fF
+plus 1 %; a member whose drain is on a net that the members share is
+left out, as a diode's is, on the gates' net, whose capacitance is every
+member's gate's; and two members that are each other's mirror image are
+left to the pairs where a `ParasiticSymmetry` intent has them compare
+the capacitances between their drains' nets and the net, within the same
+tolerance, unless the mirrored pairs give one of those nets no image
+(`x` and `out` of an OTA). Groups of resistors, capacitors and instances
+are reported as not compared, as is a group whose members are in
+parallel, which the extracted netlist can't tell apart. The drops aren't
+computed without an operating point, or with the members off at it,
+below 1 nA a finger, where no current sets them: the test then fails
+unless `known_mismatches` lists them (see "A spec names
 its block's operating point"). The report lists every group, with each
 rule's number of comparisons, the worst of them and those over their
 limits, and sweeps count, in their `sym` column, the rules that groups
@@ -801,6 +808,20 @@ are held against is the schematic's); a test of their own for the
 groups' parasitics (the symmetry test has the extracted netlist, the
 networks and their factorization).
 
+**The symmetry calibration is planned by the group comparison itself,
+and reduced only from complete populations.** Which units and currents
+per finger need a sigma (above) is found by running
+`mirror.compare_groups` at the operating point's currents with a
+callback that records each request and returns a placeholder
+(calibration.py's `plan`): the requests depend on the devices, the
+currents and the extracted connectivity, never on sigma, so the
+comparison's own rules for members that are off or in parallel choose
+them. `collect` checks that the plan is bound to this PDK, circuit and
+extracted netlist and that every sample of every request is there, once,
+before computing each sigma from all of them in sample order.
+*Rejected:* a second group selector (it can drift from the comparison);
+combining partial deviations or omitting samples (changes the limits).
+
 **The symmetry test reads the parasitic rules of `known_mismatches`, and
 the matching test the others.** `known_mismatches` lists the parasitic
 rules as it lists the geometric ones (see "Shortfalls are listed by PDK,
@@ -817,7 +838,7 @@ rule reaches the matching test, which names it as no rule of either
 test's. The symmetry test passes if the groups fall short of, or leave
 unchecked, exactly those: it fails, naming them, on a rule that falls
 short or isn't checked and isn't listed, and on a listed one that the
-group meets, that its level doesn't ask for, or of a group that isn't
+group meets, that its intents don't ask for, or of a group that isn't
 compared (of resistors), that the block doesn't have, or of a placed
 block's group (`X1:M1/M2`), which its own block's test compares. Its
 output gives each listed rule's reason. A shortfall of matching is often
@@ -845,7 +866,7 @@ other rules would go unchecked); every entry passed to both tests, each
 ignoring the other's rules (neither could then tell a misspelt rule from
 the other test's); a dict of its own for the parasitic rules (a block
 would list one group's shortfalls in two places, under two forms, though
-both tests hold the group to the same level); the proposal's names, "the
+both tests read the same group's intents); the proposal's names, "the
 same drops" and "the same coupling" (one dict would name rules in two
 forms, and the matching test's departures from the proposal had already
 named these two `same drops` and `same coupling`); rejecting a listed
@@ -932,16 +953,17 @@ the layout takes to draw (specs.md, "Area, power and delay"); a test of
 another layout that a block's package keeps, which no action draws, draws
 it in process (`layout_matching_test`). It recognises the cell's fingers
 (`fingers.py`); and measures each group of transistors of the block's
-module by every rule of its level, with the tolerances of
-proposals/done/matching.md: unit devices, gate direction and distance
-(minimal); current direction, interdigitation, dummies, the same diffusion
-lengths and the same metal (moderate); common centroid, dispersion,
-compactness, the same well edges and no unrelated metal (precise). Its
-`MatchingReport` (`verification.proto`) has each rule's value, limit and
-verdict, what was measured in words, and the highest level that each group
-meets; the test prints the rules that fall short. Groups of resistors,
-capacitors and instances are listed as not checked until they have rules
-of their own.
+module by the geometric properties that it declares, with the tolerances
+of proposals/done/matching.md: unit devices, gate direction and distance
+(the minimal preset's); current direction, interdigitation, dummies, the
+same diffusion lengths and the same metal (moderate's too); common
+centroid, dispersion, compactness, the same well edges and no unrelated
+metal (precise's too). Its `MatchingReport` (`verification.proto`) has
+each rule's value, limit and verdict, what was measured in words, and,
+as a label only, the highest preset that each group meets (`custom` for
+another set that it meets); the test prints the rules that fall short.
+Groups of resistors, capacitors and instances are listed as not checked
+until they have rules of their own.
 On today's blocks, with the groups that proposals/done/matching.md assumed
 added to their modules by a scratch probe, the test gives the verdicts of
 the proposal's probe on all 94 groups and PDKs that it measures, and its
@@ -990,7 +1012,7 @@ no matching test of a block's, drawing only its targets' parameters, sees:
 of the parent's own code (an array's unit cell), or in a sweep's variant,
 at sizes that no target declares (the buffer with its second stage wider).
 So the matching test also measures the groups of every block placed in the
-cell, by every rule of their levels, named by the instance's path as
+cell, by their geometric properties, named by the instance's path as
 `Cell.flat` gives it (`X1:M1/M2`, `X1/X3:M1/M2`), with their nets as the
 parent names them. A rule that such a group falls short of is the placed
 block's (`inner`), and not counted, only if the cell of the parent's

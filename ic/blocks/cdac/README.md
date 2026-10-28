@@ -11,8 +11,9 @@ capacitance is to.
 * `cdac.py`: the schematic, a capacitor of multiplier 2^k per bit. The
   number of bits sets the ports, so the generator is code. The capacitors
   are a matched group at the precise level, as a DAC's are: their ratios
-  set its linearity (see "Symmetry and matching" in
-  `ic/ledare/docs/concepts.md`).
+  set its linearity (see "Matching helpers and overrides" in
+  `ic/ledare/docs/intents.md` and "Blocks declare their groups at the
+  levels their targets ask for" in `ic/ledare/docs/decisions/blocks.md`).
 * `cdac_bench.py`: each bit's weight, the fraction of a step on its bottom
   plate that reaches the floating top plate, C_k / (C_total +
   C_parasitic), and from the weights the DAC's DNL and INL (from the line

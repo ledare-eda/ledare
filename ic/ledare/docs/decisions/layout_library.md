@@ -5,60 +5,39 @@ golden tests. The automatic rows engine is in [rows.md](rows.md), authored
 routing in [authored_routing.md](authored_routing.md), and DRC, LVS and
 extraction in [verification.md](verification.md).
 
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Every change here reads "The layout library"; the other sections are by
+topic: read the one for your change, and any entry elsewhere whose title
+governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## The layout library
 
 **The layout engine stays in Python until its model holds; then its
-geometric core moves to Rust, whole.** The rows engine's concepts still
-change: twins, lost nets' tracks and their tiers, the four-track crossing
-and one pin per crossing net all came in the last weeks (!21, !25, !27,
-!29, !32), and a split into a generator, a plan format and a library that
-draws any plan is proposed (see [proposals/done/rows_scaffolding.md](../proposals/done/rows_scaffolding.md)).
-Ported now, it would be ported twice; in Python, a block's author can read
-and step through the code that draws the block; and speed is no reason
-yet, as a block's layout generator takes 2 to 21 ms and a random picture
-of two to four rows 4 to 6 ms. The geometric core (`tech`, `geometry`,
-`primitives`, `mos`, the rows engine, `connectivity`, and `cell`'s `Shape`
-and `Pin`, which they return) moves to Rust behind PyO3 when one of these
-holds: the plan model has held through three or four new blocks without
-its concepts changing; enumerating and scoring plans starts, where
-thousands of plans per picture at 5 to 20 ms each take minutes; or the
-engine's bugs keep being of the kind types catch. The port is mechanical,
-module by module, gated by the golden hashes of every block, size
-variant, test picture and random picture, with the Python engine as the
-reference until the two agree everywhere. From then, Rust owns everything
-that computes geometry, and Python everything that runs block code or
-external tools. So the rest
-of the geometry follows the core, by the same rule, calling it through the
-extension until it does: `passives` (resistors and capacitors) and
-`Layout`'s wiring and spacing (`connect`'s via stacks, `side_by_side`, the
-clearances). `Layout` itself, which block code calls, and the code that
-writes GDS and runs the checks' tools stay in Python. So that the port
-stays mechanical, the engine's stages stay functions of plain data, the
-plan's proto holds nothing that only Python has, and the rows' validator
-returns plain data (a path into the plan, what is wrong and what would be
-valid), which Python renders with the statement and where it was written.
-Unlike the schematic parser, which runs once per drawing and is cached by
-it, the core is called in-process from block code, so it must be an
-extension, and its stubs for ty are part of the port's cost: they cover
-the types that Python code and block code use (`Rect`, `Transform`,
-`Tech`, `Shape` and `Pin`, about 40 methods today) and the entry points
-that `Layout` calls. *Rejected:* Rust for the rows engine alone (it draws
-every row with `tech`, `geometry`, `primitives` and `mos`, which would
-then exist in both languages, kept in step); a subprocess per call, as the
-parser is (layout generators call the core many times per block, each
-time with the PDK's rules and the shapes drawn so far); staying in Python
-for good (enumeration and a solver need the speed, and Rust's types show
-what Python's don't: a stage that changes data that other stages read
-must take it as `&mut`, where `routing.routed` sets `MosRow.up` on the
-rows it is given without its signature saying so).
+geometric core moves to Rust, whole.** In Python, a block's author can
+read and step through the code that draws the block, and speed is no
+reason yet. The stages remain functions of plain data, the plan format
+stores no Python-only object, and validation returns structured problems
+for Python to render. A port is justified when the model has survived
+several new blocks, plan enumeration makes geometry the bottleneck, or
+type-related bugs justify the move. Golden hashes gate a mechanical port
+against the Python reference.
+
+Rust then owns geometric computation, behind an in-process Python
+extension: first the core (`tech`, `geometry`, `primitives`, `mos`, the
+rows engine, `connectivity`, and `cell`'s `Shape` and `Pin`), then
+`passives` and `Layout`'s wiring and spacing (`connect`'s via stacks,
+`side_by_side`, the clearances), which call the core through the
+extension until they move. Python retains block APIs, GDS writing and
+external-tool orchestration; the extension includes type stubs for its
+public types.
+*Rejected:* porting only the rows engine (duplicates shared geometry);
+a subprocess for each geometry call (repeats setup on a fine-grained
+API); moving before the model stabilizes (requires porting it twice);
+staying in Python for good (enumeration and a solver need the speed, and
+Rust's types show what Python's don't, such as which stage changes data
+that other stages read).
 
 **Ledare draws layouts itself, and layouts are data.** A layout is a cell
 of rectangles on named layers, each with the net it belongs to, in integer
@@ -138,7 +117,7 @@ with a scorecard, and models of what techniques buy) is listed in
 each to be proposed on its own.
 *Rejected:* inferring constraints from the netlist and leaving placement
 and routing to an algorithm (ALIGN's and MAGICAL's way, and the automatic
-placement that "Transistors are drawn in rows, from a picture" rejects:
+placement that "The rows engine places and routes stated rows" rejects:
 the technique is then the algorithm's, and a designer's constraints mean
 something only relative to its other choices, as "The rows' decisions are
 a plan" says of overrides that an engine re-solves around); a designer's
@@ -442,8 +421,9 @@ joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`,
 anywhere along the cell's height. The edges are the cell's own, before a
 parent turns it.
 That is intent, which the layout's technique must keep, so it is in the
-schematic, as symmetric and mirrored pairs are ("the schematic says what
-must hold, and the layout's techniques say how", concepts.md): a search
+schematic, as symmetric and mirrored pairs are (the schematic declares
+what must hold and the layout chooses techniques that satisfy it; see
+[concepts.md](../concepts.md#symmetry-and-matching)): a search
 varies how far pins reach within the edges that the schematic declares,
 and can't settle on pins that serve no parent. A parent reads it from
 the module of the block it places (`Block.edges`), as it reads the

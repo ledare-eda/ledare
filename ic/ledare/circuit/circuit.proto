@@ -324,8 +324,9 @@ message Aggressor {
 }
 
 // Devices or instances with explicit geometric and electrical intents:
-// two or more parts of one kind, each a whole number of one unit (see "Symmetry and matching" in
-// ic/ledare/docs/concepts.md). Members of different numbers of units state
+// two or more parts of one kind, each a whole number of one unit (see "A
+// matched group is two or more parts of one kind and one unit" in
+// ic/ledare/docs/decisions/schematics.md). Members of different numbers of units state
 // a ratio, such as a current mirror's 1 : 2. A part may be in more than one
 // group. Intents on the same members are combined additively.
 message MatchGroup {

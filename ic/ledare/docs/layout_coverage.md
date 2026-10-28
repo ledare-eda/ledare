@@ -14,6 +14,31 @@ pads, seal rings, the chip's fill) is left out.
 transistors, routed from pictures or by the rows engine, blocks of
 blocks, passives and shapes.
 
+## Direction
+
+The aim is design led by agents: a block offers implementation alternatives
+as parameters, and a sweep compares them after layout. An agent can then
+explore sizes and techniques together, perhaps with a solver that writes
+plans. [Concepts](concepts.md#where-layout-is-going-techniques-stated-not-drawn)
+states the four parts each technique needs: a way to state the choice, a
+drawing rule, an independent check and a reward or schematic requirement.
+
+ALIGN and MAGICAL infer constraints from a netlist and leave placement and
+routing to an algorithm, so a constraint's effect depends on that
+algorithm's other choices. BAG generators instead encode placement and
+routing in each block. Ledare's vocabulary makes techniques explicit,
+checked choices that different designs can use. Shapes remain available
+for what the vocabulary cannot express.
+
+A technique may arrive before it has all four parts, for a designer to
+choose by hand. A search needs all four: dummies cost area, but no current
+netlist models the etch or stress effects they even out; matching intent
+can require them. A cross-coupled quad costs wiring, and a gradient test
+can measure its offset benefit where Monte Carlo alone cannot; that
+benefit can fall short of its cost, as the comparators' plain pairs show
+(their READMEs' "Plain pair or quad"). The coverage table records what
+each technique has and what is still missing.
+
 ## Reading the table
 
 Each technique is a row: what it is for; how Ledare expresses it today,

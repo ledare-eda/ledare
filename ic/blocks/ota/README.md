@@ -667,13 +667,16 @@ directions and the polarities (gf180mcuD / sky130A):
 ## Matching
 
 The three blocks share the schematic's matched groups (`intents=` in
-`ota.py`; see "Symmetry and matching" in
-[concepts.md](../../ledare/docs/concepts.md)): the input pair M1 and M2,
-the load M3 and M4, and the tail mirror, M6 and the `tail_ratio` units of
-it that M5 is. The tail mirror is minimal in all three: it sets only the
-tail current, and moves both sides' currents alike. The pair's and the
-load's levels are each block's own, in its parameters (`input_matching`
-and `load_matching`), as their targets differ:
+`ota.py`; see "Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)): the input
+pair M1 and M2, the load M3 and M4, and the tail mirror, M6 and the
+`tail_ratio` units of it that M5 is. The tail mirror is minimal in all
+three: it sets only the tail current, and moves both sides' currents
+alike. The pair's and the load's levels are each block's own, in its
+parameters (`input_matching` and `load_matching`), as their targets
+differ:
 
 * `ota`: moderate, as an amplifier's whose offset from mismatch is one of
   its targets: the spec limits it to 10 mV at 3 sigma, beside the gain
