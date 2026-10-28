@@ -44,3 +44,15 @@ max_supply_current { amperes: 33e-6 }
 # search pays for the area that it adds, and a change of the layout that
 # makes the cell a little larger passes.
 max_area { square_meters: 537.5e-12 }
+
+# Where the use's chip runs for its lifetime, at which the electromigration
+# check holds the layout's wires and cuts to the PDK's limits. No use states
+# its lifetime or its supply, so these are the hottest temperature at which
+# any block's spec checks that it works, 125 C, and the supply's tolerance
+# in `pvt` (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
+# (ic/ledare/docs/proposals/electromigration.md, "The temperature and the
+# supplies").
+electromigration {
+  temperature { celsius: 125 }
+  supply_scales: [0.9, 1.0, 1.1]
+}

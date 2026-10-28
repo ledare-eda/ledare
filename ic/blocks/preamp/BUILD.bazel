@@ -51,11 +51,13 @@ ledare_block(
     # comparator (ic/blocks/cdac/requirements/sar_adc.bzl): the capacitor
     # array's column, the comparator's clock, smallest input and offset,
     # the load, the gain, the outputs' common mode, the large input, the
-    # offsets, and the supply current that the preamplifier may draw.
+    # offsets, the supply current that the preamplifier may draw, and where
+    # the chip runs for its lifetime.
     requirements = {
         process: {
             "clock_period": SAR_ADC[process]["comparator_clock_period"],
             "comparator_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
+            "electromigration": SAR_ADC[process]["electromigration"],
             "large_input_per_supply": SAR_ADC[process]["preamplifier_large_input_per_supply"],
             "load": SAR_ADC[process]["preamplifier_load"],
             "max_mean_offset": SAR_ADC[process]["preamplifier_mean_offset"],

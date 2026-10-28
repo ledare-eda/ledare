@@ -59,6 +59,12 @@ that the layout falls short of there, as `ledare_block`'s
 "X1:M1/M2") to a dict from each rule to why. The symmetry and the matching
 tests each read their own rules of it; a process without shortfalls has no
 key.""",
+        "known_overcurrents": """Dict from process to the shortfalls
+of the layout's wires and cuts that the electromigration test accepts
+there, as `ledare_block`'s `known_overcurrents` has them: a dict from a net
+to a dict from a layer to a dict of `at_most`, the worst ratio to its limit
+accepted, and `why`. A process without shortfalls has no key; a variant's
+are its own.""",
         "layout": """The layout generator, "module:function" as
 `generator`, or None for a block without a layout.""",
         "layout_generator": """The FilesToRunProvider of the binary that
@@ -66,6 +72,12 @@ draws the layout from a parameter file on a process
 (`name_layout_generator`; ic/ledare/layout/generate.py), in the exec
 configuration, which `block_layout` runs (ic/ledare/layout/layout.bzl), or
 None for a block without a layout.""",
+        "no_electromigration_check": """Why the electromigration test
+checks nothing, a fact of the use that `ledare_block`'s and
+`ledare_variant`'s `no_electromigration_check` states, or None: a string,
+the same on every process. The test requires it where the block's spec
+declares no DC state, or where the block has no spec, and refuses it
+where its spec declares one; a variant's is its own.""",
         "owner": """The label of the block whose code and parameters
 message these are, as `block` is written: a block's own `block`, and a
 variant's block's `owner`, also for a variant of a variant. Whether a

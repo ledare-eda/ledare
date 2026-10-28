@@ -1,7 +1,7 @@
 # Ledare design decisions: verification
 
-DRC, LVS, extraction, post-layout specs, and the symmetry and matching
-tests.
+DRC, LVS, extraction, post-layout specs, and the symmetry, matching and
+electromigration tests.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -1185,16 +1185,208 @@ in one argument (it would still need quoting, and an entry is three
 strings that `|` joins, a trivial encoding, where `ledare_block`'s
 `parameters` are nested dicts, which need one such as JSON).
 
+## The electromigration test
+
+**A layout's wires and cuts are held to the PDK's electromigration limits
+by a test per block and PDK, at the DC states that its spec declares.**
+`:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration.py),
+which `_layout_checks` in ledare.bzl makes beside the symmetry and
+matching tests for every block with a layout, reads the cells and the
+circuit that the layout action drew (LedareLayoutInfo), and each DC
+state's device currents (specs.md, "Hooks and DC states") from a pool of
+its own, `name_<pdk>_electromigration_simulations`
+(`electromigration_simulations` in ic/ledare/spec/simulation.bzl), which
+its program plans in two stages, the operating point with the schematic
+under test, then each device held at its terminals' voltages
+(operating_point.py), as cached actions keyed by their requests. A rule
+writes its arguments from LedareBlockInfo and LedareLayoutInfo, as the
+symmetry test's. It isn't a case of the spec: it changes nothing that a
+spec measures, and a block that fails it isn't a known post-layout
+failure. It simulates each state at the use's junction temperature
+(specs.md, "A use states where its chip runs for its lifetime, ..."),
+at the typical corner and the nominal supply, the least that finds
+today's shortfalls (proposals/electromigration.md, step 2; the other
+corners and supplies add at most 4 % on the folded cascode), and takes,
+wire by wire, the worst of the states. Its ElectromigrationReport
+(verification.proto) has, for each net that carries current, 1 pA or
+more (less is leakage), its largest current; for each layer of its
+metal, its worst cross-section against the limit, with its length (the
+wire's width), place and the drawn shapes that it crosses, and for each
+cut layer its worst cut, each with the state, set of resistances and
+exit that put the most through it; and every wire and cut over its
+limit (below). The test takes 2 to 5 s. *Rejected:* a case of the spec
+(as above); drawing the layout again, as the matching test once did (the
+folded cascode's takes 363 s);
+the symmetry test's nominal operating point at 27 °C (the limits are the
+use's temperature's, and the currents change with it).
+
+**The limits and the resistances are the PDK descriptor's, as its sources
+give them.** `Pdk.electromigration` (pdk.proto), beside `layout`, as no
+layout generator reads it: a column of limits per temperature that a
+source tabulates, each wire's average current per µm of drawn width and
+each cut's per cut, unidirectional and bidirectional; the wires and cuts
+that no source limits (`unlimited`, reported with their worst values);
+and every conductor's resistance per square and every cut's per cut,
+typical and at the extraction's high and low corners, a contact's by the
+conductor below it and, on diffusion or a tap, by its implant. An entry
+that names a conductor or an implant applies to it, one that leaves it
+empty to every other. A use's temperature takes the column of the
+coolest tabulated temperature at or above it, and one hotter than every
+column fails, never extrapolated (`Tech.limit_column`). gf180mcuD's are
+its design manual's tables 14.3 and 14.4 at 85, 110 and 125 °C, its
+`capm` unlimited and its MIM vias Via4's; the resistances, both PDKs',
+are their Magic tech files' (style ngspice), but for sky130A's MIM top
+plate, which the tech file gives none, and for which the descriptor takes
+RSCAPM, "MiM top plate sheet resistance", 5.8 Ω a square, 4.8 to 6.8, of
+SkyWater's device details (google/skywater-pdk,
+docs/rules/device-details/cap_mim/cap_mim-table0.rst), as its comment
+says; GF180MCU's low variants give
+every cut 0 Ω, no bound, so its cuts' low value is their typical. sky130A
+has no limits until step 4, so the test reports every block on it as
+unchecked. tech_test.py checks every descriptor for a limit of every wire
+and cut that isn't unlimited, in every column, and a resistance of each,
+and pins the manual's figures. *Rejected:* the limits in `LayoutRules`
+(no layout code draws by them); one figure per limit derated by the
+manual's formula (it gives only thin metal's columns, and holds below
+110 °C); reading Magic's tech file when the check runs (the test would
+need the PDK's files); borrowing a neighbouring layer's resistance for
+sky130A's plate (the foundry gives its own).
+
+**Each net's current is split over a mesh of its drawn metal, and a wire
+is held to its limit at its cross-sections.** The limits are an average
+current per µm of drawn width, linear in the width, so what the check
+holds to a metal's limit is the current through a whole cross-section of
+a net's metal on a layer over the section's width: for a straight wire,
+its current over its width. The union of a net's shapes on each layer is
+meshed on the metal's own edges, the grid lines through every shape's
+edge, so that no cell straddles an edge and each piece of metal counts
+once however the shapes were drawn; the intervals between lines are split
+so that no cell is longer, either way, than the layer's least width (its
+narrowest shape's, where the descriptor gives none), and each cell more
+than 3 times as long as wide is split along its length (`MESH_SIZE`,
+`MESH_ASPECT`). It is a finite-volume network: each cell a node,
+neighbours joined by the layer's resistance per square times the
+distance between their centres over the length of their shared edge. A
+cross-section is a maximal span of the union along a grid line, x or y
+constant, crossing it from edge to edge; its figure is the current
+through the span over its length; each line's spans are taken in both
+directions, and a wire's own cross-sections are the spans across it,
+which carry its current. The worst of each net and layer is reported
+with the drawn shapes that it crosses and where, as a wire with its
+width; a wire over its limit is a straight run of metal over it, the
+cross-sections on one axis whose spans overlap with unbroken metal
+between them, at its worst, so that a rail is one wire however its
+shapes were drawn and wherever stubs join it, and an L's arms are two.
+The current density at a point isn't checked. Halved, the bounds move
+today's blocks' worst figures by less than 1 % (the proposal's step 2
+gives the figures and the time it takes). Two shapes of a net's metal
+that overlap only at a corner fail the test where the diagonal across
+their overlap is narrower than either shape's least side: staggered
+along both axes, they leave the union two concave corners facing each
+other across the overlap, and the metal narrows to the diagonal between
+them, which no cross-section crosses (two 1.5 µm wires that overlap
+0.3 µm by 0.3 µm would read as 1.5 µm wide where they are 0.42 µm), and
+which DRC bounds only at the least width; another shape that fills a
+corner doesn't change it. A cut or a contact joins the cells that it
+overlaps; each compact array of cuts, no longer than the widest
+conductor that it joins is wide, is one resistor
+whose cuts share its current, and each other cut, as a finger's row of
+contacts, its own; cuts are held to their limit per cut. Diffusion, taps
+and poly join nothing, as no DC current flows through a gate: a contact
+on one is a node of its own, where its share of what enters the shape's
+region (touching shapes of its net, diffusion and taps together)
+enters, by its cuts. Current enters at each MOSFET finger's source and
+drain, the device's shared equally by its fingers (fingers.py), and at
+each resistor strip's heads; a resistor that draws current where the
+cell has none of its strips fails, as a strip that no resistor has does.
+What enters a region that no contact joins to metal, as series devices
+share, adds up to nothing at each state, within 0.1 % of the sum of the
+sizes of the devices' currents into it at that state, and so does what
+enters a piece of a net's metal that no pin leads out of, or the test
+fails: a numerical check that the simulated currents balance
+(`KCL_TOLERANCE`), not a design limit. A sparse LU factorization of each
+net's network gives each face's and cut's current at the descriptor's
+typical, high and low resistances, the worst kept, as loops split a
+current by the ratios that the process varies (the folded cascode's
+supplies; proposals/electromigration.md, "What it would find today");
+with the current leaving at each pin alone, at its middle and at either
+end of its shape, as far in as half its width, and at every pin joined
+at its middle, as a parent may join a strap anywhere and needn't join
+every pin. Each is a point, the cells that hold it joined, not every
+cell under the pin, which would short a strap that a pin covers, and a
+pin whose middle or ends aren't over its net's metal fails. A net
+without a pin draws what it is fed. A later state, set or exit names the
+worst only where its current is larger beyond rounding, so that in a
+tree the typical set is named. A cell that places others, whose wires
+carry its children's currents, is reported as unchecked until blocks of
+blocks (step 6), and its target's opt-out stays as strict as any
+other's.
+*Rejected:* each rectangle whole, as a chain of resistors along its
+longer side, as the proposal's probe built them (overlapping shapes
+become parallel wires and halve the current: the Miller OTA's `vdd`
+track, a strip drawn over two pads, read 0.99 of its limit where it
+carries 1.98); a shape cut where one as wide or wider covers it across
+(it misses offset overlaps, which neither covers across); the union split
+into slabs along a fixed axis (orientation-dependent: horizontal and
+vertical slabs differed by 17.5 % on the power switch's `vdd` `m1`, whose
+1.5 µm rail vertical slabs chop between the straps that cross it, and
+11.4 % on the Miller OTA's `x` `m1`, where they leave a 0.23 µm slab
+beside two 15 nm slivers of an offset shape); the axis chosen per
+connected region (a region with wide wires both ways is chopped one
+way); cutting under wider shapes and then splitting what still overlaps
+(two special rules for two failure modes); the current density at a
+point (at a wire's inside corner it peaks higher the finer the mesh,
+which the limits don't mean); measuring a corner overlap's diagonal (no
+layout draws one, and refusing it costs a block nothing); a wire as the
+shapes that a cross-section crosses (a rail that stubs join read as
+many, the Miller OTA's `vdd` `m1` as 21); refusing a cell that places
+others (a block of blocks with a DC state could never pass: its opt-out
+is refused, and `known_overcurrents` can't list what isn't measured);
+Kirchhoff's law over a tree alone (the folded cascode's supplies have
+loops); Magic's `extresist` (its resistors have no widths, and it merges
+them); a poly shape as one node joining its contacts, as the probe made
+it (it could short two pieces of metal through a gate at 0 Ω).
+
+**Shortfalls are listed by PDK, net and layer, with the worst ratio
+accepted; a target opts out of the check by naming it.**
+`known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
+"..."}}}}` in `ledare_block` and `ledare_variant`, which reach the test as
+`--known=<net>|<layer>|<at_most>|<why>`: the test fails on a wire over
+its limit on a net and layer that no entry lists, on a listed one whose
+worst exceeds `at_most`, on one that no longer falls short, and on one
+that names no net that carries current or no layer of it, or a layer
+without a limit; it isn't tagged manual, so a block's other nets stay
+checked, and a second wire of a listed layer passes within the bound,
+named in the report. `at_most` is a number above 1 and `why` isn't
+blank, or the BUILD file fails to load. `no_electromigration_check =
+"why"` says that the check has nothing to read: the test requires it
+where nothing declares a DC state, a spec that refuses them or a block
+without a spec (as the symmetry test's drops are listed for one), and
+refuses it where the spec declares one, so that it can't go stale; with
+it the test reports "unchecked: <why>". A block without a spec lists it
+too, as the rule is that an opt-out names the check, with a reason,
+wherever the check has nothing to read. It is the target's, a plain
+string, the same on every PDK, and a variant's own, as each is a use; a
+known shortfall listed where the check measures nothing (an opt-out, a
+PDK without limits, a block of blocks) fails. The targets that opt out
+today and the blocks that list shortfalls are in the proposal's step 2
+and the blocks' READMEs. *Rejected:* a report that fails nothing (a wire
+that wears out is a design error, and a report alone rewards no width);
+entries without a bound (a listed shortfall could grow unseen); the
+spec's refusals alone as the opt-out (nothing there says that the check
+is off); an opt-out keyed by PDK (one string repeated, or inconsistent);
+the opt-out in the spec (it can't tell one use from another); no test for
+a block without a spec (its BUILD file would say nothing of the check
+that it misses).
+
 ## Deferred
 
-* **Electromigration.** Nothing checks the current in a block's wires
-  and vias against the foundry's limits, so a width stated for a current
-  has no reward, and a block states its widths from its own arithmetic,
-  as the folded cascode's parameters do (blocks.md, "The folded
-  cascode's supplies are as wide as electromigration asks of one strap
-  and its vias").
-  [proposals/electromigration.md](../proposals/electromigration.md)
-  designs a check, decided and not built.
+* **Electromigration beyond one condition.** The electromigration test
+  (above) simulates each DC state at the typical corner and the nominal
+  supply, holds sky130A's blocks to no limit, and checks no switching
+  block and no block of blocks:
+  [proposals/electromigration.md](../proposals/electromigration.md)'s
+  steps 3 to 6, decided and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

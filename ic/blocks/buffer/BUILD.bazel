@@ -31,6 +31,10 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
+# Why the electromigration tests of the buffer and its second stage check
+# nothing.
+_LOGIC = "CMOS logic, whose spec declares no DC state: unchecked until its activity is declared (step 5 of proposals/electromigration.md)"
+
 # The second stage: the inverter three times as wide, with the buffer's
 # load, _LOAD, and the limits of its files (requirements/inverter_x3/,
 # whose comments say why each is what it is): the delay and the energy at
@@ -39,6 +43,8 @@ py_proto_library(
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
+    # As the inverter's own target, a use of its own.
+    no_electromigration_check = _LOGIC,
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -84,6 +90,10 @@ ledare_block(
     },
     generator = "buffer:buffer",
     layout = "buffer_layout:buffer_layout",
+    # Its spec declares no DC state, CMOS logic drawing no current at rest
+    # but leakage, and its activity is unchecked until step 5 of
+    # ic/ledare/docs/proposals/electromigration.md declares it.
+    no_electromigration_check = _LOGIC,
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     # Its load, which its second stage shares, over its files' delay,

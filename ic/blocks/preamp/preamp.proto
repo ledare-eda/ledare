@@ -58,4 +58,9 @@ message PreampRequirements {
   ledare.Current max_supply_current = 13 [features.field_presence = LEGACY_REQUIRED];
   // The most area of the cell that the layout generator draws.
   ledare.Area max_area = 14 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime, the junction temperature and
+  // the supplies, which the electromigration check holds the layout's wires
+  // and cuts to (ic/ledare/layout/electromigration.py): stated on each
+  // process whose descriptor gives electromigration limits.
+  ledare.Electromigration electromigration = 15;
 }

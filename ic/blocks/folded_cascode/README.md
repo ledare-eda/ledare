@@ -1015,7 +1015,7 @@ straps; a picture could stand the pins at the cell's edges, which would
 lengthen the inputs' and the output's runs, for a parent that no block
 is yet.
 
-### 6. The supplies are as wide as one strap's current and its vias ask, which nothing checks
+### 6. The supplies are as wide as one strap's current and its vias ask
 
 *Intent: the layout isn't told the currents; the parameters state the
 width.*
@@ -1042,8 +1042,8 @@ GF180MCU's design manual (section 14.2) allows 0.67 mA per µm of metal
 width at 125 °C, the spec's hottest condition, and 0.18 mA per via. The
 rows engine drew every wire at its least width, so its supplies' 0.28 µm
 columns carried 1.0 mA per µm joined at both, and 2.0 joined at one: a
-design error that neither DRC nor the spec checks, nor anything else in
-Ledare (decisions/verification.md, Deferred). The parameters now state
+design error that neither DRC nor the spec checks, and that nothing else
+in Ledare checked then. The parameters now state
 the width of `vdd`'s and `vss`'s wires from `m2` up (`supply_width`,
 `width(...)` in the picture), 0.90 µm: 557 µA through one strap is
 0.62 mA per µm, which 0.831 µm would hold, and its vias need two cuts at
@@ -1058,8 +1058,12 @@ being the narrower. The rails stay at their least height, 0.38 µm: along
 a rail runs at most a side's current, about 140 µA, 0.37 mA per µm. The
 width sizes the two tracks that collect sources too, which carry about
 120 µA each way and needed it only for their vias, as a width is stated
-on nets. None of this is measured: it is the parameter file's
-arithmetic.
+on nets. The electromigration test (`:folded_cascode_gf180mcuD_electromigration`)
+now measures it, at 125 °C, the typical corner and the nominal supply,
+with the current split over the drawn metal: a `vss` strap joined at one
+end carries 0.615 mA per µm, 0.92 of the limit, and a `vdd` strap's
+landing on the bottom rail 0.161 mA a cut on its two `via1`s, 0.90; the
+tail's `m3` column, at its least width, 0.68.
 
 The widths cut the supplies' drops to a third: MB1's source stands 1.23 mV
 above `vss`'s pin, 3.61 mV in the rows engine's layout, at the operating

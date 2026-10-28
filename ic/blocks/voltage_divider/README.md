@@ -148,6 +148,20 @@ the ratio. The shapes added are the vias, the straps and their `m1` runs,
 and the terminals' `m1`, which a row of resistors draws as large as a via's
 pad.
 
+### Electromigration
+
+Across the supply, where it draws the most, the divider carries 224 µA
+at 125 °C on gf180mcuD (its 14.7 kΩ is lowest there), 168 µA at 2 + 2,
+and the picture draws its wires at their least widths: the `m1` from each
+unit's head, 0.23 µm, carries 0.97 mA per µm at 2 + 1, 1.45 of
+GF180MCU's limit at 125 °C (its design manual, section 14.2), and 1.09
+at 2 + 2; `vin`'s and `vss`'s straps, 0.28 µm on `m3`, 1.19, and the one
+`via1` and `via2` where each lands, 1.24. The electromigration test
+(`:voltage_divider_gf180mcuD_electromigration`) finds them, and
+`known_overcurrents` lists them until the picture states widths
+(`width`), which a change of its own will; on sky130A, whose descriptor
+gives no limits yet, the test reports the divider as unchecked.
+
 ## Matching
 
 The unit resistors R0 to R2 are a matched group at the moderate level

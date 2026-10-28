@@ -7,7 +7,7 @@ import unittest
 
 from google.protobuf import text_format
 
-from ic.ledare.layout.tech import Enclosure, Tech, TechError
+from ic.ledare.layout.tech import NODE_LAYERS, RESISTANCES, Enclosure, Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 
@@ -82,6 +82,24 @@ layout {
   rules { layer: "diff" other: "contact" enclosure_nm: 20 end_enclosure_nm: 5 }
   rules { layer: "poly" other: "diff" space_nm: 0 }
   metals: ["m1", "m2"]
+}
+electromigration {
+  columns {
+    temperature { celsius: 100 }
+    limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+    limits { layer: "contact" below: "poly" unidirectional_ma: 0.1 }
+    limits { layer: "contact" unidirectional_ma: 0.2 }
+    limits { layer: "contact" unidirectional_ma: 0.3 }
+  }
+  columns {
+    temperature { celsius: 50 }
+    limits { layer: "m1" unidirectional_ma: 2 bidirectional_ma: 3 }
+  }
+  unlimited: "m2"
+  resistances { layer: "m1" typical_ohms: 0.1 high_ohms: 0.2 low_ohms: 0.05 }
+  resistances { layer: "contact" implant: "nplus" typical_ohms: 5 }
+  resistances { layer: "contact" below: "diff" implant: "nplus" typical_ohms: 6 }
+  resistances { layer: "contact" below: "poly" typical_ohms: 7 }
 }
 """
 
@@ -183,6 +201,80 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(gf180.cut("contact").size_nm, 220)
         self.assertEqual(sky130.area("nwell"), 0)
 
+    def test_current_limits(self) -> None:
+        """The design manual's tables 14.3 and 14.4 at 125 and 110 C: thin
+        metal and MetalTop 11 kA (gf180mcuD's m5), per um of drawn width;
+        the COMP and POLY2 contacts and a via, per cut. A temperature takes
+        the coolest column at or above it."""
+        gf180 = self.gf180
+
+        def limit(layer: str, celsius: float, below: str = "") -> float:
+            return gf180.current_limit(layer, celsius, below).unidirectional_ma
+
+        self.assertEqual(limit("m1", 125), 0.67)
+        self.assertEqual(limit("m4", 125), 0.67)
+        self.assertEqual(limit("m5", 125), 1.5)
+        self.assertEqual(limit("contact", 125, "diff"), 0.18)
+        self.assertEqual(limit("contact", 125, "tap"), 0.18)
+        self.assertEqual(limit("contact", 125, "poly"), 0.14)
+        self.assertEqual(limit("via2", 125), 0.18)
+        self.assertEqual(limit("capm_via", 125), 0.18)
+        self.assertEqual(limit("m3", 110), 1.0)
+        self.assertEqual(limit("via1", 110), 0.28)
+        self.assertEqual(gf180.current_limit("m2", 125).bidirectional_ma, 1.0)
+        self.assertEqual(limit("m1", 111), 0.67)
+        self.assertEqual(limit("m1", 100), 1.0)
+        self.assertEqual(limit("m1", 27), 2.09)
+        self.assertEqual(gf180.limit_column(-40).temperature.celsius, 85)
+        with self.assertRaisesRegex(
+            TechError,
+            "no source covers gf180mcuD at 130 °C: its electromigration limits "
+            "are tabulated at 85, 110, 125 °C",
+        ):
+            gf180.current_limit("m1", 130)
+        self.assertEqual(gf180.unlimited, {"capm"})
+        with self.assertRaisesRegex(TechError, "limits no current of capm"):
+            gf180.current_limit("capm", 125)
+        # SKY130's are step 4's of proposals/electromigration.md.
+        self.assertFalse(self.sky130.current_limits)
+        self.assertTrue(gf180.current_limits)
+        with self.assertRaisesRegex(
+            TechError, "sky130A's descriptor gives no electromigration limits"
+        ):
+            self.sky130.current_limit("m1", 90)
+
+    def test_resistances(self) -> None:
+        """The Magic tech files' resistances, per square and per cut: typical,
+        high and low; GF180MCU's cuts at their typical value at the low
+        corner, where the tech file gives 0 ohms."""
+        gf180, sky130 = self.gf180, self.sky130
+        self.assertEqual(
+            [gf180.resistance("m1", corner) for corner in RESISTANCES],
+            [0.090, 0.104, 0.076],
+        )
+        self.assertEqual(
+            [gf180.resistance("m5", corner) for corner in RESISTANCES],
+            [0.040, 0.049, 0.031],
+        )
+        self.assertEqual(
+            [gf180.resistance("via3", corner) for corner in RESISTANCES],
+            [4.5, 15, 4.5],
+        )
+        self.assertEqual(gf180.resistance("contact", "typical", "diff", "nplus"), 6.3)
+        self.assertEqual(gf180.resistance("contact", "typical", "tap", "pplus"), 5.2)
+        self.assertEqual(gf180.resistance("contact", "typical", "poly"), 8.0)
+        self.assertEqual(gf180.resistance("contact", "low", "poly"), 8.0)
+        self.assertEqual(
+            [sky130.resistance("via1", corner) for corner in RESISTANCES],
+            [4.5, 15, 2.0],
+        )
+        self.assertEqual(sky130.resistance("li", "typical"), 12.8)
+        self.assertEqual(sky130.resistance("contact", "typical", "diff", "pplus"), 585)
+        self.assertEqual(sky130.resistance("contact", "high", "poly"), 252)
+        self.assertEqual(sky130.resistance("capm", "typical"), 5.8)
+        self.assertEqual(gf180.wires, ("m1", "m2", "m3", "m4", "m5", "capm"))
+        self.assertEqual(sky130.wires, ("li", "m1", "m2", "m3", "m4", "m5", "capm"))
+
     def test_wide_metal(self) -> None:
         """met4.5b: more space next to met4 wider than 3 um; M4.2b and MT.2b
         next to metal wider than 10 um. None for layers without a rule."""
@@ -257,6 +349,40 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(tech.connects("contact"), ("diff", "poly", "m1"))
         self.assertTrue(tech.is_conductor("poly"))
         self.assertFalse(tech.is_conductor("via1"))
+
+    def test_current_limits_by_temperature_and_conductor(self) -> None:
+        tech = self.tech
+        self.assertEqual(tech.current_limit("m1", 50).unidirectional_ma, 2)
+        self.assertEqual(tech.current_limit("m1", 60).unidirectional_ma, 1)
+        # The entry for a contact's conductor, else the one for any.
+        self.assertEqual(
+            tech.current_limit("contact", 60, "poly").unidirectional_ma, 0.1
+        )
+        with self.assertRaisesRegex(
+            TechError, "limits at 100 °C give no one limit of contact on diff"
+        ):
+            tech.current_limit("contact", 60, "diff")
+        with self.assertRaisesRegex(
+            TechError, "limits at 50 °C give no one limit of contact on poly"
+        ):
+            tech.current_limit("contact", 40, "poly")
+        with self.assertRaisesRegex(TechError, "toy limits no current of m2"):
+            tech.current_limit("m2", 60)
+        with self.assertRaisesRegex(TechError, "no source covers toy at 101 °C"):
+            tech.current_limit("m1", 101)
+
+    def test_resistances_by_conductor_and_implant(self) -> None:
+        tech = self.tech
+        self.assertEqual(tech.resistance("m1", "high"), 0.2)
+        self.assertEqual(tech.resistance("contact", "typical", "diff", "nplus"), 6)
+        self.assertEqual(tech.resistance("contact", "typical", "tap", "nplus"), 5)
+        self.assertEqual(tech.resistance("contact", "typical", "poly"), 7)
+        with self.assertRaisesRegex(
+            TechError, "gives no one resistance of contact on tap through pplus"
+        ):
+            tech.resistance("contact", "typical", "tap", "pplus")
+        with self.assertRaisesRegex(TechError, "gives no one resistance of m2"):
+            tech.resistance("m2", "typical")
 
     def test_snapping_to_the_grid(self) -> None:
         tech = self.tech
@@ -352,6 +478,66 @@ class DescriptorTest(unittest.TestCase):
             self.assertGreater(mos.contact_to_gate_nm, 0, name)
             self.assertGreater(mos.poly_contact_to_diff_nm, 0, name)
             self.assertGreater(tech.rules.max_tap_distance_nm, 0, name)
+
+    def test_electromigration_limits(self) -> None:
+        """A descriptor with limits gives, in every column, one for every
+        wire and cut of the check's network that isn't unlimited, for a
+        contact on each conductor below it, a steady current no more than
+        a reversing one; and every unlimited layer is one of those."""
+        for name in _PDKS:
+            tech = Tech(pdk_lib.load(name))
+            rules = tech.pdk.descriptor.electromigration
+            cuts = [cut.name for cut in tech.rules.cuts]
+            self.assertLessEqual(tech.unlimited, {*tech.wires, *cuts}, name)
+            for column in rules.columns:
+                celsius = column.temperature.celsius
+                for layer in tech.wires:
+                    if layer in tech.unlimited:
+                        continue
+                    with self.subTest(pdk=name, celsius=celsius, layer=layer):
+                        limit = tech.current_limit(layer, celsius)
+                        self.assertGreater(limit.unidirectional_ma, 0)
+                        self.assertLessEqual(
+                            limit.unidirectional_ma, limit.bidirectional_ma
+                        )
+                for cut in tech.rules.cuts:
+                    if cut.name in tech.unlimited:
+                        continue
+                    for below in cut.below:
+                        with self.subTest(
+                            pdk=name, celsius=celsius, cut=cut.name, below=below
+                        ):
+                            limit = tech.current_limit(cut.name, celsius, below)
+                            self.assertGreater(limit.unidirectional_ma, 0)
+                            self.assertLessEqual(
+                                limit.unidirectional_ma, limit.bidirectional_ma
+                            )
+            temperatures = [column.temperature.celsius for column in rules.columns]
+            self.assertEqual(len(temperatures), len(set(temperatures)), name)
+
+    def test_resistances(self) -> None:
+        """Every descriptor gives a resistance of every wire and cut of the
+        check's network, for a contact on diffusion and taps through either
+        implant and on poly, low, typical and high in order."""
+        for name in _PDKS:
+            tech = Tech(pdk_lib.load(name))
+            looked_up: list[tuple[str, str, str]] = [
+                (layer, "", "") for layer in tech.wires
+            ]
+            for cut in tech.rules.cuts:
+                for below in cut.below:
+                    implants = ("nplus", "pplus") if below in ("diff", "tap") else ("",)
+                    looked_up += [(cut.name, below, implant) for implant in implants]
+            for layer, below, implant in looked_up:
+                with self.subTest(pdk=name, layer=layer, below=below, implant=implant):
+                    low, typical, high = (
+                        tech.resistance(layer, corner, below, implant)
+                        for corner in ("low", "typical", "high")
+                    )
+                    self.assertGreater(low, 0)
+                    self.assertLessEqual(low, typical)
+                    self.assertLessEqual(typical, high)
+            self.assertTrue(set(NODE_LAYERS) <= set(tech.connects("contact")), name)
 
 
 if __name__ == "__main__":

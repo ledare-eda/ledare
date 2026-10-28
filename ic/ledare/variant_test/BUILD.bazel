@@ -7,6 +7,7 @@ load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "layout_action
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
+load("//ic/ledare/variant_test:sized.bzl", "NO_DC_STATE")
 
 # What a variant declares and what it may set: a block of one transistor,
 # whose parameters expose its width and fingers to variants in other
@@ -38,6 +39,7 @@ ledare_block(
     ],
     generator = "sized:sized",
     layout = "sized:sized_layout",
+    no_electromigration_check = NO_DC_STATE,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     # Not Ledare's defaults, which a variant that states no schedule takes
@@ -57,6 +59,7 @@ ledare_block(
 ledare_variant(
     name = "sized_long",
     block = ":sized",
+    no_electromigration_check = NO_DC_STATE,
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulations = simulation_schedule(stages = 2),
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
@@ -74,6 +77,7 @@ block_info_test(
     block = "//ic/ledare/variant_test:sized_long",
     generator = "ic.ledare.variant_test.sized:sized",
     layout = "ic.ledare.variant_test.sized:sized_layout",
+    no_electromigration_check = NO_DC_STATE,
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_requirements.textproto"},

@@ -325,3 +325,55 @@ symmetry_simulations = rule(
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )
+
+# The electromigration check's stages: the operating point, then each
+# device held at its terminals' voltages (`max_stages` of
+# `_DcCurrents.currents` in ic/ledare/layout/electromigration.py).
+_ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2, planning_batches = 1)
+
+def _electromigration_simulations_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+
+    # A block without a spec declares no DC state and has no requirements:
+    # its pool plans nothing.
+    return _pool(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "plan",
+            "--pdk=" + pdk,
+            "--block=" + info.block,
+            "--generator=" + info.generator,
+        ] + (["--spec=" + info.spec] if info.spec else []),
+        parameters_file = info.parameters_files[pdk],
+        requirements_file = info.requirements_files[pdk] if info.spec else None,
+        files = [("--circuit", layout.circuit), ("--cells", layout.cells)],
+        schedule = _ELECTROMIGRATION_SCHEDULE,
+    )
+
+# The simulations of the electromigration test of `block`'s `layout`: the
+# devices' currents at each DC state that the block's spec declares, at the
+# junction temperature that its use states, planned by `runner` on the
+# layout's process from the block's parameters and requirements there,
+# which it reads from the block's LedareBlockInfo, and from the layout's
+# circuit and cells, which it reads from the layout's LedareLayoutInfo. It
+# plans none where the check simulates nothing: a block whose spec declares
+# no DC state, a PDK without limits, or a cell that places others.
+electromigration_simulations = rule(
+    implementation = _electromigration_simulations_impl,
+    attrs = dict(_ATTRS, **{
+        # The block's `name` (`name_library` for a known post-layout
+        # failure, or for a block without a spec), whose LedareBlockInfo
+        # says what to plan.
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The planner: the electromigration test's own program,
+        # ic/ledare/layout/electromigration.py as a binary that imports the
+        # block's code and its PDK, which the macro makes beside the test,
+        # as `symmetry_simulations`'s.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+    }),
+)

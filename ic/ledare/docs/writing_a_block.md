@@ -150,6 +150,25 @@ max_area { square_meters: 30.5e-12 }
   word. So does a unit without its value, `max_area {}`.
 * A sweep varies the parameters only: every variant has the block's
   requirements.
+* A block whose spec declares a DC state (`@operating_point`, see
+  [Spec](#spec)) gives its message a field of type
+  `ledare.Electromigration`, of any name, `ledare.Electromigration
+  electromigration = 7;`, where each use states where its chip runs for
+  its lifetime, the junction temperature and the supplies, as fractions
+  of the nominal supply: the electromigration test holds the layout's
+  wires and cuts to the PDK's limits at that temperature, and finds the
+  field by its type. A use on a PDK whose descriptor gives limits states
+  it (today gf180mcuD's, at 125 °C and supplies of 0.9, 1.0 and 1.1, each
+  value's source in its comment, as `SAR_ADC` states the SAR ADC's
+  blocks'), or the test fails, naming the target, the PDK and the field
+  ([decisions/specs.md](decisions/specs.md#requirements)):
+
+  ```text
+  electromigration {
+    temperature { celsius: 125 }
+    supply_scales: [0.9, 1.0, 1.1]
+  }
+  ```
 * Every block with a spec has a message of its own, possibly empty,
   where its use's requirements go. `NoRequirements` is for a spec that
   requires nothing, such as Ledare's fixtures', which need no requirement
@@ -427,8 +446,11 @@ class InverterSpec(
   The symmetry test simulates the typical state at the nominal
   condition, with the schematic under test, for each device's current,
   and compares the drops in the wiring of the block's matched groups of
-  MOSFETs at those currents; the children test checks the blocks that
-  every state's testbench places. A block that has no DC operating point,
+  MOSFETs at those currents; the electromigration test simulates every
+  state at its use's temperature, as wear follows the largest current
+  that a block sustains (declare the states that carry it, as the
+  current DAC declares full scale both ways); the children test checks
+  the blocks that every state's testbench places. A block that has no DC operating point,
   such as a clocked comparator, refuses, and lists the drops of each
   group that asks for them in `known_mismatches` with why (see
   [BUILD](#build)); otherwise its symmetry test fails, as it does when the
@@ -826,7 +848,8 @@ fails to build, without simulating, if the layout doesn't pass LVS, a symmetry t
 (`:inverter_sky130A_symmetry`, below), a test that the layout does what
 the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
-[Checks](layout.md#checks)), and an image of the layout
+[Checks](layout.md#checks)), an electromigration test
+(`:inverter_sky130A_electromigration`, below), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). `picture_explain`, from the
 same file, makes `:inverter_picture_explain`, which prints what each
@@ -860,6 +883,26 @@ lists (below), by PDK, group and rule, each with why:
 `known_mismatches = {"sky130A": {"M0/M1/M2": {"same coupling": "why"}}}`.
 Without symmetric or mirrored pairs, or matched groups, it passes
 trivially.
+
+The electromigration test holds the current in the layout's wires and
+cuts, at each DC state that the spec declares, simulated at the
+junction temperature that the use's requirements state, to the PDK's
+limits there: per µm of a wire's drawn width, the current through each
+cross-section of its metal over its length, and per cut of a via or
+contact, with the current leaving at each pin alone, at either end or
+its middle, and at every pin joined (ic/ledare/layout/electromigration.py).
+It passes if the wires over their limits are exactly on the nets and
+layers that `known_overcurrents` lists, by PDK, each with the worst
+ratio to its limit that it accepts and why:
+`known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
+"..."}}}}`. A target whose block has no DC state to read, as a spec
+that refuses them (`no_operating_point`) or a block without a spec,
+says so, with why, `no_electromigration_check = "why"`, the same on every
+PDK, which the test requires there and refuses where the spec declares a
+state; it then reports the block as unchecked, as it does on a PDK whose
+descriptor gives no limits (sky130A's, so far) and for a block that
+places others (until step 6 of proposals/electromigration.md). A variant
+states both of its own.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
@@ -1126,8 +1169,9 @@ sources.
   ```
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
-  `known_postlayout_failures`, `known_asymmetries` and `known_mismatches`,
-  with Ledare's defaults: none are its block's, as each reason is a claim
+  `known_postlayout_failures`, `known_asymmetries`, `known_mismatches`,
+  `known_overcurrents` and `no_electromigration_check`, with Ledare's
+  defaults: none are its block's, as each reason is a claim
   about sizes that may not hold at the variant's. A known post-layout
   failure makes its `name` fail to build, as a block's. Its simulations'
   schedule is its block's, unless it states `simulations`, which then

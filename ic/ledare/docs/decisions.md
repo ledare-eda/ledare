@@ -13,7 +13,7 @@ where.
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, and the symmetry and matching tests |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, and the symmetry, matching and electromigration tests |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -106,8 +106,11 @@ method or by a name.** A spec derives from `Spec` directly and says
 whether its block has DC states, its own `@operating_point` methods with
 one typical, or `no_operating_point="why"` in its class statement; one
 that says neither fails when defined. A block opts out of a check by
-naming it, with a reason, in its BUILD.bazel.
-[Details](decisions/specs.md#hooks-and-dc-states).
+naming it, with a reason, in its BUILD.bazel. A check finds a
+requirement that it reads, as a use's lifetime (`ledare.Electromigration`),
+by its type, never by a field's name.
+[Details](decisions/specs.md#hooks-and-dc-states);
+[requirements](decisions/specs.md#requirements).
 
 **Every Bazel action and test uses one CPU unless it declares more.**
 Tools that would start threads of their own are capped to one (ty, Ruff,
@@ -197,6 +200,14 @@ judge the same cells without drawing them again.
 require passing LVS for the layout from which they were extracted;
 simulation alone cannot establish that the circuit is the intended one.
 [Details](decisions/verification.md#post-layout-specs).
+
+**A layout's wires and cuts are held to the PDK's electromigration
+limits** at the DC states that its spec declares and the junction
+temperature that its use states, the current split over a mesh of each
+net's drawn metal, and a wire held to its limit at its cross-sections; a
+wire over its limit fails unless the block lists its net and layer, with
+the worst ratio accepted.
+[Details](decisions/verification.md#the-electromigration-test).
 
 **The extracted netlist retains schematic net names and wiring
 parasitics.** Benches probe the circuit alike before and after layout;

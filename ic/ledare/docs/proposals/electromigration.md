@@ -1,20 +1,24 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); step 1 is built (!233), its rule recorded in
-decisions/specs.md, and the rest isn't. A probe in `scratch/` built the
-network that it proposes and measured what the check would find
-([What it would find today](#what-it-would-find-today)).
+([Decisions](#decisions)); steps 1 and 2 are built (!233, !238), their
+decisions recorded in decisions/specs.md and decisions/verification.md,
+and the rest isn't. A probe in `scratch/` built the network that it
+proposes and measured what the check would find, and step 2's check
+measured it again ([What it would find today](#what-it-would-find-today)).
 
 ## Summary
 
-Nothing checks the current in a block's wires and vias against the
-foundry's limits (decisions/verification.md, "Deferred"). So a width
-stated with `width(nets, nm)` has nothing that rewards it
+Until step 2, nothing checked the current in a block's wires and vias
+against the foundry's limits, so a width stated with `width(nets, nm)`
+had nothing that rewarded it
 ([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
-a search that narrows a supply to save area meets no check, and the
-folded cascode's supplies are as wide as its parameter file's arithmetic
-says, which nothing verifies. This proposal adds:
+a search that narrowed a supply to save area met no check, and the
+folded cascode's supplies were as wide as its parameter file's arithmetic
+said, which nothing verified. Step 2 checks it on GF180MCU at the typical
+corner and the nominal supply; the other corners and supplies, SKY130,
+switching blocks and blocks of blocks are decided and not built
+(decisions/verification.md, "Deferred"). This proposal adds:
 
 - **Hooks that a spec declares, first**: a spec states facts about the
   circuit and answers two questions, `@operating_point` on any method
@@ -52,6 +56,9 @@ says, which nothing verifies. This proposal adds:
 - **Then switching blocks**, from a declared activity and a transient,
   and blocks of blocks, whose children's uses may state no cooler
   temperature than their parent's.
+- **Then every shortfall fixed**: a block that lists one changes its
+  layout until it passes, and one that Ledare can't fix stays listed,
+  with what Ledare would need recorded in framework_feedback.md.
 
 ## Hooks that a spec declares
 
@@ -272,14 +279,14 @@ quietly. So both are requirements:
   none, on a target that doesn't list `no_electromigration_check`; and
   one that the use's file doesn't set (`HasField`, so that a stated
   0 °C stays apart from none stated).
-- **Today's uses** state neither, as no product here states its
-  lifetime or its supply. Step 2 gives them, with comments that say so,
-  125 °C on gf180mcuD, the hottest temperature that any block's spec
-  checks, at which the folded cascode's parameter file reckons its
-  widths, and step 4 90 °C on sky130A, the only temperature that its
-  source covers; and on both, supplies of 0.9, 1.0 and 1.1, the
-  tolerance of `pvt`, at which eight of the ten blocks' specs check that
-  they work. The SAR ADC's blocks take them from `SAR_ADC`.
+- **Today's uses**: no product here states its lifetime or its supply.
+  Step 2 gave them, with comments that say so, 125 °C on gf180mcuD, the
+  hottest temperature that any block's spec checks, at which the folded
+  cascode's parameter file reckons its widths, and step 4 gives them
+  90 °C on sky130A, the only temperature that its source covers; and on
+  both, supplies of 0.9, 1.0 and 1.1, the tolerance of `pvt`, at which
+  eight of the ten blocks' specs check that they work. The SAR ADC's
+  blocks take them from `SAR_ADC`.
 
 *Rejected:* a fixed field name (a misspelt one would turn the check off
 without a word); an `electromigration` attribute of `ledare_block` and
@@ -591,9 +598,13 @@ axis joined by rails at several heights. So:
   they agree.
 - **Built from Ledare's drawn shapes: yes.** Every shape of a cell has
   its net, layer and rectangle (`Cell.flat`), so the network is the
-  cell's own: each metal rectangle a chain of resistors along its longer
-  side, as wide as its shorter side, with a node wherever a cut, a pin
-  or a touching shape of its net and layer meets it; each compact array
+  cell's own. As proposed, each metal rectangle was a chain of resistors
+  along its longer side, as wide as its shorter side, with a node
+  wherever a cut, a pin or a touching shape of its net and layer meets
+  it; as built (step 2, decision 12), the union of a net's shapes on
+  each layer is a finite-volume mesh on the metal's own edges, and a
+  wire is held to its limit at its cross-sections, as rectangles taken
+  whole make overlapping shapes parallel wires; each compact array
   of cuts (within the width of the widest conductor that it joins) one
   resistor, of its cut's resistance over its cuts, whose current they
   share, and each other cut, as a finger's row of contacts, its own;
@@ -796,8 +807,31 @@ brackets the LEF's column derived to 125 °C, with the currents at
 |---|---|---|
 | Current mirror, OTA, low-offset OTA, mirror bank, current DAC | 0.16 to 0.24 | 0.03 to 0.06 [0.07 to 0.17; 0.08 to 0.28] |
 | Preamplifier | 0.94: `vss`'s one `via1`, 0.169 mA; 0.90 its `m3` strap, 0.28 µm | |
-| Miller OTA (rows engine) | 2.78: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA/µm, joined at an end; 2.32 `vdd`'s `via1`, 0.417 mA; 2.10 with every pin joined: `vss`'s `via1` and `via2` and `out`'s `via2`, 0.377 mA a cut | 0.58: `vss`'s `via1`, 0.168 mA [1.56; 0.81, `vss`'s `m1`, 0.32 µm] |
+| Miller OTA (rows engine, before !229) | 2.78: `vdd`'s `m3` strap, 0.28 µm, 1.86 mA/µm, joined at an end; 2.32 `vdd`'s `via1`, 0.417 mA; 2.10 with every pin joined: `vss`'s `via1` and `via2` and `out`'s `via2`, 0.377 mA a cut | 0.58: `vss`'s `via1`, 0.168 mA [1.56; 0.81, `vss`'s `m1`, 0.32 µm] |
 | Resistor-load preamplifier (rows engine) | | 1.44: `vdd`'s `via1`, 0.417 mA, one pin joined at an end; 0.89 with every pin joined [3.83; 2.29, `vdd`'s `m1`, 0.14 µm, 1.49 mA/µm] |
+| Miller OTA on its pictures, by step 2's check (tt, nominal supply) | 2.74: `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm, joined at an end; 2.63 `vss`'s; 2.35 `vdd`'s `via1` and `via2`, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the `m2` tracks and `out`'s strap; 1.60 and 1.46 the `m1` rails | unchecked until step 4 |
+| Voltage divider, by step 2's check | 1.45: the `m1` from each resistor's head, 0.23 µm, 0.974 mA/µm (0.224 mA); 1.24 `vin`'s and `vss`'s `via1` and `via2`; 1.19 their `m3` straps | unchecked until step 4 |
+
+Step 2's check measured today's blocks again on gf180mcuD at 125 °C, at
+the typical corner and the nominal supply only, the Miller OTA on the
+pictures that draw it since !229: the current mirror, the OTAs, the
+mirror bank and the current DAC at 0.07 to 0.23 of their limits, the
+power switch at 0.80, the folded cascode at 0.92 and the preamplifier
+at 0.93, as above. The Miller OTA's pictures fall short as the rows
+engine's layout did, as they draw the same wires at their least widths:
+2.74, `vdd`'s `m3` strap, 0.28 µm, 1.83 mA/µm, joined at an end; 2.63
+`vss`'s; 2.35 `vdd`'s `via1` and `via2` where a strap lands on the top
+rail, 0.422 mA; 2.07 `vss`'s and `out`'s vias; 1.98 the supplies' `m2`
+tracks and `out`'s strap; 1.60 and 1.46 the supplies' `m1` rails, 0.38
+µm. The probe counted the tracks' `m2` at 0.99, as it took shapes that
+overlap, a strip over its pads, for parallel wires, which the check's
+mesh counts once. And the voltage divider, which the probe didn't measure,
+falls short too: across the supply it carries 0.224 mA at 125 °C, where
+its 14.7 kΩ is lowest, in `m1` from each resistor's head at its least
+width, 0.23 µm, 1.45 of its limit, and a strap at `m3`'s least width with
+one `via1` and `via2` where it lands, 1.19 and 1.24; its two-and-two
+variant, 0.168 mA, at 1.09. Both list theirs in `known_overcurrents`
+until their pictures state widths (step 7).
 
 The two blocks whose widths are stated, in detail, the folded cascode
 at typical / high / low resistances where they differ:
@@ -876,8 +910,9 @@ OTA too.
    the three sets of resistances; `:<block>_<pdk>_electromigration` with
    its pool, `known_overcurrents` and `no_electromigration_check`, which
    the StrongARM's, the double tail's, the inverter's and the buffer's
-   targets list until step 5, and the CDAC's and the RC low-pass's for
-   good (the table above); the Miller OTA's shortfalls
+   targets list until step 5, the DAC comparator's until it has a spec
+   (decision 14), and the CDAC's and the RC low-pass's for good (the
+   table above); the Miller OTA's shortfalls
    listed, as the rows engine, which drew it, had no `width`, until its
    port to a picture (framework_feedback.md, "In flight"); SKY130
    reported as unchecked; the decisions in verification.md and specs.md,
@@ -885,12 +920,35 @@ OTA too.
    requirement by its type, beside step 1's rule for hooks; and
    decisions/authored_routing.md's rejection of a width derived from a
    current, whose reason "the pinned PDKs carry none" it makes stale.
+   **Built** (!238): the check is ic/ledare/layout/electromigration.py,
+   the limits and resistances `Pdk.electromigration`, read through
+   `Tech.limit_column`, `current_limit` and `resistance`. The Miller
+   OTA's pictures (!229) fall short as its rows engine's layout did, and
+   list their shortfalls, which step 7 fixes with `width`; the voltage
+   divider, which the probe didn't measure, falls
+   short too and lists its own ([What it would find
+   today](#what-it-would-find-today)). Where the design left it open, or
+   didn't work as written, the user decided on !238 (decisions 12 to
+   16): a mesh of each net's metal, held to the limits at its
+   cross-sections; poly joins nothing; a block without a spec lists the
+   opt-out; the 0.1 % to which the currents into what nothing leads out
+   of must balance is a numerical check; and sky130A's MIM plate, which
+   its Magic tech file gives no resistance, has SkyWater's RSCAPM. With
+   the mesh's bounds halved, no worst figure at 0.1 of its limit or more
+   moves by more than 0.66 % (the folded cascode's rails), most by
+   nothing; the mesh takes 1.4 to 3.7 times the time of the chains of
+   resistors that it replaced, at most 1.4 s a block (the folded
+   cascode's 83,000 cells), a third of it building the mesh. Two shapes
+   that overlap only at a corner, narrowly, fail the test, as no layout
+   draws one (decision 12). A cell that places others is reported as
+   unchecked until step 6, as SKY130 is until step 4, and its target's
+   opt-out stays as strict as any other's.
 3. **Every corner and the use's supplies**, and the sweep's `em` column.
 4. **SKY130's limits**: the LEF's, read per cut, at 90 °C; the sky130A
    uses at 90 °C; and the resistor-load preamplifier measured again on
    its picture, which draws it since !210 and can state a `width`
    (pictures.md), its shortfall fixed with one where a width reaches the
-   wire that falls short, listed where none does.
+   wire that falls short, listed where none does until step 7.
 5. **Blocks that switch**: `@activity` and `no_activity="why"`, a
    keyword of the class statement as `no_operating_point` is, which
    every spec then declares or refuses, the comparators' and the logic
@@ -903,6 +961,20 @@ OTA too.
 6. **Blocks of blocks**: the buffer, whose wires carry its stages'
    currents; and the children test's `cooler`, which checks each
    child's temperature, and its supplies where they join its parent's.
+7. **Every shortfall fixed**: each block that lists `known_overcurrents`
+   changes its layout until its wires and cuts are within their limits
+   and the entry goes, with the means that its layout has, such as a
+   `width` on its picture's nets, which lands more cuts where the wider
+   wire meets another, and its spec's tests, its qualification table and
+   its README's area follow the wider layout. A block is an MR of its
+   own, once the steps that check it are built, so that its layout
+   changes once: the Miller OTA and the voltage divider after steps 3
+   and 4 have checked them at every corner and supply and on sky130A, a
+   block that steps 5 and 6 find short after those. A shortfall that
+   nothing the block can state reaches stays listed, its `why` citing
+   an entry in framework_feedback.md that names the block, the net and
+   layer, its worst ratio, and what Ledare would need to fix it. Then
+   `known_overcurrents` lists only those (decision 17).
 
 Later, if a block needs it: the current that charges each net's wiring
 capacitance in a transient, spread over its metal by area (the
@@ -1019,3 +1091,54 @@ when its step is built.
     inheriting the parent's temperature; checking supplies between every
     child and parent ([The check](#the-check), "A child's temperature,
     decided").
+12. **Each net's metal is a finite-volume mesh, and a wire is held to its
+    limit at its cross-sections** (decided on !238, step 2). The limits
+    are average current per µm of drawn width, linear in the width, so
+    the check compares the current through a whole cross-section of a
+    net's metal on a layer, a maximal span of its union along a grid line
+    from edge to edge, over the span's length: for a straight wire, I/W.
+    The union is meshed on the metal's own edges, refined within bounds of
+    size and aspect, each cell a node, neighbours joined by the sheet
+    resistance times their distance over their shared edge. A cut or a
+    contact joins the cells that it overlaps, a contact on diffusion, a
+    tap or poly being a node of its own where the current enters, and a
+    pin the cells that hold its middle and either end, not every cell
+    under it, which would short a strap that it covers; cuts are held to
+    their limit per cut. Two shapes that overlap only at a corner,
+    staggered along both axes, fail where the diagonal across their
+    overlap is narrower than either: the metal narrows to it, between the
+    union's two concave corners, and no cross-section crosses it; the
+    check would measure the diagonal once a block needs one.
+    *Rejected:* each rectangle whole
+    (overlaps become parallel wires and halve the current, hiding the
+    Miller OTA's 1.98 behind 0.99); cutting a shape under wider ones (it
+    misses offset overlaps); slabs along a fixed axis (orientation-
+    dependent: 17.5 % and 11.4 % off on the power switch's `vdd` `m1` and
+    the Miller OTA's `x` `m1`); the axis per region (it chops regions with
+    wide wires both ways); a hybrid of the two (two special rules for two
+    failure modes); the density at a point (it peaks at corners with the
+    mesh, which the rules don't mean); measuring a corner overlap's
+    diagonal now (no layout draws one)
+    ([Over a net's drawn metal](#over-a-nets-drawn-metal)).
+13. **Poly joins nothing**, as diffusion and taps don't: a contact on it
+    is a node of its own, as no DC current flows through a gate.
+    *Rejected:* the probe's contacts on a poly shape joined (it could
+    short two pieces of metal through a gate at 0 Ω).
+14. **A block without a spec lists `no_electromigration_check`**, as the
+    rule is that an opt-out names the check, with a reason, wherever it
+    has nothing to read (the DAC comparator).
+15. **The currents into what no pin or contact leads out of balance
+    within 0.1 % of their sizes**, at each state the sum of the sizes of
+    the devices' currents into it at that state, or the test fails: a
+    numerical check that the simulated currents balance, not a design
+    limit.
+16. **sky130A's MIM top plate has SkyWater's RSCAPM**, 5.8 Ω a square,
+    4.8 to 6.8, of its device details, which its Magic tech file doesn't
+    give, cited where the descriptor sets it.
+17. **A listed shortfall is fixed in its block, or recorded as a gap in
+    Ledare** (decided on !238): `known_overcurrents` holds a shortfall
+    until step 7 changes the block's layout to fix it, as a wire that
+    wears out is a design error (decision 6), and keeps one only where
+    nothing the block can state fixes it, which framework_feedback.md
+    then records. *Rejected:* an entry kept for good within its bound (a
+    block that ships a wire that wears out).

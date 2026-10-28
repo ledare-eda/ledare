@@ -631,6 +631,87 @@ py_proto_library(
     deps = [":verification_proto"],
 )
 
+proto_library(
+    name = "electromigration_proto",
+    srcs = ["electromigration.proto"],
+)
+
+py_proto_library(
+    name = "electromigration_py_pb2",
+    deps = [":electromigration_proto"],
+)
+
+# The current in a layout's wires and cuts at its block's DC states,
+# against the PDK's limits; the main module of blocks'
+# `<block>_<pdk>_electromigration` tests and of their pools' planners.
+py_library(
+    name = "electromigration",
+    srcs = ["electromigration.py"],
+    deps = [
+        ":cell_py_pb2",
+        ":cells",
+        ":electromigration_py_pb2",
+        ":fingers",
+        ":operating_point",
+        ":verification_py_pb2",
+        "//ic/ledare:arguments",
+        "//ic/ledare:parameters",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
+        "//tools/python:protobuf",
+        "@pypi//numpy",
+        "@pypi//scipy",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+proto_library(
+    name = "electromigration_test_proto",
+    testonly = True,
+    srcs = ["electromigration_test.proto"],
+    deps = ["//ic/ledare:parameters_proto"],
+)
+
+py_proto_library(
+    name = "electromigration_test_py_pb2",
+    testonly = True,
+    deps = [":electromigration_test_proto"],
+)
+
+# The network, the currents and the report, on cells of Ledare's own,
+# with currents given rather than simulated, but for one DC state of a
+# spec simulated in process and through the pool's bench.
+py_test(
+    name = "electromigration_test",
+    size = "small",
+    srcs = ["electromigration_test.py"],
+    deps = [
+        ":cells",
+        ":electromigration",
+        ":electromigration_test_py_pb2",
+        ":inverter_case",
+        ":layout",
+        ":verification_py_pb2",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+    ],
+)
+
 # The MOSFET fingers of a cell, recognised from its shapes, for the checks
 # of matching.
 py_library(
