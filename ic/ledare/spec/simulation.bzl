@@ -355,9 +355,10 @@ def _electromigration_simulations_impl(ctx):
 
 # The simulations of the electromigration test of `block`'s `layout`: the
 # devices' currents at each DC state that the block's spec declares, at the
-# junction temperature that its use states, planned by `runner` on the
-# layout's process from the block's parameters and requirements there,
-# which it reads from the block's LedareBlockInfo, and from the layout's
+# junction temperature and each supply that its use states and every
+# MOSFET corner, a bench a condition, planned by `runner` on the layout's process
+# from the block's parameters and requirements there, which it reads from
+# the block's LedareBlockInfo, and from the layout's
 # circuit and cells, which it reads from the layout's LedareLayoutInfo. It
 # plans none where the check simulates nothing: a block whose spec declares
 # no DC state, a PDK without limits, or a cell that places others.

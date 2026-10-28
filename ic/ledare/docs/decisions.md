@@ -204,11 +204,12 @@ simulation alone cannot establish that the circuit is the intended one.
 [Details](decisions/verification.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration
-limits** at the DC states that its spec declares and the junction
-temperature that its use states, the current split over a mesh of each
-net's drawn metal, and a wire held to its limit at its cross-sections; a
-wire over its limit fails unless the block lists its net and layer, with
-the worst ratio accepted.
+limits** at the DC states that its spec declares, at the junction
+temperature and each supply that its use states and every MOSFET corner,
+the worst taken wire by wire, the current split over a mesh of each net's
+drawn metal, and a wire held to its limit at its cross-sections; a wire
+over its limit fails unless the block lists its net and layer, with the
+worst ratio accepted.
 [Details](decisions/verification.md#the-electromigration-test).
 
 **The extracted netlist retains schematic net names and wiring

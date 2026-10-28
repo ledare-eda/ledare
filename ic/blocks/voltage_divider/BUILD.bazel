@@ -30,27 +30,30 @@ _PARAMETERS_FILES = {
 # the worst ratio to its limit that the electromigration test accepts: the
 # picture joins each resistor's head to its neighbour or its strap with m1
 # at its least width, 0.23 um, and lands vin's and vss's straps, at m3's
-# least width, with one via each, which its current, 0.224 mA at 125 C,
-# where its 14.7 kOhm is lowest, overloads. Found when the check was added
+# least width, with one via each, which its current overloads: 0.246 mA at
+# 125 C and 1.1 of the supply, where its 14.7 kOhm is lowest and the most
+# voltage is across it, the same at every MOSFET corner, with its resistors
+# typical, which the check simulates (decisions/verification.md,
+# "Deferred"). Found when the check was added
 # (proposals/electromigration.md, step 2); the picture can state widths
 # (`width`), which a change of its own will.
 _HEAD = {"m1": {
-    "at_most": 1.5,
-    "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.224 mA, 0.974 mA per um, 1.45 of its limit; the picture states no width yet",
+    "at_most": 1.65,
+    "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.246 mA at 1.1 of the supply, its resistors typical, 1.07 mA per um, 1.60 of its limit; the picture states no width yet",
 }}
 
 _STRAP = {
     "m3": {
-        "at_most": 1.2,
-        "why": "its strap, 0.28 um, m3's least width, carries the divider's 0.224 mA, 0.800 mA per um, 1.19 of its limit; the picture states no width yet",
+        "at_most": 1.35,
+        "why": "its strap, 0.28 um, m3's least width, carries the divider's 0.246 mA at 1.1 of the supply, its resistors typical, 0.880 mA per um, 1.31 of its limit; the picture states no width yet",
     },
     "via1": {
-        "at_most": 1.3,
-        "why": "one via1 where the head's m1 lands on the strap carries 0.224 mA, 1.24 of its limit; the picture states no width yet",
+        "at_most": 1.4,
+        "why": "one via1 where the head's m1 lands on the strap carries 0.246 mA at 1.1 of the supply, its resistors typical, 1.37 of its limit; the picture states no width yet",
     },
     "via2": {
-        "at_most": 1.3,
-        "why": "one via2 where the head's m1 lands on the strap carries 0.224 mA, 1.24 of its limit; the picture states no width yet",
+        "at_most": 1.4,
+        "why": "one via2 where the head's m1 lands on the strap carries 0.246 mA at 1.1 of the supply, its resistors typical, 1.37 of its limit; the picture states no width yet",
     },
 }
 
@@ -96,12 +99,20 @@ ledare_block(
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
-    # As the block's, at its 0.168 mA, through each head's m1 alone.
+    # As the block's, at its 0.185 mA at 1.1 of the supply, its resistors
+    # typical: each head's m1, and the vias where vin's and vss's land on
+    # their straps, whose m3 is within its limit, 0.98 of it.
     known_overcurrents = {"gf180mcuD": {
         net: {"m1": {
-            "at_most": 1.1,
-            "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.168 mA, 0.731 mA per um, 1.09 of its limit; the picture states no width yet",
-        }}
+            "at_most": 1.25,
+            "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.185 mA at 1.1 of the supply, its resistors typical, 0.804 mA per um, 1.20 of its limit; the picture states no width yet",
+        }} | ({
+            via: {
+                "at_most": 1.05,
+                "why": "one " + via + " where the head's m1 lands on the strap carries the divider's 0.185 mA at 1.1 of the supply, its resistors typical, 1.03 of its limit; the picture states no width yet",
+            }
+            for via in ("via1", "via2")
+        } if net in ("vin", "vss") else {})
         for net in ("bottom1", "out", "top1", "vin", "vss")
     }},
     parameters = {

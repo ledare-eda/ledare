@@ -1,44 +1,37 @@
 """Tests electromigration.py: the network that it builds from a cell's
 shapes and the currents that it splits over them, on cells of its own on
-gf180mcuD; where the devices' currents enter their nets; the report and
-what fails it; how it finds a use's lifetime and a target's opt-out; and a
-DC state simulated in process and through the pool's bench."""
+gf180mcuD; where the devices' currents enter their nets; the report, the
+worst of every state at every condition, and what fails it; how it finds
+a use's lifetime, its supplies and a target's opt-out; and a DC state
+simulated at every MOSFET corner and supply through the pool's benches."""
 
 from __future__ import annotations
 
 import unittest
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import electromigration as em
-from ic.ledare.layout import passives, verification_pb2
+from ic.ledare.layout import operating_point, passives, verification_pb2
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration_test_pb2 import Bare, Lifetime, Nested, Twice
-from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.inverter_case import draw_inverter
-from ic.ledare.layout.layout import Layout, layout
-from ic.ledare.layout.tech import Tech
-from ic.ledare.parameters_pb2 import Electromigration
-from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.schematic import parts
-from ic.ledare.schematic.schematic import (
-    GROUND,
-    Block,
-    Netlist,
-    generator,
-    ground,
-    inout,
-    inp,
-    out,
-    supply,
+from ic.ledare.layout.electromigration_case import (
+    BiasedSpec,
+    LogicSpec,
+    inverter,
+    inverter_layout,
+    lifetime,
+    without_pins,
 )
-from ic.ledare.spec import preparation
-from ic.ledare.spec.bench import use
+from ic.ledare.layout.electromigration_case_pb2 import Bare, Lifetime, Nested, Twice
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import Netlist, generator, ground, inout
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec, operating_point
+from ic.ledare.spec.spec import Spec, dc_states
 
 _GF180 = pdk_lib.load("gf180mcuD")
 _TECH = Tech(_GF180)
@@ -111,18 +104,28 @@ def _region(cell: Cell, net: str, rect: Rect) -> int:
     return region
 
 
+# The typical corner and the nominal supply at 125 °C, as a condition's
+# description names them.
+_TT = "tt, 125 °C, vdd 3.3 V"
+
+
 def _state(amperes: Mapping[int, float]) -> em.Entering:
     """What enters each region at a state, each one device's current."""
     return em.Entering(dict(amperes), {r: abs(a) for r, a in amperes.items()})
 
 
 def _measured(
-    cell: Cell, states: Mapping[str, Mapping[int, float]]
+    cell: Cell,
+    states: Mapping[str, Mapping[int, float]],
+    conditions: Mapping[str, Mapping[str, Mapping[int, float]]] | None = None,
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
-    """`cell` measured at 125 °C, with `states` entering its regions."""
-    return em.measure_entering(
-        cell, _TECH, 125, {name: _state(found) for name, found in states.items()}
-    )
+    """`cell` measured at 125 °C, with `states` entering its regions at the
+    typical corner and the nominal supply, and at the `conditions` given,
+    each the states there."""
+    found = {em.At(name, _TT): _state(amperes) for name, amperes in states.items()}
+    for condition, at in (conditions or {}).items():
+        found |= {em.At(name, condition): _state(a) for name, a in at.items()}
+    return em.measure_entering(cell, _TECH, 125, found)
 
 
 def _layer(
@@ -495,23 +498,6 @@ class NetworkTest(unittest.TestCase):
             em.networks(cell, _TECH)
 
 
-_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
-
-
-@generator(parameters=units_pb2.Length, ports=_PORTS)
-def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
-    core = pdk.device_class("core")
-    width, length = units.length_nm(p), core.min_length_nm
-    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
-    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
-
-
-@layout(schematic=inverter)
-def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    draw_inverter(layout)
-
-
 def _drawn() -> tuple[Cell, circuit_pb2.Package]:
     drawn = inverter_layout.draw(units.um(2), _GF180)
     return drawn.cell, drawn.schematic.package
@@ -594,7 +580,7 @@ class ReportTest(unittest.TestCase):
         over a limit."""
         cell, package = _drawn()
         report, problems = em.measure(
-            cell, package, _TECH, 125, {"on": _through_inverter(0.1 * _MA)}
+            cell, package, _TECH, 125, {em.At("on", _TT): _through_inverter(0.1 * _MA)}
         )
         self.assertEqual(problems, [])
         self.assertEqual((report.temperature_c, report.limits_c), (125, 125))
@@ -620,7 +606,7 @@ class ReportTest(unittest.TestCase):
         fails."""
         cell, package = _drawn()
         report, problems = em.measure(
-            cell, package, _TECH, 125, {"on": _through_inverter(20 * _MA)}
+            cell, package, _TECH, 125, {em.At("on", _TT): _through_inverter(20 * _MA)}
         )
         self.assertEqual(problems, [])
         short = sorted(
@@ -653,7 +639,7 @@ class ReportTest(unittest.TestCase):
         )
         # At 0.1 mA, none falls short.
         quiet, _ = em.measure(
-            cell, package, _TECH, 125, {"on": _through_inverter(0.1 * _MA)}
+            cell, package, _TECH, 125, {em.At("on", _TT): _through_inverter(0.1 * _MA)}
         )
         stale = em.known_problems(quiet, {(net, layer): em.Known(ratio, "why")})
         self.assertEqual(len(stale), 1)
@@ -689,6 +675,51 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(contact.worst.resistances, "typical")
         self.assertAlmostEqual(contact.worst.value_ma, 1.0)
 
+    def test_the_worst_of_every_state_and_condition(self) -> None:
+        """Wire by wire, the worst of every state at every condition, named
+        with both: a's m1 at the typical corner and the nominal supply in
+        one state, b's at the fast corner and the highest supply in
+        another; c's, alike everywhere, as a resistor's current is at every
+        corner, names the first state at the typical corner."""
+        cell = Cell("conditions")
+        regions = {}
+        for k, net in enumerate("abc"):
+            y = 5000 * k
+            regions[net] = _region(cell, net, Rect.centered(1000, y + 200, 360, 360))
+            cell.add("m1", Rect(0, y, 10000, y + 400), net)
+            cell.pin(net, "m1", Rect(9600, y, 10000, y + 400))
+        a, b, c = (regions[net] for net in "abc")
+        ff = "ff, 125 °C, vdd 3.63 V"
+        report, problems = _measured(
+            cell,
+            {
+                "idle": {a: _MA, b: 0.1 * _MA, c: 0.2 * _MA},
+                "loaded": {a: 0.5 * _MA, b: 0.2 * _MA, c: 0.2 * _MA},
+            },
+            {
+                ff: {
+                    "idle": {a: 0.8 * _MA, b: 0.1 * _MA, c: 0.2 * _MA},
+                    "loaded": {a: 0.4 * _MA, b: 0.3 * _MA, c: 0.2 * _MA},
+                }
+            },
+        )
+        self.assertEqual(problems, [])
+        self.assertEqual(list(report.states), ["idle", "loaded"])
+        for net, state, condition, amperes in (
+            ("a", "idle", _TT, 1.0),
+            ("b", "loaded", ff, 0.3),
+            ("c", "idle", _TT, 0.2),
+        ):
+            with self.subTest(net=net):
+                worst = _layer(report, net, "m1").worst
+                self.assertEqual((worst.state, worst.condition), (state, condition))
+                self.assertAlmostEqual(worst.value_ma, amperes / 0.4, places=3)
+                contact = _layer(report, net, "contact").worst
+                self.assertEqual((contact.state, contact.condition), (state, condition))
+                carried = next(n.amperes for n in report.nets if n.net == net)
+                self.assertAlmostEqual(carried / _MA, amperes)
+        self.assertIn(f"; loaded at {ff}, typical resistances", em.summary(report))
+
     def test_a_piece_of_metal_without_a_pin(self) -> None:
         """Two contacts on a's metal, which no pin leads out of: what enters
         one leaves through the other ("no pin"); the currents into it
@@ -723,8 +754,10 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             problems,
             [
-                "off: 10 uA enters a piece of a's metal that no pin leads out of",
-                "small: 0.01 uA enters a piece of a's metal that no pin leads out of",
+                f"off at {_TT}: 10 uA enters a piece of a's metal that no pin "
+                "leads out of",
+                f"small at {_TT}: 0.01 uA enters a piece of a's metal that no pin "
+                "leads out of",
             ],
         )
 
@@ -770,10 +803,11 @@ class ReportTest(unittest.TestCase):
 
     def test_a_cooler_junction_takes_a_hotter_column(self) -> None:
         cell, package = _drawn()
-        report, _ = em.measure(cell, package, _TECH, 90, {"on": _through_inverter(_MA)})
+        on = {em.At("on", _TT): _through_inverter(_MA)}
+        report, _ = em.measure(cell, package, _TECH, 90, on)
         self.assertEqual(report.limits_c, 110)
         with self.assertRaisesRegex(ValueError, "no source covers gf180mcuD at 130 °C"):
-            em.measure(cell, package, _TECH, 130, {"on": _through_inverter(_MA)})
+            em.measure(cell, package, _TECH, 130, on)
 
     def test_known_overcurrents_arguments(self) -> None:
         self.assertEqual(
@@ -782,33 +816,42 @@ class ReportTest(unittest.TestCase):
         )
 
 
-def _use(
-    celsius: float | None = 125, scales: tuple[float, ...] = (0.9, 1.0, 1.1)
-) -> Electromigration:
-    found = Electromigration(supply_scales=scales)
-    if celsius is not None:
-        found.temperature.celsius = celsius
-    return found
-
-
 class UseTest(unittest.TestCase):
     """The use's lifetime, found by its type."""
 
     def test_found_by_its_type(self) -> None:
-        stated = Lifetime(lifetime=_use(), load=1)
-        self.assertEqual(em.find_use(stated, "//t:t", "gf180mcuD"), _use())
+        stated = Lifetime(lifetime=lifetime(), load=1)
+        self.assertEqual(em.find_use(stated, "//t:t", "gf180mcuD"), lifetime())
 
     def test_what_a_use_leaves_out(self) -> None:
         cases = [
             (Bare(load=1), "have no field of type ledare.Electromigration"),
-            (Nested(inner=Lifetime(lifetime=_use())), "have no field of type"),
+            (Nested(inner=Lifetime(lifetime=lifetime())), "have no field of type"),
             (
-                Twice(hot=_use(), cold=_use()),
+                Twice(hot=lifetime(), cold=lifetime()),
                 "have 2 fields of type ledare.Electromigration, hot, cold",
             ),
             (Lifetime(load=1), "don't set lifetime"),
-            (Lifetime(lifetime=_use(celsius=None)), "lifetime states no temperature"),
-            (Lifetime(lifetime=_use(scales=())), "lifetime states no supply_scales"),
+            (
+                Lifetime(lifetime=lifetime(celsius=None)),
+                "lifetime states no temperature",
+            ),
+            (
+                Lifetime(lifetime=lifetime(scales=())),
+                "lifetime states no supply_scales",
+            ),
+            (
+                Lifetime(lifetime=lifetime(scales=(1.0, 0.9, 1.0))),
+                "lifetime.supply_scales states 1 twice: each supply once",
+            ),
+            (
+                Lifetime(lifetime=lifetime(scales=(0.9, 0.0))),
+                "lifetime.supply_scales states 0, which is no supply",
+            ),
+            (
+                Lifetime(lifetime=lifetime(scales=(-1.1,))),
+                "lifetime.supply_scales states -1.1, which is no supply",
+            ),
         ]
         for requirements, error in cases:
             with self.subTest(error=error):
@@ -817,38 +860,32 @@ class UseTest(unittest.TestCase):
                 ):
                     em.find_use(requirements, "//t:t", "gf180mcuD")
         # A stated 0 C is a temperature.
-        em.find_use(Lifetime(lifetime=_use(celsius=0)), "//t:t", "gf180mcuD")
-
-
-def _bench(dut: Block, condition: Condition) -> Block:
-    """The inverter's input at half the supply, so that both conduct."""
-    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
-    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
-    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
-    netlist.add("VA", parts.vsource(condition.vdd / 2), p="a", n=GROUND)
-    return netlist.build("testbench", [ground(GROUND)])
-
-
-class _BiasedSpec(Spec[units_pb2.Length, Lifetime]):
-    @operating_point(typical=True)
-    def midway(self, condition: Condition) -> Block:
-        return _bench(self.dut, condition)
-
-
-class _LogicSpec(
-    Spec[units_pb2.Length, Lifetime],
-    no_operating_point="CMOS logic: no current at rest but leakage",
-):
-    pass
+        em.find_use(Lifetime(lifetime=lifetime(celsius=0)), "//t:t", "gf180mcuD")
 
 
 def _spec(
     celsius: float = 125,
-    cls: type[Spec[units_pb2.Length, Lifetime]] = _BiasedSpec,
+    cls: type[Spec[units_pb2.Length, Lifetime]] = BiasedSpec,
     pdk: pdk_lib.Pdk = _GF180,
+    scales: tuple[float, ...] = (0.9, 1.0, 1.1),
 ) -> Spec[units_pb2.Length, Lifetime]:
     p = units.um(2)
-    return cls(inverter(p, pdk), pdk, p, requirements=Lifetime(lifetime=_use(celsius)))
+    return cls(
+        inverter(p, pdk),
+        pdk,
+        p,
+        requirements=Lifetime(lifetime=lifetime(celsius, scales)),
+    )
+
+
+def _alike(
+    spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+) -> dict[em.At, em.Currents]:
+    """0.1 mA through the inverter at every condition."""
+    return {
+        em.At("midway", condition.describe()): _through_inverter(0.1 * _MA)
+        for condition in conditions
+    }
 
 
 def _check(
@@ -857,10 +894,18 @@ def _check(
     known: Mapping[tuple[str, str], em.Known] | None = None,
     tech: Tech = _TECH,
     parent: bool = False,
+    simulate: Callable[
+        [Spec[units_pb2.Length, Lifetime], Sequence[Condition]],
+        Mapping[em.At, em.Currents],
+    ] = _alike,
+    without: str = "",
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The check of the inverter's layout, or of a parent's that places
-    it."""
+    it, its currents at each condition those that `simulate` gives; without
+    the pins of the net `without`, if any."""
     cell, package = _drawn()
+    if without:
+        cell = without_pins(cell, without)
     if parent:
         child = cell
         cell = Cell("parent")
@@ -874,7 +919,7 @@ def _check(
         "//t:inverter",
         no_check,
         known or {},
-        lambda s, condition: {"midway": _through_inverter(0.1 * _MA)},
+        simulate,
     )
 
 
@@ -883,7 +928,7 @@ class CheckTest(unittest.TestCase):
     the use's lifetime."""
 
     def test_the_opt_out_is_strict_both_ways(self) -> None:
-        _, problems = _check(_spec(cls=_LogicSpec))
+        _, problems = _check(_spec(cls=LogicSpec))
         (problem,) = problems
         self.assertIn(
             "//t:inverter has a spec that declares no DC state "
@@ -891,7 +936,7 @@ class CheckTest(unittest.TestCase):
             problem,
         )
         self.assertIn('no_electromigration_check = "why"', problem)
-        report, problems = _check(_spec(cls=_LogicSpec), no_check="logic")
+        report, problems = _check(_spec(cls=LogicSpec), no_check="logic")
         self.assertEqual((report.unchecked, problems), ("logic", []))
         self.assertEqual(
             em.summary(report),
@@ -906,7 +951,7 @@ class CheckTest(unittest.TestCase):
         self.assertIn("//t:inverter has no spec", problem)
         self.assertEqual(_check(None, no_check="no spec yet")[1], [])
         (problem,) = _check(
-            _spec(cls=_LogicSpec), "logic", {("vdd", "m1"): em.Known(2, "why")}
+            _spec(cls=LogicSpec), "logic", {("vdd", "m1"): em.Known(2, "why")}
         )[1]
         self.assertIn(
             "lists m1 of vdd, which the check doesn't measure on gf180mcuD: logic",
@@ -939,58 +984,149 @@ class CheckTest(unittest.TestCase):
             report.unchecked, "sky130A's descriptor gives no electromigration limits"
         )
 
+    def test_current_with_no_way_out(self) -> None:
+        """Current into a piece of metal that no pin leads out of, vdd's
+        without its pins, fails the test at each condition, and is the
+        report's error, a line each, beside what it measured."""
+        report, problems = _check(_spec(), without="vdd")
+        self.assertEqual(len(problems), 15)
+        self.assertEqual(report.error.splitlines(), problems)
+        self.assertEqual(
+            problems[0],
+            "midway at tt, 125 °C, vdd 2.97 V: -100 uA enters a piece of vdd's "
+            "metal that no pin leads out of",
+        )
+        self.assertIn("vss", [net.net for net in report.nets])
+        self.assertIn(
+            "  Current with no way out as drawn:\n    midway at tt", em.summary(report)
+        )
+
+    def test_one_entry_a_state_and_condition(self) -> None:
+        """Two benches at one condition would keep one state's currents
+        there in one entry, so reading them fails, naming it."""
+        spec = _spec()
+        condition = em.conditions_of(spec, _TECH, "//t:inverter")[0]
+        with self.assertRaisesRegex(
+            em.ElectromigrationError,
+            "the DC states are simulated twice at one condition: midway at tt, "
+            "125 °C, vdd 2.97 V",
+        ):
+            em._read(
+                spec, [em._DcCurrents(spec, condition), em._DcCurrents(spec, condition)]
+            )
+
     def test_the_uses_lifetime(self) -> None:
         report, problems = _check(_spec())
         self.assertEqual(problems, [])
-        self.assertEqual(report.condition, "tt, 125 °C, vdd 3.3 V")
+        self.assertEqual(
+            report.conditions,
+            "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and 3.63 V",
+        )
         self.assertEqual(list(report.states), ["midway"])
         (problem,) = _check(_spec(celsius=130))[1]
         self.assertIn("no source covers gf180mcuD at 130 °C", problem)
-        bare = _BiasedSpec(
+        bare = BiasedSpec(
             inverter(units.um(2), _GF180),
             _GF180,
             units.um(2),
             requirements=Lifetime(load=1),
         )
-        (problem,) = _check(bare)[1]
+        report, (problem,) = _check(bare)
         self.assertIn(
             "//t:inverter on gf180mcuD: its requirements don't set lifetime", problem
         )
+        # Nothing measured: the error alone.
+        self.assertEqual(
+            em.summary(report),
+            f"Electromigration of {report.cell} on gf180mcuD: not measured: {problem}",
+        )
+
+    def test_every_corner_at_the_uses_supplies(self) -> None:
+        """The use's supplies and temperature, and every MOSFET corner,
+        the typical first, are the conditions that the check
+        simulates, and nothing else; each figure is named with the one at
+        which it is worst, here the highest supply, through which the most
+        flows."""
+        spec = _spec(celsius=85, scales=(0.8, 1.2))
+        conditions = em.conditions_of(spec, _TECH, "//t:inverter")
+        corners = ("tt", "ff", "ss", "fs", "sf")
+        self.assertEqual(
+            [(c.corner, c.temperature_c, c.supply_scale) for c in conditions],
+            [(corner, 85, scale) for corner in corners for scale in (0.8, 1.2)],
+        )
+        self.assertEqual(
+            sorted(corners), [c.name for c in _GF180.descriptor.simulation.corners]
+        )
+        given: list[Condition] = []
+
+        def simulate(
+            s: Spec[units_pb2.Length, Lifetime], at: Sequence[Condition]
+        ) -> dict[em.At, em.Currents]:
+            given.extend(at)
+            return {
+                em.At("midway", c.describe()): _through_inverter(
+                    0.1 * _MA * c.supply_scale
+                )
+                for c in at
+            }
+
+        report, problems = _check(spec, simulate=simulate)
+        self.assertEqual(problems, [])
+        self.assertEqual(given, conditions)
+        self.assertEqual(
+            report.conditions, "tt, ff, ss, fs and sf, 85 °C, vdd 2.64 and 3.96 V"
+        )
+        self.assertEqual(report.limits_c, 85)
+        for measured in next(n for n in report.nets if n.net == "vdd").layers:
+            self.assertEqual(measured.worst.condition, "tt, 85 °C, vdd 3.96 V")
 
 
 class SimulationTest(unittest.TestCase):
     """A DC state's currents, simulated."""
 
-    def test_the_pools_bench_gives_the_devices_currents(self) -> None:
-        """At the use's temperature, the bench's two stages give what the
+    def test_the_pools_benches_give_the_devices_currents(self) -> None:
+        """At every MOSFET corner and each of the use's supplies, at its
+        temperature, a bench each, whose two stages give what the
         operating point does in process; both supplies carry what flows
-        through the inverter."""
+        through the inverter, the most at the fast corner and the highest
+        supply, where the report names its wires' worst."""
         spec = _spec()
-        condition = em.condition_of(spec, _TECH, "//t:inverter")
-        assert condition is not None
+        conditions = em.conditions_of(spec, _TECH, "//t:inverter")
+        self.assertEqual(len(conditions), 15)
+        prepared = em.simulated(spec, conditions)
         self.assertEqual(
-            (condition.corner, condition.temperature_c, condition.supply_scale),
-            ("tt", 125, 1.0),
+            list(prepared), [em.At("midway", c.describe()) for c in conditions]
         )
-        simulated = em._simulated(spec, condition)
-        bench = preparation.prepare(
-            use(em._DcCurrents(spec, condition), em._DcCurrents.currents.call("midway"))
-        )
-        prepared = bench.currents("midway")
-        self.assertEqual(set(prepared), {"MP", "MN"})
-        for device, terminals in simulated["midway"].items():
-            for terminal, amperes in terminals.items():
-                self.assertAlmostEqual(prepared[device][terminal], amperes, delta=1e-12)
-        through = prepared["MN"]["d"]
-        self.assertGreater(through, 1e-6)
+        state = next(s for s in dc_states(BiasedSpec) if s.name == "midway")
+        for condition in (conditions[0], conditions[-1]):
+            direct = operating_point.device_currents(
+                state.testbench(spec, condition), spec.dut, condition
+            )
+            found = prepared[em.At("midway", condition.describe())]
+            self.assertEqual(set(found), {"MP", "MN"})
+            for device, terminals in direct.items():
+                for terminal, amperes in terminals.items():
+                    self.assertAlmostEqual(
+                        found[device][terminal], amperes, delta=1e-12
+                    )
+        through = {at: currents["MN"]["d"] for at, currents in prepared.items()}
+        most = max(through, key=lambda at: through[at])
+        self.assertEqual(most.condition, "ff, 125 °C, vdd 3.63 V")
+        nominal = em.At("midway", conditions[1].describe())
+        self.assertEqual(nominal.condition, "tt, 125 °C, vdd 3.3 V")
+        self.assertGreater(through[most], 1.1 * through[nominal])
         cell, package = _drawn()
-        report, problems = em.measure(cell, package, _TECH, 125, {"midway": prepared})
+        report, problems = em.measure(cell, package, _TECH, 125, prepared)
         self.assertEqual(problems, [])
         amperes = {net.net: net.amperes for net in report.nets}
-        self.assertAlmostEqual(amperes["vdd"] / through, 1, places=3)
-        self.assertAlmostEqual(amperes["vss"] / through, 1, places=3)
-        self.assertEqual(em.catalog(_spec(cls=_LogicSpec), None).entries, [])
-        self.assertIsNone(em.condition_of(_spec(cls=_LogicSpec), _TECH, "//t:inverter"))
+        self.assertAlmostEqual(amperes["vdd"] / through[most], 1, places=3)
+        self.assertAlmostEqual(amperes["vss"] / through[most], 1, places=3)
+        worst = _layer(report, "vdd", "m1").worst
+        self.assertEqual(worst.condition, most.condition)
+        self.assertEqual(em.catalog(_spec(cls=LogicSpec), []).entries, [])
+        self.assertEqual(
+            em.conditions_of(_spec(cls=LogicSpec), _TECH, "//t:inverter"), []
+        )
 
 
 if __name__ == "__main__":

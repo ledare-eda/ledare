@@ -1059,11 +1059,13 @@ a rail runs at most a side's current, about 140 µA, 0.37 mA per µm. The
 width sizes the two tracks that collect sources too, which carry about
 120 µA each way and needed it only for their vias, as a width is stated
 on nets. The electromigration test (`:folded_cascode_gf180mcuD_electromigration`)
-now measures it, at 125 °C, the typical corner and the nominal supply,
-with the current split over the drawn metal: a `vss` strap joined at one
-end carries 0.615 mA per µm, 0.92 of the limit, and a `vdd` strap's
-landing on the bottom rail 0.161 mA a cut on its two `via1`s, 0.90; the
-tail's `m3` column, at its least width, 0.68.
+now measures it, at 125 °C, every MOSFET corner and 0.9 to 1.1 of the supply,
+with the current split over the drawn metal: at worst, at ff and 1.1 of
+the supply, a `vss` strap joined at one end carries 0.619 mA per µm,
+0.92 of the limit, and a `vdd` strap's landing on the bottom rail
+0.165 mA a cut on its two `via1`s, 0.91; the tail's `m3` column, at its
+least width, 0.71, its 265 µA 3.9 % more than at tt and the nominal
+supply.
 
 The widths cut the supplies' drops to a third: MB1's source stands 1.23 mV
 above `vss`'s pin, 3.61 mV in the rows engine's layout, at the operating

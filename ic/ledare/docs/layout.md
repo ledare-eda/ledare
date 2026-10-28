@@ -596,25 +596,28 @@ from is in [proposals/done/matching.md](proposals/done/matching.md).
 The electromigration test, `:<block>_<pdk>_electromigration`
 (`ic/ledare/layout/electromigration.py`), also reads the cells that the
 layout action drew: it splits each net's current, at the DC states that
-the spec declares and the junction temperature that the use states, over
-a mesh of the net's metal on each layer, and holds each wire's
-cross-sections, their current over their length, the wire's width, and
-each cut, to the PDK's limits there. So a width that a picture states
+the spec declares, at the junction temperature and each supply that the
+use states and every MOSFET corner, with resistors and capacitors
+typical, over a mesh of the net's metal on each
+layer, and holds each wire's cross-sections, their current over their
+length, the wire's width, and each cut, to the PDK's limits there, the
+worst of every state and condition. So a width that a picture states
 (`width`) is what it measures, and a wire at its layer's least width that
 carries a supply's current fails it, as the Miller OTA's do, which its
 block lists in `known_overcurrents` (see
 [writing_a_block.md](writing_a_block.md#build)), with what each carries,
 until it states widths. Each worst cross-section names the drawn shapes
-that it crosses, and a layer over its limit counts its wires, each a
-straight run of metal however its shapes were drawn:
+that it crosses, and the state and the condition at which it is worst,
+and a layer over its limit counts its wires, each a straight run of
+metal however its shapes were drawn:
 
 ```text
-  vdd: 0.513 mA at most
-    m3: 1.83 mA per um, m3 0.28 um wide across (24.54, 8.305)-(24.82,
+  vdd: 0.521 mA at most
+    m3: 1.86 mA per um, m3 0.28 um wide across (24.54, 8.305)-(24.82,
       8.685) um, (24.54, -0.16)-(24.82, 30.145) um, at (24.68, 8.30) um,
-      2.74 of its limit, 0.67; idle, typical resistances, pin m3 (24.54,
-      -0.16)-(24.82, 30.145) um alone, at its lower end; 3 wires over the
-      limit; known, at most 2.8: a strap, 0.28 um, m3's least width, ...
+      2.78 of its limit, 0.67; idle at ff, 125 °C, vdd 3.63 V, typical
+      resistances, pin m3 (24.54, -0.16)-(24.82, 30.145) um alone, at its
+      lower end; 3 wires over the limit; known, at most 2.8: a strap, ...
 ```
 
 The fingers also give a spec the places that a gradient across the die

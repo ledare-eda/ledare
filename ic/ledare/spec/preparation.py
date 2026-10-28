@@ -282,14 +282,20 @@ class Catalog:
         return catalog
 
     @classmethod
-    def for_bench(cls, used: BenchUse) -> Catalog:
-        """An explicit tool/test declaration, outside block code."""
+    def for_bench(cls, *uses: BenchUse) -> Catalog:
+        """An explicit tool/test declaration, outside block code: the
+        measurements of one bench or more, as one case, whose arguments are
+        the benches in their order. The benches are of one PDK, as `local`
+        simulates them with its models."""
+        if not uses:
+            raise ValueError("a declaration names at least one bench")
         catalog = cls.__new__(cls)
+        calls = [(used.bench, call) for used in uses for call in used.calls]
         catalog.entries = [
-            Entry(f"bench/{index}", ("bench", 0), used.bench, call)
-            for index, call in enumerate(used.calls)
+            Entry(f"bench/{index}", ("bench", 0), bench, call)
+            for index, (bench, call) in enumerate(calls)
         ]
-        catalog.arguments = {("bench", 0): (used.bench,)}
+        catalog.arguments = {("bench", 0): tuple(used.bench for used in uses)}
         catalog.identity = hashlib.sha256(
             b"".join(_entry_identity(entry) for entry in catalog.entries)
         ).hexdigest()

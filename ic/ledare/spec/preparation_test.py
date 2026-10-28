@@ -329,6 +329,35 @@ class PreparationTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             use(bench, getattr(AdaptiveBench, "adaptive").call())
 
+    def test_a_declaration_of_several_benches_binds_each(self) -> None:
+        """One case, whose arguments are the benches in their order, each
+        bound to its own measurements, numbered across them."""
+        first = ExampleBench(self.condition)
+        second = ExampleBench(replace(self.condition, corner="ff"))
+        catalog = prep.Catalog.for_bench(
+            use(first, ExampleBench.value.call()),
+            use(second, ExampleBench.value.call(), ExampleBench.value.call(2.0)),
+        )
+        self.assertEqual(
+            [entry.id for entry in catalog.entries],
+            ["bench/0", "bench/1", "bench/2"],
+        )
+        plan = prep.plan_batch(
+            catalog, None, prep.Results(), self.root / "requests", 0, 1, 1
+        )
+        self.assertEqual(len(list((self.root / "requests").iterdir())), 3)
+        bound = catalog.bind(
+            ("bench", 0),
+            plan,
+            prep.Results([self._complete(self.root / "requests", "results")]),
+        )
+        self.assertEqual(bound, (first, second))
+        self.assertEqual((first.value(), second.value(), second.value(2.0)), (1, 1, 1))
+        with self.assertRaisesRegex(RuntimeError, "not declared"):
+            first.value(2.0)
+        with self.assertRaisesRegex(ValueError, "at least one bench"):
+            prep.Catalog.for_bench()
+
     def test_argument_keys_preserve_types_signed_zero_and_defaults(self) -> None:
         bench = ExampleBench(self.condition)
         call = ExampleBench.value.call

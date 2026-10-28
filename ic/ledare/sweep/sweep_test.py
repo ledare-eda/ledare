@@ -1,5 +1,6 @@
 """Tests for sweeps: variants, merging parameters, the cells that no
-target declares, and the table."""
+target declares, a variant's layout held to the electromigration limits,
+and the table."""
 
 from __future__ import annotations
 
@@ -13,7 +14,16 @@ from google.protobuf import text_format
 from ic.ledare import parameters, parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.electromigration_case import (
+    BiasedSpec,
+    LogicSpec,
+    inverter_layout,
+    lifetime,
+    without_pins,
+)
+from ic.ledare.layout.electromigration_case_pb2 import Lifetime
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
+from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import (
     GROUND,
@@ -328,6 +338,67 @@ class _StageSpec(
         expect(units.length_m(self.parameters), "length", "m").at_most(1e-6)
 
 
+class ElectromigrationTest(unittest.TestCase):
+    """A variant's layout held to the PDK's electromigration limits, as the
+    block's test holds it, at every DC state at every condition, but
+    without its target's list and opt-out, which a sweep doesn't read."""
+
+    def test_a_variants_wires_and_cuts(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        p = units.um(2)
+        drawn = inverter_layout.draw(p, pdk)
+
+        def measured(
+            cls: type[Spec[Length, Lifetime]],
+            requirements: Lifetime,
+            without: str = "",
+        ) -> verification_pb2.ElectromigrationReport:
+            instance = cls(drawn.schematic, pdk, p, requirements=requirements)
+            return sweep.electromigration_report(
+                without_pins(drawn.cell, without) if without else drawn.cell,
+                drawn.schematic.package,
+                pdk,
+                instance,
+                "//t:inverter",
+            )
+
+        report = measured(BiasedSpec, Lifetime(lifetime=lifetime()))
+        self.assertEqual(report.error, "")
+        self.assertEqual(
+            report.conditions,
+            "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and 3.63 V",
+        )
+        self.assertEqual({net.net for net in report.nets}, {"vdd", "vss", "y"})
+        vdd = next(net for net in report.nets if net.net == "vdd")
+        self.assertEqual(vdd.layers[0].worst.condition, "ff, 125 °C, vdd 3.63 V")
+        # Its least-width wires and single cuts fall short on 12 of its nets'
+        # layers, which the column counts, not their wires and cuts over the
+        # limit, which are more.
+        self.assertEqual(sweep._electromigration(report), "12")
+        over = [
+            wire for net in report.nets for layer in net.layers for wire in layer.over
+        ]
+        self.assertGreater(len(over), 12)
+        # A spec that declares no DC state has nothing to measure, whatever
+        # its target says; a use that states no lifetime, and current with
+        # no way out, are the check's error, not the variant's.
+        logic = measured(LogicSpec, Lifetime())
+        self.assertEqual(
+            logic.unchecked,
+            "its spec declares no DC state: CMOS logic: no current at rest but leakage",
+        )
+        self.assertEqual(sweep._electromigration(logic), "-")
+        bare = measured(BiasedSpec, Lifetime())
+        self.assertIn("//t:inverter on gf180mcuD: its requirements don't", bare.error)
+        self.assertEqual(sweep._electromigration(bare), "error")
+        pinless = measured(BiasedSpec, Lifetime(lifetime=lifetime()), without="vdd")
+        self.assertIn(
+            "enters a piece of vdd's metal that no pin leads out of", pinless.error
+        )
+        self.assertEqual(len(pinless.error.splitlines()), 15)
+        self.assertEqual(sweep._electromigration(pinless), "error")
+
+
 class UndeclaredTest(unittest.TestCase):
     """A variant that changes a child's field places a cell that no target
     declares, which its report names, as the children test does; its
@@ -584,18 +655,50 @@ class TableTest(unittest.TestCase):
             ]
         )
         report.variants[0].drc.violations = 2
+        # Two nets' layers over their limits, one of them by two wires.
+        report.variants[0].electromigration.CopyFrom(
+            verification_pb2.ElectromigrationReport(
+                nets=[
+                    {
+                        "net": "vdd",
+                        "layers": [
+                            {"layer": "m1", "over": [{"ratio": 1.2}, {"ratio": 1.1}]},
+                            {"layer": "via1"},
+                        ],
+                    },
+                    {"net": "vss", "layers": [{"layer": "m2", "over": [{"ratio": 2}]}]},
+                ]
+            )
+        )
+        report.variants[1].electromigration.CopyFrom(
+            verification_pb2.ElectromigrationReport(
+                nets=[{"net": "vdd", "layers": [{"layer": "m1"}]}]
+            )
+        )
         lines = sweep.table(report).splitlines()
         self.assertEqual(
             lines[0].split(),
-            ["variant", "size", "µm", "DRC", "LVS", "sym", "match", "delay"],
+            ["variant", "size", "µm", "DRC", "LVS", "sym", "match", "em", "delay"],
         )
         self.assertEqual(
             lines[1].split(),
-            ["fast", "4.0x15.0", "2", "ok", "1", "off", "2", "1ns", "/", "2ns!3"],
+            ["fast", "4.0x15.0", "2", "ok", "1", "off", "2", "2", "1ns", "/", "2ns!3"],
         )
         self.assertEqual(
             lines[2].split(),
-            ["grouped", "4.0x15.0", "0", "ok", "1", "short", "-", "1ns", "/", "1ns"],
+            [
+                "grouped",
+                "4.0x15.0",
+                "0",
+                "ok",
+                "1",
+                "short",
+                "-",
+                "ok",
+                "1ns",
+                "/",
+                "1ns",
+            ],
         )
         self.assertEqual(lines[3].split()[:2], ["broken", "error:"])
         self.assertIn("ValueError: no", lines[3])
@@ -633,10 +736,10 @@ class TableTest(unittest.TestCase):
         lines = sweep.table(report).splitlines()
         self.assertEqual(
             lines[0].split(),
-            ["variant", "size", "µm", "DRC", "LVS", "sym", "match", "undeclared"],
+            ["variant", "size", "µm", "DRC", "LVS", "sym", "match", "em", "undeclared"],
         )
-        self.assertEqual(lines[1].split(), ["base", "-", "-", "-", "-", "-", "-"])
-        self.assertEqual(lines[2].split(), ["wide", "-", "-", "-", "-", "-", "2"])
+        self.assertEqual(lines[1].split(), ["base", "-", "-", "-", "-", "-", "-", "-"])
+        self.assertEqual(lines[2].split(), ["wide", "-", "-", "-", "-", "-", "-", "2"])
         self.assertIn("Undeclared: cells that no target declares", lines[6])
         self.assertEqual(
             lines[7:],
@@ -653,7 +756,9 @@ class TableTest(unittest.TestCase):
         # Cells that couldn't be found.
         report.variants[0].undeclared_error = "Traceback\nValueError: no load"
         lines = sweep.table(report).splitlines()
-        self.assertEqual(lines[1].split(), ["base", "-", "-", "-", "-", "-", "error"])
+        self.assertEqual(
+            lines[1].split(), ["base", "-", "-", "-", "-", "-", "-", "error"]
+        )
         self.assertEqual(lines[-1], "  base: couldn't be found: ValueError: no load")
         # Without any, neither the column nor the list.
         report.variants[0].undeclared_error = ""
@@ -680,6 +785,53 @@ class TableTest(unittest.TestCase):
         self.assertEqual(
             column(verification_pb2.MatchingReport(error="fingers")), "error"
         )
+
+    def test_electromigration_column(self) -> None:
+        """`em` counts the nets' layers with a wire or a cut over its limit,
+        as known_overcurrents would list them, not the wires; `ok` if none;
+        `-` if nothing was measured; `error` if the check couldn't
+        measure."""
+
+        def column(report: verification_pb2.ElectromigrationReport) -> str:
+            variant = sweep_pb2.VariantReport(name="v", electromigration=report)
+            variant.drc.violations = 0
+            return (
+                sweep.table(sweep_pb2.SweepReport(variants=[variant]))
+                .splitlines()[1]
+                .split()[6]
+            )
+
+        over = {"ratio": 1.5}
+        short = verification_pb2.ElectromigrationReport(
+            nets=[
+                {"net": "vdd", "layers": [{"layer": "m1", "over": [over, over]}]},
+                {
+                    "net": "vss",
+                    "layers": [
+                        {"layer": "m1", "over": [over]},
+                        {"layer": "via1", "over": [over]},
+                        {"layer": "m2"},
+                    ],
+                },
+            ]
+        )
+        self.assertEqual(column(short), "3")
+        self.assertEqual(
+            column(verification_pb2.ElectromigrationReport(nets=[{"net": "vdd"}])),
+            "ok",
+        )
+        self.assertEqual(
+            column(verification_pb2.ElectromigrationReport(unchecked="no DC state")),
+            "-",
+        )
+        self.assertEqual(
+            column(verification_pb2.ElectromigrationReport(error="no lifetime")),
+            "error",
+        )
+        # Without a layout, nothing.
+        variant = sweep_pb2.VariantReport(name="v")
+        table = sweep.table(sweep_pb2.SweepReport(variants=[variant]))
+        self.assertEqual(table.splitlines()[1].split()[6], "-")
 
     def test_symmetry_counts_rules_compared(self) -> None:
         """`sym` counts the rules that the groups fall short of, not their

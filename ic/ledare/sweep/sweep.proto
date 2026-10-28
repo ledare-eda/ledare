@@ -77,9 +77,10 @@ message VariantReport {
   SpecReport schematic = 4;
 
   // With a layout (not schematic_only): its size, in micrometers, how well
-  // its matched groups match, its DRC and LVS reports, and, if it passes
-  // LVS, the spec report of its extracted netlist and whether the mirror
-  // images of its nets have the same parasitics.
+  // its matched groups match, the current in its wires and cuts against the
+  // PDK's electromigration limits, its DRC and LVS reports, and, if it
+  // passes LVS, the spec report of its extracted netlist and whether the
+  // mirror images of its nets have the same parasitics.
   double width_um = 5;
   double height_um = 6;
   DrcReport drc = 7;
@@ -87,6 +88,12 @@ message VariantReport {
   SpecReport extracted = 9;
   SymmetryReport symmetry = 10;
   MatchingReport matching = 11;
+  // At every DC state that the spec declares, at every condition that the
+  // electromigration test simulates, in process, without the shortfalls
+  // that the block lists (known_overcurrents) or its target's opt-out,
+  // which a sweep doesn't read; what kept it from measuring, an exception
+  // too, in its `error`.
+  ElectromigrationReport electromigration = 14;
 
   // The cells that no target declares that the variant places, in its
   // schematic and in the benches of its spec's tests, all of them, which
