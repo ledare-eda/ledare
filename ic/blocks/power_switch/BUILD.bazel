@@ -39,18 +39,16 @@ ledare_block(
     # The SAR ADC's analog domain, which the switch powers, draws what its
     # blocks may: the stage's amplifier and the preamplifier
     # (ic/blocks/cdac/requirements/sar_adc.bzl). Provisional on sky130A,
-    # where the preamplifier's is an exploration ceiling.
-    # And on gf180mcuD, whose descriptor alone gives electromigration
-    # limits so far, where the converter's chip runs for its lifetime.
+    # where the preamplifier's is an exploration ceiling. And where the
+    # converter's chip runs for its lifetime.
     requirements = {
         process: {
+            "electromigration": SAR_ADC[process]["electromigration"],
             "load_current": {
                 "amperes": SAR_ADC[process]["stage_supply_current"]["amperes"] +
                            SAR_ADC[process]["preamplifier_supply_current"]["amperes"],
             },
-        } | (
-            {"electromigration": SAR_ADC[process]["electromigration"]} if process == "gf180mcuD" else {}
-        )
+        }
         for process in _PARAMETERS_FILES
     },
     requirements_files = {

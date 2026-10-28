@@ -25,3 +25,18 @@ max_current { amperes: 124.5e-6 }
 # area that it adds, and a change of the layout that makes the cell a
 # little larger passes.
 max_area { square_meters: 68.375e-12 }
+
+# Where the use's chip runs for its lifetime, at which the electromigration
+# check holds the layout's wires and cuts to the PDK's limits. No use states
+# its lifetime or its supply, so these are 90 C, the only temperature that
+# SKY130's source of limits covers (its standard cells' tech LEF;
+# ic/ledare/pdk/sky130A.textproto), a cooler life than the 125 C at which
+# the gf180mcuD uses are held, the hottest at which any block's spec checks
+# that it works, and the supply's tolerance in `pvt`
+# (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
+# (ic/ledare/docs/proposals/electromigration.md, "The temperature and the
+# supplies").
+electromigration {
+  temperature { celsius: 90 }
+  supply_scales: [0.9, 1.0, 1.1]
+}

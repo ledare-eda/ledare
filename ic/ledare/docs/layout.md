@@ -786,7 +786,14 @@ diff -r scratch/before scratch/after
 1. Fill in the PDK's descriptor (`ic/ledare/pdk/pdk.proto`) from its
    signoff rules, with the rule names in comments: the `layout` section
    (`LayoutRules`, with the `resistors` and `capacitors` layouts of its
-   resistor and capacitor classes) and `source_drain`.
+   resistor and capacitor classes) and `source_drain`; and the
+   `electromigration` section (`ElectromigrationRules`) from its sources'
+   limits and its extraction's resistances, with each source in a comment:
+   a column of limits for each temperature that a source tabulates, the
+   layers that no source limits (`unlimited`), and each conductor's and
+   cut's resistance, typical, high and low. Every descriptor gives limits
+   (`tech_test`'s `DescriptorTest`), and the electromigration test fails
+   on a PDK without them (see [Checks](#checks)).
 2. Add the PDK to the layout tests, which list the PDKs they run on: the
    three `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
    (`check_test_<pdk>`, `rows_check_test_<pdk>` and

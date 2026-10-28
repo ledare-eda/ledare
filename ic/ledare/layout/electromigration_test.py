@@ -29,6 +29,7 @@ from ic.ledare.layout.electromigration_case_pb2 import Bare, Lifetime, Nested, T
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, dc_states
@@ -977,11 +978,34 @@ class CheckTest(unittest.TestCase):
         self.assertIn("lists m1 of vdd, which the check doesn't measure", problem)
 
     def test_a_pdk_without_limits(self) -> None:
+        """A descriptor that gives no limits fails the check, naming the
+        PDK, rather than leaving its blocks unchecked; a target that opts
+        out stays unchecked, for its own reason."""
+        bare = pdk_pb2.Pdk()
+        bare.CopyFrom(_GF180.descriptor)
+        bare.electromigration.ClearField("columns")
+        tech = Tech(pdk_lib.Pdk(bare))
+        report, problems = _check(_spec(), tech=tech)
+        (problem,) = problems
+        self.assertIn(
+            "//t:inverter on gf180mcuD: gf180mcuD's descriptor gives no "
+            "electromigration limits",
+            problem,
+        )
+        self.assertEqual(report.error, problem)
+        self.assertEqual(report.unchecked, "")
+        report, problems = _check(_spec(cls=LogicSpec), no_check="logic", tech=tech)
+        self.assertEqual((report.unchecked, problems), ("logic", []))
+
+    def test_a_use_hotter_than_every_column(self) -> None:
+        """sky130A's limits are tabulated at 90 C alone, so a use at 125 C
+        fails, never extrapolated."""
         sky130 = pdk_lib.load("sky130A")
-        report, problems = _check(_spec(pdk=sky130), tech=Tech(sky130))
-        self.assertEqual(problems, [])
-        self.assertEqual(
-            report.unchecked, "sky130A's descriptor gives no electromigration limits"
+        (problem,) = _check(_spec(pdk=sky130), tech=Tech(sky130))[1]
+        self.assertIn(
+            "no source covers sky130A at 125 °C: its electromigration limits "
+            "are tabulated at 90 °C",
+            problem,
         )
 
     def test_current_with_no_way_out(self) -> None:

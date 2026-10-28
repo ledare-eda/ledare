@@ -253,8 +253,8 @@ message ElectromigrationReport {
   string cell = 1;
   string pdk = 2;
   // Why nothing was measured: the reason that the target gives in
-  // no_electromigration_check, that the PDK's descriptor gives no limits,
-  // or that the cell places others. Empty where the check measured.
+  // no_electromigration_check, that the spec declares no DC state, or that
+  // the cell places others. Empty where the check measured.
   string unchecked = 3;
   // The junction temperature that the use states, and the tabulated one
   // whose limits hold at it, in degrees Celsius.

@@ -360,8 +360,9 @@ def _electromigration_simulations_impl(ctx):
 # from the block's parameters and requirements there, which it reads from
 # the block's LedareBlockInfo, and from the layout's
 # circuit and cells, which it reads from the layout's LedareLayoutInfo. It
-# plans none where the check simulates nothing: a block whose spec declares
-# no DC state, a PDK without limits, or a cell that places others.
+# plans none where the check simulates nothing (a block whose spec declares
+# no DC state, or a cell that places others) or fails before simulating (a
+# PDK without limits, a use that states no lifetime).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
     attrs = dict(_ATTRS, **{

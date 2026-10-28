@@ -104,6 +104,15 @@ electromigration {
 """
 
 
+def _check_limit(test: unittest.TestCase, limit: pdk_pb2.CurrentLimit) -> None:
+    """A limit of a steady current, and of a reversing one's average and of
+    the RMS current no lower, or none (0) where the source gives none."""
+    test.assertGreater(limit.unidirectional_ma, 0)
+    for other in (limit.bidirectional_ma, limit.rms_ma):
+        if other:
+            test.assertLessEqual(limit.unidirectional_ma, other)
+
+
 def _toy() -> Tech:
     return Tech(pdk_lib.Pdk(text_format.Parse(_TOY, pdk_pb2.Pdk())))
 
@@ -235,13 +244,57 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(gf180.unlimited, {"capm"})
         with self.assertRaisesRegex(TechError, "limits no current of capm"):
             gf180.current_limit("capm", 125)
-        # SKY130's are step 4's of proposals/electromigration.md.
-        self.assertFalse(self.sky130.current_limits)
         self.assertTrue(gf180.current_limits)
+
+    def test_sky130_current_limits(self) -> None:
+        """The standard cells' tech LEF at 90 C, its only column: met1 to
+        met5 per um of drawn width, with their RMS figures; mcon and the
+        vias per cut, as its comments read them, the top plate's vias via3's;
+        no bidirectional figure, which the LEF doesn't give; li, its
+        contacts and the MIM top plate unlimited. A use hotter than 90 C has
+        no limits."""
+        sky130 = self.sky130
+
+        def limit(layer: str, celsius: float = 90) -> float:
+            return sky130.current_limit(layer, celsius).unidirectional_ma
+
+        self.assertTrue(sky130.current_limits)
+        self.assertEqual(limit("m1"), 2.8)
+        self.assertEqual(limit("m2"), 2.8)
+        self.assertEqual(limit("m3"), 6.8)
+        self.assertEqual(limit("m4"), 6.8)
+        self.assertEqual(limit("m5"), 10.17)
+        self.assertEqual(limit("mcon"), 0.36)
+        self.assertEqual(limit("via1"), 0.29)
+        self.assertEqual(limit("via2"), 0.48)
+        self.assertEqual(limit("via3"), 0.48)
+        self.assertEqual(limit("via4"), 2.49)
+        self.assertEqual(limit("capm_via"), 0.48)
+        self.assertEqual(limit("m1", 27), 2.8)
+        self.assertEqual(sky130.current_limit("m1", 90).rms_ma, 6.1)
+        self.assertEqual(sky130.current_limit("m5", 90).rms_ma, 22.34)
+        self.assertEqual(sky130.current_limit("via1", 90).rms_ma, 0)
+        self.assertEqual(sky130.current_limit("m3", 90).bidirectional_ma, 0)
+        self.assertEqual(sky130.unlimited, {"li", "contact", "capm"})
+        with self.assertRaisesRegex(TechError, "limits no current of li"):
+            sky130.current_limit("li", 90)
+        with self.assertRaisesRegex(
+            TechError,
+            "no source covers sky130A at 125 °C: its electromigration limits "
+            "are tabulated at 90 °C",
+        ):
+            sky130.current_limit("m1", 125)
+
+    def test_a_descriptor_without_limits(self) -> None:
+        bare = pdk_pb2.Pdk()
+        bare.CopyFrom(self.sky130.pdk.descriptor)
+        bare.electromigration.ClearField("columns")
+        tech = Tech(pdk_lib.Pdk(bare))
+        self.assertFalse(tech.current_limits)
         with self.assertRaisesRegex(
             TechError, "sky130A's descriptor gives no electromigration limits"
         ):
-            self.sky130.current_limit("m1", 90)
+            tech.current_limit("m1", 90)
 
     def test_resistances(self) -> None:
         """The Magic tech files' resistances, per square and per cut: typical,
@@ -480,13 +533,16 @@ class DescriptorTest(unittest.TestCase):
             self.assertGreater(tech.rules.max_tap_distance_nm, 0, name)
 
     def test_electromigration_limits(self) -> None:
-        """A descriptor with limits gives, in every column, one for every
-        wire and cut of the check's network that isn't unlimited, for a
-        contact on each conductor below it, a steady current no more than
-        a reversing one; and every unlimited layer is one of those."""
+        """Every descriptor gives limits, which the electromigration check
+        fails without, and in every column one for every wire and cut of the
+        check's network that isn't unlimited, for a contact on each
+        conductor below it, a steady current's no more than a reversing
+        one's or the RMS current's, where the source gives those
+        (`_check_limit`); and every unlimited layer is one of those."""
         for name in _PDKS:
             tech = Tech(pdk_lib.load(name))
             rules = tech.pdk.descriptor.electromigration
+            self.assertTrue(tech.current_limits, f"{name} gives no limits")
             cuts = [cut.name for cut in tech.rules.cuts]
             self.assertLessEqual(tech.unlimited, {*tech.wires, *cuts}, name)
             for column in rules.columns:
@@ -495,11 +551,7 @@ class DescriptorTest(unittest.TestCase):
                     if layer in tech.unlimited:
                         continue
                     with self.subTest(pdk=name, celsius=celsius, layer=layer):
-                        limit = tech.current_limit(layer, celsius)
-                        self.assertGreater(limit.unidirectional_ma, 0)
-                        self.assertLessEqual(
-                            limit.unidirectional_ma, limit.bidirectional_ma
-                        )
+                        _check_limit(self, tech.current_limit(layer, celsius))
                 for cut in tech.rules.cuts:
                     if cut.name in tech.unlimited:
                         continue
@@ -507,13 +559,39 @@ class DescriptorTest(unittest.TestCase):
                         with self.subTest(
                             pdk=name, celsius=celsius, cut=cut.name, below=below
                         ):
-                            limit = tech.current_limit(cut.name, celsius, below)
-                            self.assertGreater(limit.unidirectional_ma, 0)
-                            self.assertLessEqual(
-                                limit.unidirectional_ma, limit.bidirectional_ma
+                            _check_limit(
+                                self, tech.current_limit(cut.name, celsius, below)
                             )
             temperatures = [column.temperature.celsius for column in rules.columns]
             self.assertEqual(len(temperatures), len(set(temperatures)), name)
+
+    def test_figures_given_alike(self) -> None:
+        """Within a column, every metal's limit gives a reversing current's
+        figure or none does, and so does every cut's, and the RMS figure
+        likewise, as a source tabulates them by kind of layer: so that one
+        left out reads as a mistake, not as none given."""
+        for name in _PDKS:
+            tech = Tech(pdk_lib.load(name))
+            cuts = {cut.name for cut in tech.rules.cuts}
+            for column in tech.pdk.descriptor.electromigration.columns:
+                for kind, limits in (
+                    ("metals", [x for x in column.limits if x.layer not in cuts]),
+                    ("cuts", [x for x in column.limits if x.layer in cuts]),
+                ):
+                    for figure in ("bidirectional_ma", "rms_ma"):
+                        given = {
+                            f"{x.layer}{'/' + x.below if x.below else ''}": bool(
+                                getattr(x, figure)
+                            )
+                            for x in limits
+                        }
+                        with self.subTest(
+                            pdk=name,
+                            celsius=column.temperature.celsius,
+                            kind=kind,
+                            figure=figure,
+                        ):
+                            self.assertLessEqual(len(set(given.values())), 1, given)
 
     def test_resistances(self) -> None:
         """Every descriptor gives a resistance of every wire and cut of the

@@ -224,12 +224,16 @@ Two equal supplies, or one not above 0, fail the test too. Each use
 states both, each value's source in its comment; a family of blocks
 shares them through a `.bzl` constant, as `SAR_ADC` states its blocks'.
 No product here states its lifetime or its supply, so today's uses on
-gf180mcuD state 125 °C, the hottest
-temperature at which any block's spec checks that it works, at which the
-folded cascode's parameter file reckons its widths, and supplies of 0.9,
-1.0 and 1.1, `pvt`'s tolerance, with comments that say so; the field
-isn't required, as sky130A's uses state none until its descriptor gives
-limits (proposals/electromigration.md, step 4), and a target that lists
+gf180mcuD state 125 °C, the hottest temperature at which any block's
+spec checks that it works, at which the folded cascode's parameter file
+reckons its widths, and those on sky130A 90 °C, the only temperature
+that SKY130's source of limits covers (verification.md, "SKY130's limits
+are its standard cells' tech LEF's, ..."), a cooler life than 125 °C,
+and on both supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, with
+comments that say so; a hotter use on sky130A fails ("no source covers
+sky130A at 125 °C"). The test, not the message, requires the field, of
+every use that it measures on any PDK, naming the target, the PDK and
+the field, so that one rule holds for every block; a target that lists
 `no_electromigration_check` states none. *Rejected:* a fixed field name
 (a misspelt one would turn the check off without a word); an attribute of
 `ledare_block` and `ledare_variant` (a use's requirements in two places,

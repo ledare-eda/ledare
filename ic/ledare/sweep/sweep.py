@@ -615,8 +615,8 @@ def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
     electromigration limit, at any state and condition, as
     `known_overcurrents` would list them, the block's known shortfalls
     too: "ok" if none; "-" if nothing was measured (a spec without a DC
-    state, a PDK without limits, a block of blocks); "error" if the check
-    couldn't measure (`report.error` says why)."""
+    state, a block of blocks); "error" if the check couldn't measure
+    (`report.error` says why: a PDK without limits, say)."""
     if report.error:
         return "error"
     if report.unchecked:

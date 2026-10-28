@@ -518,15 +518,66 @@ layout {
 
 # What the electromigration check holds layouts to, and the resistances
 # that split a net's current over its metal (ic/ledare/layout/
-# electromigration.py). No limits yet: until they are stated, the check
-# reports every block on sky130A as unchecked
-# (ic/ledare/docs/proposals/electromigration.md, step 4).
+# electromigration.py).
+#
+# SkyWater publishes no electromigration rules: its rules' one line on it,
+# periphery rule x.4, "Electrical DR cover layout guidelines for
+# electromigration", is a guideline that DRC doesn't check (NC), with no
+# value (google/skywater-pdk, docs/rules/periphery/p018-x_dotdash.csv). So
+# the limits are those of its standard cells' tech LEF,
+# sky130_fd_sc_hd__nom.tlef (fossi-foundation/
+# skywater-pdk-libs-sky130_fd_sc_hd, tech/, commit 9cb2d7cb, which the
+# pinned PDK's sky130A/.config/nodeinfo.json names), the same in its min
+# and max corners' files and in every library's (hd, hdll, hs, ms, ls, lp,
+# hvl): each layer's DCCURRENTDENSITY AVERAGE, "Iavg_max at Tj = 90oC", and
+# each metal's ACCURRENTDENSITY RMS, "Irms_max at Tj = 90oC". Their origin
+# is undocumented: they first appear in Google's commit "Adding complete
+# technology LEF file" (2020), which doesn't say where they come from. It
+# gives them at 90 C only, so the limits have one column, which covers a
+# use at 90 C or cooler and no hotter one: no source says how they fall
+# with temperature. And it gives a steady current's average
+# (DCCURRENTDENSITY) but not a reversing one's, which a LEF writes as
+# ACCURRENTDENSITY AVERAGE, as GF180MCU's standard cells' tech LEF writes
+# its manual's bi-directional figures; so no limit here has a
+# bidirectional figure (0).
+#
+# The cuts' figures are per cut, as the file's comments say ("mA per
+# via"), though the LEF format gives a cut layer's DCCURRENTDENSITY in mA
+# per um^2 of cut area (LEF/DEF 5.7 Language Reference, "Layer (Cut)"). So
+# read, mcon's 0.36 would be 0.010 mA a 0.17 um cut and via's 0.29 0.0065
+# mA a 0.15 um one, a sixtieth of the 0.39 mA that a least-width met1 may
+# carry by the same file; and GF180MCU's standard cells' tech LEF
+# (fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0,
+# tech/gf180mcu_5LM_1TM_11K_7t_tech.lef, commit 0ef8889a, which the pinned
+# gf180mcuD's nodeinfo.json names) writes its vias' DCCURRENTDENSITY
+# AVERAGE 0.18, its design manual's figure per via at 125 C, not per um^2.
 #
 # The resistances are the pinned PDK's Magic tech file's
 # (sky130A/libs.tech/magic/sky130A.tech, extract style ngspice): its default
 # variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and (lrlc) for
 # the low; but for the MIM capacitor's top plate, which it gives none.
 electromigration {
+  columns {
+    temperature { celsius: 90 }
+    # met1 to met5, per um of drawn width.
+    limits { layer: "m1" unidirectional_ma: 2.8 rms_ma: 6.1 }
+    limits { layer: "m2" unidirectional_ma: 2.8 rms_ma: 6.1 }
+    limits { layer: "m3" unidirectional_ma: 6.8 rms_ma: 14.9 }
+    limits { layer: "m4" unidirectional_ma: 6.8 rms_ma: 14.9 }
+    limits { layer: "m5" unidirectional_ma: 10.17 rms_ma: 22.34 }
+    # mcon, via (via1), via2, via3 and via4, per cut; the top plate's vias
+    # of MIM capacitors are drawn on via3's layer (70/44), with its figure.
+    limits { layer: "mcon" unidirectional_ma: 0.36 }
+    limits { layer: "via1" unidirectional_ma: 0.29 }
+    limits { layer: "via2" unidirectional_ma: 0.48 }
+    limits { layer: "via3" unidirectional_ma: 0.48 }
+    limits { layer: "via4" unidirectional_ma: 2.49 }
+    limits { layer: "capm_via" unidirectional_ma: 0.48 }
+  }
+  # Which the LEF doesn't limit: li1 and licon have no current density
+  # there, and the MIM capacitor's top plate isn't one of its layers.
+  unlimited: ["li", "contact", "capm"]
+
   resistances {
     layer: "li"
     typical_ohms: 12.8

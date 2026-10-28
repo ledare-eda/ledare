@@ -165,8 +165,12 @@ the `m1`'s limit, and the two-and-two straps' `m3` 1.22. The
 electromigration test (`:voltage_divider_gf180mcuD_electromigration`)
 finds the others, and
 `known_overcurrents` lists them until the picture states widths
-(`width`), which a change of its own will; on sky130A, whose descriptor
-gives no limits yet, the test reports the divider as unchecked.
+(`width`), which a change of its own will. On sky130A it carries less,
+104 µA at its use's 90 °C and 1.1 of the supply, its resistors typical
+(78 µA at 2 + 2), against SKY130's higher limits (its standard cells'
+tech LEF), and passes at the same least widths: at most the one `via1`
+where `vin`'s and `vss`'s straps land, 0.36 of its limit (0.27 at
+2 + 2), and the `m1` from each head, 0.14 µm, 0.27 (0.20).
 
 ## Matching
 

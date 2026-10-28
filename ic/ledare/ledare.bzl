@@ -1199,8 +1199,7 @@ def ledare_block(
       field of type `ledare.Electromigration`), is within the PDK's limits
       at the junction temperature that they state, but for the shortfalls
       that `known_overcurrents` lists; or, where its
-      target lists `no_electromigration_check`, or the PDK's descriptor
-      gives no limits, that it is unchecked (see
+      target lists `no_electromigration_check`, that it is unchecked (see
       ic/ledare/layout/electromigration.py). It reads the cells and the
       circuit that `name_<pdk>_layout` drew, and writes an
       ElectromigrationReport textproto to the test's undeclared outputs.

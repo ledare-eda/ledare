@@ -248,14 +248,17 @@ visibility(USERS)
 # the wires and cuts of the blocks that declare a DC state to the PDK's
 # limits (their requirements' `electromigration`, a ledare.Electromigration;
 # ic/ledare/layout/electromigration.py). No product here states its
-# lifetime or its supply, so these are the hottest temperature at which any
-# block's spec checks that it works, 125 C, at which the folded cascode's
-# parameter file reckons its supplies' widths, and the supply's tolerance in
-# `pvt` (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal, at which
-# the stage's amplifiers' and the preamplifier's specs check that they
-# work. On gf180mcuD only so far: sky130A's descriptor has no limits yet,
-# which step 4 of ic/ledare/docs/proposals/electromigration.md adds with a
-# use at 90 C, the only temperature that their source covers.
+# lifetime or its supply, so these are, on gf180mcuD, the hottest
+# temperature at which any block's spec checks that it works, 125 C, at
+# which the folded cascode's parameter file reckons its supplies' widths;
+# on sky130A, 90 C, the only temperature that SKY130's source of limits
+# covers (its standard cells' tech LEF; ic/ledare/pdk/sky130A.textproto), a
+# cooler life than 125 C, the hottest at which a block's spec checks that it
+# works; and on both the supply's tolerance in `pvt` (ic/ledare/spec/
+# conditions.py), 0.9 to 1.1 of the nominal, at which the stage's
+# amplifiers' and the preamplifiers' specs check that they work
+# (ic/ledare/docs/proposals/electromigration.md, "The temperature and the
+# supplies").
 SAR_ADC = {
     "gf180mcuD": {
         "column_width": {"um": 57.58},
@@ -301,6 +304,10 @@ SAR_ADC = {
         "comparator_offset_3sigma": {"volts": 30e-3},
         "comparator_smallest_input": {"volts": 5e-3},
         "converter_bits": 8,
+        "electromigration": {
+            "supply_scales": [0.9, 1.0, 1.1],
+            "temperature": {"celsius": 90.0},
+        },
         "preamplifier_large_input_per_supply": 0.5,
         "preamplifier_load": {"farads": 50e-15},
         "preamplifier_max_output_common_mode_per_supply": 0.8,
