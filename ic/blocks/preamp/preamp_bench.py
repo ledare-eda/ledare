@@ -30,9 +30,13 @@ _AC_START_HZ = 1e3
 _AC_STOP_HZ = 100e9
 
 # The sweep of inp around inn for the offset: wider than any offset from
-# mismatch, in steps over which the outputs are linear.
+# mismatch, in steps over which the outputs are linear. In 8 Monte Carlo
+# samples after layout of each block that uses it (the resistor-load
+# preamplifier on sky130A, this one on gf180mcuD), the crossing that it
+# interpolates between the points either side was within 1.2 uV of a
+# 0.5 mV sweep's, at a tenth of the points.
 _OFFSET_SPAN = 50e-3
-_OFFSET_STEP = 0.5e-3
+_OFFSET_STEP = 5e-3
 
 # The inputs' steps in the transient simulation take this fraction of a
 # clock period, as the StrongARM's bench's clock edges do.
