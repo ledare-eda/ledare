@@ -1,7 +1,7 @@
 """Frames side by side (`Layout.place_frames`), routed from one picture of
 them all (pictures.md, "Frames side by side"): a two-stage amplifier's
 first stage, its second and its Miller compensation, each a frame, as the
-Miller OTA's are to be (proposals/composition.md, section 3).
+Miller OTA's are to be (proposals/done/composition.md, section 3).
 
 - TOP: the frames aligned at their top rows' tops, so that the stages'
   top taps' rails stand level, on one line, and one run joins them; the
@@ -19,7 +19,7 @@ Miller OTA's are to be (proposals/composition.md, section 3).
   clearance keeps it further from the compensation's envelope than its
   routing needs; widened, its lower rows reach down to face the resistor,
   which the rules then keep further from them, so the frames stand
-  further apart than the room that the lowering found (proposals/
+  further apart than the room that the lowering found (proposals/done/
   composition.md, section 1).
 - PAIRS: two differential pairs side by side, each a frame mirrored about
   its own axis, which a symmetry declaration of each frame's (`frame=`)

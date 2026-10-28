@@ -1512,7 +1512,7 @@ adding general passive-corner infrastructure before a second block needs it.
 
 **The Miller OTA's layout is a picture per PDK: frames side by side on
 gf180mcuD, a stack and its compensation on sky130A.** It draws
-proposals/composition.md's section 3 pictures (decisions 1 and 5): on
+proposals/done/composition.md's section 3 pictures (decisions 1 and 5): on
 gf180mcuD the core, the second stage in a well of its own and the
 compensation, aligned at their tops; on sky130A one stack, the second
 stage split across its axis, and the compensation beside it, aligned at
@@ -1642,7 +1642,7 @@ sensitivity sweep a foundry resistor-process-corner validation.
 output's column beside its quad, an input's between the outputs'.** Its
 layout is a routing picture of the rows that the rows engine drew for the
 parameter file's circuit, the loads a row of resistors above them
-(proposals/composition.md, step 2 and decision 4). Each side's columns of
+(proposals/done/composition.md, step 2 and decision 4). Each side's columns of
 `outp`, `inp`, `outn` and `inn`, from the cell's edge in, stand beside
 the quad and cross the axis above the rows, so that no other net's metal
 than the quad's own stands over it (`clear`) and the input pair meets its

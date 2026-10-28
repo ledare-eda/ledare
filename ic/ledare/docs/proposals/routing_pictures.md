@@ -1511,7 +1511,7 @@ What a picture can't draw, from the ports and from the plan's statements
 15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
     `Corridor`, `Route`). A picture draws one stack of native rows, and
     routed no resistor's or capacitor's terminal. *Design, agreed:*
-    [composition.md](composition.md): stacks of rows and passive rows side
+    [composition.md](done/composition.md): stacks of rows and passive rows side
     by side in one picture, the gaps between them derived as gap 19
     derives the rows'. **Step 1 built** (!209): rows of resistors among a
     stack's rows, whose terminals a picture's labels route (pictures.md,
@@ -2109,7 +2109,7 @@ proposal (decisions/verification.md, Deferred).
 
 ## Composition (paper)
 
-Moved to [composition.md](composition.md), which designs gap 15: stacks
+Moved to [composition.md](done/composition.md), which designs gap 15: stacks
 of rows and passive rows beside each other in one picture, with the
 Miller OTA and the resistor-load preamplifier drawn on paper. Blocks of
 blocks compose by placement instead (layout.md, "Cells that abut their

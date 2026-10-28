@@ -1717,7 +1717,7 @@ class _Expander:
         """That each declaration on a picture of frames side by side holds
         one frame, which it names (``frame=``), and none on a picture of
         one frame names one: symmetry across frames waits for a block that
-        needs it (proposals/composition.md, decision 6)."""
+        needs it (proposals/done/composition.md, decision 6)."""
         names = [f.name for f in self.native.frames]
         for s in symmetry:
             if not names and s.frame is not None:
@@ -1731,7 +1731,7 @@ class _Expander:
                     f"{s}: a picture of frames side by side takes a declaration "
                     f"within one frame, which frame= names ({', '.join(names)}): "
                     "symmetry across frames waits for a block that needs it "
-                    "(proposals/composition.md, decision 6)"
+                    "(proposals/done/composition.md, decision 6)"
                 )
             if names and s.frame not in names:
                 raise PictureError(

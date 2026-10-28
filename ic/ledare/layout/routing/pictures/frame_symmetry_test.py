@@ -60,7 +60,7 @@ def _expanded(
 class DeclarationTest(unittest.TestCase):
     def test_a_declaration_on_frames_names_its_frame(self) -> None:
         # Without frame=, it would hold both frames, symmetry across frames
-        # (proposals/composition.md, decision 6).
+        # (proposals/done/composition.md, decision 6).
         with self.assertRaisesRegex(
             PictureError,
             re.escape(

@@ -191,7 +191,7 @@ file's circuit, each row of transistors with a dummy at each end as
 before, and the loads as a row of their own above them: one drawing of
 their four strips, centred on the axis, with one substrate tap for both,
 as matched resistors are drawn, rather than an array over each output's
-column ([composition.md](../../ledare/docs/proposals/composition.md),
+column ([composition.md](../../ledare/docs/proposals/done/composition.md),
 section 3 and decision 4). The input pair is a cross-coupled quad: M1 and
 M2 each have a quarter of their sixteen fingers in each of four places,
 two in each row and one on each side of the axis, whose centroid is the
