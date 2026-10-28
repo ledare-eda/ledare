@@ -375,6 +375,19 @@ class UnspecifiedGeometry(LayoutError):
     """A coordinate or separation choice is not determined structurally."""
 
 
+class Unanchored(UnspecifiedGeometry):
+    """Coordinates that no relation bounds from below, through others, by
+    anything placed: ``names``, each an object's name and its axis
+    (``end.C27.load+2.x``)."""
+
+    def __init__(self, names: Sequence[str]) -> None:
+        self.names = tuple(sorted(names))
+        super().__init__(
+            f"no lower anchor for {list(self.names)}; add a spatial relation to "
+            "a terminal or placed object"
+        )
+
+
 def _um(nm: int) -> str:
     text = f"{nm / 1000:.3f}".rstrip("0").rstrip(".")
     return "0" if text in ("", "-0") else text
@@ -943,7 +956,7 @@ class IntegerMetric:
                     settled.values(values),
                 )
                 if selected is None:
-                    raise UnspecifiedGeometry(f"no lower anchor for {name}")
+                    raise Unanchored([name])
                 values = selected
             fixed.append(Row(((name, 1),), values[name], values[name], "tie-break"))
             settled.fix(name)

@@ -273,7 +273,7 @@ class MetricTest(unittest.TestCase):
                 if bounded:
                     self.assertEqual(c.solve()["v0"], 4)
                 else:
-                    with self.assertRaisesRegex(UnspecifiedGeometry, "for v0$"):
+                    with self.assertRaisesRegex(UnspecifiedGeometry, r"for \['v0'\]"):
                         c.solve()
 
 

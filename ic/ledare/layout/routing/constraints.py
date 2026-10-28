@@ -10,7 +10,7 @@ from ic.ledare.layout.routing.metric import (
     ConstraintError,
     IntegerMetric,
     Row,
-    UnspecifiedGeometry,
+    Unanchored,
 )
 
 
@@ -195,7 +195,7 @@ class Constraints:
             values = self.from_variable("$zero")
             missing = [n for n in names if n not in values]
             if missing:
-                raise UnspecifiedGeometry(f"no lower anchor for {missing}")
+                raise Unanchored(missing)
             return {n: values[n] for n in names}
         metric = self._metric()
         solved = metric.solve(
@@ -248,9 +248,7 @@ class Constraints:
         values = self.from_variable("$zero")
         missing = self.variables - values.keys()
         if missing:
-            raise UnspecifiedGeometry(
-                f"no lower anchor for {sorted(missing)}; add a spatial relation to a terminal or placed object"
-            )
+            raise Unanchored(sorted(missing))
         return values
 
     def check_differences(self) -> None:
