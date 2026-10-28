@@ -11,7 +11,14 @@ from google.protobuf import message_factory, type_pb2
 
 from ic.ledare import parameters, units
 from ic.ledare.parameters_pb2 import MosfetSize
-from ic.ledare.parameters_test_pb2 import Parameters
+from ic.ledare.parameters_test_pb2 import (
+    Either,
+    Floating,
+    Parameters,
+    Ranged,
+    Unbounded,
+    Unset,
+)
 from ic.ledare.sweep.sweep_pb2 import Sweep
 
 
@@ -281,6 +288,91 @@ class OverriddenTest(unittest.TestCase):
         self.assertEqual(units.length_nm(size.l), 500)
         with self.assertRaisesRegex(parameters.ParameterError, "not set: l"):
             parameters.overridden(base, "fingers: 2")
+
+
+class RangeTest(unittest.TestCase):
+    """Numbers that their fields' options bound, checked wherever the
+    parameters are built."""
+
+    def test_within_and_at_the_bounds(self) -> None:
+        for fraction in (0, 0.5, 1):
+            ranged = parameters.parse(
+                f"units: 1 fraction: {fraction} weights: 0 count {{ n: 8 }}", Ranged
+            )
+            self.assertEqual(ranged.fraction, fraction)
+
+    def test_outside_names_the_field_and_its_bound(self) -> None:
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            re.escape("x.textproto: units is 0, but must be at least 1"),
+        ):
+            parameters.parse("units: 0", Ranged, "x.textproto")
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            re.escape("fraction is 1.5, but must be at most 1"),
+        ):
+            parameters.parse("fraction: 1.5", Ranged)
+
+    def test_nested_and_repeated_values_are_each_checked(self) -> None:
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            re.escape(
+                "weights[1] is -1, but must be at least 0; count.n is 9, but must "
+                "be at most 8; counts[1].n is 0, but must be at least 1"
+            ),
+        ):
+            parameters.parse(
+                "weights: [0, -1] count { n: 9 } counts { n: 2 } counts { n: 0 }",
+                Ranged,
+            )
+
+    def test_an_unset_field_is_checked_at_its_default(self) -> None:
+        self.assertEqual(parameters.parse("", Ranged).units, 2)
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            re.escape("legs is 0 (not set), but must be at least 1"),
+        ):
+            parameters.parse("", Unset)
+
+    def test_a_oneofs_member_is_checked_only_where_it_is_set(self) -> None:
+        self.assertEqual(parameters.parse("w { um: 2 }", Either).fingers, 0)
+        with self.assertRaisesRegex(
+            parameters.ParameterError, re.escape("fingers is 0, but must be at least 1")
+        ):
+            parameters.parse("fingers: 0", Either)
+
+    def test_numbers_are_written_as_a_file_states_them(self) -> None:
+        for text, said in (
+            ("units: -1234567", "units is -1234567,"),
+            ("fraction: 1.0000001", "fraction is 1.0000001,"),
+            ("fraction: nan", "fraction is nan,"),
+        ):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(parameters.ParameterError, re.escape(said)):
+                    parameters.parse(text, Ranged)
+
+    def test_only_integer_and_double_fields_take_a_range(self) -> None:
+        for message, text in ((Unbounded, "w { um: 1 }"), (Floating, "f: 0.1")):
+            with self.subTest(message=message.__name__):
+                with self.assertRaisesRegex(
+                    parameters.ParameterError, "bound integer and double fields only"
+                ):
+                    parameters.parse(text, message)
+
+    def test_merged_values_and_a_sweeps_snippet_are_checked(self) -> None:
+        with self.assertRaisesRegex(
+            parameters.ParameterError, re.escape("units is 0, but must be at least 1")
+        ):
+            parameters.parse("units: 3", Ranged, values={"units": 0})
+        base = parameters.parse("units: 3", Ranged)
+        with self.assertRaisesRegex(
+            parameters.ParameterError,
+            re.escape("variant: units is 0, but must be at least 1"),
+        ):
+            parameters.overridden(base, "units: 0", "variant")
+        # As a parent's children are filled in, before the result is checked.
+        unchecked = parameters.parse("units: 0", Ranged, checked=False)
+        self.assertEqual(unchecked.units, 0)
 
 
 if __name__ == "__main__":

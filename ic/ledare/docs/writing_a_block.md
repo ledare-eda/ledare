@@ -38,6 +38,13 @@ message InverterParameters {
 Parameter protos use protobuf editions rather than proto3, so that fields can be
 required (a parameter file without them is an error) or have defaults
 (`int32 fingers = 3 [default = 1];`). In proto3 an unset number reads as 0.
+A number field that means something only within a range states it, so that a
+value outside it is an error naming the field wherever the parameters are
+built, a file, a variant or a sweep's variant, rather than another circuit:
+`int32 top_units = 2 [(ledare.at_least) = 1];`, with `(ledare.at_most)` for
+the most: on integer and double fields, not yet on unit messages. Import
+`ic/ledare/parameters.proto`, with `//ic/ledare:parameters_proto` in the
+block's `proto_library`'s deps.
 
 Use `ledare.Length` and the other unit messages of
 `ic/ledare/units.proto` for physical values, and `ledare.MosfetSize`

@@ -42,8 +42,9 @@ from ic.ledare.spec.spec import Spec, requirements_type
 
 
 class RequirementError(ValueError):
-    """A requirement file that does not parse, lacks required fields, or
-    sets a unit without its value."""
+    """A requirement file that does not parse, lacks required fields,
+    holds a number outside the range that its field states, or sets a unit
+    without its value."""
 
 
 # The unit messages, `Capacitance { farads: ... }` and the others.
@@ -60,8 +61,9 @@ def parse(
 ) -> Message:
     """The requirements in `text`, a textproto of the message that
     `spec_class` declares, with `values` merged over them
-    (`parameters.with_values`), checking that every required field is set,
-    also in nested messages, and that every unit message that it sets has
+    (`parameters.with_values`), checking that every required field is set
+    and every bounded number within its range, also in nested messages
+    (`parameters.check_fields`), and that every unit message that it sets has
     its value: `min_phase_margin {}` reads as 0 degrees, which a limit of 0
     passes or fails without a word. With `base`, a variant's block's
     requirements, `text` merges over those first, as a sweep's variant
@@ -78,7 +80,7 @@ def parse(
                 requirements = parameters.with_values(
                     requirements, values, values_source
                 )
-            parameters.check_required(requirements, source)
+            parameters.check_fields(requirements, source)
     except parameters.ParameterError as error:
         raise RequirementError(str(error)) from error
     unset = _unset_units(requirements, "")

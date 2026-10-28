@@ -85,7 +85,10 @@ py_proto_library(
 py_library(
     name = "parameters",
     srcs = ["parameters.py"],
-    deps = ["//tools/python:protobuf"],
+    deps = [
+        ":parameters_py_pb2",
+        "//tools/python:protobuf",
+    ],
 )
 
 # Parameters with nested messages, an enum and repeated fields, for
@@ -256,7 +259,10 @@ py_library(
 proto_library(
     name = "requirements_test_proto",
     srcs = ["requirements_test.proto"],
-    deps = [":units_proto"],
+    deps = [
+        ":parameters_proto",
+        ":units_proto",
+    ],
 )
 
 py_proto_library(

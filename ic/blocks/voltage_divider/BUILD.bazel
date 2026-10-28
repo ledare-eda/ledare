@@ -8,7 +8,10 @@ package(default_visibility = ["//ic/blocks:users"])
 proto_library(
     name = "voltage_divider_proto",
     srcs = ["voltage_divider.proto"],
-    deps = ["//ic/ledare:units_proto"],
+    deps = [
+        "//ic/ledare:parameters_proto",
+        "//ic/ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -126,6 +129,7 @@ py_test(
         ":voltage_divider_parameters",
         ":voltage_divider_py_pb2",
         ":voltage_divider_units2_2_parameters",
+        "//ic/ledare:parameters",
         "//ic/ledare/layout",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",

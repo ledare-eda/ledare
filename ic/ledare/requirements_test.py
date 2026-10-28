@@ -54,6 +54,13 @@ class ParseTest(unittest.TestCase):
         ):
             requirements.parse("load { farads: 1e-15 }", _RequiringSpec, "x")
 
+    def test_a_number_outside_its_range(self) -> None:
+        with self.assertRaisesRegex(
+            requirements.RequirementError,
+            re.escape("x: factor is 0.5, but must be at least 1"),
+        ):
+            requirements.parse(_TEXT + "factor: 0.5", _RequiringSpec, "x")
+
     def test_a_unit_without_its_value(self) -> None:
         # `load {}` would read as 0 F, and `min_phase_margin {}` as a limit
         # of 0 degrees, which every phase margin passes.
@@ -111,6 +118,13 @@ class ValuesTest(unittest.TestCase):
             requirements.read(
                 _RequiringSpec, None, "//a:b on sky130A", {"stage": {"max_dleay": {}}}
             )
+
+    def test_a_value_outside_its_range(self) -> None:
+        with self.assertRaisesRegex(
+            requirements.RequirementError,
+            re.escape("x: factor is 0.5, but must be at least 1"),
+        ):
+            requirements.parse(_TEXT, _RequiringSpec, "x", {"factor": 0.5})
 
     def test_a_unit_without_its_value(self) -> None:
         # Over a file, `{"load": {}}` keeps its value, as a dict is merged.

@@ -138,6 +138,12 @@ class MainTest(_ToolTest):
         self.assertEqual(code, 1)
         self.assertIn("//a:b on sky130A: required fields are not set: input", error)
 
+    def test_a_value_outside_its_range_fails(self) -> None:
+        code, error = self.run_main({"weights": [2, -1]})
+        self.assertEqual(code, 1)
+        self.assertIn("weights[1] is -1, but must be at least 0", error)
+        self.assertFalse(self.out.exists())
+
 
 class ChildrenTest(_ToolTest):
     def test_the_children_fill_in_their_fields(self) -> None:
