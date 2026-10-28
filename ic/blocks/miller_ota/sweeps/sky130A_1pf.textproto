@@ -12,25 +12,25 @@ tests: "test_slewing"
 tests: "test_area"
 variants {
   name: "original_2pf_sizing"
-  parameters: "source_ratio: 15 driver { w { um: 60 } l { um: 1 } fingers: 12 } cc_width { um: 20 } cc_length { um: 20 } rz_length { um: 1 } rz_multiplier: 1 compensation_extra_gap { um: 0 }"
+  parameters: "source_ratio: 15 driver { w { um: 60 } l { um: 1 } fingers: 12 } cc_width { um: 20 } cc_length { um: 20 } rz_length { um: 1 } rz_multiplier: 1 compensation_gap { um: 0 }"
 }
 variants {
   name: "original_shorter_rz"
-  parameters: "source_ratio: 15 driver { w { um: 60 } l { um: 1 } fingers: 12 } cc_width { um: 20 } cc_length { um: 20 } rz_length { um: 0.69 } rz_multiplier: 1 compensation_extra_gap { um: 0 }"
+  parameters: "source_ratio: 15 driver { w { um: 60 } l { um: 1 } fingers: 12 } cc_width { um: 20 } cc_length { um: 20 } rz_length { um: 0.69 } rz_multiplier: 1 compensation_gap { um: 0 }"
 }
 variants {
   name: "short_strip_control"
-  parameters: "source_ratio: 10 driver { w { um: 40 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 0.8 } rz_multiplier: 1 compensation_extra_gap { um: 0 }"
+  parameters: "source_ratio: 10 driver { w { um: 40 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 0.8 } rz_multiplier: 1 compensation_gap { um: 0 }"
 }
 variants {
   name: "two_strip_control"
-  parameters: "source_ratio: 10 driver { w { um: 40 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 2.2 } rz_multiplier: 2 compensation_extra_gap { um: 0 }"
+  parameters: "source_ratio: 10 driver { w { um: 40 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 2.2 } rz_multiplier: 2 compensation_gap { um: 0 }"
 }
 variants {
   name: "overlap_control"
-  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 3.9 } rz_multiplier: 3 compensation_extra_gap { um: 5 }"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 3.9 } rz_multiplier: 3 compensation_gap { um: 5 }"
 }
 variants {
   name: "selected_three_strip"
-  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 4.3 } rz_multiplier: 3 compensation_extra_gap { um: 5 }"
+  parameters: "source_ratio: 9 driver { w { um: 36 } l { um: 1 } fingers: 8 } cc_width { um: 19.5 } cc_length { um: 19.5 } rz_length { um: 4.3 } rz_multiplier: 3 compensation_gap { um: 5 }"
 }

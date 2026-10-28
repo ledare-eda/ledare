@@ -38,18 +38,12 @@ cc_length { um: 19.5 }
 # probe that failed with 3.9 um strips (README.md).
 rz_length { um: 4.3 }
 rz_multiplier: 3
-# With the narrower rows, CC's one-sided output plate comes closer to the
-# input wiring. Keep it 5 um farther away to pass extracted net symmetry.
-compensation_extra_gap { um: 5 }
+# The compensation at least 5 um from the core's rows, which keeps CC's
+# one-sided output plate from the inputs' wiring: at the 1.87 um that the
+# routing needs, and at 3 um, inn's and inp's couplings to out differ by
+# more than the symmetry test allows (0.3495 against 0.3669 fF, and 0.3422
+# against 0.3584 fF); at 5 um by 0.57 of it (0.3393 against 0.3470 fF),
+# inn's settled; at 7 and 9 um by 0.20. sweeps/sky130A_spacing.textproto;
+# README.md, "Layout".
+compensation_gap { um: 5 }
 bias_current { amperes: 20e-6 }
-# The input pair's row and the mirror's each in a group whose columns are
-# clear: only their own nets' columns cross them, and vss's, out's and
-# vdd's stand beside them. No other net's metal crosses their gates,
-# rather than out's and vss's over 14.1 % of the pair's and out's and
-# vdd's over 5.5 % of the mirror's, and out couples 0.37 rather than
-# 1.02 fF to each input; vss's columns stand outside the first stage's
-# rows, so the cell is 45.5 x 31.7 um, 1443 um^2, 5.6 % larger, and the
-# spec's figures, over the passive corners too, move by 0.3 % or less
-# (see README.md, "Keeping columns off the pair and the mirror").
-pair_columns: CLEAR
-load_columns: CLEAR

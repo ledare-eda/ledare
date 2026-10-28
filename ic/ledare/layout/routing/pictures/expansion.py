@@ -102,7 +102,11 @@ class Symmetry:
     column name). ``within`` limits the check to the lines from one row or
     named line to another; ``about`` names two bundles, each as its row and
     its label, ``row.net.sd`` or ``row.net.g``: the correspondence reflects
-    about the midpoint of their first contacts.
+    about the midpoint of their first contacts. ``frame``, on a picture of
+    frames side by side, which takes a declaration only within one frame,
+    names it: the declaration holds that frame's columns, from the span of
+    the frame before it to the next one's, the gaps either side included,
+    and takes its centre from that frame's rows.
     """
 
     transform: Transform
@@ -110,6 +114,7 @@ class Symmetry:
     center: str | None = None
     within: tuple[str, str] | None = None
     about: tuple[str, str] | None = None
+    frame: str | None = None
 
     def rename(self, name: str) -> str:
         for a, b in self.pairs.items():
@@ -133,6 +138,8 @@ class Symmetry:
         for keyword, value in (("within", self.within), ("about", self.about)):
             if value is not None:
                 words.append(f'{keyword}=("{value[0]}", "{value[1]}")')
+        if self.frame is not None:
+            words.append(f'frame="{self.frame}"')
         return f"{self.transform}({', '.join(words)})"
 
 
@@ -143,11 +150,13 @@ def mirror_x(
     center: str | None = None,
     within: tuple[str, str] | None = None,
     about: tuple[str, str] | None = None,
+    frame: str | None = None,
     **pairs: str,
 ) -> Symmetry:
     """A left-right mirror image, renaming ``pairs``; ``names`` holds pairs
-    that aren't identifiers, as nets named after a terminal (`M1.d`) are."""
-    return Symmetry("mirror_x", _pairs(names, pairs), center, within, about)
+    that aren't identifiers, as nets named after a terminal (`M1.d`) are;
+    ``frame`` names the frame that it holds, on a picture of frames."""
+    return Symmetry("mirror_x", _pairs(names, pairs), center, within, about, frame)
 
 
 def mirror_y(
@@ -156,10 +165,12 @@ def mirror_y(
     *,
     within: tuple[str, str] | None = None,
     about: tuple[str, str] | None = None,
+    frame: str | None = None,
     **pairs: str,
 ) -> Symmetry:
-    """A top-bottom mirror image; ``names`` as for ``mirror_x``."""
-    return Symmetry("mirror_y", _pairs(names, pairs), None, within, about)
+    """A top-bottom mirror image; ``names`` and ``frame`` as for
+    ``mirror_x``."""
+    return Symmetry("mirror_y", _pairs(names, pairs), None, within, about, frame)
 
 
 def half_turn(
@@ -169,10 +180,11 @@ def half_turn(
     center: str | None = None,
     within: tuple[str, str] | None = None,
     about: tuple[str, str] | None = None,
+    frame: str | None = None,
     **pairs: str,
 ) -> Symmetry:
-    """A half turn; ``names`` as for ``mirror_x``."""
-    return Symmetry("half_turn", _pairs(names, pairs), center, within, about)
+    """A half turn; ``names`` and ``frame`` as for ``mirror_x``."""
+    return Symmetry("half_turn", _pairs(names, pairs), center, within, about, frame)
 
 
 def _keyword(name: str) -> bool:
@@ -180,7 +192,7 @@ def _keyword(name: str) -> bool:
     return (
         name.isidentifier()
         and not iskeyword(name)
-        and name not in ("center", "within", "about")
+        and name not in ("center", "within", "about", "frame")
     )
 
 
@@ -986,6 +998,29 @@ _DRAW_TO: dict[glyphs.Side, str] = {
 }
 
 
+def _frame_of(symmetry: Symmetry, native: NativeRows) -> int | None:
+    """The place, left to right from 0, of the frame that ``symmetry``
+    holds, which ``expand`` checks that it names; None for a declaration
+    over a picture of one frame, which names none."""
+    if symmetry.frame is None:
+        return None
+    return [f.name for f in native.frames].index(symmetry.frame)
+
+
+def _columns(picture: Picture, frame: int | None) -> tuple[int, int]:
+    """The first and last columns of ``picture`` that a declaration of
+    ``frame`` holds: from the column after the span of the frame before it
+    to the one before the next frame's span, the gaps either side
+    included, whose columns are both neighbours'; every column, where it
+    names no frame."""
+    if frame is None:
+        return 0, picture.width
+    spans = picture.frames
+    first = spans[frame - 1][1] + 1 if frame > 0 else 0
+    last = spans[frame + 1][0] - 1 if frame + 1 < len(spans) else picture.width
+    return first, last
+
+
 def _within(picture: Picture, symmetry: Symmetry) -> tuple[int, int]:
     """The first and last lines of ``picture`` that ``symmetry`` holds."""
     if symmetry.within is None:
@@ -1003,11 +1038,12 @@ def _within(picture: Picture, symmetry: Symmetry) -> tuple[int, int]:
     return min(lines), max(lines)
 
 
-def _twice_y(picture: Picture, symmetry: Symmetry) -> int:
+def _twice_y(picture: Picture, symmetry: Symmetry, frame: int | None = None) -> int:
     """Twice the line of the axis about which ``symmetry`` turns
     ``picture`` top to bottom: midway between the first pair of rows that
-    it pairs, else between its first and last lines."""
-    bands = {b.name: b for b in picture.bands}
+    it pairs, of ``frame``'s rows where it holds one frame, else between
+    its first and last lines."""
+    bands = {b.name: b for b in picture.bands if frame is None or b.frame == frame}
     for a, b in symmetry.pairs.items():
         if a in bands and b in bands:
             upper, lower = sorted((bands[a], bands[b]), key=lambda band: band.lines[0])
@@ -1031,20 +1067,23 @@ _ACROSS_ROWS = (
 def _gaps_together(
     picture: Picture, expansion: Expansion, native: NativeRows
 ) -> list[list[int]]:
-    """The gaps between ``native``'s rows (by the index of the row above)
-    that move together, as each a declaration's image: a declaration that
-    turns the rows top to bottom (mirror_y, half_turn) and maps points
-    onto each other keeps the gaps that the lowering derives within its
-    lines each other's images, as the mirror bank's does (one that maps
-    nothing keeps nothing). Each gap is in one list; one that no
+    """The gaps between ``native``'s rows (by their place in
+    ``native.adjacent``) that move together, as each a declaration's image:
+    a declaration that turns the rows top to bottom (mirror_y, half_turn)
+    and maps points onto each other keeps the gaps that the lowering
+    derives within its lines each other's images, as the mirror bank's does
+    (one that maps nothing keeps nothing); where frames stand side by side,
+    those of the frame that it holds. Each gap is in one list; one that no
     declaration pairs is alone in its own."""
     names = [r.declaration.name for r in native.rows]
-    if native.frames:
-        # A picture of frames side by side takes no declarations.
-        return [[gap] for gap in range(len(native.adjacent))]
     bands = {b.name: b for b in picture.bands}
-    rows = {bands[n].lines: i for i, n in enumerate(names) if n in bands}
-    parent = list(range(len(names) - 1))
+    # Each row by its frame and its lines, as the picture draws it.
+    rows = {
+        (bands[n].frame, bands[n].lines): i for i, n in enumerate(names) if n in bands
+    }
+    gaps = native.adjacent
+    index = {pair: k for k, pair in enumerate(gaps)}
+    parent = list(range(len(gaps)))
 
     def find(gap: int) -> int:
         while parent[gap] != gap:
@@ -1054,19 +1093,23 @@ def _gaps_together(
     for declared, pairs, _ in expansion.symmetry:
         if declared.transform not in ("mirror_y", "half_turn") or not pairs:
             continue
-        twice = _twice_y(picture, declared)
+        frame = _frame_of(declared, native)
+        twice = _twice_y(picture, declared, frame)
         first, last = _within(picture, declared)
         image: dict[int, int] = {}
-        for lines, i in rows.items():
-            if first <= lines[0] and lines[-1] <= last:
+        for (held, lines), i in rows.items():
+            if (frame is None or held == frame) and first <= lines[0] <= lines[
+                -1
+            ] <= last:
                 mirrored = tuple(sorted(twice - line for line in lines))
-                if mirrored in rows:
-                    image[i] = rows[mirrored]
-        # The gap below row g is the image of the one below row g + 1's.
-        for gap in range(len(parent)):
-            upper, lower = image.get(gap), image.get(gap + 1)
-            if upper is not None and lower is not None and upper == lower + 1:
-                parent[find(gap)] = find(lower)
+                if (held, mirrored) in rows:
+                    image[i] = rows[(held, mirrored)]
+        # The gap between two rows, the one above and the one below, is the
+        # image of the one between their images, turned over.
+        for gap, (above, below) in enumerate(gaps):
+            a, b = image.get(above), image.get(below)
+            if a is not None and b is not None and (b, a) in index:
+                parent[find(gap)] = find(index[(b, a)])
     together: dict[int, list[int]] = {}
     for gap in range(len(parent)):
         together.setdefault(find(gap), []).append(gap)
@@ -1118,12 +1161,18 @@ def _check_mirrored_rows(
         def away(gap: int, member: str) -> Fraction:
             # The member's share of its places in the rows that the gap moves
             # against the others: those below it, in its frame; where frames
-            # aligned at their bottoms stand side by side, those above it,
-            # which move up against the other frames.
+            # stand side by side, those away from the frame's aligned row,
+            # which stays where it is: below the gap where the aligned row
+            # stands above it, else above it, which move up against the
+            # other frames.
             upper, lower = native.adjacent[gap]
+            frame = native.rows[upper].frame
+            held = dict(
+                zip((f.name for f in native.frames), native.aligned, strict=True)
+            )
             side = (
                 range(upper + 1)
-                if native.align == "bottom"
+                if frame in held and held[frame] >= lower
                 else range(lower, len(places))
             )
             moved = sum(
@@ -1510,13 +1559,8 @@ class _Expander:
     def expand(
         self, symmetry: Sequence[Symmetry], techniques: Sequence[Stated]
     ) -> Expansion:
-        if self.picture.frames and symmetry:
-            raise PictureError(
-                "a picture of frames side by side takes no symmetry declarations: "
-                "a declaration confined to one frame's columns (frame=, "
-                "proposals/composition.md, section 1) isn't built yet"
-            )
         self._check_rows()
+        self._check_declarations(symmetry)
         self._overlays_joining_nothing()
         attached = self._attachments()
         self._trace_nets(attached)
@@ -1668,6 +1712,60 @@ class _Expander:
         if broken and not _explaining.get():
             raise PictureError("\n".join(broken))
         return verdicts
+
+    def _check_declarations(self, symmetry: Sequence[Symmetry]) -> None:
+        """That each declaration on a picture of frames side by side holds
+        one frame, which it names (``frame=``), and none on a picture of
+        one frame names one: symmetry across frames waits for a block that
+        needs it (proposals/composition.md, decision 6)."""
+        names = [f.name for f in self.native.frames]
+        for s in symmetry:
+            if not names and s.frame is not None:
+                raise PictureError(
+                    f"{s}: frame= names the frame that a declaration holds on a "
+                    "picture of frames side by side, but the rows are placed as one "
+                    "(Layout.place_rows): leave it out"
+                )
+            if names and s.frame is None:
+                raise PictureError(
+                    f"{s}: a picture of frames side by side takes a declaration "
+                    f"within one frame, which frame= names ({', '.join(names)}): "
+                    "symmetry across frames waits for a block that needs it "
+                    "(proposals/composition.md, decision 6)"
+                )
+            if names and s.frame not in names:
+                raise PictureError(
+                    f"{s}: no frame {s.frame}; the frames are {', '.join(names)}"
+                )
+            if names:
+                self._check_frame_names(s)
+
+    def _check_frame_names(self, symmetry: Symmetry) -> None:
+        """That the columns and rows that a declaration within a frame names,
+        in its pairs and its ``within``, are its frame's, which a
+        declaration holds alone: another frame's would have no image there,
+        without a word of why."""
+        p = self.picture
+        frame = self._frame(symmetry)
+        left, right = self._columns(symmetry)
+        framed = {b.name: b.frame for b in p.bands}
+        header = set(p.header.values())
+        for name in (n for pair in symmetry.pairs.items() for n in pair):
+            if name in header and not left <= p.column(name) <= right:
+                raise PictureError(
+                    f"{symmetry}: column {name} stands outside frame "
+                    f"{symmetry.frame}'s columns"
+                )
+            if name in framed and framed[name] != frame:
+                raise PictureError(
+                    f"{symmetry}: row {name} is no row of frame {symmetry.frame}"
+                )
+        for name in symmetry.within or ():
+            if name in framed and framed[name] != frame:
+                raise PictureError(
+                    f"{symmetry}: within's {name} is no row of frame "
+                    f"{symmetry.frame}; name its own rows or the lines'"
+                )
 
     def _check_rows(self) -> None:
         names = [b.name for b in self.picture.bands]
@@ -3825,6 +3923,7 @@ class _Expander:
         twice_x = self._twice_x(symmetry) if flips_x else 0
         twice_y = self._twice_y(symmetry) if flips_y else 0
         first, last = self._within(symmetry)
+        left, right = self._columns(symmetry)
         flipped: dict[glyphs.Arm, glyphs.Arm] = {
             "l": "r" if flips_x else "l",
             "r": "l" if flips_x else "r",
@@ -3836,11 +3935,14 @@ class _Expander:
         for cell, point in sorted(self.points.items()):
             if isinstance(point, Terminal) or not first <= cell[0] <= last:
                 continue
+            if not left <= cell[1] <= right:
+                continue  # another frame's
             image = (
                 twice_y - cell[0] if flips_y else cell[0],
                 twice_x - cell[1] if flips_x else cell[1],
             )
-            other = self.points.get(image)
+            # An image beyond the frame's columns is none of the frame's.
+            other = self.points.get(image) if left <= image[1] <= right else None
             if other is None or isinstance(other, Terminal):
                 checked[point.name] = f"{point.name} has no image"
                 self.checked_at[point.name] = cell
@@ -4006,9 +4108,12 @@ class _Expander:
         """Why ``symmetry``, the declaration ``index``, doesn't hold the end
         at nothing at ``cell``."""
         first, last = self._within(symmetry)
+        left, right = self._columns(symmetry)
         name = f"{symmetry.transform} {index}"
         if not first <= cell[0] <= last:
             return f"{name}: outside its lines"
+        if not left <= cell[1] <= right:
+            return f"{name}: outside its frame's columns"
         if problem:
             return f"{name}: {problem}"
         return f"{name}: on the axis, its own image, which holds nothing"
@@ -4022,8 +4127,12 @@ class _Expander:
         if symmetry.transform == "mirror_x":
             return False
         first, last = self._within(symmetry)
+        frame = self._frame(symmetry)
         return not any(
-            first <= line <= last for band in self.picture.bands for line in band.lines
+            first <= line <= last
+            for band in self.picture.bands
+            if frame is None or band.frame == frame
+            for line in band.lines
         )
 
     def _net_at(self, cell: Cell) -> str:
@@ -4044,10 +4153,13 @@ class _Expander:
         """Ports on the nets ``symmetry`` pairs, and whether a port of the
         paired net sits at each one's image."""
         first, last = self._within(symmetry)
+        left, right = self._columns(symmetry)
         ports = [
             (lb, self.port_nets.get((lb.line, lb.start), lb.net))
             for lb in self.picture.labels
-            if lb.kind == "port" and first <= lb.line <= last
+            if lb.kind == "port"
+            and first <= lb.line <= last
+            and left <= lb.start <= lb.end <= right
         ]
         checked: dict[str, str] = {}
         for port, net in ports:
@@ -4086,7 +4198,14 @@ class _Expander:
     def _twice_x(self, symmetry: Symmetry) -> int:
         p = self.picture
         if symmetry.center is not None:
-            return 2 * p.column(symmetry.center)
+            col = p.column(symmetry.center)
+            left, right = self._columns(symmetry)
+            if not left <= col <= right:
+                raise PictureError(
+                    f"{symmetry}: its center, column {symmetry.center}, stands "
+                    f"outside frame {symmetry.frame}'s columns"
+                )
+            return 2 * col
         twice = None
         for a, b in symmetry.pairs.items():
             if a in p.header.values() and b in p.header.values():
@@ -4101,10 +4220,18 @@ class _Expander:
         return twice
 
     def _twice_y(self, symmetry: Symmetry) -> int:
-        return _twice_y(self.picture, symmetry)
+        return _twice_y(self.picture, symmetry, self._frame(symmetry))
 
     def _within(self, symmetry: Symmetry) -> tuple[int, int]:
         return _within(self.picture, symmetry)
+
+    def _frame(self, symmetry: Symmetry) -> int | None:
+        """The place of the frame that ``symmetry`` holds, or None."""
+        return _frame_of(symmetry, self.native)
+
+    def _columns(self, symmetry: Symmetry) -> tuple[int, int]:
+        """The columns that ``symmetry`` holds (``_columns``)."""
+        return _columns(self.picture, self._frame(symmetry))
 
     def _free_net(self, cell: Cell) -> str:
         for run in self.picture.runs_at(cell):
@@ -4125,13 +4252,26 @@ class _Expander:
     def _about(self, symmetry: Symmetry) -> tuple[str, str] | None:
         """Two native contacts that are each other's images: their midpoint is
         the centre of the correspondence."""
+        frame = self._frame(symmetry)
+        framed = {b.name: b.frame for b in self.picture.bands}
         if symmetry.about is not None:
+            for name in symmetry.about:
+                row = name.split(".")[0]
+                if frame is not None and framed.get(row) != frame:
+                    raise PictureError(
+                        f"{symmetry}: about's {name} is no bundle of frame "
+                        f"{symmetry.frame}'s rows"
+                    )
             a, b = (self._contact(n) for n in symmetry.about)
             return (a.name, b.name)
         flips_x = symmetry.transform in ("mirror_x", "half_turn")
         for (band, net, kind), bundle in sorted(self.bundles.items()):
+            if frame is not None and framed.get(band) != frame:
+                continue  # another frame's
             mate_key = (symmetry.rename(band), symmetry.rename(net), kind)
             if mate_key == (band, net, kind) or mate_key not in self.bundles:
+                continue
+            if frame is not None and framed.get(mate_key[0]) != frame:
                 continue
             mate = self.bundles[mate_key]
             if len(mate.contacts) != len(bundle.contacts):

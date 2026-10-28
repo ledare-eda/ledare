@@ -15,13 +15,17 @@ PMOS M8, whose copies are the tail M5 (`tail_ratio` of them) and M7
 output's side: `out` rises when `inp` rises above `inn`. The ports are
 `inp`, `inn`, `out`, `ibias`, `vdd` and `vss`.
 
-It is the first block written in the rows' Python items from the start,
-and the production case for the groups proposal's independent composition:
-its second stage, compensation and bias have no mirror image in the circuit.
-GF180 now places the second stage beside the matched core, with a declared
-passive assembly beside both. SKY130 retains the single-stack layout; its
-composition trial is larger (see [Layout](#layout)). The original
-[layout findings](#layout-findings) record why this capability was needed.
+Its layout was the first written in the rows engine's Python items from
+the start, and the production case for the groups proposal's independent
+composition: its second stage, compensation and bias have no mirror image
+in the circuit. Since proposals/composition.md's step 7 it is drawn from
+routing pictures, a picture per PDK, the last block that the rows engine
+drew: on gf180mcuD three frames of rows side by side, the matched core,
+the second stage in a well of its own and the compensation; on sky130A
+the core's one stack, the second stage split across its axis, and the
+compensation beside it (see [Layout](#layout)). The rows engine's
+layouts, measured below as they were, and its [layout
+findings](#layout-findings) record why that composition was needed.
 
 * `miller_ota.py`: the schematic. The mirror's diode is on one side, so
   the circuit isn't symmetric, but the input pair and the mirror are
@@ -40,7 +44,8 @@ composition trial is larger (see [Layout](#layout)). The original
   in its amplifying phase, stepped across the output's range and back:
   each step's slew rate, the output's fastest slope over a tenth of the
   step between 10 and 90 % of it, and the time it takes to settle.
-* `miller_ota_layout.py`: the layout (see below).
+* `miller_ota_layout.py`: the layout, the PDK's picture of frames of
+  rows side by side (see [Layout](#layout)).
 * `miller_ota_spec.py`: the requirements below, over corners,
   temperatures (-40, 27 and 125 °C) and supplies (0.9, 1 and 1.1 of the
   nominal one), the 3-sigma offset from mismatch over 50 Monte Carlo
@@ -183,15 +188,19 @@ passive model corners and through extraction.
   strips recover the desired total resistance. Their process variation
   is correlated, so this is not statistical averaging. The existing
   resistor multiplier and compensation layout draw and connect all three.
-* The compensation lane has 5 µm extra lateral clearance. Narrower rows
-  brought the compensation's output metal close enough to the input wiring
-  to fail extracted net symmetry: `inn`–`out` was 1.00538 fF versus
-  `inp`–`out` at 1.03953 fF. The [spacing sweep](sweeps/sky130A_spacing.textproto)
-  gives 1.00448 versus 1.02172 fF at 3 µm, 1.00448 versus 1.02007 fF at
-  5 µm, and the same coupling at 7 µm. Five reaches the observed plateau
-  with more margin than three; seven buys no further coupling reduction.
-  It takes the cell from 1208 to 1366 µm². The mirrored-net tolerance
-  remains 0.01 fF plus 1 % of the larger value; no waiver was added.
+* The compensation stands at least 5 µm from the core's rows
+  (`compensation_gap`), which keeps CC's one-sided output plate from the
+  input wiring, so that `inp`'s and `inn`'s couplings to `out` pass the
+  symmetry test (see [Layout](#layout), and the restated [spacing
+  sweep](sweeps/sky130A_spacing.textproto)). The rows engine's layout
+  added 5 µm to its lane's room before the compensation
+  (`compensation_extra_gap`): narrower rows had brought the
+  compensation's output metal close enough to the input wiring to fail
+  the test, `inn`–`out` at 1.00538 fF against `inp`–`out` at 1.03953 fF;
+  its spacing sweep gave 1.00448 against 1.02172 fF at 3 µm, 1.00448
+  against 1.02007 fF at 5 µm, and the same coupling at 7 µm, and 5 µm took
+  the cell from 1208 to 1366 µm². The mirrored-net tolerance remains
+  0.01 fF plus 1 % of the larger value; no waiver was added.
 
 A shorter single RZ in the original sizing improves nominal-passive
 midpoint phase margin from 66.5° to 81.3°, but its worst actual passive
@@ -202,7 +211,12 @@ short strip still spends too much passive-corner margin: the 338 µA,
 control reached 62.6° midpoint phase margin and 71.5 MHz minimum bandwidth
 before extraction, but failed the conservative overlap check below. The
 final 4.3 µm choice keeps its current and CC, and retunes the zero. These
-are measured candidates, not a proof of a global optimum.
+are measured candidates, not a proof of a global optimum. The figures
+before extraction are the schematic's; the overlap check that failed the
+3.9 µm control ran on the rows engine's layout, which the 1 pF sweep drew
+then. The pictures draw all six of the sweep's variants (see "What they
+draw" in [Layout](#layout)), which haven't been run through the sweep
+again; only the selected point's figures below are the pictures'.
 
 The broader search included source ratios 6–15, CC squares 18–21 µm,
 and different RZ lengths and finger counts. Ratio 6 spent the phase margin;
@@ -227,75 +241,74 @@ at nominal passives, with the spec's 50 samples. These model corners and
 samples are evidence of margin, not a production-yield guarantee.
 
 The ordinary nominal-passive specification also passes before and after
-layout on both PDKs: 68 sharded reports, 543 measurements in each of the
-four schematic/extracted PDK columns. On SKY130, minimum midpoint phase
-margin is 74.18° before and 73.22° after layout, and minimum unity-gain
-frequency 84.74 and 80.16 MHz. With the pair and the mirror kept clear
-of other nets' columns, as the parameter files now draw them, they are
-73.20° and 80.34 MHz after layout. The stronger passive-corner checks
-below use the same gain, speed, current and area limits.
+layout on both PDKs, 543 measurements in each of the four
+schematic/extracted PDK columns. On SKY130, minimum midpoint phase margin
+is 74.18° before layout and, in the routing picture's layout, 73.43°
+after it, and minimum unity-gain frequency 84.74 and 80.35 MHz (the rows
+engine's layout, its pair and mirror kept clear: 73.20° and 80.34 MHz; see
+[Before and after](#before-and-after)). The stronger passive-corner
+checks below use the same gain, speed, current and area limits.
 
 The fixed selected geometry passes all 5048 functional measurements across
 the four passive corners, before and after layout, with no simulation
-errors, and so does its layout with the pair and the mirror kept clear
-(the last column; see
-[Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
-The table gives each quantity's worst value over those 180 PVT
-conditions; offset statistics are the separate nominal-passive, 50-sample
-Monte Carlo check.
+errors, in the picture's layout as in the rows engine's (the
+`sky130_passive_sweep`, `sweeps/sky130A_passives.textproto`). The table
+gives each quantity's worst value over those 180 PVT conditions; offset
+statistics are the separate nominal-passive, 50-sample Monte Carlo
+check.
 
-| | Schematic | Extracted | Extracted, kept clear | Limit |
+| | Schematic | Extracted, rows engine | Extracted, picture | Limit |
 |---|---|---|---|---|
-| DC gain, midpoint | 63.47 dB | 63.42 dB | 63.41 dB | 54.19 dB |
-| DC gain, low output | 55.15 dB | 54.91 dB | 54.88 dB | 54.19 dB |
-| DC gain, high output | 58.70 dB | 58.51 dB | 58.50 dB | 54.19 dB |
-| Unity-gain frequency, midpoint | 72.85 MHz | 69.29 MHz | 69.42 MHz | 66.19 MHz |
-| Phase margin, midpoint | 64.74° | 64.18° | 64.16° | 60° |
-| Phase margin, low output | 65.13° | 64.54° | 64.52° | 60° |
-| Phase margin, high output | 64.08° | 63.57° | 63.56° | 60° |
-| Slew rate, rising | 88.70 V/µs | 83.92 V/µs | 83.99 V/µs | Full scale / 20 ns, up to 59.4 V/µs |
-| Slew rate, falling | 109.8 V/µs | 103.4 V/µs | 103.3 V/µs | As rising |
-| Settling, rising step | 40.075 ns | 42.025 ns | 42.025 ns | 50 ns |
-| Settling, falling step | 30.025 ns | 31.325 ns | 31.375 ns | 50 ns |
-| Supply current, highest | 318.2 µA | 317.4 µA | 317.5 µA | 560 µA; within 20 % of 320 µA |
-| Offset without mismatch | −0.280 mV | −0.280 mV | −0.281 mV | ±0.972 to ±1.188 mV |
-| 3-sigma offset, nominal passives (its 95 % bound) | 8.61 mV (10.35) | 7.36 mV, ngspice's draws | 8.64 mV (10.38) | 10.8 mV |
-| Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.301 mV, ngspice's draws | 0.29 mV (0.98) | 1.08 mV |
-| Area | 1366 µm² | | 1443 µm² | 3500 µm² |
+| DC gain, midpoint | 63.47 dB | 63.41 dB | 63.39 dB | 54.19 dB |
+| DC gain, low output | 55.15 dB | 54.88 dB | 54.82 dB | 54.19 dB |
+| DC gain, high output | 58.70 dB | 58.50 dB | 58.49 dB | 54.19 dB |
+| Unity-gain frequency, midpoint | 72.85 MHz | 69.42 MHz | 69.42 MHz | 66.19 MHz |
+| Phase margin, midpoint | 64.74° | 64.16° | 64.38° | 60° |
+| Phase margin, low output | 65.13° | 64.52° | 64.73° | 60° |
+| Phase margin, high output | 64.08° | 63.56° | 63.78° | 60° |
+| Slew rate, rising | 88.70 V/µs | 83.99 V/µs | 84.51 V/µs | Full scale / 20 ns, up to 59.4 V/µs |
+| Slew rate, falling | 109.8 V/µs | 103.3 V/µs | 103.5 V/µs | As rising |
+| Settling, rising step | 40.075 ns | 42.025 ns | 41.875 ns | 50 ns |
+| Settling, falling step | 30.025 ns | 31.375 ns | 31.375 ns | 50 ns |
+| Supply current, highest | 318.2 µA | 317.5 µA | 318.2 µA | 560 µA; within 20 % of 320 µA |
+| Offset without mismatch | −0.280 mV | −0.281 mV | −0.285 mV | ±0.972 to ±1.188 mV |
+| 3-sigma offset, nominal passives (its 95 % bound) | 8.61 mV (10.35) | 8.63 mV (10.38) | 8.63 mV (10.38) | 10.8 mV |
+| Mean offset, nominal passives (its 95 % bound) | 0.28 mV (0.96) | 0.29 mV (0.98) | 0.29 mV (0.97) | 1.08 mV |
+| Area | 1240 µm² | 1443 µm² | 1240 µm² | 3500 µm² |
 
-The lowest native phase margins are at `ll`, sf, 125 °C and 1.98 V;
-minimum bandwidth at `lh`, ss, 125 °C and 1.62 V. The longest extracted
-settling times are at `hh`: 42.025 ns rising at ss, 27 °C and 1.98 V,
-and 31.325 ns falling at fs, 125 °C and 1.62 V. The low-output gain remains
-the tightest gain margin. The current falls from the original 439.0 µA maximum schematic
-current to 318.2 µA, 27.5 % less, and the area from 1544 to 1366 µm²,
-11.5 % less (1443 µm² kept clear). GF180's sizing is unchanged. The
-schematic's and the kept-clear layout's offsets are of the same 50
-samples, each device's values dealt by its identity
-(ic/ledare/sim/mismatch.py), and differ by what the layout does; the
-unkept layout's column is of ngspice's draws, in the netlist's order,
-when extraction's finger ordering moved the samples. These 50 samples
-are low: 400 of ngspice's, in scratch code, gave 9.32 mV before layout,
-and 9.53 and 9.38 mV after it, without and with the rows kept clear,
-12 to 13 % below the limit, where a bound of 50 samples, 1.20 times the
-estimate, would be over it. The 3-sigma offset's bound is 3.9 % within
-its limit after layout because these samples are, so a change that
-deals other values (a device renamed or resized) may fail it.
+The lowest phase margins are at `ll`, sf, 125 °C and 1.98 V; minimum
+bandwidth at `lh`, ss, 125 °C and 1.62 V. The longest extracted settling
+times are at `hh`: 41.875 ns rising at ss, −40 °C and 1.98 V, and
+31.375 ns falling at fs, 125 °C and 1.62 V. The low-output gain remains the
+tightest gain margin, 0.63 dB, 0.06 dB less than in the rows engine's
+layout. The current falls from the original 439.0 µA maximum schematic
+current to 318.2 µA, 27.5 % less, and the area from the original
+1544 µm² to 1240 µm², 20 % less (the rows engine's layout of these sizes
+took 1366 µm², and 1443 µm² kept clear). GF180's sizing is unchanged.
+The schematic's and the layouts' offsets are of the same 50 samples,
+each device's values dealt by its identity (ic/ledare/sim/mismatch.py),
+and differ by what the layout does. These 50 samples are low: 400 of
+ngspice's, in scratch code, gave 9.32 mV before layout, and 9.53 and
+9.38 mV after it in the rows engine's layouts, without and with the rows
+kept clear, 12 to 13 % below the limit, where a bound of 50 samples,
+1.20 times the estimate, would be over it. The 3-sigma offset's bound is
+3.9 % within its limit after layout because these samples are, so a
+change that deals other values (a device renamed or resized) may fail it.
 
 The known MIM extraction artifact in [finding 5](#5-on-sky130a-extraction-counts-the-mim-capacitors-top-plate-metal-as-coupling-to-its-bottom-plate)
-matters to this choice. The final extraction adds 33.5817 fF between `n`
-and `out`, beside CC's explicit MIM model. Three 3.9 µm RZ strips passed
-the native extraction but, with that parasitic capacitance removed, the
-high-output phase margin was only 59.70° at `ll`, sf, 125 °C and 1.98 V.
-The 4.3 µm strips pass this conservative AC check over all four passive
-corners and all 45 PVT conditions at 0.2, 0.5 and 0.8 VDD: 540 operating
-points and 1260 passing expectations, without errors. The minima are
-62.26° at the midpoint, 62.64° at the low endpoint and 61.67° at the high
-endpoint (`ll`, sf, 125 °C, 1.98 V); minimum midpoint bandwidth is
-71.41 MHz (`lh`, ss, 125 °C, 1.62 V). With the pair and the mirror
-kept clear, the check passes as well, its 1260 expectations without
-errors, and its minima are 62.24°, 62.62° and 61.65° and 71.55 MHz, at
-the same conditions. These deliberately perturbed
+matters to this choice. The picture's extraction adds 33.5868 fF between
+`n` and `out` (the rows engine's 33.5817 fF), beside CC's explicit MIM
+model. Three 3.9 µm RZ strips passed the native extraction of the rows
+engine's layout but, with that parasitic capacitance removed, the
+high-output phase margin was only 59.70° at `ll`, sf, 125 °C and 1.98 V. The 4.3 µm strips pass this
+conservative AC check over all four passive corners and all 45 PVT
+conditions at 0.2, 0.5 and 0.8 VDD: 540 operating points and 1260
+passing expectations, without errors. In the picture's layout the minima
+are 62.46° at the midpoint, 62.83° at the low endpoint and 61.87° at the
+high endpoint (`ll`, sf, 125 °C, 1.98 V), and the minimum midpoint
+bandwidth 71.55 MHz (`lh`, ss, 125 °C, 1.62 V); in the rows engine's,
+62.24°, 62.62° and 61.65° and 71.55 MHz, kept clear, and 62.26°, 62.64°,
+61.67° and 71.41 MHz without the groups. These deliberately perturbed
 circuits are kept separate from the verified source extraction, as the
 reproduction instructions below describe.
 
@@ -564,9 +577,231 @@ than 7.31 mV.
 
 ## Layout
 
-The selected layouts are **45.49 × 31.72 µm (1443 µm²) on SKY130** and
-**68.51 × 31.78 µm (2177 µm²) on GF180**. GF180 uses the complete composition
-below; SKY130 retains the existing single stack with clear pair/mirror groups.
+The layouts are routing pictures of frames of rows side by side, a
+picture per PDK (`miller_ota_layout.py`; proposals/composition.md,
+section 3 and step 7): **63.23 × 30.31 µm (1916 µm²) on gf180mcuD** and
+**40.32 × 30.76 µm (1240 µm²) on sky130A**, 12.0 % and 14.1 % smaller
+than the rows engine's layouts, 2177 and 1443 µm², which the sections
+after [Before and after](#before-and-after) describe as they were.
+
+### The pictures
+
+On gf180mcuD, three frames aligned at their top rows, each placed about
+an axis of its own:
+
+* **The core**, the first stage in mirror image about its axis: a `vdd`
+  tap; the tail M5 with its diode M8 at its centre; the input pair, its
+  gates up; a well tap and a substrate tap; the mirror; a substrate tap.
+  The pair and the mirror are interdigitated, `M1 M2 | M1 M2` and
+  `M3 M4 | M3 M4`.
+* **The second stage**, in a well of its own: M7 in two rows between a
+  well tap above and one below them, then M6 between substrate taps.
+* **The compensation**: CC over RZ, turned over, both centred on its
+  frame's axis, CC's bottom plate's contacts on the left.
+
+The gaps between the frames hold the lanes that join them, columns that
+the lowering places: `ibias`'s, `y`'s and `vss`'s between the core and the
+second stage, `y`'s, `out`'s and `vss`'s between the second stage and the
+compensation; the frames' top rails, which stand level, join by one `m2`
+run. On sky130A the core is one stack, the second stage split across its
+axis in rows of its own, M7 above the tail and M6 below the mirror, as
+the rows engine drew it there, and the compensation a frame beside it,
+the core's ground rail and RZ's tap's rail level (`align=("ground",
+"rz")`); its wires are on `m4`, the metal above CC's bottom plate: `out`
+over the tap rows between the pair and the mirror, `y` from the axis
+between them too, below `out`, to a lane left of CC and down it to RZ,
+`vss` along the line of the two rails. The gf180mcuD core's column order
+doesn't fit sky130A's rows (composition.md, section 3), so the tail's
+columns stand outside the inner inputs' there.
+
+What they draw, and why:
+
+* **The inputs cross the axis above the top tap row**, on four `m2`
+  tracks, a half turn about the core's axis; everything else of the core
+  mirrors about it (`SYMMETRY`, each declaration within the core's frame,
+  `frame="core"`), but `x` and `y`, which have no mirror image.
+* **Only the pair's and the mirror's own nets' metal crosses their rows**
+  (`clear("input")`, `clear("load")`): the tail's columns, mirror images,
+  the pair's (`m3` over 12.5 % of each member's gate area on gf180mcuD),
+  and on sky130A `y`'s the mirror's.
+* **M8's drain joins its gates in its row** (`ibias.sd+g`), and `ibias`'s
+  column on the axis lands on the tail's gates' access: composition.md's
+  access to the drain on the axis, above the row, and its gates', below
+  it at the same x, failed the lowering's proof on gf180mcuD, which
+  nothing could order.
+* **The mirror's gates join M3's drains in its row** (`x.sd+g`), so that
+  `x`'s column ends at the mirror's `x` track above the row: across the
+  row to an access of its gates, the lowering stood it over one of M3's
+  gates on sky130A, 7.62 % of its gate area under `m3` against M4's
+  0.375 %, which the matching test's same metal refuses. On sky130A `y`'s
+  column, which crosses the mirror's row to the driver's gates below,
+  stands on the core's axis below the input pair, its own image, held
+  there over the mirror's middle contact: the members' gates alike either
+  side. On gf180mcuD no column crosses the mirror's row.
+* **The second stage's well stands 5 µm from the pair's.** `stage_gap`,
+  5.86 µm, is the least gap between the core's and the second stage's
+  rows' envelopes, which the wells reach 0.43 µm past on each side; the
+  rows engine's 5 µm stood between its frames' boxes, wells included. At
+  5 µm between the envelopes, the wells 4.14 µm apart, the pair's
+  well-edge sums were 0.23 and 0.244, 0.0143 apart against a tolerance of
+  0.0149; at 5.86 µm they are 0.228 and 0.240 (Matching). The routing
+  alone needs less.
+* **sky130A's compensation stands at least 5 µm from the core**
+  (`compensation_gap`), which keeps CC's bottom plate, on `out`, from the
+  inputs' wiring on the core's right (the [spacing
+  sweep](sweeps/sky130A_spacing.textproto), the core's rows to CC's box;
+  the symmetry test's limit is 0.01 fF and 1 % of the larger):
+
+  | `compensation_gap` | Cell | `inn` to `out` | `inp` to `out` | Apart, of the limit |
+  |---|---|---|---|---|
+  | 0 (the 1.87 µm that the routing needs) | 37.19 × 30.76 µm | 0.3495 fF | 0.3655 fF | 1.17, fails |
+  | 3 µm | 38.32 × 30.76 µm | 0.3422 fF | 0.3576 fF | 1.14, fails |
+  | 5 µm | 40.32 × 30.76 µm | 0.3393 fF | 0.3468 fF | 0.56 |
+  | 7 µm | 42.32 × 30.76 µm | 0.3393 fF | 0.3366 fF | 0.20 |
+  | 9 µm | 44.32 × 30.76 µm | 0.3393 fF | 0.3366 fF | 0.20 |
+
+  `inn`'s coupling, the far side's, settles at 5 µm; 5 µm is the least
+  that passes. On gf180mcuD the compensation stands beside the second
+  stage, and `out` couples nothing to the inputs.
+* **sky130A's frames align at the ground rail and RZ's tap's rail**
+  (`align=("ground", "rz")`), whose middles so stand level, and `vss`'s
+  run along their line, from a landing beyond each rail's bracket, which
+  stands at its middle, lands on both. Aligned at their rows' bottoms,
+  RZ's rail stood 50 nm higher, as RZ's row's envelope holds its tap's
+  implant, which reaches further below its rail than the ground tap row's
+  envelope, its rail, does; the first pictures drew the ground rail
+  100 nm taller to meet it. A step between two lines would need 0.63 µm
+  between its runs, which the expansion orders a spacing apart, and a
+  track below both a track's height across the cell.
+* **sky130A's `y` leaves the axis between the well tap and the substrate
+  tap**, below `out`, for its lane (L), which so passes CC's lines as well
+  as RZ's and stands left of CC. The first picture ran `y` from the axis
+  between the mirror and the driver, where its lane passed RZ's lines
+  only: with a short single RZ strip under a taller driver row, as
+  `sky130A_1pf`'s original sizing and its short-strip control draw them,
+  the proof found nothing that kept `y`'s run from CC's terminals, and
+  those layouts failed to draw. The run costs 630 nm between the two tap
+  rows, 0.18 µm of the cell's height.
+* **The pins**: the inputs' and `ibias`'s reach the top edge, where the
+  schematic says that a parent joins them; `out`'s, `vdd`'s and `vss`'s
+  are straps over the cell's height (`↕`): each supply's a pair either
+  side of the core's axis, and on gf180mcuD one more each beside the
+  second stage, where `out`'s strap and a second `ibias` pin stand; on
+  sky130A `out`'s a pair either side of the axis. The inputs' pins are
+  the columns above their crossing, 0.33 µm tall on gf180mcuD and
+  0.315 µm on sky130A, where the rows engine's ran from the pair's
+  gates: shorter than the pad of the via that `Layout.connect` lands on a
+  pin, so a parent can't join them by `connect`, only at the edge, from
+  above. A picture's port's pin is the one wire that its label touches,
+  here the column from the crossing's top via to the edge, which the
+  lowering makes as short as it can, and a picture states no wire's
+  least length. Longer pins would take the crossing lower, below the top
+  tap row, where the inputs' wiring would pass the tail's and the second
+  stage's rows, nearer `out`'s columns, whose couplings to the inputs the
+  symmetry test compares (finding 9), or a column marked `↕` from one
+  edge to its far end, which pictures don't draw
+  (proposals/framework_feedback.md, "A port's pin is the wire that its
+  label touches, so a pin that reaches one edge past vias is short"). So
+  the pictures keep them so, for now.
+
+Neither picture's labels depend on a device's finger count, so neither
+refuses one by name, as the folded cascode's and the resistor-load
+preamplifier's do (`drawable` refuses only a PDK without a picture, and
+`stage_gap` on sky130A). The framework tests' size variants
+(`ic/framework_tests`, `miller_ota_size_variants_golden`) say which
+sizes they draw: the input pair's fingers or length doubled on both
+PDKs, every change of the driver's on gf180mcuD, and the bias's length
+doubled on sky130A; and on sky130A every one of the 1 pF sweep's
+variants (`sweeps/sky130A_1pf.textproto`), their compensations CC 19.5
+or 20 µm square over one RZ strip 0.69 to 1 µm long, two of 2.2 µm or
+three of 3.9 or 4.3 µm. A mirror with twice the fingers or twice as long,
+and on sky130A a driver, reaches as wide as the tap rows, leaving no room
+for the supplies' straps that the picture stands beside it, which `draw`
+refuses as a claim that the contacts contradict; on gf180mcuD a bias with
+twice the fingers or twice as long widens the tail's row to the top
+rail's landing beyond it, which the lowering can't hold; on sky130A M8's
+fingers doubled leave its gates' access too near its diode's bus for the
+proof (proposals/framework_feedback.md, "`draw` can't order an access's
+escape"); and an odd finger count where a mirrored row splits a device
+is placement's to refuse.
+
+### Before and after
+
+The pictures' current spec results, before and after layout, are in the
+generated [qualification table](qualification.md). Refresh it after
+running the block's tests:
+
+```sh
+bazel run //ic/ledare/spec:datasheet -- \
+    --output ic/blocks/miller_ota/qualification.md \
+    bazel-testlogs/ic/blocks/miller_ota/miller_ota_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+```
+
+Append `--check` to check the published table against those reports.
+The table below records the port: the worst value of each of the spec's
+measurements after layout over its conditions, at the parameter files'
+sizes, from the block's own spec tests: the rows engine's layouts (on
+gf180mcuD the composition of frames, on sky130A the single stack, both
+with the pair and the mirror kept clear) against the pictures'. Every one
+passes on both PDKs, before
+and after layout, as before; the Monte Carlo offsets are of the same 50
+samples, each device's values dealt by its identity, and their 95 %
+bounds in brackets.
+
+| | gf180mcuD, rows engine | gf180mcuD, picture | sky130A, rows engine | sky130A, picture | Limit |
+|---|---|---|---|---|---|
+| Cell | 68.51 × 31.78 µm, 2177 µm² | 63.23 × 30.31 µm, 1916 µm² | 45.49 × 31.72 µm, 1443 µm² | 40.32 × 30.76 µm, 1240 µm² | 3500 µm² |
+| DC gain, midpoint | 79.26 dB | 79.23 dB | 63.41 dB | 63.39 dB | 54.19 dB |
+| DC gain, low output | 77.54 dB | 77.51 dB | 54.88 dB | 54.82 dB | 54.19 dB |
+| DC gain, high output | 78.03 dB | 78.02 dB | 58.50 dB | 58.49 dB | 54.19 dB |
+| Unity-gain frequency | 93.97 MHz | 94.02 MHz | 80.34 MHz | 80.35 MHz | 66.19 MHz |
+| Phase margin | 66.20° | 66.51° | 73.20° | 73.43° | 60° |
+| Slew rate, rising | 93.75 V/µs | 94.50 V/µs | 85.90 V/µs | 86.41 V/µs | 90.75, 59.4 V/µs |
+| Slew rate, falling | 218.8 V/µs | 219.1 V/µs | 141.5 V/µs | 141.9 V/µs | as rising |
+| Settling, rising step | 38.775 ns | 38.675 ns | 37.975 ns | 37.875 ns | 50 ns |
+| Settling, falling step | 26.875 ns | 26.975 ns | 25.425 ns | 25.425 ns | 50 ns |
+| Supply current, highest | 515.4 µA | 517.6 µA | 317.5 µA | 318.2 µA | 560 µA |
+| Offset without mismatch | 0.207 mV | 0.204 mV | −0.281 mV | −0.285 mV | ±1.49 to ±1.82, ±0.97 to ±1.19 mV |
+| 3-sigma offset | 6.38 (7.67) mV | 6.38 (7.67) mV | 8.63 (10.38) mV | 8.63 (10.38) mV | 16.5, 10.8 mV |
+| Mean offset | 0.36 (0.86) mV | 0.35 (0.86) mV | 0.29 (0.98) mV | 0.29 (0.97) mV | 1.65, 1.08 mV |
+| `inn`, `inp` to `out` | none | none | 0.375, 0.373 fF | 0.339, 0.347 fF | 0.01 fF and 1 % apart |
+| The pair's drains to `tail`, per finger | 0.357, 0.295 fF | 0.316, 0.279 fF | 0.315, 0.252 fF | 0.242, 0.215 fF | 0.013 fF apart (known) |
+
+The cells are 12.0 % and 14.1 % smaller, narrower and shorter: the
+pictures' columns pack at the `m3` pitch, as elsewhere
+(proposals/routing_pictures.md, "What the rows engine draws that a
+picture can't"), and on gf180mcuD the gaps between the
+frames hold three lanes each, the least that the lowering needs, but for
+`stage_gap`'s 5.86 µm (the rows engine's corridors stood 5 and 2.26 µm
+wide); on sky130A the compensation stands 5 µm from the core, where the
+rows engine's lane and extra gap put CC about 8 µm from the rows' columns.
+After layout every figure is within 0.8 % of the rows engine's, most a
+little better: the phase margins 0.3° and 0.2° higher, the rising slew
+rates 0.8 % and 0.6 % faster. Where the pictures are worse: the gain at
+sky130A's output's low end, the tightest margin, is 0.06 dB lower
+(0.63 dB to spare rather than 0.69); the supply current is 0.4 % and
+0.2 % higher;
+gf180mcuD's falling step settles 0.1 ns later; sky130A's `inp` and `inn`
+couple to `out` 0.0075 fF apart, 0.56 of the symmetry test's tolerance,
+where the rows engine's were 0.0025 fF apart (0.18), though each couples
+less; the inputs' pins are short (above); and the pair's well-edge sums
+on gf180mcuD are 0.81 of the matching test's tolerance apart, against
+0.75 (Matching).
+
+### The rows engine's layouts
+
+The rest of this section describes the rows engine's layouts, which the
+pictures replaced, and what they measured, as they were: on gf180mcuD the
+composition of independent frames (`second_stage: BESIDE_CORE`, its
+parameters `source_rows`, `driver_rows`, `source_bottom_tap`,
+`frame_alignment` and `stage_gap`), on sky130A the single stack
+(`OWN_ROWS`), each with its pair and mirror in groups whose columns are
+clear (`pair_columns`, `load_columns`), and the extra room before the
+compensation (`compensation_extra_gap`). Those fields went with them
+(decisions/blocks.md, "A parameter that no layout of the block draws is
+deleted from its proto"), and with them the composition sweeps, whose
+results are below; the repaired plans are
+`ic/framework_tests/miller_ota_routing_test.py`'s own.
 
 ### Complete composition at fixed device sizes
 
@@ -630,21 +865,18 @@ failures. It adds an M1/M2 well-edge mismatch, however: the well-edge sums are
 The baseline figures come from the ordinary cached block-test reports; the
 candidate is a complete sweep. All four baseline/candidate GDS files were
 verified byte-for-byte against the final implementation after rebasing onto
-the column-shield work. The SKY130 composition remains an evaluation option.
-This does not establish
+the column-shield work. The SKY130 composition stayed an evaluation option
+until the pictures replaced both rows-engine layouts and its field went
+(`second_stage`). This does not establish
 that separate wells can never improve SKY130; the available frame shapes and
 compensation footprint do not improve this particular floorplan.
 
-Reproduce both comparisons with all specification tests:
+The composition sweeps that made both comparisons
+(`sweeps/composition_gf180mcuD.textproto` and
+`sweeps/composition_sky130A.textproto`, over `second_stage` and the
+frames' fields) went with the rows engine's layouts; git keeps them.
 
-```sh
-bazel run //ic/blocks/miller_ota:miller_ota_sweep -- \
-  ic/blocks/miller_ota/sweeps/composition_gf180mcuD.textproto --jobs=1 --workers=4
-bazel run //ic/blocks/miller_ota:miller_ota_sweep -- \
-  ic/blocks/miller_ota/sweeps/composition_sky130A.textproto --jobs=1 --workers=4
-```
-
-The selected GF180 picture is qualified at its fixed device sizes. Several
+The selected GF180 composition was qualified at its fixed device sizes. Several
 size variants (`block_golden.variants`, which the layout golden pinned until it
 pinned the parameters only) report corridor arm/via conflicts;
 the evaluator does not search for a repair. All six newly failing variants
@@ -693,14 +925,14 @@ at this point. The ordinary layout, symmetry and matching tests
 check the selected cell against the existing requirements and waivers.
 
 The parameter files then put the input pair's row and the mirror's each
-in a group whose columns are clear, on both PDKs, so that other nets'
-columns stand beside them rather than over their gates (see
+in a group whose columns were clear, on both PDKs, so that other nets'
+columns stood beside them rather than over their gates (see
 [Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)):
-the SKY130 cell is 45.49 × 31.72 µm (1443 µm²), and the GF180 cell is
-the same size. The Critique's figures and the findings' are of the rows
-without the groups, but where they say otherwise; the matching and
-symmetry tests' in [Matching](#matching), and the last column of the
-table in [Results](#results), are of the rows kept clear.
+the SKY130 cell was 45.49 × 31.72 µm (1443 µm²), and the GF180 cell the
+same size. The Critique's figures and the findings' are of the rows
+without the groups, but where they say otherwise; the rows engine's
+column of the table in [Results](#results) is of the rows kept clear,
+and [Matching](#matching) now measures the pictures' layouts.
 
 ### The layout wanted
 
@@ -854,8 +1086,9 @@ Where the rows drawn differ from those wanted, and why:
 ### Keeping columns off the pair and the mirror
 
 The parameter files put the input pair's row and the mirror's each in a
-group whose columns are clear (`pair_columns: CLEAR`, `load_columns:
-CLEAR`; see "Groups and columns kept clear" in
+group whose columns were clear (`pair_columns: CLEAR`, `load_columns:
+CLEAR`, fields that went with the rows engine's layouts; see "Groups and
+columns kept clear" in
 [layout.md](../../ledare/docs/layout.md#groups-and-columns-kept-clear)):
 only the group's own nets' columns cross its row, the pair's (the
 inputs', `x`'s, `y`'s, `tail`'s and `vdd`'s, its bulk's) and the
@@ -863,7 +1096,7 @@ mirror's (`x`'s, `y`'s and `vss`'s), and the library stands the others
 beside the row's diffusion: `vss`'s and `out`'s beside the pair, `out`'s
 and `vdd`'s beside the mirror, all three pins over the cell's height.
 `tail`'s columns take the place nearer the axis that they leave (±2.52
-rather than ±6.3 µm on sky130A). Unset, or `ANY`, draws the rows without
+rather than ±6.3 µm on sky130A). Unset, or `ANY`, drew the rows without
 groups, as before.
 
 A sweep compared the two on each PDK, through layout, DRC, LVS, the
@@ -909,9 +1142,9 @@ spec's test with more samples) give 9.53 and 9.38 mV after layout, and
 offset after layout is 12 to 13 % below the limit with either layout,
 rather than the 32 % and 6 % that the 50 samples give.
 
-So the parameter files choose clear on both PDKs (decisions/blocks.md, "The
+So the parameter files chose clear on both PDKs (decisions/blocks.md, "The
 blocks offer their precise groups kept clear, and adopt it where it
-costs little").
+costs little"), as the pictures state it (`clear`).
 
 ### Critique
 
@@ -1101,34 +1334,47 @@ The pair and the mirror meet every rule of moderate but dummies, on both
 PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
 centroids are 3.12 and 2.56 µm apart on sky130A (0.27 and 0.29 of the
 group's extent), half of each member's fingers with their source on the
-left, and `m3` over 11 % and 8.25 % of each member's gate area alike
-(7 % and 5.25 % on gf180mcuD), their own nets'. A wire of the compensation's
-that ran over the mirror's row broke "same metal": `m4` over 4.59 % of
-M4's gate area and none of M3's on sky130A (`m5` over 5.5 % and 1.98 %
-on gf180mcuD), until it ran over the tap rows instead (finding 2). Of
+left, and each member's gates under the same metal, their own nets':
+in the pictures, the tail's columns over 12.5 % of each of the pair's
+members' gate area on gf180mcuD and 5.62 % on sky130A, none over the
+mirror's on gf180mcuD, and on sky130A `y`'s, on the axis, over 0.25 % of
+each of the mirror's (the rows engine's layouts: 11 % and 8.25 % on
+sky130A, none and 5.25 % on gf180mcuD). A wire of the compensation's
+that ran over the mirror's row in the rows engine's layout broke "same
+metal": `m4` over 4.59 % of M4's gate area and none of M3's on sky130A
+(`m5` over 5.5 % and 1.98 % on gf180mcuD), until it ran over the tap rows
+instead (finding 2); in the pictures an `x` column across the mirror's
+row, which the lowering stood over one of M3's gates on sky130A, broke it
+too, 7.62 % against 0.375 % (see [The pictures](#the-pictures)). Of
 precise's rules they meet dispersion, compactness and the same well
 edges, but not a common centroid, which two places per member in one
 mirrored row can't give (ABBA BAAB, four places per member, as the
 folded cascode's mirror, would; the block doesn't try it, as every
-measurement after layout here is of these rows). They meet no
-unrelated metal, as each is in a group whose columns are clear: `vss`'s
-and `out`'s columns, which crossed the pair's gates (14.1 % of each
-member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
-`vdd`'s, which crossed the mirror's (5.5 % and 10 %), stand beside their
+measurement after layout here is of these rows). The pair's well-edge
+sums are 0.228 and 0.240 on gf180mcuD, 0.012 apart against a tolerance of
+0.0148 (0.13 and 0.14 in the rows engine's layout, whose core's well
+reached further past the pair), 0.219 each on sky130A. They meet no
+unrelated metal, as the pictures keep their rows clear (`clear`), and in
+the rows engine's layouts each was in a group whose columns were clear:
+`vss`'s and `out`'s columns, which crossed the pair's gates (14.1 % of
+each member's gate area on sky130A, 4.5 % on gf180mcuD), and `out`'s and
+`vdd`'s, which crossed the mirror's (5.5 % and 10 %), stood beside their
 rows (see
 [Keeping columns off the pair and the mirror](#keeping-columns-off-the-pair-and-the-mirror)).
 
 After layout, the symmetry test compares the drops in the pair's and the
 mirror's wiring at the operating point that the spec names (the output
 where it idles, as `test_operating_point` and `test_offset` simulate the
-stage): the pair's sources' mean potentials on `tail` are 0.31 µV apart
-on sky130A (limit 239 µV), the mirror's on `vss` 0.13 µV (limit 186 µV).
-At precise it compares the coupling of each member's drain to the nets
-that the members share, per finger: the pair's drains, `x` and `y`, are
-twins with a track each in the channel below the pair, `x`'s between
-`y`'s and `tail`'s, so `x` couples 0.32 fF per finger to `tail` and `y`
-0.25 fF on sky130A (0.36 and 0.29 fF on gf180mcuD), against a tolerance
-of 0.013 fF, a shortfall that `known_mismatches` lists too. The mirror
+stage): in the pictures the pair's sources' mean potentials on `tail`
+are 0.315 µV apart on sky130A (limit 239 µV), the mirror's, nearest
+their limit on `x`, 2.97 µV (limit 157 µV). At precise it compares the coupling of each
+member's drain to the nets that the members share, per finger: the
+pair's drains, `x` and `y`, have no mirror image, and the pictures
+collect them on a track each in the channel below the pair, `x`'s between
+`y`'s and `tail`'s, so `x` couples 0.242 fF per finger to `tail` and `y`
+0.215 fF on sky130A (0.316 and 0.279 fF on gf180mcuD; the rows engine's
+twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of
+0.013 fF, a shortfall that `known_mismatches` lists too. The mirror
 has nothing to compare: M3's drain is on the gates' net, `x`, which the
 rule leaves out, so M4's has none to be compared with.
 
@@ -1136,8 +1382,15 @@ rule leaves out, so M4's has none to be compared with.
 
 These experiments used the original SKY130 sizing and the earlier single-stack
 GF180 layout. Their numerical deltas are historical evidence, not re-measurements
-of the selected cells. The complete composition above addresses findings 1, 2
-and 6 on GF180.
+of the selected cells. The rows engine's composition above addressed findings
+1, 2 and 6 on GF180, and the pictures (see [Layout](#layout)) do: on
+gf180mcuD the second stage stands beside the core, in a frame of its own,
+and the compensation beside it, joined by lanes in the gaps (findings 1 and
+2); on both PDKs CC and RZ are rows of the compensation's frame, which a
+picture routes by their terminals (finding 6), and the inputs' pins reach
+the top edge only (finding 4). On sky130A the second stage is split
+across the core's axis and `y`'s wire to RZ crosses the core's right half,
+as before; findings 3, 5 and 7 to 10 stand as they were measured.
 
 Each finding says what the layout does, what it costs, which decision
 causes it, and whether a different decision would be better for every
@@ -1500,8 +1753,11 @@ sky130A's worst condition: without it, 1.72° lower.
 
 ## Writing the layout in the DSL
 
-This block's rows were written as Python items from the start. What was
-clear:
+This block's rows were written as Python items from the start, for the
+rows engine, whose layouts the pictures replaced; what writing the
+pictures taught about Ledare is in
+[proposals/framework_feedback.md](../../ledare/docs/proposals/framework_feedback.md)
+(!229). What was clear:
 
 * **The rows read as the layout.** A row string per row, top to bottom,
   `tap(...)` between them: the nine lines of the plan are the floorplan's

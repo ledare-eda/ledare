@@ -1,7 +1,0 @@
-# Fixed-size baseline and separate-well composition; all specification tests.
-pdk: "sky130A"
-variants { name: "baseline" parameters: "second_stage: OWN_ROWS" }
-variants {
-  name: "composed"
-  parameters: "second_stage: BESIDE_CORE source_rows: 2 driver_rows: 2 frame_alignment: TOP"
-}

@@ -41,25 +41,10 @@ cc_length { um: 18 }
 rz_length { um: 1.5 }
 rz_width { um: 1 }
 bias_current { amperes: 20e-6 }
-# The input pair's row and the mirror's each in a group whose columns are
-# clear: only their own nets' columns cross them, and vss's, out's and
-# vdd's stand beside them, within the width that M7's row sets, so the
-# cell is the same. No other net's metal crosses their gates, rather than
-# vss's over 4.5 % of the pair's and out's and vdd's over 10 % of the
-# mirror's, and out couples 0.33 rather than 1.12 fF to each input; the
-# spec's figures move by 0.8 % or less (see README.md, "Keeping columns
-# off the pair and the mirror").
-pair_columns: CLEAR
-load_columns: CLEAR
-
-# Independent first/second-stage stacks with declared RZ/CC attachments.
-# At unchanged device sizes: 2177 rather than 2930 um2, clean DRC/LVS,
-# existing matching shortfalls only, and all post-layout specs pass.
-# Two source rows shorten the cell. Taps above and below them retain
-# rising slew; the 5 um stage separation retains the pair's well-edge match.
-# See README.md, "Complete composition at fixed device sizes".
-second_stage: BESIDE_CORE
-source_rows: 2
-frame_alignment: TOP
-source_bottom_tap: true
-stage_gap { um: 5 }
+# The second stage at least 5.86 um from the core, between their rows'
+# envelopes, which the n-wells reach 0.43 um past on each side: so that
+# its well stands at least 5 um from the input pair's, as the rows
+# engine's least gap of 5 um between its frames' boxes, wells included,
+# kept it, the pair's well-edge sums within the precise level's tolerance
+# (README.md, "Layout").
+stage_gap { um: 5.86 }

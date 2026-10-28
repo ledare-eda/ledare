@@ -1,18 +1,18 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
 Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5 (!217),
-6 (!220) and 8 (!206) are built, the rest isn't.
+6 (!220), 7 (!229) and 8 (!206) are built, step 9 isn't.
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
 [routing_pictures.md](routing_pictures.md) ("Blocks beside blocks"), and
 replaces that proposal's "Composition (paper)".
 
-One block is still laid out by the rows engine (`Layout.rows`):
-`miller_ota`. Once it draws from pictures, the rows engine's routing can
-be deleted (routing_pictures.md, "Next", step 9). `current_dac` and
-`resistor_preamp`, the others when this was agreed, draw from pictures
-since steps 8 and 2: the current DAC's needed nothing new, and the
+When this was agreed, three blocks were still laid out by the rows
+engine (`Layout.rows`): `miller_ota`, `current_dac` and
+`resistor_preamp`. All three draw from pictures since steps 7, 8 and 2,
+so the rows engine's routing can be deleted (routing_pictures.md,
+"Next", step 9): the current DAC's needed nothing new, and the
 resistor-load preamplifier's loads, above its rows, are a row of
 resistors (step 1). The Miller OTA places stacks of rows side by side,
 with its compensation's resistor and capacitor beside them; a picture
@@ -94,7 +94,8 @@ with a substrate tap").
 ### Frames side by side
 
 `place_frames` places each frame natively, aligns them at their top
-rows' tops or their bottom rows' bottoms (`align`), and puts each as near
+rows' tops, their bottom rows' bottoms or a named row's rail in each
+(`align`, decision 3), and puts each as near
 the one before as the rules between their shapes allow
 (`spacing.clearance`, as `Layout.side_by_side` and the rows engine's
 packing use), or the stated least. A gap between two frames is `auto`
@@ -410,6 +411,54 @@ What it draws differently:
   straps on the track inside its contacts kept them within the driver's
   span, which the lowering refused.
 
+**Built** (!229, `ic/blocks/miller_ota/miller_ota_layout.py`, its README's
+"Layout"), both pictures as drawn above but where they didn't lower or
+measure so:
+
+- **M8's drain joins its gates in its row** (`ibias.sd+g`), and `ibias`'s
+  column on the axis lands on the tail's gates' access only: on
+  gf180mcuD the proof lacked the gates' access's via, below the row,
+  apart from the drain's access's escape, above it at the same x, both
+  `ibias`, and `draw` can't order an escape, which the picture doesn't
+  place (framework_feedback.md, "`draw` can't order an access's
+  escape"). sky130A's picture joins them the same way, as one for both.
+- **The mirror's gates join M3's drains in its row** (`x.sd+g`), so `x`'s
+  column ends at the mirror's `x` track above the row, and doesn't cross
+  it to an access of its gates below: on sky130A the lowering stood it
+  over one of M3's gates, 7.62 % of its gate area under `m3` against
+  M4's 0.375 %, which the matching test's same metal refuses. On sky130A
+  `y`'s column, which crosses the mirror's row to the driver's gates
+  below, stands on the core's axis, its own image, held there over the
+  mirror's middle contact, the members' gates alike either side; no
+  other column crosses the mirror's row.
+- **sky130A's bottom rails stand level by aligning the frames at them**
+  (`align=("ground", "rz")`, decision 3): aligned at their rows'
+  bottoms, the resistor's rail stood 50 nm higher than the core's ground
+  rail, as the resistor's row's envelope holds its tap's implant, and
+  `vss`'s run between landings beyond their brackets, which stand at
+  their rails' middles, couldn't land on both. A step between the two
+  lines needs 0.63 µm between its runs, which the expansion orders a
+  spacing apart; a track below both would cost a track's height.
+- **On sky130A `y` leaves the axis between the well tap and the
+  substrate tap**, below `out`, for a lane that passes the capacitor's
+  lines as well as the resistor's, and so stands left of the capacitor:
+  drawn as above, the lane passed the resistor's lines only, and with a
+  short resistor under a taller driver row (`sky130A_1pf`'s original
+  sizing and its short strip control) the proof found nothing that kept
+  `y`'s run from the capacitor's terminals.
+- **`stage_gap` is 5.86 µm**, between the frames' envelopes, where the
+  rows engine's 5 µm stood between the frames' boxes, wells included:
+  the wells reach 0.43 µm past the rows on each side, so the wells stand
+  5 µm apart, as before. The routing alone needs less.
+- **sky130A's compensation is at least 5 µm from the core**
+  (`compensation_gap`), the restated spacing sweep's least that passes
+  the symmetry test: `inn`'s and `inp`'s couplings to `out` are 0.3495
+  and 0.3655 fF at the 1.87 µm that the routing needs (limit 0.0137 fF
+  apart), 0.3422 and 0.3576 fF at 3 µm, and 0.3393 and 0.3468 fF at 5 µm.
+- The cells are 63.23 × 30.31 µm (1916 µm²) on gf180mcuD and 40.32 ×
+  30.76 µm (1240 µm²) on sky130A, 12.0 % and 14.1 % smaller than the rows
+  engine's (2177 and 1443 µm²).
+
 ### The resistor-load preamplifier: a passive row above the rows
 
 ```text
@@ -557,6 +606,8 @@ measured otherwise:
 - `frame=` on declarations: `_correspond`, `_ports`, `_within`, and
   `_about`, which takes a declaration's centre from the first bundle of
   any row whose renamed mate exists, and must take it from the frame's.
+  Built in step 7, with `_twice_x`, `_twice_y` and `_free_y` the frame's
+  too, and `_gaps_together` per frame; `_within` stays the lines'.
 - the formatter and the edit tools: the margin's fields; moves and
   inserts are as now, a column of a gap being any column.
 
@@ -680,7 +731,19 @@ that entry, as AGENTS.md says.
    *Evidence:* goldens, renders, DRC, LVS, the symmetry and matching tests
    and the whole spec after layout on both PDKs, with sky130A's passive
    corners and the overlap check (`sky130_passive_sweep`,
-   `sky130_overlap_sensitivity`); README tables measured again.
+   `sky130_overlap_sensitivity`); README tables measured again. **Built**
+   (!229): its README gives the evidence. A symmetry declaration on a
+   picture of frames holds one frame, which `frame="core"` names
+   (decisions/authored_routing.md, "On a picture of frames side by side,
+   a symmetry declaration holds one frame, ..."), which frame_cases.py's
+   PAIRS, two pairs side by side each mirrored about its own axis, checks
+   on both PDKs. The pictures depart from section 3's where it says
+   ("**Built**" there). The proto drops `second_stage`, `source_rows`,
+   `driver_rows`, `source_bottom_tap`, `frame_alignment`, `pair_columns`
+   and `load_columns`, and `compensation_extra_gap` for
+   `compensation_gap`, the least gap between the compensation and the
+   rows beside it; the composition sweeps go, and `miller_ota_routing_test`
+   keeps the rows engine's composed plan as its own, until step 9.
 8. **`current_dac`'s picture**, independent of the rest. *Evidence:* as 7.
    **Done** (!206): its README gives the evidence.
 9. **Deleting the rows engine's routing**: `//ic/ledare/layout/rows:rows`
@@ -720,11 +783,15 @@ The user agreed to these on !197.
    sharing lets rows that do stand at one height (the aligned top taps) be
    joined by a straight run, and keeps the picture compact where they
    don't (`substrate, driver_0`). *Rejected:* one row per line.
-3. **Frames align at their top or bottom rows.** The blocks need both
-   (the gf180mcuD frames at the top, sky130A's compensation at the
-   bottom). *Rejected for now:* aligning a named row in each
-   (`align=("ground", "ground2")`), so that two rails stand at one height
-   and join straight, which waits for a block that wants such a rail.
+3. **Frames align at their top or bottom rows, or at a named row's rail
+   in each** (`align=("ground", "rz")`), the rails' middles level, so that
+   two rails stand at one height and join straight. The blocks need all
+   three: the gf180mcuD frames at the top, and on sky130A the core's
+   ground rail and the compensation's resistor's tap's, which aligned at
+   their rows' bottoms stood 50 nm apart, as a resistor row's envelope
+   holds its tap's implant (step 7, which built it, !229). *Rejected:* the
+   ground rail drawn taller to meet the resistor's (`rail_widths`), a
+   number for one PDK's implant.
 4. **The preamplifier's loads stand together on the axis**, one passive
    row, as matched resistors are drawn: their matching asks for them next
    to each other (concepts.md, "Symmetry and matching"), and its spec
@@ -755,8 +822,9 @@ The user agreed to these on !197.
      draws, as the pictures state `clear`. It keeps `stage_gap`, the least
      gap between the core and the second stage, and replaces
      `compensation_extra_gap`, an addition to the lane's room, by a least
-     gap between the core's rows and the compensation in a field of its
-     own, so that the old one's meaning doesn't change unseen; the sweeps
+     gap between the compensation and the rows beside it, the core's on
+     sky130A and the second stage's on gf180mcuD, in a field of its own,
+     so that the old one's meaning doesn't change unseen; the sweeps
      that vary it (`sky130A_spacing`, 0 to 7 µm, and `sky130A_1pf`, 0 or
      5 µm) are restated in it.
    - the resistor-load preamplifier drops `outputs_reach`, drawing `TOP`,

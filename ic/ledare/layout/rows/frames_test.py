@@ -1,9 +1,10 @@
 """Frames side by side in native placement (`native.place_frames`): each
 frame's rows placed as `native.place` places one frame's, the frames
-aligned at their top rows' tops or their bottom rows' bottoms, each as
-near the frames before it as the rules between their shapes allow, but at
-least the gap stated from the one before, pinned or at least a value; and
-placed again, wider, where a lowering widens their gaps."""
+aligned at their top rows' tops, their bottom rows' bottoms or the
+middles of a named row's rail in each, each as near the frames before it
+as the rules between their shapes allow, but at least the gap stated from
+the one before, pinned or at least a value; and placed again, wider,
+where a lowering widens their gaps."""
 
 from __future__ import annotations
 
@@ -102,7 +103,7 @@ def _frames(
     tech: Tech,
     frames: Sequence[native.Frame] | None = None,
     gaps: Sequence[native.Gap] = (0, 0),
-    align: str = "top",
+    align: str | tuple[str, ...] = "top",
 ) -> native.NativeRows:
     mosfets, resistors, capacitors = _devices(tech)
     return native.place_frames(
@@ -190,6 +191,65 @@ class PlacementTest(unittest.TestCase):
                 }
                 self.assertEqual(len(bottoms), 1)
                 self.assertEqual(placed.align, "bottom")
+
+    def test_frames_are_aligned_at_named_rows_rails(self) -> None:
+        # Named rows, one of each frame, stand with their rails' middles
+        # level, wherever they are in their frames: the stages' ground rails
+        # and the resistor's tap's, or the first stage's top rail and the
+        # second's ground rail; each frame's rows as it places them alone.
+        # The resistor row's envelope holds its tap's implant, which reaches
+        # further below its rail than a tap row's envelope, its rail, does,
+        # 150 nm on gf180mcuD and 50 on sky130A, so aligned at their bottoms
+        # its rail stands that much higher.
+        for pdk in testing.PDKS:
+            tech = testing.tech(pdk)
+            for align in (("ground", "ground2", "rz"), ("power", "ground2", "rz")):
+                with self.subTest(pdk=pdk, align=align):
+                    placed = _frames(tech, align=align)
+                    rows = {r.declaration.name: r for r in placed.rows}
+                    middles = set()
+                    for name in align:
+                        rail = rows[name].rail
+                        assert rail is not None
+                        middles.add(rail.shape.rect.y0 + rail.shape.rect.y1)
+                    self.assertEqual(len(middles), 1)
+                    self.assertEqual(placed.align, align)
+                    self.assertEqual(
+                        [placed.rows[i].declaration.name for i in placed.aligned],
+                        list(align),
+                    )
+                    self.assertIn(
+                        f"aligned at the middles of rows {', '.join(align)}'s rails",
+                        placed.description,
+                    )
+                    for f in (_first(), _second(), _compensation()):
+                        moved = {
+                            rows[r.declaration.name].offset - r.offset
+                            for r in _alone(tech, f).rows
+                        }
+                        self.assertEqual(len(moved), 1, f.name)
+            with self.subTest(pdk=pdk, align="bottom"):
+                rows = {
+                    r.declaration.name: r for r in _frames(tech, align="bottom").rows
+                }
+                ground, rz = rows["ground"].rail, rows["rz"].rail
+                assert ground is not None and rz is not None
+                apart = rz.shape.rect.cy - ground.shape.rect.cy
+                self.assertEqual(apart, {"gf180mcuD": 150, "sky130A": 50}[pdk])
+
+    def test_tap_rows_aligned_at_their_rails_are_aligned_at_their_bottoms(
+        self,
+    ) -> None:
+        # Two tap rows of one height, each its frame's bottom row: their
+        # rails' middles level is their envelopes' bottoms level.
+        for pdk in testing.PDKS:
+            with self.subTest(pdk=pdk):
+                tech = testing.tech(pdk)
+                frames = [_first(), _second()]
+                named = _frames(tech, frames, gaps=(0,), align=("ground", "ground2"))
+                bottom = _frames(tech, frames, gaps=(0,), align="bottom")
+                self.assertEqual(named.shapes, bottom.shapes)
+                self.assertEqual(named.aligned, bottom.aligned)
 
     def test_frames_stand_as_near_as_the_rules_between_their_shapes_allow(
         self,
@@ -421,7 +481,7 @@ class PlacementTest(unittest.TestCase):
         # the gaps between the frames as stated or as the rules at the new
         # heights ask.
         for pdk in testing.PDKS:
-            for align in ("top", "bottom"):
+            for align in ("top", "bottom", ("power", "ground2", "rz")):
                 with self.subTest(pdk=pdk, align=align):
                     tech = testing.tech(pdk)
                     mosfets, resistors, capacitors = _devices(tech)
@@ -444,15 +504,19 @@ class PlacementTest(unittest.TestCase):
                         [1000, 2000, 1000, 500, 500, 500, 1500],
                     )
                     self.assertEqual(again.stated, (native.auto,) * 7)
-                    ends = [
-                        again.rows[
-                            [r.declaration.name for r in again.rows].index(
-                                f.rows[0 if align == "top" else -1]
-                            )
-                        ].envelope
-                        for f in again.frames
-                    ]
-                    edge = {e.y1 if align == "top" else e.y0 for e in ends}
+                    held = [again.rows[i] for i in again.aligned]
+                    if isinstance(align, tuple):
+                        edge = {
+                            r.rail.shape.rect.y0 + r.rail.shape.rect.y1
+                            for r in held
+                            if r.rail is not None
+                        }
+                        self.assertEqual(len(held), 3)
+                    else:
+                        edge = {
+                            r.envelope.y1 if align == "top" else r.envelope.y0
+                            for r in held
+                        }
                     self.assertEqual(len(edge), 1)
                     envelopes = [f.envelope for f in again.frames]
                     self.assertEqual(
@@ -584,6 +648,30 @@ class MisuseTest(unittest.TestCase):
                 {"align": "middle"},
                 "place_frames align='middle': frames are aligned at their top "
                 "rows' tops",
+            ),
+            (
+                "named rows as a list",
+                {"align": ["ground", "ground2", "rz"]},
+                r"place_frames align=\['ground', 'ground2', 'rz'\]: frames are "
+                "aligned at their top rows' tops",
+            ),
+            (
+                "a named row for each frame but one",
+                {"align": ("ground", "ground2")},
+                r"place_frames align=\('ground', 'ground2'\) names 2 rows for 3 "
+                "frames",
+            ),
+            (
+                "a named row of another frame",
+                {"align": ("ground", "ground", "rz")},
+                "frame 'second' has no row 'ground' "
+                r"\(its rows are power2, source, driver, ground2\)",
+            ),
+            (
+                "a named row without a rail",
+                {"align": ("ground", "ground2", "cc")},
+                "row 'cc' of frame 'compensation' has no rail; frames align at "
+                "named rows' rails",
             ),
             (
                 "a rail that isn't a tap row's",

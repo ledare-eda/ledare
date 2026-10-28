@@ -21,6 +21,10 @@ Miller OTA's are to be (proposals/composition.md, section 3).
   which the rules then keep further from them, so the frames stand
   further apart than the room that the lowering found (proposals/
   composition.md, section 1).
+- PAIRS: two differential pairs side by side, each a frame mirrored about
+  its own axis, which a symmetry declaration of each frame's (`frame=`)
+  holds: their gates on the same inputs, which two tracks above the rows
+  join across both frames, their drains each on an output of its own.
 
 The gaps between the frames are the lowering's to derive: TOP's and
 WIDE's are `auto`, BOTTOM's at least 2500 nm between the stages, a least
@@ -50,6 +54,7 @@ from dataclasses import dataclass
 
 from ic.ledare import units
 from ic.ledare.layout.layout import (
+    Align,
     Frame,
     Gap,
     Layout,
@@ -61,8 +66,9 @@ from ic.ledare.layout.layout import (
     row,
     tap,
 )
-from ic.ledare.layout.routing.pictures import Picture, parse
+from ic.ledare.layout.routing.pictures import Picture, Symmetry, mirror_x, parse
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.intents import Symmetric
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
 
 
@@ -249,13 +255,94 @@ ground, ground2     [──── vss ──────────────
 BOTTOM_SKY130A = BOTTOM_GF180MCUD.replace("┄", "┅").replace("┆", "┇").replace("╫", "┅")
 
 
+def two_pairs(pdk: pdk_lib.Pdk) -> Block:
+    """Two differential pairs, MN1 and MN2, and MN3 and MN4, each pair's
+    halves each other's images under the circuit's symmetry (Symmetric),
+    their gates on inp and inn and their drains on outn1 and outp1, and
+    outn2 and outp2, their sources on vss."""
+    core = pdk.device_class("core")
+    device = core.nmos(w=units.um(2), l=core.min_length_nm, fingers=2)
+    netlist = Netlist()
+    for name, d, g in (
+        ("MN1", "outn1", "inp"),
+        ("MN2", "outp1", "inn"),
+        ("MN3", "outn2", "inp"),
+        ("MN4", "outp2", "inn"),
+    ):
+        netlist.add(name, device, d=d, g=g, s="vss", b="vss")
+    netlist.add_intents(Symmetric(("MN1", "MN2")), Symmetric(("MN3", "MN4")))
+    return netlist.build(
+        "two_pairs",
+        [
+            inp("inp"),
+            inp("inn"),
+            *(out(net) for net in ("outn1", "outp1", "outn2", "outp2")),
+            ground("vss"),
+        ],
+    )
+
+
+def _pairs(
+    layout: Layout, gaps: Sequence[Gap] = (), align: Align = "bottom"
+) -> NativeRows:
+    """The pairs, each a frame above its tap, aligned at their bottoms, so
+    that the taps' rails stand level, or as ``align`` says."""
+    return layout.place_frames(
+        frame(
+            "pair1",
+            row("MN1 | MN2", name="pair1", sd="down"),
+            tap("vss", name="ground"),
+        ),
+        frame(
+            "pair2",
+            row("MN3 | MN4", name="pair2", sd="down"),
+            tap("vss", name="ground2"),
+        ),
+        gaps=gaps,
+        align=align,
+    )
+
+
+# The pairs, each mirrored about its own axis: the inputs' pins (A, B) rise
+# from the first pair's gates to the top edge, and two tracks join them to
+# the second pair's (C, D), inp's (ti) crossing inn's column and inn's (tn)
+# crossing inp's; each pair's drains fall to the bottom edge (E, F and G,
+# H); and the taps' rails, level, join between landings in the gap.
+PAIRS = """
+                      A E                         F B                   C G                         H D
+                      ↑                             ↑
+                      ║@inp                     @inn║
+ti                    •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━•
+tn                    ║                             •━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
+                      ║                             ║                   ║                             ║
+                      • inp.g↑               inn.g↑ •                   • inp.g↑               inn.g↑ •
+pair1, pair2      [ vss.sd↓                             ]           [ vss.sd↓                             ]
+                        • outn1.sd↓     outp1.sd↓ •                       • outn2.sd↓     outp2.sd↓ •
+ground, ground2   [─────║────────── vss ──────────║─────]─•━━━━━━━•─[─────║───────── @vss ──────────║─────]
+                        ║@outn1             @outp1║                       ║@outn2             @outp2║
+                        ↓                         ↓                       ↓                         ↓
+"""
+
+# Each pair mirrored about its own axis, within its frame's columns: the
+# first's from the left edge to the second's span, the second's from the
+# first's span to the right edge, the gap between them both's. The tracks,
+# which cross from one frame to the other, and the rails' landings in the
+# gap have no image.
+PAIRS_SYMMETRY: tuple[Symmetry, ...] = (
+    mirror_x(inp="inn", outn1="outp1", A="B", E="F", frame="pair1"),
+    mirror_x(inp="inn", outn2="outp2", C="D", G="H", frame="pair2"),
+)
+
+
 @dataclass(frozen=True)
 class Case:
-    """A block, its frames and its picture on each PDK."""
+    """A block, its frames, its picture on each PDK and the picture's
+    symmetry declarations."""
 
     block: Callable[[pdk_lib.Pdk], Block]
     place: Callable[[Layout], NativeRows]
     texts: Mapping[str, str]
+    symmetry: tuple[Symmetry, ...] = ()
 
     def routing(self, pdk: str) -> Picture:
         return parse(self.texts[pdk])
@@ -272,6 +359,12 @@ CASES: dict[str, Case] = {
         wide_resistor, _top, {"gf180mcuD": TOP_GF180MCUD, "sky130A": TOP_SKY130A}
     ),
 }
+
+# The two pairs, a picture for both PDKs, as it routes no capacitor; apart
+# from CASES, whose frames are a two-stage amplifier's.
+MIRRORED = Case(
+    two_pairs, _pairs, {"gf180mcuD": PAIRS, "sky130A": PAIRS}, PAIRS_SYMMETRY
+)
 
 # Each case's placement, with the gaps between its frames given: a test
 # states them otherwise.

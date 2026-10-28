@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "ledare_block")
+load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
 
@@ -18,7 +18,6 @@ proto_library(
     deps = [
         "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
-        "//ic/ledare/layout/rows:plan_proto",
     ],
 )
 
@@ -27,14 +26,14 @@ py_proto_library(
     deps = [":miller_ota_proto"],
 )
 
-_DUMMIES = "each interdigitated row's end fingers, one of each member, end its diffusion; the layout doesn't put the rows' dummies at its rows' ends yet (row(..., dummies=1), proposals/done/matching.md, step 6): with a dummy at each end of every row the pair and the mirror meet this rule, but the pair's row ends on the tail, so its dummies' gates are routed to vdd, the tail's row turns the other way, and the cell is 3.4 % larger on gf180mcuD and 3.3 % on sky130A; a parameter and a sweep after layout would have to show that worth it (README.md, finding 8)"
+_DUMMIES = "each interdigitated row's end fingers, one of each member, end its diffusion; the pictures draw the rows without dummies, as the rows engine drew them, which proposals/composition.md decided that its ports keep (section 6): with a dummy at each end of every row the pair and the mirror meet this rule, but in the rows engine's layouts the pair's dummies' gates were routed to vdd and the cell was 3.4 % larger on gf180mcuD and 3.3 % on sky130A, and nothing that the spec measures rewards them (README.md, finding 8)"
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, are twins, which the rows give a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.32 against 0.25 fF per finger on sky130A, 0.36 against 0.29 fF on gf180mcuD)"
+_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.316 against 0.279 fF on gf180mcuD)"
 
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
-# each in a group whose columns are clear, without dummies or a common
+# each kept clear of other nets' metal, without dummies or a common
 # centroid, and the pair's drains unlike to its sources (see README.md,
 # "Matching").
 _MISMATCHES = {
@@ -97,20 +96,38 @@ ledare_block(
         "sky130A": "requirements/sky130A.textproto",
     },
     spec = "miller_ota_spec:MillerOtaSpec",
-    deps = [":miller_ota_py_pb2"],
+    deps = [
+        ":miller_ota_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
+    ],
 )
 
-# The input pair and the mirror drawn as the parameters choose: each kept
-# clear of other nets' columns or not.
+# What each element of the routing pictures expands to, for reading them:
+# `bazel run //ic/blocks/miller_ota:miller_ota_picture_explain`.
+picture_explain(
+    name = "miller_ota_picture_explain",
+    layout = "miller_ota_layout:miller_ota_layout",
+    parameters = ":miller_ota_parameters",
+)
+
+# The pictures' kept form, their pins and the edges that they reach, the
+# gaps between the frames that the parameters state, sky130A's rails level,
+# what the pictures refuse (stage_gap on sky130A) and other sizes that they
+# draw. The tests of Ledare on the pictures are
+# //ic/framework_tests:miller_ota_picture_test.
 py_test(
     name = "miller_ota_layout_test",
-    size = "small",
+    # It draws the layout twelve times, in 27 s at a load average below 10
+    # on 32 cores; as small, it timed out at 60 s at a load average of 65 to
+    # 80.
+    size = "medium",
     srcs = ["miller_ota_layout_test.py"],
     deps = [
         ":miller_ota",
         ":miller_ota_parameters",
         ":miller_ota_py_pb2",
         "//ic/ledare/layout",
+        "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

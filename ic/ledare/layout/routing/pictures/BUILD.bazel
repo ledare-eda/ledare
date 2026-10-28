@@ -776,6 +776,29 @@ py_test(
     ],
 )
 
+# Symmetry declarations on a picture of frames side by side, each within
+# the frame that frame= names, on frame_cases' PAIRS: what expand refuses,
+# the frame's columns and centre that each holds, and each frame drawn
+# mirrored about its own axis on both PDKs; and a declaration within a
+# frame pairing its rows' gaps. Small: it draws the two pairs once on each
+# PDK.
+py_test(
+    name = "frame_symmetry_test",
+    size = "small",
+    srcs = ["frame_symmetry_test.py"],
+    deps = [
+        ":frame_cases",
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/layout/routing",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+    ],
+)
+
 # A matched group in rows of unequal shares across a derived gap. Small: it
 # draws empty pictures of up to four rows, on one PDK.
 py_test(

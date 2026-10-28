@@ -37,12 +37,15 @@ from ic.ledare.layout.routing.pictures import (
     draw,
     expand,
     frame_cases,
-    mirror_x,
     parse,
 )
 from ic.ledare.layout.routing.pictures.editing import move_column, swap_columns
 from ic.ledare.layout.routing.pictures.expansion import _check_mirrored_rows
-from ic.ledare.layout.routing.pictures.frame_cases import CASES, two_stages
+from ic.ledare.layout.routing.pictures.frame_cases import (
+    CASES,
+    MIRRORED,
+    two_stages,
+)
 from ic.ledare.layout.routing.pictures.naming import Names
 from ic.ledare.layout.routing.pictures.sources import Source
 from ic.ledare.layout.routing.pictures.testing import (
@@ -363,13 +366,6 @@ class ExpandTest(unittest.TestCase):
         self.assertIn("access driver.x.gate.access: driver's x gate", notes)
         self.assertIn("access input.inp.gate.access: input's inp gate", notes)
 
-    def test_symmetry_declarations_wait_for_frame(self) -> None:
-        with self.assertRaisesRegex(
-            PictureError,
-            "a picture of frames side by side takes no symmetry declarations",
-        ):
-            _expanded(symmetry=[mirror_x(X="B")])
-
     def test_what_stands_in_two_frames_is_related_left_to_right(self) -> None:
         # The first stage's input's access and the via on the resistor's
         # terminal a, in the compensation's columns, on lines far apart.
@@ -685,6 +681,35 @@ class FreeGapsTest(unittest.TestCase):
 
                 self.assertFalse(faces(native))
                 self.assertTrue(faces(after))
+
+    def test_named_rows_are_held_as_the_bottom_rows_are(self) -> None:
+        # PAIRS's frames aligned at their taps' rails, each its frame's
+        # bottom row and as tall as the other, draw as aligned at their
+        # bottoms: the room holds the named rows where they stand, as it
+        # holds the bottom rows, and widens the gaps above them.
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                drawn = []
+                for align in ("bottom", ("ground", "ground2")):
+                    loaded = pdks.load(pdk)
+                    layout = Layout(MIRRORED.block(loaded), loaded)
+                    native = frame_cases._pairs(layout, align=align)
+                    expansion = expand(
+                        parse(MIRRORED.texts[pdk]),
+                        native,
+                        name="pairs",
+                        symmetry=MIRRORED.symmetry,
+                    )
+                    after = draw(layout, expansion, native).native
+                    layout.finish()
+                    self.assertNotEqual(_gaps(after), _gaps(native))
+                    drawn.append(
+                        sorted(
+                            (s.layer, s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1, s.net)
+                            for s in layout.cell.shapes
+                        )
+                    )
+                self.assertEqual(drawn[0], drawn[1])
 
     def test_a_pinned_gap_between_frames_holds(self) -> None:
         # Pinned, a gap is the stated least, or what the rules at the

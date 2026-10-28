@@ -455,10 +455,10 @@ ground              [──── vss ──────────•───
   layer, between landings, as `power` and `power2` are joined above.
 - **The picture draws the frames placed**: as many, each one's rows in its
   columns, top to bottom as placed, which `expand` checks.
-- **Symmetry declarations wait for `frame=`**: a declaration confined to
-  one frame's columns, which isn't built yet
-  ([proposals/composition.md](proposals/composition.md), section 1), so
-  `expand` refuses declarations on a picture of frames.
+- **A symmetry declaration holds one frame**, which its `frame=` names
+  (see [Symmetry](#symmetry)): `expand` refuses one without it, as
+  symmetry across frames waits for a block that needs it
+  ([proposals/composition.md](proposals/composition.md), decision 6).
 - **The edit tools** read the margin's fields and edit the picture as any
   other; a move refuses a column, or a label that goes along, that would
   move from one frame's columns, or a gap between two, to another's (see
@@ -472,7 +472,10 @@ placed again by the rules at their new heights
 checks the file's cases with DRC and LVS, at the gaps that the lowering
 derives and at gaps pinned: TOP, BOTTOM (aligned at the frames' bottoms,
 the resistor over the capacitor), and WIDE, TOP's picture of a block whose
-resistor is wider than its capacitor.
+resistor is wider than its capacitor; and PAIRS, two pairs side by side,
+each mirrored about its own axis (see [Symmetry](#symmetry)). The Miller
+OTA's pictures (`ic/blocks/miller_ota/miller_ota_layout.py`) draw three
+frames on gf180mcuD and two on sky130A.
 
 ## Pins at the cell's edge
 
@@ -871,6 +874,18 @@ half_turn(outa="outb", center="P", within=("r3", "r2"),
   names only locate the axis.
 - `within=(first, last)` limits it to the lines from one row or named line to
   another.
+- `frame="core"`, on a picture of frames side by side (see [Frames side by
+  side](#frames-side-by-side)), confines it to that frame's columns, from
+  the column after the span of the frame before it to the one before the
+  next frame's span, so that the other frames' elements aren't reported as
+  having no image, and takes its centre from that frame's rows; a gap's
+  columns are both neighbours', and what stands in them, having no image,
+  is reported. A declaration on a picture of frames names its frame, and
+  one on a picture of one frame names none; the columns and rows that it
+  names, in its pairs, `within`, `center` and `about`, are its frame's,
+  and `expand` refuses another frame's by name. Each frame is mirrored about
+  its own axis, which moves across with the frame; frame_cases.py's PAIRS
+  declares one for each of two pairs side by side.
 - `about=("r3.outa.sd", "r2.outb.sd")` names two bundles, each by its row and
   then its label as drawn; the correspondence is centred on the midpoint of
   their first contacts. `center` places the picture's axis, for pairing what

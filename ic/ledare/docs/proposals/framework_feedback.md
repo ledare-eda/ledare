@@ -1,14 +1,14 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !215, !216, !217 and !220 reported
-about Ledare itself (gaps, footguns, error messages, ergonomics, tooling
-and docs), each claim about the code checked against `main`, and the work
-that those merge requests left in flight. Each item is small enough for a
-merge request of its own, or names the proposal that holds its design, or
-says that the user has deferred it. When one is done, remove it here and
-record any decision in [decisions/](../decisions/); git keeps this list's
-history.
+!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220 and !229
+reported about Ledare itself (gaps, footguns, error messages, ergonomics,
+tooling and docs), each claim about the code checked against `main`, and
+the work that those merge requests left in flight. Each item is small
+enough for a merge request of its own, or names the proposal that holds
+its design, or says that the user has deferred it. When one is done,
+remove it here and record any decision in [decisions/](../decisions/);
+git keeps this list's history.
 
 An item names the merge requests whose authors raised it:
 
@@ -28,6 +28,7 @@ An item names the merge requests whose authors raised it:
 | !216 | Capacitor rows among native rows, routed from pictures (composition.md's step 4) |
 | !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
 | !220 | The gaps between frames derived, the frames placed again by the rules at their new heights (composition.md's step 6) |
+| !229 | Symmetry declarations within one frame (`frame=`), and the Miller OTA's pictures (composition.md's step 7) |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -59,19 +60,19 @@ and functions rather than lines, which move.
   the lowerings that `draw` still repeats and the solves that the
   lowering's queries and tie-breaks make (gap 21's *Left*).
 - **Gap 15, blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
-  `Corridor`, `Route`): a picture draws one stack of native rows. Its design,
-  [composition.md](composition.md), is agreed (!197); its step 1, rows of
-  resistors among a stack's rows, which a picture routes through their
-  terminals' labels, is built (!209), and so are its step 2, the
-  resistor-load preamplifier's picture (!210), its step 3, the
-  voltage divider's pictures (!213), its step 4, rows of a capacitor
-  (!216), its step 5, frames of rows side by side (!217), and its step 6,
-  the gaps between them derived (!220); the rest isn't.
-- **The last block on the rows engine**, `miller_ota`, then deleting
-  the rows engine's routing (routing_pictures.md, "Next", step 9). The
-  Miller OTA (stacks side by side, its compensation's resistor and
-  capacitor) waits on gap 15; the current DAC and the resistor-load
-  preamplifier draw from pictures since !206 and !210.
+  `Corridor`, `Route`). Its design, [composition.md](composition.md), is
+  agreed (!197); its step 1, rows of resistors among a stack's rows, which
+  a picture routes through their terminals' labels, is built (!209), and
+  so are its step 2, the resistor-load preamplifier's picture (!210), its
+  step 3, the voltage divider's pictures (!213), its step 4, rows of a
+  capacitor (!216), its step 5, frames of rows side by side (!217), its
+  step 6, the gaps between them derived (!220), and its step 7, symmetry
+  declared within a frame and the Miller OTA's pictures (!229); step 9,
+  deleting the rows engine's routing, isn't.
+- **Deleting the rows engine's routing** (routing_pictures.md, "Next",
+  step 9): no block's layout uses it since the last, `miller_ota`, draws
+  from pictures (!229); the current DAC and the resistor-load
+  preamplifier do since !206 and !210.
 - **Dummies at the current mirror's ends: deferred.** Its area limit
   was its reason for none. With `auto` gaps a mirror with a dummy at
   each end fits (50.4 µm² against 65.5 on gf180mcuD, 37.3 against 45.75
@@ -299,57 +300,53 @@ costs:
   measured). *Proposal:* stacking keeps a capacitor's own space on its
   plate's layer, as the lowering and the packing do, and draws one NDMY
   over capacitor rows nearer than its space.
-- **A picture of frames takes no symmetry declarations** (!217, !220). `expand`
-  refuses them until a declaration's `frame=` confines one to a frame's
-  columns (composition.md, section 1); the Miller OTA's core states its
-  `mirror_x` and `half_turn` within its frame (section 3). More hangs on
-  them: `_check_mirrored_rows` refuses a matched group in several rows
-  whose gaps the lowering derives unless a declaration keeps those gaps
-  each other's images (`_gaps_together`), which on frames returns each
-  gap alone, so a group whose members stand in a frame's rows in unequal
-  shares, which a declaration would hold together, is refused whatever
-  the picture draws. Since !220 `draw` refuses too a common-centroid or
-  dispersion group in unequal shares on the two sides of a gap between
-  frames that the lowering may move, deriving it or a gap that moves it,
-  which no declaration can pair. Of the
-  Miller OTA's groups, the precise pairs (M1/M2, M3/M4) stand in the
-  core, whose derived gaps step 7's declarations must hold; the bias
-  group (M8, M5, M7) spans the core and the second stage, but is a
-  minimal match, neither, so a derived `stage_gap` passes it (read from
-  `miller_ota.py`). *Proposal:* step 7 adds `frame=` to `_correspond`, `_ports`,
-  `_within` and `_about` (composition.md, section 4), and `_gaps_together`
-  per frame, its gaps indexed by `NativeRows.adjacent` rather than by the
-  row above, as `_check_mirrored_rows` indexes them since !217.
-- **Frames align at their rows' envelopes, not their rails** (!217).
-  Bottom alignment levels the bottom rows' envelopes, so two tap rows'
-  rails stand level, which the fixtures' BOTTOM joins by one run; a row
-  of resistors' envelope is its drawing's box, its tap's implant and the
-  markers included, where a tap row's leaves its implant out, so its
-  rail needn't stand level with a tap row's (read from the code, not
-  measured). composition.md's sky130A Miller drawing runs `vss` along
-  the ground rail's line, "both bottom rails being level", the core's
-  ground tap's and the compensation's resistor's: unchecked. BOTTOM's
-  compensation ends with its capacitor, and joins its resistor's rail
-  through a column; !220 didn't measure it either. *Proposal:* step 7
-  measures it; where they don't
-  stand level, a column, as BOTTOM's, or decision 3's deferred alignment
-  of named rows (`align=("ground", "ground2")`).
-- **A gap between frames counts from the rows' envelopes, where the rows
-  engine's counted from the frames' boxes** (!220; read from the code,
-  not measured). `place_frames` measures a gap between frames from the
-  left frame's envelope, the box of its rows' envelopes (their diffusion
-  and taps, a passive row's drawing), to the right one's; the rows
-  engine's `Beside` measures `min_gap` from the packed frames' boxes
-  (`composition.py`), which hold their wells and implants. So the Miller
-  OTA's `stage_gap`, 5 µm "to keep the independent second-stage well away
-  from the matched pair", stated as `at_least(5000)` in step 7 would put
-  the two wells nearer each other than the rows engine does, by their
-  reach past their rows on each side. And a frame's envelope is its widest
-  row's: `frame_cases.py`'s WIDE first stands 0 nm from the compensation's
-  envelope, its resistor's box, while the capacitor above the resistor
-  stands 2 µm from the stage. *Proposal:* step 7 finds the least between
-  envelopes that keeps the well's edge where `stage_gap` meant, and says
-  in its proto comment what it measures.
+- **A gap between frames is stated between the rows' envelopes, not
+  between what it keeps apart** (!229). `place_frames` measures a gap
+  from the rows' diffusion and taps; the wells reach past them, 0.43 µm
+  each side on the Miller OTA's gf180mcuD rows. Its `stage_gap` meant
+  the second stage's well 5 µm from the input pair's, as the rows
+  engine's gap between boxes, wells included, kept it, and at
+  `at_least(5000)` the pair's well-edge sums stood 0.0143 apart against
+  a tolerance of 0.0149; so the parameter file states 5.86 µm, found by
+  measuring the drawn wells, which holds while those rows' wells reach
+  as far. *Proposal:* a gap between frames stated between two layers'
+  edges, `at_least(5000, layer="nwell")`, where a block needs it.
+- **`draw` can't order an access's escape, which has no place in the
+  picture** (!229). The proof lacks two shapes of one net apart where
+  nothing joins them, and `draw` adds the order that the picture states
+  between their objects (`Expansion.relate`), but an access's escape has
+  no extent in the picture (`_extent`), so a lack that names one can't
+  be completed and `draw` raises. composition.md's Miller OTA drew M8's
+  drain accessed up to `ibias`'s column on the axis and its gates
+  accessed down to it: on gf180mcuD the gates' access's via stood below
+  the drain's escape, both `ibias`, both at x = 0, and nothing could
+  order them; the block joins M8's drain to its gates in its row
+  instead (`ibias.sd+g`), which on sky130A at M8's fingers doubled lacks
+  the gates' access's via apart from the diode's bus the same way.
+  *Proposal:* an access's escape takes its access's extent, its label's
+  line, so that `draw` relates it as it relates the access's via.
+- **A step shorter than a spacing can't be drawn** (!229). Two runs that a
+  column joins, one on each of two lines, face each other at the
+  column's cells, and the expansion orders them a spacing apart there,
+  as two items of different lines: the Miller OTA's sky130A `vss` run
+  from the core's ground rail to the resistor's, drawn with a step to
+  the resistor's rail's line, needed 0.63 µm between the step's runs on
+  `m4`, where the two rails stood 50 nm apart, the frames aligned at their
+  rows' bottoms (the block aligns them at the rails since, `align=("ground",
+  "rz")`). *Proposal:* no order between two runs that the column between
+  them joins, at the column's cells.
+- **A port's pin is the wire that its label touches, so a pin that
+  reaches one edge past vias is short** (!229). The Miller OTA's inputs
+  rise from their gates to the top edge through their crossing's vias,
+  so their pins are the columns above the crossing, 0.33 µm tall on
+  gf180mcuD and 0.315 µm on sky130A, as short as the lowering can make
+  them, where the rows engine's ran from the pair's gates: too short for
+  `Layout.connect`, whose trunk's via needs its pad on the pin (the
+  sky130A `ibias` pin, 6.76 µm, finds no free height for the trunk across
+  the compensation's `m4`). A port marked
+  `↕` exports a column through vias, but only one from the top edge to
+  the bottom. *Proposal:* `↕` on a column that reaches one edge exports
+  it from that edge to its far end, as the rows engine's `reach="top"`.
 - **A PMOS-only block can't place a substrate tap** (!188).
   `place_rows` refuses `tap("vss")` where no NMOS row has `vss` as its
   bulk (`rows/checking.py`). A tap drawn by hand can't go before
@@ -364,8 +361,8 @@ costs:
   (!216). *Proposal:* a
   substrate tap row in `place_rows` whatever the rows' polarity, or let
   `_widened` move shapes tied to a row.
-- **Coupling is coarse to control under `auto`** (!193, !210). Derived
-  gaps put metal at its least spacing. The levers are a gap stated
+- **Coupling is coarse to control under `auto`** (!193, !210, !229).
+  Derived gaps put metal at its least spacing. The levers are a gap stated
   `at_least(...)`, a shield, and `spacing(a, b, times=k)`: per pair of
   sets of nets, a whole multiple, on every metal from `m2` up
   (`pictures/statements.py`). Keeping the StrongARM's clock off its
@@ -381,9 +378,14 @@ costs:
   turn balances, so the picture kept them apart by order instead, an
   input's column between their columns and the tail's track between
   their tracks, for 1.65 fF (!210; gap 12 in
-  [routing_pictures.md](routing_pictures.md)). *Proposal:* spacing per
-  layer or per channel, or let the lowering weigh declared sensitive
-  nets when it places what is free.
+  [routing_pictures.md](routing_pictures.md)). On sky130A the Miller
+  OTA's compensation, beside the core at the 1.87 µm that the routing
+  needs, coupled CC's bottom plate, `out`, to the inputs' wiring unequally
+  (0.3495 fF `inn`, 0.3655 `inp`, 1.17 of the symmetry test's
+  tolerance); the lever was a least gap between the frames,
+  `compensation_gap`, 5 µm by a sweep of five values, 96 µm² of the cell
+  (!229). *Proposal:* spacing per layer or per channel, or let the
+  lowering weigh declared sensitive nets when it places what is free.
 - **A width is per net** (`width(nets, nm)`, !192). Widening the
   folded cascode's supplies also widened the two `m2` tracks that
   collect the mirror's and the lower sink row's sources, which needed
@@ -423,7 +425,19 @@ costs:
   checks the rows kept clear, passed: they carry the rows' own nets. The
   resistor-load preamplifier's `vss` straps, drawn left of the quad's
   tracks' ends, stand over the tracks, 1.3 µm in from their ends
-  (!210): `m3` and `m2` share no layer, so nothing orders them.
+  (!210): `m3` and `m2` share no layer, so nothing orders them. The
+  Miller OTA's `x` column (!229), whose spines may stand anywhere in their
+  collectors' gaps between `x`'s middle contacts, crossed the mirror's row
+  over one of M3's gates on sky130A, 7.62 % of its gate area under `m3`
+  against M4's 0.375 %, which only the matching test's same metal found
+  (the picture now ends `x`'s column above the row, and stands `y`'s,
+  which crosses it, on the axis, where it is held). And a column in a gap
+  is ordered against only the rows whose lines it passes: the Miller OTA's
+  sky130A lane for `y` (!229), drawn beside RZ's lines only, wasn't
+  ordered against CC above them, which is wider, so with a short RZ under
+  a taller driver row (the 1 pF sweep's original sizing) `y`'s run along
+  RZ's line stood within reach of CC's terminals, and the proof refused
+  it at those sizes only; the lane now passes CC's lines too.
   *Proposal:* explain lists the points that no constraint fixes, and the
   layout golden records the orders that `draw` completes, so that a
   changed golden says which order changed; and a column drawn beyond a
@@ -510,8 +524,9 @@ costs:
   draws (read from `_frames_room` and `_anchors`; no block states one).
   !220, freeing the gaps between frames, kept the aligned rows too: the
   room and placement both keep the first frame at x = 0, so only such a
-  pin tells the two apart. The Miller OTA states no pins (its parameters
-  have no `pins`), so step 7 needn't tie them either. *Proposal:* the
+  pin tells the two apart. The Miller OTA, frames aligned at their tops
+  on gf180mcuD, states no pins (its parameters have no `pins`), so its
+  pictures (!229) didn't tie them either. *Proposal:* the
   room keeps the first frame's bottom row where a side edge's pin is
   stated, its aligned rows tied to it.
 - **A check of what a gap moves was written for one frame** (!220).
@@ -522,12 +537,13 @@ costs:
   frames, so for a group in two frames the check refused layouts whose
   centroids no gap moves and passed ones that it moves, without a word,
   as no block places such a group; !220 counts the rows away from the
-  aligned row, and its test fails on the old count. Step 7's
-  `_gaps_together` per frame, and any check by gap after it, needs the
-  same side; and which gaps move a gap between frames, a pinned one among
-  them, `_moving_frames` works out apart. *Proposal:* `NativeRows` says
-  which rows each gap moves against the others, and which gaps move each
-  gap between frames, which every check reads.
+  aligned row, and its test fails on the old count. `_gaps_together`,
+  which pairs the gaps that a declaration within a frame keeps images
+  since !229, indexes them by `NativeRows.adjacent`; any check by gap after
+  it needs the same side; and which gaps move a gap between frames, a
+  pinned one among them, `_moving_frames` works out apart. *Proposal:*
+  `NativeRows` says which rows each gap moves against the others, and
+  which gaps move each gap between frames, which every check reads.
 - **Nothing says that the rules set a pinned gap between frames, which
   moves when the frames are placed again** (!220; measured with
   `native.place_frames` at wider rows, not met in a draw). A pinned gap
@@ -711,16 +727,22 @@ costs:
   in a change that may move one-frame rooms' tie-breaks and messages,
   with the goldens and the picture tests as its check; and one widening
   loop that `lower` and `draw` share.
-- **A picture of frames is wide, and was composed by a script** (!217).
+- **A picture of frames is wide, and was composed by a script** (!217,
+  !229).
   The fixtures' pictures are 16 and 18 lines by about 125 columns, three
   frames side by side, and composition.md's gf180mcuD Miller drawing about
   250. Each was composed by a scratch script that puts strings at columns,
   as a gap's columns must meet the frames' rows on every line, and each
   draft was tried by a scratch binary that explains or draws a picture
   from a file on the fixtures' rows; of the edit tools, only `check` and
-  the formatter served. This is the editing-tool direction's (!215's "A
-  picture can't be edited structurally, ..."), which frames make wider,
-  not another.
+  the formatter served. The Miller OTA's pictures (!229), 31 lines by
+  252 columns on gf180mcuD and 40 by 182 on sky130A, began as
+  composition.md's drawings and were tried the same way, by a scratch
+  binary that places the block's frames and parses, explains or draws a
+  picture from a file, and four more that measured the drawn wells, pins,
+  metal over the matched rows and size variants. This is the editing-tool
+  direction's (!215's "A picture can't be edited structurally, ..."),
+  which frames make wider, not another.
 - **The framework tests pin `draw`'s completed orders**, which change
   whenever the gaps' derivation does (!189). Low: they are pinned at
   the blocks' `auto` gaps now. *Proposal:* a command that pins them
@@ -773,6 +795,13 @@ costs:
   commit within the worktree, after a temporary commit of the work, and
   back. *Proposal:* a golden test of Ledare's fixtures' drawings, a golden
   per case and PDK, which `golden_update` updates as it does the blocks'.
+- **A golden keeps each error in full, so a message's wording changes
+  it** (!229). Rebased onto main, the Miller OTA's size-variants golden
+  changed twice in wording alone, !219's `Rows:` listing and !222's frame
+  names, 7 of its 24 entries each time and every hash the same; each
+  took a run with `--update` and a fixup of the commit that adds the
+  golden. *Proposal:* the golden keeps an error's first paragraph, what
+  can't hold, and leaves the placement's listing out.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
@@ -812,8 +841,11 @@ costs:
   conditions per sweep.
 - **Gaps can't be swept** (!193): they are layout code now that the
   OTA's `routing_gaps_nm` is gone, and a sweep varies parameters. Each
-  variant took a patched layout, 2 to 3 minutes. *Proposal:* a layout
-  override per variant, or a target that extracts coupling only.
+  variant took a patched layout, 2 to 3 minutes. A gap between frames
+  that a block's parameters state can be: the Miller OTA's
+  `compensation_gap`, five values through extraction in 22 minutes
+  (!229). *Proposal:* a layout override per variant, or a target that
+  extracts coupling only.
 - **Only a whole sweep draws another layout that a block keeps, and no
   variant** (!213, !215). A sweep takes `--layout=module:function` after
   its file (sweeps.md, "Things to know"), a layout generator in the
@@ -837,6 +869,10 @@ costs:
 
 ## What works well
 
+- `frame=` (!229) was a few lines in the expansion: the lowering already
+  moved a correspondence's centre across with its contacts' frame
+  (`$frame.<name>`), so each frame of the Miller OTA's and of
+  frame_cases.py's PAIRS drew mirrored about its own axis at once.
 - A picture's parse errors give the line and column and the fix, and
   an infeasible lowering's conflict lists exactly the constraints that
   can't all hold.

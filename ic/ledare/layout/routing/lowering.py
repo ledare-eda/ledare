@@ -1945,8 +1945,10 @@ def _frames_room(
 ) -> Room | None:
     """``_lowest_room`` where frames stand side by side: each frame's rows'
     offsets freed but its aligned row's, its top row for frames aligned at
-    their tops and its bottom row for those aligned at their bottoms, which
-    stay where they are, so that the alignment holds; and each frame's
+    their tops, its bottom row for those aligned at their bottoms and the
+    row that the alignment names for those aligned at named rows' rails
+    (``NativeRows.aligned``), which stay where they are, so that the
+    alignment holds; and each frame's
     offset across freed but the first's, each gap between the frames at
     least as wide as placed, which kept them as far apart as the rules
     between their shapes want where they stand: wider, at the heights that
@@ -1960,10 +1962,12 @@ def _frames_room(
     rows = placed.rows
     names = ["$row." + r.declaration.name for r in rows]
     top = placed.align == "top"
+    bottom = placed.align == "bottom"
     own: dict[str, list[int]] = {}
     for i, r in enumerate(rows):
         own.setdefault(r.frame, []).append(i)
-    kept = {own[f.name][0 if top else -1] for f in placed.frames}
+    aligned = dict(zip((f.name for f in placed.frames), placed.aligned, strict=True))
+    kept = set(aligned.values())
     frames = ["$frame." + f.name for f in placed.frames]
     try:
         freed = constraints.freed(
@@ -1996,19 +2000,20 @@ def _frames_room(
             "$row." + reach.upper, "$row." + reach.lower, -reach.most, reach.reason
         )
     # The frames' span, from the aligned rows to the furthest of the others'
-    # envelopes, and their width, to the last frame's envelope.
+    # envelopes, below them and above them, and their width, to the last
+    # frame's envelope.
     ties: list[str] = []
     for f in placed.frames:
         indices = own[f.name]
-        if top:
-            bottom = rows[indices[-1]]
+        if not bottom:
+            lowest = rows[indices[-1]]
             freed.add(
                 "$floor",
-                "$row." + bottom.declaration.name,
-                f.envelope.y0 - bottom.offset,
+                "$row." + lowest.declaration.name,
+                f.envelope.y0 - lowest.offset,
                 "the frames' span",
             )
-        else:
+        if not top:
             upper = rows[indices[0]]
             freed.add(
                 "$row." + upper.declaration.name,
@@ -2016,25 +2021,29 @@ def _frames_room(
                 f.envelope.y1 - upper.offset,
                 "the frames' span",
             )
-        # Each row as near the aligned one as it can be: for frames aligned
-        # at their tops, as high as it can be, its image as low.
-        for i in indices[1:] if top else indices[-2::-1]:
-            if top:
-                freed.reflected(
-                    "$high." + rows[i].declaration.name, names[i], 0, "a row's height"
-                )
-                ties.append("$high." + rows[i].declaration.name)
-            else:
-                ties.append(names[i])
+        # Each row as near the aligned one as it can be, from it on: below
+        # it, as high as it can be, its image as low; above it, as low.
+        at = indices.index(aligned[f.name])
+        for i in indices[at + 1 :]:
+            freed.reflected(
+                "$high." + rows[i].declaration.name, names[i], 0, "a row's height"
+            )
+            ties.append("$high." + rows[i].declaration.name)
+        ties += [names[i] for i in indices[at - 1 :: -1] if at > 0]
     last = placed.frames[-1]
     freed.add(frames[-1], "$width", last.envelope.x1 - last.offset, "the frames' width")
     ties += frames[1:]
+    span = (
+        {"$floor": -1}
+        if top
+        else {"$ceiling": 1}
+        if bottom
+        else {"$ceiling": 1, "$floor": -1}
+    )
     try:
         for edge in bounds(freed)[0]:
             freed.add(*edge)
-        values = freed.least(
-            {"$floor": -1} if top else {"$ceiling": 1}, {"$width": 1}, ties
-        )
+        values = freed.least(span, {"$width": 1}, ties)
     except ConstraintError as error:
         return Room(None, conflict=error.conflict, framed=True)
     except UnspecifiedGeometry:

@@ -446,10 +446,11 @@ testbenches already).
 
 **The blocks offer their precise groups kept clear, and adopt it where it
 costs little.** The Miller OTA (`pair_columns` and `load_columns`, its
-pair's row and its mirror's) offers its precise groups' rows in a group
+pair's row and its mirror's) offered its precise groups' rows in a group
 whose columns are clear, by a parameter (`ledare.Stack.Group.Columns`;
-unset, or `ANY`, draws the rows without a group, as before), as the
-StrongARM did (`input_pair_columns`) until its rows-engine layout went.
+unset, or `ANY`, drew the rows without a group), as the StrongARM did
+(`input_pair_columns`), until their rows-engine layouts went; the
+Miller OTA's pictures state the rows clear.
 A sweep of each on each PDK through layout, DRC, LVS, the matching
 test, the symmetry test and the spec after layout weighed the two sides
 (the blocks' READMEs; after layout, worst over each test's conditions;
@@ -476,10 +477,11 @@ against. A picture states the rows that it keeps clear (`clear`)
 rather than offering a group: the low-offset OTA's keeps both its quads
 clear at no cost, as its pins are pieces of its routing and its inputs
 cross beside its pair, so nothing but each quad's own nets crosses
-them. The Miller OTA keeps its pair and its mirror clear on both PDKs: on
+them. The Miller OTA kept its pair and its mirror clear on both PDKs: on
 gf180mcuD the columns kept off fit within the width that its second
-stage's row sets, and on both `out`, which steps by the full scale, no
-longer crosses its first stage. The StrongARM states nothing clear. Its
+stage's row set, and on both `out`, which steps by the full scale, no
+longer crossed its first stage; its pictures keep them clear too. The
+StrongARM states nothing clear. Its
 default layout, the routing picture, can't: its clock, an aggressor,
 rises from the tail's gate over the pair on two columns, mirror images
 that couple it to both inputs alike (see the keep-out rejected below),
@@ -1491,11 +1493,10 @@ saves its exact PDK descriptor and also checks endpoint phase margins. The
 selected geometry uses three longer parallel RZ strips: their smaller
 relative head contribution reduces global resistance spread at the desired
 total resistance; parallel strips do not average correlated process errors.
-A per-block extra compensation gap keeps the one-sided plate away from the
-matched input wiring after the second-stage rows shrink. Five micrometers
-clears the extracted mirrored-net comparison; moving it seven gives no
-further reduction in the measured coupling. The ordinary spec, PDK
-descriptor and matching waivers stay unchanged. The known SKY130 MIM
+The compensation stands at least 5 µm from the rows beside it
+(`compensation_gap`, below), which keeps CC's one-sided plate from the
+matched input wiring. The ordinary spec, PDK descriptor and matching
+waivers stay unchanged. The known SKY130 MIM
 overlap artifact also needs a conservative AC check: the explicit MIM
 model is retained while all extracted capacitance between its plates'
 nets is removed. Three 3.9 µm strips passed the ordinary extraction, but
@@ -1510,6 +1511,34 @@ nominal RZ (still below 50° at a passive corner);
 reducing second-stage current alone (loses stability or high-capacitance
 bandwidth); treating arbitrary geometry percentages as process bounds;
 adding general passive-corner infrastructure before a second block needs it.
+
+**The Miller OTA's layout is a picture per PDK: frames side by side on
+gf180mcuD, a stack and its compensation on sky130A.** It draws
+proposals/composition.md's section 3 pictures (decisions 1 and 5): on
+gf180mcuD the core, the second stage in a well of its own and the
+compensation, aligned at their tops; on sky130A one stack, the second
+stage split across its axis, and the compensation beside it, aligned at
+the ground rail and the resistor's tap's (`align=("ground", "rz")`), so
+that one `vss` run lands on both. The core's declarations hold its frame
+(`frame="core"`), and the pair and the mirror are kept clear. Where the
+paper drew otherwise: M8 and M3 are diode-connected in their rows
+(`ibias.sd+g`, `x.sd+g`), so that no column but `y`'s, held on the axis,
+crosses the mirror; and sky130A's `y` lane passes the capacitor's lines as
+well as the resistor's, which orders it left of the capacitor at any
+resistor length. `stage_gap` keeps the wells as far apart as the rows
+engine's frames did; `compensation_gap` is the spacing sweep's least that
+passes the symmetry test. The README's "Layout" gives the figures.
+*Rejected:* the paper's access to M8's drain on the axis (`draw` can't
+order its escape against the gates' access); `x`'s column across the
+mirror (over one of M3's gates on sky130A, which same metal refuses);
+`y`'s column off the axis (nothing holds it over a contact); `y`'s lane
+beside the resistor alone (unproven against the capacitor at short
+resistors); the ground rail drawn taller to meet the resistor's
+(`rail_widths`, a number for one PDK's implant); a step between the two
+rails' lines or a `vss` track below them (a column shorter than a
+spacing, or a track's height); `stage_gap` at the rows engine's value
+between envelopes (the wells nearer); `compensation_extra_gap` kept as an
+addition (the lowering derives the room).
 
 ## Folded cascode
 

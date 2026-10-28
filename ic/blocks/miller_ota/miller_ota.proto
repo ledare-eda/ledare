@@ -2,7 +2,6 @@ edition = "2023";
 
 package ic.blocks.miller_ota;
 
-import "ic/ledare/layout/rows/plan.proto";
 import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
@@ -32,50 +31,23 @@ message MillerOtaParameters {
   // `ibias`.
   ledare.Current bias_current = 11 [features.field_presence = LEGACY_REQUIRED];
 
-  // Where the layout puts the second stage's transistors, M7 and M6, which
-  // have no mirror image, in rows that mirror the first stage about an
-  // axis, or in a separate stack beside the first stage (README.md, "Layout").
-  enum SecondStage {
-    // As OWN_ROWS.
-    SECOND_STAGE_UNSPECIFIED = 0;
-    // Each in a row of its own across the cell, split either side of the
-    // axis: M7 above the tail, M6 below the mirror.
-    OWN_ROWS = 1;
-    // At the ends of the first stage's rows, split either side of the
-    // axis: M7 at the tail's row's, M6 at the mirror's.
-    ROW_ENDS = 2;
-    // Independent core and second-stage stacks, followed by the passive stack.
-    BESIDE_CORE = 3;
-  }
-  SecondStage second_stage = 12;
   // Identical RZ strips in parallel. Longer strips can retain the same
   // total resistance with less relative process spread from their heads.
   int32 rz_multiplier = 13 [default = 1];
-  // OWN_ROWS / ROW_ENDS: extra horizontal space between the rows and the compensation lane.
-  // Unset keeps the automatic two-column-pitch clearance.
-  ledare.Length compensation_extra_gap = 14;
-
-  // Which nets' columns may cross the input pair's row (see README.md,
-  // "Keeping columns off the pair and the mirror"): ANY, or CLEAR, only
-  // the pair's own nets', the library placing the others' beside its
-  // diffusion, pins among them. Unset: ANY, the rows without a group.
-  ledare.Stack.Group.Columns pair_columns = 15;
-  // Which nets' columns may cross the mirror's row, as `pair_columns`. With
-  // the second stage at the rows' ends, M6 is in that row too, and its
-  // nets are the group's.
-  ledare.Stack.Group.Columns load_columns = 16;
-
-  // BESIDE_CORE only: evenly distribute the existing M7/M6 fingers among
-  // this many unmirrored rows. These change folding, never device sizes.
-  int32 source_rows = 17 [default = 1];
-  int32 driver_rows = 18 [default = 1];
-  // BESIDE_CORE: align the independent frames' bounds at this edge.
-  ledare.Beside.Alignment frame_alignment = 19 [default = BOTTOM];
-  // A local VDD rail beneath M7's folded rows, reducing its source routing drop.
-  bool source_bottom_tap = 20;
-  // BESIDE_CORE: minimum frame gap between core and second stage. It can
-  // keep the independent second-stage well away from the matched pair.
+  // The least gap between the core's rows and the second stage's, from
+  // the one's rows' envelopes (their diffusion and taps) to the other's,
+  // on gf180mcuD, whose picture places the second stage in a frame of its
+  // own beside the core; unset, as near as the rules and the routing let
+  // them be. It keeps the second stage's well from the input pair's,
+  // whose well-edge sums it sets (README.md, "Layout"). sky130A's picture
+  // draws the second stage in the core's rows, which refuses it.
   ledare.Length stage_gap = 21;
+  // The least gap between the compensation and the rows beside it, the
+  // core's on sky130A and the second stage's on gf180mcuD, from their
+  // rows' envelopes to the box of CC's and RZ's drawings; unset, as near
+  // as the rules and the routing let them be. It keeps CC's bottom plate,
+  // on out, from the inputs' wiring (README.md, "Layout").
+  ledare.Length compensation_gap = 22;
 }
 
 // What a use requires of the Miller OTA, as the amplifier of the
