@@ -610,14 +610,6 @@ costs:
 
 ## Usability and ergonomics
 
-- **A datasheet calls every error raised** (!237). Below its table it
-  says "N test evaluation(s) raised errors; see the test logs" (`render`
-  in datasheet.py), then lists each error with its whole message; but a
-  report's errors include what raised nothing: a test that made no
-  expectation at a condition, which reports record since !237, a
-  generator that isn't deterministic, and fingers that a gradient can't
-  place. *Proposal:* count them as errors, and drop the pointer to the
-  logs, which print the messages that the list already gives.
 - **A bench that builds its testbench only inside its preparation has
   none to declare** (!233). A DC state returns a testbench without
   simulating it, so a bench needs a method that builds it, which its
@@ -630,13 +622,6 @@ costs:
   writing_a_block.md asks for such a method; nothing checks that a bench
   has one. The six refusing blocks' benches have none, which step 5's
   activities will need.
-- **Every one of Ledare's fixture specs answers too** (!233): with no
-  default refusal, 26 fixture classes in 18 files refuse, most with
-  `no_operating_point="a fixture of ..., which simulates nothing"`,
-  reasons that say little, and the two tests that built `Spec(...)`
-  itself to mean "no operating point" use a refusing fixture, as `Spec`
-  answers for no block. The cost of the rule, which the user accepted
-  with it; no proposal.
 - **A misaligned column fails far from its cause** (!213, !215). A column
   drawn a cell out of line breaks where `parse` or `expand` meets its
   consequence, not at the misalignment: two hand-drawn drafts of the voltage

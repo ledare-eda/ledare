@@ -1420,9 +1420,11 @@ is. `//ic/ledare/spec:datasheet` writes no file of spec reports.
 The datasheet combines a check's shards into one column per PDK and
 netlist, summing evaluation and failure counts and keeping the worst
 margin. Monte Carlo rows show both the estimate and its confidence bound.
-Failures, test errors and post-layout results without passing LVS remain
-visible. Different blocks or variants in one column are refused, so that
-one cannot silently replace another.
+Failures, errors and post-layout results without passing LVS remain
+visible; each error is listed with its test, its condition, if it has
+one, and its message, as the test's log gives it. Different blocks or
+variants in one column are refused, so that one cannot silently replace
+another.
 
 For a sizing or routing qualification point from a sweep, render its
 `SweepReport` files with `//ic/ledare/spec:datasheet`, giving the variant's

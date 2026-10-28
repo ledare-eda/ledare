@@ -40,7 +40,10 @@ message SpecReport {
   // Every evaluation, in test, label and condition order.
   repeated Measurement measurements = 5;
 
-  // Tests that raised an error instead of finishing, and why.
+  // What a test or check found wrong instead of a result, and why: a test
+  // that raised or made no expectation at a condition, and a check of the
+  // generator's determinism (test "determinism") or of the fingers' places
+  // (test "places") that failed or raised.
   repeated TestError errors = 6;
 }
 
