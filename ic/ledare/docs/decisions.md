@@ -130,8 +130,10 @@ hash depends on the order of drawing or on `PYTHONHASHSEED`.
 
 **Monte Carlo statistics are checked by their confidence bounds.**
 The common confidence level is 95 %. A statistic whose samples do not
-spread is refused because it measures no mismatch.
-[Details](decisions/specs.md#monte-carlo-statistics).
+spread is refused because it measures no mismatch. A test holds a
+statistic to what it expects within the interval that its samples'
+number gives at 99.9 % (`spec/sampling_error.py`), never to a tolerance
+chosen by hand. [Details](decisions/specs.md#monte-carlo-statistics).
 
 **What a use requires of a block is data, which its spec reads.** A sweep varies
 parameters while keeping requirements and the block's tests fixed;

@@ -54,6 +54,8 @@ from ic.ledare.spec.conditions import (
     corners,
     nominal,
 )
+from ic.ledare.spec.sampling_error import assert_sigma
+from ic.ledare.spec.spec import Estimate, sigma
 
 PDK = ""
 
@@ -279,8 +281,13 @@ def _gradient_runs(pdk_name: str) -> dict[_Run, dict[str, float]]:
 
 
 # How many Monte Carlo samples the test that the dealt mismatch varies as
-# the PDK's models do simulates each way: their spreads then agree within
-# about a quarter (at 95 %, for two samples of 64).
+# the PDK's models do simulates each way: two samples of 64 hold the ratio
+# of their populations' spreads to within a factor of 1.53 of theirs at
+# 99.9 % (ic/ledare/spec/sampling_error.py), which excludes a copy that
+# doubles or halves the models' spread for all but 1.7 % of draws, and
+# passes one that multiplies it by 1.5 about half the time. Twice as many
+# would hold it to 1.34 in 96 sessions, more than the simulator's cache
+# holds (`_map_samples`).
 _DEALT_SAMPLES = 64
 
 
@@ -365,6 +372,20 @@ def _finger_runs(
     return moved[: len(samples)], moved[len(samples) :]
 
 
+# How many Monte Carlo samples the test that mismatch scales with parallel
+# devices simulates: of 64 each, the interval of two spreads' ratio at
+# 99.9 % (ic/ledare/spec/sampling_error.py) excludes twice, the mistake
+# that the test guards against (parallel devices that vary as one of
+# them), for all but 1.7 % of draws; of 24, it reached 2.06.
+_PARALLEL_SAMPLES = 64
+
+
+def _relative_spread(values: Sequence[float]) -> Estimate:
+    """The standard deviation of `values` over their mean, with its
+    bounds."""
+    return sigma(values) / statistics.fmean(values)
+
+
 class ConformanceTest(unittest.TestCase):
     def setUp(self) -> None:
         self.pdk = pdk_lib.load(PDK)
@@ -403,7 +424,9 @@ class ConformanceTest(unittest.TestCase):
         self.assertEqual(len({s["A"] for s in first}), 3)
 
     def test_mismatch_scales_with_parallel_devices(self) -> None:
-        """Four parallel devices vary like one device of four times the area."""
+        """Four parallel devices vary like one device of four times the area.
+        Their spreads are independent, as each device is dealt its own
+        values and the samples draw no process variation."""
         devices = [
             ("WIDE", self.core.nmos(w=4 * self.finger, l=self.length)),
             ("PARALLEL", self.core.nmos(w=self.finger, l=self.length, multiplier=4)),
@@ -412,21 +435,18 @@ class ConformanceTest(unittest.TestCase):
                 self.core.nmos(w=4 * self.finger, l=self.length, fingers=4),
             ),
         ]
-        samples = _monte_carlo_conditions(_nominal(self.pdk), 24)
+        samples = _monte_carlo_conditions(_nominal(self.pdk), _PARALLEL_SAMPLES)
         measured = _map_samples(
             lambda c: _currents(c, devices, circuit_pb2.NMOS), samples, lambda c: c
         )
-
-        def spread(name: str) -> float:
-            values = [m[name] for m in measured]
-            return statistics.stdev(values) / statistics.mean(values)
-
+        spreads = {
+            name: _relative_spread([m[name] for m in measured])
+            for name in ("WIDE", "PARALLEL", "FINGERS")
+        }
+        wide = spreads["WIDE"]
         for name in ("PARALLEL", "FINGERS"):
             with self.subTest(name=name):
-                self.assertTrue(
-                    0.6 < spread(name) / spread("WIDE") < 1.6,
-                    f"{name}: {spread(name):.4f} vs {spread('WIDE'):.4f}",
-                )
+                assert_sigma(spreads[name], wide.estimate, of=wide.samples)
 
     def test_corners_order_currents(self) -> None:
         devices = {
@@ -653,17 +673,15 @@ class ConformanceTest(unittest.TestCase):
             if c.HasField("added")
         }
 
-        def spread(dealt: bool, name: str) -> float:
+        def values(dealt: bool, name: str) -> list[float]:
             if name == "AB":
-                values = [s["A"] / s["B"] for s in runs[dealt]]
-            elif name == "CD":
-                values = [s["PC"] / s["PD"] for s in runs[dealt]]
-            else:
-                values = [s[name] for s in runs[dealt]]
-            return statistics.stdev(values) / statistics.mean(values)
+                return [s["A"] / s["B"] for s in runs[dealt]]
+            if name == "CD":
+                return [s["PC"] / s["PD"] for s in runs[dealt]]
+            return [s[name] for s in runs[dealt]]
 
         for name in ("AB", "CD", "R", "C"):
-            dealt, drawn = spread(True, name), spread(False, name)
+            dealt, drawn = values(True, name), values(False, name)
             with self.subTest(quantity=name):
                 if name == "C" and capacitor.cell in added:
                     # `_pair_and_passives`'s capacitor is the class's least,
@@ -671,18 +689,14 @@ class ConformanceTest(unittest.TestCase):
                     side_um = capacitor.min_width_nm / 1000
                     expected = added[capacitor.cell].coefficient_percent_um / 100
                     expected /= side_um
-                    self.assertEqual(drawn, 0)
-                    self.assertTrue(
-                        0.75 < dealt / expected < 1.33,
-                        f"C: {dealt:.4g} vs {expected:.4g}",
-                    )
+                    self.assertEqual(statistics.stdev(drawn), 0)
+                    assert_sigma(_relative_spread(dealt), expected)
                     continue
-                if drawn == 0:
-                    self.assertEqual(dealt, 0)
+                if statistics.stdev(drawn) == 0:
+                    self.assertEqual(statistics.stdev(dealt), 0)
                     continue
-                self.assertTrue(
-                    0.75 < dealt / drawn < 1.33, f"{name}: {dealt:.4g} vs {drawn:.4g}"
-                )
+                other = _relative_spread(drawn)
+                assert_sigma(_relative_spread(dealt), other.estimate, of=other.samples)
 
     def test_a_sample_varies_a_device_as_its_fingers(self) -> None:
         """A schematic's device of several fingers is one instance, whose
@@ -695,7 +709,10 @@ class ConformanceTest(unittest.TestCase):
         (SKY130's voff) moves the fingers' sum otherwise, by 6 % of the
         spread, rms, over 32 samples, and up to 17 %; and on GF180MCU the
         models give a device of several fingers 4 % more mismatch than its
-        fingers apart, as they widen each instance by 0.1 um."""
+        fingers apart, as they widen each instance by 0.1 um. Eight samples
+        put the rms of a 6 % residual below 11 % at 99.9 % (the
+        chi-square's of 8 degrees), within the eighth that the test
+        allows, which also keeps the correlation above 0.99."""
         whole, split = _finger_runs(self.pdk.name)
         for name in ("F", "M"):
             moved = [sample[name] for sample in whole]

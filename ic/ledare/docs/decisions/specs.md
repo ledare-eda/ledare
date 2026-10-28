@@ -3,8 +3,8 @@
 Whether a block has a spec, that it derives from `Spec` directly, where
 a spec's conditions and limits live (a use's requirements), what a spec
 bounds (area, power, delay, offsets under gradients across the die), how
-it checks a statistic of Monte Carlo samples, the hooks that checks read
-(its DC states), and sweeps. How measurements run is in
+it and a test check a statistic of Monte Carlo samples, the hooks that
+checks read (its DC states), and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
@@ -640,6 +640,43 @@ it checks the worst, its ends 0 by the line through them, and the drops'
 unit sigma in `layout/calibration.py`); a tolerance of the values' size
 alone, which misses rounding about a value that is 0 by construction; a
 warning, which passes.
+
+**A test holds a statistic of Monte Carlo samples to what it expects
+within the interval that their number gives, at 99.9 %.** Samples are
+reproducible, so a test's statistic is the same in every run, but a
+change that redeals them, a dealing of Ledare's or a device renamed,
+moves it by its sampling error, and a tolerance chosen by hand doesn't
+say whether it allows that: `operating_point_test` held the current
+mirror's unit sigma, of 100 samples, to 5.2 ± 0.2 mV, 4 %, where 100
+samples know a sigma to about 7 %, and !191's dealing moved it to 5.64
+mV. So a test checks a mean or a standard deviation with `assert_mean`
+and `assert_sigma` (`spec/sampling_error.py`), which fail unless what it
+expects lies within the statistic's two-sided interval at 99.9 %:
+Student's t's for a mean, the chi-square's for a standard deviation
+against the population's, and the F distribution's against another
+estimate of it, from independent samples, as the 5.2 mV of 100 of
+ngspice's draws that proposals/done/matching.md measured, or the PDK's
+models' own spreads in the conformance test. A redeal then fails a check
+one time in a thousand, on average where the other estimate is a figure
+that doesn't redeal, as the probe's. A test takes the samples that its
+interval needs to exclude the mistake that it guards against, where
+samples of its own can, and says what its interval excludes: the
+conformance test's parallel devices take 64, as its mistake, each
+varying as one of them, doubles their spread, and the interval of 24
+reached 2.06; the units' sigma, against the probe's 100 samples, may
+pass a factor of the square root of 2, which more samples of its own
+would hardly change. A bound on an effect that has no expected value, as
+the residual between a device and its fingers written apart, says at
+what confidence its samples hold it; a range that states only an order
+of magnitude, a unit sigma of millivolts, is neither. *Rejected:*
+pinning the statistic that the reproducible samples give, as !191 did
+(every redeal fails it, and it checks what these samples give, not that
+they spread as the population does); a tolerance chosen by hand (too
+tight or too loose for n, and silent about which: the parallel devices'
+0.6 to 1.6, of 24 samples, held at 97.7 % and passed their doubling one
+time in seven); the spec's bounds at 95 % (two-sided, an interval at
+90 %, which a redeal leaves one time in ten); a level per test (a test
+could widen its interval until it passes).
 
 ## Hooks and DC states
 

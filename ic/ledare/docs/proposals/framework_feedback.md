@@ -588,11 +588,6 @@ costs:
   *Proposal:* the message names `object_spaces` where the object holds a
   plate, or `lower` takes the native rows whole (see "`lower` takes the
   native rows as parallel mappings").
-- **A statistical test pinned tighter than its sampling error**
-  (!191): `operating_point_test` holds a 100-sample sigma to about
-  ±4 %, which such a sigma knows to about 7 %. !191 pins a value that
-  its dealing makes deterministic instead. *Proposal:* derive such
-  tolerances from n.
 - **A net's shapes overlap, so a check that reads them as wires counts
   metal twice** (!238). Ledare's layouts draw a net's metal on a layer as
   rectangles that overlap: a track over the pads of its vias, segments of

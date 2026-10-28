@@ -606,6 +606,7 @@ parallel_py_test(
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
         "//ic/ledare/spec",
+        "//ic/ledare/spec:sampling_error",
     ],
 )
 
