@@ -1333,6 +1333,14 @@ def _check_edges(layout: Layout, expansion: Expansion) -> None:
         )
 
 
+def _no_column(label: Label, why: str) -> str:
+    """Why a port marked ↕ exports nothing: it is on no column."""
+    return (
+        f"{label.text}{glyphs.BOTH} exports the whole column that its port is "
+        f"on, from end to end, but {why}"
+    )
+
+
 def _exported(graph: core.Graph, net: str) -> list[str]:
     """The segments that the pins of ``net`` are: each exported segment,
     and, for a run's export, every segment of its straight run, in the
@@ -3149,6 +3157,8 @@ class _Expander:
                 )
             )
             here = (label.line, label.start)
+            if label.arrow == "both":
+                raise _error(here, _no_column(label, f"it names {band.name}'s rail"))
             wires = self.rail_wires.get(band.name, [])
             for wire in wires:
                 self.design.export(
@@ -3171,20 +3181,19 @@ class _Expander:
                 here, f"{label.text}: port {label.net}, exporting {band.name}'s rail"
             )
 
-    def _strap(self, run: Run) -> bool:
-        """Whether vertical ``run`` is in a straight column of its layer,
-        joined through vias, from an arrow at the picture's top edge (↑) to
-        one at its bottom (↓): a strap that spans the cell."""
+    def _column(self, run: Run) -> tuple[Run, ...]:
+        """The column that vertical ``run`` is in, from its top down: the
+        runs of its layer that go on from it straight up and down through
+        the vias and joints on it, as far as one does, as the lowering's
+        straight run goes on (`lowering.straight_runs`)."""
         p = self.picture
 
-        def reaches(run: Run, up: bool) -> bool:
+        def going(run: Run, up: bool) -> list[Run]:
+            found: list[Run] = []
             while True:
                 node = run.start if up else run.end
                 if node is None:
-                    cell = run.first if up else run.last
-                    return p.edges.get(cell) == ("top" if up else "bottom")
-                if not p.nodes[node].via:
-                    return False
+                    return found
                 following = [
                     other
                     for other in p.runs
@@ -3193,10 +3202,24 @@ class _Expander:
                     and (other.end if up else other.start) == node
                 ]
                 if len(following) != 1:
-                    return False
+                    return found
                 run = following[0]
+                found.append(run)
 
-        return reaches(run, True) and reaches(run, False)
+        return (*reversed(going(run, True)), run, *going(run, False))
+
+    def _column_end(self, run: Run, up: bool) -> str:
+        """What the column's top (``up``) or bottom run ends at, for explain:
+        the cell's edge where an arrow ends it, else the via or joint there,
+        else the free end's cell."""
+        node = run.start if up else run.end
+        cell = node if node is not None else (run.first if up else run.last)
+        point = self.points.get(cell)
+        if isinstance(point, Boundary):
+            return f"the cell's {point.side} edge"
+        if point is not None:
+            return point.name
+        return f"its end at {self.naming.cell(cell)}"
 
     # Stubs: m1 from a collector's via to a facing contact -----------------
 
@@ -3591,19 +3614,14 @@ class _Expander:
                     raise _error(
                         (a.label.line, a.label.start), "this port's run draws no wire"
                     )
-                # A port marked ↕ beside a strap that spans the cell exports
-                # all of it.
-                strap = a.label.arrow == "both"
-                if strap and (a.run.horizontal or not self._strap(a.run)):
+                # A port marked ↕ beside a column exports all of it, from end
+                # to end: a strap from the cell's bottom edge to its top, or
+                # a column from a contact to one edge.
+                whole = a.label.arrow == "both"
+                if whole and a.run.horizontal:
                     raise _error(
                         (a.label.line, a.label.start),
-                        f"{a.label.text}{glyphs.BOTH} exports a strap, a column of "
-                        "one layer from an arrow at the picture's top edge (↑) to "
-                        "one at its bottom (↓) through vias, but the port stands "
-                        "beside "
-                        + (
-                            "a track" if a.run.horizontal else "a column that isn't one"
-                        ),
+                        _no_column(a.label, "the port is on a track"),
                     )
             elif a.node is not None:
                 raise _error(
@@ -3617,14 +3635,17 @@ class _Expander:
                 raise _error(
                     (a.label.line, a.label.start), f"@{a.label.net} is drawn on {net}"
                 )
-            self.design.export(self.unique(f"{name}_port"), name, wire, run=strap)
+            self.design.export(self.unique(f"{name}_port"), name, wire, run=whole)
             self.port_wires[(a.label.line, a.label.start)] = wire.name
             self.port_keys.setdefault(name, set()).add(a.run.index)
-            exporting = (
-                f"the strap from the cell's top edge to its bottom through {wire.name}"
-                if strap
-                else wire.name
-            )
+            exporting = wire.name
+            if whole:
+                column = self._column(a.run)
+                exporting = (
+                    f"the whole column through {wire.name}, from "
+                    f"{self._column_end(column[-1], up=False)} to "
+                    f"{self._column_end(column[0], up=True)}"
+                )
             self.note(
                 (a.label.line, a.label.start),
                 f"{a.label.text}: port {name}, exporting {exporting}",
@@ -3640,6 +3661,11 @@ class _Expander:
             if not straps:
                 raise _error((label.line, label.start), f"{label.text} touches nothing")
             assert owner is not None
+            if label.arrow == "both":
+                raise _error(
+                    (label.line, label.start),
+                    _no_column(label, f"the port is on the straps of {_drawn(owner)}"),
+                )
             net = owner.net
             if label.net and label.net != net:
                 raise _error(

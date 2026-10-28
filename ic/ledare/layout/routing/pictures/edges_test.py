@@ -326,6 +326,35 @@ class ParseTest(unittest.TestCase):
             overlay(below, parse("x  *-4-*", horizontal="m4"))
 
 
+class WholeColumnTest(unittest.TestCase):
+    def test_a_mark_on_no_column_is_refused(self) -> None:
+        """A port marked ↕ exports the whole column that it is on, so expand
+        refuses the mark on a track, inline in it or at its end, on a
+        rail's name and after an annotation's label."""
+        track = "the port is on a track"
+        cases = {
+            "inline in a track": (SIDES.replace("←━@ina━", "←━@ina↕"), track),
+            "at a track's end": (SIDES.replace("←━@ina━", "  @ina↕"), track),
+            "on a rail's name": (
+                SIDES.replace("──── vss ────", "──── @vss↕───"),
+                "it names ground's rail",
+            ),
+            "after an annotation's label": (
+                SIDES.replace("vss.sd↓ @vss ", "vss.sd↓ @vss↕"),
+                "the port is on the straps of vss.sd↓",
+            ),
+        }
+        for case, (picture, why) in cases.items():
+            with self.subTest(case):
+                self.assertNotEqual(picture, SIDES)
+                with self.assertRaisesRegex(
+                    PictureError,
+                    r"@\w+↕ exports the whole column that its port is on, from "
+                    rf"end to end, but {re.escape(why)}$",
+                ):
+                    _expanded("gf180mcuD", picture)
+
+
 class EditTest(unittest.TestCase):
     """The edit tools count an arrow as its run's last cell."""
 

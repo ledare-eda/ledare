@@ -8,14 +8,15 @@ bulk, and routes them from `ROUTING`: a's and y's pins from the gates and
 the drains up to the top edge, and vdd's and vss's straps from the bottom
 edge to the top, landed on their rails, so that a parent's
 `Layout.connect` joins any of them. `draw_stage` routes them from
-`STAGE`, a's pin down to the bottom edge instead, and y's from the NMOS's
-drain, below the gates, up to the top edge, for a schematic that says
-that a parent joins a at the bottom edge and y at the top.
+`STAGE`, a's pin down to the bottom edge instead, and y's the whole of its
+column, from the NMOS's drain, below the gates, up to the top edge, for a
+schematic that says that a parent joins a at the bottom edge and y at the
+top.
 """
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, NativeRows, Rect, row, tap
+from ic.ledare.layout.layout import Layout, NativeRows, row, tap
 from ic.ledare.layout.routing.pictures import draw, expand, parse
 
 # The gates strap on m1 to one via between the rows, from which a steps
@@ -44,12 +45,12 @@ bottom                ↓                      ↓
 """
 
 # The inverter's, but a's pin from the gates down to the bottom edge, and
-# y's column exported by `draw_stage` rather than by the picture, whose pin
-# would be its top wire, from the PMOS's drain, above the gates.
+# y's the whole of its column (↕), from the NMOS's drain, below the gates,
+# through the PMOS's drain to the top edge, rather than its top wire alone.
 STAGE = """
                 A     V            Y         W
 top                   ↑            ↑         ↑
-                      ║@vdd↕       ║    @vss↕║
+                      ║@vdd↕       ║@y↕ @vss↕║
 vdd                   •─[─ vdd ────║─────────║─]
 pmos          [       ║ vdd.sd↑    ║         ║ ]  # MP
               [       ║      y.sd↓ •         ║ ]
@@ -89,24 +90,7 @@ def draw_stage(layout: Layout) -> NativeRows:
     the bottom edge, and y's the whole of its column, from the NMOS's drain,
     below the gates, to the top edge, so that a stage's output and another
     stage's input, side by side, overlap between the first's NMOS drain
-    and the second's gates. The picture draws the column as two wires,
-    joined at the PMOS's drain, and one wire of them would be its pin: the
-    pin is a rectangle of "m3" drawn over both."""
+    and the second's gates."""
     native = place_inverter(layout)
     draw(layout, expand(parse(STAGE), native, name="stage"), native)
-    top = layout.cell.bbox.y1
-    (column,) = [
-        s.rect
-        for s in layout.cell.shapes
-        if (s.layer, s.net) == ("m3", "y") and s.rect.y1 == top
-    ]
-    wires = [
-        s.rect
-        for s in layout.cell.shapes
-        if (s.layer, s.net) == ("m3", "y")
-        and (s.rect.x0, s.rect.x1) == (column.x0, column.x1)
-    ]
-    rect = Rect(column.x0, min(r.y0 for r in wires), column.x1, top)
-    layout.add("m3", rect, "y")
-    layout.pin("y", "m3", rect)
     return native

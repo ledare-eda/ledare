@@ -10,8 +10,10 @@ checked with the PDK's DRC decks alone, against every rule but the least
 area of "m1", which a contact's "m1" has only once routing lands on it.
 The routing pictures' check tests (routing/pictures) and the blocks' own
 check routed rows with LVS. The other cases, an inverter with via stacks
-and two inverters joined by `Layout.connect`, are finished layouts, each
-inverter routed from a picture (`inverter_case`), checked with the DRC
+and two chains of two inverters joined by `Layout.connect`, one with its
+pins at the top edge, the other with an output's pin over its whole
+column, are finished layouts, each inverter routed from a picture
+(`inverter_case`), checked with the DRC
 decks and with LVS against their schematics. The cases run in parallel;
 their GDS files are in the test's outputs, and the tools' reports too for
 a case that fails.
@@ -695,13 +697,17 @@ def _strongarm(n: _Kind, p: _Kind) -> _Rows:
 _STAGE_PORTS = [inp("a"), out("y"), supply("vdd"), ground("vss")]
 
 
-@generator(parameters=units_pb2.Length, ports=_STAGE_PORTS)
-def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
-    """An inverter whose NMOS is `p` wide."""
+def _inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
     n, pmos = _Kind(pdk, nmos=True), _Kind(pdk, nmos=False)
     width = units.length_nm(p)
     netlist.add("MP", pmos(2 * width), d="y", g="a", s="vdd", b="vdd")
     netlist.add("MN", n(width), d="y", g="a", s="vss", b="vss")
+
+
+@generator(parameters=units_pb2.Length, ports=_STAGE_PORTS)
+def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An inverter whose NMOS is `p` wide."""
+    _inverter(p, pdk, netlist)
 
 
 @layout(schematic=stage)
@@ -725,6 +731,51 @@ def chain_layout(p: NoParameters, layout: Layout) -> None:
     """The stages side by side, their wells apart, joined by "m4" wires."""
     x1 = layout.instance("X1", stage_layout)
     x2 = layout.instance("X2", stage_layout)
+    x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
+    for net in ("a", "mid", "y", "vdd", "vss"):
+        layout.connect(net)
+
+
+# A stage whose parent joins its input at its bottom edge and its output
+# at its top, as one stage of a chain drives the next beside it.
+_EDGE_PORTS = [
+    inp("a", edge="bottom"),
+    out("y", edge="top"),
+    supply("vdd"),
+    ground("vss"),
+]
+
+
+@generator(parameters=units_pb2.Length, ports=_EDGE_PORTS)
+def edged(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter, joined at its bottom and top edges."""
+    _inverter(p, pdk, netlist)
+
+
+@layout(schematic=edged)
+def edged_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverter, routed from `inverter_case.draw_stage`: its input's pin
+    from the gates down to the bottom edge, its output's the whole of its
+    column, from the NMOS's drain up to the top edge (`@y↕`)."""
+    inverter_case.draw_stage(layout)
+
+
+@generator(parameters=NoParameters, ports=_STAGE_PORTS)
+def stages(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two stages, one driving the other, joined at their edges."""
+    block = edged(units.um(1), pdk)
+    netlist.add("X1", block, a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", block, a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@layout(schematic=stages)
+def stages_layout(p: NoParameters, layout: Layout) -> None:
+    """The stages side by side, their wells apart, joined by "m4" wires:
+    `mid`'s across the first's output's pin and the second's input's, which
+    overlap only as the first's runs from its NMOS's drain, below the
+    second's gates."""
+    x1 = layout.instance("X1", edged_layout)
+    x2 = layout.instance("X2", edged_layout)
     x2.place(left=x1.bbox.x1 + layout.tech.space("nwell"), bottom=x1.bbox.y0)
     for net in ("a", "mid", "y", "vdd", "vss"):
         layout.connect(net)
@@ -830,6 +881,10 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         cell = chain_layout(NoParameters(), pdk)
         return _Case(chain(NoParameters(), pdk), cell, routed=True)
 
+    def staged() -> _Case:
+        cell = stages_layout(NoParameters(), pdk)
+        return _Case(stages(NoParameters(), pdk), cell, routed=True)
+
     cases: dict[str, Callable[[], _Case]] = {}
     for name, one in _ONE.items():
         for t in (n, p):
@@ -838,6 +893,7 @@ def _cases(pdk: pdk_lib.Pdk) -> dict[str, Callable[[], _Case]]:
         cases[name] = rows(functools.partial(both, n, p))
     cases["vias"] = stacked
     cases["chain"] = chained
+    cases["stages"] = staged
     return cases
 
 
@@ -1023,6 +1079,12 @@ class RowsCheckTest(unittest.TestCase):
 
     def test_wires_between_blocks(self) -> None:
         self._passes("chain")
+
+    def test_wires_between_whole_columns(self) -> None:
+        """A stage's output's pin, a column marked ↕ from its NMOS's drain
+        to the top edge, overlaps the next stage's input's, from the bottom
+        edge to its gates, so that one "m4" wire joins them."""
+        self._passes("stages")
 
     def test_nitride_poly_cuts_are_apart(self) -> None:
         """SKY130's npc, which Magic's DRC ignores, is merged or apart

@@ -695,21 +695,26 @@ What they draw, and why:
   side of the core's axis, and on gf180mcuD one more each beside the
   second stage, where `out`'s strap and a second `ibias` pin stand; on
   sky130A `out`'s a pair either side of the axis. The inputs' pins are
-  the columns above their crossing, 0.33 µm tall on gf180mcuD and
-  0.315 µm on sky130A, where the rows engine's ran from the pair's
-  gates: shorter than the pad of the via that `Layout.connect` lands on a
-  pin, so a parent can't join them by `connect`, only at the edge, from
-  above. A picture's port's pin is the one wire that its label touches,
-  here the column from the crossing's top via to the edge, which the
-  lowering makes as short as it can, and a picture states no wire's
-  least length. Longer pins would take the crossing lower, below the top
-  tap row, where the inputs' wiring would pass the tail's and the second
-  stage's rows, nearer `out`'s columns, whose couplings to the inputs the
-  symmetry test compares (finding 9), or a column marked `↕` from one
-  edge to its far end, which pictures don't draw
-  (proposals/framework_feedback.md, "A port's pin is the wire that its
-  label touches, so a pin that reaches one edge past vias is short"). So
-  the pictures keep them so, for now.
+  their whole columns (`@inn↕`, `@inp↕`, pictures.md, "Whole columns"),
+  from their gates through their crossing's vias to the top edge,
+  13.08 µm tall on gf180mcuD and 12.94 µm on sky130A, as the rows
+  engine's ran from the pair's gates. Unmarked, a port's pin is the one
+  wire that its label touches, here the column from the crossing's top
+  via to the edge, 0.33 and 0.315 µm tall, shorter than the pad of the
+  via that a parent's `Layout.connect` lands on a pin. The mark changes
+  the pins alone: the metal drawn is the same, and so are the spec's
+  figures after layout ([qualification.md](qualification.md)). A
+  parent's `connect` joins the three top-edge pins on gf180mcuD with a
+  trunk across the cell, but not on sky130A: there the compensation's
+  `m4` stands just below the top edge, CC's `n` plate to y = 29.965 µm
+  and `out`'s column to 30.165 µm, 0.305 µm short of the edge at
+  30.47 µm, less than an `m4` wire and its spacing, so a trunk across
+  the cell finds no room. A trunk that ends at the pin, from a block
+  beside the cell on the left, joins on both PDKs; a parent that runs
+  these nets across the cell, as one that exports them does, draws its
+  own route on sky130A (proposals/framework_feedback.md, "On sky130A, a
+  parent's `connect` across the Miller OTA finds no room for its
+  top-edge pins").
 
 Neither picture's labels depend on a device's finger count, so neither
 refuses one by name, as the folded cascode's and the resistor-load
@@ -791,7 +796,7 @@ sky130A's output's low end, the tightest margin, is 0.06 dB lower
 gf180mcuD's falling step settles 0.1 ns later; sky130A's `inp` and `inn`
 couple to `out` 0.0075 fF apart, 0.56 of the symmetry test's tolerance,
 where the rows engine's were 0.0025 fF apart (0.18), though each couples
-less; the inputs' pins are short (above); and the pair's well-edge sums
+less; and the pair's well-edge sums
 on gf180mcuD are 0.81 of the matching test's tolerance apart, against
 0.75 (Matching).
 

@@ -196,8 +196,10 @@ which the layout states: a routing picture's arrow ends a port's
 exported wire at any edge of the cell
 ([pictures.md](pictures.md#pins-at-the-cells-edge)), as authored
 routing's `boundary` does ([routing.md](routing.md#authoring-and-lowering)),
-and a strap that the picture marks is a pin over its whole length, from
-the bottom edge to the top ([pictures.md](pictures.md#straps)). A pin
+and a column that the picture marks `↕` is a pin over its whole length,
+wherever its ends are: from the bottom edge to the top, from the contact
+where it starts to an edge, or between two vias
+([pictures.md](pictures.md#whole-columns)). A pin
 beyond the places that its wire joins is only pin, which a parent joins
 at one height: the rest of it adds capacitance, and couples to the wires
 beside it.

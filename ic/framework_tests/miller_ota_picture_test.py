@@ -180,9 +180,9 @@ TECHNIQUES_STATED = {
 # order against it.
 EDITS = """
 ROUTING_GF180MCUD
-  ROUTING_GF180MCUD: 219 same, 65 symmetry, 1 changed
+  ROUTING_GF180MCUD: 219 same, 66 symmetry, 1 changed
     moves and swaps: 100 same, 6 symmetry, 1 changed
-    symmetry: insert_columns 25-40 45-66 73-78 93-103, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
+    symmetry: insert_columns 25-40 45-66 73-78 92-103, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
     changed: insert_lines 22 (orders lost 0, gained 1), swap_columns 198>206 (orders lost 1, gained 0)
     tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-source_1
     tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.tail+2

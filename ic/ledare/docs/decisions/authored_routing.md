@@ -1232,18 +1232,33 @@ accesses reached a terminal (the terminals stand over the plate, and a run out
 of the row says where the via stands); a capacitor's terminals' labels on
 given lines, as a resistor's are (its terminals span its height).
 
-**A strap is one pin only where its port says so.** A port marked `↕`
-(ASCII `:`) against its word, beside a column of one layer from an arrow
-at the picture's top to one at its bottom through vias, exports the whole
-column as one pin, through an export of a straight run (`Design.export(...,
-run=True)`), whose pin is the run's shape as the lowering draws it.
-`expand` refuses the mark anywhere else. *Rejected:* exporting the whole
-column for every port beside such a column, which the audit's gap 1
-proposed (it changed existing pictures' pins: the crossing cases' latch
-on sky130A, whose ground columns run from edge to edge, then had 2 % more
-capacitance between one output and ground than the other, 2.46 against
-2.51 fF, and failed the symmetry check); a port at each end of the column
-(two ports read as two pins).
+**A port marked `↕` exports its whole column, end to end; only the mark
+makes a column one pin.** A port marked `↕` (ASCII `:`) against its
+word, on a column, exports the column's whole straight run of its layer,
+up and down through the vias and joints on it to where it ends either
+way, through an export of a straight run (`Design.export(...,
+run=True)`), whose pin is the run's shape as the lowering draws it: a
+strap from the cell's bottom edge to its top, a column from a contact to
+one edge, or one that reaches no edge. Unmarked, a port's pin is the one
+wire that it is on, which on a column that rises through vias can be
+shorter than the pad of the via that `Layout.connect` lands on a pin. The
+picture says where the pin ends, by where it draws the column's ends, and
+nothing else decides it; `finish` checks the pin as any other, on its net
+and reaching the edge that the schematic names. The edit tools keep the
+column's runs and what they end at, so an edit can't change the pin
+without changing what the picture says. `expand` refuses the mark where
+the port is on no column: on a track, on a rail's name or after an
+annotation's label.
+*Rejected:* exporting the whole column for every port on one, which the
+audit's gap 1 proposed (it changed existing pictures' pins, and the
+crossing cases' latch then failed its symmetry check on sky130A); a port
+at each end of the column (two ports read as two pins); a mark of its own
+for a column that reaches one edge (two marks for one rule, and a strap
+would be either); the mark only on a column that reaches an edge (an
+exception to the rule, and any other port's wire may stand away from the
+edges too); a pin's reach stated beside the picture, as the rows engine's
+`Port(reach=...)` (the picture would no longer show which metal is the
+pin); a track's whole run, `↔` (no block needs one).
 
 **A run between labels of the rows either side of a channel line collects
 both rows' contacts on one track.** There a `↓` label names the row above and

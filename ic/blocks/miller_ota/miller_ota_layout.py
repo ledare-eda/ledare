@@ -43,8 +43,9 @@ column on the axis lands on the tail's gates alone, and x's column ends
 above the mirror's row, which no column crosses but y's on sky130A, on
 the core's axis, over the row's middle contact, where the declaration
 holds it. The inputs' and ibias's pins reach the top edge, where the
-schematic says that a parent joins them; out's, vdd's and vss's are
-straps over the cell's height. Neither picture's labels depend on a
+schematic says that a parent joins them, the inputs' the whole of their
+columns, from their gates (↕); out's, vdd's and vss's are straps over the
+cell's height. Neither picture's labels depend on a
 finger count; `drawable` refuses what the PDK's picture can't draw by
 name.
 """
@@ -84,7 +85,7 @@ from ic.ledare.units import length_nm
 ROUTING_GF180MCUD = """
                        S       D       N         I   T     Y     A     X     U   R         P       V       W     B   L   E               F           H           O       Q                           J   K   M                        C
                        ↑       ↑       ↑                         ↑                         ↑       ↑       ↑                             ↑           ↑           ↑       ↑
-                       ║@vss↕  ║@vdd↕  ║@inn                     ║@ibias               @inp║  @vdd↕║  @vss↕║                             ║@vss↕      ║@ibias     ║@out↕  ║@vdd↕
+                       ║@vss↕  ║@vdd↕  ║@inn↕                    ║@ibias              @inp↕║  @vdd↕║  @vss↕║                             ║@vss↕      ║@ibias     ║@out↕  ║@vdd↕
 t3                     ║       ║       •━━━━━━━━━━━━━━━━━━━━━━◦  ║  ┏━━━━━━━━━━━━━━━━━━━━━━•       ║       ║                             ║           ║           ║       ║
                        ║       ║       ║                         ║  ┃                      ║       ║       ║                             ║           ║           ║       ║
 t2                     ║       ║       ║         •━━━━━━━━━━━━━━━║━━┛  ◦━━━━━━━━━•         ║       ║       ║                             ║           ║           ║       ║
@@ -118,7 +119,7 @@ ground                 •───[───║──────────�
 ROUTING_SKY130A = """
              S         O           D     N         T       I     Y     A     X     R       U         P     V           Q         W     L                         C
              ↑         ↑           ↑     ↑                             ↑                             ↑     ↑           ↑         ↑
-             ║@vss↕    ║           ║     ║@inn                         ║@ibias                   @inp║     ║           ║    @vss↕║
+             ║@vss↕    ║           ║     ║@inn↕                        ║@ibias                  @inp↕║     ║           ║    @vss↕║
 t3           ║         ║           ║     •━━━━━━━━━━━━━━━━━━━━━━━━━━◦  ║  ┏━━━━━━━━━━━━━━━━━━━━━━━━━━•     ║           ║         ║
              ║         ║@out↕      ║     ║                             ║  ┃                          ║     ║      @out↕║         ║
 t2           ║         ║           ║     ║                 •━━━━━━━━━━━║━━┛  ◦━━━━━•                 ║     ║           ║         ║

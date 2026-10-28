@@ -1,8 +1,8 @@
 # Proposal: what building blocks taught us about Ledare, and the work in flight
 
 Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230
-and !233 reported about Ledare itself (gaps, footguns, error messages,
+!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230,
+!233 and !234 reported about Ledare itself (gaps, footguns, error messages,
 ergonomics, tooling and docs), each claim about the code checked against
 `main`, and the work that those merge requests left in flight. Each item
 is small enough for a merge request of its own, or names the proposal
@@ -31,6 +31,7 @@ An item names the merge requests whose authors raised it:
 | !229 | Symmetry declarations within one frame (`frame=`), and the Miller OTA's pictures (composition.md's step 7) |
 | !230 | The rows engine's routing deleted, its tests ported to native rows (composition.md's step 9) |
 | !233 | A spec's DC states declared by `@operating_point`, or refused by `no_operating_point="why"` in its class statement (electromigration.md's step 1) |
+| !234 | A port marked `↕` exports its whole column, and the Miller OTA's inputs' and the inverter stage's output's pins so |
 
 An item that several raised bit more than once. Citations name files
 and functions rather than lines, which move.
@@ -324,24 +325,21 @@ costs:
   rows' bottoms (the block aligns them at the rails since, `align=("ground",
   "rz")`). *Proposal:* no order between two runs that the column between
   them joins, at the column's cells.
-- **A port's pin is the wire that its label touches, so a pin that
-  reaches one edge past vias is short** (!229, !230). The Miller OTA's
-  inputs rise from their gates to the top edge through their crossing's
-  vias, so their pins are the columns above the crossing, 0.33 µm tall on
-  gf180mcuD and 0.315 µm on sky130A, as short as the lowering can make
-  them, where the rows engine's ran from the pair's gates: too short for
-  `Layout.connect`, whose trunk's via needs its pad on the pin (the
-  sky130A `ibias` pin, 6.76 µm, finds no free height for the trunk across
-  the compensation's `m4`). A port marked
-  `↕` exports a column through vias, but only one from the top edge to
-  the bottom. So two inverters side by side, one's output at the top and
-  the next's input at the bottom, can't be joined by `connect`: the
-  output's pin starts at the PMOS's drain, above the next's input's top,
-  and `rows_check_test`'s chain of such stages, which the engine drew,
-  went with it (!230); Ledare's `inverter_case.draw_stage` draws `y`'s
-  pin itself, an `m3` rectangle from the NMOS's drain to the top edge.
-  *Proposal:* `↕` on a column that reaches one edge exports it from that
-  edge to its far end, as the rows engine's `reach="top"`.
+- **On sky130A, a parent's `connect` across the Miller OTA finds no room
+  for its top-edge pins** (!229, !234). The inputs' and `ibias`'s pins
+  reach the top edge, at y = 30.47 µm, the inputs' from their gates
+  (`↕`), but the compensation's `m4` stands just below it, CC's `n`
+  plate to y = 29.965 µm and `out`'s `m4` column to 30.165 µm, which
+  leaves 0.305 µm, less than an `m4` wire and its spacing (0.3 µm each).
+  So `Layout.connect` in a parent whose port is the net, whose trunk
+  crosses the cell, refuses all three ("no room for a wire of inp across
+  the blocks", in !234's review); a trunk that ends at the pin, from a
+  block placed to the left, joins them, and on gf180mcuD a trunk across
+  the cell joins all three, at y = 29.245 µm. Such a parent draws its
+  own route on sky130A. *Proposal:* `connect` runs a trunk past the edge
+  that every pin it joins reaches, outside the cells, or a block keeps
+  an `m4` lane free below an edge where its schematic says that a parent
+  joins its ports.
 - **Nothing routes rows that no picture was written for** (!230). The
   rows engine routed any rows; a picture routes the rows it was drawn
   for. So the tests over a matrix of devices now check placement alone:
@@ -678,10 +676,15 @@ costs:
   right of `R0.a`'s and `R0.b`'s words, is refused: `@vin↕`, beside the
   strap, overlaps `R0.a` and `R0.b` below it by one column, and the edit
   shifts one word and not the others (at columns 19 and 20, `R0.b`'s run
-  moves past it too). *Proposal:* the words of ports, of terminals' labels
-  and of annotations don't face (`Span.faces`), as nothing is ordered
-  against them, keeping a collector's labels, whose columns its track's
-  extent takes.
+  moves past it too). So a word's length decides which edits are taken
+  (!234): `@inp↕` in the Miller OTA's gf180mcuD picture, a column wider
+  than `@inp`, which starts a column further left, made the insertion of a
+  column at 92 acceptable, which the tools refused on main ("which
+  elements face each other from one line to another"), and the picture
+  test's pinned summary of the edits changed with it. *Proposal:* the
+  words of ports, of terminals' labels and of annotations don't face
+  (`Span.faces`), as nothing is ordered against them, keeping a
+  collector's labels, whose columns its track's extent takes.
 - **A column drawn beside a narrower row claims its width** (!210). A
   column drawn outside a row's brackets is ordered against the row, and
   `draw` checks the claim against the placed rows, so it must stand
@@ -857,6 +860,34 @@ costs:
   "in the plan", changed 30 entries of nine size-variants goldens.
   *Proposal:* the golden keeps an error's first paragraph, what can't
   hold, and leaves the placement's listing out.
+- **A golden can't say that only the pins moved** (!234). It keeps one
+  hash of the drawing, pins and shapes together, and counts of each
+  (`golden.golden`), so a change of pins alone reads "the drawing
+  differs, its facts don't", as a shape moved within the box would. The
+  Miller OTA's inputs' pins, about 12.7 µm longer, read so on both PDKs,
+  and showing that no shape moved took a `--dump` at each commit, the
+  old code checked out after a temporary commit of the work, and a diff
+  of the dumps. *Proposal:* a hash of the shapes and one of the pins,
+  and the change says which differs.
+- **gf180mcuD's renders draw no pins** (!234). The renders take the
+  PDK's KLayout layer properties, and gf180mcu.lyp hides the pins'
+  datatype (`Metal3_Label 42/10`, `visible` false, as for every metal),
+  where sky130A.lyp shows `met3.pin - 70/16`. So a render of a change to
+  pins alone, as the Miller OTA's inputs', is the same image on
+  gf180mcuD before and after. *Proposal:* `render` shows the pin layers
+  of the PDK's descriptor (`pin { layer datatype }`) whatever the layer
+  properties say.
+- **A render target's GDS isn't always in `bazel-bin`** (!234).
+  writing_a_block.md, "Looking at a layout", zooms in by running
+  `//ic/ledare/layout:render` on
+  `bazel-bin/ic/blocks/<block>/<block>_<pdk>.gds` after building the
+  block's render target, but where that build is a cache hit Bazel
+  fetches only its PNG, the top-level output, and the GDS isn't there:
+  after checking out main's Miller OTA picture and building its render
+  targets, `bazel-bin/ic/blocks/miller_ota/miller_ota_gf180mcuD.gds`
+  didn't exist until `:miller_ota_gf180mcuD_layout` was built.
+  *Proposal:* the guide builds the `<block>_<pdk>_layout` target before
+  rendering its GDS, or the render target takes `--window` itself.
 - **Little describes a drawn layout, and nothing compares two runs'
   reports** (!189, !191, !193, !210, !213, !220). The rows' gaps and places are
   in `Layout.describe()`, a golden test's `--dump` writes each drawing's
