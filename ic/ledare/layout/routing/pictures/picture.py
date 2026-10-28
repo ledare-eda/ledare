@@ -647,8 +647,12 @@ class _Reader:
         above goes on in, in the frames' order; an empty field, a frame
         that starts none, whose row on the line above goes on in a pair at
         its columns. The first field names the line instead, as a channel
-        line is named, where the first frame starts no row there. The
-        frames' spans stand apart, left to right."""
+        line is named, where the first frame starts no row there; a line
+        where the count of pairs alone would say so is refused: where the
+        first of the pairs that no row's columns so far hold, left of every
+        other frame's rows, could be the first frame's or the next named
+        frame's, no frame between them having rows. The frames' spans stand
+        apart, left to right."""
         count = max(len(f) for f in self.grid.fields.values())
         previous: dict[int, Band] = {}
         # The columns of each frame's rows so far, which a pair in them is
@@ -690,7 +694,28 @@ class _Reader:
                 )
             rest = [pair for pair in unclaimed if pair not in owned]
             fresh = [k for k in starting if k not in owned.values()]
-            if fresh[:1] == [0] and len(rest) == len(fresh) - 1:
+            # A pair fewer than the rows that the fields start: the first
+            # field names the line, unless the first pair, left of every
+            # other frame's rows, is the first frame's, as it is where a frame
+            # between it and the next named frame has rows; where none has,
+            # it could be either's, and only the count would decide.
+            first = False
+            if fresh[:1] == [0] and len(rest) == len(fresh) - 1 and rest:
+                others = min((lo for k, (lo, _) in spans.items() if k), default=None)
+                first = others is None or rest[0][1] < others
+                if first and not any(k in spans for k in range(1, fresh[1])):
+                    named = ", ".join(padded[k] for k in fresh)
+                    raise _error(
+                        (line, 0),
+                        f"its margin starts rows {named}, but the line draws "
+                        f"{len(rest)} {'pair' if len(rest) == 1 else 'pairs'} of "
+                        f"brackets for them, the first of which could be "
+                        f"{padded[0]}'s or {padded[fresh[1]]}'s: draw each row's "
+                        f"brackets, or, where {padded[0]} names the line, leave "
+                        f"its field empty, and the line is named after "
+                        f"{padded[fresh[1]]}",
+                    )
+            if fresh[:1] == [0] and len(rest) == len(fresh) - 1 and not first:
                 self.line_names[line] = padded[0]
                 fresh = fresh[1:]
             if len(rest) > len(fresh):

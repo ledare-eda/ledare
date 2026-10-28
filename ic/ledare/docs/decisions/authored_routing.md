@@ -1581,7 +1581,14 @@ starts on the line, whose brackets are the line's pair in that frame's
 columns so far, else the next in order; an empty field a frame whose row
 goes on, at the same columns, or that starts none there. The first field
 names the line instead where the first frame starts no row, and names the
-line's elements, as the first non-empty field does. A label names its own
+line's elements, as the first non-empty field does. Where the line draws
+a pair fewer than the rows that its fields start outside other frames'
+rows' columns, and the first of those pairs, left of every other frame's
+rows so far, could be the first frame's or the next named frame's (no
+frame between them has rows), the line is refused: the count of pairs
+alone would decide whether the first field names a row or the line, and
+`top, top2` drawn with one pair read `top` as the line and gave the pair
+to `top2`, its error lines later (!217). A label names its own
 frame's rows (on a channel line, `↓` and `↑` the rows above and below in
 its frame's columns), and one outside every frame's columns is refused.
 A rail's `─` are every one on its line in its frame's columns, as a
@@ -1606,7 +1613,12 @@ its bracket (it would stand in the gap); several pictures side by side,
 composed as `stack` composes them, or joined by named connectors (the
 gap's runs would belong to neither, and its orders wouldn't be drawn);
 assigning a line's pairs to frames by their order alone (a first frame
-that starts no row would take the second's pair); every `─` on a rail's
+that starts no row would take the second's pair); refusing a line with a
+pair fewer only before any frame has rows (as ambiguous on a later line,
+the other frames' rows standing right of the pair, or below the first
+frame's rows, the pair outside their columns); asking for the line's name
+on a line of its own (the line holds the other frame's row, and its
+elements are named after the line); every `─` on a rail's
 line its rail, across frames (another frame's `m1`, and two rails on one
 line); a rail's `─` in its own frame's columns only those that go on from
 its brackets (one frame's pictures read every `─` on the line, and

@@ -430,7 +430,15 @@ ground              [──── vss ──────────•───
   frames' lines are channel lines. Where the first frame starts no row,
   its field may name the line, as a channel line is named, and a line's
   elements are named after its first field (see [How elements are
-  named](#how-elements-are-named)).
+  named](#how-elements-are-named)). Its field names a row or the line by
+  how many pairs the line draws for the rows that it starts outside other
+  frames' rows' columns: one fewer, and the first field names the line.
+  Where the first of those pairs stands left of every other frame's rows
+  so far, and no frame between the first and the next that the margin
+  names has rows, it could be either frame's, and `parse` refuses the line
+  rather than let the count decide: draw each row's brackets, or leave the
+  first field empty, and the line is named after the next row that it
+  names.
 - **A frame's columns are its span**, from its rows' leftmost bracket to
   their rightmost. The spans don't overlap and stand left to right. Rows
   of different frames on one line say nothing about their heights, which
