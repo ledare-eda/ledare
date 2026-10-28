@@ -1595,11 +1595,14 @@ A rail's `─` are every one on its line in its frame's columns, as a
 one-frame picture reads its line (the first frame's columns reaching to
 the picture's left, the last's to its right), and in a gap those that go
 on from its row's bracket, unbroken but by its landings and the columns
-across it; two rows' rails that meet are refused. Lines relate frames
-only through what crosses between them: what stands in a gap faces both
-frames' items, and what stands in two frames' columns, facing nothing in
-common, `draw` relates left to right only, never by line, as the frames'
-heights are placement's. The move tool refuses a column, or a label that
+across it; two rows' rails that meet are refused. In a gap beside the
+rail's frame, other `m1` on its line is refused, as one frame's picture
+refuses a broken rail, but for a run that goes on from the bracket of a
+row on the line with no rail there. Lines relate frames only through
+what crosses between them: what stands in a gap faces both frames'
+items, and what stands in two frames' columns, facing nothing in common,
+`draw` relates left to right only, never by line, as the frames' heights
+are placement's. The move tool refuses a column, or a label that
 goes along, that would move from one frame's columns, or a gap, to
 another's, which relates it to the frames' rows otherwise, and a symmetry
 declaration holds one frame, which its `frame=` names (below).
@@ -1622,7 +1625,9 @@ elements are named after the line); every `─` on a rail's
 line its rail, across frames (another frame's `m1`, and two rails on one
 line); a rail's `─` in its own frame's columns only those that go on from
 its brackets (one frame's pictures read every `─` on the line, and
-`expand` refuses a broken rail, which they keep); relating what stands in
+`expand` refuses a broken rail, which they keep); any `m1` on a rail's
+line in a gap beside its frame (`─` beyond a blank was an `m1` wire
+beside the rail, which nothing refused, !217); relating what stands in
 two frames' columns by line in `draw`'s completions (a picture's lines
 say nothing of two frames' heights).
 

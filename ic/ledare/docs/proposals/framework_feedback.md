@@ -505,15 +505,6 @@ costs:
   extraction lists each port's resistance to each device terminal on its
   net, which a block with a ratio or a sense point reads, as the symmetry
   test reads couplings.
-- **In a gap between frames, `─` beyond a blank is `m1`, not a broken
-  rail** (!217). A rail goes on into a gap only from its row's bracket,
-  through `─`, its landings and the columns across it; `─` beyond a
-  blank is an `m1` run, where a one-frame picture reads every `─` on the
-  line as the rail and `expand` refuses it broken. Ending at vias, such a
-  run is an `m1` wire on the rail's line beside the rail, which nothing
-  refuses (read from `_frame_rails`; no picture drew one). *Proposal:*
-  `parse` refuses `m1` in a gap on a rail's line that a blank parts from
-  the rail, as `expand` refuses a broken rail.
 - **With frames aligned at their tops, a pin stated on a side edge counts
   from a row that the room moves** (!217). A cell's y = 0 is the first
   frame's bottom row's, where `place_frames` puts it again whenever it
