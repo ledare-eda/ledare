@@ -1205,8 +1205,7 @@ What a picture can't draw, from the ports and from the plan's statements
    its first unit's terminal to the cell's edge, which a parent's
    `connect` can't join, as no `m1` run at a resistor's head holds its
    via's pad; its pins are `m3` straps now (!213; framework_feedback.md,
-   "A port can't export a terminal", "An `m1` pin can't be widened for
-   `connect`").
+   "An `m1` pin can't be widened for `connect`").
 2. **Rails and landings.** The rows engine's tap rails span the cell, past
    its columns, and its supplies' columns land on them anywhere, between
    the row's straps too (the preamplifier's `vss` at ±4.48 µm between
@@ -1457,8 +1456,7 @@ What a picture can't draw, from the ports and from the plan's statements
     landing of the column on their track would need a text per PDK. A
     capacitor's terminals are `m4` on SKY130 and `m5` on GF180MCU, and a
     via lands only on terminal a, from above, so a picture that routes a
-    capacitor is a text per PDK (!216; framework_feedback.md, "A
-    capacitor's terminals are reached from above only, ...").
+    capacitor is a text per PDK (!216).
 12. **Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
     states orders, not distances. *Proposal:* a declaration, `apart(("clk",),
     ("outp", "outn"), pitches=2)`, that becomes orders with a least distance

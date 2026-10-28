@@ -1,107 +1,4 @@
-# Proposal: what building blocks taught us about Ledare, and the work in flight
-
-Status: a list, not one design. It collects what the agents who built
-!188 to !193, !206, !209, !210, !213, !215, !216, !217, !220, !229, !230,
-!233, !234, !237, !238, !249 and !250 reported about Ledare itself (gaps,
-footguns, error messages, ergonomics, tooling and docs), each claim about
-the code checked against `main`, and the work that those merge requests
-left in flight. Each item is small enough for a merge request of its
-own, or names the proposal that holds its design, or says that the user
-has deferred it. When one is done, remove it here and record any
-decision in [decisions/](../decisions/); git keeps this list's history.
-
-An item names the merge requests whose authors raised it:
-
-| MR | What its author built |
-|---|---|
-| !188 | Wire widths in pictures, and the power switch that needs them |
-| !189 | `auto` row gaps across the picture blocks |
-| !190 | The low-offset OTA's picture |
-| !191 | Monte Carlo dealt by device and checked by a confidence bound |
-| !192 | The folded cascode's picture |
-| !193 | Points held on their axis, and the StrongARM's derived gaps |
-| !206 | The current DAC's picture |
-| !209 | Rows of resistors among native rows, routed from pictures (composition.md's step 1) |
-| !210 | The resistor-load preamplifier's picture (composition.md's step 2) |
-| !213 | The voltage divider's pictures (composition.md's step 3) |
-| !215 | A notation for a chain of resistors of any length, which the user decided against; what building it taught |
-| !216 | Capacitor rows among native rows, routed from pictures (composition.md's step 4) |
-| !217 | Frames of rows side by side, the gaps between them pinned, routed from one picture (composition.md's step 5) |
-| !220 | The gaps between frames derived, the frames placed again by the rules at their new heights (composition.md's step 6) |
-| !229 | Symmetry declarations within one frame (`frame=`), and the Miller OTA's pictures (composition.md's step 7) |
-| !230 | The rows engine's routing deleted, its tests ported to native rows (composition.md's step 9) |
-| !233 | A spec's DC states declared by `@operating_point`, or refused by `no_operating_point="why"` in its class statement (electromigration.md's step 1) |
-| !234 | A port marked `↕` exports its whole column, and the Miller OTA's inputs' and the inverter stage's output's pins so |
-| !237 | A spec check as build actions that write its reports, which its test only reads, and the qualification tables checked against them |
-| !238 | The electromigration check's DC states on GF180MCU at one condition (electromigration.md's step 2) |
-| !249 | The electromigration check at every MOSFET corner and the use's supplies, and a sweep's `em` column (electromigration.md's step 3) |
-| !250 | SKY130's electromigration limits, at 90 °C, and the sky130A uses (electromigration.md's step 4) |
-
-An item that several raised bit more than once. Citations name files
-and functions rather than lines, which move.
-
-## In flight
-
-- **!191: Monte Carlo dealt by device, checked by its 95 % bound.** The
-  remedies for the three checks that the bound fails, and the
-  confidence level, are decided (its decisions and the blocks'
-  requirements record them); its re-simulation and the blocks' README
-  figures are under way.
-- **An electromigration check**: designed in
-  [electromigration.md](electromigration.md), which the user has
-  decided. Its steps 1 to 4 are built (!233, !238, !249, !250): the
-  declared hooks, and the DC check on GF180MCU and SKY130 at every MOSFET
-  corner, with resistors and capacitors typical, and each supply of the
-  use, with a sweep's `em` column; switching blocks and blocks of blocks
-  aren't, nor the resistors' corners (step 8), nor step 7, which fixes
-  every listed shortfall or records here what Ledare lacks to fix it.
-  The Miller OTA's and the voltage divider's pictures fall short on
-  gf180mcuD at their least widths and list it (`known_overcurrents`)
-  until step 7 states their widths; the resistor-load preamplifier's
-  falls short on sky130A in `vdd`'s `m1` run from its loads and the
-  `via1` where it lands, which a `width` doesn't size, and lists them
-  until step 7.
-- **Gap 20, a collector of one side of a row's bundle**
-  ([routing_pictures.md](routing_pictures.md)). The reason for it is
-  the folded cascode's finger counts, and the resistor-load
-  preamplifier's quad's (!210): their pictures draw the parameter
-  files' finger counts only, which `drawable` checks, where the rows
-  engine drew any. The picture's size, 82 lines by 309 columns, isn't a
-  reason (decisions/authored_routing.md, "A picture draws a symmetric
-  layout whole").
-- **Gap 21, a large picture's lowering time**
-  ([routing_pictures.md](routing_pictures.md)): the lowering's own time
-  (!190, !200), the checks that drew the layout again (!203) and most of
-  the lowerings that `draw` repeated (!205: the expansion orders an item
-  against every item that faces it on the nearest line above, 19
-  lowerings rather than 40 for the folded cascode) are done. Left are
-  the lowerings that `draw` still repeats and the solves that the
-  lowering's queries and tie-breaks make (gap 21's *Left*).
-- **Dummies at the current mirror's ends: deferred.** Its area limit
-  was its reason for none. With `auto` gaps a mirror with a dummy at
-  each end fits (50.4 µm² against 65.5 on gf180mcuD, 37.3 against 45.75
-  on sky130A), and its README now says "Nothing that the spec measures
-  rewards them". Whether to add them, there and in the other picture
-  blocks' matched rows, waits until the work above is done.
-
-## First
-
-The order that this list suggests, by how often each bites and what it
-costs:
-
-1. **Columns that move without a word under `auto`**
-   ([Footguns](#footguns)): it can leave an asymmetric layout that only
-   extraction catches.
-2. **Tools to describe a layout and compare reports**
-   ([Tooling](#tooling-and-iteration-time)): three authors each spent
-   about 2 hours writing their own.
-3. **Pictures that a sweep can't vary** ([Functionality
-   gaps](#functionality-gaps)): six of the twelve picture blocks refuse
-   other counts, and crossings' styles and places are fixed. The general
-   remedy, a picture-editing tool, is deferred, and agents edit pictures by
-   hand or with generators meanwhile; gap 20, in flight, would lift the
-   folded cascode's and the resistor-load preamplifier's finger counts in
-   the notation.
+# Proposal: what building blocks taught us about Ledare
 
 ## Functionality gaps
 
@@ -114,13 +11,6 @@ costs:
   resistor-load amplifier's offset, under-reports its spread without a
   word. *Proposal:* a mismatch added from the PDK's documented matching,
   as the MIM capacitors' is (`MismatchCell.added`), if it documents one.
-- **Rows ordered against the vias that their own contacts escape to**
-  (!205; gap 22 in [routing_pictures.md](routing_pictures.md)):
-  unevaluated, but a probe found the current mirror 12 to 13 % and the
-  power switch 20 % lower without those orders, their tracks over their
-  own rows, which as a technique that a picture states, judged by the
-  symmetry and matching tests, may be worth the evaluation. No author has
-  met it yet.
 - **Two shapes of one net at one x that `draw` can't order** (!206, !215;
   gap 18 in [routing_pictures.md](routing_pictures.md)). Where the proof
   lacks them apart, `draw` adds only the order that `Expansion.relate` finds
@@ -169,84 +59,6 @@ costs:
   the rail's pin does in authored routing: a column `│` down from the
   terminal's label to a tee (`┴`) drawn in the rail, which `parse`
   refuses now ("a bend's arms don't meet runs on every side").
-- **A picture can't be edited structurally, so a sweep can't vary its counts
-  or its alternatives** (!190, !192, !206, !210, !213, !215). A picture
-  draws one count of what it names, devices or the places of a row's
-  fingers, and one choice of each structural alternative, as a crossing's
-  style and the channel it stands in, and only a hand edit changes either.
-  Six of the twelve picture blocks refuse other counts by name: `drawable`
-  in the preamplifier, the folded cascode and the resistor-load preamplifier
-  and `_drawable` in the current DAC, the mirror bank's four reference
-  fingers, and the voltage divider, which has a picture of each chain that
-  its targets declare (!213); it is the most common reason why a picture
-  block can't be swept over a size, which the agent-led search of
-  concepts.md, "Where layout is going", needs; gap 20, a collector of one
-  side of a row's bundle ([In flight](#in-flight)), would draw the folded
-  cascode's and the resistor-load preamplifier's quad's fingers at any count
-  in the notation. The rows engine stated a crossing's style as a plan
-  statement that parameters could set; a picture draws one, so the
-  StrongARM's crossing on four tracks is a layout of its own
-  (`strongarm_four_tracks_layout.py`), which a sweep selects for
-  all its variants or none ("Only a whole sweep draws another layout that a
-  block keeps, and no variant", whose remedy is the cheaper one there).
-  Authors wrote generators for their pictures in scratch code instead: four
-  of them, two of about 600 lines and two of about 340 (!190, !192, !206,
-  !210), for the current DAC's 58 lines and the resistor-load preamplifier's
-  59, each with its overlay, each draft of the routing a change to the
-  generator; one of 60 lines for the voltage divider's pictures, of five
-  lines then (!213); and for !215's four pictures of ten lines (its dropped
-  branch, 63b2c448), one that placed text at given columns, after four
-  hand-typed drafts were refused. The edit tools insert, delete, move and
-  swap columns but only insert and delete lines, so the resistor-load
-  preamplifier's redraws used them for none: one moved its sources' track
-  from next to the quad's rows to between its outputs' tracks, and its
-  generator kept each side the other's mirror image. Trying a draft meant a
-  scratch binary that places a block's rows at given parameters and draws a
-  picture from a file (!213, !215). !215 drew the divider's every chain with
-  a notation of its own, labels by net and an annotation that strapped
-  neighbouring resistors (`↔`), which the user decided against: it worked
-  unlike the rest of the notation, the picture showing neither the units nor
-  which joints were strapped, which the schematic's nets decided, and it
-  fixed one instance of this gap, where the user prefers a general means
-  (the divider still took four pictures, one for each pair of its legs'
-  parities). *Direction, deferred by the user:* a picture-editing tool, used
-  from code and from the command line, that edits a picture's structure: the
-  edits that keep what it says, as today's tools make, and explicit ones
-  that change it, such as repeating a fragment with its labels renumbered,
-  moving or swapping lines or mirroring a region, or changing a crossing's
-  style or its channel; and with it, scaffolding a picture's bands and
-  header from the placed rows, and drawing a draft on a block's rows at
-  given parameters. A sweep would vary counts and structural alternatives
-  through it, and authors and agents would stop writing generators of their
-  own. Its design must reconcile that with what a block's pictures are,
-  module-level constants that the edit tools, the formatter, explain and the
-  picture tests read, not generated from the parameters
-  (decisions/authored_routing.md, "A block's pictures are module-level
-  constants ..."; decisions/blocks.md, the voltage divider's rejected
-  "picture generated from the parameters"), and with a sweep's varying
-  parameters only (decisions.md, "What a use requires of a block is data,
-  which its spec reads"). Not designed; agents edit pictures by hand or with
-  generators meanwhile, which they manage.
-- **A port can't export a terminal** (!213). `@` exports a wire, where
-  `Design.export` takes a terminal too, whose window is then the pin; a
-  draft of the voltage divider's pictures drew its input's pin as an `m1`
-  run from the terminal to the cell's left edge, as the run needs
-  something at its other end. Low: a parent's `connect` would join
-  neither, a resistor's head being shorter than its via's pad, and the
-  divider's pins are `m3` straps now. *Proposal:* a port that touches a
-  terminal's label and nothing else
-  exports the terminal (`R0.a @vin`, which `expand` refuses now: "R0.a
-  touches nothing").
-- **A port beside `m1` on a row of resistors' line can't be named**
-  (!213). `─` beside a port's name on a row's line makes the line the
-  row's rail (pictures.md, "Common mistakes"), so a draft of the voltage
-  divider's pictures exported its output, the `m1` run between two
-  terminals, by a bare `@`, which takes its net from the run
-  (`R1.b ─@─ R2.a`): the text doesn't
-  say which port it is, only explain does ("port out, exporting
-  wire.chain.O-O+2"). A row of resistors' rail is always its last line,
-  so no other line of it needs the rule. *Proposal:* on a row of
-  resistors' lines but its last, `─@out─` is a port.
 - **An `m1` pin can't be widened for `connect`** (!213). `connect`
   lands a via stack on each pin, whose pad on the pin's layer must fit
   within the pin's height, 0.38 µm on gf180mcuD and 0.32 µm on sky130A,
@@ -259,24 +71,6 @@ costs:
   *Proposal:* `width` of `m1` runs outside a row's contact lanes, as
   between passive terminals; or `connect` extending an `m1` pin's metal
   to hold its pad, as the lowering fills a notch.
-- **A capacitor's terminals are reached from above only, on another
-  metal on each PDK** (!216). The bottom plate lies under both terminals,
-  so a via that lands on one from below would stand on the plate, which
-  `expand` refuses; none lands on terminal b from above either, its metal
-  being only as wide as its cuts' enclosure, narrower than a via's pad
-  (on SKY130 the lowering refused the `m4` pad, 1.18 µm wide, in the
-  0.33 µm window, until `expand` refused it first), and on GF180MCU, whose
-  `m5` is the top metal, none lands on terminal a: a via lands on terminal
-  a on SKY130 only. A picture reaches a capacitor by runs on its terminals'
-  metal out of its row, `m4` (`┅`) on SKY130 and `m5` (`┄`) on GF180MCU,
-  so each of `capacitor_cases.py`'s pictures is one per PDK, the second
-  the first with its glyphs replaced. The Miller OTA's pictures are per PDK
-  anyway (composition.md, decision 5), and its paper compensation, a via
-  on `RZ.b` and an `m5` run into `CC.a`, lowered as drawn in the fixture;
-  but a block that draws one picture on both PDKs can't route a
-  capacitor. *Proposal:* a run that takes its terminal's metal, drawn in
-  a glyph that names no layer, as an arrow and `◦` name none, so that one
-  text serves both.
 - **A capacitor's row holds one capacitor** (!216). `capacitors(...)`
   refuses several and an axis, as no drawing of matched capacitors side
   by side exists, so a pair that the schematic declares symmetric (a
@@ -546,21 +340,6 @@ costs:
   extraction lists each port's resistance to each device terminal on its
   net, which a block with a ratio or a sense point reads, as the symmetry
   test reads couplings.
-- **With frames aligned at their tops, a pin stated on a side edge counts
-  from a row that the room moves** (!217). A cell's y = 0 is the first
-  frame's bottom row's, where `place_frames` puts it again whenever it
-  places the frames again, and `pins_at` states a left or right edge's pin
-  from it; the room of frames aligned at their tops keeps their top rows
-  and moves the bottom ones, while the pin's boundary stays at its y, so
-  for such a block the room may differ from what placing the frames there
-  draws (read from `_frames_room` and `_anchors`; no block states one).
-  !220, freeing the gaps between frames, kept the aligned rows too: the
-  room and placement both keep the first frame at x = 0, so only such a
-  pin tells the two apart. The Miller OTA, frames aligned at their tops
-  on gf180mcuD, states no pins (its parameters have no `pins`), so its
-  pictures (!229) didn't tie them either. *Proposal:* the
-  room keeps the first frame's bottom row where a side edge's pin is
-  stated, its aligned rows tied to it.
 - **A check of what a gap moves was written for one frame** (!220).
   `_check_mirrored_rows` summed a matched group's places below each gap
   that the lowering derives, the rows that the gap moves where one frame
@@ -605,13 +384,6 @@ costs:
   or `expand` could make without lowering, with the free points of the
   first footgun above and the spacings under
   [Tooling](#tooling-and-iteration-time).
-- **Editing sources while a sweep or build runs changes what later
-  variants run** (!188, !191): runfiles link into the source tree, and
-  each of a sweep's workers imports the layout generator
-  (`runner.layout_generator`) and reads its variant's parameter file
-  when it reaches the variant; one variant read 33.73 mV, its rerun
-  33.76. AGENTS.md and sweeps.md say so. *Proposal:* have a sweep
-  snapshot its sources or warn.
 - **A lowering given no object spaces says to add an order** (!216).
   Pictures pass `native.object_spaces`; authored code that passes
   `object_layers` alone, as the double tail's authored layout and
@@ -669,25 +441,6 @@ costs:
   writing_a_block.md asks for such a method; nothing checks that a bench
   has one. The six refusing blocks' benches have none, which step 5's
   activities will need.
-- **The edit tools refuse an edit that moves one label's word past another's
-  on another line**, though the expansion orders neither (!215). Which
-  elements' columns overlap from one line to another is part of what an edit
-  must keep (`columns_changed`), and a label's word counts as an element, a
-  port's, a terminal's and an annotation's too, which no order of the
-  expansion names. In the voltage divider's `UNITS2_1`, every insertion of a
-  column from column 11 to 20, from just right of `vin`'s strap to just
-  right of `R0.a`'s and `R0.b`'s words, is refused: `@vin↕`, beside the
-  strap, overlaps `R0.a` and `R0.b` below it by one column, and the edit
-  shifts one word and not the others (at columns 19 and 20, `R0.b`'s run
-  moves past it too). So a word's length decides which edits are taken
-  (!234): `@inp↕` in the Miller OTA's gf180mcuD picture, a column wider
-  than `@inp`, which starts a column further left, made the insertion of a
-  column at 92 acceptable, which the tools refused on main ("which
-  elements face each other from one line to another"), and the picture
-  test's pinned summary of the edits changed with it. *Proposal:* the
-  words of ports, of terminals' labels and of annotations don't face
-  (`Span.faces`), as nothing is ordered against them, keeping a
-  collector's labels, whose columns its track's extent takes.
 - **`Layout.connect` finds no height on a short pin beside its own via**
   (!210). It tries the lowest height where its wire's via keeps the
   space from every other shape, or just above another, but none where the
@@ -753,28 +506,6 @@ costs:
   in a change that may move one-frame rooms' tie-breaks and messages,
   with the goldens and the picture tests as its check; and one widening
   loop that `lower` and `draw` share.
-- **A picture of frames is wide, and was composed by a script** (!217,
-  !229).
-  The fixtures' pictures are 16 and 18 lines by about 125 columns, three
-  frames side by side, and composition.md's gf180mcuD Miller drawing about
-  250. Each was composed by a scratch script that puts strings at columns,
-  as a gap's columns must meet the frames' rows on every line, and each
-  draft was tried by a scratch binary that explains or draws a picture
-  from a file on the fixtures' rows; of the edit tools, only `check` and
-  the formatter served. The Miller OTA's pictures (!229), 31 lines by
-  252 columns on gf180mcuD and 40 by 182 on sky130A, began as
-  composition.md's drawings and were tried the same way, by a scratch
-  binary that places the block's frames and parses, explains or draws a
-  picture from a file, and four more that measured the drawn wells, pins,
-  metal over the matched rows and size variants. This is the editing-tool
-  direction's (!215's "A picture can't be edited structurally, ..."),
-  which frames make wider, not another.
-- **The framework tests pin `draw`'s completed orders**, which change
-  whenever the gaps' derivation does (!189). Low: they are pinned at
-  the blocks' `auto` gaps now. *Proposal:* a command that pins them
-  again after a deliberate change, as `golden_update` does goldens.
-- **The analysis tests pin result paths by hand** (`spec_check_test.bzl`
-  and three BUILD files, !191). *Proposal:* generate the expected lists.
 - **The edits test's helpers take one overlay, and one `expand` for
   every composition** (`pictures/testing.py`, !190, !213). The voltage
   divider's two pictures route rows of three and four units, so its
@@ -1031,9 +762,6 @@ costs:
 - **Spacing conflicts show only after a full draw** (!192): `expand`
   and explain lower nothing. One took 10 minutes to find.
   *Proposal:* check at `expand` the spacings that the contacts fix.
-- **The edit tool runs only through Bazel** (!192), so it waits on
-  Bazel's lock while tests run. *Proposal:* let `check` and `ruler`
-  run without Bazel.
 - **`lowering.py` is about 2,770 lines**, `_lower` about 1,140 of them
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
@@ -1049,156 +777,104 @@ costs:
   comes to matter, a solver action that runs several of a stage's
   requests, trading a request's own cache entry for fewer starts.
 
-## What works well
+## Deferred
 
-- Moving a spec check from its test into build actions (!237) changed
-  nothing of the pools' rule: `spec_report` reads the LedareBlockInfo
-  and SimulationsInfo that the pool does, and the reports, deterministic
-  already, came out the same byte for byte as main's runner wrote them,
-  so `cmp` checked the move on 18 checks of five blocks.
-- `frame=` (!229) was a few lines in the expansion: the lowering already
-  moved a correspondence's centre across with its contacts' frame
-  (`$frame.<name>`), so each frame of the Miller OTA's and of
-  frame_cases.py's PAIRS drew mirrored about its own axis at once.
-- A picture's parse errors give the line and column and the fix, and
-  an infeasible lowering's conflict lists exactly the constraints that
-  can't all hold.
-- `picture_explain`'s list of contacts makes rows of many fingers easy
-  to read.
-- `auto` gaps replaced finding gaps by trial and error, and shrank
-  most cells by 10 to 40 %.
-- One picture drew everything that the rows engine drew, on both
-  PDKs, and the mirror bank's full symmetry could be stated with the
-  tools there were.
-- Deleting the rows engine's routing (!230), 33,600 lines of code and
-  tests, changed no block's golden: its placement had been a target of
-  its own (`:placement`) that imported nothing of the routing, so the
-  routing went whole, and ty named every import of what went.
-- The strict check of known mismatches caught rules that a port came
-  to meet, and the goldens showed that a change moved no layout.
-- `draw` fails in about a second, naming each constraint of a conflict
-  by the picture's line and column, and `expand` checks a `clear` before
-  any lowering: each of the resistor-load preamplifier's three failed
-  drafts took one try to fix, and its quad's matching was settled before
-  DRC, LVS or extraction (!210).
-- Building only the extracted netlist (`:<block>_<pdk>_extracted.spice`,
-  seconds after a draw) and summing its coupling by net was the quick
-  loop for comparing drafts, where the spec after layout took 7 to 11
-  minutes; the bandwidth then moved as the outputs' coupling to each
-  other said it would (!210).
-- Rows of resistors (!209) went into a real block's placement and
-  picture as pictures.md describes them, the loads one row on the axis
-  (!210).
-- A sweep's figures for the parameter file's variant are the spec's own
-  to the last digit, so a README's tables can mix the two (!210).
-- A row of resistors alone went into a block as pictures.md describes it
-  (!213): each of the voltage divider's pictures draws in one lowering,
-  in about 10 ms, completing no order, and passed DRC and LVS on both
-  PDKs on its first draw; its labels' lines are checked against
-  `flipped` before any lowering.
-- A layout kept beside a picture was cheap to keep checked (!213): the
-  double tail's precedent gave the voltage divider's authored
-  construction its shape, `layout_golden_test` with a variant's
-  parameters library pins it at the even chain too, and its goldens,
-  carrying the old hashes, showed that moving it drew the same.
-- Explain's notes say what a bare `@` exports, and its contacts list a
-  row of resistors' terminals since !213, as !210's item
-  "Explain lists no resistor row's terminals", removed here, asked; the
-  same change has `Expansion.where()` locate a terminal's pin, so that
-  an error that names one gives its cell.
-- Rows of resistors' machinery took a second kind of passive row
-  (!216): `stacking` stacked the capacitor's drawing and ended the wells
-  at it unchanged; explain's contacts, the lowering's pads held in a
-  terminal (`_held`) and the edit tools needed no change, and the labels
-  a branch each in `_terminal`, `_terminals` and `_check_rows` for what
-  differs (any line, no rail, no via from below or on terminal b); every
-  edit of the fixtures' pictures that the tools accept kept the routing
-  (77 and 66 on each PDK).
-- Both of `capacitor_cases.py`'s fixtures drew from their first
-  pictures, in one or two lowerings, and passed DRC and LVS on both PDKs
-  on their first check, in about 2.5 s a PDK (!216).
-- `spacing.obstacles_of` already knew a bottom plate's space and that
-  nothing joins it, so the proof keeps it in a dozen lines, and a
-  lowering that omits a row's own space fails rather than drawing what
-  DRC refuses (!216).
-- Native placement of one frame took frames unchanged (!217):
-  `place_frames` places each frame by `native._place`, moves it and
-  merges them, and the lowering's pinned `$row.<name>`, which
-  `Constraints.add` substitutes away, took `$frame.<name>` alike; every
-  block's golden and every picture test passed unchanged.
-- Both of `frame_cases.py`'s fixtures drew in 3 to 9 lowerings, 0.2 to
-  0.6 s, their rows' gaps derived within each frame, and passed DRC and
-  LVS on both PDKs on their first check, in about 4 s a PDK (!217).
-- Freeing the gaps between frames took the room nothing new (!220):
-  step 5's already freed each frame across, each gap at least as placed,
-  so the gaps that the layout lets widen are only no longer held; and
-  placing the frames again with the room's gaps as least values drew each
-  fixture after one or two placements, every free gap only growing, so
-  that they can't cycle. Every block's golden, every picture test and the
-  fixtures at step 5's pinned gaps drew as before.
-- `lower` alone, given the orders that `draw` completed, derived the same
-  gaps between rows and frames as `draw` on every fixture (a probe), so
-  the two widening loops agree; and ty caught the one test that compared
-  a gap between frames, an `int | AtLeast` since !220, with an int, when
-  the change was split into commits that each pass (!220).
-- The error's room named the remedy at the first narrow gap (!217): TOP's
-  second gap pinned at 1000 nm, too narrow for out's column beside the
-  capacitor's plate, failed with "frames second to compensation 1725 nm
-  (placed 1630, pinned)", and stated so, drew.
-- The edits check found what the move tool let change (!217): its first
-  run on the fixtures named moves of a column into another frame's
-  columns, which turned orders by line into orders left to right, and
-  swaps that took a label into another frame's rows, before any review;
-  the tool refuses them since.
-- The symmetry test's same drops found where a draft of the current DAC
-  ran its reference current through a row's gates' feed, which put M0's
-  gates 95 µV below M2's on sky130A, past the 65 µV limit, as no
-  geometric check could (!206).
-- Moving each spec's operating point to a decorated method of another
-  name changed no symmetry result (!233): the pools' simulations are
-  keyed by their requests, the typical states built the same
-  testbenches, and all 49 block symmetry tests' reports were
-  byte-identical to main's but for the drops' `not_checked` text in the
-  StrongARM's and the double tail's; the 142 symmetry, children and two
-  packages' tests ran in 130 s. ty checked each state's signature
-  through the decorator's type (a state without `condition`, or
-  returning `Block | None`, is an `invalid-argument-type` error), and
-  the refusal, a keyword of the class statement, through
-  `__init_subclass__`'s (a misspelt one is `unknown-argument`, a number
-  `invalid-argument-type`).
-- Folding the Miller OTA's passive-corner spec, which derived from its
-  spec, into the spec added no simulation (!233): `test_output_swing`
-  already declared `open_loop` at both ends of the output's range, whose
-  AC analysis gives the phase margin as well as the gain, so the spec
-  tests on both PDKs, before and after layout, reran in seconds from
-  cached simulations, 90 measurements more each.
-- The electromigration test's program simulates its states itself when
-  given no pool (`simulated`, as a sweep does), so what a sweep's variant
-  spends on `em` was measured by running the test's arguments without the
-  pool's (!250): 54 s and 3.3 minutes of CPU for a block of one state on
-  sky130A at four workers.
-- A new check's simulations fit the pools as they are (!238): the
-  electromigration test's pool is a rule of a few lines over `_pool`, and
-  its measurement a `Bench` of two stages, the operating point and the
-  devices held at its voltages, with `operating_point`'s functions, as
-  the symmetry test's calibration; `Catalog.for_bench` keyed it, and the
-  test reads it as the symmetry test reads its own.
+Tooling to author and edit pictures, which the user has deferred.
 
-## Refuted
-
-- *A drawn schematic can't declare a port that nothing connects:* a
-  lone `[name]` label declares it.
-- *The edits test cuts off its pinned summary:* it appends the whole
-  summary; only unittest's own diff is cut.
-- *A spec check draws the layout twice:* `LayoutGenerator` draws it
-  once a process.
-- *`Layout.side_by_side` can overlap two cells' n+ and p+, which
-  `spacing.clearance` keeps no space between* (!217, refuted in its
-  review): it places each cell beside the box of those before it,
-  implants included (`Cell.bbox`), before it moves it by the clearance,
-  and the rows engine's `Beside` started at the box too. Only
-  `place_frames` starts a frame at the one before's envelope, which leaves
-  the rows' implants out, so it keeps n+ and p+ apart itself
-  (`native._IMPLANTS`), where on gf180mcuD they would overlap by up to
-  0.11 µm, and on sky130A by none; defensive, as no frames tried are
-  placed by it.
+- **A picture can't be edited structurally, so a sweep can't vary its counts
+  or its alternatives** (!190, !192, !206, !210, !213, !215). A picture
+  draws one count of what it names, devices or the places of a row's
+  fingers, and one choice of each structural alternative, as a crossing's
+  style and the channel it stands in, and only a hand edit changes either.
+  Six of the twelve picture blocks refuse other counts by name: `drawable`
+  in the preamplifier, the folded cascode and the resistor-load preamplifier
+  and `_drawable` in the current DAC, the mirror bank's four reference
+  fingers, and the voltage divider, which has a picture of each chain that
+  its targets declare (!213); it is the most common reason why a picture
+  block can't be swept over a size, which the agent-led search of
+  concepts.md, "Where layout is going", needs; gap 20, a collector of one
+  side of a row's bundle ([routing_pictures.md](routing_pictures.md)),
+  would draw the folded cascode's and the resistor-load preamplifier's
+  quad's fingers at any count in the notation. The rows engine stated a
+  crossing's style as a plan statement that parameters could set; a
+  picture draws one, so the StrongARM's crossing on four tracks is a
+  layout of its own
+  (`strongarm_four_tracks_layout.py`), which a sweep selects for
+  all its variants or none ("Only a whole sweep draws another layout that a
+  block keeps, and no variant", whose remedy is the cheaper one there).
+  Authors wrote generators for their pictures in scratch code instead: four
+  of them, two of about 600 lines and two of about 340 (!190, !192, !206,
+  !210), for the current DAC's 58 lines and the resistor-load preamplifier's
+  59, each with its overlay, each draft of the routing a change to the
+  generator; one of 60 lines for the voltage divider's pictures, of five
+  lines then (!213); and for !215's four pictures of ten lines (its dropped
+  branch, 63b2c448), one that placed text at given columns, after four
+  hand-typed drafts were refused. The edit tools insert, delete, move and
+  swap columns but only insert and delete lines, so the resistor-load
+  preamplifier's redraws used them for none: one moved its sources' track
+  from next to the quad's rows to between its outputs' tracks, and its
+  generator kept each side the other's mirror image. Trying a draft meant a
+  scratch binary that places a block's rows at given parameters and draws a
+  picture from a file (!213, !215). !215 drew the divider's every chain with
+  a notation of its own, labels by net and an annotation that strapped
+  neighbouring resistors (`↔`), which the user decided against: it worked
+  unlike the rest of the notation, the picture showing neither the units nor
+  which joints were strapped, which the schematic's nets decided, and it
+  fixed one instance of this gap, where the user prefers a general means
+  (the divider still took four pictures, one for each pair of its legs'
+  parities). *Direction, deferred by the user:* a picture-editing tool, used
+  from code and from the command line, that edits a picture's structure: the
+  edits that keep what it says, as today's tools make, and explicit ones
+  that change it, such as repeating a fragment with its labels renumbered,
+  moving or swapping lines or mirroring a region, or changing a crossing's
+  style or its channel; and with it, scaffolding a picture's bands and
+  header from the placed rows, and drawing a draft on a block's rows at
+  given parameters. A sweep would vary counts and structural alternatives
+  through it, and authors and agents would stop writing generators of their
+  own. Its design must reconcile that with what a block's pictures are,
+  module-level constants that the edit tools, the formatter, explain and the
+  picture tests read, not generated from the parameters
+  (decisions/authored_routing.md, "A block's pictures are module-level
+  constants ..."; decisions/blocks.md, the voltage divider's rejected
+  "picture generated from the parameters"), and with a sweep's varying
+  parameters only (decisions.md, "What a use requires of a block is data,
+  which its spec reads"). Not designed; agents edit pictures by hand or with
+  generators meanwhile, which they manage.
+- **The edit tools refuse an edit that moves one label's word past another's
+  on another line**, though the expansion orders neither (!215). Which
+  elements' columns overlap from one line to another is part of what an edit
+  must keep (`columns_changed`), and a label's word counts as an element, a
+  port's, a terminal's and an annotation's too, which no order of the
+  expansion names. In the voltage divider's `UNITS2_1`, every insertion of a
+  column from column 11 to 20, from just right of `vin`'s strap to just
+  right of `R0.a`'s and `R0.b`'s words, is refused: `@vin↕`, beside the
+  strap, overlaps `R0.a` and `R0.b` below it by one column, and the edit
+  shifts one word and not the others (at columns 19 and 20, `R0.b`'s run
+  moves past it too). So a word's length decides which edits are taken
+  (!234): `@inp↕` in the Miller OTA's gf180mcuD picture, a column wider
+  than `@inp`, which starts a column further left, made the insertion of a
+  column at 92 acceptable, which the tools refused on main ("which
+  elements face each other from one line to another"), and the picture
+  test's pinned summary of the edits changed with it. *Proposal:* the
+  words of ports, of terminals' labels and of annotations don't face
+  (`Span.faces`), as nothing is ordered against them, keeping a
+  collector's labels, whose columns its track's extent takes.
+- **A picture of frames is wide, and was composed by a script** (!217,
+  !229).
+  The fixtures' pictures are 16 and 18 lines by about 125 columns, three
+  frames side by side, and composition.md's gf180mcuD Miller drawing about
+  250. Each was composed by a scratch script that puts strings at columns,
+  as a gap's columns must meet the frames' rows on every line, and each
+  draft was tried by a scratch binary that explains or draws a picture
+  from a file on the fixtures' rows; of the edit tools, only `check` and
+  the formatter served. The Miller OTA's pictures (!229), 31 lines by
+  252 columns on gf180mcuD and 40 by 182 on sky130A, began as
+  composition.md's drawings and were tried the same way, by a scratch
+  binary that places the block's frames and parses, explains or draws a
+  picture from a file, and four more that measured the drawn wells, pins,
+  metal over the matched rows and size variants. This is the editing-tool
+  direction's (!215's "A picture can't be edited structurally, ..."),
+  which frames make wider, not another.
+- **The edit tool runs only through Bazel** (!192), so it waits on
+  Bazel's lock while tests run. *Proposal:* let `check` and `ruler`
+  run without Bazel.
