@@ -1,5 +1,9 @@
 # Proposal: what building blocks taught us about Ledare
 
+Status: a list, not one design. When an item is done, remove it here and
+record any decision in [decisions/](../decisions/); git keeps this list's
+history.
+
 ## Functionality gaps
 
 - **GF180's resistors have no mismatch** (!191). A resistor's `mis_r`
