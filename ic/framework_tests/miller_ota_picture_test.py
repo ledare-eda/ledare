@@ -131,20 +131,20 @@ ASYMMETRIC = {
 # least gaps that its constraints need, from scratch, where the proof
 # lacks what it completes.
 DRAWS = {
-    "gf180mcuD": (5, 23, "215d033aa7ff4f22"),
+    "gf180mcuD": (5, 5, "d17e977c39d47084"),
     "sky130A": (3, 1, "d0274ddbdc5612b7"),
 }
 
 # By PDK: the gaps between the frames' envelopes, left to right, and
 # between each frame's rows, frame by frame, top to bottom, where draw()
 # derives them: on gf180mcuD the stages at stage_gap, 5.86 um, which the
-# routing needs less than, and the compensation 1.63 um from the second
-# stage, the room that the three lanes between them need, where the rules
-# need none (composition.md, section 1); on sky130A the compensation at
-# compensation_gap, 5 um.
+# routing needs less than, and the compensation 2.215 um from the second
+# stage, the room that the three lanes between them need beside the second
+# stage's rows, where the rules need none (composition.md, section 1); on
+# sky130A the compensation at compensation_gap, 5 um.
 GAPS = {
     "gf180mcuD": (
-        (5860, 1630),
+        (5860, 2215),
         (625, 890, 1945, 460, 1285, 1070, 395, 670, 395, 460, 395, 460, 1200),
     ),
     "sky130A": ((5000,), (340, 975, 370, 1760, 870, 1135, 370, 500, 1200)),
@@ -174,16 +174,17 @@ TECHNIQUES_STATED = {
 # change its image. On gf180mcuD a line inserted within the resistor's row
 # (22) leaves vdd's strap of the second stage, Q, facing the row's bracket
 # across the gap on that line, which adds its order left of the row, as
-# the lanes between them on the row's other lines imply; a swap of two
+# the lanes between them on the row's other lines imply. A swap of two
 # lanes beside the compensation, y's J and vss's M (198>206), leaves J's
-# wire nearest the resistor's row, which the picture says, losing M's
-# order against it.
+# wire nearest the resistor's row and M's nearest the driver's, which the
+# picture says, losing M's order against the one and J's against the other,
+# which the orders after imply only where a column stands at its ends.
 EDITS = """
 ROUTING_GF180MCUD
   ROUTING_GF180MCUD: 219 same, 66 symmetry, 1 changed
-    moves and swaps: 100 same, 6 symmetry, 1 changed
+    moves and swaps: 101 same, 6 symmetry
     symmetry: insert_columns 25-40 45-66 73-78 92-103, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
-    changed: insert_lines 22 (orders lost 0, gained 1), swap_columns 198>206 (orders lost 1, gained 0)
+    changed: insert_lines 22 (orders lost 0, gained 1)
     tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-source_1
     tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.tail+2
     tolerated: move_column 114>121: load.y.sd.collect.spine below via.B.tail+2
@@ -199,6 +200,7 @@ ROUTING_GF180MCUD
     tolerated: swap_columns 114>118: load.y.sd.collect.spine below via.B.tail+2
     tolerated: swap_columns 114>122: load.y.sd.collect.spine below via.B.tail+2
     tolerated: swap_columns 162>170: lost wire.Q.top-well_bottom left of row.cc, wire.O.L1-top+1 left of row.cc, wire.O.top+1-input left of row.cc
+    tolerated: swap_columns 198>206: lost row.driver_0 left of wire.J.substrate-load, lost wire.M.substrate+1-ground2 left of row.rz
 ROUTING_SKY130A
   ROUTING_SKY130A: 127 same, 114 symmetry
     moves and swaps: 9 same, 23 symmetry

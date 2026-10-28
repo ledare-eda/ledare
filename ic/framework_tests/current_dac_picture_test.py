@@ -206,16 +206,16 @@ ROUTING under COLUMNS (lines and columns only)
 
 # And the moves and swaps of columns: made in one picture alone, each moves
 # it against the other. Swaps of two columns change the routing, as the
-# picture says they would, trading their orders against what they pass:
-# c's and cn's (G and H, 7>12), b's and bn's (J and K, 17>22), vdd's and
-# vss's left one (N and U, 37>41), and vss's right one and xd's (V and D,
-# 113>116).
+# picture says they would: c's and cn's (G and H, 7>12), b's and bn's (J
+# and K, 17>22), and vss's right one and xd's (V and D, 113>116) trade
+# their orders against what they pass, and vdd's and vss's left one (N and
+# U, 37>41) adds orders that the orders before don't imply, losing none.
 MOVES = """
 ROUTING under COLUMNS (moves and swaps only)
   ROUTING: 35 misaligned
   COLUMNS: 1560 misaligned
   all alike: 31 same, 4 changed
-    changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 113>116 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 13, gained 10)
+    changed: swap_columns 7>12 (orders lost 1, gained 1), swap_columns 17>22 (orders lost 2, gained 2), swap_columns 37>41 (orders lost 0, gained 10), swap_columns 113>116 (orders lost 1, gained 6)
 """
 
 

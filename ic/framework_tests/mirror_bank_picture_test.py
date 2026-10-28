@@ -80,22 +80,22 @@ def placed(name: str) -> NativeRows:
 # where a column stands at its ends.
 # Moves and swaps of columns: column 41, the ibias accesses' vias, moved
 # off the half turns' axis loses their pair, as a column inserted there does;
-# the swaps of W (29) with 41 and of Z (57) with 67 move one column of a
-# named pair and not the other. The swaps of S with I and of I with T trade
-# orders between those columns, the tap rows and V, which the orders before
-# and after imply only where a column stands at its ends.
-# The swap of I (74) with V (77) changes the routing, as the picture says it
+# the swaps of X (29) with 41 and of Z (57) with 67 move one column of a
+# named pair and not the other. The swap of I with T (77>80) trades orders
+# between those columns and V, which the orders after imply only where a
+# column stands at its ends.
+# The swap of S (74) with I (77) changes the routing, as the picture says it
 # would: the rows face the other column of the two, on every layer, and the
 # one that moved away follows from them only through the two columns' order
 # on m3, which keeps their pads on other layers unordered against the rows.
-# It loses 8 orders between the rows and that column, and gains 12 with the
+# It loses 6 orders between the rows and that column, and gains 6 with the
 # other.
 EDITS = """
 ROUTING
   ROUTING: 74 same, 69 symmetry
     moves and swaps: 12 same, 22 symmetry, 1 changed
     symmetry: insert_columns 26-41 43-57, delete_columns 48-51, insert_lines 2-18 21-37, move_column 41>(19-24 31-38 43 48-52), swap_columns 29>41 57>67
-    changed: swap_columns 74>77 (orders lost 8, gained 12)
+    changed: swap_columns 74>77 (orders lost 6, gained 6)
     tolerated: insert_lines 7: wire.V.r5-r4 left of wire.C.r5+3-r1+2
     tolerated: insert_lines 10: wire.S.tap3-tap2 left of wire.I.r4+2-tap2+1
     tolerated: insert_lines 11: wire.I.r4+2-tap2+2 left of wire.T.tap2-tap1

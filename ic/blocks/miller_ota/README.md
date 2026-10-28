@@ -586,8 +586,8 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **63.23 × 30.31 µm (1916 µm²) on gf180mcuD** and
-**40.32 × 30.76 µm (1240 µm²) on sky130A**, 12.0 % and 14.1 % smaller
+section 3 and step 7): **63.82 × 30.31 µm (1934 µm²) on gf180mcuD** and
+**40.32 × 30.76 µm (1240 µm²) on sky130A**, 11.2 % and 14.1 % smaller
 than the rows engine's layouts, 2177 and 1443 µm², which the sections
 after [Before and after](#before-and-after) describe as they were.
 
@@ -760,14 +760,14 @@ bounds in brackets.
 
 | | gf180mcuD, rows engine | gf180mcuD, picture | sky130A, rows engine | sky130A, picture | Limit |
 |---|---|---|---|---|---|
-| Cell | 68.51 × 31.78 µm, 2177 µm² | 63.23 × 30.31 µm, 1916 µm² | 45.49 × 31.72 µm, 1443 µm² | 40.32 × 30.76 µm, 1240 µm² | 3500 µm² |
+| Cell | 68.51 × 31.78 µm, 2177 µm² | 63.82 × 30.31 µm, 1934 µm² | 45.49 × 31.72 µm, 1443 µm² | 40.32 × 30.76 µm, 1240 µm² | 3500 µm² |
 | DC gain, midpoint | 79.26 dB | 79.23 dB | 63.41 dB | 63.39 dB | 54.19 dB |
 | DC gain, low output | 77.54 dB | 77.51 dB | 54.88 dB | 54.82 dB | 54.19 dB |
 | DC gain, high output | 78.03 dB | 78.02 dB | 58.50 dB | 58.49 dB | 54.19 dB |
-| Unity-gain frequency | 93.97 MHz | 94.02 MHz | 80.34 MHz | 80.35 MHz | 66.19 MHz |
-| Phase margin | 66.20° | 66.51° | 73.20° | 73.43° | 60° |
-| Slew rate, rising | 93.75 V/µs | 94.50 V/µs | 85.90 V/µs | 86.41 V/µs | 90.75, 59.4 V/µs |
-| Slew rate, falling | 218.8 V/µs | 219.1 V/µs | 141.5 V/µs | 141.9 V/µs | as rising |
+| Unity-gain frequency | 93.97 MHz | 94.04 MHz | 80.34 MHz | 80.35 MHz | 66.19 MHz |
+| Phase margin | 66.20° | 66.52° | 73.20° | 73.43° | 60° |
+| Slew rate, rising | 93.75 V/µs | 94.52 V/µs | 85.90 V/µs | 86.41 V/µs | 90.75, 59.4 V/µs |
+| Slew rate, falling | 218.8 V/µs | 219.0 V/µs | 141.5 V/µs | 141.9 V/µs | as rising |
 | Settling, rising step | 38.775 ns | 38.675 ns | 37.975 ns | 37.875 ns | 50 ns |
 | Settling, falling step | 26.875 ns | 26.975 ns | 25.425 ns | 25.425 ns | 50 ns |
 | Supply current, highest | 515.4 µA | 517.6 µA | 317.5 µA | 318.2 µA | 560 µA |
@@ -777,7 +777,7 @@ bounds in brackets.
 | `inn`, `inp` to `out` | none | none | 0.375, 0.373 fF | 0.339, 0.347 fF | 0.01 fF and 1 % apart |
 | The pair's drains to `tail`, per finger | 0.357, 0.295 fF | 0.316, 0.279 fF | 0.315, 0.252 fF | 0.242, 0.215 fF | 0.013 fF apart (known) |
 
-The cells are 12.0 % and 14.1 % smaller, narrower and shorter: the
+The cells are 11.2 % and 14.1 % smaller, narrower and shorter: the
 pictures' columns pack at the `m3` pitch, as elsewhere
 (proposals/routing_pictures.md, "What the rows engine draws that a
 picture can't"), and on gf180mcuD the gaps between the
@@ -797,6 +797,15 @@ where the rows engine's were 0.0025 fF apart (0.18), though each couples
 less; and the pair's well-edge sums
 on gf180mcuD are 0.81 of the matching test's tolerance apart, against
 0.75 (Matching).
+
+On gf180mcuD the picture's `out` column, which it draws between the
+second stage and the compensation, first stood over the second stage's
+rows, 4.4 µm in from their right end, as nothing ordered it against them
+past the columns over them ([decisions/authored_routing.md](../../ledare/docs/decisions/authored_routing.md),
+"A row is ordered against the nearest item beyond each of its brackets,
+..."). It stands beside them since, the compensation 0.585 µm further
+right, and the table's gf180mcuD picture figures are that layout's: its
+cell, and its measurements, each within 0.05 % of the first layout's.
 
 ### The rows engine's layouts
 

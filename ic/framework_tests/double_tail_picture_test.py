@@ -53,7 +53,7 @@ def params(name: str) -> DoubleTailParameters:
 
 
 # How many edits the tools accept on each picture, and what they do. A line
-# inserted at 3, 7 or 8 of the latch adds an order between two columns that
+# inserted at 3 or 7 of the latch adds an order between two columns that
 # then face each other, which the orders before imply only where a column
 # stands at its ends.
 # A move in one stage moves or passes a column that another picture names
@@ -69,18 +69,17 @@ def params(name: str) -> DoubleTailParameters:
 # finds otherwise after 64 of them: columns inserted or deleted between two
 # named columns on one side of the axis, which move the named pairs outside
 # them and not those inside, so that their centres disagree.
-# The swap of 13 with 16 in all three pictures alike changes the routing, as
-# the picture says it would: one of the two columns then stands behind the
-# other, and reaches latch_p's row only through their order on m3, which
-# keeps its pads on other layers unordered against the row, so its order
-# with the row on every layer is lost.
+# The swap of 13 with 16 in all three pictures alike puts one of the two
+# columns behind the other, and loses its order with latch_p's row, which
+# the orders after imply only where a column stands at its ends, as the row
+# is ordered against the nearer column on every layer; and so does its
+# image, the swap of 98 with 101.
 EDITS = """
 LATCH + INPUT under FEEDBACK
   LATCH: 13 same, 77 misaligned
     moves and swaps: 18 misaligned
     tolerated: insert_lines 3: wire.V.vdd_top-vdd_bottom left of wire.K.vdd_top+1-latch_p+4
     tolerated: insert_lines 7: wire.O.latch_p+1-high left of wire.K.vdd_top+1-latch_p+5
-    tolerated: insert_lines 8: wire.O.latch_p+1-high left of wire.Q.latch_p+1-high
   INPUT: 10 same, 102 misaligned
     moves and swaps: 15 symmetry, 23 misaligned
     symmetry: move_column 48>(23 24 45-47 50 51) 66>(64 65 68-70 91 92), swap_columns 37>48
@@ -88,9 +87,10 @@ LATCH + INPUT under FEEDBACK
     moves and swaps: 42 symmetry, 108 misaligned
     symmetry: move_column 40>(18 20-39) 74>(76-95 97)
   all alike: 4 same, 64 symmetry
-    moves and swaps: 22 symmetry, 2 misaligned, 1 changed
-    symmetry: insert_columns 14-46 80-87 91-101, delete_columns 14 15 18 20 21 34 80 93 94 96 99 100, move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 27>32 32>37 37>40 37>45 37>48 48>49 65>66 74>77 77>82 82>87 98>101
-    changed: swap_columns 13>16 (orders lost 1, gained 0)
+    moves and swaps: 23 symmetry, 2 misaligned
+    symmetry: insert_columns 14-46 80-87 91-101, delete_columns 14 15 18 20 21 34 80 93 94 96 99 100, move_column 13>(15) 16>(15 18) 19>(18 21) 95>(94 97) 98>(97 100) 101>(100 103), swap_columns 13>16 27>32 32>37 37>40 37>45 37>48 48>49 65>66 74>77 77>82 82>87 98>101
+    tolerated: swap_columns 13>16: lost wire.O.latch_p+1-high left of row.latch_p
+    tolerated: swap_columns 98>101: lost row.latch_p left of wire.Q.latch_p+1-high
 """
 
 

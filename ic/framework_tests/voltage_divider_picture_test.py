@@ -65,17 +65,16 @@ _TARGETS: dict[str, tuple[str, Callable[[str], VoltageDividerParameters]]] = {
 # states keep everything apart.
 DRAWS = (1, 0, "e3b0c44298fc1c14")
 
-# How many edits the tools accept on each picture, and what they do. One
-# changes UNITS2_1's orders: deleting the spacer between the row's first
-# line and its lower terminals' line drops the order between the row and
-# the upper wire of vss's strap (S), which only the spacer's bracket faced
-# on its left; the strap's via, beyond the bracket on the lower
-# terminals' line, keeps it right of the row still.
+# How many edits the tools accept on each picture, and what they do: none
+# changes the routing. The spacer between UNITS2_1's row's first line and
+# its lower terminals' line is the only line where nothing stands between
+# the row and the upper wire of vss's strap (S); the row is ordered against
+# it past what stands within its brackets on the other lines too, so that
+# deleting the spacer keeps the order.
 EDITS = """
 UNITS2_1
-  UNITS2_1: 38 same, 1 changed
+  UNITS2_1: 39 same
     moves and swaps: 7 same
-    changed: delete_lines 4 (orders lost 1, gained 0)
 UNITS2_2
   UNITS2_2: 52 same
     moves and swaps: 12 same
