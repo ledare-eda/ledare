@@ -242,9 +242,11 @@ missing PDK device classes.
 * **Side-edge pin coordinates need care with top-aligned frames.**
   `pins_at` measures y from the first frame’s bottom row, which moves
   when its gaps widen while the room calculation holds the top row.
-  No current block combines these features; the origin mismatch is an
-  identified limitation in [framework feedback][feedback], not a proven
-  general fixed-pin composition contract.
+  No current block combines these features; tying the rows to such a
+  pin waits for a block that states one ([authored routing
+  decisions][room-decision], "A lowering that can't hold on native rows
+  says what room ..."), so this is no general fixed-pin composition
+  contract.
 * **Child cells are not picture bands.** Existing instance placement,
   abutment and `connect` work, but the picture interface cannot yet route
   general child-pin constructions directly. `connect` remains a
@@ -281,8 +283,9 @@ matter for sweeps, even though the blocks’ declared targets still work:
   least two strips per load. These are block-picture restrictions, not
   a native-placement limit. [Mirror bank][mirror-bank],
   [folded cascode][folded-cascode] and [resistor preamp][resistor-preamp]
-  contain the guards. A collector of one side of a bundle and structural
-  picture editing remain gaps; see [framework feedback][feedback].
+  contain the guards. A collector of one side of a bundle ([routing
+  pictures, gap 20][picture-gaps]) and structural picture editing
+  ([framework feedback][feedback], deferred) remain gaps.
 * **Divider lengths:** the default picture draws only the two declared
   chains, 2 + 1 and 2 + 2. The authored Python example still draws any
   chain length, but ordinary targets/variants do not select it; a sweep
@@ -306,7 +309,7 @@ and vias. Two M1 runs leaving one passive terminal on the same line are
 also ordered apart, contributing to the resistor-load preamplifier’s
 minimum of two strips per load. These are concrete remaining notation
 gaps, with costs in area and parasitics, rather than missing underlying
-wire primitives. [Framework feedback][feedback] records them.
+wire primitives. [Framework feedback][feedback] records the last two.
 
 **Whole-column pin export is now supported:** `↕` exports the complete
 straight column through its vias, including one that reaches only one
@@ -386,6 +389,8 @@ automatic router on the authored-routing API are not implemented.
 [instance-pictures]: proposals/done/composition.md#blocks-of-blocks
 [picture-next]: proposals/routing_pictures.md#next
 [feedback]: proposals/framework_feedback.md
+[picture-gaps]: proposals/routing_pictures.md#what-the-rows-engine-draws-that-a-picture-cant
+[room-decision]: decisions/authored_routing.md#the-lowering
 [em]: proposals/electromigration.md
 [dc-states]: decisions/specs.md#hooks-and-dc-states
 [layout-code]: ../layout/layout.py
