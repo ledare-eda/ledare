@@ -628,7 +628,10 @@ covers 34 % of it. Aspect ratio 2.0. See findings 3 and 7.
 ## Matching
 
 The schematic's matched groups (`intents=` in `folded_cascode.py`; see
-"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+"Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
 
 * the input pair M1 and M2, the sinks M3 and M4 and the mirror M9 and
   M10, precise: the offset is theirs (on sky130A, at 3 sigma, the input

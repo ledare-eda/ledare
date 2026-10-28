@@ -3,24 +3,11 @@
 The circuit format, schematics and their intents: symmetry, matching and
 coupling declarations.
 
-Older entries here name the declarations that intents replaced:
-`symmetric=`, `mirrored=` and `matching=` in `@schematic`, and
-`Netlist.symmetric`, `Netlist.mirrored` and `Netlist.match`. They are now
-`Symmetric`, `Mirrored` and the matching helpers in `intents=` or
-`Netlist.add_intents` (see "Schematic intents compose through
-`intents=`"). A group's level is now a preset, which a block's parameters
-may still choose, and which expands into explicit properties before
-hashing; the circuit no longer stores the level. Entries older than the
-rename of `Block.requirements` to `Block.intents` call intents
-requirements.
-
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Its sections are by topic: a change reads the one for it, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## Intents
 
@@ -59,11 +46,10 @@ constraints, as the proto did (one word would name them and the router's
 constraints); aliasing the proto class to another name (two names for one
 thing).
 
-`Symmetric` and `Mirrored` retain validation and the physical relationship,
-without implicit electrical equality. Existing blocks explicitly add
-`ParasiticSymmetry()` to retain their old C/R checks and use matching presets
-with their old electrical defaults; this migration changes no sizes, layout
-choices or Spec limits. A group coupling check may reuse the mirror comparison
+`Symmetric` and `Mirrored` validate the physical relationship without
+implicit electrical equality. `ParasiticSymmetry` and the matching helpers'
+electrical contributions declare those checks separately. A group coupling
+check may reuse the mirror comparison
 only while an active electrical equality requirement covers it. Structural
 correspondence alone cannot make that independent requirement disappear.
 `ParasiticSymmetry` can select C or R and comparisons touching named local nets;
@@ -89,8 +75,7 @@ requirements); hashing provenance (equivalent contracts would name different
 circuits). Fitted capacitance acceptance budgets, behavior decorators,
 sensitivity models and causal diagnostics are not part of this change. The
 ordinary Spec continues to judge circuit behavior; characterizations and
-layout techniques can proceed independently. These decisions supersede the
-implicit electrical coupling of pairs and grades described in older entries.
+layout techniques can proceed independently.
 
 **Parasitic symmetry supports named capacitance exceptions, local to each
 requirement.** `ParasiticSymmetry(exclude_capacitances=(("outp", "vdd"),))`
@@ -168,12 +153,10 @@ so that both PDKs' coupling ceilings run under `bazel test //...` without
 requiring unrelated failing simulations. It uses the filtered `run_spec` API;
 enabling the full known-failing spec would obscure the new regression check.
 
-The maintained coupling proposal now expresses future shields and spacing as
-stack-local routing choices within `Plan.placement`. This supersedes its older
-`Layout.plan_rows(..., constraints=...)` sketch and the earlier decision about
-that keyword: local axes and routing belong to `Stack`, while `Plan` retains
-object identities and immutable placement edits. This is a design update only;
-at step 1's landing, steps 2 to 5 remained unimplemented with their evidence gates.
+Shields and spacing are stack-local routing choices within
+`Plan.placement`: local axes and routing belong to `Stack`, while `Plan`
+retains object identities and immutable placement edits. Their rules and
+checks are in rows.md, "Coupling techniques".
 
 *Rejected:* reviving separate `sensitive=`/`aggressors=` keywords or mutation
 methods (would duplicate the authoring API); storing role defaults as new
@@ -192,8 +175,8 @@ stacks); implementing routing techniques before their own steps.
 
 **Symmetry is declared in the schematic, as pairs of mirror images.** A
 module lists the devices or instances that are each other's mirror image
-(`Netlist.symmetric`, `symmetric=` in `@schematic`, a `SymmetryPair`
-intent); a part in no pair is its own. The pairs map each net to its
+(`Symmetric` in `intents=` or `Netlist.add_intents`, expanded to a
+`SymmetryPair` intent); a part in no pair is its own. The pairs map each net to its
 mirror image, and validation checks that the map is a symmetry of the
 circuit: each net has one mirror image, which maps back to it, paired parts
 are the same but for their nets, and a port's mirror image is a port. A
@@ -204,8 +187,8 @@ its ends swapped; which way round is found from the other nets' images. An
 instance that is its own mirror image maps its ports by its module's own
 symmetry, so a symmetric block can sit on the axis of its parent; a module
 without pairs claims no symmetry, so it can use a symmetric block any way. After
-layout, the map says which parasitics must be equal (see the layout
-section). *Rejected:* deriving the map from the rows picture's axis (a
+layout, an electrical `ParasiticSymmetry` intent selects comparisons
+under this map; structural correspondence alone imposes no electrical equality. *Rejected:* deriving the map from the rows picture's axis (a
 mirrored pair is not always a symmetry: a current mirror's two transistors
 are matched, but one is diode-connected; and a symmetry is a property of the
 circuit, which the schematic can check before there is a layout).
@@ -216,8 +199,8 @@ mirror load has its diode on one side, so no pairs are a symmetry of it,
 but its layout mirrors the input pair and the load to match them, and the
 input pair's parasitics matter: the tail's resistances from the two
 sources, the inputs' capacitances. Its schematic declares them as mirrored
-pairs, an intent of their own (`MirroredPair`, from `mirrored=` in
-`@schematic` or `Netlist.mirrored`); a `MatchGroup`, of two parts or more,
+pairs, an intent of their own (`Mirrored` in `intents=` or
+`Netlist.add_intents`, expanded to `MirroredPair`); a `MatchGroup`, of two parts or more,
 still says only that parts must be matched, arranged however the layout
 likes. `symmetry.partial` maps each net that has a mirror image when the
 symmetric and the mirrored pairs are pairs and every other part is its own
@@ -236,7 +219,7 @@ that a part is in one pair at most, that a port's mirror image is a port,
 and that no mirrored pair is in a symmetry of the circuit (`complete`) with
 the symmetric pairs, the other mirrored pairs as pairs or their own mirror
 images, and the pairs of resistors, capacitors or blocks that it needs:
-such a pair must be declared symmetric, with those, so that `mirrored=`
+such a pair must be declared symmetric, with those, so that `Mirrored`
 can't weaken the checks of a symmetric circuit, as a differential pair
 declared mirrored without its loads would (the loads, their own mirror
 images, would take its outputs' images). Every other transistor is its own
@@ -244,7 +227,8 @@ mirror image there, as a rows picture says which transistors it mirrors,
 and the schematic must declare those (above): a differential pair whose
 cascodes are drawn as a common centroid row is a mirrored pair, though with
 the cascodes it would be a symmetry. The symmetry test compares the nets
-that have a mirror image, and lists those without one (`unmirrored` in its
+that have a mirror image where `ParasiticSymmetry` asks it to, and, for
+any module with pairs, lists those without one (`unmirrored` in its
 report), so that a reader sees what wasn't compared. An instance on its
 parent's axis still maps by its block's symmetric pairs only, as its
 parent maps its ports by them; the block's own test checks its mirrored
@@ -276,122 +260,83 @@ that lets every other part be paired (a pair whose cascodes are a common
 centroid row could be declared neither way).
 
 **Mirrored pairs keep their structural intent, with a name distinct from
-matching.** The pair declaration is `mirrored=` in `@schematic`,
-`Netlist.mirrored`, and `MirroredPair` in the circuit, formerly `matched=`,
-`Netlist.matched`, and `MatchedPair`. `matching=` and `Netlist.match` keep
-their meaning: groups whose members must match at a stated level, however
-the layout arranges them. The pair's name now says what it requires rather
-than sounding like another spelling of the group's declaration.
+matching.** `Mirrored` declares a physical mirror relationship;
+matching helpers declare a group's properties however the layout arranges
+its members. The layout chooses the axis, finger arrangement, spacing and
+routing within those requirements. A passing simulation does not waive the
+relationship: its models and conditions need not cover everything that
+structure protects against. Accepting another relationship changes the
+schematic's contract. Electrical equalities require their own intents.
+*Rejected:* the pair's former name `matched`, or an alias of it (easily
+confused with matching; two names for one declaration); deriving the
+requirement from the layout (changing the drawing could remove its
+checks); replacing pairs with groups and simulation (groups do not
+declare a net mirror map, and simulation does not prove the structural
+relationship).
 
-The pair stays beside the circuit as an independent structural requirement.
-Rows check the declared relationship cheaply, extraction checks the
-corresponding parasitics, and simulation checks the circuit's behaviour.
-These checks complement each other: the models and conditions of a passing
-simulation need not cover every effect that the structure protects against.
-The layout chooses the axis, finger arrangement, spacing and routing; an
-alternative that passes simulation still has to meet the declared pair
-relationship. Accepting another relationship changes the design requirement.
-The rename preserves validation and checks. `Intent.mirrored` keeps
-field number 3, and the pair's `a` and `b` keep 1 and 2, preserving binary
-circuits, content hashes and layout goldens; Python and textproto callers
-use the new names.
-*Rejected:* keeping `matched` (too easy to confuse with `matching`);
-retaining an alias (two names for the same declaration); moving the pair
-solely into the layout or deriving the requirement from its rows (changing
-the implementation could also remove its checks); removing the pair in
-favour of groups and simulation (groups do not declare the mirror map of
-distinct nets, and passing simulation alone does not establish the
-structural requirement).
+**Matched groups say which parts must match, with explicit properties.**
+`minimal_match`, `moderate_match` and `precise_match` emit cumulative
+bundles of geometric and electrical requirements. Each expands before
+hashing into a `MatchGroup` with named properties; no level is stored on
+the group. Checkers consume those properties rather than inferring rules
+from a grade. A group may also request properties individually, and
+intents on the same members combine by union. Parameter-dependent
+`intents=` functions can choose different presets for a family of uses.
 
-**Matched groups say which parts must match, and how well, by a level.**
-A `MatchGroup` (`Netlist.match(*members, level=)`, or `matching=` in
-`@schematic`) has a level: minimal, moderate or precise, the names of
-Hastings's grades of matching, each here a set of layout techniques that
-asks for everything the one below it does, not a mismatch (see "Symmetry
-and matching" in [concepts.md](../concepts.md); what each level asks of a
-layout, and how it is to be checked, is in
-[proposals/done/matching.md](../proposals/done/matching.md)). The level is required
-(`LEVEL_UNSPECIFIED` is invalid), as a group without one says nothing that
-a check can act on. Circuit validation also rejects unknown numeric level
-values, which proto3 preserves: it names the value and group before a
-layout check tries to choose rules for an unsupported level. Deferring
-this to the matching test was rejected because it lets an invalid circuit
-pass validation and reports it later as a missing level.
-`MatchGroup` keeps its meaning, parts that must match
-however a layout arranges them, and only gains the level; the pairs keep
-theirs, which parts a layout mirrors, and a block may declare both. A part
-may be in several groups at different levels: a folded cascode's sinks
-match each other precisely, and their diode matches them moderately.
-Variants of one schematic that differ in target, as the OTA's three do,
-need levels of their own, so `matching=` may also be a function of the
-parameters, as `@generator`'s `ports=` may, and such a family states its
-levels in its parameters, which are part of the module's content as its
-sizes are. Groups are intents, part of the content hash, so a block
-that declares or changes one gets a new module name, and its golden
-entries new hashes with the same shapes: the capacitor array's group is
-precise (a DAC's capacitors, whose ratios set its linearity) and the
-divider's moderate (the resistors that set its ratio), and both blocks'
-entries changed so. The matching test checks a layout against its groups'
-levels (see "A layout's matched groups are measured by a test per block
-and PDK" in verification.md).
-*Rejected:* a target per group in millivolts or percent (a layout can't be
-checked against one without a model of what the layout does to the
-mismatch, and neither PDK has one: no gradients, no well proximity, and
-stress only on SKY130, whose SA and SB no netlist gives; the random part
-is the spec's, by Monte Carlo); techniques chosen one by one per group
-(`common_centroid=True, dummies=True`, as constraint-driven flows do:
-every block would restate the same combinations, and one that leaves a
-technique out is the shortfall that a level is there to report); levels
-on the symmetric and mirrored pairs (pairs can't say a ratioed mirror, a
-bank or a group of three, and they say what is whose mirror image, which
-isn't how well parts match); a new message beside `MatchGroup` (two ways
-to say that parts match); an optional level (a group that no check can
-act on); inferring groups from the circuit (the StrongARM's reset
-switches share `clk` and `vdd` without having to match, and no level can
-be inferred) or from the rows that a block writes (they are what is to be
-checked); levels beside the spec in `ledare_block` rather than in the
-parameters (a group's level in two places, and the module without it).
+Groups constrain matching independently of structural pairs. The random
+part of mismatch is measured by the spec's Monte Carlo populations;
+geometric intent asks for checkable layout properties while physical
+models are incomplete. The helper defaults and electrical overrides are
+in [intents.md](../intents.md#matching-helpers-and-overrides).
+*Rejected:* a target mismatch in millivolts or percent on a layout group
+(no model connects every layout effect to it); a stored grade interpreted
+by every checker (overrides would be incomplete); groups inferred from
+topology or layout (the implementation could erase its own requirement);
+last-declaration-wins semantics (could remove independent requirements).
 
 **A matched group is two or more parts of one kind and one unit.**
-Validation checks that a group has a level and two members or more, none
-named twice, each a part of the module; that they are all MOSFETs, all
-PDK resistors, all PDK capacitors, or instances of one module; that
-MOSFET members have one polarity, cell, finger width and length, and
-resistors and capacitors one cell, width and length; and that no two
-groups have the same members, in any order, so that a group's members
-name it (`M1/M2`), as they do in the matching test's report and in
-`known_mismatches`. Members needn't be of one size: a member is a whole
-number of units (a MOSFET's fingers times its multiplier, a resistor's or
-capacitor's multiplier), so members of different numbers state a ratio
-as well as a match (a current mirror's 1 : 2, the mirror bank's
-2 : 2 : 2 : 4 : 8), and the matching test compares members per unit.
-*Rejected:* members of one size (a ratioed mirror, which a ratio is what
-makes, couldn't be a group); members of any kind (a MOSFET and a resistor
-have no unit to compare, and an ideal element matches by definition); two
-groups of the same members at two levels (which one holds would be
-unclear, and the lower says nothing that the higher doesn't).
+Validation requires distinct members of the module, all MOSFETs, all PDK
+resistors, all PDK capacitors, or instances of one module. MOSFET members
+have the same polarity, cell, finger width and length; passives the same
+cell, width and length. Members may have different whole numbers of units
+(a MOSFET's fingers times its multiplier, or a passive's multiplier), so a
+group states a ratio as well as a match. Checks compare members per unit.
+Properties on identical member sets merge; overlapping groups can impose
+independent requirements. Validation also rejects a group with no
+properties, which says nothing that a check can act on (the merge leaves
+it out, so that validation sees it), a property value that the circuit
+doesn't define (proto3 keeps it; left to the checks, an invalid circuit
+would pass validation), and two unmerged groups with the same members,
+as a group's members name it in reports and in `known_mismatches`.
+*Rejected:* equal total sizes only (would exclude ratioed mirrors and
+arrays); mixed device kinds (have no common unit); duplicate groups with
+competing grades (explicit properties combine unambiguously instead).
 
-**A family's levels are fields of its parameters, of the circuit's own
-enum.** The OTA's three blocks share a schematic whose input pair and
-load must match moderately in the base OTA and the fast one, and
-precisely in the low-offset one, so `OtaParameters` has `input_matching`
-and `load_matching`, of type `ledare.MatchGroup.Level`, required, and
-each parameter file sets them, with why, beside the sizes. `matching=` is
-a function of the parameters that turns each into a level with
-`schematic.level`, which fails for `LEVEL_UNSPECIFIED`; the tail mirror,
-minimal in all three, is a level in the function. A misspelt level fails
-as the file is parsed, as an unknown field does.
-*Rejected:* strings (`"precise"`, which only the generator would find
-misspelt); an enum of the parameters' own, in `parameters.proto` (two
-enums for one thing, as a message beside `MatchGroup` would be two ways
-to say that parts match); defaults that only the variants that differ
-override (a parameter file wouldn't say how well its pair must match, and
-a new variant would inherit a level that its target never asked for);
-groups in the parameters (`groups { members: "M1" members: "M2" level:
-PRECISE }`: every variant would restate which parts are groups, which is
-the schematic's, and could leave one out).
+**A family's preset choices are typed parameters that expand into intents.**
+The OTA's `input_matching` and `load_matching` use `ledare.MatchGroup.Level`
+in the parameter message. Its `intents=` function maps each valid enum to
+a matching helper; unknown and unspecified values fail. The circuit stores
+the expanded properties, not the parameter enum. Each parameter file
+states its choices and why its use needs them.
+*Rejected:* string choices (misspellings surface late); a second enum of
+identical choices (duplicates the preset vocabulary); implicit defaults
+(a new variant could inherit a contract its use never chose); member
+lists in parameters (which parts form a group belongs to the schematic).
 
 ## Circuits and drawings
+
+**Circuits are fully elaborated, with geometry in integer nanometers.**
+A circuit has no parameters or expressions: generators compute every
+value, so hashing is exact, netlisting trivial and LVS straightforward,
+and sweeps and Monte Carlo belong to simulation requests. Sizes and
+shapes are integer nanometers, which keeps floating-point noise out of
+netlists and hashes and lets the PDK refuse an off-grid size when a
+device is made, before DRC; a MOSFET's width is its finger's
+(netlists_and_simulation.md, "MOSFET width is stored per finger").
+Ideal elements belong to testbench modules: validation rejects them in a
+manufacturable module, and a manufacturable module's instance of a
+testbench module, so none reaches a manufacturable module through an
+instance either.
 
 **Our own circuit schema, modeled on VLSIR.** VLSIR's structure is right: a
 package of modules referenced by name, ports in order, connections by port
@@ -713,8 +658,8 @@ rows' (`dummies: SCHEMATIC`), and the resistor-load preamplifier's
 replica only with `replica_bias`, until their pictures became their
 layouts and those choices went, and a drawing's elements must be the
 function's parts, each way. So `@schematic(drawing=...)` takes the
-drawing, or a function from the parameters to it, as `matching=` takes
-the groups: the preamplifier's drew its core, and the replica or the
+drawing, or a function from the parameters to it, as `intents=` takes
+the declarations: the preamplifier's drew its core, and the replica or the
 diode below it. The drawing's text is no part of the circuit, so a
 variant drawn with a function names the module that the same parts drawn
 once would.

@@ -4,19 +4,12 @@ Rules that every block's design follows ("All blocks"), then decisions that
 one block's design needed. A block's README has more of its measurements
 and alternatives.
 
-Entries that name `RowsPlan` (and `ledare.RowsPlan.Group.Columns`) or
-`Layout.plan_rows` predate their replacement by `Plan` and `Stack`
-(`ledare.Stack.Group.Columns`), `Layout.plan` and `Layout.stack`.
-Entries that name `per_gradient` predate `Gradients(...)` populations (see
-specs.md).
-
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+A change to a block reads "All blocks" and the block's own section;
+another block's section is read where an entry cites it or its title
+governs the change (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## All blocks
 
@@ -454,7 +447,7 @@ testbenches already).
 **The blocks offer their precise groups kept clear, and adopt it where it
 costs little.** The Miller OTA (`pair_columns` and `load_columns`, its
 pair's row and its mirror's) offers its precise groups' rows in a group
-whose columns are clear, by a parameter (`ledare.RowsPlan.Group.Columns`;
+whose columns are clear, by a parameter (`ledare.Stack.Group.Columns`;
 unset, or `ANY`, draws the rows without a group, as before), as the
 StrongARM did (`input_pair_columns`) until its rows-engine layout went.
 A sweep of each on each PDK through layout, DRC, LVS, the matching
@@ -540,6 +533,27 @@ schematic parser is Rust.
 *Rejected:* Starlark with a Rust host (purity by construction, but we would have
 to build the numerics and the layout library ourselves); Rust for block code
 (strong typing, but no layout ecosystem and heavy for circuit authoring).
+
+**Strict scope, enforced by the build.** Block code may compute anything
+but has no side effects (AGENTS.md, "Conventions"), so that the framework
+can cache and parallelize its generators and simulations. Each block's
+purity test (`ic/ledare/lint/purity.py`) admits imports from an allowlist,
+whose only layout modules are `layout.layout` and the public routing
+packages, `ic.ledare.layout.routing` and its `pictures`, and refuses calls
+such as `open` and `eval` and the simulator's immediate API; code that
+reads files is testonly, which block code can't depend on; the spec's
+determinism test builds the circuit twice; and ty checks it, warnings as
+errors. The checks catch mistakes, not determined circumvention.
+*Rejected:* relying on convention (a side effect breaks caching silently,
+far from the code that caused it).
+
+**Optimizers live outside generators.** Sizing is an external search over
+the parameters that a block declares, ranked by its spec's margins.
+Generators never simulate: a bench declares its simulations to the
+framework (netlists_and_simulation.md, "Bench measurements declare solver
+work before checks run"). *Rejected:* BAG-style design scripts that
+encode a designer's procedure (a search can't explore a procedure, and
+nothing but the spec checks it).
 
 **Block parameters and requirements use protobuf editions, not
 proto3.** Editions let a parameter or a requirement declare that it is
@@ -728,7 +742,8 @@ unchanged spec after layout, DRC, LVS, the symmetry test and the matching
 test on both PDKs, falling short of the same matching rules as the
 rows-engine layout (with the clock's columns over the pair), so it is the
 block's layout, as blocks adopt authored routing one at a time once their
-specs qualify it (decisions.md). The rows-engine layout was the
+specs qualify it (authored_routing.md, "Routing is authored on placed
+terminals, ..."). The rows-engine layout was the
 alternative until it was removed, as the blocks are there to exercise
 the API and to be examples of its use, with one layout each and an
 alternative only where it shows a pattern (the four tracks' picture, a
@@ -843,7 +858,7 @@ tail's first cycle is at their middle, as the DAC's top plates start at
 the sources.) It costs two transients of four cycles a condition,
 thirty-two a test: with three at once, 1 to 5 s on gf180mcuD and 80 to
 95 s on sky130A, before and after layout. Under each polarity's
-threshold and current-factor gradients of `per_gradient` along x, it
+threshold and current-factor cases of the declared gradient population along x, it
 moves as the input at which the decisions change does, which a scratch
 probe found by bisection to 0.03 µV: within 0.07 to 0.3 % of the NMOS's
 threshold figure, 0.005 µm of the PMOS's, which is a tenth of it or
@@ -1388,7 +1403,8 @@ read, against a picture of 37 lines that both do); keeping either as an
 alternative ("A block is its schematic, bench and spec, and its layout
 once drawn").
 
-**Balance the crossing's surroundings as well as its own construction.**
+**The mirror bank balances its crossing's surroundings as well as its
+own construction.**
 Equal access dimensions and via counts left two capacitance mismatches
 between `outa` and `outb` in the bank's first authored crossing. The
 crossing tracks are each other turned half a turn about the block's

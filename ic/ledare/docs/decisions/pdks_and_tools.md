@@ -4,15 +4,24 @@ Which PDKs, where they come from and how they are checked, what their
 corners mean, how the EDA tools are built and run, and type checking of
 scratch code.
 
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Its sections are by topic: a change reads the one for it, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## PDKs
+
+**Devices by role.** Blocks ask the PDK for a device class (`core`,
+`thick_oxide`, ...; `pdk.device_class`) instead of naming its cells, so
+that one generator serves every PDK. Escape hatch: a block may use a
+PDK-specific cell by name, and then supports only that PDK.
+
+**PDK selection per target, not a global flag.** A block supports the PDKs
+that its parameter files are keyed by (`ledare_block`'s `parameters_files`),
+and each has targets of its own, so one `bazel test //...` checks every
+supported PDK and caches each one's results independently.
+*Rejected:* a global PDK flag (a build would check one PDK only).
 
 **SKY130 and GF180MCU from the start.** Two PDKs keep the framework honest.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
@@ -31,9 +40,9 @@ on every PDK. SKY130 names its corner sections the other way around, so its
 descriptor maps "fs" to its "sf" section and vice versa.
 
 **Every PDK passes a conformance suite.** The PDK and simulator pitfalls
-recorded in ../decisions.md, in this file and in
-netlists_and_simulation.md are fixed in descriptors and the netlister,
-where blocks can't hit them. `ic/ledare/pdk/conformance_test.py` guards against them coming back
+recorded in this file and in netlists_and_simulation.md are fixed in
+descriptors and the netlister, where blocks can't hit them.
+`ic/ledare/pdk/conformance_test.py` guards against them coming back
 (or appearing in a new PDK) by checking physical invariants through the whole
 stack: fingers match parallel devices, mismatch scales with parallel devices,
 mismatch is present and reproducible, corners order NMOS and PMOS currents as

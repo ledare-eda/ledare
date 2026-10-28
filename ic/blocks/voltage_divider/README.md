@@ -6,7 +6,9 @@ written as code: the chains follow from the parameters.
 
 * `voltage_divider.py`: the generator. The unit resistors are a matched
   group at the moderate level, as resistors that set a ratio are (see
-  "Symmetry and matching" in `ic/ledare/docs/concepts.md`).
+  "Matching helpers and overrides" in `ic/ledare/docs/intents.md` and
+  "Blocks declare their groups at the levels their targets ask for" in
+  `ic/ledare/docs/decisions/blocks.md`).
 * `voltage_divider_bench.py`: measures the ratio and the total resistance.
 * `voltage_divider_layout.py`: the layout. The matched unit resistors stand
   in one row of resistors, in the order of the chain, every other one turned

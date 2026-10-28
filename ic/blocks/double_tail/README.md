@@ -591,7 +591,10 @@ neither of the layouts draws one, and the parameters that chose it,
 ## Matching
 
 The schematic's matched groups (`intents=` in `double_tail.py`; see
-"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+"Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
 
 * the input pair M1 and M2, precise, as a comparator's input pair is:
   its mismatch reaches the offset undivided;

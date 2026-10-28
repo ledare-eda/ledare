@@ -109,9 +109,13 @@ the comparators' energies and the RC filter's capacitance are bounded
 from below too, by what physics gives (the load's C V², the capacitor's
 plates), so that a measurement with the wrong sign, or a window that
 misses the load's charge, fails rather than passing its budget. The
-specs check the blocks against their limits, but nothing checks this
-table: a change that moves a cell's bounding box (the `bbox` of its
-entry in the block's `<block>_layout_golden.textproto`) updates it.
+specs check the blocks against their limits. `bazel test
+//ic/blocks:area_table_check` checks the measured area column against the
+bounding boxes in the committed layout goldens. After updating a golden,
+run `bazel run //ic/blocks:area_table -- --update` and commit the table
+with it. Power figures, budgets and their reasons remain authored; the
+generated [qualification tables](../ledare/docs/writing_a_block.md#qualification-tables)
+hold a block's current spec results.
 
 | Block | Area, sky130A / gf180mcuD | Area limit | Power, sky130A / gf180mcuD | Power limit | Where the limits come from |
 |---|---|---|---|---|---|

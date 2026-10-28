@@ -206,7 +206,11 @@ In the output directory:
   parameters, layout size, matching, DRC, LVS and symmetry reports and two
   `SpecReport`s (schematic and extracted) with **every measurement at every
   condition**, not only the worst. To see why a variant fails, look for its
-  measurements with `passed: false`, or render one report as a datasheet.
+  measurements with `passed: false`, or render a point with
+  `//ic/ledare/spec:datasheet -- --sweep-variant <name> report.textproto`.
+  Use `--output` to publish a generated table, and `--check` to check it
+  against those reports (see
+  [Qualification tables](writing_a_block.md#qualification-tables)).
   `error` says why a variant couldn't be checked (e.g. invalid parameters,
   or an exception in the layout generator). `undeclared` lists the cells
   that the variant places that no target declares (see

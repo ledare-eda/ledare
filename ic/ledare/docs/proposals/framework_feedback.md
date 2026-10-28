@@ -855,32 +855,6 @@ costs:
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
 
-## Docs
-
-- **Figures are kept by hand** (!189, !193). One figure, the 27.0 aF
-  between the double tail's outputs' capacitances at its old gaps,
-  stands in four files; the StrongARM's README is about 2,000 lines;
-  the blocks' area table in ic/blocks/README.md went stale with !189
-  until !194. Recomputing them took one author about 3 hours.
-  *Proposal:* generate the qualification tables from the reports, and
-  check the area table against the goldens.
-- **The required reading is long** (!190, !191): concepts.md and
-  decisions.md, which every change reads, and the layout, picture and
-  routing guides that AGENTS.md sends a layout's author to, come to
-  about 4,600 lines before an area's own file. An opinion; the count
-  holds. *Proposal:* AGENTS.md names, for each kind of change, the one
-  guide it needs besides concepts.md and decisions.md.
-- **What a column over a precise pair costs isn't written down where an
-  author would look** (!210). On sky130A an `m3` column of the least
-  width centred on a contact covers the edges of the gates beside it,
-  which a precise pair's 1 % of unrelated metal allows about once
-  (decisions/blocks.md, "The resistor-load preamplifier's picture keeps
-  every input's and output's column beside its quad, ..."), so its
-  picture stood every input's and output's column beside the quad,
-  1.53 µm wider. Its author found that by arithmetic, not from the docs.
-  *Proposal:* pictures.md's `clear` says what a column over a row costs
-  each PDK's precise groups.
-
 ## What works well
 
 - A picture's parse errors give the line and column and the fix, and

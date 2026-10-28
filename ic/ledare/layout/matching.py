@@ -4,7 +4,7 @@ schematic's matched groups ask for, measured from the drawn cell.
 A matched group (`MatchGroup`; matching presets in `intents=`) has explicit
 geometric properties. The usual presets are: minimal, moderate or precise, each a set
 of layout techniques that asks for everything the one below it does (see
-"Symmetry and matching" in ic/ledare/docs/concepts.md). Each technique is a
+"Matching helpers and overrides" in ic/ledare/docs/intents.md). Each technique is a
 rule here (`RULES`), with a tolerance, measured from the transistor fingers
 that fingers.py recognises in the cell's shapes, not from what the code
 that drew the cell says it drew, so that a rule holds whoever chose the

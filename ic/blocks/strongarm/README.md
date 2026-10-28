@@ -1452,23 +1452,20 @@ parameters state, the clock one on the axis from the PMOS row's gates to
 the top edge, and each supply two, its rail's ends at the left and right
 edges.
 
-Before and after layout, the worst case over each test's conditions (the
-area and the gradients before layout are the picture's too, which the
-spec draws):
+The current worst cases over each test's conditions, before and after
+layout, are in the generated [qualification table](qualification.md).
+The area and gradients before layout are the picture's too. Refresh the
+table after running the block's tests:
 
-| | gf180mcuD | post-layout | sky130A | post-layout | Limit |
-|---|---|---|---|---|---|
-| Worst decision time | 526 ps | 667 ps | 255 ps | 374 ps | 1.5 ns, 500 ps |
-| 3-sigma offset (30 samples; its 95 % bound) | 17.1 mV (21.8) | 17.4 mV (22.3) | 12.4 mV (15.9) | 12.3 mV (15.7) | 30 mV |
-| Mean offset (its 95 % bound) | 0.41 mV (2.17) | 0.47 mV (2.27) | 0.95 mV (2.23) | 0.88 mV (2.15) | 5 mV |
-| Threshold without mismatch | -25 to 25 µV | 50 to 275 µV | -25 to 25 µV | -75 to 200 µV | ±1.5 mV |
-| Reset level, of the supply | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 |
-| Energy per decision | 1.27 pJ | 1.47 pJ | 0.356 pJ | 0.402 pJ | 1.89 pJ, 0.504 pJ |
-| Offset per threshold gradient | 6.38 µm | 6.34 µm | 4.73 µm | 4.70 µm | 300 µm |
-| Offset per current-factor gradient | 9.76 µV per %/mm | 9.52 µV per %/mm | 1.74 µV per %/mm | 2.05 µV per %/mm | 3 mV per %/mm |
-| Clock's coupling into each output | | 516.5 aF | | 633.2 aF | 520 aF, 670 aF |
-| Width | 14.86 µm | | 11.16 µm | | 57.58 µm, 37.575 µm |
-| Area | 260.9 µm² | | 156.6 µm² | | 321 µm², 194 µm² |
+```sh
+bazel run //ic/ledare/spec:datasheet -- \
+    --output ic/blocks/strongarm/qualification.md \
+    bazel-testlogs/ic/blocks/strongarm/strongarm_{sky130A,gf180mcuD}{,_postlayout}/test.outputs
+```
+
+Append `--check` to check the published table against those reports. The
+comparisons below record the earlier `auto` layout and the experiments
+that led to it.
 
 The worst decisions are at ss and 125 °C on both PDKs, with a common mode
 of 0.8 of the supply on gf180mcuD and 0.5 on sky130A. The offsets are at
@@ -1496,7 +1493,10 @@ measure it, it took 715 and 398 ps (see "Pins").
 ## Matching
 
 The schematic's matched groups (`intents=` in `strongarm.py`; see
-"Symmetry and matching" in [concepts.md](../../ledare/docs/concepts.md)):
+"Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)):
 
 * the input pair M1 and M2, precise, as a comparator's input pair is: its
   mismatch is most of the offset at half the supply (four times the

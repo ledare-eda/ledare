@@ -6,18 +6,11 @@ under gradients across the die), how it checks a statistic of Monte Carlo
 samples, the operating point it names, and sweeps. How measurements run is in
 [netlists_and_simulation.md](netlists_and_simulation.md).
 
-The gradient entries name `per_gradient`, `per_gradients` and `evaluate`,
-which declared measurements replaced: gradient cases are now `Gradients(...)`
-populations in `@spec(benches=...)` (see "Bench measurements declare solver
-work before checks run" in netlists_and_simulation.md).
-
-The decisions that every change must respect are in
-[../decisions.md](../decisions.md); this file has the rest for its area,
-and the full entries that some of those summarise. Entries refer to each
-other by title; a title that isn't in this file is in another file of
-this directory or in ../decisions.md. A new entry records a choice that
-later changes must respect, with the reason and the rejected
-alternatives; see "Recording decisions" in AGENTS.md.
+Its sections are by topic: a change reads the one for it, and any entry
+elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
+Entries refer to others by title, in this directory or in
+[../decisions.md](../decisions.md), which holds the decisions that apply
+across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 ## A block without a spec
 
@@ -42,6 +35,16 @@ and its case with a spec, which no block used, is what known failures
 cover); `has_spec = False` (the same fact twice in one call); a required
 `spec` argument, written `spec = None` where there is none (the
 restriction already surfaces an accidental omission, at the first use).
+
+## Expectations
+
+**Specs record expectations at declared conditions.** A check uses
+Arrange-Act-Assert code; expectations record values, limits and margins
+without aborting at the first failure. Its `SpecReport` supports
+qualification, sweeps and optimization.
+*Rejected:* plain assertions (pass/fail alone loses margins); specs as
+lists of data-only checks (too weak for conditions, statistics and
+functional checks).
 
 ## Requirements
 
@@ -183,6 +186,17 @@ indices into the requirements, as the current DAC's sweeps its
 receiver's cases (the conditions that its reports name, currents now,
 would become indices).
 
+## Qualification tables
+
+**Current qualification tables are rendered from reports.** READMEs
+link to generated current figures and keep design reasons and historical
+experiments. Generation retains failures, confidence bounds and missing
+verification. The overview's measured areas are checked against committed
+layout goldens; budgets and their reasons remain authored.
+*Rejected:* copying current measurements into several tables (they drift);
+redrawing or simulating to check a table already described by reports
+and goldens. [Usage](../writing_a_block.md#qualification-tables).
+
 ## Sweeps
 
 **Sweeps run the block's own spec, through layout.** A sweep
@@ -275,14 +289,14 @@ writes the same cells as data, which a check reads without a GDS
 reader, with the fingers that the places need); a limit
 declared as data on the spec, which the framework checks (an area is a
 measurement like any other, and specs are tests that record
-expectations; see "Arrange-Act-Assert specs": the limit's value is a
-requirement, data, but the spec checks it); the area of the devices'
-gates or diffusion (a parent places the cell, and the devices' area
-follows from their sizes, which the schematic has); the cell itself for
-specs (they need only its size, and would depend on the layout library's
-types); area in µm², as layouts are discussed (every other measurement
-is in SI units, and the reports' prefixes would apply to µm again: a
-block 2000 µm wide is not 2 kµm wide).
+expectations; see "Specs record expectations at declared conditions":
+the limit's value is a requirement, data, but the spec checks it); the
+area of the devices' gates or diffusion (a parent places the cell, and
+the devices' area follows from their sizes, which the schematic has);
+the cell itself for specs (they need only its size, and would depend on
+the layout library's types); area in µm², as layouts are discussed
+(every other measurement is in SI units, and the reports' prefixes would
+apply to µm again: a block 2000 µm wide is not 2 kµm wide).
 
 **A spec bounds power with a fixed limit on what its bench measures.** A
 block's power is its supply current where it idles, or for a block that
@@ -607,10 +621,10 @@ compares layouts whatever its real size (proposals/done/gradient.md). A
 `Condition` may carry a `Gradient` (ic/ledare/sim/gradient.py): a
 parameter, threshold or current factor; a polarity; a direction; and a
 size, in V/m or a fraction per metre, about the centre of the block's
-cell. `per_gradient(measure, condition)` measures at sixteen conditions,
-as `evaluate` does, each parameter and polarity along x and
-along y at ±10 µV/µm or ±1 %/mm, and returns the parts odd in the
-gradient, per V/m for the threshold (a measurement in volts gives a
+cell. `Gradients(declaration)` prepares sixteen measurements: each
+parameter and polarity along x and y at ±10 µV/µm or ±1 %/mm.
+`gradient_sensitivity` reduces their parts odd in the gradient, per V/m
+for the threshold (a measurement in volts gives a
 length, 1 µm being 1 µV per mV/mm) and per %/mm for the current factor,
 with each parameter's `worst`: the sum of the two polarities' lengths
 of (x, y), the most that two gradients of size one, one per polarity,
@@ -762,24 +776,16 @@ centroid (a device's fingers are at different places, and a quad's
 members' fingers on both sides would get its centroid's shift, which a
 gradient across it doesn't give them).
 
-**The matching levels keep their geometric checks; a spec bounds the
-block's offset per unit of gradient.** For a group of unit fingers, the
-members' difference of threshold or current factor per unit of gradient,
-in the worst direction, is the distance between their centroids, which
-the matching test measures already: precise's common centroid, within
-10 nm along x and along y, bounds it at 0.014 µm, and moderate's
-interdigitation at 0.4 of the group's extent along each axis. What that
-difference does to the block's measurement depends on the circuit: the
-OTA's load counts 0.12 of its distance in the offset for the threshold on
-gf180mcuD and 0.65 on sky130A, but as much as the pair's for the current
-factor, and common shifts of its thresholds, which the quads leave,
-move the systematic offset (0.02 to 0.05 µm). A level is declared in the
-schematic, which has no bench, so that bound is the spec's.
-*Rejected:* a level's bound on the block's offset per unit of gradient
-(a level can't name a bench); validation that a block with a precise
-group has a spec with `per_gradient` (only the low-offset OTA's had one
-then; whether a level should ask for it is open, as is a bound relative
-to the members' random σ, as the drops' rule is).
+**The matching presets keep their geometric checks; a spec bounds the
+block's offset per unit of gradient.** For unit fingers, the worst
+difference of threshold or current factor per unit of gradient is the
+distance between members' centroids. Common-centroid and interdigitation
+checks bound that geometry. Its effect on a circuit's offset depends on
+the devices' roles and gains; the schematic's geometric declarations
+name no bench. The behavioral bound therefore belongs to the spec's
+gradient measurement, independently of the matching preset.
+*Rejected:* a geometric preset's bound on circuit offset (would need a
+bench and a circuit-dependent conversion from geometry to behavior).
 
 **Every spec assumes the gradients that `ic/blocks/process.py` states,
 and gives each a tenth of its budget.** The blocks whose pairs or arrays
@@ -804,8 +810,8 @@ mV/mm) and 3 mV per %/mm; of the preamplifier's 15 mV, 150 µm and
 1.5 mV; of the folded cascode's 16.5 mV (1 % of its full scale), 165 µm
 and 1.65 mV; of the mirror bank's 3.5 %, 350 µm/V (a ratio's error per V/m,
 0.035 % per mV/mm) and 0.35 % per %/mm; the low-offset OTA's as before.
-`per_gradients` gives several measurements from the same sixteen
-simulations, the mirror bank's four outputs' ratios, by key; each
+`gradient_sensitivities` reduces keyed measurements from the same sixteen
+prepared cases, the mirror bank's four outputs' ratios, by key; each
 condition's measurement must have the same keys, or it raises
 ValueError. A spec's docstring and its README say what its picture and
 the other one give, the plain picture where it draws common centroids
@@ -815,7 +821,7 @@ and the quad where it draws a plain pair
 (two specs of one die could assume two processes, and a block could
 assume the gradient that its picture passes); the PDK's descriptor, as
 above (it holds what the PDK publishes, which has no gradient, and the
-size is ours); the framework, beside `per_gradient`'s reference gradients
+size is ours); the framework, beside the reducer's reference gradients
 (those are chosen for the simulator's numbers, linear and above its
 tolerances, and happen to be the same sizes; the assumption is the
 design's, which the framework doesn't make); a share per block chosen by
@@ -826,7 +832,7 @@ the comparators' 5 mV mean limit is for the layout's own asymmetry);
 lowering the Monte Carlo limits to four fifths of the budget, so that
 the gradients' shares came out of it (a change of every spec's limit of
 its own, which the double tail's 26.3 mV after layout on sky130A, over
-four fifths of 30 mV, would fail); one `per_gradient` a measurement, for
+four fifths of 30 mV, would fail); a separate gradient population per measurement, for
 the mirror bank's four ratios (64 simulations of one operating point,
 where 16 give all four); a measurement that returns a tuple or an array
 (its parts unnamed, where the keys name the outputs that the limits'
@@ -851,6 +857,6 @@ as a mobility-only stress model (the multiplier also scales charge).
 ## Deferred
 
 * **Optimizer and gm/Id characterization.** Tools outside the blocks
-  (decisions.md, "Optimizers live outside generators"): an optimizer that
+  (decisions.md, "Strict scope, enforced by the build"): an optimizer that
   sizes a block by its spec's margins, and the devices' gm/Id
   characterization.

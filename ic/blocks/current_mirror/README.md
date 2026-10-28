@@ -102,13 +102,15 @@ The base and variant layout goldens live in [golden/](golden/). Update them with
 ## Matching
 
 M1 and M2 are a matched group at the moderate level (`intents=` in
-`current_mirror.py`; see "Symmetry and matching" in
-[concepts.md](../../ledare/docs/concepts.md)), as a mirror that sets a
-ratio is: the ratio is what the block is for, and the spec holds it
-within 10 % and its spread from mismatch within 15 % at 3 sigma. M2 is
-`ratio` units of M1's size, so the group states the ratio too, and the
-matching test (`:current_mirror_<pdk>_matching`) compares the two finger
-for finger.
+`current_mirror.py`; see "Matching helpers and overrides" in
+[intents.md](../../ledare/docs/intents.md#matching-helpers-and-overrides)
+and "Blocks declare their groups at the levels their targets ask for" in
+[decisions/blocks.md](../../ledare/docs/decisions/blocks.md)), as a
+mirror that sets a ratio is: the ratio is what the block is for, and the
+spec holds it within 10 % and its spread from mismatch within 15 % at 3
+sigma. M2 is `ratio` units of M1's size, so the group states the ratio
+too, and the matching test (`:current_mirror_<pdk>_matching`) compares
+the two finger for finger.
 
 The layout meets minimal on both PDKs, and of moderate's rules the
 current direction (half of each member's sources on the left),

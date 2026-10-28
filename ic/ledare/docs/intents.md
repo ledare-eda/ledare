@@ -31,7 +31,10 @@ physical relationship; neither implies electrical equality. A ratioed mirror
 can be a matched group without either structural declaration.
 
 Validation requires at least two members of one kind and one unit in each
-matched group (see "Symmetry and matching" in [concepts.md](concepts.md)).
+matched group. Members are MOSFETs of one polarity, cell, finger width
+and length, PDK resistors or capacitors of one cell and size, or instances
+of one module. Their whole numbers of units can state a ratio as well as a
+match, and a part can belong to overlapping groups with different presets.
 Intents on the same members combine additively, independently of
 declaration order, and identical intents are deduplicated. The resulting
 intents are module content and affect its hash; whether a helper or a
@@ -39,15 +42,16 @@ handwritten declaration contributed them does not.
 
 ## Matching helpers and overrides
 
-The helpers return tuples, expanded with `*` into `intents`. Their default
-requirements preserve the former matching grades:
+The helpers return tuples, expanded with `*` into `intents`. They use
+Hastings's (*The Art of Analog Layout*) grades as cumulative presets of
+checkable properties. A preset does not predict a mismatch: physical
+models do not cover every effect of these techniques.
 
-* `minimal_match`: unit devices, gate direction, proximity.
-* `moderate_match`: those plus current direction, interdigitation, end dummies,
-  equal diffusion lengths and metal coverage; electrically, matched wiring drops.
-* `precise_match`: those plus common centroid, equal second moments, compact
-  placement, equal well edges and no unrelated metal; electrically, per-unit
-  coupling as well as wiring drops.
+| Preset | Typical use | Geometric requirements added | Default electrical requirements |
+|---|---|---|---|
+| `minimal_match` | Devices whose mismatch is a small part of the block's error: bias and tail mirrors, cascodes, switches | Unit devices drawn alike, gates in one direction, next to each other | None |
+| `moderate_match` | Input pairs of amplifiers whose spec limits the offset, mirrors that set ratios, loads, latches, switches whose mismatch is a fair part of an offset | Also: interdigitation or common centroid, the same current direction, end dummies, equal diffusion lengths and metal coverage | Matched wiring drops |
+| `precise_match` | Comparator and low-offset input pairs, references, DAC sources and capacitors | Also: common centroid with equal second moments (a quad, or ABBA BAAB in one row; one-row ABBA meets moderate), compact placement, equal well edges, no unrelated metal over the gates | Matched wiring drops and per-unit coupling |
 
 An electrical override selects the helper's electrical contribution:
 

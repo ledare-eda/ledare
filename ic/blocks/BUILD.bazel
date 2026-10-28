@@ -1,4 +1,6 @@
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
 load(":users.bzl", "USERS")
 
 package(default_visibility = [":users"])
@@ -16,4 +18,66 @@ package_group(
 py_library(
     name = "process",
     srcs = ["process.py"],
+)
+
+# The layouts whose measured areas the Area and power table publishes.
+# These are source goldens: checking the table needs no drawing or simulation.
+_AREA_GOLDENS = [
+    "//ic/blocks/buffer:buffer_layout_golden.textproto",
+    "//ic/blocks/buffer:inverter_x3_layout_golden.textproto",
+    "//ic/blocks/cdac:cdac_layout_golden.textproto",
+    "//ic/blocks/current_dac:current_dac_layout_golden.textproto",
+    "//ic/blocks/current_mirror:golden/current_mirror_layout_golden.textproto",
+    "//ic/blocks/double_tail:golden/double_tail_layout_golden.textproto",
+    "//ic/blocks/folded_cascode:folded_cascode_layout_golden.textproto",
+    "//ic/blocks/inverter:inverter_layout_golden.textproto",
+    "//ic/blocks/miller_ota:miller_ota_layout_golden.textproto",
+    "//ic/blocks/mirror_bank:mirror_bank_layout_golden.textproto",
+    "//ic/blocks/ota:golden/ota_fast_layout_golden.textproto",
+    "//ic/blocks/ota:golden/ota_layout_golden.textproto",
+    "//ic/blocks/ota:golden/ota_low_offset_layout_golden.textproto",
+    "//ic/blocks/power_switch:power_switch_layout_golden.textproto",
+    "//ic/blocks/preamp:preamp_layout_golden.textproto",
+    "//ic/blocks/rc_lowpass:rc_lowpass_layout_golden.textproto",
+    "//ic/blocks/strongarm:golden/strongarm_layout_golden.textproto",
+    "//ic/blocks/voltage_divider:voltage_divider_layout_golden.textproto",
+]
+
+_AREA_ARGS = ["--readme=$(rlocationpath README.md)"] + [
+    "--golden=$(rlocationpath " + golden + ")"
+    for golden in _AREA_GOLDENS
+]
+
+_AREA_DEPS = [
+    "//ic/ledare/layout:golden_py_pb2",
+    "//tools/python:protobuf",
+    "@rules_python//python/runfiles",
+]
+
+py_binary(
+    name = "area_table",
+    srcs = ["area_table.py"],
+    args = _AREA_ARGS,
+    data = ["README.md"] + _AREA_GOLDENS,
+    deps = _AREA_DEPS,
+)
+
+py_test(
+    name = "area_table_check",
+    size = "small",
+    srcs = ["area_table.py"],
+    args = _AREA_ARGS,
+    data = ["README.md"] + _AREA_GOLDENS,
+    main = "area_table.py",
+    deps = _AREA_DEPS,
+)
+
+py_test(
+    name = "area_table_test",
+    size = "small",
+    srcs = ["area_table_test.py"],
+    deps = [
+        ":area_table",
+        "//ic/ledare/layout:golden_py_pb2",
+    ],
 )
