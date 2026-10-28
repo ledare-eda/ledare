@@ -1,17 +1,18 @@
-"""Tests fingers.py on the pictures of the rows engine's tests (those of
-rows/testing.py, and the random ones of its golden test) and the layouts of
-rows_check_test.py: each device has as many fingers as the layout drew,
-each finger its source where the rows' flips put it, and each its run of
-diffusion where the rows' shared regions and gaps put it. Then transistors
-drawn with shapes, their gates along y and along x; blocks placed as they
-are, mirrored and turned, and beside a parent's diffusion and wells; the
+"""Tests fingers.py on the rows of the placement's tests, as native
+placement places them (`testing.placed`): the pictures of
+rows/testing.py, the random ones of `testing.random_pictures`, and the
+rows of rows_check_test.py: each device has as many fingers as the
+placement drew, each finger its source where the rows' flips put it, and
+each its run of diffusion where the rows' shared regions and gaps put
+it; and the finished layouts of rows_check_test. Then transistors drawn
+with shapes, their gates along y and along x; blocks placed as they are,
+mirrored and turned, and beside a parent's diffusion and wells; the
 n-wells' edges near NMOS beside a well and PMOS in one; and channels that
 are no finger of one device. Every block's golden test recognises the
 fingers of its layouts too (see block_golden.py)."""
 
 from __future__ import annotations
 
-import dataclasses
 import unittest
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
@@ -22,10 +23,10 @@ from ic.ledare.layout import mos, rows_check_test
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.fingers import Edge, Finger, FingerError, Side
 from ic.ledare.layout.geometry import Rect, Transform
-from ic.ledare.layout.layout import Item, Layout, Transistors, layout, tap
-from ic.ledare.layout.rows import RowsError, Stack, mirroring, planning, testing
-from ic.ledare.layout.rows.drawing import DrawnRows
-from ic.ledare.layout.rows.plan import stack
+from ic.ledare.layout.layout import Layout, NativeRows, tap
+from ic.ledare.layout.layout import row as declared_row
+from ic.ledare.layout.rows import mirroring, planning, testing
+from ic.ledare.layout.rows.plan import CellRow, Taps, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
@@ -65,14 +66,24 @@ def _package(devices: Mapping[str, circuit_pb2.Mosfet]) -> circuit_pb2.Package:
     return circuit_pb2.Package(modules=[module], top="rows")
 
 
-def _cell(drawn: DrawnRows) -> Cell:
-    """The shapes of rows drawn on their own, as a cell of the module
+def _cell(placed: NativeRows) -> Cell:
+    """The shapes of rows placed on their own, as a cell of the module
     "rows"."""
     cell = Cell("rows")
-    for shape in drawn.shapes:
+    for shape in placed.shapes:
         cell.add(shape.layer, shape.rect, shape.net)
     cell.freeze()
     return cell
+
+
+def _declared(placed: NativeRows) -> list[CellRow]:
+    """The declarations of `placed`'s rows of transistors and taps, from
+    the top down."""
+    return [
+        r.declaration
+        for r in placed.rows
+        if isinstance(r.declaration, (Transistors, Taps))
+    ]
 
 
 def _sides(group: mos.Group) -> list[tuple[str, Side | None]]:
@@ -91,28 +102,28 @@ def _sides(group: mos.Group) -> list[tuple[str, Side | None]]:
 
 
 def _planned(
-    plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]
+    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[planning.MosRow]:
-    """The transistor rows of `plan`, bottom up, as the library plans
+    """The transistor rows of `rows`, bottom up, as native placement plans
     them."""
-    device_image, image = mirroring.mirror_map(plan.cell_rows(), devices)
+    device_image, image = mirroring.mirror_map(rows, devices)
     return [
         row
-        for row in planning.plan(plan.cell_rows(), devices, image, device_image)
+        for row in planning.plan(rows, devices, image, device_image)
         if isinstance(row, planning.MosRow)
     ]
 
 
 def _flips(
-    plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]
+    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> list[list[tuple[str, Side | None]]]:
-    """The fingers of each transistor row of `plan`, bottom up, from left
+    """The fingers of each transistor row of `rows`, bottom up, from left
     to right, with their sources' sides, as the rows' flips put them: a
     mirrored row's right half is its images' groups, mirrored; and the
     row's dummies at its outer ends, named "dummy", whose sources and
     drains are on one net."""
-    rows: list[list[tuple[str, Side | None]]] = []
-    for row in _planned(plan, devices):
+    found: list[list[tuple[str, Side | None]]] = []
+    for row in _planned(rows, devices):
         places = [place for group in row.groups for place in _sides(group)]
         if row.symmetric:
             for group in reversed(row.images):
@@ -120,8 +131,8 @@ def _flips(
                     (device, _ACROSS[side]) for device, side in reversed(_sides(group))
                 ]
         dummies: list[tuple[str, Side | None]] = [("dummy", None)] * row.dummies
-        rows.append(dummies + places + dummies)
-    return rows
+        found.append(dummies + places + dummies)
+    return found
 
 
 def _numbered(groups: Sequence[mos.Group]) -> list[int]:
@@ -140,15 +151,17 @@ def _numbered(groups: Sequence[mos.Group]) -> list[int]:
     return runs
 
 
-def _runs(plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]) -> list[list[int]]:
+def _runs(
+    rows: Sequence[CellRow], devices: Mapping[str, circuit_pb2.Mosfet]
+) -> list[list[int]]:
     """The run of diffusion of each finger of each transistor row of
-    `plan`, bottom up, from left to right, numbered from 0 in each row. A
+    `rows`, bottom up, from left to right, numbered from 0 in each row. A
     mirrored row's right half is its images' runs, mirrored, and its two
     halves are in one run at the axis where both end on one net, with
     fingers of one width (`building.build_mos` then draws the region at
     the axis whole, in both halves)."""
-    rows: list[list[int]] = []
-    for row in _planned(plan, devices):
+    found: list[list[int]] = []
+    for row in _planned(rows, devices):
         runs = _numbered(row.groups)
         if row.symmetric:
             images = _numbered(row.images)
@@ -158,8 +171,8 @@ def _runs(plan: Stack, devices: Mapping[str, circuit_pb2.Mosfet]) -> list[list[i
             runs += [axis + images[-1] - run for run in reversed(images)]
         # The dummies share the runs at the row's ends.
         runs = [runs[0]] * row.dummies + runs + [runs[-1]] * row.dummies
-        rows.append(runs)
-    return rows
+        found.append(runs)
+    return found
 
 
 def _clusters(found: list[Finger]) -> list[list[Finger]]:
@@ -222,23 +235,24 @@ class RowsTest(unittest.TestCase):
         tech: Tech,
         cell: Cell,
         package: circuit_pb2.Package,
-        drawn: DrawnRows,
+        placed: NativeRows,
         devices: Mapping[str, circuit_pb2.Mosfet],
     ) -> list[Finger]:
         found = fingers_lib.fingers(cell, package)
-        self.assertEqual(_counts(found), dict(drawn.fingers), name)
+        self.assertEqual(_counts(found), dict(placed.fingers), name)
         self.assertEqual(
-            sum(_dummies(found).values()), sum(m.fingers for m in drawn.dummies), name
+            sum(_dummies(found).values()), sum(m.fingers for m in placed.dummies), name
         )
         self.assertEqual(
             {d.name: d.mosfet.fingers for d in cell.dummies}, _dummies(found), name
         )
         self.assertEqual({f.direction for f in found}, {"y"}, name)
-        self.assertEqual(_rows(found), _flips(drawn.plan.placement, devices), name)
+        rows = _declared(placed)
+        self.assertEqual(_rows(found), _flips(rows, devices), name)
         # The lengths of diffusion at a run's ends and between runs don't
         # depend on the gates' length.
         d = mos.dimensions(tech, min(m.length_nm for m in devices.values()))
-        clusters, runs = _clusters(found), _runs(drawn.plan.placement, devices)
+        clusters, runs = _clusters(found), _runs(rows, devices)
         for k, (row, numbers) in enumerate(zip(clusters, runs, strict=True)):
             self._check_runs(f"{name}, row {k}", row, numbers, d)
         return found
@@ -264,49 +278,43 @@ class RowsTest(unittest.TestCase):
             previous = diffusion
 
     def test_pictures(self) -> None:
-        """`testing`'s pictures, those that can be laid out (`stuck` can't
-        on sky130A): in `stuck`, M2 and M7 are on the same nets, which the
-        error names."""
+        """`testing`'s pictures, each row's sources and drains up, all of
+        which native placement places: in `stuck`, M2 and M7 are on the
+        same nets, which the error names."""
         for pdk in testing.PDKS:
             tech = testing.tech(pdk)
-            for name, (picture, devices, ports) in testing.pictures(tech.pdk).items():
-                try:
-                    drawn = testing.draw(tech, picture, devices, ports)
-                except RowsError:
-                    continue
+            for name, (picture, devices) in testing.pictures(tech.pdk).items():
                 with self.subTest(pdk=pdk, picture=name):
-                    self._parallel(name, tech, drawn, devices)
+                    placed = testing.placed(tech, picture, devices)
+                    self._parallel(name, tech, placed, devices)
 
     def test_random_pictures(self) -> None:
-        """The golden test's random pictures (`testing.random_pictures`),
-        those that can be laid out, as `test_pictures` checks them."""
+        """The random pictures (`testing.random_pictures`), all of which
+        native placement places, as `test_pictures` checks them."""
         for pdk in testing.PDKS:
             tech = testing.tech(pdk)
-            for name, picture, devices, ports in testing.random_pictures(tech):
-                try:
-                    drawn = testing.draw(tech, picture, devices, ports)
-                except RowsError:
-                    continue
+            for name, picture, devices in testing.random_pictures(tech):
                 with self.subTest(pdk=pdk, picture=name):
-                    self._parallel(name, tech, drawn, devices)
+                    placed = testing.placed(tech, picture, devices)
+                    self._parallel(name, tech, placed, devices)
 
     def _parallel(
         self,
         name: str,
         tech: Tech,
-        drawn: DrawnRows,
+        placed: NativeRows,
         devices: Mapping[str, circuit_pb2.Mosfet],
     ) -> None:
-        """Checks the fingers of rows drawn on their own, as `_check` does;
+        """Checks the fingers of rows placed on their own, as `_check` does;
         or, where devices are on the same nets, that the error names
         them."""
         nets: dict[tuple[str, frozenset[str]], list[str]] = defaultdict(list)
         for device, m in sorted(devices.items()):
             nets[(m.g, frozenset((m.s, m.d)))].append(device)
         parallel = [names for names in nets.values() if len(names) > 1]
-        cell, package = _cell(drawn), _package(devices)
+        cell, package = _cell(placed), _package(devices)
         if not parallel:
-            self._check(name, tech, cell, package, drawn, devices)
+            self._check(name, tech, cell, package, placed, devices)
             return
         with self.assertRaises(FingerError) as raised:
             fingers_lib.fingers(cell, package)
@@ -317,25 +325,28 @@ class RowsTest(unittest.TestCase):
             )
 
     def test_rows_check_cases(self) -> None:
-        """The layouts that rows_check_test checks with DRC and LVS: rows of
+        """The rows that rows_check_test places and checks with DRC: rows of
         one polarity and both, of fingers, widths, lengths and multipliers,
-        interdigitated, mirrored, with nets without an image, crossing and
-        as blocks, as `_check` checks rows; and its other cases (an
+        interdigitated, mirrored and with dummies, as `_check` checks rows,
+        each device's fingers the schematic's; and its other cases (an
         inverter with via stacks, a chain of two stages, and any that it
-        adds to `_cases` alone), whose fingers must be the schematic's."""
+        adds to `_cases` alone), finished layouts, whose fingers must be
+        the schematic's."""
         for pdk_name in testing.PDKS:
             pdk = pdk_lib.load(pdk_name)
+            tech = Tech(pdk)
             checked: set[str] = set()
-            for name, block, items in _rows_check(pdk):
+            for name, rows in _rows_check(pdk):
                 checked.add(name)
                 with self.subTest(pdk=pdk_name, case=name):
-                    layout_ = Layout(block, pdk)
-                    drawn = layout_.rows(stack("core", rows=(*items,)))
-                    cell = layout_.finish()
-                    found = self._check(
-                        name, layout_.tech, cell, block.package, drawn, _mosfets(block)
+                    cell, placed = rows_check_test._placed(rows, pdk)
+                    devices = _mosfets(rows.block)
+                    package = rows.block.package
+                    found = self._check(name, tech, cell, package, placed, devices)
+                    self.assertEqual(
+                        _counts(found),
+                        {n: m.fingers * m.multiplier for n, m in devices.items()},
                     )
-                    self.assertEqual(_counts(found), layout_.drawn)
             others = rows_check_test._cases(pdk)
             self.assertLessEqual({"vias", "chain"}, set(others) - checked)
             for name, make in others.items():
@@ -365,14 +376,14 @@ class RowsTest(unittest.TestCase):
                 ]
 
             with self.subTest(pdk=pdk_name, case="fingers"):
-                found = _laid_out(pdk, rows_check_test._fingers(n))
+                found = _placed(pdk, rows_check_test._fingers(n))
                 for count in range(1, 5):
                     self.assertEqual(
                         [(f.sa, f.sb) for f in found if f.device == f"M{count}"],
                         lengths(count),
                     )
             with self.subTest(pdk=pdk_name, case="symmetric"):
-                found = _laid_out(pdk, rows_check_test._symmetric(n))
+                found = _placed(pdk, rows_check_test._symmetric(n))
                 across = sorted(
                     (f for f in found if f.device in ("M3", "M4")),
                     key=lambda f: f.channel.x0,
@@ -395,15 +406,7 @@ class RowsTest(unittest.TestCase):
             pdk = pdk_lib.load(pdk_name)
             n = rows_check_test._Kind(pdk, nmos=True)
             d = mos.dimensions(Tech(pdk), n.length)
-            case = rows_check_test._dummies_at_bulk(n)
-            layout_ = Layout(case.block, pdk)
-            rows: list[Item] = list(testing.rows_of(case.picture))
-            for k, count in case.dummies:
-                row = rows[k]
-                assert isinstance(row, Transistors)
-                rows[k] = dataclasses.replace(row, dummies=count)
-            layout_.rows(stack("core", rows=(*rows,)))
-            found = fingers_lib.fingers(layout_.finish(), case.block.package)
+            found = _placed(pdk, rows_check_test._dummies_at_bulk(n))
             with self.subTest(pdk=pdk_name):
                 pair = [f for f in found if f.device in ("M3", "M4")]
                 dummies = [
@@ -434,34 +437,23 @@ class RowsTest(unittest.TestCase):
             self.assertEqual({f.module for f in found}, {stage.name})
 
 
-def _laid_out(pdk: Pdk, rows: rows_check_test._Rows) -> list[Finger]:
-    """The fingers of a rows_check_test case's rows, laid out on `pdk`."""
-    layout_ = Layout(rows.block, pdk)
-    layout_.rows(stack("core", rows=(*testing.rows_of(rows.picture),)))
-    return fingers_lib.fingers(layout_.finish(), rows.block.package)
+def _placed(pdk: Pdk, rows: rows_check_test._Rows) -> list[Finger]:
+    """The fingers of a rows_check_test case's rows, placed on `pdk` as it
+    places them, with the dummies that the cell reports."""
+    cell, _ = rows_check_test._placed(rows, pdk)
+    return fingers_lib.fingers(cell, rows.block.package)
 
 
-def _rows_check(pdk: Pdk) -> Iterator[tuple[str, Block, list[Item]]]:
-    """rows_check_test's pictures, by case: each block and its picture's
-    rows, with the dummies that the case states."""
-
-    def items(rows: rows_check_test._Rows) -> list[Item]:
-        found: list[Item] = list(testing.rows_of(rows.picture))
-        for k, count in rows.dummies:
-            row = found[k]
-            assert isinstance(row, Transistors)
-            found[k] = dataclasses.replace(row, dummies=count)
-        return found
-
+def _rows_check(pdk: Pdk) -> Iterator[tuple[str, rows_check_test._Rows]]:
+    """rows_check_test's cases of rows, by name: each block and its
+    picture, with the dummies that the case states."""
     n = rows_check_test._Kind(pdk, nmos=True)
     p = rows_check_test._Kind(pdk, nmos=False)
     for name, one in rows_check_test._ONE.items():
         for kind in (n, p):
-            rows = one(kind)
-            yield f"{name}_{kind.name}", rows.block, items(rows)
+            yield f"{name}_{kind.name}", one(kind)
     for name, both in rows_check_test._BOTH.items():
-        rows = both(n, p)
-        yield name, rows.block, items(rows)
+        yield name, both(n, p)
 
 
 # --- Transistors drawn with shapes -----------------------------------------
@@ -833,19 +825,18 @@ def stage(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     )
 
 
-@layout(schematic=stage)
-def stage_layout(p: NoParameters, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
+def _stage_cell(pdk: Pdk) -> Cell:
+    """The stage's rows placed, MP above MN between their taps, and nothing
+    routed, which fingers don't need: the layout's cell, frozen."""
+    layout = Layout(stage(NoParameters(), pdk), pdk)
+    layout.place_rows(
+        tap("vdd", name="vdd"),
+        declared_row("MP", name="pmos", sd="up"),
+        declared_row("MN", name="nmos", sd="down"),
+        tap("vss", name="vss"),
     )
+    layout.cell.freeze()
+    return layout.cell
 
 
 # Each instance's orientation: its rotation, and whether it is mirrored.
@@ -894,12 +885,11 @@ class PlacedTest(unittest.TestCase):
     def test_mirrored_and_turned(self) -> None:
         pdk = pdk_lib.load("sky130A")
         block = stages(NoParameters(), pdk)
-        child = stage_layout(NoParameters(), pdk)
+        child = _stage_cell(pdk)
         own = fingers_lib.fingers(child, stage(NoParameters(), pdk).package)
         # MN's two fingers share their drain, between their sources.
-        self.assertEqual(
-            sorted(str(f.source) for f in own if f.device == "MN"), ["left", "right"]
-        )
+        mn = sorted((f for f in own if f.device == "MN"), key=lambda f: f.channel.x0)
+        self.assertEqual([f.source for f in mn], ["left", "right"])
         cell = Cell(block.name)
         transforms: dict[str, Transform] = {}
         for k, (name, (rotation, mirror)) in enumerate(_ORIENTATIONS.items()):

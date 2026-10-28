@@ -85,6 +85,7 @@ py_test(
         "//ic/ledare:requirements_test_py_pb2",
         "//ic/ledare:units",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:inverter_case",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:sky130A",

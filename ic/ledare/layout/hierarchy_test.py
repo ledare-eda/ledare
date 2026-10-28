@@ -7,7 +7,8 @@ import re
 import unittest
 
 from ic.ledare import units, units_pb2
-from ic.ledare.layout import connections
+from ic.ledare.layout import geometry
+from ic.ledare.layout.inverter_case import draw_inverter, draw_stage
 from ic.ledare.layout.layout import (
     Cell,
     Instance,
@@ -15,11 +16,7 @@ from ic.ledare.layout.layout import (
     LayoutError,
     Rect,
     layout,
-    row,
-    tap,
 )
-from ic.ledare.layout.routing.pictures import draw, expand, parse
-from ic.ledare.layout.rows.plan import stack
 from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import (
@@ -47,24 +44,18 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    )
+    """The inverter routed from a picture (`inverter_case`): each signal's
+    pin an m3 wire of m3's least width, the output's from the via on the
+    PMOS's drain, whose m3 pad is wider than the wire, up to the top edge,
+    and each supply's a strap from the bottom edge to the top."""
+    draw_inverter(layout)
 
 
 @layout(schematic=inverter)
 def stub_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The inverter, with a second pin of its input: the foot of its
     column, as tall as the column's layer's least width."""
-    layout.rows(stack("core", rows=(tap("vdd"), "MP", "MN", tap("vss"))))
+    draw_inverter(layout)
     (column,) = [pin for pin in layout.cell.pins if pin.net == "a"]
     rect = column.rect
     least = layout.tech.width(column.layer)
@@ -88,10 +79,15 @@ def _place(layout: Layout) -> tuple[Instance, Instance]:
 
 @layout(schematic=chain)
 def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """The inverters side by side, their pins joined: the supplies' first,
+    vdd's 1 um wide, low across the blocks, where only their straps reach,
+    below the signals' pins, which rise from the gates and the drains to
+    the top edge."""
     _place(layout)
-    for net in ("vss", "a", "mid", "y"):
-        layout.connect(net)
+    layout.connect("vss")
     layout.connect("vdd", width=1000)
+    for net in ("a", "mid", "y"):
+        layout.connect(net)
 
 
 @generator(
@@ -110,19 +106,9 @@ def stage(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=stage)
 def stage_layout(p: units_pb2.Length, layout: Layout) -> None:
     """The input's pin from the bottom edge up to the gates, and the
-    output's from the NMOS drain down below them up to the top edge."""
-    plan = layout.plan(
-        stack(
-            "core",
-            rows=(
-                tap("vdd"),
-                "MP",
-                "MN",
-                tap("vss"),
-            ),
-        )
-    ).placement
-    layout.rows(plan.port("a", reach="bottom").port("y", reach="top"))
+    output's from the NMOS drain down below them up to the top edge
+    (`draw_stage`)."""
+    draw_stage(layout)
 
 
 @generator(parameters=units_pb2.Length, ports=_PORTS)
@@ -148,50 +134,6 @@ def loop(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 def stages_layout(p: units_pb2.Length, layout: Layout) -> None:
     layout.side_by_side(
         layout.instance("X1", stage_layout), layout.instance("X2", stage_layout)
-    )
-    for net in ("vss", "a", "mid", "y", "vdd"):
-        layout.connect(net)
-
-
-# The inverter drawn from a routing picture: each signal's pin an m3 wire
-# of m3's least width, the output's from the via on the PMOS's drain, whose
-# m3 pad is wider than the wire, up to the top edge, and each supply's a
-# strap from the bottom edge to the top.
-_PICTURE = """
-                A     V            Y         W
-top             ↑     ↑            ↑         ↑
-                ║@a   ║@vdd↕       ║@y  @vss↕║
-vdd          ←──║─────•─[─ vdd ────║─────────║─]→
-pmos          [ ║     ║ vdd.sd↑    ║         ║ ]  # MP
-              [ ║     ║      y.sd↓ •         ║ ]
-              [ ║     ║  a.g       ║         ║ ]
-                ║     ║   │        ║         ║
-                •━━━━━║━━━•        ║         ║
-                      ║   │        ║         ║
-nmos          [       ║  a.g       ║         ║ ]  # MN
-              [       ║      y.sd↓ •         ║ ]
-              [       ║ vss.sd↓              ║ ]
-vss          ←[───────║── vss ─────────────]─•──→
-                      ║                      ║
-bottom                ↓                      ↓
-"""
-
-
-@layout(schematic=inverter)
-def pictured_layout(p: units_pb2.Length, layout: Layout) -> None:
-    native = layout.place_rows(
-        tap("vdd", name="vdd"),
-        row("MP", name="pmos", sd="up"),
-        row("MN", name="nmos", sd="down"),
-        tap("vss", name="vss"),
-    )
-    draw(layout, expand(parse(_PICTURE), native, name="inverter"), native)
-
-
-@layout(schematic=chain)
-def pictured_chain_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.side_by_side(
-        layout.instance("X1", pictured_layout), layout.instance("X2", pictured_layout)
     )
     for net in ("vss", "a", "mid", "y", "vdd"):
         layout.connect(net)
@@ -360,7 +302,7 @@ class ConnectTest(unittest.TestCase):
         for name in _PDKS:
             with self.subTest(pdk=name):
                 pdk = pdk_lib.load(name)
-                cell = pictured_chain_layout(units.um(2.4), pdk)
+                cell = chain_layout(units.um(2.4), pdk)
                 first, second = cell.instances
                 # mid's m3: the parent's, the first's output's and the
                 # second's input's.
@@ -378,7 +320,7 @@ class ConnectTest(unittest.TestCase):
                     (a, b)
                     for i, a in enumerate(mid)
                     for b in mid[i + 1 :]
-                    if a.distance(b) < space and not connections.joined(a, b, mid)
+                    if a.distance(b) < space and not geometry.joined(a, b, mid)
                 ]
                 self.assertEqual(notches, [])
 

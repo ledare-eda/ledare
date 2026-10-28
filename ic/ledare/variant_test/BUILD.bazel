@@ -45,7 +45,10 @@ ledare_block(
     simulations = simulation_schedule(planning_batches = 2),
     spec = "sized_spec:SizedSpec",
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
-    deps = [":sized_py_pb2"],
+    deps = [
+        ":sized_py_pb2",
+        "//ic/ledare/layout/routing/pictures",
+    ],
 )
 
 # In the block's own package, a variant may set any parameter, here the

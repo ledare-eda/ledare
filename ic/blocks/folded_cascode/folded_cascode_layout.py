@@ -29,7 +29,7 @@ axis (bias, bias2), MB2's and MB6's gates (bias) and MB1's drains
 (diode).
 
 Three pairs of nets cross the axis, each in the channel where its
-contacts are, on four m2 tracks as the rows engine's crossings are
+contacts are, on four m2 tracks as the rows engine's crossings were
 (pictures.md, "Ends at nothing"): `p1` and `p2`, the mirror's drains,
 between the mirror and the PMOS cascodes (pc3 to pc0), from I and J to
 their images; `f1` and `f2`, the folding nodes, between the lower sink

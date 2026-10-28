@@ -1,30 +1,25 @@
-"""Checks of the techniques that a cell's rows state in their plan, made
-from the drawn cell: so far, where each pair of nets that cross the axis
-crosses (`misplaced`), the dummy fingers at the rows' ends (`undummied`),
-the columns kept off a clear group's rows (`uncleared`), and the metal and
-tap-rail connections of column shields (`unshielded`). Authored routing on
-native rows (`Layout.place_rows`), such as a routing picture's, states its
-techniques with `Layout.state` instead (`Shielded`, `Cleared`, `Spaced`,
-`Widened`), which `unshielded_columns`, `uncleared_rows`, `unspaced_nets`
-and `narrow_wires` check.
+"""Checks of the techniques that a cell's rows state, made from the drawn
+cell: the dummy fingers at the native rows' ends, as their declarations
+state them (`undummied`), and the techniques that authored routing on
+native rows (`Layout.place_rows`), such as a routing picture's, states
+with `Layout.state` (`Shielded`, `Cleared`, `Spaced`, `Widened`), which
+`unshielded_columns`, `uncleared_rows`, `unspaced_nets` and
+`narrow_wires` check.
 
-A technique is chosen in the rows' plan, by the rows' generator, a block's
-author, an agent or a solver, and the library draws it by its rules. These
-checks don't trust either: they read the cell's shapes, as LVS reads them
-for the connections and `pinning` for the pins, and compare them with what
-the plan states. `Layout.finish` runs them on every cell that has rows, in
+A technique is chosen by a block's author, an agent or a solver, and the
+library or the lowering draws it by its rules. These checks don't trust
+either: they read the cell's shapes, as LVS reads them for the
+connections and `pinning` for the pins, and compare them with what was
+stated. `Layout.finish` runs them on every cell that has rows, in
 milliseconds, as it checks the pins.
 
-The rows' axis is at x = 0, where `Layout.rows` draws them, and their rows
-are the bands of diffusion and taps that stack from the top of the rows
-down, one per row of the plan: channel k is the gap between the bands of
-rows k - 1 and k, channel 0 above the top band and the last below the
-bottom one. A pair crosses the axis on "m2" tracks of its own, above the
-other tracks of its channel. A transistor's finger is a "diff" shape
-without a net, its channel (cell.proto), whose gate is the net of the
-"poly" over it, and whose source and drain are the nets of the "diff"
-shapes beside it: a device's fingers are the channels with its gate, and
-its source and drain beside them, as fingers.py recognises them.
+The rows' axis is at x = 0, and their rows are the bands of diffusion and
+taps that stack from the top of the rows down, one per row of
+transistors or taps. A transistor's finger is a "diff" shape without a
+net, its channel (cell.proto), whose gate is the net of the "poly" over
+it, and whose source and drain are the nets of the "diff" shapes beside
+it: a device's fingers are the channels with its gate, and its source and
+drain beside them, as fingers.py recognises them.
 """
 
 from __future__ import annotations
@@ -36,18 +31,8 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import primitives
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import mirroring
-from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.mirroring import shield_map, spacing_pairs
 from ic.ledare.layout.rows.native import Capacitors, Native, Resistors, own_nets
-from ic.ledare.layout.rows.plan import (
-    CellRow,
-    Seg,
-    Stack,
-    Taps,
-    Transistors,
-    grouped,
-)
+from ic.ledare.layout.rows.plan import CellRow, Transistors
 from ic.ledare.layout.tech import Tech
 
 # The rows' active layers, whose bands are the rows.
@@ -72,9 +57,8 @@ class Shielded:
 @dataclass(frozen=True)
 class Cleared:
     """Native rows, next to each other, over which no metal of a net but
-    theirs crosses, as a routing picture's `clear(*rows)` states it: the
-    rows engine's `group(columns="clear")`, on every metal
-    (`uncleared_rows`)."""
+    theirs crosses, on every metal, as a routing picture's `clear(*rows)`
+    states it (`uncleared_rows`)."""
 
     rows: tuple[str, ...]
 
@@ -275,109 +259,27 @@ def bands(shapes: Collection[Shape], rows: Rect) -> list[tuple[int, int]]:
     return joined[::-1]
 
 
-def misplaced(shapes: Collection[Shape], rows: Rect, plan: Stack) -> list[str]:
-    """How the crossings that rows drew from `plan`, within `rows`, their
-    extent, differ from where the plan states them, from the cell's
-    `shapes`: each net of a pair that crosses has "m2" across the axis,
-    x = 0, in its crossing's channel, between the rows above and below it,
-    which the cell's diffusion and taps give (`bands`). If those aren't as
-    many as the plan's rows, the channels can't be found, and that is the
-    problem. (A net may cross the axis elsewhere too: a track of a split
-    net's side whose terminal is on the axis, in a row that isn't
-    mirrored, reaches across it.) The highest crossing of each net gives
-    the pair's two axis tracks. Four-track pairs also have both nets'
-    horizontal metal at those heights and one pitch outside them; a
-    two-track pair has each net only on its own axis track. These checks
-    read rectangles, not the router's track counts or column placements."""
-    if not plan.crossings:
-        return []
-    found = bands(shapes, rows)
-    count = len(plan.cell_rows())
-    if len(found) != count:
-        return [
-            f"the rows' diffusion and taps are in {len(found)} bands from y = "
-            f"{_um(rows.y0)} to {_um(rows.y1)} um, but their plan has "
-            f"{count} rows, so the channels where its pairs cross the "
-            "axis can't be found"
-        ]
-    problems: list[str] = []
-    for c in plan.crossings:
-        k = c.channel
-        low = found[k][1] if k < len(found) else rows.y0
-        high = found[k - 1][0] if k > 0 else rows.y1
-        axis: dict[str, Rect] = {}
-        for net in (c.rising, c.falling):
-            across = [
-                s.rect
-                for s in shapes
-                if s.layer == "m2"
-                and s.net == net
-                and s.rect.x0 < 0 < s.rect.x1
-                and low < s.rect.y0
-                and s.rect.y1 < high
-            ]
-            if not across:
-                problems.append(
-                    f"{net} has no m2 across the axis, at x = 0, in channels[{k}], "
-                    f"from y = {_um(low)} to {_um(high)} um, where {c!r} crosses it"
-                )
-            else:
-                # Ordinary tracks may also cross the axis below the
-                # crossing. Its own track is above them.
-                axis[net] = max(across, key=lambda r: r.y0)
-        if len(axis) != 2:
-            continue
-        rising, falling = axis[c.rising], axis[c.falling]
-        if rising.y0 >= falling.y0:
-            problems.append(
-                f"{c!r}: the rising net's m2 crosses above the falling net's"
-            )
-            continue
-        pitch = falling.y0 - rising.y0
-        levels = (rising.y0 - pitch, rising.y0, falling.y0, falling.y0 + pitch)
-        for net in (c.rising, c.falling):
-            drawn = {
-                s.rect.y0
-                for s in shapes
-                if s.layer == "m2"
-                and s.net == net
-                and s.rect.height == rising.height
-                and s.rect.width > s.rect.height
-                and low < s.rect.y0
-                and s.rect.y1 < high
-            }
-            if c.style == "four_tracks":
-                valid = set(levels) <= drawn
-            else:
-                valid = drawn & {rising.y0, falling.y0} == {axis[net].y0}
-            if not valid:
-                problems.append(
-                    f"{c!r}: {net}'s m2 tracks do not have the stated {c.style} pattern"
-                )
-    return problems
-
-
 def undummied(
     shapes: Collection[Shape],
     rows: Rect,
-    plan: Stack,
+    cells: Sequence[CellRow],
     devices: Mapping[str, circuit_pb2.Mosfet],
 ) -> list[str]:
-    """How the dummy fingers that rows drew from `plan`, within `rows`,
-    their extent, differ from what the plan states (`Transistors.dummies`),
-    from the cell's `shapes`: each row of transistors has as many at each
-    of its outer ends as the plan states, and no more, none where it states
-    none. They are the outermost fingers of its band (`bands`), each with
-    its gate on the row's bulk (the bulk of its `devices`) and diffusion of
-    one net on both sides. The next finger in is the row's end finger, of
-    the device that the plan puts at that end (at a mirrored row's right
-    end, its right half's last): it has that device's gate, and its source
-    and drain beside it, and shares its diffusion with the innermost dummy.
+    """How the dummy fingers that native rows `cells` (from the top down)
+    drew, within `rows`, their extent, differ from what their declarations
+    state (`Transistors.dummies`), from the cell's `shapes`: each row of
+    transistors has as many at each of its outer ends as it states, and no
+    more, none where it states none. They are the outermost fingers of its
+    band (`bands`), each with its gate on the row's bulk (the bulk of its
+    `devices`) and diffusion of one net on both sides. The next finger in is
+    the row's end finger, of the device that the row puts at that end (at a
+    mirrored row's right end, its right half's last): it has that device's
+    gate, and its source and drain beside it, and shares its diffusion with
+    the innermost dummy.
     (Whether a channel of the right nets is a dummy or a schematic device,
     which LVS tells, the fingers' recognition (`fingers.py`) decides: a
     schematic device on a dummy's nets at a row's end, as the mirror bank's
     MD is, is the row's end device here.)"""
-    cells = plan.cell_rows()
     stated = [(k, row) for k, row in enumerate(cells) if isinstance(row, Transistors)]
     if not stated:
         return []
@@ -385,8 +287,8 @@ def undummied(
     if len(found) != len(cells):
         return [
             f"the rows' diffusion and taps are in {len(found)} bands from y = "
-            f"{_um(rows.y0)} to {_um(rows.y1)} um, but their plan has "
-            f"{len(cells)} rows, so the rows' dummies can't be found"
+            f"{_um(rows.y0)} to {_um(rows.y1)} um, but {len(cells)} rows are "
+            "placed, so the rows' dummies can't be found"
         ]
     problems: list[str] = []
     polys = [s for s in shapes if s.layer == "poly" and s.net]
@@ -416,56 +318,7 @@ def undummied(
                     order[row.dummies], row.dummies, name, devices[name], regions, polys
                 )
             if wrong:
-                problems.append(
-                    f"{plan.row_name(k)}, {row!r}: at its {side} end, {wrong}"
-                )
-    return problems
-
-
-def uncleared(
-    shapes: Collection[Shape],
-    rows: Rect,
-    plan: Stack,
-    devices: Mapping[str, circuit_pb2.Mosfet],
-) -> list[str]:
-    """How the shapes within `rows`, their extent, break the groups of
-    `plan` whose columns are "clear": for each, the nets that aren't its own
-    whose "m3" crosses its span, the span that the library's rule 5 keeps
-    clear (`routing.keep_outs`): in y its rows, the bands of the first to
-    the last (`bands`), and in x the extent of their diffusion, every
-    "diff" shape in those bands, its devices' channels, sources and drains
-    and the dummies'. Its own nets are its devices' terminals and bulks (of
-    `devices`), and its tap rows' nets. Metal of other layers, and of its
-    own nets, is the matching test's (no unrelated metal), not this check's.
-    If the bands aren't as many as the plan's rows, the groups' rows can't
-    be found, and that is the problem."""
-    clear = [g for g in grouped(plan.rows) if g.group.columns == "clear"]
-    if not clear:
-        return []
-    cells = plan.cell_rows()
-    found = bands(shapes, rows)
-    if len(found) != len(cells):
-        return [
-            f"the rows' diffusion and taps are in {len(found)} bands from y = "
-            f"{_um(rows.y0)} to {_um(rows.y1)} um, but their plan has "
-            f"{len(cells)} rows, so the rows of its clear groups can't be found"
-        ]
-    problems: list[str] = []
-    for g in clear:
-        nets = own_nets(cells[g.first : g.last + 1], devices)
-        statement = f'{g.path}, group(name="{g.group.name}", columns="clear", ...)'
-        problems += _crossed(
-            shapes,
-            rows,
-            found,
-            g.first,
-            g.last,
-            nets,
-            ("m3",),
-            statement,
-            "columns",
-            shapes,
-        )
+                problems.append(f"rows[{k}], {row!r}: at its {side} end, {wrong}")
     return problems
 
 
@@ -481,12 +334,10 @@ def uncleared_rows(
     """How the shapes within `rows`, the extent of native rows `cells`
     (from the top down), break `statements`: for each, the nets that
     aren't its rows' own (`own_nets`) whose shapes on any of `layers` cross
-    its span, as `uncleared` finds a clear group's "m3": in y its rows, the
-    bands of the first to the last (`bands`), and in x the extent of their
-    diffusion. A picture may draw metal of any layer over its rows, where
-    the rows engine draws only its "m3" columns, so `Layout.finish` keeps
-    the span clear of every conductor that cuts join ("li" on SKY130, and
-    the metals). The rows are found in `shapes`, the cell's own, and the
+    its span: in y its rows, the bands of the first to the last (`bands`),
+    and in x the extent of their diffusion. A picture may draw metal of any
+    layer over its rows, so `Layout.finish` keeps the span clear of every
+    conductor that cuts join ("li" on SKY130, and the metals). The rows are found in `shapes`, the cell's own, and the
     metal that crosses them in `metal`, if given: the blocks placed in the
     cell too, whose diffusion isn't the rows'. If the bands aren't as many
     as the rows, the rows can't be found, and that is the problem."""
@@ -568,108 +419,6 @@ def _crossed(
     ]
 
 
-def unshielded(
-    tech: Tech,
-    shapes: Collection[Shape],
-    rows: Rect,
-    plan: Stack,
-    devices: Mapping[str, circuit_pb2.Mosfet],
-) -> list[str]:
-    """Missing shield metal or local rail connections, read from the cell.
-
-    Find vertical m3 strips on victim nets, independently of router positions.
-    Each needs continuous full-width metal one pitch on either side and a
-    via1/m2/via2 path to every matching tap rail inside its extent. The ordinary
-    connectivity check additionally ties those rails to the substrate/well.
-    """
-    if not plan.shields:
-        return []
-    _, image = mirroring.mirror_map(plan.cell_rows(), devices)
-    for twin in plan.twins:
-        image[twin.first], image[twin.second] = twin.second, twin.first
-    by = shield_map(plan.shields, {Seg(n): Seg(m) for n, m in image.items()})
-    found = bands(shapes, rows)
-    cells = plan.cell_rows()
-    if len(found) != len(cells):
-        return [
-            "the rows' diffusion and taps do not match the plan's rows, so shield tap rails cannot be found"
-        ]
-    routing = dimensions(tech)
-    metal = [s for s in shapes if s.layer == "m3"]
-    strips: dict[tuple[str, int], list[Rect]] = {}
-    for shape in metal:
-        rect = shape.rect
-        if (
-            shape.net in by
-            and (rect.height > rect.width or rect.width == routing.column)
-            and rows.x0 <= rect.cx <= rows.x1
-        ):
-            key = (shape.net, rect.cx)
-            strips.setdefault(key, []).append(rect)
-    victims: list[tuple[str, int, Rect]] = []
-    for (net, x), rectangles in sorted(strips.items()):
-        merged: list[Rect] = []
-        for rect in sorted(rectangles, key=lambda r: r.y0):
-            if merged and rect.y0 <= merged[-1].y1:
-                merged[-1] = merged[-1].union(rect)
-            else:
-                merged.append(rect)
-        # Attribute connected columns after merging: an exported column may
-        # be tiled at the frame boundary, with an outer tile wholly outside it.
-        victims += [
-            (net, x, rect)
-            for rect in merged
-            if rect.height > rect.width and rect.y0 < rows.y1 and rows.y0 < rect.y1
-        ]
-    problems: list[str] = []
-    for net in sorted(by):
-        if not any(n == net for n, _, _ in victims):
-            problems.append(
-                f"shield {net} by {by[net]}: no vertical m3 column was drawn"
-            )
-    for net, x, victim in victims:
-        for side in (-1, 1):
-            sx = x + side * routing.column_pitch
-            target = Rect(
-                sx - routing.column // 2,
-                victim.y0,
-                sx + routing.column // 2,
-                victim.y1,
-            )
-            statement = f"shield {net} by {by[net]} at x = {_um(sx)} um"
-            shield = [s.rect for s in metal if s.net == by[net]]
-            if not _covered(target, shield):
-                problems.append(
-                    f"{statement}: missing continuous m3 from y = {_um(target.y0)} to {_um(target.y1)} um"
-                )
-                continue
-            rails = [
-                (k, band)
-                for k, (row, band) in enumerate(zip(cells, found))
-                if isinstance(row, Taps)
-                and row.net == by[net]
-                and target.y0 <= (band[0] + band[1]) // 2 <= target.y1
-            ]
-            if not rails:
-                problems.append(f"{statement}: no tap rail in its extent")
-            for k, (low, high) in rails:
-                candidates = [
-                    s.rect
-                    for s in shapes
-                    if s.layer == "m1"
-                    and s.net == by[net]
-                    and low <= s.rect.cy <= high
-                    and s.rect.x0 <= sx <= s.rect.x1
-                ]
-                if not any(
-                    _rail_joined(rail, target, by[net], shapes) for rail in candidates
-                ):
-                    problems.append(
-                        f"{statement}: no via stack to {by[net]}'s tap rail in {plan.row_name(k)}"
-                    )
-    return problems
-
-
 def unshielded_columns(
     tech: Tech,
     shapes: Collection[Shape],
@@ -677,13 +426,12 @@ def unshielded_columns(
     statements: Sequence[Shielded],
 ) -> list[str]:
     """How the cell's `shapes` and `pins` break `statements`, read from the
-    cell as `unshielded` reads a plan's shields, but without the rows
-    engine's pitch, which authored routing doesn't keep. A column is a
-    vertical strip of a net's metal (its rectangles at one x, joined where
-    they overlap or touch) taller than a via's pads on its layer are alone,
-    or joining two vias one above the other (`_columns`). Each column of a
-    shielded net on "m3" or above has, at
-    every height along it:
+    cell, at no pitch of its own, which authored routing doesn't keep. A
+    column is a vertical strip of a net's metal (its rectangles at one x,
+    joined where they overlap or touch) taller than a via's pads on its
+    layer are alone, or joining two vias one above the other (`_columns`).
+    Each column of a shielded net on "m3" or above has, at every height
+    along it:
 
     * as the nearest metal of its layer on each side that isn't its own
       net's, the shield net's, too near for another wire of the layer's
@@ -1187,84 +935,6 @@ def _landed(
     return {id(s) for k, s in enumerate(wiring) if find(k) in held}
 
 
-def unspaced(
-    tech: Tech,
-    shapes: Collection[Shape],
-    rows: Rect,
-    plan: Stack,
-    devices: Mapping[str, circuit_pb2.Mosfet],
-) -> list[str]:
-    """Column spacing read from actual m3, without router positions or pins.
-
-    For the normal column width, k pitches between centres is a metal gap
-    of k*pitch-width. Checking that gap also catches a widened column. Follow
-    conductor/via connections to attribute export metal to a local frame;
-    compare individual m3 rectangles so different heights stay independent.
-    """
-    if not plan.spacings:
-        return []
-    _, image = mirroring.mirror_map(plan.cell_rows(), devices)
-    for twin in plan.twins:
-        image[twin.first], image[twin.second] = twin.second, twin.first
-    pairs = spacing_pairs(plan.spacings, {Seg(n): Seg(m) for n, m in image.items()})
-    routing = dimensions(tech)
-    nets = {net for pair in pairs for net in pair}
-    wiring: dict[str, set[Shape]] = {}
-    for shape in shapes:
-        if shape.net in nets and (
-            tech.is_conductor(shape.layer) or tech.is_cut(shape.layer)
-        ):
-            wiring.setdefault(shape.net, set()).add(shape)
-    columns: dict[str, list[Rect]] = {net: [] for net in nets}
-    for net, shapes_of_net in wiring.items():
-        # A connection path can leave the frame's x projection and return to
-        # a landing inside it. Keep that path intact; apply scope only to the
-        # seeds and the m3 rectangles measured below.
-        connected = {
-            s for s in shapes_of_net if s.layer == "m3" and s.rect.overlaps(rows)
-        }
-        remaining = shapes_of_net - connected
-        frontier = connected
-        while frontier:
-            frontier = {
-                shape
-                for shape in remaining
-                if any(_conducts(tech, shape, other) for other in frontier)
-            }
-            connected.update(frontier)
-            remaining.difference_update(frontier)
-        columns[net] = sorted(
-            s.rect
-            for s in connected
-            if s.layer == "m3" and s.rect.x0 < rows.x1 and rows.x0 < s.rect.x1
-        )
-    problems = [
-        f"spacing {net}: no vertical m3 column was drawn"
-        for net in sorted(nets)
-        if not columns[net]
-    ]
-    for (a, b), pitches in sorted(pairs.items()):
-        required = pitches * routing.column_pitch - routing.column
-        violations = [
-            (max(first.x0 - second.x1, second.x0 - first.x1), first, second)
-            for first in columns[a]
-            for second in columns[b]
-            if first.y0 < second.y1
-            and second.y0 < first.y1
-            and max(first.x0 - second.x1, second.x0 - first.x1) < required
-        ]
-        if violations:
-            gap, first, second = min(
-                violations, key=lambda v: (v[0], v[1].x0, v[2].x0, v[1].y0, v[2].y0)
-            )
-            problems.append(
-                f"spacing {a}/{b} needs {pitches} column pitches: m3 at x = "
-                f"{_um(first.cx)} and {_um(second.cx)} um has a gap of {_um(gap)} um, "
-                f"less than {_um(required)} um where y overlaps"
-            )
-    return problems
-
-
 def _conducts(tech: Tech, first: Shape, second: Shape) -> bool:
     """Actual conductor contact; cross-layer overlap needs a connecting cut."""
     if tech.is_cut(first.layer):
@@ -1276,26 +946,6 @@ def _conducts(tech: Tech, first: Shape, second: Shape) -> bool:
             second.rect
         )
     return first.layer == second.layer and first.rect.touches(second.rect)
-
-
-def _rail_joined(rail: Rect, column: Rect, net: str, shapes: Collection[Shape]) -> bool:
-    first = [
-        s.rect
-        for s in shapes
-        if s.layer == "via1" and s.net == net and rail.contains(s.rect)
-    ]
-    second = [
-        s.rect
-        for s in shapes
-        if s.layer == "via2" and s.net == net and column.contains(s.rect)
-    ]
-    middle = [s.rect for s in shapes if s.layer == "m2" and s.net == net]
-    return any(
-        pad.contains(a) and pad.contains(b)
-        for a in first
-        for b in second
-        for pad in middle
-    )
 
 
 def _covered(target: Rect, rectangles: Collection[Rect]) -> bool:

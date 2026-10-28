@@ -223,8 +223,8 @@ the quad's rows rather than over them, so that no other net's metal
 covers the quad's gates but the edges of the outputs' pins (see
 Matching). Above the supply's tap the two sides' columns join, each pair
 crossing the axis on four `m2` tracks of its own, as the rows engine
-crosses them (see "Nets that cross the axis cross on four m2 tracks" in
-[decisions/rows.md](../../ledare/docs/decisions/rows.md)): the outputs on
+crossed them (see "Nets that cross the axis cross on four m2 tracks" in
+[decisions/authored_routing.md](../../ledare/docs/decisions/authored_routing.md)): the outputs on
 the four next to the tap's rail, the inputs on the four above them.
 
 Each port's pin is a strap over the cell's height, one column per net:

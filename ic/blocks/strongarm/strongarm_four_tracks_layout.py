@@ -1,8 +1,8 @@
 """The StrongARM's alternative layout: the plain pair's rows, placed as the
 default places them (`place_strongarm`, in strongarm_layout.py), routed from
-a picture whose outputs cross on four tracks, as the rows engine crosses
-them (decisions/rows.md, "Nets that cross the axis cross on four m2
-tracks"), rather than on three levels. Everything but the crossing is the
+a picture whose outputs cross on four tracks, as the rows engine crossed
+them (decisions/authored_routing.md, "Nets that cross the axis cross on
+four m2 tracks"), rather than on three levels. Everything but the crossing is the
 default's picture's, ROUTING's, and the default's TAIL is drawn over it as
 over ROUTING; it states the default's techniques too (TECHNIQUES). So an
 edit of ROUTING from the vdd rail down, or one of TAIL that ROUTING takes

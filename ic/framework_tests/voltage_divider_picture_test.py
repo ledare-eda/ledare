@@ -1,10 +1,10 @@
 """Ledare's pictures, routing and lowering on the voltage divider's
 pictures, its layout (ic/blocks/voltage_divider/voltage_divider_layout.py):
-a row of resistors alone, drawn without the rows engine, its terminals
-joined by runs between their labels, landed on and exported, a picture of
-each chain that its targets declare; the orders that draw() completes,
-that names move nothing, and that each picture keeps its routing through
-every edit that the edit tools accept.
+a row of resistors alone, its terminals joined by runs between their
+labels, landed on and exported, a picture of each chain that its targets
+declare; the orders that draw() completes, that names move nothing, and
+that each picture keeps its routing through every edit that the edit
+tools accept.
 
 The block's own layout tests are in
 ic/blocks/voltage_divider/voltage_divider_layout_test.py.
@@ -102,41 +102,23 @@ def chain_of(picture: Picture) -> str:
 class VoltageDividerPictureTest(unittest.TestCase):
     maxDiff = None
 
-    def test_drawn_without_automatic_routing(self) -> None:
-        # A row of resistors, placed natively, and authored routing:
-        # neither the rows engine's completion, drawing nor routing draws
-        # any of it, and the native placement draws none of the routing's
-        # layers.
-        with (
-            mock.patch(
-                "ic.ledare.layout.rows.generating.complete",
-                side_effect=AssertionError("automatic completion called"),
-            ),
-            mock.patch(
-                "ic.ledare.layout.rows.drawing.draw",
-                side_effect=AssertionError("automatic drawing called"),
-            ),
-            mock.patch(
-                "ic.ledare.layout.rows.routing.routed",
-                side_effect=AssertionError("automatic routing called"),
-            ),
-        ):
-            for name, (_, parameters) in _TARGETS.items():
-                for pdk_name in PDKS:
-                    with self.subTest(picture=name, pdk=pdk_name):
-                        p = parameters(pdk_name)
-                        result = voltage_divider_layout.voltage_divider_layout.draw(
-                            p, pdks.load(pdk_name)
-                        )
-                        native = result.native_rows
-                        assert native is not None
-                        units = p.top_units + p.bottom_units
-                        self.assertEqual(
-                            native.strips, {f"R{k}": 1 for k in range(units)}
-                        )
-                        self.assertFalse(
-                            any(s.layer in ("m2", "via1") for s in native.shapes)
-                        )
+    def test_drawn_on_a_native_row(self) -> None:
+        # A row of resistors, placed natively, and authored routing: the
+        # native placement draws none of the routing's layers.
+        for name, (_, parameters) in _TARGETS.items():
+            for pdk_name in PDKS:
+                with self.subTest(picture=name, pdk=pdk_name):
+                    p = parameters(pdk_name)
+                    result = voltage_divider_layout.voltage_divider_layout.draw(
+                        p, pdks.load(pdk_name)
+                    )
+                    native = result.native_rows
+                    assert native is not None
+                    units = p.top_units + p.bottom_units
+                    self.assertEqual(native.strips, {f"R{k}": 1 for k in range(units)})
+                    self.assertFalse(
+                        any(s.layer in ("m2", "via1") for s in native.shapes)
+                    )
 
     def test_draws(self) -> None:
         lowerings, count, digest = DRAWS

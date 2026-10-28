@@ -14,4 +14,5 @@ ledare_block(
     layout = "measured:measured_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "measured_spec:MeasuredSpec",
+    deps = ["//ic/ledare/layout/routing/pictures"],
 )

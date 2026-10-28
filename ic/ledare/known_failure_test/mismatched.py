@@ -4,11 +4,33 @@ match precisely, drawn side by side, which no common centroid is."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout, tap
+from ic.ledare.layout.layout import Layout, layout, row, tap
+from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.intents import precise_match
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
+
+# The drains' columns (A and B) rise from their contacts' vias below the
+# row, across it, to the top edge, each over its own transistor's drain,
+# so that a parent's wire can join them at any height of the row; the
+# gates collect on a track above the row, from whose middle g's column (G)
+# rises to the top edge. The shared source straps to the rail, and s's
+# column (S), beside the row, lands on the rail beyond its end and spans
+# the cell. The ports' pins are in the schematic's order, a, b, g and s,
+# read from the top down.
+ROUTING = """
+                 A         G         B     S
+top              ↑         ↑         ↑     ↑
+                 ║@a       ║         ║@b   ║
+                 ║         ║@g       ║     ║@s↕
+                 ║  g.g↑ ━━•━━ g.g↑  ║     ║
+pair     [       ║       s.sd↓       ║     ║ ]  # M1 M2
+           a.sd↓ •             b.sd↓ •     ║
+s        [───────────── s ───────────────]─•
+                                           ║
+bottom                                     ↓
+"""
 
 
 @generator(
@@ -31,8 +53,7 @@ def mismatched(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=mismatched)
 def mismatched_layout(p: NoParameters, layout: Layout) -> None:
-    """The transistors side by side, sharing their source, above its tap."""
-    layout.rows(
-        "M1 M2",
-        tap("s"),
-    )
+    """The transistors side by side, sharing their source, above its tap,
+    routed from `ROUTING`."""
+    native = layout.place_rows(row("M1 M2", name="pair", sd="down"), tap("s", name="s"))
+    draw(layout, expand(parse(ROUTING), native, name="mismatched"), native)

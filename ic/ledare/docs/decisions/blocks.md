@@ -131,16 +131,15 @@ the sizes that the block states for it, and its author's tools (render,
 sweep, characterize, the `picture_explain` binary). A test that checks
 Ledare with a block as a realistic specimen is in `ic/framework_tests`:
 what its picture layouts explain (`picture_explain_test`), that every
-edit that the edit tools accept keeps its routing, what the rows engine
-or the lowering completes or `finish` reports on it, an error that Ledare
-raises for it, that names don't move what it draws, a picture or a plan
-of the test's own over its
-schematic and placement (the current mirror's m3 collector, the Miller
-OTA's repaired plans), its layouts at sizes that no block declares (the
-golden of the picture layouts' size variants, and the DRC and LVS of the
-double tail's authored construction at the variants that take its
-routes' other sides; layout_library.md, "The picture layouts' size
-variants are Ledare's tests, of three changes"), a sweep of it. Where a
+edit that the edit tools accept keeps its routing, what the lowering
+completes or `finish` reports on it, an error that Ledare raises for it,
+that names don't move what it draws, a picture of the test's own over
+its schematic and placement (the current mirror's m3 collector), its
+layouts at sizes that no block declares (the golden of the picture
+layouts' size variants, and the DRC and LVS of the double tail's
+authored construction at the variants that take its routes' other sides;
+layout_library.md, "The picture layouts' size variants are Ledare's
+tests, of three changes"), a sweep of it. Where a
 fixture of Ledare's own that copies no block serves (the pictures'
 crossing cases, the routing IR's units), the test stays in Ledare. The dependencies run from
 `ic/framework_tests` to `ic/blocks` to `ic/ledare`, tests included. A
@@ -472,7 +471,7 @@ README counts as a cost. What clear buys, metal kept off a gate, no
 model here simulates (the gate's coupling to that metal is in the
 extraction, but stress and the interface's passivation are in no
 model), so it shouldn't take most of the room that the limits leave for
-a search and for the rows engine's changes, nor what the block measures
+a search and for the layout's changes, nor what the block measures
 against. A picture states the rows that it keeps clear (`clear`)
 rather than offering a group: the low-offset OTA's keeps both its quads
 clear at no cost, as its pins are pieces of its routing and its inputs
@@ -600,8 +599,7 @@ the same layout for each variant, and pass); `reserved` entries, as the
 double tail, the OTA and the mirror bank had (they keep a later field
 from misreading data written before it, which a block's parameters never
 are, and Python's text_format, which reads the parameter files, rejects
-a reserved name as it does any unknown one). The rows engine's plans
-are another matter, with their own rule (rows.md).
+a reserved name as it does any unknown one).
 
 ## StrongARM and double tail
 
@@ -734,10 +732,10 @@ Both retained sweeps pass DRC, LVS, the selected mirror checks and every
 schematic/extracted Spec condition. GF180 adopts two tracks: area 240.66
 rather than 257.09 µm², worst decision 653.2 rather than 695.3 ps, greatest
 energy 1.468 rather than 1.508 pJ, and greatest systematic-offset bracket
-magnitude 350 µV rather than 1.05 mV. SKY130 retains four: two tracks save
+magnitude 350 µV rather than 1.05 mV. SKY130 retained four: two tracks save
 2.9 % area but worsen delay, energy and the offset bracket, with input-history
 dependence in the retained near-threshold probe. The rows engine's default
-remains four tracks. These crossings were the rows-engine layout's, the
+was four tracks. These crossings were the rows-engine layout's, the
 alternative until it was removed: the default layout is the picture,
 which crosses on three levels, and the parameter that chose the crossing
 went with that layout (below). This closes the
@@ -779,7 +777,7 @@ proto", above). The picture's other limits are in the README's "The
 picture's layout".
 *Rejected:* keeping the rows-engine layout as the alternative (a second
 layout that the block's tests keep alive for choices that no parameter
-file makes, while the rows engine's routing gives way to pictures);
+file makes, while the rows engine's routing gave way to pictures);
 keeping it the default: it decides 14 ps sooner on GF180MCU and has
 other nets' metal over 1.33 % (`vdd`) rather than 9.33 % (the clock) of
 the pair's gates there, but it decides 10 ps later
@@ -1544,7 +1542,7 @@ addition (the lowering derives the room).
 
 **The folded cascode's pairs cross the axis each in the channel of its
 contacts.** Each pair crosses on four `m2` tracks, as the rows engine's
-crossings do: `p1` and `p2`, the mirror's drains, between the mirror and
+crossings did: `p1` and `p2`, the mirror's drains, between the mirror and
 the PMOS cascodes; the folding nodes between the lower sink row's tracks
 and the input pair's, where all four of their columns pass; the inputs
 below the input pair. The rows engine crossed all three pairs above the

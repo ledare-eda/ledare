@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import unittest
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -32,13 +33,12 @@ from ic.ledare.layout import (
     names,
     operating_point,
     places,
-    rows,
     verification_pb2,
 )
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.layout import Layout, layout, tap
-from ic.ledare.layout.rows.plan import Plan, stack
+from ic.ledare.layout.layout import Layout, Native, layout, row, tap
+from ic.ledare.layout.routing.pictures import Symmetry, draw, expand, mirror_x, parse
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
@@ -80,10 +80,147 @@ def _nfet(pdk: pdk_lib.Pdk, width_um: float) -> Block:
     return netlist.build("nfet", [inout("d"), inp("g"), ground("s")])
 
 
-def _rows(block: Block, pdk: pdk_lib.Pdk, picture: str) -> Cell:
-    """`block`'s transistors laid out as `picture` shows them."""
+# M1 over a tap of its source: each port's pin a strap from the cell's
+# bottom edge to its top, so that a parent's `connect` joins it at any
+# height; the gate's and the drain's fed on m2 from their contacts to
+# columns beside them, as a transistor of one finger has too little room
+# between its contacts for a column on each.
+ONE = """
+                G              D     S
+top             ↑              ↑     ↑
+                ║@g↕           ║@d↕  ║@s↕
+                •━━━━• g.g↑    ║     ║
+nmos          [ ║  s.sd↓    ]  ║     ║  # M1
+                ║  d.sd↓ •━━━━━•     ║
+ground        [─║── s ──────]──║─────•
+                ║              ║     ║
+bottom          ↓              ↓     ↓
+"""
+
+# M1 and M2 over a tap, M1's drain x on M2's gate, by X over the row: as
+# ONE, but for x, which is no port.
+STAGE = """
+                G               X           Y     S
+top             ↑                           ↑     ↑
+                ║@g↕                        ║@y↕  ║@s↕
+                •━━━━• g.g↑     • x.g↑      ║     ║
+                ║               ║           ║     ║
+nmos          [ ║     s.sd↓     ║        ]  ║     ║  # M1 M2
+                ║  x.sd↓ •━━━━━━•           ║     ║
+                ║                 y.sd↓ •━━━•     ║
+ground        [─║─── s ──────────────────]──║─────•
+                ║                           ║     ║
+bottom          ↓                           ↓     ↓
+"""
+
+# STAGE, but g's pin only G's top wire. With g's pin the whole strap, on
+# sky130A, Magic's extraction with resistor networks gave g 0.80 fF to s,
+# and the extraction without them 0.62 fF, which
+# test_extraction_keeps_every_nets_capacitance finds; the straps of
+# inverter_case.py do so too (vdd's 0.90 against 0.80 fF to vss), why is
+# yet to be found.
+CHAIN = """
+                G               X           Y     S
+top             ↑                           ↑     ↑
+                ║@g                         ║@y↕  ║@s↕
+                •━━━━• g.g↑     • x.g↑      ║     ║
+                ║               ║           ║     ║
+nmos          [ ║     s.sd↓     ║        ]  ║     ║  # M1 M2
+                ║  x.sd↓ •━━━━━━•           ║     ║
+                ║                 y.sd↓ •━━━•     ║
+ground        [─║─── s ──────────────────]──║─────•
+                ║                           ║     ║
+bottom          ↓                           ↓     ↓
+"""
+
+# A mirror's M1 and M2 over a tap: M1's drain x on the gates, which no
+# port's pin joins.
+MIRROR = """
+nmos    [  x.sd+g  s.sd↓ @s  ]  # M1 M2
+               y.sd↓ •━━━━━━━@y
+ground  [───── s ─────]
+"""
+
+# A 1 : 2 mirror as M2 M1 M2 over a tap: M2's drains on one track, the
+# diode M1 joined to the gates.
+GROUPED = """
+mirror [  vss.sd↓ @vss             iin.sd+g @iin             ]  # M2 M1 M2
+            iout.sd↓ ━━━━━━━━━━━━@iout━━━━━━━━━━━━ iout.sd↓
+ground [───────────────────────── vss ─────────────────────────]
+"""
+
+# A pair, M1 | M2, mirror images over a tap of their bulk b: the sources
+# on one track, each gate's and each drain's pin a column from its feed to
+# the cell's top edge.
+PAIR = """
+          D    G                                       H    E
+          ↑    ↑                                       ↑    ↑
+          ║@d1 ║@g1                                 @g2║ @d2║
+          ║    •━━━━━━━━• g1.g↑         g2.g↑ •━━━━━━━━•    ║
+pair      ║  [                                           ]  ║  # M1 | M2
+          ║     s.sd↓ ━━━━━━━━━━━━@s━━━━━━━━━━━━━ s.sd↓     ║
+          •━━━━━━━━━━━━━• d1.sd↓       d2.sd↓ •━━━━━━━━━━━━━•
+b            [─────────────────── @b ────────────────────]
+"""
+
+PAIR_SYMMETRY = mirror_x(d1="d2", g1="g2", D="E", G="H")
+
+# `_transistors`, each in a row of its own, three taps between them, which
+# S joins: M1's, M2's and M4's sources strapped to the tap beside them, and
+# M3's, turned down, collected and fed to S.
+TRANSISTORS = """
+                                       S
+top        [─────────── s ────────]────•
+             d1.sd↑ •━━━@d1            ║
+m1         [  s.sd↑               ]    ║  # M1
+             g1.g↓ •━━━@g1             ║
+                     g2.g↑ •━━━@g2     ║
+m2         [  s.sd↓               ]    ║  # M2
+             d2.sd↓ •━━━@d2            ║
+mid        [─────────── s ────────]────•
+             g3.g↑ •━━━@g3             ║
+m3         [                      ]    ║  # M3
+             s.sd↓ ━━━━━━━━━━━•━━━━━━━━•
+             d3.sd↓ ━━━━━━━@d3         ║
+             g4.g↑ •━━━@g4             ║
+m4         [  s.sd↓               ]    ║  # M4
+             d4.sd↓ ━━━━━━━@d4         ║
+bottom     [────────── @s ────────]────•
+"""
+
+
+def _draw(
+    layout: Layout,
+    picture: str,
+    *rows: Native,
+    symmetry: Sequence[Symmetry] = (),
+) -> None:
+    """`rows`, placed and routed from `picture`."""
+    native = layout.place_rows(*rows)
+    expansion = expand(parse(picture), native, name="check", symmetry=symmetry)
+    draw(layout, expansion, native)
+
+
+def _one(layout: Layout) -> None:
+    """M1 over its tap, routed from `ONE`."""
+    _draw(layout, ONE, row("M1", name="nmos", sd="down"), tap("s", name="ground"))
+
+
+def _stage(layout: Layout, picture: str = STAGE) -> None:
+    """M1 and M2 over their tap, routed from `picture`."""
+    rows = (row("M1 M2", name="nmos", sd="down"), tap("s", name="ground"))
+    _draw(layout, picture, *rows)
+
+
+def _chain(layout: Layout) -> None:
+    """M1 and M2 over their tap, routed from `CHAIN`."""
+    _stage(layout, CHAIN)
+
+
+def _cell(block: Block, pdk: pdk_lib.Pdk, drawn: Callable[[Layout], None]) -> Cell:
+    """`block`'s layout, which `drawn` draws."""
     layout = Layout(block, pdk)
-    layout.rows(stack("core", rows=(*rows.picture_rows(rows.parse(picture)),)))
+    drawn(layout)
     return layout.finish()
 
 
@@ -146,18 +283,11 @@ class _MirrorSpecWithoutPoint(
 
 
 def _pair_layout(block: Block, pdk: pdk_lib.Pdk, stub_nm: int = 0) -> Cell:
-    """The pair as mirror images, and a wire `stub_nm` long on the end of
-    M1's drain's track, which spoils the symmetry."""
+    """The pair as mirror images, and a wire `stub_nm` long on the left end
+    of M1's drain's metal on m2, which spoils the symmetry."""
     layout = Layout(block, pdk)
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                "M1 | M2",
-                tap("b"),
-            ),
-        )
-    )
+    rows = (row("M1 | M2", name="pair", sd="down"), tap("b", name="b"))
+    _draw(layout, PAIR, *rows, symmetry=[PAIR_SYMMETRY])
     if stub_nm:
         track = min(
             (s.rect for s in layout.cell.shapes if s.net == "d1" and s.layer == "m2"),
@@ -177,15 +307,7 @@ def transistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=transistor)
 def transistor_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                "M1",
-                tap("s"),
-            ),
-        )
-    )
+    _one(layout)
 
 
 _CHAIN_PORTS = [inp("g"), out("y"), ground("s")]
@@ -230,15 +352,7 @@ def stage(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=stage)
 def stage_layout(p: NoParameters, layout: Layout) -> None:
-    layout.rows(
-        stack(
-            "core",
-            rows=(
-                "M1 M2",
-                tap("s"),
-            ),
-        )
-    )
+    _stage(layout)
 
 
 @generator(parameters=NoParameters, ports=_CHAIN_PORTS)
@@ -276,16 +390,31 @@ def _transistors(pdk: pdk_lib.Pdk) -> Block:
     return netlist.build("transistors", ports)
 
 
-# `_transistors`, each in a row of its own, next to a tap.
-_TRANSISTORS = """
-    tap s
-    M1
-    M2
-    tap s
-    M3
-    M4
-    tap s
-"""
+def _transistors_layout(layout: Layout) -> None:
+    """`_transistors`' rows, routed from `TRANSISTORS`."""
+    _draw(
+        layout,
+        TRANSISTORS,
+        tap("s", name="top"),
+        row("M1", name="m1", sd="up"),
+        row("M2", name="m2", sd="down"),
+        tap("s", name="mid"),
+        row("M3", name="m3", sd="down"),
+        row("M4", name="m4", sd="down"),
+        tap("s", name="bottom"),
+    )
+
+
+def _mirror_layout(layout: Layout) -> None:
+    """A mirror's M1 and M2 over their tap, routed from `MIRROR`."""
+    rows = (row("M1 M2", name="nmos", sd="down"), tap("s", name="ground"))
+    _draw(layout, MIRROR, *rows)
+
+
+def _grouped_layout(layout: Layout) -> None:
+    """`grouped_mirror` as M2 M1 M2 over its tap, routed from `GROUPED`."""
+    rows = (row("M2 M1 M2", name="mirror", sd="down"), tap("vss", name="ground"))
+    _draw(layout, GROUPED, *rows)
 
 
 def _net(node: str) -> str:
@@ -383,7 +512,7 @@ class CheckTest(unittest.TestCase):
         self.strmrun = _runfile(STRMRUN)
         self.directory = Path(tempfile.mkdtemp())
         self.block = _nfet(self.pdk, 1)
-        self.gds = self._write(_rows(self.block, self.pdk, "M1\ntap s"), "nfet.gds")
+        self.gds = self._write(_cell(self.block, self.pdk, _one), "nfet.gds")
 
     def _write(self, cell: Cell, name: str) -> Path:
         """Writes `cell` and the cells it places to GDS file `name`."""
@@ -502,21 +631,19 @@ class CheckTest(unittest.TestCase):
         self.assertAlmostEqual(layout / schematic, 1, delta=0.1)
 
     def _drain_wire(self, length: int) -> Path:
-        """A layout of `self.block`'s transistor, with `length` nm of
-        minimum-width "m2" wire from the end of its drain's track to pin `d`.
-        Returns the GDS file."""
-        devices = {d.name: d.mosfet for d in self.block.module.netlist.devices}
-        # Only g and s get columns and pins: the drain is a track.
-        plan = rows.generate(self.tech, "M1\ntap s", devices, ["g", "s"])
-        drawn = rows.draw(self.tech, Plan(placement=plan), devices, ["g", "s"])
+        """`self.block`'s layout, from `ONE`, its drain's pin moved from D
+        to the end of `length` nm of minimum-width "m2" wire that goes on
+        from the right end of the drain's m2. Returns the GDS file."""
+        drawn = _cell(self.block, self.pdk, _one)
         cell = Cell(self.block.name)
         for shape in drawn.shapes:
             cell.add(shape.layer, shape.rect, shape.net)
         for pin in drawn.pins:
-            cell.pin(pin.net, pin.layer, pin.rect)
+            if pin.net != "d":
+                cell.pin(pin.net, pin.layer, pin.rect)
         track = max(
             (s.rect for s in drawn.shapes if s.layer == "m2" and s.net == "d"),
-            key=lambda rect: rect.width,
+            key=lambda rect: rect.x1,
         )
         width = self.tech.width("m2")
         y0 = track.cy - width // 2
@@ -593,7 +720,7 @@ ext2spice -o {netlist}
         netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("chain", [inp("g"), out("y"), ground("s")])
-        gds = self._write(_rows(block, self.pdk, "M1 M2\ntap s"), "chain.gds")
+        gds = self._write(_cell(block, self.pdk, _chain), "chain.gds")
         workdir = self.directory / "pex"
         spice = eda.extract_parasitics(self.magic, self.pdk, gds, workdir)
         # x's resistor network replaced it.
@@ -610,6 +737,40 @@ ext2spice -o {netlist}
                 with_resistance[nets], value, delta=1e-3 * value, msg=sorted(nets)
             )
 
+    def test_extraction_of_a_strap_pins_capacitance(self) -> None:
+        """As test_extraction_keeps_every_nets_capacitance, but g's pin a
+        strap from the cell's bottom edge to its top (STAGE), as the
+        blocks' supplies are. On gf180mcuD g keeps its capacitance to s
+        with its network. On sky130A it doesn't, unexplained
+        (proposals/framework_feedback.md, "On sky130A, a full-height strap
+        extracts more coupling with resistor networks than without"): about
+        0.80 fF with networks against 0.62 fF without, which this pins
+        between 1.1 and 1.5 times, so that it fails once that is fixed, or
+        if it grows."""
+        netlist = Netlist()
+        core = self.pdk.device_class("core")
+        nmos = core.nmos(w=units.um(4), l=2 * core.min_length_nm)
+        netlist.add("M1", nmos, d="x", g="g", s="s", b="s")
+        netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
+        block = netlist.build("strap", [inp("g"), out("y"), ground("s")])
+        gds = self._write(_cell(block, self.pdk, _stage), "strap.gds")
+        spice = eda.extract_parasitics(
+            self.magic, self.pdk, gds, self.directory / "strap_pex"
+        )
+        with_resistance = _capacitances(spice.read_text())
+        without = _capacitances(self._lumped(gds, self.directory / "strap_c"))
+        pair = frozenset(("g", "s"))
+        if self.pdk.name == "sky130A":
+            ratio = with_resistance[pair] / without[pair]
+            self.assertGreater(ratio, 1.1, "the strap's extraction agrees now")
+            self.assertLess(ratio, 1.5, "the strap's extraction differs more")
+        else:
+            # 0.54992 fF with networks and 0.54993 fF without, as measured;
+            # Magic's capacitances with resistance differ in the fifth digit.
+            self.assertAlmostEqual(
+                with_resistance[pair], without[pair], delta=1e-3 * without[pair]
+            )
+
     def test_nets_of_narrow_transistors_get_networks(self) -> None:
         """A net without a label between transistors less than twice as wide
         as long, whose W/L Magic's extresist truncated to 0, gets a resistor
@@ -620,7 +781,7 @@ ext2spice -o {netlist}
         netlist.add("M1", nmos, d="x", g="x", s="s", b="s")
         netlist.add("M2", nmos, d="y", g="x", s="s", b="s")
         block = netlist.build("mirror", [out("y"), ground("s")])
-        gds = self._write(_rows(block, self.pdk, "M1 M2\ntap s"), "mirror.gds")
+        gds = self._write(_cell(block, self.pdk, _mirror_layout), "mirror.gds")
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "mirror"
         ).read_text()
@@ -752,7 +913,7 @@ ext2spice -o {netlist}
         named by their paths."""
         transistors = _transistors(self.pdk)
         layouts = [
-            (transistors, _rows(transistors, self.pdk, _TRANSISTORS)),
+            (transistors, _cell(transistors, self.pdk, _transistors_layout)),
             (chains(NoParameters(), self.pdk), chains_layout(NoParameters(), self.pdk)),
         ]
         for block, cell in layouts:
@@ -813,12 +974,12 @@ ext2spice -o {netlist}
         self.assertLessEqual({"m", "XX1.x", "XX2.x"}, words)
 
     def test_pair_matches_and_is_symmetric(self) -> None:
-        """A row mirrored about `|` gives a pair's two sides the same
-        parasitics, which differential circuits such as the StrongARM rely
-        on: a fraction of a femtofarad more on one side is millivolts of
-        offset."""
+        """A row mirrored about `|`, routed as mirror images, gives a pair's
+        two sides the same parasitics, which differential circuits such as
+        the StrongARM rely on: a fraction of a femtofarad more on one side
+        is millivolts of offset."""
         block = _pair(self.pdk)
-        gds = self._write(_rows(block, self.pdk, "M1 | M2\ntap b"), "pair.gds")
+        gds = self._write(_pair_layout(block, self.pdk), "pair.gds")
         cell, layout_netlist = eda.extract(
             self.magic, self.pdk, gds, self.directory / "ext"
         )
@@ -873,7 +1034,7 @@ ext2spice -o {netlist}
     def _mirror_extracted(self, block: Block) -> Path:
         """`block`, a `grouped_mirror`, drawn as `M2 M1 M2` and extracted
         with its parasitics."""
-        gds = self._write(_rows(block, self.pdk, "M2 M1 M2\ntap vss"), "mirror.gds")
+        gds = self._write(_cell(block, self.pdk, _grouped_layout), "mirror.gds")
         return eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex", block.package
         )
@@ -1018,7 +1179,9 @@ ext2spice -o {netlist}
         """Schematic netlists give transistors the source and drain geometry
         that their layouts have."""
         block = _transistors(self.pdk)
-        gds = self._write(_rows(block, self.pdk, _TRANSISTORS), "transistors.gds")
+        gds = self._write(
+            _cell(block, self.pdk, _transistors_layout), "transistors.gds"
+        )
         spice = eda.extract_parasitics(
             self.magic, self.pdk, gds, self.directory / "pex"
         )

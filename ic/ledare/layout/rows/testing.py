@@ -1,19 +1,15 @@
-"""Fixtures for the rows engine's tests: the PDKs they draw on and their
-rules (`tech`, and `varied` for rules of one's own); schematics' MOSFETs as
-layouts get them (`devices`), with pictures of them, gathered with their
-ports in `pictures`, and pictures that can't be laid out (`faulty`); random
-pictures (`random_picture`), and those that the rows engine's golden test
-pins (`random_pictures`); a picture's rows, as items for `Layout.rows`
-(`rows_of`); pictures drawn as `Layout.rows` draws their rows (`draw`); a
-picture's rows planned by the generator one way of turning them or
-another, and routed as `draw` routes the plan (`Picture`); and the
-geometry that tests compare drawn shapes with.
+"""Fixtures for the tests of the rows' placement: the PDKs they draw on and
+their rules (`tech`, and `varied` for rules of one's own); schematics'
+MOSFETs as layouts get them (`devices`), with pictures of them, gathered
+in `pictures`; random pictures (`random_pictures`); a picture's rows
+(`rows_of`), planned as native placement plans them (`planned`) or placed
+(`placed`); and the geometry that tests compare drawn shapes with.
 
 A picture lists rows from the top down, a line each: device names from
 left to right, with "|" for the axis of a mirrored row, or `tap <net>`,
 and "#" before a comment. The tests keep their corpora of rows as
-pictures, which `rows_of` reads into the rows that blocks write as items;
-blocks can't import this module."""
+pictures, which `rows_of` reads into the rows that layouts declare with
+`row` and `tap`; blocks can't import this module."""
 
 from __future__ import annotations
 
@@ -23,24 +19,14 @@ import functools
 import itertools
 import random
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
-from ic.ledare.layout.rows import (
-    building,
-    drawing,
-    generating,
-    mirroring,
-    planning,
-    routing,
-)
-from ic.ledare.layout.rows.dimensions import dimensions
-from ic.ledare.layout.rows.drawing import DrawnRows
-from ic.ledare.layout.rows.picture import parse
-from ic.ledare.layout.rows.plan import CellRow, Crossing, Plan, Reach, RowsError, Stack
-from ic.ledare.layout.rows.routing import Routes
+from ic.ledare.layout.rows import mirroring, native, planning
+from ic.ledare.layout.rows.native import NativeRows
+from ic.ledare.layout.rows.plan import CellRow, RowsError, Sd, Taps, Transistors
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -117,9 +103,8 @@ INVERTER = """
 """
 
 
-# The alternative inverter of layout_test, whose NMOS is below its tap.
-INVERTER_BELOW_TAP = "tap vdd\nMP\ntap vss\nMN"
-# rows_check_test's back-to-back well and substrate taps between the devices.
+# The inverter's well and substrate taps back to back between its
+# transistors, as in standard cells turned inside out.
 TAPS_BETWEEN = "MP\ntap vdd\ntap vss\nMN"
 
 
@@ -290,7 +275,7 @@ LATCH_IN_A_ROW = "M3 M1 | M2 M4\ntap vss"
 
 
 def latch_in_a_row(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
-    """A cross-coupled pair and its outputs, as rows_test draws them."""
+    """A cross-coupled pair and its outputs, in one row."""
     return nmos(
         pdk,
         ("M1", "q", "qb", "vss", 1),
@@ -300,9 +285,7 @@ def latch_in_a_row(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
     )
 
 
-# Rows whose straps cross in the channel between the transistor rows if
-# turned the way that joins nets in the fewest places, but not if turned
-# another way.
+# Rows of both polarities between their taps.
 TURNED = """
     tap vdd
     M1 M2
@@ -323,7 +306,7 @@ def turned(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
     return devices(netlist)
 
 
-# Rows whose straps cross in a channel however they are turned, on sky130A.
+# Rows of NMOS of one and two fingers on many nets, above their tap.
 STUCK = """
     M1 M2 M3 M4
     M5 M6 M7
@@ -345,69 +328,24 @@ def stuck(pdk: pdk_lib.Pdk) -> dict[str, circuit_pb2.Mosfet]:
     )
 
 
-# A picture to draw: its text, its transistors by name, and the nets that
-# are ports.
-Drawable = tuple[str, dict[str, circuit_pb2.Mosfet], list[str]]
+# A picture to place: its text, and its transistors by name.
+Drawable = tuple[str, dict[str, circuit_pb2.Mosfet]]
 
 
 def pictures(pdk: pdk_lib.Pdk) -> dict[str, Drawable]:
-    """The pictures above with their transistors, by name, each with ports:
-    those that the tests draw it with; for `three_lost`, which routing_test
-    draws below another row, the ports of its nets there; and for `stuck`,
-    which the tests draw without ports, its nets a to d. `golden_test` pins
-    each on every PDK with these ports and with none."""
+    """The pictures above with their transistors, by name."""
     return {
-        "inverter": (INVERTER, inverter(pdk), ["a", "y", "vdd", "vss"]),
-        "pair": (PAIR, pair(pdk), ["i1", "i2", "o1", "o2", "bias", "vss"]),
-        "mirror": (MIRROR, mirror(pdk), ["iin", "iout", "vss"]),
-        "quad": (
-            QUAD,
-            quad(pdk),
-            ["i1", "i2", "o1", "o2", "b", "bias", "vdd", "vss"],
-        ),
-        "mirror_load": (
-            MIRROR_LOAD,
-            mirror_load(pdk),
-            ["inp", "inn", "out", "bias", "vdd", "vss"],
-        ),
-        "cascoded_load": (
-            CASCODED_LOAD,
-            mirror_load(pdk, cascoded=True),
-            ["inp", "inn", "out", "c", "bias", "vdd", "vss"],
-        ),
-        "three_lost": (THREE_LOST, three_lost(pdk), ["x", "y", "z"]),
-        "turned": (TURNED, turned(pdk), ["a", "b", "d", "f", "vdd", "vss"]),
-        "stuck": (STUCK, stuck(pdk), ["a", "b", "c", "d"]),
-        "inverter_below_tap": (
-            INVERTER_BELOW_TAP,
-            inverter(pdk),
-            ["a", "y", "vdd", "vss"],
-        ),
-        "taps_between": (
-            TAPS_BETWEEN,
-            inverter(pdk, fingers=2),
-            ["a", "y", "vdd", "vss"],
-        ),
-        "latch_in_a_row": (LATCH_IN_A_ROW, latch_in_a_row(pdk), ["o1", "o2"]),
-    }
-
-
-def faulty(pdk: pdk_lib.Pdk) -> dict[str, Drawable]:
-    """Pictures that can't be laid out, by what is wrong with them, with
-    their transistors (the inverter's and the pair's, and MP2, as MP) and a
-    port: what rows_test checks the errors of, and `golden_test` pins on
-    every PDK."""
-    devices = {**inverter(pdk), **pair(pdk)}
-    devices["MP2"] = devices["MP"]
-    return {
-        "well_tap_alone": ("tap vdd\nMN\nMP\ntap vss", devices, ["a"]),
-        "no_substrate_tap": ("MN\nMP\ntap vdd", devices, ["a"]),
-        "substrate_tap_across_a_well": ("tap vss\nMP\ntap vdd\nMN", devices, ["a"]),
-        "well_without_tap": ("tap vdd\nMP\nMN\ntap vss\nMP2", devices, ["a"]),
-        "both_polarities": ("MN MP\ntap vss", devices, ["a"]),
-        "port_off_the_rows": (INVERTER, devices, ["q"]),
-        "unknown_device": ("M1 | M22\ntap vss", devices, ["o1"]),
-        "unequal_images": ("M1 | M2\nM1\ntap vss", devices, ["o1"]),
+        "inverter": (INVERTER, inverter(pdk)),
+        "pair": (PAIR, pair(pdk)),
+        "mirror": (MIRROR, mirror(pdk)),
+        "quad": (QUAD, quad(pdk)),
+        "mirror_load": (MIRROR_LOAD, mirror_load(pdk)),
+        "cascoded_load": (CASCODED_LOAD, mirror_load(pdk, cascoded=True)),
+        "three_lost": (THREE_LOST, three_lost(pdk)),
+        "turned": (TURNED, turned(pdk)),
+        "stuck": (STUCK, stuck(pdk)),
+        "taps_between": (TAPS_BETWEEN, inverter(pdk, fingers=2)),
+        "latch_in_a_row": (LATCH_IN_A_ROW, latch_in_a_row(pdk)),
     }
 
 
@@ -419,12 +357,12 @@ _OWN = ("t", "vss")
 
 def random_picture(
     rng: random.Random, most: int = 4, tap_above: bool = False
-) -> tuple[str, list[tuple[str, str, str, str, int]], list[str]]:
+) -> tuple[str, list[tuple[str, str, str, str, int]]]:
     """A picture of two to `most` rows of NMOS transistors above a tap row
     (and below another, if `tap_above`), each row mirrored (a transistor
     across the axis, or pairs whose nets are mostly mirror images) or a
     centred row that isn't, of one finger or two, on random nets; its
-    transistors as `nmos` takes them, and some of its nets as ports."""
+    transistors as `nmos` takes them."""
     nets = [*_PAIRS, *_OWN]
 
     def image(net: str) -> str:
@@ -460,12 +398,16 @@ def random_picture(
             lines.append(name)
     lines.append("tap vss")
     used = sorted({net for device in devices for net in device[1:4]})
-    return "\n".join(lines), devices, [n for n in used if rng.random() < 0.3]
+    # Some of the nets were drawn as ports, which nothing reads now; the
+    # draws stay, so that each seed gives the pictures that it gave.
+    for _ in used:
+        rng.random()
+    return "\n".join(lines), devices
 
 
-# The families of random pictures that the rows engine's golden test pins
-# on each PDK: their name, how many, their seed ("{pdk}" is the PDK's
-# name), and `random_picture`'s `most` and `tap_above`.
+# The families of random pictures that the tests draw on each PDK: their
+# name, how many, their seed ("{pdk}" is the PDK's name), and
+# `random_picture`'s `most` and `tap_above`.
 RANDOM_FAMILIES = (
     ("random", 300, "{pdk}", 4, False),
     ("tall", 100, "{pdk} tall", 6, True),
@@ -474,183 +416,71 @@ RANDOM_FAMILIES = (
 
 def random_pictures(
     tech: Tech,
-) -> Iterator[tuple[str, str, dict[str, circuit_pb2.Mosfet], list[str]]]:
+) -> Iterator[tuple[str, str, dict[str, circuit_pb2.Mosfet]]]:
     """The random pictures of `RANDOM_FAMILIES` on `tech`'s PDK, by name
     ("random 17", "tall 4"): each picture with its transistors, as `nmos`
-    makes them, and its ports."""
+    makes them."""
     for family, count, seed, most, tap_above in RANDOM_FAMILIES:
         rng = random.Random(seed.format(pdk=tech.pdk.name))
         for k in range(count):
-            picture, transistors, ports = random_picture(rng, most, tap_above)
-            yield f"{family} {k}", picture, nmos(tech.pdk, *transistors), ports
+            picture, transistors = random_picture(rng, most, tap_above)
+            yield f"{family} {k}", picture, nmos(tech.pdk, *transistors)
 
 
-def rows_of(picture: str) -> tuple[CellRow, ...]:
-    """The rows of `picture` as a partial plan's, from the top down, as the
-    generator first makes them: each with its line as its source, and with
-    its turning open. They are items too: `Layout.rows(*rows_of(picture))`
-    draws what a block's items for the same rows draw."""
-    return generating.picture_rows(parse(picture))
+def rows_of(picture: str, sd: Sd | None = None) -> tuple[CellRow, ...]:
+    """The rows of `picture`, from the top down, as `row` and `tap` declare
+    them: each named after its line ("line3"), with the line as its source
+    ("line 3"), and turned as `sd` says, or open."""
+    rows: list[CellRow] = []
+    for number, text in enumerate(picture.splitlines(), start=1):
+        text = text.split("#", 1)[0].strip()
+        if not text:
+            continue
+        name, source = f"line{number}", f"line {number}"
+        words = text.split()
+        if words[0] == "tap":
+            if len(words) != 2:
+                raise RowsError(f"{source}: a tap row is `tap <net>`")
+            rows.append(Taps(words[1], name=name, source=source))
+            continue
+        if words.count("|") > 1:
+            raise RowsError(f"{source}: a row has at most one `|`")
+        right: tuple[str, ...] | None = None
+        left = tuple(words)
+        if "|" in words:
+            axis = words.index("|")
+            left, right = tuple(words[:axis]), tuple(words[axis + 1 :])
+        rows.append(Transistors(left, right, sd=sd, name=name, source=source))
+    if not rows:
+        raise RowsError("the picture has no rows")
+    return tuple(rows)
 
 
 def planned(
     picture: str, devices: Mapping[str, circuit_pb2.Mosfet]
 ) -> tuple[list[planning.Row], dict[str, str]]:
-    """The rows of `picture`, bottom up, planned as the generator plans
-    them before it turns them, and each net's image."""
+    """The rows of `picture`, bottom up, planned as native placement plans
+    them, and each net's image."""
     rows = rows_of(picture)
     device_image, image = mirroring.mirror_map(rows, devices)
     return planning.plan(rows, devices, image, device_image), image
 
 
-def draw(
+def placed(
     tech: Tech,
     picture: str,
     devices: Mapping[str, circuit_pb2.Mosfet],
-    ports: Sequence[str],
-) -> DrawnRows:
-    """`picture` drawn as `Layout.rows` draws it: the generator's plan of
-    it, drawn by the library."""
-    plan = generating.generate(tech, picture, devices, ports)
-    return drawing.draw(tech, Plan(placement=plan), devices, ports)
-
-
-class Picture:
-    """A picture's rows, planned and drawn upright as the generator plans
-    and draws them, but without its checks of the taps and the ports, to
-    plan one way of turning them or another, with the generator's other
-    choices, and route the plan by the library's steps (`routing.resolve`),
-    without validating it."""
-
-    def __init__(
-        self,
-        tech: Tech,
-        picture: str,
-        devices: Mapping[str, circuit_pb2.Mosfet],
-        ports: Sequence[str] = (),
-    ) -> None:
-        self.tech = tech
-        self.devices = devices
-        self.ports = ports
-        # As `generating.draft` makes it, but without the checks of the
-        # taps and the ports, so that a test may route rows without taps.
-        rows = generating.picture_rows(parse(picture))
-        self.device_image, image = mirroring.mirror_map(rows, devices)
-        planned = planning.plan(rows, devices, image, self.device_image)
-        lost = planning.lost_nets(planned, image)
-        self.draft = generating.Draft(
-            tree=rows,
-            rows=rows,
-            planned=tuple(planned),
-            upright=tuple(building.upright(tech, planned)),
-            image=image,
-            lost=frozenset(lost),
-            twins=generating.twin_nets(planned, lost),
-            ways=tuple(generating.orientations(planned)),
-            routing=dimensions(tech),
-        )
-        # Bottom up, sources and drains up (their turnings are open), and
-        # drawn so.
-        self.rows = list(self.draft.planned)
-        self.upright = list(self.draft.upright)
-        self.image = self.draft.image
-        # The nets of mirrored rows without an image, and the twins among
-        # them.
-        self.lost = self.draft.lost
-        self.twins = self.draft.twins
-        # The ways to turn the rows, those that join nets in the fewest
-        # places first.
-        self.ways = list(self.draft.ways)
-
-    def plan(
-        self,
-        ups: Sequence[bool],
-        *,
-        twins: Mapping[str, str] | None = None,
-        crossings: Sequence[Crossing] | None = None,
-        reaches: Mapping[str, Reach] | None = None,
-    ) -> Stack:
-        """The generator's plan of the rows turned as `ups` says; with
-        `twins` (each twin's twin, both ways), `crossings` and `reaches` (by
-        port) as given, if they are, and the generator's columns and tracks
-        for them."""
-        return generating.plan_way(
-            self.tech,
-            self.draft,
-            ups,
-            self.ports,
-            twins=twins,
-            crossings=crossings,
-            reaches=reaches,
-        )
-
-    def resolved(self, plan: Stack) -> tuple[list[planning.Row], Routes]:
-        """`plan`'s rows, planned (bottom up, turned as it turns them), and
-        their routing (`routing.resolve`), without validating the plan.
-        `draw` runs the same steps with validation's checks between them
-        (`validating.checked`, then `routing.routed`), which plans_test
-        checks give what `routing.place` gives."""
-        rows = planning.plan(
-            plan.cell_rows(), self.devices, self.image, self.device_image
-        )
-        built = building.facing(rows, self.upright)
-        routes = routing.resolve(
-            self.tech,
-            rows,
-            built,
-            plan,
-            self.image,
-            self.ports,
-            self.lost,
-            dimensions(self.tech),
-        )
-        return rows, routes
-
-    def placed(self, plan: Stack) -> routing.Placed:
-        """`plan`'s routing as far as placing its columns and taking its
-        tracks' extents (`routing.place`), which validation gives `draw`
-        too: what a plan's channels must list, whatever they list."""
-        rows = planning.plan(
-            plan.cell_rows(), self.devices, self.image, self.device_image
-        )
-        built = building.facing(rows, self.upright)
-        return routing.place(
-            self.tech,
-            rows,
-            built,
-            plan,
-            self.image,
-            self.ports,
-            self.lost,
-            dimensions(self.tech),
-        )
-
-    def routed(self, ups: Sequence[bool]) -> Routes:
-        """The rows turned as `ups` says, planned by the generator and
-        routed."""
-        return self.resolved(self.plan(ups))[1]
-
-    def error(self, ups: Sequence[bool]) -> str:
-        """Why the rows turned as `ups` says can't be planned."""
-        try:
-            self.plan(ups)
-        except RowsError as error:
-            return str(error)
-        raise AssertionError(f"the rows route turned as {ups}")
-
-
-def routes(
-    tech: Tech,
-    picture: str,
-    devices: Mapping[str, circuit_pb2.Mosfet],
-    ports: Sequence[str],
-) -> tuple[list[planning.Row], Routes]:
-    """The rows of `picture`, planned (bottom up) and routed as `draw`
-    routes the generator's plan: turned the first way whose channels'
-    tracks can be ordered."""
-    drawn = Picture(tech, picture, devices, ports)
-    plan = generating.first_way(tech, drawn.draft, drawn.ways, ports)
-    return drawn.resolved(plan)
+    sd: Sd = "up",
+    dummies: int = 0,
+) -> NativeRows:
+    """The rows of `picture` placed as `Layout.place_rows` places them,
+    each row of transistors turned as `sd` says, with `dummies` at its
+    ends, every gap as near as the rules let the rows be."""
+    rows = [
+        dataclasses.replace(r, dummies=dummies) if isinstance(r, Transistors) else r
+        for r in rows_of(picture, sd)
+    ]
+    return native.place(tech, rows, devices)
 
 
 def mirrored(shape: Shape, image: dict[str, str]) -> Shape:

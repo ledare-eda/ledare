@@ -153,7 +153,7 @@ side. Here a pair's sources and a tail's drains share a track
 (`shared_tracks_test.py`), and the column on the axis rises from its middle
 contact, the third of five, the pair's second; the two quads of
 `crossing_cases.py` collect the lower quad's `t` and the tail's so, as the
-rows engine does:
+rows engine did:
 
 ```text
           A          T          B
@@ -186,7 +186,7 @@ vss     [────────── vss ──────────]
   windows overlap across x, and `draw`, which has the PDK's rules, two that
   the lowering's proof can't keep apart, naming both contacts, their rows
   and their x, on the PDK that places them so. Collect such contacts on
-  two tracks; one via for both, as the rows engine draws one between close
+  two tracks; one via for both, as the rows engine drew one between close
   straps (proposals/routing_pictures.md, gap 8), isn't drawn yet, and
   contacts that face each other at one x can be strapped on m1 with a join
   or a stub.
@@ -595,7 +595,7 @@ A via beside a tap row's rail, on its line, lands on the rail: a via from
   landing in turn, and on to the cell's edge if an arrow ends it. That
   `m1` covers the landing's pad, so it needs no order against the straps
   either, nor against its own tap row, which it joins. The rows engine's
-  rails reach columns beyond the rows so; before, a picture landed such
+  rails reached columns beyond the rows so; before, a picture landed such
   columns at the rails' ends and fed them on `m2`.
 
 Where along the rail a landing stands follows from its column's other
@@ -670,9 +670,9 @@ there at nothing, on purpose: `━━━◦` ends going right, `◦━━━` go
 and a column ends at a dot below or above it. One dot serves every layer and
 way: the one run it touches says which. Such an end exists for a symmetry:
 a net runs on another net's track as far as that net's image would, so that
-each side's column meets the tracks its mirror image's does. The rows
-engine's crossing on four tracks (decisions/rows.md, "Nets that cross the
-axis cross on four m2 tracks") has four: here `outp` rises from G to the second track
+each side's column meets the tracks its mirror image's does. The crossing
+on four tracks (decisions/authored_routing.md, "Nets that cross the axis
+cross on four `m2` tracks, ...") has four: here `outp` rises from G to the second track
 just left of the axis and crosses it to P, `outn` does the same turned half
 a turn from H, and each runs on the other's tracks from its own columns
 towards the axis:
@@ -708,9 +708,9 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   doesn't shorten its run for its own sake. For an image across the axis,
   that is as near the axis as the order between the end and what faces it
   allows: the steps come a spacing apart, either side of the axis, and the
-  middle tracks' stubs end a spacing short of the other net's step, with
-  the rows engine's gaps (`ic/framework_tests`'s `strongarm_picture_test`
-  compares them on both PDKs). Without that, the wire-length objective
+  middle tracks' stubs end a spacing short of the other net's step, as
+  the rows engine drew them (`ic/framework_tests`'s
+  `strongarm_picture_test` checks the gaps from the rules on both PDKs). Without that, the wire-length objective
   would shorten the outer stubs by moving their images, the steps, away
   from the axis: past the trunks, to the gates' columns.
 - So an image holds an end only where its declaration reflects the end's
@@ -937,9 +937,10 @@ of them, as the mirror bank does.
 `expand(..., techniques=[...])` takes statements of the techniques that the
 picture draws, written beside its symmetry declarations, and checks the
 picture against them; `draw` states them to the layout (`Layout.state`),
-whose `finish` checks the drawn cell against them, whoever drew it. They are
-the rows engine's `Stack.shield`, `group(columns="clear")` and
-`Stack.spacing`, and a width that wires of nets are drawn:
+whose `finish` checks the drawn cell against them, whoever drew it: shields,
+rows kept clear and spacings, as the rows engine's `Stack.shield`,
+`group(columns="clear")` and `Stack.spacing` were, and a width that wires
+of nets are drawn:
 
 ```python
 shield("ibias", by="vss")                  # ibias's columns flanked by vss's, landed on its rails
@@ -950,8 +951,8 @@ width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
   and above: `m1`'s are a contact's stubs and straps, and `m2`'s steps
-  between tracks. (The rows engine's columns are all on `m3`, which it
-  shields.) Along each line of each column, from the via or bend at its top
+  between tracks. (The rows engine's columns were all on `m3`, which it
+  shielded.) Along each line of each column, from the via or bend at its top
   to the one at its bottom:
   - the nearest metal of the column's layer on either side that isn't
     `net`'s is `by`'s: a column of `by` beside it on both sides, over its
@@ -969,8 +970,8 @@ width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1
     counts, on a run or after an annotation (`vss.sd↑ @vss`).
 
   `by` is a supply or ground port of the schematic, which `draw` checks,
-  even while explaining. Unlike `Stack.shield`, which shields the net's
-  mirror image too, a picture's names one net: state its image's too. A
+  even while explaining. Unlike the rows engine's `Stack.shield`, which
+  shielded the net's mirror image too, a picture's names one net: state its image's too. A
   shield column that the picture draws without an image is the symmetry
   check's report; an image net whose shield isn't stated, nothing reports.
 - **`clear(*rows)`.** Rows next to each other, among them a row of
@@ -978,7 +979,7 @@ width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1
   and bulks, and their taps' nets) is drawn within their brackets: no run of
   either direction, on any layer, no via and no bend, on the rows' lines and
   the lines between them, between the outermost brackets of their transistor
-  rows. The rows engine draws only its `m3` columns over a group's rows, and
+  rows. The rows engine drew only its `m3` columns over a group's rows, and
   a picture may draw any layer there, so `clear` covers every layer.
 
   A precise group's **no unrelated metal** rule allows at most 1 % of

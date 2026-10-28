@@ -1,6 +1,5 @@
-"""Tests the mirror images of a plan's mirrored rows' devices (`images`) and
-nets (`mirror_map`), the nets routed on each side of the axis apart, and
-the segments the router routes (`mirroring`)."""
+"""Tests the mirror images of mirrored rows' devices (`images`) and nets
+(`mirror_map`)."""
 
 from __future__ import annotations
 
@@ -9,8 +8,8 @@ import unittest
 from collections.abc import Mapping
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout.rows import RowsError, mirroring, testing
-from ic.ledare.layout.rows.plan import Seg, Transistors
+from ic.ledare.layout.rows import mirroring, testing
+from ic.ledare.layout.rows.plan import RowsError, Transistors
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Netlist
 
@@ -244,97 +243,6 @@ class MirrorTest(unittest.TestCase):
                 "vdd": "vdd",
             },
         )
-
-
-class SplitNetsTest(unittest.TestCase):
-    """The nets routed on each side of the axis apart, and those of them
-    that cross their images above the rows."""
-
-    def test_nets_on_both_sides_with_another_image_are_split(self) -> None:
-        terminals = [("q", -600), ("q", 300), ("qb", -300), ("qb", 600)]
-        image = {"q": "qb", "qb": "q"}
-        split = mirroring.split_nets(terminals, image, True)
-        self.assertEqual(split, {"q", "qb"})
-        self.assertEqual(mirroring.crossing_nets(split, image), {"q", "qb"})
-
-    def test_a_layout_without_an_axis_splits_nothing(self) -> None:
-        terminals = [("q", -600), ("q", 300), ("qb", -300), ("qb", 600)]
-        image = {"q": "qb", "qb": "q"}
-        self.assertEqual(mirroring.split_nets(terminals, image, False), set())
-
-    def test_nets_that_are_their_own_images_or_have_none_are_whole(self) -> None:
-        """A tail, its own image, and a net without one (a current mirror's
-        lost drain, or a net of rows that aren't mirrored) are routed
-        whole, though on both sides of the axis."""
-        terminals = [(net, x) for net in ("t", "o1") for x in (-600, 600)]
-        self.assertEqual(mirroring.split_nets(terminals, {"t": "t"}, True), set())
-
-    def test_nets_on_one_side_are_whole(self) -> None:
-        terminals = [("q", -600), ("q", -300), ("qb", 300), ("qb", 600)]
-        image = {"q": "qb", "qb": "q"}
-        self.assertEqual(mirroring.split_nets(terminals, image, True), set())
-
-    def test_a_terminal_on_the_axis_is_on_neither_side(self) -> None:
-        """The gates of a centred row that isn't mirrored are reached from
-        either side: a terminal there doesn't put its net on a side."""
-        image = {"q": "qb", "qb": "q"}
-        on_one = [("q", 0), ("q", 300), ("qb", 0), ("qb", -300)]
-        self.assertEqual(mirroring.split_nets(on_one, image, True), set())
-        on_both = [("q", -300), ("q", 0), ("q", 300)]
-        self.assertEqual(mirroring.split_nets(on_both, image, True), {"q"})
-
-    def test_a_net_whose_image_is_on_one_side_crosses_nothing(self) -> None:
-        """M3, centred but not mirrored, has net a at both ends, and M1,
-        left of the axis, its drain; a's image b, M2's drain, is right of
-        the axis only. a is split, but has nothing to cross."""
-        terminals = [("a", -600), ("a", -300), ("a", 300), ("b", 600)]
-        image = {"a": "b", "b": "a"}
-        split = mirroring.split_nets(terminals, image, True)
-        self.assertEqual(split, {"a"})
-        self.assertEqual(mirroring.crossing_nets(split, image), set())
-
-    def test_only_split_images_cross(self) -> None:
-        image = {"q": "qb", "qb": "q", "a": "b", "b": "a"}
-        self.assertEqual(mirroring.crossing_nets({"q", "qb", "a"}, image), {"q", "qb"})
-
-
-class SegTest(unittest.TestCase):
-    """The segments of nets that the router routes, their mirror images and
-    their labels."""
-
-    def test_a_terminal_is_on_its_sides_segment_of_a_split_net(self) -> None:
-        """A split net's terminal left of the axis is on its "L" segment,
-        and any other on its "R"; other nets' terminals are on their whole
-        net's."""
-        split = {"q"}
-        self.assertEqual(mirroring.seg(split, "q", -300), Seg("q", "L"))
-        self.assertEqual(mirroring.seg(split, "q", 300), Seg("q", "R"))
-        self.assertEqual(mirroring.seg(split, "t", -300), Seg("t"))
-        self.assertEqual(mirroring.seg(split, "t", 300), Seg("t"))
-        # On the axis, a split net's terminal is on its right side, as
-        # those right of the axis are, not on a whole net's segment that
-        # nothing would join.
-        self.assertEqual(mirroring.seg(split, "q", 0), Seg("q", "R"))
-
-    def test_a_segments_mate_is_its_images_on_the_other_side(self) -> None:
-        """The parts "L" and "R" swap, "" and "X" stay, and nets that the
-        image doesn't map are their own images, which the mates leave
-        out."""
-        cases = {
-            Seg("q", "L"): Seg("qb", "R"),
-            Seg("q", "R"): Seg("qb", "L"),
-            Seg("q"): Seg("qb"),
-            Seg("q", "X"): Seg("qb", "X"),
-            Seg("t"): Seg("t"),
-            Seg("o1"): Seg("o1"),
-        }
-        segments = {*cases, *cases.values()}
-        mates = mirroring.mates(segments, {"q": "qb", "qb": "q", "t": "t"})
-        for seg, image in cases.items():
-            with self.subTest(seg):
-                self.assertEqual(mates.get(seg, seg), image)
-                self.assertEqual(mates.get(image, image), seg)
-        self.assertEqual(set(mates), segments - {Seg("t"), Seg("o1")})
 
 
 if __name__ == "__main__":

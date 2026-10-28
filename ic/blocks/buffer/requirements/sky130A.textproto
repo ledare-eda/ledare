@@ -30,6 +30,6 @@ max_energy_per_load_cv2: 2.0
 
 # No use gives the buffer room: 1.25 times the 108 um^2 (8.55 x 12.59 um)
 # that its cell took when the limit was set, a quarter more, so that a
-# search pays for the area that it adds, and a change of the rows engine
-# that makes cells a little larger passes.
+# search pays for the area that it adds, and a change of the layout that
+# makes the cell a little larger passes.
 max_area { square_meters: 135e-12 }

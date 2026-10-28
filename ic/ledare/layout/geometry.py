@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import itertools
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout import cell_pb2
@@ -148,6 +148,52 @@ def union_area(rects: Iterable[Rect]) -> int:
                 top = y1
         area += covered * (x1 - x0)
     return area
+
+
+def covered(rect: Rect, actual: Sequence[Rect]) -> bool:
+    """Whether the union of `actual` covers `rect` exactly, however its
+    conductors are fractured or coalesced."""
+    missing = [rect]
+    for shape in actual:
+        remains = []
+        for r in missing:
+            if not r.overlaps(shape):
+                remains.append(r)
+                continue
+            x0, x1 = max(r.x0, shape.x0), min(r.x1, shape.x1)
+            y0, y1 = max(r.y0, shape.y0), min(r.y1, shape.y1)
+            if r.x0 < x0:
+                remains.append(Rect(r.x0, r.y0, x0, r.y1))
+            if x1 < r.x1:
+                remains.append(Rect(x1, r.y0, r.x1, r.y1))
+            if r.y0 < y0:
+                remains.append(Rect(x0, r.y0, x1, y0))
+            if y1 < r.y1:
+                remains.append(Rect(x0, y1, x1, r.y1))
+        missing = remains
+        if not missing:
+            return True
+    return not missing
+
+
+def joined(a: Rect, b: Rect, actual: Sequence[Rect]) -> bool:
+    """Whether `a` and `b` are parts of one conductor of `actual`: they
+    touch, or `actual` fills the gap between their facing sides.
+
+    Only the gap between them is checked, not their bounding rectangle,
+    which would refuse T- and L-shaped unions, such as a wire's end beside
+    a strap while both stand on one continuous rail; a notch that nothing
+    fills still fails.
+    """
+    if a.touches(b):
+        return True
+    x0, x1 = max(a.x0, b.x0), min(a.x1, b.x1)
+    y0, y1 = max(a.y0, b.y0), min(a.y1, b.y1)
+    if x0 < x1:
+        return covered(Rect(x0, min(a.y1, b.y1), x1, max(a.y0, b.y0)), actual)
+    if y0 < y1:
+        return covered(Rect(min(a.x1, b.x1), y0, max(a.x0, b.x0), y1), actual)
+    return covered(a.union(b), actual)
 
 
 @dataclass(frozen=True)

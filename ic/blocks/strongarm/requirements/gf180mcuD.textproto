@@ -22,8 +22,8 @@ max_energy { joules: 1.8875e-12 }
 # edge, in its column, so it is no wider than the column (max_width), and no
 # floorplan gives it more room than that: 1.25 times the 257 um^2 (13.46 x
 # 19.10 um) that its cell took when the limit was set, a quarter more, so
-# that a search pays for the area that it adds, and a change of the rows
-# engine that makes cells a little larger passes.
+# that a search pays for the area that it adds, and a change of the
+# layout that makes the cell a little larger passes.
 max_area { square_meters: 321.25e-12 }
 
 # The clock's wiring coupling into each output, alike for both, so that it

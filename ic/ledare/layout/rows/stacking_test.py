@@ -11,7 +11,6 @@ from ic.ledare.layout import mos
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import stacking, testing
-from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.tech import Tech
 
 
@@ -84,17 +83,16 @@ class StackTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
-                routing = dimensions(tech)
+                # A gap that the rules between the rows ask for less than.
+                asked = 1000
                 active = Rect(-500, 0, 500, 1000)
                 below = _row("nmos", active, top=1203)
                 above = _row("nmos", active, bottom=-400)
-                offsets = stacking.native_offsets(
-                    tech, [below, above], [2 * routing.margin]
-                )
+                offsets = stacking.native_offsets(tech, [below, above], [asked])
                 self.assertEqual(offsets[1] % tech.grid, 0)
                 gap = offsets[1] + above.bottom - below.top
-                self.assertGreaterEqual(gap, 2 * routing.margin)
-                self.assertLess(gap, 2 * routing.margin + tech.grid)
+                self.assertGreaterEqual(gap, asked)
+                self.assertLess(gap, asked + tech.grid)
 
     def test_rows_keep_the_space_of_a_layer_wherever_their_shapes_are_across(
         self,

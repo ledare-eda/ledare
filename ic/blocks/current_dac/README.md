@@ -252,7 +252,7 @@ they route currents whose values the long source devices set.
 
 ### The picture against the rows engine's layout
 
-Both draw the same rows of the same circuit, and both pass the whole
+Both drew the same rows of the same circuit, and both passed the whole
 spec after layout. Post-layout, worst over each test's conditions
 but the mismatch, as the acceptance table measures them; wiring
 capacitances are the extraction's, without the devices' own:

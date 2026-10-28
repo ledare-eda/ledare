@@ -205,8 +205,8 @@ drains escape up, two of each place, and join on a track to their side's
 column, the two outputs' tracks either side of the one that collects the
 row's sources; its gates escape down to tracks to the inputs' columns.
 Above the top tap the two sides' columns cross the axis, each pair on
-four `m2` tracks, as the rows engine and the preamplifier cross them, the
-outputs above the inputs. So no metal of a net that isn't the quad's own
+four `m2` tracks, as the rows engine crossed them and the preamplifier
+crosses its own, the outputs above the inputs. So no metal of a net that isn't the quad's own
 stands over it, which the picture states (`clear("quad1", "mid",
 "quad2")`) and `finish` checks in the drawn cell, and the input pair
 meets its precise matching ("Matching"); only `vss`'s and the tail's

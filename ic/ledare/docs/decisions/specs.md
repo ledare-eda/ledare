@@ -447,7 +447,7 @@ block has:
   rows-engine layout that set the limit, at 34.2 against 38.3 µm²),
   beyond it it fails. It also lets a change of layout
   code that makes a cell a little larger pass without a new limit: since
-  the golden files came (6fd9f52), no change of the rows engine has
+  the golden files came (6fd9f52), no change of the rows engine
   moved a block's cell, and the StrongARM's own changes moved its cell
   by 16 % (its new layout, 5fb7514) and 18 % (its pins, !49), both
   smaller. The limit's comment, in the block's requirement files, says

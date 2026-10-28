@@ -878,7 +878,7 @@ OTA too.
    the StrongARM's, the double tail's, the inverter's and the buffer's
    targets list until step 5, and the CDAC's and the RC low-pass's for
    good (the table above); the Miller OTA's shortfalls
-   listed, as the rows engine, which draws it, has no `width`, until its
+   listed, as the rows engine, which drew it, had no `width`, until its
    port to a picture (framework_feedback.md, "In flight"); SKY130
    reported as unchecked; the decisions in verification.md and specs.md,
    with a few lines in decisions.md, among them that a check finds its

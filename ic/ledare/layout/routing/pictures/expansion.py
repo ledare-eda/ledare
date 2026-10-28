@@ -3022,9 +3022,9 @@ class _Expander:
         rail drawn there is the rail's m1 taken on from its end, as tall as
         the rail and at its height, to each landing in turn, and on to the
         cell's edge where ``arrow`` ends it, so that the rail reaches columns
-        beyond the row as the rows engine's rails do. That m1 covers each
-        landing's pad, which is then the rail's metal, as on the rail, and
-        needs no order against the row's straps to the rail."""
+        beyond the row. That m1 covers each landing's pad, which is then the
+        rail's metal, as on the rail, and needs no order against the row's
+        straps to the rail."""
         p = self.picture
         row = self._row(band)
         assert row.rail is not None

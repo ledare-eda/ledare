@@ -883,7 +883,7 @@ M9 at the row's ends and all of M10 in the middle, and `p1` and `p2`
 wouldn't be mirror images for the symmetry test to compare. And the
 error's words are those of the rows' checks, which native placement
 shares: a device that is its own mirror image is "on the axis"
-(decisions/rows.md, "A picture's axis mirrors the schematic's pairs";
+(decisions/rows.md, "A row's axis mirrors the schematic's pairs";
 `picture.images`, "the device itself if it is on the axis"), as M9's
 centroid is, though its fingers are at the row's ends, which is what a
 reader sees. What is missing is a way to the order that works: the error
@@ -930,8 +930,8 @@ own rows are; the width of a well on a supply makes no difference to the
 circuit.
 
 A narrower well would give up two things. Its tap row would be as narrow
-(a well's taps are in it), and decisions/rows.md ("Taps are rows of the
-picture") records that tap rows span the cell so that they also shield
+(a well's taps are in it), and decisions/rows.md ("Taps are rows")
+records that tap rows span the cell so that they also shield
 rows from each other. Here that is worth little: the input pair's tap
 row is on `tail`, which moves with the inputs' common mode, and a `tap
 vss` row spanning the cell is directly below it. And the well's edges
@@ -952,8 +952,8 @@ block choose.
 ### 4. `x` and `out` run the whole height of the cell
 
 *Intent: where a parent connects `out`, and which nets are aggressors
-and which sensitive. The twins' columns are a trade-off that
-decisions/rows.md records.*
+and which sensitive. The twins' columns are a trade-off that the rows
+engine's decisions recorded, deleted with it in !230.*
 
 `out` is a port, so its pin is a strap over the cell's height, and `x`,
 its twin, has a column that is its mirror image, as tall: both have
@@ -1075,7 +1075,7 @@ Matching).
 
 The bias branches' seven transistors (MB2 and MB4 to MB9) carry DC only
 and match nothing across the axis; the place for them is beside the core.
-A picture's rows, as the rows engine's, are all centred on the axis, one
+A picture's rows, as the rows engine's were, are all centred on the axis, one
 above the other, so they go into the core's rows, at both ends, each split
 in two places: a device in a mirrored row can't be in one place off the
 axis, and a single finger can't be split, so every bias device has two

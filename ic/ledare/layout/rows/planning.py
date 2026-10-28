@@ -1,8 +1,7 @@
-"""Planning the rows of a plan: the transistor rows' finger groups, which
-way they are turned, and the tap rows' kinds (`plan`); and the nets of
-mirrored rows that have no image (`lost_nets`; see `mirroring`).
+"""Planning the rows: the transistor rows' finger groups, which way they
+are turned, and the tap rows' kinds (`plan`).
 
-Rows are bottom up: row 0 is the plan's last row, as it is a picture's
+Rows are bottom up: row 0 is the last row declared, as it is a picture's
 last line. A transistor row (`MosRow`) holds its groups left to right,
 each some fingers of one device (`mos.Group`), turned to share diffusion
 with its neighbours; a mirrored row holds its left half's groups, and its
@@ -13,18 +12,16 @@ same way, which `building` draws and mirrors. A row's kind is "nmos" or
 and well taps are in an n-well (`in_well`), and a run of neighbouring
 rows in one shares it.
 
-A transistor row's `up` is which way the plan turns it (`Transistors.sd`):
-sources and drains up (True) or down; and up, until the generator turns
-it, where a partial plan leaves its turning open. Channel i is below row
-i, so a row's terminals that face up are in channel i + 1, and those that
-face down in channel i. Its `dummies` are the plan's (`Transistors.dummies`):
-dummy fingers at each of its outer ends (`ends`), which the row draws
-(`mos.mos_row`). Their gates are on the row's bulk, and need a terminal of
-their own only at an end whose net isn't the bulk (`sides`).
+A transistor row's `up` is which way its declaration turns it
+(`Transistors.sd`): sources and drains up (True) or down; and up where the
+turning is open, as the tests' rows leave it. Its `dummies` are its
+declaration's (`Transistors.dummies`): dummy fingers at each of its outer
+ends (`ends`), which the row draws (`mos.mos_row`), their gates on the
+row's bulk.
 
-Errors about a row start with its source: the line of code that wrote
-it, or, in the tests, a picture's "line 4". After `plan`, every name in the rows is a
-core MOSFET of the schematic, each device's fingers are split evenly
+Errors about a row start with its source: the line of code that declared
+it, or, in the tests, a picture's "line 4". After `plan`, every name in the
+rows is a core MOSFET of the schematic, each device's fingers are split evenly
 between its places, mirrored places have as many fingers, each tap row
 is the bulk of transistors of one polarity, and each well tap row has a
 PMOS row in its well.
@@ -50,7 +47,7 @@ from ic.ledare.layout.rows.plan import (
 
 @dataclass
 class MosRow:
-    # Where the plan's row was written, for errors: "ota_layout.py:27", or a
+    # Where the row was declared, for errors: "ota_layout.py:27", or a
     # test's picture's "line 4".
     source: Source
     # The groups of the row, or of its left half if it is symmetric.
@@ -157,10 +154,9 @@ def plan(
     devices: Mapping[str, circuit_pb2.Mosfet],
     net_image: Mapping[str, str],
     device_image: Mapping[str, str],
-    places: Mapping[str, int] | None = None,
 ) -> list[Row]:
-    """The planned rows of a plan's `rows` (from the top down), bottom up,
-    with their groups, turned as the plan says."""
+    """The planned rows of `rows` (from the top down), bottom up, with
+    their groups, turned as their declarations say."""
     counts: dict[str, int] = defaultdict(int)
     for row in rows:
         if isinstance(row, Transistors):
@@ -171,7 +167,6 @@ def plan(
             raise RowsError(f"{name} is not a MOSFET of the schematic")
     fingers: dict[str, int] = {}
     for name, count in counts.items():
-        count = count if places is None else places[name]
         m = devices[name]
         total = m.fingers * m.multiplier
         if total % count:
@@ -277,28 +272,3 @@ def in_well(kind: str) -> bool:
 
 def _kind(row: MosRow) -> str:
     return "nmos" if row.groups[0].mosfet.polarity == circuit_pb2.NMOS else "pmos"
-
-
-def sides(row: MosRow) -> tuple[set[str], set[str]]:
-    """The nets of a row's terminals: of its sources and drains, and of
-    its gates, the bulk among them if it has dummies at an end whose net
-    isn't the bulk, whose gates are then routed to it (see
-    `mos.mos_row`)."""
-    groups = row.groups + row.images
-    sd = {net for g in groups for net in g.regions}
-    gates = {g.mosfet.g for g in groups}
-    if row.dummies and any(net != row.bulk for net in row.ends()):
-        gates.add(row.bulk)
-    return sd, gates
-
-
-def lost_nets(rows: Sequence[Row], image: Mapping[str, str]) -> set[str]:
-    """The lost nets: those of mirrored rows that have no image (see
-    `mirroring`)."""
-    return {
-        net
-        for row in rows
-        if isinstance(row, MosRow) and row.symmetric
-        for net in set().union(*sides(row))
-        if net not in image
-    }

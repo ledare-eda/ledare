@@ -1,7 +1,7 @@
-"""rows_check_test's cases whose nets cross the axis, drawn from routing
-pictures as the rows engine draws them: each pair crossing on four m2
-tracks of its own, with stubs that end at nothing (pictures.md, "Ends at
-nothing"), on the rows engine's rows. The blocks are rows_check_test's.
+"""Blocks whose nets cross the axis of their mirrored rows, drawn from
+routing pictures: each pair crossing on four m2 tracks of its own, with
+stubs that end at nothing (pictures.md, "Ends at nothing"), on rows at
+stated gaps.
 
 - LATCH: a cross-coupled latch, q and qb crossing above the PMOS row's tap.
 - LATCH_BELOW_RESETS: the latch with its resets on top, the clock's track
@@ -9,19 +9,21 @@ nothing"), on the rows engine's rows. The blocks are rows_check_test's.
   clock's column below its gate's access, which passes over the vdd via
   that the resets' and the PMOS row's sources share on the axis.
 - QUAD_*: a cross-coupled quad, its inputs and outputs crossing above the
-  rows, each pair on four tracks; the rows engine orders the quad's columns
-  differently on each PDK, so each has a picture of its own.
+  rows, each pair on four tracks; its columns stand in another order on
+  each PDK, so each has a picture of its own.
 - TWO_QUADS: two quads sharing their loads, three pairs crossing, the lower
-  quad's t and the tail's on one track, as the rows engine collects them;
-  under TWO_QUADS_B, b's column below its gate's access, which passes over
-  the vdd, vss and bias vias on the axis.
+  quad's t and the tail's on one track; under TWO_QUADS_B, b's column below
+  its gate's access, which passes over the vdd, vss and bias vias on the
+  axis.
 
-Where a picture couldn't draw what the rows engine does when they were
-drawn, these draw the nearest that it could (proposals/routing_pictures.md,
-"What the rows engine draws that a picture can't"): each port's pin is its
-column's top wire, not the whole column; the taps are as wide as the rows,
-and the supplies' columns land at the rails' ends, fed on m2, rather than
-on the rails taken on beyond the rows (landing_cases.py).
+They were drawn to reproduce the rows engine's layouts of these blocks,
+since removed, on its rows and at its gaps; where a picture couldn't draw
+what the engine did, they draw the nearest that it could then
+(proposals/routing_pictures.md, "What the rows engine draws that a picture
+can't"): each port's pin is its column's top wire, not the whole column;
+the taps are as wide as the rows, and the supplies' columns land at the
+rails' ends, fed on m2, rather than on the rails taken on beyond the rows
+(landing_cases.py).
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ from ic.ledare.schematic.schematic import (
 
 class _Kind:
     """Transistors of one polarity of the PDK's core class, of its least
-    length, as rows_check_test makes them."""
+    length."""
 
     def __init__(self, pdk: pdk_lib.Pdk, nmos: bool) -> None:
         self.core = pdk.device_class("core")
@@ -79,7 +81,7 @@ def _block(
     pairs: tuple[tuple[str, str], ...] = (),
 ) -> Block:
     """`devices`, whose nets are all ports but `internal`, with symmetric
-    `pairs` whose parasitics must match, as rows_check_test's `_block`."""
+    `pairs` whose parasitics must match."""
     netlist = Netlist()
     nets: set[str] = set()
     for device, (mosfet, d, g, s, b) in devices.items():
@@ -504,7 +506,7 @@ vdd
 
 
 def _latch_rows(layout: Layout) -> NativeRows:
-    # The rows engine's gaps.
+    # The gaps that the rows engine drew the latch at.
     gaps = {"gf180mcuD": (840, 840, 840), "sky130A": (600, 600, 600)}
     return layout.place_rows(
         tap("vdd", name="vdd"),
@@ -516,9 +518,9 @@ def _latch_rows(layout: Layout) -> NativeRows:
 
 
 def _latch_below_resets_rows(layout: Layout) -> NativeRows:
-    # The rows engine's gaps, but for the channel between the resets and
-    # the PMOS row, which holds each row's q via and the vdd track where the
-    # rows engine shares one via between the two rows' straps.
+    # The gaps that the rows engine drew it at, but for the channel between
+    # the resets and the PMOS row, which holds each row's q via and the vdd
+    # track where the engine shared one via between the two rows' straps.
     gaps = {"gf180mcuD": (1850, 840, 840, 840), "sky130A": (1950, 600, 600, 600)}
     return layout.place_rows(
         row("M7 | M8", name="resets", sd="down"),
@@ -531,8 +533,9 @@ def _latch_below_resets_rows(layout: Layout) -> NativeRows:
 
 
 def _quad_rows(layout: Layout) -> NativeRows:
-    # The rows engine's gaps, or on sky130A the picture's least where its
-    # tracks need more (their pitch is a column via's m3 pad and spacing).
+    # The gaps that the rows engine drew the quad at, or on sky130A the
+    # picture's least where its tracks need more (their pitch is a column
+    # via's m3 pad and spacing).
     gaps = {
         "gf180mcuD": (840, 2670, 2670, 1450, 840),
         "sky130A": (600, 2560, 2870, 1060, 810),

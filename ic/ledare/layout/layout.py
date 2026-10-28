@@ -5,19 +5,6 @@ block that schematic generator builds. It gets the block's parameters and a
 `Layout`, which holds the schematic the layout must match, and draws with it
 at the level that suits the block:
 
-* `rows`: the schematic's transistors in rows, routed by net (see
-  ic/ledare/layout/rows): from the rows written as items, from the top
-  down (`"M3 | M4"`, `tap("vdd")`, `row("M1 | M2", sd="up")`,
-  `group(name="pair", rows=(...))` around rows that a group holds, and
-  `crossing("inp")` between two rows where a pair is to cross the axis),
-  whose open decisions the rows engine completes; or from a plan of the rows'
-  decisions (`Plan` with a placement `Stack`). `layout.stack(*items)` completes
-  local choices for a block to edit; `plan` completes an explicit stack or
-  plan. Ports get pins on vertical "m3"
-  columns, over the whole height of the cell or, as a plan's `Port` may
-  say, from what they join to its top or bottom edge, where the schematic
-  says that a parent joins them. It returns what it drew, and where
-  (`DrawnRows`), so that a block can draw beside the rows.
 * `place_rows`: named, explicitly oriented row/tap declarations drawn as native
   devices and body geometry, and passive rows stacked among them, resistor
   rows (`resistors("R1 | R2", name="loads")`) drawn as matched resistors
@@ -50,10 +37,9 @@ Sizes come from the schematic, and every shape has the net it belongs to,
 so `finish` checks the connections (shorts and opens, by net name) before
 DRC and LVS run, and the pins (see ic/ledare/layout/pinning.py): that each
 reaches the edge where the schematic says that a parent joins its port,
-and that the rows' pins are what their plan states; and that the rows'
-pairs cross the axis in the channels that their plan states, and each
-row has the dummies at its ends that its plan states (see
-ic/ledare/layout/techniques.py). A finished layout is
+and stands along it where `pins_at` states; and that each row has the
+dummies at its ends that it states, and the routing the techniques that
+`state` states (see ic/ledare/layout/techniques.py). A finished layout is
 a `Cell` named after the schematic's module, with the cells of the blocks
 it instantiates placed in it, and the dummy transistors that its rows draw
 at their ends, which the schematic doesn't have, reported in it
@@ -61,38 +47,29 @@ at their ends, which the schematic doesn't have, reported in it
 schematic's.
 
 Block code may import this module and the public `ic.ledare.layout.routing`
-package. This module re-exports what a block needs to write its rows and to write or read a
-plan: the items `tap`, `row`, `group` and `crossing`, `Item`, and
-`CrossingPlace`, which `crossing` makes; `Plan`, `stack`, `Stack` and its
-statements (`Taps`, `Transistors`, `Group`, `Twins`, `Crossing`, `Port`,
-`Channel`), `Seg`, `segs` and `tracks`, the choices' types (`Sd`, `Style`,
-`Pins`, `Reach`, `Extent`, `Columns`), a segment's side (`Part`), `Row`
-and `CellRow`, a row of the cell, `grouped`, which gives a plan's groups
-where they stand (`Grouped`), `PlanError`, which
-edits, `row(...)` and the plan's other functions raise, and
-`style_from_proto`, `pins_from_proto`, `reach_from_proto` and
-`columns_from_proto`, which turn a block parameter's enum into the plan's
-choice; `resistors`, a row of resistors for `place_rows` (`Resistors`),
-and `capacitors`, a row of a capacitor (`Capacitors`); `frame`, rows that
-`place_frames` places side by side with others (`Frame`); and the
-statements of techniques on native rows that `Layout.state` takes,
-`shield`, `clear`, `spacing` and `width`
-(`Shielded`, `Cleared`, `Spaced`, `Widened`, `Stated`). Within `rows` and
-`stack` and `plan`, an error of completion or drawing is a
-`LayoutError` that names the block.
+package. This module re-exports what a block needs to declare its rows:
+`row` and `tap`, rows of transistors and of taps (`Transistors`, `Taps`,
+either a `CellRow`, turned as `Sd` says), `PlanError`, which `row` raises
+for a row that isn't one; `resistors`, a row of resistors for
+`place_rows` (`Resistors`), and `capacitors`, a row of a capacitor
+(`Capacitors`), any of them a `Native` row; `frame`, rows that
+`place_frames` places side by side with others (`Frame`), aligned as
+`Align` says; the gaps between rows and frames (`Gap`, `at_least`,
+`auto`, `AtLeast`); what they place (`NativeRows`, `NativeRow`,
+`NativeContact`, `NativeFrame`); and the statements of techniques on
+native rows that `Layout.state` takes, `shield`, `clear`, `spacing` and
+`width` (`Shielded`, `Cleared`, `Spaced`, `Widened`, `Stated`). An error
+of placement is a `LayoutError` that names the block.
 
 See ic/ledare/docs/layout.md.
 """
 
 from __future__ import annotations
 
-import inspect
 import itertools
-import os
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from types import FrameType
-from typing import Any, Generic, TypeVar, cast, overload
+from typing import Any, Generic, TypeVar
 
 from google.protobuf.message import Message
 
@@ -100,23 +77,18 @@ from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import (
     abutment,
-    connections,
     connectivity,
-    frames,
+    geometry,
     mos,
     passives,
     pinning,
     primitives,
     techniques,
 )
-from ic.ledare.layout import rows as rows_lib
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
 from ic.ledare.layout.geometry import Rect, Transform
-from ic.ledare.layout.rows import DrawnRows, composition
 from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows import native as native_rows
-from ic.ledare.layout.rows.composition import DrawnComposition, PlacedStack
-from ic.ledare.layout.rows.mirroring import shield_map
 from ic.ledare.layout.rows.native import (
     Align,
     AtLeast,
@@ -137,70 +109,16 @@ from ic.ledare.layout.rows.native import (
     resistors,
 )
 from ic.ledare.layout.rows.plan import (
-    Access,
-    Beside,
-    BodyRegion,
     CellRow,
-    Channel,
-    Columns,
-    Corridor,
-    Crossing,
-    CrossingPlace,
     Edge,
-    Extent,
-    Group,
-    Grouped,
-    Item,
-    Lane,
-    Part,
-    PartialRow,
-    Passive,
-    PassiveStack,
-    PassiveTerminal,
-    Pins,
-    Plan,
     PlanError,
-    Port,
-    Reach,
-    Route,
-    Row,
     RowsError,
     Sd,
-    Seg,
-    Shield,
-    Stack,
-    Style,
-    TapCoverage,
     Taps,
-    Terminal,
     Transistors,
-    Twins,
-    access,
-    alignment_from_proto,
-    beside,
-    capacitor,
-    cell_of,
-    columns_from_proto,
-    corridor,
-    crossing,
-    group,
-    grouped,
     located,
-    passive_stack,
-    pins_from_proto,
-    reach_from_proto,
-    resistor,
-    route,
     row,
-    segs,
-    stack,
-    stacks,
-    style_from_proto,
     tap,
-    tracks,
-)
-from ic.ledare.layout.rows.plan import (
-    Spacing as Spacing,
 )
 from ic.ledare.layout.spacing import Obstacle as _Obstacle
 from ic.ledare.layout.spacing import clearance as _clearance
@@ -228,56 +146,17 @@ __all__ = [
     "resistors",
     "Capacitors",
     "capacitors",
-    "Passive",
-    "PassiveStack",
-    "PassiveTerminal",
-    "capacitor",
-    "resistor",
-    "passive_stack",
-    "Access",
-    "Corridor",
-    "Lane",
-    "Route",
-    "access",
-    "corridor",
-    "route",
     "Cell",
     "CellRow",
-    "Channel",
-    "Columns",
-    "Crossing",
-    "CrossingPlace",
     "Devices",
-    "DrawnRows",
-    "DrawnComposition",
-    "PlacedStack",
-    "Beside",
-    "BodyRegion",
-    "TapCoverage",
-    "beside",
-    "Extent",
-    "Group",
-    "Grouped",
     "Instance",
-    "Item",
     "Layout",
     "LayoutError",
     "LayoutGenerator",
-    "Part",
     "Pin",
-    "Pins",
     "PlanError",
-    "Port",
-    "Reach",
     "Rect",
-    "Row",
-    "Stack",
-    "Terminal",
-    "Plan",
-    "stack",
     "Sd",
-    "Seg",
-    "Shield",
     "Shielded",
     "Cleared",
     "Spaced",
@@ -288,24 +167,12 @@ __all__ = [
     "spacing",
     "width",
     "Shape",
-    "Style",
     "Taps",
     "Transform",
     "Transistors",
-    "Twins",
-    "columns_from_proto",
-    "alignment_from_proto",
-    "crossing",
-    "group",
-    "grouped",
     "layout",
-    "pins_from_proto",
-    "reach_from_proto",
     "row",
-    "segs",
-    "style_from_proto",
     "tap",
-    "tracks",
 ]
 
 P = TypeVar("P", bound=Message)
@@ -429,8 +296,6 @@ class Layout:
         # Fingers drawn of each device; 1 for a drawn passive device.
         self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
-        # The rows, once drawn, whose pins `finish` checks against their plan.
-        self._rows: DrawnRows | DrawnComposition | None = None
         self._native_rows: NativeRows | None = None
         # Where place_rows drew the native rows among the cell's shapes, and
         # their description among the descriptions, for placing them again
@@ -562,158 +427,6 @@ class Layout:
 
     # --- Transistors -------------------------------------------------------
 
-    def stack(self, *items: Item, name: str = "core") -> Stack:
-        """Complete local rows for this schematic and PDK, without drawing.
-
-        Give items from top to bottom, as to `rows`. Edit the returned stack
-        with its local editors, then draw it with `rows(core)`. This builds a
-        new stack; to edit an existing Plan and retain its ID history, use
-        `plan.with_placement(edited_stack)`.
-        """
-        return self._plan_items(
-            items, _caller(inspect.currentframe()), name=name
-        ).placement
-
-    def _plan_items(
-        self, items: tuple[Item, ...], call: FrameType | None, *, name: str = "core"
-    ) -> Plan[Stack]:
-        """Read row items at their declaration and complete the ordinary plan."""
-        try:
-            placement = Stack(
-                name=name,
-                rows=rows_lib.rows_of(items, call),
-                source=(
-                    None
-                    if call is None
-                    else f"{os.path.basename(call.f_code.co_filename)}:{call.f_lineno}"
-                ),
-            )
-        except rows_lib.RowsError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-        return self.plan(placement)
-
-    @overload
-    def plan(self, placement: Stack | Plan[Stack]) -> Plan[Stack]: ...
-
-    @overload
-    def plan(self, placement: Beside | Plan[Beside]) -> Plan[Beside]: ...
-
-    def plan(self, placement: Stack | Beside | Plan) -> Plan:
-        """Complete a placement graph for this schematic, without drawing it."""
-        devices = self._mosfets()
-        try:
-            plan = (
-                placement if isinstance(placement, Plan) else Plan(placement=placement)
-            )
-            for local in stacks(plan.placement):
-                self._check_pairs(local.rows)
-                self._check_shields(local)
-            if isinstance(plan.placement, Beside):
-                completed = composition.complete(
-                    self.tech,
-                    cast("Plan[Beside]", plan),
-                    devices,
-                    self._ports,
-                    self._passives(),
-                    self.schematic.edges,
-                    sensitive=self.schematic.sensitive,
-                    aggressors=self.schematic.aggressors,
-                )
-            else:
-                completed = rows_lib.complete(
-                    self.tech,
-                    cast("Plan[Stack]", plan),
-                    devices,
-                    self._rows_ports(plan.placement.rows, devices),
-                    edges=self.schematic.edges,
-                    sensitive=self.schematic.sensitive,
-                    aggressors=self.schematic.aggressors,
-                )
-            for local in stacks(completed.placement):
-                self._check_shields(local)
-            return completed
-        except rows_lib.RowsError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-
-    @overload
-    def rows(self, plan: Plan[Beside] | Beside, /) -> DrawnComposition: ...
-
-    @overload
-    def rows(self, plan: Plan[Stack] | Stack, /) -> DrawnRows: ...
-
-    @overload
-    def rows(self, *items: Item) -> DrawnRows: ...
-
-    def rows(
-        self, *items: Item | Plan | Stack | Beside
-    ) -> DrawnRows | DrawnComposition:
-        """Complete and draw row items, a stack, or draw a completed plan.
-
-        Items are given from top to bottom: row strings, `tap`, `row`, `group`
-        and `crossing`. They make one stack named "core". To edit its local
-        routing first, use `stack`; to name an uncompleted stack explicitly,
-        use the module's `stack(name, rows=...)` constructor.
-
-        A Stack, Beside or Plan must be the only argument. Each stack owns its
-        axis and local routing. Beside composes independent stacks in one module
-        and returns DrawnComposition; a single stack returns DrawnRows.
-        """
-        if self._descriptions:
-            raise LayoutError(
-                f"{self.schematic.name}: rows draws one set of rows per cell, at "
-                "the origin; put every row in one plan"
-            )
-        if len(items) == 1 and isinstance(items[0], (Plan, Stack, Beside)):
-            supplied = items[0]
-            if isinstance(supplied, Plan):
-                plan = supplied
-            elif isinstance(supplied, Stack) and supplied.channels:
-                plan = Plan(placement=supplied)
-            else:
-                plan = self.plan(supplied)
-        else:
-            # rows_of rejects a Stack or Plan mixed among row items.
-            plan = self._plan_items(
-                cast("tuple[Item, ...]", items), _caller(inspect.currentframe())
-            )
-        devices = self._mosfets()
-        try:
-            for local in stacks(plan.placement):
-                self._check_shields(local)
-            drawn: DrawnRows | DrawnComposition
-            if isinstance(plan.placement, Beside):
-                drawn = composition.draw(
-                    self.tech,
-                    cast("Plan[Beside]", plan),
-                    devices,
-                    self._ports,
-                    self.schematic.edges,
-                    self._passives(),
-                )
-            else:
-                ports = self._rows_ports(plan.placement.rows, devices)
-                drawn = rows_lib.draw(
-                    self.tech,
-                    cast("Plan[Stack]", plan),
-                    devices,
-                    ports,
-                    self.schematic.edges,
-                )
-            for local in stacks(plan.placement):
-                self._check_pairs(local.rows, planned=True)
-        except rows_lib.RowsError as error:
-            raise LayoutError(f"{self.schematic.name}: {error}") from error
-        for shape in drawn.shapes:
-            self.cell.add(shape.layer, shape.rect, shape.net)
-        for pin in drawn.pins:
-            self.cell.pin(pin.net, pin.layer, pin.rect)
-        for device, fingers in drawn.fingers.items():
-            self._drawn[device] = self._drawn.get(device, 0) + fingers
-        self._dummies += drawn.dummies
-        self._descriptions.append(drawn.description)
-        self._rows = drawn
-        return drawn
-
     def place_rows(
         self,
         *rows: Native,
@@ -763,7 +476,6 @@ class Layout:
             )
             self._check_pairs(
                 [r for r in rows if not isinstance(r, PassiveRow)],
-                planned=True,
                 passive=[r for r in rows if isinstance(r, PassiveRow)],
             )
         except RowsError as error:
@@ -824,7 +536,6 @@ class Layout:
             )
             self._check_pairs(
                 [r for r in rows if not isinstance(r, PassiveRow)],
-                planned=True,
                 passive=[r for r in rows if isinstance(r, PassiveRow)],
             )
         except RowsError as error:
@@ -837,7 +548,8 @@ class Layout:
         set of rows, and each device once."""
         if self._descriptions:
             raise LayoutError(
-                f"{self.schematic.name}: rows/place_rows draws one set of rows per cell"
+                f"{self.schematic.name}: place_rows and place_frames draw one set "
+                "of rows per cell"
             )
         drawn_before = sorted(
             n
@@ -1015,9 +727,8 @@ class Layout:
         drawn wider than their layers' least (`width`). A routing
         picture's `draw` states its own so (see ic/ledare/docs/pictures.md,
         "Techniques"). Raises a LayoutError, and states none of them, if one
-        can't hold here: before `place_rows` or after `finish`, in a layout
-        of the rows engine, whose plans state their own; rows that aren't
-        placed; a shield that isn't a supply or ground port, or a net
+        can't hold here: before `place_rows` or after `finish`; rows that
+        aren't placed; a shield that isn't a supply or ground port, or a net
         shielded by two; a spacing of a net that isn't the schematic's, or
         of a net from its own shield, which must stand beside it; a width of
         a net that isn't the schematic's, or of a net stated another width."""
@@ -1027,12 +738,6 @@ class Layout:
         native = self._native_rows
         if self.cell.frozen:
             raise LayoutError(f"{name} is finished and can't change")
-        if self._rows is not None:
-            raise LayoutError(
-                f"{name}: rows' plans state their own techniques "
-                '(Stack.shield, group(columns="clear")); Layout.state is for '
-                "routing on native rows (place_rows)"
-            )
         if native is None:
             raise LayoutError(f"{name}: state techniques after place_rows")
         power = {
@@ -1118,33 +823,10 @@ class Layout:
     def _keep_routed_spacings(self, statements: Sequence[Spaced | Widened]) -> None:
         """The spacings and widths that the routing lowering kept
         (`Design.spacing`, `Design.width`), for `finish` to check in the
-        drawn cell as it checks those that `state` takes, whether or not the
-        rows are native."""
+        drawn cell as it checks those that `state` takes."""
         for statement in statements:
             if statement not in self._stated:
                 self._stated.append(statement)
-
-    def _check_shields(self, plan: Stack) -> None:
-        if not plan.shields:
-            return
-        power = {
-            p.name
-            for p in self.schematic.module.ports
-            if p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
-        }
-        _, image = rows_mirroring.mirror_map(plan.cell_rows(), self._mosfets())
-        for twin in plan.twins:
-            image[twin.first], image[twin.second] = twin.second, twin.first
-        mates = {Seg(net): Seg(other) for net, other in image.items()}
-        for shield in plan.shields:
-            for by in sorted(set(shield_map((shield,), mates).values())):
-                if by not in power:
-                    raise rows_lib.RowsError(
-                        located(
-                            shield.source,
-                            f"{shield!r}: effective shield {by} is not a supply or ground port",
-                        )
-                    )
 
     def _mosfets(self) -> dict[str, circuit_pb2.Mosfet]:
         """The schematic's MOSFETs, by name."""
@@ -1170,35 +852,9 @@ class Layout:
             if device.WhichOneof("kind") == "pdk_capacitor"
         }
 
-    def _passives(self) -> dict[str, circuit_pb2.Device]:
-        return {
-            device.name: device
-            for device in self.schematic.module.netlist.devices
-            if device.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor")
-        }
-
-    def _rows_ports(
-        self, rows: Sequence[PartialRow], devices: Mapping[str, circuit_pb2.Mosfet]
-    ) -> list[str]:
-        """The ports on the transistors and taps of `rows`, in their groups
-        or not: those that get pins on the rows' columns."""
-        cells = cell_of(rows)
-        names = {
-            n
-            for row in cells
-            if isinstance(row, Transistors)
-            for n in row.left + (row.right or ())
-        }
-        nets = {row.net for row in cells if isinstance(row, Taps)}
-        for name in names & set(devices):
-            m = devices[name]
-            nets.update((m.d, m.g, m.s, m.b))
-        return [port for port in self._ports if port in nets]
-
     def _check_pairs(
         self,
-        rows: Sequence[PartialRow],
-        planned: bool = False,
+        rows: Sequence[CellRow],
         passive: Sequence[PassiveRow] = (),
     ) -> None:
         """Checks that rows with an axis mirror each of the schematic's
@@ -1209,16 +865,12 @@ class Layout:
         a symmetry of the circuit, with the pairs of other parts that it
         needs, must be symmetric pairs; others, such as a current mirror's,
         whose diode is on one side, and which the layout mirrors only to
-        match them, mirrored pairs. `rows` are those that items state
-        (`rows_lib.rows_of`), each with the line that wrote it as its
-        source, or, if `planned`, a plan's, which has been validated: a
-        problem of a row then starts with its source and its statement, and
-        a problem of the pairs says "the plan mirrors" where items' says
-        "the rows mirror"; `passive`, native placement's passive rows,
-        whose problems start with the row: a capacitor row's capacitor is
-        in a row without an axis. The cell's rows are checked,
-        those of groups in their places."""
-        cells: tuple[CellRow, ...] = cell_of(rows)
+        match them, mirrored pairs. `rows` are native placement's rows of
+        transistors and taps, each with the line that declared it as its
+        source, which a problem of a row starts with, then its declaration;
+        `passive`, its passive rows, whose problems start with the row: a
+        capacitor row's capacitor is in a row without an axis."""
+        cells: tuple[CellRow, ...] = tuple(rows)
         listed: tuple[CellRow | PassiveRow, ...] = (*cells, *passive)
         pictured = rows_mirroring.images(cells)
         for k, passive_row in enumerate(passive, start=len(cells)):
@@ -1226,16 +878,14 @@ class Layout:
                 pictured.setdefault(device, (image, k))
         if not pictured:
             return
-        mirrors = "the plan mirrors" if planned else "the rows mirror"
+        mirrors = "the rows mirror"
 
         def at(k: int, text: str) -> str:
-            """`text` about the cell's row `k`, after where it was written."""
+            """`text` about row `k`, after where it was declared."""
             stated = listed[k]
             if isinstance(stated, PassiveRow):
                 return f"{stated!r}: {text}"
-            if planned:
-                return located(stated.source, f"{stated!r}: {text}")
-            return located(stated.source, text)
+            return located(stated.source, f"{stated!r}: {text}")
 
         module = self.schematic.module
         declared = symmetry.pairs(module)
@@ -1429,20 +1079,9 @@ class Layout:
         return mirrored, others
 
     def describe(self) -> str:
-        """What has been drawn, for people: the rows, their tracks and
-        columns."""
+        """What has been drawn, for people: the native rows, from the top
+        down, with their gaps."""
         return "\n\n".join(self._descriptions)
-
-    @property
-    def plans(self) -> tuple[Plan, ...]:
-        """The plans of the rows that have been drawn, as drawn: one, as a
-        cell has one set of rows, or none. The checks from the cell
-        (ic/ledare/layout/techniques.py) hold the cell's shapes to the
-        techniques that they state: `finish` runs them, and a block's tests
-        can, on the layout that `LayoutGenerator.draw` returns. A block
-        placed in another comes from its generator's cache as a cell, so
-        its plans are its own layout's, which its own tests check."""
-        return () if self._rows is None else (self._rows.plan,)
 
     @property
     def drawn(self) -> dict[str, int]:
@@ -1626,11 +1265,12 @@ class Layout:
         is a port of this block, the wire spans the whole cell and is its
         pin. Returns the wire's y.
 
-        The blocks' pins are vertical: rows' columns on "m3", over their
-        cell's height, so that blocks side by side can be joined anywhere
-        along them, or reaching their cell's top or bottom edge from what
-        they join, where their schematic says that a parent joins them; the
-        wire is then at a height that all the pins it joins reach. Pins of
+        The pins that it joins best are vertical, below "m4": over their
+        cell's height, as a picture's straps are, so that blocks side by
+        side can be joined anywhere along them, or reaching their cell's
+        top or bottom edge from what they join, where their schematic says
+        that a parent joins them; the wire is then at a height that all
+        the pins it joins reach. Pins of
         other shapes are joined in the same way where the pad of the via on
         each, on its layer, fits within its height: not on an "m1" run of
         the least width (the voltage divider's authored construction's
@@ -1786,7 +1426,7 @@ class Layout:
                     for c in obstacles
                     if polygon.get(id(c)) == polygon[id(b)]
                 ]
-                return connections.joined(rect, b.shape.rect, [rect, *metal])
+                return geometry.joined(rect, b.shape.rect, [rect, *metal])
 
             return all(
                 rect.distance(b.shape.rect) >= max(a.space, b.space)
@@ -2071,43 +1711,6 @@ class Layout:
                 self._abutting,
                 allowed,
             )
-        if isinstance(self._rows, DrawnComposition):
-            problems += frames.check(
-                self.tech,
-                self.cell,
-                self.schematic.package,
-                self._rows,
-                self._named_dummies(),
-            )
-            problems += connections.check(
-                self.tech,
-                self.cell,
-                self._rows,
-                self.schematic.module,
-                obstacle_shapes=(
-                    list(_flat(self.cell, self.schematic, "", {}))
-                    if self.cell.instances
-                    else None
-                ),
-            )
-        elif self._rows is not None:
-            plan = self._rows.plan.placement
-            problems += pinning.unplanned(
-                self.tech, self._rows.pins, self.cell.shapes, self._rows.bbox, plan
-            )
-            problems += techniques.misplaced(self.cell.shapes, self._rows.bbox, plan)
-            problems += techniques.undummied(
-                self.cell.shapes, self._rows.bbox, plan, self._mosfets()
-            )
-            problems += techniques.uncleared(
-                self.cell.shapes, self._rows.bbox, plan, self._mosfets()
-            )
-            problems += techniques.unshielded(
-                self.tech, self.cell.shapes, self._rows.bbox, plan, self._mosfets()
-            )
-            problems += techniques.unspaced(
-                self.tech, self.cell.shapes, self._rows.bbox, plan, self._mosfets()
-            )
         if self._native_rows is not None:
             native = self._native_rows
             # The rows of transistors and taps, which the checks find by
@@ -2144,10 +1747,7 @@ class Layout:
                 )
             for cells, own_shapes, box in stacks:
                 problems += techniques.undummied(
-                    own_shapes,
-                    box,
-                    Stack(name="native", rows=tuple(cells)),
-                    self._mosfets(),
+                    own_shapes, box, cells, self._mosfets()
                 )
             if self._stated:
                 # The blocks placed in the cell too: their metal over the
@@ -2268,11 +1868,6 @@ class Layout:
             return []
         more = f"; and {len(found) - 4} more" if len(found) > 4 else ""
         return [f"off the {grid} nm grid: {'; '.join(found[:4])}{more}"]
-
-
-def _caller(frame: FrameType | None) -> FrameType | None:
-    """Where a block called the function whose frame is `frame`."""
-    return None if frame is None else frame.f_back
 
 
 def _fingers(device: circuit_pb2.Device) -> int:

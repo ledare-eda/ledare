@@ -5,7 +5,7 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from ic.ledare.layout.geometry import Rect, Transform, union_area
+from ic.ledare.layout.geometry import Rect, Transform, covered, joined, union_area
 
 _ORIENTATIONS = [
     (rotation, mirror) for mirror in (False, True) for rotation in (0, 90, 180, 270)
@@ -119,6 +119,29 @@ class RectTest(unittest.TestCase):
 
     def test_str_is_in_micrometers(self) -> None:
         self.assertEqual(str(Rect(-150, 0, 1000, 2345)), "(-0.15, 0)-(1, 2.345) um")
+
+
+class ConductorTest(unittest.TestCase):
+    def test_covered_by_fractured_or_coalesced_rects(self) -> None:
+        rect = Rect(0, 0, 100, 100)
+        self.assertTrue(covered(rect, [Rect(-10, -10, 110, 110)]))
+        self.assertTrue(covered(rect, [Rect(0, 0, 60, 100), Rect(50, 0, 100, 100)]))
+        self.assertFalse(covered(rect, [Rect(0, 0, 60, 100), Rect(70, 0, 100, 100)]))
+        self.assertFalse(covered(rect, []))
+
+    def test_filled_facing_gap_is_a_join_but_unfilled_notch_is_not(self) -> None:
+        arm = Rect(0, 0, 1000, 200)
+        strap = Rect(1100, 100, 1300, 2000)
+        rail = Rect(0, 0, 1500, 200)
+        self.assertTrue(joined(arm, strap, [arm, strap, rail]))
+        self.assertTrue(joined(strap, arm, [arm, strap, rail]))
+        self.assertFalse(joined(arm, strap, [arm, strap]))
+        # The same relation rotated through 90 degrees.
+        vertical = Rect(0, 0, 200, 1000)
+        horizontal = Rect(100, 1100, 2000, 1300)
+        bridge = Rect(0, 0, 200, 1500)
+        self.assertTrue(joined(vertical, horizontal, [vertical, horizontal, bridge]))
+        self.assertFalse(joined(vertical, horizontal, [vertical, horizontal]))
 
 
 class TransformTest(unittest.TestCase):

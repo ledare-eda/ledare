@@ -562,7 +562,7 @@ class LowerTest(unittest.TestCase):
 
     def test_place_frames_draws_one_set_of_rows(self) -> None:
         layout, _ = _placed()
-        with self.assertRaisesRegex(LayoutError, "draws one set of rows per cell"):
+        with self.assertRaisesRegex(LayoutError, "draw one set of rows per cell"):
             CASES["top"].place(layout)
 
 

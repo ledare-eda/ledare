@@ -12,8 +12,8 @@ from dataclasses import replace
 from typing import cast
 
 from ic.ledare import units, units_pb2
+from ic.ledare.layout import inverter_case, techniques
 from ic.ledare.layout import layout as layout_lib
-from ic.ledare.layout import techniques
 from ic.ledare.layout.cell import Pin, Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRows, row, tap
@@ -232,7 +232,7 @@ def inverter(p: units_pb2.Length, pdk: pdks.Pdk, netlist: Netlist) -> None:
 
 @layout_lib.layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
-    layout.rows(tap("vdd"), "MP", "MN", tap("vss"))
+    inverter_case.draw_inverter(layout)
 
 
 def _parent(pdk: pdks.Pdk) -> Block:
@@ -913,7 +913,10 @@ class FinishTest(unittest.TestCase):
         child.move((pair.cx - box.cx) // grid * grid, (pair.cy - box.cy) // grid * grid)
         with self.assertRaisesRegex(
             LayoutError,
-            re.escape('clear("pair"): m3 of vdd and z crosses its span, its rows'),
+            re.escape(
+                'clear("pair"): m1 of vdd and z and m2 of z and m3 of vdd and z '
+                "crosses its span, its rows"
+            ),
         ):
             layout.finish()
 
@@ -1025,10 +1028,6 @@ class StateTest(unittest.TestCase):
         message = "state techniques after place_rows"
         with self.assertRaisesRegex(LayoutError, message):
             Layout(_block(pdk), pdk).state(clear("pair"))
-        engine = Layout(_block(pdk), pdk)
-        engine.rows(row("M1 M2"), tap("vss"))
-        with self.assertRaisesRegex(LayoutError, "rows' plans state their own"):
-            engine.state(clear("pair"))
         layout, native = _placed("gf180mcuD")
         draw(layout, expand(parse(SHIELDED), native, name="stated"), native)
         layout.finish()

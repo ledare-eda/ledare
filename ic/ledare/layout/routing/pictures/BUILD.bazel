@@ -162,8 +162,8 @@ py_library(
     deps = [":pictures"],
 )
 
-# rows_check_test's cases whose nets cross the axis, drawn from pictures
-# with four-track crossings and ends at nothing.
+# Blocks whose nets cross the axis of their mirrored rows, drawn from
+# pictures with four-track crossings and ends at nothing.
 py_library(
     name = "crossing_cases",
     testonly = True,
@@ -523,6 +523,57 @@ py_library(
     ]
 ]
 
+# Rows with dummies at their ends, tied where they are, drawn from pictures.
+py_library(
+    name = "dummy_cases",
+    testonly = True,
+    srcs = ["dummy_cases.py"],
+    deps = [
+        ":pictures",
+        "//ic/ledare:units",
+        "//ic/ledare/layout",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+    ],
+)
+
+# DRC and LVS of dummy_cases, on each PDK, the dummies among the devices
+# that LVS compares: the rows' dummies' only check by LVS.
+[
+    py_test(
+        name = "dummies_check_test_" + pdk,
+        size = "small",
+        srcs = ["dummies_check_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //tools/magic)",
+            "$(rlocationpath @eda//:netgen)",
+            "$(rlocationpath //tools/klayout:strmrun)",
+        ],
+        data = [
+            "//tools/klayout:strmrun",
+            "//tools/magic",
+            "@eda//:netgen",
+        ],
+        main = "dummies_check_test.py",
+        deps = [
+            ":dummy_cases",
+            ":pictures",
+            "//ic/ledare/layout",
+            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:gds",
+            "//ic/ledare/pdk",
+            "//ic/ledare/pdk:" + pdk,
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in [
+        "gf180mcuD",
+        "sky130A",
+    ]
+]
+
 # What a picture's widths draw, and what the expansion, the lowering, the
 # layout and native placement refuse. Small: it draws the width cases a
 # few times on each PDK, 26 tests in about 10 s.
@@ -704,6 +755,7 @@ py_test(
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:inverter_case",
         "//ic/ledare/layout:techniques",
         "//ic/ledare/layout/routing",
         "//ic/ledare/pdk",

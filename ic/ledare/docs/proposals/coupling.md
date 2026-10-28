@@ -7,28 +7,31 @@ and `Spec.coupling` measures extracted wiring into a sensitive signal. The
 mirror bank and double tail declare their nets and check fixed regression
 ceilings. [Step 1 as built](#step-1-as-built) records the measurements when step 1 landed
 and the differences from the original sketch. Classifications select a measure
-and the default column-placement priority; the ordinary Spec supplies its
-limit and checks circuit behavior. Declaring a
+(and selected the rows engine's default column-placement priority); the
+ordinary Spec supplies its limit and checks circuit behavior. Declaring a
 net does not insert a shield or impose a numerical noise budget.
 
-Step 2 implements grounded/supply column shields through `Stack.shield`, with
+Step 2 implemented grounded/supply column shields through `Stack.shield`, with
 tap-rail connections and checks from the drawn cell. The mirror bank offered
 `ibias_shield` (its picture now states the shield); [Step 2 as
 built](#step-2-as-built) records its sweep and matching tradeoffs. Step 3
-implements column spacing through `Stack.spacing`, checked from the drawn
+implemented column spacing through `Stack.spacing`, checked from the drawn
 metal; [Step 3 as built](#step-3-as-built) records it. Step 4
-uses the classifications to complete the column-placement order deterministically
-([Step 4 as built](#step-4-as-built)). Step 5 remains a proposal. These
-statements extend a stack's local routing in the implemented `Plan`/`Stack` model, rather than the former flat
-`RowsPlan` or `Layout.plan_rows` API. See [layout.md](../layout.md#plans) and
-[groups.md](groups.md). Structural correspondence (`Symmetric`, `Mirrored`),
+used the classifications to complete the column-placement order deterministically
+([Step 4 as built](#step-4-as-built)). !230 deleted steps 2 to 4 with the
+rows engine (step 9 of [composition.md](composition.md)); pictures state
+shields and spacings as techniques, which `finish` checks in the drawn cell
+([pictures.md](../pictures.md#techniques)). Step 5 remains a proposal. These
+statements extended a stack's local routing in the `Plan`/`Stack` model,
+rather than the former flat `RowsPlan` or `Layout.plan_rows` API (see
+[groups.md](groups.md)). Structural correspondence (`Symmetric`, `Mirrored`),
 electrical equality (`ParasiticSymmetry` and matching requirements), and these
 coupling classifications are independent. None cancels another's requirements.
 
-Step 3's evidence gate is now met by the mirror bank's measured
+Step 3's evidence gate was met by the mirror bank's measured
 [spacing-versus-shield trade-off](#column-spacing-evidence), reproduced through
-the implemented spacing API. Step 4 is a best-effort default ordering, with
-manual control through the existing Plan API. It guarantees neither physical
+the spacing API. Step 4 was a best-effort default ordering, with
+manual control through the Plan API. It guaranteed neither physical
 separation nor improved performance. Step 5 keeps its evidence gate.
 
 Step 6's reusable mirror-bank bench and nominal
@@ -48,7 +51,7 @@ how a block says which of its nets must stay quiet and which switch, how
 the rows keep the two apart or put a grounded wire between them, and how
 each is checked and measured. It builds on the plan of
 [rows_scaffolding.md](done/rows_scaffolding.md) and its placing of columns
-(layout.md, ["What the library decides"](../layout.md#what-the-library-decides)),
+(layout.md, "What the library decides", deleted with the rows engine in !230),
 on groups.md's keep-outs (its step 10, built by !69,
 `columns="clear"` on a group, and its library's rule 5), and on the port
 roles and edges that a schematic declares (!49). A scratch spike
@@ -67,10 +70,10 @@ solver work and read prepared results ([simulations.md](../simulations.md)).
 ## Summary
 
 The original spike used an order independent of coupling classifications.
-The rows engine places each net's `m3` column at the free x nearest its
-terminals, and packs each channel's tracks by their overlaps (layout.md).
-The original priority was kind, reach and name. Step 4 now gives sensitive nets priority
-and places aggressors last, with the original order breaking ties. That
+The rows engine placed each net's `m3` column at the free x nearest its
+terminals, and packed each channel's tracks by their overlaps.
+The original priority was kind, reach and name. Step 4 then gave sensitive nets priority
+and placed aggressors last, with the original order breaking ties. That
 priority does not prescribe physical neighbours. The original measurements
 below explain why explicit techniques still matter. Three cases measure
 what the original routing cost:
@@ -283,7 +286,7 @@ findings:
 | folded cascode, finding 4 | `out` to `inp`; its twin `x`, which "ends each step about where it started", to `inn` | 0.18 fF (0.28 fF) on GF180MCU, `vss`'s straps between their pins; 2.98 fF (3.05 fF) where the rows engine drew the pins side by side over the cell's height | a gain error that depends on how a parent drives the reference, which the bench's ideal source doesn't see. A supply's strap between the pins reaches it. An aggressor whose mirror image doesn't swing |
 | low-offset OTA, "Layout" | `x` to `inp`, `out` to `inn` | 2.7 and 2.4 fF (GF180MCU), 15.4 and 9.6 fF (SKY130) | mostly beside each wide transistor's own gate wiring; the channel between the pair's rows adds at most 0.16 and 1.2 fF |
 
-### What the rows do today
+### What the rows engine did
 
 - **Columns.** In the plan's order, each column takes the free x nearest
   the middle of its terminals, in steps of a column pitch (0.56 µm on
@@ -299,7 +302,7 @@ findings:
   flanks, checked from the drawn metal and tap-rail vias. Track shields remain
   explicit shapes. Tap rows across a stack put a grounded
   rail between the channels above and below them, and decisions/rows.md gives
-  that as one reason for them ("Taps are rows of the picture"). The
+  that as one reason for them ("Taps are rows"). The
   capacitor array draws grounded tracks at the edges of every channel
   with raw shapes (`ic/blocks/cdac/cdac_layout.py`): its DNL after layout
   is 0.005 LSB with them and was 0.06 LSB without, on SKY130.
@@ -566,8 +569,8 @@ of the unrounded values:
 Its picture used has a plain input pair at the ends of its row; its
 wanted picture has the pair as a cross-coupled quad below its tail
 (`input_pair: CROSS_COUPLED_QUAD`), whose pairs cross above the rows, as
-the rows engine crosses every pair (the README's `p1` as the rows draw
-it today), or below the quad (`quad_crossings: BELOW_QUAD`). Each is
+the rows engine crossed every pair (the README's `p1` as the rows drew
+it then), or below the quad (`quad_crossings: BELOW_QUAD`). Each is
 drawn as the schematic declares its ports, with no edge, and with the
 edges where a SAR joins them declared and each pin reaching only its
 edge (edges). The variants keep the clocks' columns two or three
@@ -1129,6 +1132,9 @@ capacitance to `inn`. A net may be both sensitive and an aggressor.
 
 ## Shields and spacing in the plan
 
+Built as steps 2 to 4, and deleted with the rows engine in !230; pictures
+state shields and spacings instead ([pictures.md](../pictures.md#techniques)).
+
 ### The statements
 
 Shields and spacing are implemented stack-local routing choices, beside a
@@ -1213,13 +1219,13 @@ layout.rows(core)
   `RowsPlan`, global `constraints=` keyword and integer row-edit API are not
   compatibility requirements.
 - A block that offers them declares a parameter, and its layout
-  generator states them when it is set, as the StrongARM offers its
-  pins' reach (layout.md, "A plan written in full").
+  generator states them when it is set, as the StrongARM offered its
+  pins' reach.
 
 ### The rules
 
-To layout.md's "What the library decides", beside groups proposal's
-rule 5:
+To layout.md's "What the library decides" (deleted with the rows engine in
+!230), beside groups proposal's rule 5:
 
 - **The columns' x.** A column's free places are those at least a
   column pitch from every placed column whose extent overlaps its own,
@@ -1558,14 +1564,15 @@ classification, role defaults, independent-stack integration, serialization,
 manual overrides and the ordinary layout/circuit checks. No estimator,
 scorecard, simulation-driven search or new plan format is introduced.
 
-The StrongARM plain pair retains its characterized clock routing with explicit
-column and selected track orders through the existing Plan editors. The new
+The StrongARM plain pair retained its characterized clock routing with explicit
+column and selected track orders through the Plan editors, until its
+rows-engine layout was removed. The new
 default altered its clock/load cancellation and failed the retained GF180
-numerical-refinement checks; the manual choice preserves nominal geometry on
+numerical-refinement checks; the manual choice preserved nominal geometry on
 both PDKs and crossing styles without changing any limit or electrical intent.
 The double-tail plain pair also retained its nominal characterized layout
 through explicit column and input-track orders, until its rows-engine layout
-was removed. Quads and other open plans use
+was removed. Quads and other open plans used
 the default. Historical tables above retain the ordering used by each stated
 experiment.
 

@@ -22,8 +22,8 @@ quad's brackets, beside its rows, so that no other net's m3 covers its
 gates but the edges of F's and R's (README.md, "Matching").
 
 Above the supply's tap the sides' columns cross the axis, each pair on four
-`m2` tracks (decisions/rows.md, "Nets that cross the axis cross on four m2
-tracks"), the outputs on o3 to o0, next to the tap's rail, and the inputs
+`m2` tracks (decisions/authored_routing.md, "Nets that cross the axis cross
+on four m2 tracks"), the outputs on o3 to o0, next to the tap's rail, and the inputs
 above them on i3 to i0: outn rises from F on the lowest of its four, o0,
 steps up just left of the axis and crosses it on o1, the third from the
 top, to V; outp does the same turned half a turn, from R, on o3 and o2;

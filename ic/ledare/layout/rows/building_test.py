@@ -5,11 +5,10 @@ from __future__ import annotations
 import itertools
 import unittest
 
-from ic.ledare.layout import mos
+from ic.ledare.layout import mos, primitives
 from ic.ledare.layout.cell import Shape
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.rows import building, planning, testing
-from ic.ledare.layout.rows.dimensions import dimensions
 from ic.ledare.layout.tech import Tech
 
 # Along the middle of the fingers, 1 um wide.
@@ -222,7 +221,7 @@ class BuildTest(unittest.TestCase):
     ) -> None:
         """The halves end on o1 and o2: their diffusion keeps the space of
         diffusion apart, and their straps nearest the axis keep
-        `Dimensions.axis` from it, for their tracks to share an index."""
+        `axis_clearance` from it, for their tracks to share a height."""
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
@@ -231,7 +230,7 @@ class BuildTest(unittest.TestCase):
                 left, right = _islands(built.shapes, "diff", _MIDDLE)
                 self.assertGreaterEqual(right[0] - left[1], tech.space("diff"))
                 nearest = min(abs(t.strap.cx) for t in built.terminals)
-                self.assertGreaterEqual(nearest, dimensions(tech).axis)
+                self.assertGreaterEqual(nearest, building.axis_clearance(tech))
                 self.assertEqual(
                     {t.net for t in built.terminals if abs(t.strap.cx) == nearest},
                     {"o1", "o2"},
@@ -374,6 +373,30 @@ class BuildTest(unittest.TestCase):
                 built = building.upright(tech, rows)
                 self.assertEqual(built[1].fingers, {"M0": 2})
                 self.assertEqual(built[2].fingers, {"M1": 2, "M2": 2})
+
+
+class AxisTest(unittest.TestCase):
+    def test_mirror_images_tracks_keep_apart_at_the_axis(self) -> None:
+        """Mirror images' straps `axis_clearance` from the axis, x and -x:
+        "m2" tracks that reach half the widest via pad on "m2" past them
+        towards it keep the space of "m2" across it; a grid step nearer,
+        they wouldn't. On the PDKs, and on rules whose space of "m2" is an
+        odd number of grid steps, on its grid and on 1 nm."""
+        odd = {("m2", "min_space_nm"): 205}
+        techs = {name: testing.tech(name) for name in testing.PDKS}
+        techs["sky130A, odd"] = testing.varied("sky130A", odd)
+        techs["sky130A, odd, 1 nm grid"] = testing.varied("sky130A", odd, grid=1)
+        for name, tech in techs.items():
+            with self.subTest(name):
+                pads = [
+                    primitives.via_pad(tech, "m2", cut, horizontal=True)
+                    for cut in ("via1", "via2")
+                ]
+                clearance = building.axis_clearance(tech)
+                self.assertEqual(clearance % tech.grid, 0)
+                end = clearance - max(p.width for p in pads) // 2
+                self.assertGreaterEqual(2 * end, tech.space("m2"))
+                self.assertLess(2 * (end - tech.grid), tech.space("m2"))
 
 
 class MoveTest(unittest.TestCase):

@@ -280,7 +280,7 @@ _UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
 
 # The alternative to the default layout, which the block's own DRC, LVS
 # and symmetry tests check: the picture with its outputs crossing on four
-# tracks, as the rows engine crosses them (strongarm_four_tracks_layout.py),
+# tracks, as the rows engine crossed them (strongarm_four_tracks_layout.py),
 # rather than on three levels.
 _ALTERNATIVES = {
     "four_tracks": "ic.blocks.strongarm.strongarm_four_tracks_layout:strongarm_four_tracks_layout",

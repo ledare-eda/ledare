@@ -5,7 +5,7 @@ track"):
 
 - BETWEEN: the preamplifier's tail and bias row, `M5 M0 | M0 M5` at its
   sizes, its sources strapped down to vss's rail, and vss's pins landing
-  on the rail between those straps, as the rows engine's do, rather than
+  on the rail between those straps, as the rows engine's did, rather than
   at the rail's ends on m2 feeds.
 - OVER: a landing on a strap's foot: the lower row's source, accessed up,
   rises to a landing on the rail at its x, where the upper row's source,

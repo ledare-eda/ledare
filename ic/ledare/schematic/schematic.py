@@ -52,8 +52,7 @@ class PortSpec:
     a layout (`edge`): at the cell's top, bottom, left or right edge, or, if
     None, anywhere. The edge is intent, which the
     block's layout must keep (its pins must reach it) and a parent may rely
-    on; it has no effect on simulation. The rows engine's pins are columns,
-    which reach the top and bottom only."""
+    on; it has no effect on simulation."""
 
     name: str
     direction: Direction = circuit_pb2.Port.INOUT

@@ -47,7 +47,7 @@ max_energy { joules: 3.6875e-12 }
 # (12.34 x 21.93 um) that its cell took when the limit was set, on its first
 # layout, the rows engine's, since replaced (README.md, "Spec"), a quarter
 # more, so that a search pays for the area that it adds, and a change of the
-# rows engine that makes cells a little larger passes.
+# layout that makes the cell a little larger passes.
 max_area { square_meters: 338.75e-12 }
 
 # Coupling into the input difference, weighted by swing before the latch

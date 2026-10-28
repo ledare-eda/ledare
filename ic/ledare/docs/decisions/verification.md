@@ -897,13 +897,13 @@ and nets are no device's, or two devices' (parallel devices on the same
 nets, whatever their polarity or cell; LVS merges those of one cell and
 length), is an error, and so is a device with other than its fingers
 times its multiplier: the matching rules would otherwise measure members
-with fingers missing. The rows' own dummies,
-when a plan can draw them (proposals/done/matching.md's step 6), are to be
-reported by the layout, and taken as such. Its tests check, on
-`testing`'s pictures, on the 800 random pictures of the rows engine's
-golden test that can be laid out (`testing.random_pictures`, which both
-tests draw), and on `rows_check_test`'s layouts, that each device has
-the fingers that the rows drew, with their sources where the rows' flips
+with fingers missing. The rows' own dummies
+(proposals/done/matching.md's step 6) are reported by the layout, and
+taken as such. Its tests check, on
+`testing`'s pictures and its 400 random pictures on each PDK
+(`testing.random_pictures`), placed as native placement places them
+(`testing.placed`), and on `rows_check_test`'s layouts, that each device
+has the fingers that the rows drew, with their sources where the rows' flips
 put them and their runs of diffusion where the rows share it or leave a
 gap, each run ending as far beyond its outer gates as the rows draw it;
 or, where two devices are on the same nets, that the error names them.
@@ -996,8 +996,8 @@ sweep's `match` column counts the rules that the groups fall short of
 (sweeps.md).
 *Rejected:* measuring the size variants too (their golden tests
 recognise their fingers already, and a block lists its shortfalls for
-its parameters); the rows' account of what they drew, or failing
-`Layout.rows` for a picture that falls short (proposals/done/matching.md's
+its parameters); the rows' account of what they drew, or failing the
+layout for rows that fall short (proposals/done/matching.md's
 "Rejected"); a test target per rule (thirteen per block and PDK for what
 one report says); the worst layer for no unrelated metal (other nets'
 `m3` over half a gate and `m4` over the other half would pass); the

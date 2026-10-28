@@ -3,10 +3,31 @@ with its source tied to the bulk, at the sizes of its parameters."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.layout import Layout, layout, tap
+from ic.ledare.layout.layout import Layout, layout, row, tap
+from ic.ledare.layout.routing.pictures import draw, expand, parse
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inout, inp
 from ic.ledare.variant_test.sized_pb2 import SizedParameters
+
+# The drains collect on a track below the tap, from whose last contact the
+# drains' column (D) rises across the rail to the top edge, and the gates
+# on a track below the row, from whose last contact the gates' column (G)
+# falls to the bottom edge. The sources strap to the rail, and s's column
+# (S), beside the transistor, lands on the rail beyond its end and spans
+# the cell. The ports' pins are in the schematic's order, d, g and s, read
+# from the top down.
+ROUTING = """
+                  D   G     S
+top               ↑         ↑
+                  ║@d       ║
+s        [────────║── s ──]─•
+         d.sd↑ ━━━•         ║
+m1       [   s.sd↑          ║ ]  # M1
+          g.g↓ ━━━━━━━•     ║
+                      ║@g   ║
+                      ║     ║@s↕
+bottom                ↓     ↓
+"""
 
 
 @generator(parameters=SizedParameters, ports=[inout("d"), inp("g"), ground("s")])
@@ -17,8 +38,7 @@ def sized(p: SizedParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=sized)
 def sized_layout(p: SizedParameters, layout: Layout) -> None:
-    """The transistor above the tap of its source, which is its bulk."""
-    layout.rows(
-        "M1",
-        tap("s"),
-    )
+    """The transistor below the tap of its source, which is its bulk,
+    routed from `ROUTING`, of any fingers."""
+    native = layout.place_rows(tap("s", name="s"), row("M1", name="m1", sd="up"))
+    draw(layout, expand(parse(ROUTING), native, name="sized"), native)

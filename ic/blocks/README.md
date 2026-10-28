@@ -83,9 +83,9 @@ Each limit comes from the first of these that the block has:
   bounds what a variant may add: within the quarter it passes as the
   block does (twice the inverter's NMOS passed on gf180mcuD in the
   layout that set the limit), beyond it it fails. It also lets a change of layout code that makes a cell a
-  little larger pass without a new limit: since the golden files came
-  (6fd9f52), no change of the rows engine has moved a block's cell, and
-  the StrongARM's own changes moved its cell by 16 % (its new layout) and
+  little larger pass without a new limit: from the golden files (6fd9f52)
+  until !230 deleted the rows engine, no change of it moved a block's cell,
+  and the StrongARM's own changes moved its cell by 16 % (its new layout) and
   18 % (its pins, !49), both smaller. The limit's comment says that the
   limit is what the block took, so that a change that needs more raises
   it, with its reason.

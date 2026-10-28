@@ -1132,7 +1132,9 @@ One is still a proposal:
 
 ## What the rows engine draws that a picture can't
 
-With ends at nothing, a picture draws the rows engine's crossing on four
+This audit describes the rows engine's routing as it was; !230 deleted it
+(step 9 of composition.md). With ends at nothing, a picture draws the rows
+engine's crossing on four
 tracks (pictures.md, "Ends at nothing"). To find what else the rows engine
 draws that a picture can't, agents ported `rows_check_test`'s cases whose
 nets cross the axis, and the preamplifier, to pictures on the rows
@@ -1140,7 +1142,8 @@ engine's rows, as close to the rows engine's layouts as pictures allow, and
 checked both layouts of each through DRC, LVS, extraction and the
 parasitic-symmetry check on both PDKs (the preamplifier has parameters for
 gf180mcuD only). `crossing_cases.py` in the pictures package keeps the
-four `rows_check_test` cases, which `:crossings_check_test_<pdk>` checks.
+four cases, once `rows_check_test`'s, which `:crossings_check_test_<pdk>`
+checks.
 
 | Case | PDK | Rows engine: cell, worst | Picture: cell, worst |
 |---|---|---|---|
@@ -1527,8 +1530,8 @@ What a picture can't draw, from the ports and from the plan's statements
     `at_least` as between rows, the frames placed again by the rules at
     their new heights; **step 7** (!229), symmetry declared within a frame
     (`frame=`) and the Miller OTA's pictures, a picture per PDK, the last
-    block that the rows engine drew. Deleting the rows engine's routing
-    (step 9) is to come.
+    block that the rows engine drew; **step 9** (!230), the rows engine's
+    routing deleted.
 16. **Infeasible orders.** An infeasible lowering listed every row of the
     solve (about 150 lines for the latch) rather than a conflict.
     *Proposal:* report an irreducible infeasible subset. **Built:** it
@@ -1927,8 +1930,8 @@ What a picture can't draw, from the ports and from the plan's statements
     rather than 1565 and 1675 nm) and the folded cascode 1.85 µm, as each
     collector's track then lies over its own row. None of these layouts is
     evaluated: no DRC, LVS, symmetry, matching or spec ran on them. The rows
-    engine keeps its tracks in the channels between its rows
-    (decisions/rows.md), as a picture draws them. A track over matched
+    engine kept its tracks in the channels between its rows, as a picture
+    draws them. A track over matched
     devices couples to their gates and diffusions and can disturb their
     matching and symmetry, so a track over its own row is likely a technique
     that a picture states, for the rows or the tracks that it names
@@ -2159,13 +2162,13 @@ What remains:
    layers where they meet (gaps 1, 4 and 5), which cost the ported cases the
    most, then rails and landings (gap 2); vias under columns (gap 3) are
    fixed.
-9. **Deleting the rows engine's routing,** which no block's layout uses
-   since the last that it routed, `miller_ota`, draws from pictures
-   (!229); `current_dac` and `resistor_preamp` do since !206 and !210.
-   The boundary is drawn: native
-   rows, the pictures and authored routing need only the rows' placement
-   (`//ic/ledare/layout/rows:placement`), so the routing
-   (`//ic/ledare/layout/rows`) can go whole, and with it
-   `//ic/ledare/layout/rows:boundary_test`, which checks the pictures' and
-   authored routing's imports until then (see "The rows' placement is a
-   library of its own" in [decisions/rows.md](../decisions/rows.md)).
+9. **Deleting the rows engine's routing,** which no block's layout used
+   since the last that it routed, `miller_ota`, drew from pictures
+   (!229); `current_dac` and `resistor_preamp` did since !206 and !210.
+   **Done** (!230): native
+   rows, the pictures and authored routing needed only the rows' placement
+   (`//ic/ledare/layout/rows:placement`), so the routing went whole, and
+   with it `//ic/ledare/layout/rows:boundary_test`, which checked the
+   pictures' and authored routing's imports until then (see "The rows'
+   placement is a package of its own, with a module per stage" in
+   [decisions/rows.md](../decisions/rows.md)).

@@ -1,6 +1,6 @@
 """Ledare's pictures, routing and lowering on the current DAC's picture,
-its layout (ic/blocks/current_dac/current_dac_layout.py): its rows drawn
-without the rows engine, its symmetry check's report, what explain shows
+its layout (ic/blocks/current_dac/current_dac_layout.py): its native
+rows and their dummies, its symmetry check's report, what explain shows
 of the overlay, the gaps that draw() derives and the orders that it
 completes, the sources' rows kept clear, which expand and finish check,
 that names move nothing, and that it keeps its routing through every edit
@@ -267,28 +267,13 @@ class BDrawTest(unittest.TestCase):
 
     maxDiff = None
 
-    def test_drawn_without_automatic_routing(self) -> None:
+    def test_drawn_on_native_rows(self) -> None:
         # Native rows with a dummy at each end of each source row, tied
-        # where the rows end on vss, and authored routing: neither the rows
-        # engine's completion, drawing nor routing draws any of it, and the
-        # native placement draws none of the routing's layers.
+        # where the rows end on vss, and authored routing: the native
+        # placement draws none of the routing's layers.
         for name in PDKS:
             with self.subTest(pdk=name):
-                with (
-                    mock.patch(
-                        "ic.ledare.layout.rows.generating.complete",
-                        side_effect=AssertionError("automatic completion called"),
-                    ),
-                    mock.patch(
-                        "ic.ledare.layout.rows.drawing.draw",
-                        side_effect=AssertionError("automatic drawing called"),
-                    ),
-                    mock.patch(
-                        "ic.ledare.layout.rows.routing.routed",
-                        side_effect=AssertionError("automatic routing called"),
-                    ),
-                ):
-                    drawn = current_dac_layout.draw(params(name), pdks.load(name))
+                drawn = current_dac_layout.draw(params(name), pdks.load(name))
                 native = drawn.native_rows
                 assert native is not None
                 self.assertEqual(sum(d.mosfet.fingers for d in drawn.cell.dummies), 12)

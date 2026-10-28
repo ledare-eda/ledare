@@ -1,7 +1,7 @@
 # Proposal: composition, stacks and passives beside each other in pictures
 
-Status: agreed; steps 1 (!209), 2 (!210), 3 (!213), 4 (!216), 5 (!217),
-6 (!220), 7 (!229) and 8 (!206) are built, step 9 isn't.
+Status: agreed and built: steps 1 (!209), 2 (!210), 3 (!213), 4 (!216),
+5 (!217), 6 (!220), 7 (!229), 8 (!206) and 9 (!230).
 The user agreed to this design and to the decisions in section 6 (!197).
 Each MR that builds a step records its decisions in decisions/ then, and
 edits this text where it departs from it. This is gap 15 of
@@ -11,8 +11,8 @@ replaces that proposal's "Composition (paper)".
 When this was agreed, three blocks were still laid out by the rows
 engine (`Layout.rows`): `miller_ota`, `current_dac` and
 `resistor_preamp`. All three draw from pictures since steps 7, 8 and 2,
-so the rows engine's routing can be deleted (routing_pictures.md,
-"Next", step 9): the current DAC's needed nothing new, and the
+so the rows engine's routing could be deleted, as step 9 did
+(routing_pictures.md, "Next"): the current DAC's needed nothing new, and the
 resistor-load preamplifier's loads, above its rows, are a row of
 resistors (step 1). The Miller OTA places stacks of rows side by side,
 with its compensation's resistor and capacitor beside them; a picture
@@ -46,14 +46,14 @@ native = layout.place_frames(
 
 The names are the implementation's to settle: `frame` would clash with
 `ic/ledare/layout/frames.py`, the rows engine's check of its
-compositions, until step 9 deletes it, as `capacitor` did with the rows
+compositions, until step 9 deleted it, as `capacitor` did with the rows
 engine's passive, so step 4 named a capacitor's row `capacitors`, as
 `resistors` names a row of resistors (one capacitor a row, its
 `contacts` stated, decisions/authored_routing.md, "A row of a capacitor
 is drawn as `Layout.capacitor` draws one, ..."). Step 5 kept `frame` and
 `place_frames`: unlike `capacitor`, no name that `layout.py` exports
-clashes, and the rows engine's frames are the same idea, which step 9
-deletes (decisions/authored_routing.md, "Frames of rows stand side by
+clashes, and the rows engine's frames were the same idea, which step 9
+deleted (decisions/authored_routing.md, "Frames of rows stand side by
 side, ..."). `align` has no default. `place_rows(*rows)`
 stays, the placement of one frame. Row names are unique across the
 frames, as the picture names its rows by them.
@@ -762,6 +762,32 @@ that entry, as AGENTS.md says.
    layout_coverage.md link to them and pictures use them, and the links to
    `layout.md#plans` (concepts.md, layout_coverage.md) are repointed.
    *Evidence:* `bazel test //...` and every block's golden unchanged.
+   **Built** (!230): every block's golden is unchanged, and the picture
+   layouts' size variants' change only in their errors' wording (a device's
+   places "in the rows", where there is no plan). `Layout.connect`'s
+   `joined` and `covered` moved to `geometry`. Beyond the step's list, what
+   of the placement only the engine used went too: plan.proto and every
+   plan statement but the rows' declarations (`row`, `tap`) and native
+   placement's errors, so that plan.py keeps 400 of its 3,900 lines;
+   `dimensions`, but for the clearance from the axis that a mirrored row's
+   halves keep (`building.axis_clearance`); `mirroring`'s segments,
+   `planning.lost_nets` and `checking`'s check of ports; and the checks of
+   plans that `finish` ran (`techniques.misplaced`, `uncleared`,
+   `unshielded`, `unspaced`, and `pinning.unplanned`). The engine's own
+   tests, and `shields_test`, `spacings_test`, `preamp_plan_test` and
+   `miller_ota_routing_test`, went with it. The tests that drew with it as
+   a fixture draw native rows, routed from pictures where they need a
+   finished cell (`ic/ledare/layout/inverter_case.py`), and so do Ledare's
+   test blocks (`layout_size_test`, `known_failure_test`, `variant_test`),
+   whose golden files changed. `rows_check_test` checks its matrix of rows
+   with DRC, unrouted, and via stacks and wires between blocks with DRC and
+   LVS; dummies tied where they are keep LVS on rows of their own
+   (`routing/pictures/dummy_cases.py`; decisions/rows.md, "A matrix of rows
+   is checked with each PDK's signoff DRC, unrouted, ...").
+   decisions/rows.md keeps the placement's entries; "Nets that cross the
+   axis cross on four `m2` tracks, ..." moved to
+   decisions/authored_routing.md, as pictures draw that crossing.
+   layout.md's pin sections are its "Pins".
 
 ## 6. Decisions
 
