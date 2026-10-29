@@ -1634,6 +1634,12 @@ are Ledare's own).
 
 ## Deferred
 
+* **What sign-off checks beyond DRC, LVS and electromigration.**
+  Nothing checks the voltages that a block's devices see, floating
+  gates or conductors, SKY130's antenna rules, or GF180MCU's latch-up
+  rules LU.1 to LU.4, which its deck doesn't code.
+  [proposals/signoff.md](../proposals/signoff.md) designs checks, with
+  each PDK's figures in its descriptor, decided and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").
