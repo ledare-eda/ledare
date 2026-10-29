@@ -1179,10 +1179,14 @@ own, the outputs crossing below the inputs and the inputs' columns drawn in
 an overlay over the other nets' vias on their x (gap 3): 22.50 × 24.20 µm,
 worst 0.44 (its README, "Layout").
 
-What a picture can't draw, from the ports and from the plan's statements
-(`rows/plan.py`), each with a proposal:
+The gaps found in the ports and the plan's statements (`rows/plan.py`)
+are grouped by status below, keeping their original numbers for
+references. Gaps with remaining limitations stay in the first list even
+where part of the proposal is built.
 
-1. **A pin over the cell's height.** The rows engine's pin is a port's
+### Not fully addressed
+
+- **Gap 1: A pin over the cell's height.** The rows engine's pin is a port's
    whole column (`Port(reach="full")`, and every port's by default). A
    picture's port exports one wire, so a column through vias, drawn from
    `↓` to `↑`, is several, and the pin is one of them. *Proposal:* a port
@@ -1206,7 +1210,8 @@ What a picture can't draw, from the ports and from the plan's statements
    `connect` can't join, as no `m1` run at a resistor's head holds its
    via's pad; its pins are `m3` straps now (!213; framework_feedback.md,
    "An `m1` pin can't be widened for `connect`").
-2. **Rails and landings.** The rows engine's tap rails span the cell, past
+
+- **Gap 2: Rails and landings.** The rows engine's tap rails span the cell, past
    its columns, and its supplies' columns land on them anywhere, between
    the row's straps too (the preamplifier's `vss` at ±4.48 µm between
    straps at ±3.04 and ±6.08). Native taps span the rows only, and a
@@ -1247,131 +1252,8 @@ What a picture can't draw, from the ports and from the plan's statements
    rail, joins it through vias and `m2`, where its authored construction
    draws one `m1` wire (!213; framework_feedback.md, "A picture can't join
    a terminal to its row's rail on `m1`").
-3. **A via under another net's column.** The rows engine runs `m3` columns
-   over other nets' `via1`s in the same contact lane (the quad's `b` on the
-   axis over the bias and `vdd` vias, the inputs' columns over the outputs'
-   vias). A cell holds one glyph, and a via joins every run that touches it,
-   so the pictures drew the via beside the column, and the symmetry check
-   reported it as having no image (the StrongARM's clock via, the latch's
-   `vdd` via below its resets, the two quads' `vdd`, `vss` and `bias` vias).
-   The lowering put it under the column all the same: an access lands in its
-   contact's lane, and the expansion orders nothing between items that share
-   no layer. *Proposal:* a glyph for a via that a column of a higher layer
-   passes over without joining, and no order between the two. **Fixed**
-   without a glyph: on the axis, the via's `m1` stub and its label are under
-   the column too, which no glyph can hold, so the column is drawn in an
-   overlay, which passes over them without joining (pictures.md, "A run
-   over what it doesn't join"), and an overlay's column rising from a
-   collector's via is its spine. `draw` refuses a via drawn beside a column
-   at its own x, on a line that the column spans, as these were (pictures.md,
-   "One picture on several PDKs"). The StrongARM's two pictures, the latch
-   below its resets and the two quads draw the same shapes as before, and
-   their symmetry reports lose the vias.
-4. **Tracks a pitch of `m2` apart.** Where two tracks rise to column vias,
-   the expansion orders the vias (`_against`). With orders on every layer,
-   as at first, the lowering separated every layer that their pads share,
-   `m3` included, wherever their x, so that the tracks were an `m3` pad and
-   its spacing apart, 0.66 µm on gf180mcuD and 0.63 µm on sky130A. Since
-   !132 a picture's orders name the layers where their items face, which
-   brings most tracks to `m2`'s pitch (the four tracks' outer pairs 0.56
-   and 0.42 µm apart): the table's cells are 0.2 to 1.7 µm lower than with
-   orders on every layer, the crossing cases' on gf180mcuD 0.4 to 1.6 µm
-   narrower too, and the StrongARM's four tracks' 17.81 and 15.705 µm tall
-   rather than 18.21 and 16.545 µm. Where the two tracks' first column
-   vias are on one column of one net, which joins them, the expansion
-   still orders them, and the four tracks' middle two stay 0.66 and 0.63 µm
-   apart. *Proposal:* no order between two vias that one column joins.
-   **Fixed:** the expansion orders no two vias that one column joins: the
-   column's wire puts one below the other and joins their `m3` pads, and
-   the proof still covers their other shapes, through the orders of the
-   tracks that they join, or an order that `draw` adds on any layer but the
-   column's. The four tracks are all a pitch of `m2` apart, 0.56 and
-   0.42 µm, and the StrongARM's four tracks 17.70 and 15.415 µm tall; its
-   three levels are 0.01 and 0.08 µm lower, and the crossing cases 0.10 to
-   0.30 µm (gf180mcuD) and 0.21 to 0.63 µm (sky130A).
-5. **Rows as obstacles of every layer.** A column outside a band's brackets
-   is kept from the row's active area by the largest spacing of any routing
-   layer, though `m3` never meets diffusion: on sky130A a column there made
-   the quad infeasible, and column vias between a row and a tap cost 125 nm
-   of each channel. The pictures draw such columns inside the brackets.
-   Layered orders don't change it, as a row faces on every layer.
-   *Proposal:* a row's obstacle carries only the row's own layers
-   (diffusion, poly, contacts, `m1`). **Fixed:** a native row's bound stands
-   for the row's own layers (`NativeRows.object_layers`, which the lowering
-   takes as `object_layers`), so an order against a row keeps an item's `m1`
-   `m1`'s spacing off it, and its other shapes a grid, on their side; authored
-   routing takes them too. The sky130A quad's inputs' columns, N and P, now
-   stand outside the load's and the tail's brackets, beside those rows, as
-   they are (infeasible on every layer, and the same 11.20 × 18.295 µm cell),
-   and the latches have the rows engine's 600 nm gaps on sky130A, 0.38 and
-   0.12 µm lower. Elsewhere: the double tail's authored default and pictures
-   0.55 µm (gf180mcuD) and 0.59 µm (sky130A) narrower, the bank's 0.28 and
-   0.30 µm, the StrongARM's three levels 0.09 and 0.13 µm lower and its four
-   tracks 0.09 and 0.13 µm, the crossing cases on gf180mcuD 0.05 to 0.18 µm
-   narrower or lower; the OTA's routing moves within its cell. Where the
-   row's spacing kept two routes apart by accident, `draw` completes orders
-   (the bank's output collectors against its ground's, the double tail's
-   latch outputs against its gates' accesses on sky130A), and the lowering
-   fills a notch that a gate access's pad leaves by a same-net drain strap
-   (the bank's diode).
-6. **One track for two rows' contacts.** The rows engine collects the two
-   quads' lower quad's `t` and the tail's on one track. A collector takes
-   one bundle. *Proposal:* a run between labels of two facing rows (`t.sd↓
-   ━━━ t.sd↑`) collects both. Such a run was read as the first label's
-   row's collector alone, which `finish` then reported as an open, and then
-   refused. **Fixed:** it collects both rows' contacts onto one track
-   (pictures.md, "One track for two rows"), without new notation: the
-   track's contacts are both rows' together, left to right, to which the
-   first, last and middle rules apply, each label standing for its row's
-   and escaping on its side. A track draws a via on each contact, so the
-   two rows' neighbours must stand a via's pitch apart (0.52 µm on
-   gf180mcuD, 0.40 µm on sky130A): `expand` refuses windows that overlap,
-   and `draw` contacts that the lowering's proof can't keep a via each
-   apart on, naming both; one via for both is gap 8. In the IR, `collect`
-   takes a side per contact. The two quads draw it so, the track
-   below the lower quad taking the tail's `t` too (the columns that cross
-   the tracks left out):
 
-   ```text
-   before   •━━━━━• t.sd↓━━━━━━━━━━━━━━━━━━━━━━━━━t.sd↓ •━━━━━•
-            ║                                                 ║
-            •━━━━━━━━━━━━━• t.sd↑━━━━━━━━t.sd↑ •━━━━━━━━━━━━━━•
-   after    •━━━━━• t.sd↓━━━━━━━━━━━━━━━━━━━━━━━━━t.sd↑ •━━━━━•
-   ```
-
-   That channel holds a track fewer: the least gap that the picture fits
-   in falls from 2390 to 1830 nm on gf180mcuD and from 2180 to 1760 nm on
-   sky130A, by `m2`'s pitch, and the cell, now drawn with that gap, is
-   14.42 × 33.12 µm rather than 14.42 × 33.68 (14.42 × 34.57 with the gap
-   it had) on gf180mcuD, and 13.04 × 29.025 µm rather than 13.04 × 29.445
-   (13.04 × 30.465) on sky130A; the rows engine's are 15.70 × 33.95 and
-   18.33 × 27.745 µm. Its closest neighbours on the track, on sky130A, are
-   0.43 µm apart. It passes DRC, LVS and the symmetry test. Of the blocks'
-   pictures, only the StrongARM's has one bundle of two rows facing one
-   channel, the latch's and the pair's internal nodes, `M1.d` and `M10.d`,
-   and it can't share a track: the latch's contact stands 0.11 µm from the
-   pair's outermost on both PDKs, their windows overlapping, which `expand`
-   refuses. It would gain nothing either, as the pair's track shares its
-   level with the clock's jog already. The OTA's load and pair face the
-   same way, the bank's facing collectors are of different nets, and the
-   double tail's quad has no picture.
-7. **A column landing on a collector between contacts.** Every `•` on a
-   collector is a contact or its spine, so the preamplifier's tail track,
-   which joins the tail's six drains and two columns, A and Z, between the
-   first two drains and the last two, is six labels with stubs, each drain
-   on a via of its own on the track (`ic/blocks/preamp/preamp_layout.py`;
-   `ic/framework_tests/preamp_picture_test.py` checks where A and Z land).
-   *Proposal:* a via where a column of another layer meets a
-   collector's track lands on the track, between the contacts the text puts
-   it between. **Done, differently:** the text can't place it so, and a
-   landing, `◆` (ASCII `%`), stands on the track where its column stands,
-   its pad the track's metal, as gap 2's landings stand on a rail (see
-   [Gap 7](#gap-7-a-column-landing-on-a-collectors-track) below, and
-   pictures.md, "Landings on a track"). The preamplifier's tail is one
-   collector of its drains, which A and Z land on, and draws the same
-   layout; `landing_cases.py`'s TRACK lands two columns between a track's
-   contacts, through DRC and LVS on both PDKs.
-8. **A via that two rows' straps share.** Where two rows' contacts don't
+- **Gap 8: A via that two rows' straps share.** Where two rows' contacts don't
    face each other (the latch's resets and PMOS row on sky130A, 0.055 µm
    apart), the rows engine puts one via at their middle, rounded towards
    the axis. A stub lands in its own contact's lane. *Proposal:* a `•` on an
@@ -1383,64 +1265,8 @@ What a picture can't draw, from the ports and from the plan's statements
    one for the sink row's and two for the input row's
    (ic/blocks/folded_cascode/folded_cascode_layout.py, between sink2 and
    quad1).
-9. **Vias joined by a run whose pads overlap.** The rows engine's crossing
-   columns stand 0.09 µm off their contacts, one `m2` pad covering both
-   vias; a picture's `•━•` keeps the two pads a spacing apart, so the
-   latch's columns stand at ±1.04 µm rather than ±0.89 µm on gf180mcuD.
-   *Proposal:* let the pads of two vias that one run joins overlap.
-   **Fixed:** no order kept them apart (the expansion orders no two vias
-   that a track joins on its layer, and on gf180mcuD their pads overlapped
-   already) but the run's minimum area: the lowering made a run long
-   enough for its wire alone to meet its layer's, 0.24 µm between the vias
-   on gf180mcuD and 0.345 µm on sky130A, not counting the pads at its
-   ends, which are one conductor with it. It now counts them (routing.md,
-   "Lowering boundary and limits"). The latch's columns stand 0.14 µm off
-   their contacts on gf180mcuD (±0.94 µm), where the pads and the wire
-   just meet `m2`'s area, and 0.145 µm on sky130A (±0.63 µm), where the
-   column's via's pad meets it alone and `m3`'s spacing from vdd's landing
-   holds the column: nearer than the rows engine's 0.19 µm there, and on
-   gf180mcuD 0.05 µm further, as the rows engine draws `m2` past both
-   pads. The crossing cases are 0.20 µm narrower on gf180mcuD and 0.40 to
-   0.68 µm on sky130A, as tall as they were:
 
-   | Case | gf180mcuD | sky130A |
-   |---|---|---|
-   | A latch | 4.70 → 4.50 × 10.03 µm | 4.55 → 4.15 × 8.345 µm |
-   | A latch below its resets | 5.82 → 5.62 × 13.71 µm | 5.81 → 5.41 × 12.055 µm |
-   | A cross-coupled quad | 11.26 → 11.06 × 20.58 µm | 11.20 → 10.74 × 18.295 µm |
-   | Two quads sharing their loads | 14.62 → 14.42 × 34.57 µm | 13.72 → 13.04 × 30.465 µm |
-
-   The picture blocks' cells keep their size, some columns nearer the
-   contacts that they land on (the StrongARM's outputs 0.255 µm nearer
-   on sky130A). Where the pads come within a spacing without overlapping,
-   the lowering's fill between two pads on one run closes the notch (the
-   StrongARM's outputs on sky130A, 25 nm). Two consequences needed
-   changes: on sky130A, the double tail's picture, whose N column the
-   shorter runs let stand anywhere near the clkb riser K, so that the
-   proof no longer found them apart wherever their free coordinates put
-   them (at the first lowering's point, their `m3` pads stood 0.955 µm
-   apart across and 0.175 µm up), got
-   an order by line between them, which contradicted the rows' gaps, and
-   `draw` now turns such an order to the order left to right that the
-   picture draws them in too (pictures.md, "What the expansion adds"); and
-   `finish`'s shield check counts a wire between two vias as a column
-   however short, as on sky130A it can now be shorter than one pad sized
-   to `m3`'s minimum area (pictures.md, "Techniques"). Three of the double
-   tail's sky130A size variants are 0.27 to 0.91 µm narrower, and
-   `latch_p length*2`, infeasible before, draws.
-10. **Wire widths.** A picture draws each layer's least width; the rows
-    engine's tracks are a via pad wide (on sky130A 0.26 µm, against `m2`'s
-    0.14). *Proposal:* a width per layer, in `parse` or `draw`. **Done,
-    differently:** a width of nets, `width(nets, nm)`, a statement beside
-    `spacing`, `shield` and `clear`, which the lowering draws with arrays
-    of cuts where wide wires meet, and a tap's rail width, native
-    placement's (see [Gap 10](#gap-10-wire-widths) below, and
-    pictures.md, "Techniques"). The folded cascode's picture states its
-    supplies' width, 0.90 µm, for the manual's limit on electromigration
-    at one strap and its vias (its README, finding 6): on gf180mcuD an
-    array holds two cuts a level from 0.90 µm, and at 0.84 µm, wide
-    enough for the strap's current, each via where they met was one.
-11. **One order on both PDKs.** The rows engine orders a stack's columns and
+- **Gap 11: One order on both PDKs.** The rows engine orders a stack's columns and
     tracks by the contacts of each PDK, and a picture states one order: the
     quad's gf180mcuD picture can't fit sky130A's contacts, so it has one
     picture per PDK (the sky130A one draws on both, 2.4 µm wider on
@@ -1457,7 +1283,8 @@ What a picture can't draw, from the ports and from the plan's statements
     capacitor's terminals are `m4` on SKY130 and `m5` on GF180MCU, and a
     via lands only on terminal a, from above, so a picture that routes a
     capacitor is a text per PDK (!216).
-12. **Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
+
+- **Gap 12: Columns a distance apart** (`Spacing(a, b, pitches=n)`). A picture
     states orders, not distances. *Proposal:* a declaration, `apart(("clk",),
     ("outp", "outn"), pitches=2)`, that becomes orders with a least distance
     in the IR. **Built** (pictures.md, "Techniques"), as `spacing(a, b,
@@ -1484,61 +1311,8 @@ What a picture can't draw, from the ports and from the plan's statements
     keeps them apart elsewhere by order, an input's column between their
     columns and its sources' track between their tracks (!210).
     *Proposal:* a spacing confined to some lines or columns.
-13. **Shields** (`shield(net, by=...)`). A picture can draw a net's columns
-    flanked by grounded ones, landed on the rails, but doesn't state it, so
-    nothing checks it. *Proposal:* a declaration, `shield("clk", by="vss")`,
-    which `expand` checks against the picture (the shield's columns beside
-    each of the net's, over its lines) and `finish` as it checks a plan's.
-    **Built** (pictures.md, "Techniques"): the bank's picture states
-    `shield("ibias", by="vss")`. `finish` checks for the nearest metal on
-    either side, as the lowering keeps no pitch.
-14. **A group whose columns are clear** (`group(columns="clear")`). A
-    picture can keep other nets' columns off a group of rows, but doesn't
-    state it. *Proposal:* a declaration naming the rows, `clear("pair")`,
-    checked against the picture (no other net's column within the rows'
-    brackets) and by `finish` as for a plan's group. **Built**, on every
-    layer: the OTA's picture states `clear("load")` and
-    `clear("pair")`, and the StrongARM's picture can't state
-    `clear("pair")`, as its clock rises over the pair. The resistor-load
-    preamplifier's picture states `clear("quad1", "mid", "quad2")` over
-    its quad, every input's and output's column beside it (!210), where
-    the rows engine's group kept other nets' columns beside the quad but
-    the quad's own crossed nets over it, 10.6 % of each member's gates:
-    on sky130A one `m3` column centred on a contact covers the edges of
-    the gates beside it, which the precise level's 1 % allows about once.
-15. **Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
-    `Corridor`, `Route`). A picture draws one stack of native rows, and
-    routed no resistor's or capacitor's terminal. *Design, agreed:*
-    [composition.md](done/composition.md): stacks of rows and passive rows side
-    by side in one picture, the gaps between them derived as gap 19
-    derives the rows'. **Step 1 built** (!209): rows of resistors among a
-    stack's rows, whose terminals a picture's labels route (pictures.md,
-    "Passive terminals"); **step 2** (!210), the resistor-load
-    preamplifier's picture, its loads such a row above its quad; **step
-    3** (!213), the voltage divider's pictures, a row of resistors alone,
-    a picture for each chain that its targets declare, as a picture names
-    each resistor; **step 4** (!216), rows of a capacitor, whose terminals'
-    labels a picture routes by runs on their metal, as composition.md's
-    paper compensation draws them, which its fixture lowered as drawn;
-    **step 5** (!217), frames of rows side by side, aligned at their tops
-    or bottoms, the gaps between them pinned, one picture of them all, the
-    margin a field per frame and each row's rail its own, which a
-    two-stage amplifier's stages and compensation lowered as drawn on both
-    PDKs; **step 6** (!220), the gaps between frames derived, `auto` and
-    `at_least` as between rows, the frames placed again by the rules at
-    their new heights; **step 7** (!229), symmetry declared within a frame
-    (`frame=`) and the Miller OTA's pictures, a picture per PDK, the last
-    block that the rows engine drew; **step 9** (!230), the rows engine's
-    routing deleted.
-16. **Infeasible orders.** An infeasible lowering listed every row of the
-    solve (about 150 lines for the latch) rather than a conflict.
-    *Proposal:* report an irreducible infeasible subset. **Built:** it
-    lists constraints that can't all hold, each of them needed, with each
-    element's line and column, what each states in um and the sum that
-    shows the contradiction (routing.md, "When constraints contradict");
-    the double tail picture's size variants without room for `vdd_top`'s
-    landing give 4 lines.
-17. **A route that depends on the parameters.** The double tail's authored
+
+- **Gap 17: A route that depends on the parameters.** The double tail's authored
     construction lands a supply's via beside the rail's outer strap where
     the rail has room for it, else beyond the rail on an `m1` extension. A
     picture can draw either landing, or any other that gap 2 allows along
@@ -1566,7 +1340,7 @@ What a picture can't draw, from the ports and from the plan's statements
     routes, and Ledare's tests pin them: the golden of its size variants,
     and DRC and LVS at the variants that take their other sides.
 
-18. **Two shapes of one net in one row that the proof needs apart.** The
+- **Gap 18: Two shapes of one net in one row that the proof needs apart.** The
     lowering's proof asks for every two shapes on a layer that the routing
     graph doesn't join to be kept apart, those of one net too, and `draw`
     completes only an order that the picture states between them. An
@@ -1613,7 +1387,8 @@ What a picture can't draw, from the ports and from the plan's statements
     lowering fills between them as it fills that notch; or an access's
     escape and its notch take the access's extent, so that `draw` orders
     them as drawn.
-19. **Row gaps that the routing needs.** A picture is lowered onto rows
+
+- **Gap 19: Row gaps that the routing needs.** A picture is lowered onto rows
     placed at the gaps that the layout states (`Layout.place_rows(...,
     gaps=[...])`), and the lowering never moves a row. Where a channel is
     too small, it fails (no room, a lacking proven separation, or
@@ -1736,7 +1511,8 @@ What a picture can't draw, from the ports and from the plan's statements
     on the clock's coupling into the outputs sets (strongarm_layout.py,
     `place_strongarm`). Requalified against its unchanged spec; the
     measurements are in the MR's description.
-20. **A collector of one side of a row's bundle.** A collector takes all of
+
+- **Gap 20: A collector of one side of a row's bundle.** A collector takes all of
     a row's contacts on its net, its whole bundle (pictures.md, "Labels"),
     where the rows engine collects a mirrored row's contacts of a net on
     each side of the axis on tracks of their own (`f1(L)`, `f1(R)`). The
@@ -1756,7 +1532,8 @@ What a picture can't draw, from the ports and from the plan's statements
     takes that side's contacts of its bundle, so that each side's track
     collects what the rows engine's does, at any finger count; a picture
     whose collectors cross the axis keeps the whole bundle.
-21. **A large picture's lowering time.** The folded cascode's picture, 82
+
+- **Gap 21: A large picture's lowering time.** The folded cascode's picture, 82
     lines by 309 columns over fifteen rows, drew in 40 lowerings deriving
     its gaps (`auto`), 178 s on a quiet machine, and in 10 at those gaps
     stated, 44 s, where the rows engine drew the block in about a second.
@@ -1903,7 +1680,7 @@ What a picture can't draw, from the ports and from the plan's statements
       s of each of the folded cascode's lowerings that prove their
       separations.
 
-22. **A row's orders against the vias that its own contacts escape to.** A
+- **Gap 22: A row's orders against the vias that its own contacts escape to.** A
     row faces what stands on the nearest line above it, and an item below it
     faces the row where the row's last line is the nearest above the item:
     among them the row's own contacts' accesses and collectors. The
@@ -1940,6 +1717,254 @@ What a picture can't draw, from the ports and from the plan's statements
     accesses alone first, then a statement for tracks over their own rows,
     each with the blocks' symmetry and matching tests and the spec after
     layout.
+
+### Addressed
+
+- **Gap 3: A via under another net's column.** The rows engine runs `m3` columns
+   over other nets' `via1`s in the same contact lane (the quad's `b` on the
+   axis over the bias and `vdd` vias, the inputs' columns over the outputs'
+   vias). A cell holds one glyph, and a via joins every run that touches it,
+   so the pictures drew the via beside the column, and the symmetry check
+   reported it as having no image (the StrongARM's clock via, the latch's
+   `vdd` via below its resets, the two quads' `vdd`, `vss` and `bias` vias).
+   The lowering put it under the column all the same: an access lands in its
+   contact's lane, and the expansion orders nothing between items that share
+   no layer. *Proposal:* a glyph for a via that a column of a higher layer
+   passes over without joining, and no order between the two. **Fixed**
+   without a glyph: on the axis, the via's `m1` stub and its label are under
+   the column too, which no glyph can hold, so the column is drawn in an
+   overlay, which passes over them without joining (pictures.md, "A run
+   over what it doesn't join"), and an overlay's column rising from a
+   collector's via is its spine. `draw` refuses a via drawn beside a column
+   at its own x, on a line that the column spans, as these were (pictures.md,
+   "One picture on several PDKs"). The StrongARM's two pictures, the latch
+   below its resets and the two quads draw the same shapes as before, and
+   their symmetry reports lose the vias.
+
+- **Gap 4: Tracks a pitch of `m2` apart.** Where two tracks rise to column vias,
+   the expansion orders the vias (`_against`). With orders on every layer,
+   as at first, the lowering separated every layer that their pads share,
+   `m3` included, wherever their x, so that the tracks were an `m3` pad and
+   its spacing apart, 0.66 µm on gf180mcuD and 0.63 µm on sky130A. Since
+   !132 a picture's orders name the layers where their items face, which
+   brings most tracks to `m2`'s pitch (the four tracks' outer pairs 0.56
+   and 0.42 µm apart): the table's cells are 0.2 to 1.7 µm lower than with
+   orders on every layer, the crossing cases' on gf180mcuD 0.4 to 1.6 µm
+   narrower too, and the StrongARM's four tracks' 17.81 and 15.705 µm tall
+   rather than 18.21 and 16.545 µm. Where the two tracks' first column
+   vias are on one column of one net, which joins them, the expansion
+   still orders them, and the four tracks' middle two stay 0.66 and 0.63 µm
+   apart. *Proposal:* no order between two vias that one column joins.
+   **Fixed:** the expansion orders no two vias that one column joins: the
+   column's wire puts one below the other and joins their `m3` pads, and
+   the proof still covers their other shapes, through the orders of the
+   tracks that they join, or an order that `draw` adds on any layer but the
+   column's. The four tracks are all a pitch of `m2` apart, 0.56 and
+   0.42 µm, and the StrongARM's four tracks 17.70 and 15.415 µm tall; its
+   three levels are 0.01 and 0.08 µm lower, and the crossing cases 0.10 to
+   0.30 µm (gf180mcuD) and 0.21 to 0.63 µm (sky130A).
+
+- **Gap 5: Rows as obstacles of every layer.** A column outside a band's brackets
+   is kept from the row's active area by the largest spacing of any routing
+   layer, though `m3` never meets diffusion: on sky130A a column there made
+   the quad infeasible, and column vias between a row and a tap cost 125 nm
+   of each channel. The pictures draw such columns inside the brackets.
+   Layered orders don't change it, as a row faces on every layer.
+   *Proposal:* a row's obstacle carries only the row's own layers
+   (diffusion, poly, contacts, `m1`). **Fixed:** a native row's bound stands
+   for the row's own layers (`NativeRows.object_layers`, which the lowering
+   takes as `object_layers`), so an order against a row keeps an item's `m1`
+   `m1`'s spacing off it, and its other shapes a grid, on their side; authored
+   routing takes them too. The sky130A quad's inputs' columns, N and P, now
+   stand outside the load's and the tail's brackets, beside those rows, as
+   they are (infeasible on every layer, and the same 11.20 × 18.295 µm cell),
+   and the latches have the rows engine's 600 nm gaps on sky130A, 0.38 and
+   0.12 µm lower. Elsewhere: the double tail's authored default and pictures
+   0.55 µm (gf180mcuD) and 0.59 µm (sky130A) narrower, the bank's 0.28 and
+   0.30 µm, the StrongARM's three levels 0.09 and 0.13 µm lower and its four
+   tracks 0.09 and 0.13 µm, the crossing cases on gf180mcuD 0.05 to 0.18 µm
+   narrower or lower; the OTA's routing moves within its cell. Where the
+   row's spacing kept two routes apart by accident, `draw` completes orders
+   (the bank's output collectors against its ground's, the double tail's
+   latch outputs against its gates' accesses on sky130A), and the lowering
+   fills a notch that a gate access's pad leaves by a same-net drain strap
+   (the bank's diode).
+
+- **Gap 6: One track for two rows' contacts.** The rows engine collects the two
+   quads' lower quad's `t` and the tail's on one track. A collector takes
+   one bundle. *Proposal:* a run between labels of two facing rows (`t.sd↓
+   ━━━ t.sd↑`) collects both. Such a run was read as the first label's
+   row's collector alone, which `finish` then reported as an open, and then
+   refused. **Fixed:** it collects both rows' contacts onto one track
+   (pictures.md, "One track for two rows"), without new notation: the
+   track's contacts are both rows' together, left to right, to which the
+   first, last and middle rules apply, each label standing for its row's
+   and escaping on its side. A track draws a via on each contact, so the
+   two rows' neighbours must stand a via's pitch apart (0.52 µm on
+   gf180mcuD, 0.40 µm on sky130A): `expand` refuses windows that overlap,
+   and `draw` contacts that the lowering's proof can't keep a via each
+   apart on, naming both; one via for both is gap 8. In the IR, `collect`
+   takes a side per contact. The two quads draw it so, the track
+   below the lower quad taking the tail's `t` too (the columns that cross
+   the tracks left out):
+
+   ```text
+   before   •━━━━━• t.sd↓━━━━━━━━━━━━━━━━━━━━━━━━━t.sd↓ •━━━━━•
+            ║                                                 ║
+            •━━━━━━━━━━━━━• t.sd↑━━━━━━━━t.sd↑ •━━━━━━━━━━━━━━•
+   after    •━━━━━• t.sd↓━━━━━━━━━━━━━━━━━━━━━━━━━t.sd↑ •━━━━━•
+   ```
+
+   That channel holds a track fewer: the least gap that the picture fits
+   in falls from 2390 to 1830 nm on gf180mcuD and from 2180 to 1760 nm on
+   sky130A, by `m2`'s pitch, and the cell, now drawn with that gap, is
+   14.42 × 33.12 µm rather than 14.42 × 33.68 (14.42 × 34.57 with the gap
+   it had) on gf180mcuD, and 13.04 × 29.025 µm rather than 13.04 × 29.445
+   (13.04 × 30.465) on sky130A; the rows engine's are 15.70 × 33.95 and
+   18.33 × 27.745 µm. Its closest neighbours on the track, on sky130A, are
+   0.43 µm apart. It passes DRC, LVS and the symmetry test. Of the blocks'
+   pictures, only the StrongARM's has one bundle of two rows facing one
+   channel, the latch's and the pair's internal nodes, `M1.d` and `M10.d`,
+   and it can't share a track: the latch's contact stands 0.11 µm from the
+   pair's outermost on both PDKs, their windows overlapping, which `expand`
+   refuses. It would gain nothing either, as the pair's track shares its
+   level with the clock's jog already. The OTA's load and pair face the
+   same way, the bank's facing collectors are of different nets, and the
+   double tail's quad has no picture.
+
+- **Gap 7: A column landing on a collector between contacts.** Every `•` on a
+   collector is a contact or its spine, so the preamplifier's tail track,
+   which joins the tail's six drains and two columns, A and Z, between the
+   first two drains and the last two, is six labels with stubs, each drain
+   on a via of its own on the track (`ic/blocks/preamp/preamp_layout.py`;
+   `ic/framework_tests/preamp_picture_test.py` checks where A and Z land).
+   *Proposal:* a via where a column of another layer meets a
+   collector's track lands on the track, between the contacts the text puts
+   it between. **Done, differently:** the text can't place it so, and a
+   landing, `◆` (ASCII `%`), stands on the track where its column stands,
+   its pad the track's metal, as gap 2's landings stand on a rail (see
+   [Gap 7](#gap-7-a-column-landing-on-a-collectors-track) below, and
+   pictures.md, "Landings on a track"). The preamplifier's tail is one
+   collector of its drains, which A and Z land on, and draws the same
+   layout; `landing_cases.py`'s TRACK lands two columns between a track's
+   contacts, through DRC and LVS on both PDKs.
+
+- **Gap 9: Vias joined by a run whose pads overlap.** The rows engine's crossing
+   columns stand 0.09 µm off their contacts, one `m2` pad covering both
+   vias; a picture's `•━•` keeps the two pads a spacing apart, so the
+   latch's columns stand at ±1.04 µm rather than ±0.89 µm on gf180mcuD.
+   *Proposal:* let the pads of two vias that one run joins overlap.
+   **Fixed:** no order kept them apart (the expansion orders no two vias
+   that a track joins on its layer, and on gf180mcuD their pads overlapped
+   already) but the run's minimum area: the lowering made a run long
+   enough for its wire alone to meet its layer's, 0.24 µm between the vias
+   on gf180mcuD and 0.345 µm on sky130A, not counting the pads at its
+   ends, which are one conductor with it. It now counts them (routing.md,
+   "Lowering boundary and limits"). The latch's columns stand 0.14 µm off
+   their contacts on gf180mcuD (±0.94 µm), where the pads and the wire
+   just meet `m2`'s area, and 0.145 µm on sky130A (±0.63 µm), where the
+   column's via's pad meets it alone and `m3`'s spacing from vdd's landing
+   holds the column: nearer than the rows engine's 0.19 µm there, and on
+   gf180mcuD 0.05 µm further, as the rows engine draws `m2` past both
+   pads. The crossing cases are 0.20 µm narrower on gf180mcuD and 0.40 to
+   0.68 µm on sky130A, as tall as they were:
+
+   | Case | gf180mcuD | sky130A |
+   |---|---|---|
+   | A latch | 4.70 → 4.50 × 10.03 µm | 4.55 → 4.15 × 8.345 µm |
+   | A latch below its resets | 5.82 → 5.62 × 13.71 µm | 5.81 → 5.41 × 12.055 µm |
+   | A cross-coupled quad | 11.26 → 11.06 × 20.58 µm | 11.20 → 10.74 × 18.295 µm |
+   | Two quads sharing their loads | 14.62 → 14.42 × 34.57 µm | 13.72 → 13.04 × 30.465 µm |
+
+   The picture blocks' cells keep their size, some columns nearer the
+   contacts that they land on (the StrongARM's outputs 0.255 µm nearer
+   on sky130A). Where the pads come within a spacing without overlapping,
+   the lowering's fill between two pads on one run closes the notch (the
+   StrongARM's outputs on sky130A, 25 nm). Two consequences needed
+   changes: on sky130A, the double tail's picture, whose N column the
+   shorter runs let stand anywhere near the clkb riser K, so that the
+   proof no longer found them apart wherever their free coordinates put
+   them (at the first lowering's point, their `m3` pads stood 0.955 µm
+   apart across and 0.175 µm up), got
+   an order by line between them, which contradicted the rows' gaps, and
+   `draw` now turns such an order to the order left to right that the
+   picture draws them in too (pictures.md, "What the expansion adds"); and
+   `finish`'s shield check counts a wire between two vias as a column
+   however short, as on sky130A it can now be shorter than one pad sized
+   to `m3`'s minimum area (pictures.md, "Techniques"). Three of the double
+   tail's sky130A size variants are 0.27 to 0.91 µm narrower, and
+   `latch_p length*2`, infeasible before, draws.
+
+- **Gap 10: Wire widths.** A picture draws each layer's least width; the rows
+    engine's tracks are a via pad wide (on sky130A 0.26 µm, against `m2`'s
+    0.14). *Proposal:* a width per layer, in `parse` or `draw`. **Done,
+    differently:** a width of nets, `width(nets, nm)`, a statement beside
+    `spacing`, `shield` and `clear`, which the lowering draws with arrays
+    of cuts where wide wires meet, and a tap's rail width, native
+    placement's (see [Gap 10](#gap-10-wire-widths) below, and
+    pictures.md, "Techniques"). The folded cascode's picture states its
+    supplies' width, 0.90 µm, for the manual's limit on electromigration
+    at one strap and its vias (its README, finding 6): on gf180mcuD an
+    array holds two cuts a level from 0.90 µm, and at 0.84 µm, wide
+    enough for the strap's current, each via where they met was one.
+
+- **Gap 13: Shields** (`shield(net, by=...)`). A picture can draw a net's columns
+    flanked by grounded ones, landed on the rails, but doesn't state it, so
+    nothing checks it. *Proposal:* a declaration, `shield("clk", by="vss")`,
+    which `expand` checks against the picture (the shield's columns beside
+    each of the net's, over its lines) and `finish` as it checks a plan's.
+    **Built** (pictures.md, "Techniques"): the bank's picture states
+    `shield("ibias", by="vss")`. `finish` checks for the nearest metal on
+    either side, as the lowering keeps no pitch.
+
+- **Gap 14: A group whose columns are clear** (`group(columns="clear")`). A
+    picture can keep other nets' columns off a group of rows, but doesn't
+    state it. *Proposal:* a declaration naming the rows, `clear("pair")`,
+    checked against the picture (no other net's column within the rows'
+    brackets) and by `finish` as for a plan's group. **Built**, on every
+    layer: the OTA's picture states `clear("load")` and
+    `clear("pair")`, and the StrongARM's picture can't state
+    `clear("pair")`, as its clock rises over the pair. The resistor-load
+    preamplifier's picture states `clear("quad1", "mid", "quad2")` over
+    its quad, every input's and output's column beside it (!210), where
+    the rows engine's group kept other nets' columns beside the quad but
+    the quad's own crossed nets over it, 10.6 % of each member's gates:
+    on sky130A one `m3` column centred on a contact covers the edges of
+    the gates beside it, which the precise level's 1 % allows about once.
+
+- **Gap 15: Blocks beside blocks** (`Beside`, `PassiveStack`, `Access`,
+    `Corridor`, `Route`). A picture draws one stack of native rows, and
+    routed no resistor's or capacitor's terminal. *Design, agreed:*
+    [composition.md](done/composition.md): stacks of rows and passive rows side
+    by side in one picture, the gaps between them derived as gap 19
+    derives the rows'. **Step 1 built** (!209): rows of resistors among a
+    stack's rows, whose terminals a picture's labels route (pictures.md,
+    "Passive terminals"); **step 2** (!210), the resistor-load
+    preamplifier's picture, its loads such a row above its quad; **step
+    3** (!213), the voltage divider's pictures, a row of resistors alone,
+    a picture for each chain that its targets declare, as a picture names
+    each resistor; **step 4** (!216), rows of a capacitor, whose terminals'
+    labels a picture routes by runs on their metal, as composition.md's
+    paper compensation draws them, which its fixture lowered as drawn;
+    **step 5** (!217), frames of rows side by side, aligned at their tops
+    or bottoms, the gaps between them pinned, one picture of them all, the
+    margin a field per frame and each row's rail its own, which a
+    two-stage amplifier's stages and compensation lowered as drawn on both
+    PDKs; **step 6** (!220), the gaps between frames derived, `auto` and
+    `at_least` as between rows, the frames placed again by the rules at
+    their new heights; **step 7** (!229), symmetry declared within a frame
+    (`frame=`) and the Miller OTA's pictures, a picture per PDK, the last
+    block that the rows engine drew; **step 9** (!230), the rows engine's
+    routing deleted.
+
+- **Gap 16: Infeasible orders.** An infeasible lowering listed every row of the
+    solve (about 150 lines for the latch) rather than a conflict.
+    *Proposal:* report an irreducible infeasible subset. **Built:** it
+    lists constraints that can't all hold, each of them needed, with each
+    element's line and column, what each states in um and the sum that
+    shows the contradiction (routing.md, "When constraints contradict");
+    the double tail picture's size variants without room for `vdd_top`'s
+    landing give 4 lines.
 
 What a picture already draws of the plan's statements: rows and their
 turning (`place_rows`), dummies (native placement draws them, and exposes
