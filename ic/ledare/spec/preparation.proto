@@ -17,6 +17,22 @@ message PreparedSession {
   // not with the PDK's own. With the digest, it names the session's result:
   // the request doesn't say which models it simulates with.
   bool mismatch_models = 5;
+  // The length of its request's deck's lines that the requests of
+  // testbenches that differ from its own only in their own sources' DC
+  // values share, after which each sets them; a solver session simulates
+  // every request of a stage that shares them (ic/ledare/spec/combined.py).
+  // 0 for a request that simulates alone: one with a transient, a DC sweep
+  // or Monte Carlo seeds. It is the request's, in every session that names
+  // it.
+  uint32 shared = 6;
+}
+
+// A solver session that simulates several requests: by its own request's
+// digest, its members' digests, in their order in it, whose results are its
+// result's (ic/ledare/spec/combined.py).
+message CombinedSession {
+  string digest = 1;
+  repeated string members = 2;
 }
 
 message PreparedInvocation {
@@ -34,4 +50,8 @@ message Preparation {
   // with the copy that deals mismatch (`PreparedSession.mismatch_models`).
   repeated string seen_requests = 3;
   repeated string seen_mismatch_requests = 4;
+  // The solver sessions so far that simulate several requests, this
+  // stage's and the earlier ones', by which a reader reads a request's
+  // result from its session's.
+  repeated CombinedSession combined = 5;
 }

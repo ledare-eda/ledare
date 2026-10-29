@@ -55,6 +55,28 @@ def _result(request: Path) -> bytes:
     return result.SerializeToString(deterministic=True)
 
 
+def _numbered(request: session_pb2.SessionRequest) -> session_pb2.SessionResult:
+    """A result of `request` whose every output's value is the position of
+    its request in a session of several, from 1 ("m0_0_0.raw": 1), or 9."""
+    return session_pb2.SessionResult(
+        request_digest=kernel.digest(request),
+        waveforms=[
+            session_pb2.Waveform(
+                name=output.name,
+                raw=kernel.normalize_raw(
+                    _raw(
+                        int(output.name[1:].split("_")[0]) + 1
+                        if output.name.startswith("m")
+                        else 9
+                    ),
+                    output.plot_prefix,
+                ),
+            )
+            for output in request.outputs
+        ],
+    )
+
+
 def _block() -> Block:
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     netlist.add("VALUE", parts.vsource(1), p="value", n=GROUND)
@@ -541,6 +563,156 @@ class PreparationTest(unittest.TestCase):
         (session,) = second.invocations[0].sessions
         self.assertEqual(session.digest, path.stem)
         self.assertTrue(session.mismatch_models)
+
+    def _sharing(self) -> tuple[list[ExampleBench], prep.Catalog]:
+        """Benches whose requests differ only in their source's value, and
+        one at another temperature, whose deck shares none of their lines."""
+        benches = [ExampleBench(self.condition, level) for level in (1.0, 2.0, 3.0)]
+        benches.append(ExampleBench(replace(self.condition, temperature_c=90.0)))
+        return benches, prep.Catalog.for_bench(
+            *(use(bench, ExampleBench.value.call()) for bench in benches)
+        )
+
+    def test_merging_simulates_requests_that_share_their_lines_in_one_session(
+        self,
+    ) -> None:
+        """Requests that differ only in their testbenches' own sources'
+        values simulate in one solver session, which the merged plan names
+        with its members, across planning batches; each session reads its
+        request's part of the session's result."""
+        _, catalog = self._sharing()
+        manifests, requests = [], []
+        for index in range(2):
+            plan = prep.plan_batch(
+                catalog,
+                None,
+                prep.Results(),
+                self.root / f"requests{index}",
+                index,
+                2,
+                1,
+            )
+            manifests.append(self.root / f"plan{index}.binpb")
+            manifests[-1].write_bytes(plan.SerializeToString(deterministic=True))
+            requests.append(self.root / f"requests{index}")
+        merged = prep.merge(manifests, requests, self.root / "sessions")
+        digests = [invocation.sessions[0].digest for invocation in merged.invocations]
+        self.assertTrue(all(i.sessions[0].shared for i in merged.invocations))
+        (session,) = merged.combined
+        self.assertEqual(list(session.members), sorted(digests[:3]))
+        self.assertEqual(
+            {path.stem for path in (self.root / "sessions").iterdir()},
+            {session.digest, digests[3]},
+        )
+        # What a later stage reads: each request, not the session.
+        self.assertEqual(set(merged.seen_requests), set(digests))
+        results = self.root / "results"
+        results.mkdir()
+        for path in (self.root / "sessions").iterdir():
+            simulated = _numbered(
+                session_pb2.SessionRequest.FromString(path.read_bytes())
+            )
+            (results / path.name).write_bytes(simulated.SerializeToString())
+        read = prep.Results([results], combined=merged.combined)
+        for invocation, digest in zip(merged.invocations, digests):
+            data = prep.data_of(invocation, read)
+            value = data.sessions[0][0].scalar_v("value")
+            expected = (
+                list(session.members).index(digest) + 1
+                if digest in session.members
+                else 9
+            )
+            self.assertEqual(value, expected)
+
+    def test_local_preparation_simulates_requests_that_share_their_lines_in_one_session(
+        self,
+    ) -> None:
+        simulated: list[session_pb2.SessionRequest] = []
+
+        def execute(
+            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+        ) -> session_pb2.SessionResult:
+            simulated.append(request)
+            return _numbered(request)
+
+        benches, catalog = self._sharing()
+        with (
+            patch("ic.ledare.spec.preparation._ngspice", return_value=("ngspice", {})),
+            patch("ic.ledare.spec.preparation.kernel.execute", side_effect=execute),
+        ):
+            plan, results = prep.local(catalog, self.root / "local")
+        self.assertEqual(len(simulated), 2)
+        self.assertEqual(sorted(len(request.outputs) for request in simulated), [1, 3])
+        catalog.bind(("bench", 0), plan, results)
+        members = sorted(
+            invocation.sessions[0].digest for invocation in plan.invocations[:3]
+        )
+        for bench, invocation in zip(benches, plan.invocations):
+            digest = invocation.sessions[0].digest
+            self.assertEqual(
+                bench.value(), members.index(digest) + 1 if digest in members else 9
+            )
+
+    def test_a_failed_session_of_several_names_their_invocations(self) -> None:
+        """A session of several fails each of its requests, which `local`'s
+        error names by their invocations, as the solver's says only its
+        outputs."""
+
+        def execute(
+            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+        ) -> session_pb2.SessionResult:
+            if len(request.outputs) > 1:
+                raise kernel.SimulationError("missing m1_0_0.raw")
+            return _numbered(request)
+
+        _, catalog = self._sharing()
+        with (
+            patch("ic.ledare.spec.preparation._ngspice", return_value=("ngspice", {})),
+            patch("ic.ledare.spec.preparation.kernel.execute", side_effect=execute),
+            self.assertRaisesRegex(
+                kernel.SimulationError,
+                r"a session of 3 requests failed, which fails each of them: "
+                r"bench/0, bench/1, bench/2; missing m1_0_0.raw",
+            ),
+        ):
+            prep.local(catalog, self.root / "local")
+
+    def test_a_later_stage_reads_a_request_of_an_earlier_stages_session(
+        self,
+    ) -> None:
+        """A request that a session of several simulated is read from it in
+        the stages after, as each plan carries the earlier stages' sessions,
+        whose results an advance reads and a later stage's identical request
+        reuses."""
+        simulated: list[session_pb2.SessionRequest] = []
+
+        def execute(
+            request: session_pb2.SessionRequest, root: Path, *args: object, timeout: int
+        ) -> session_pb2.SessionResult:
+            simulated.append(request)
+            return _numbered(request)
+
+        benches = []
+        for level in (1.0, 2.0, 3.0):
+            bench = AdaptiveBench(self.condition, finish=2)
+            bench.level = level
+            benches.append(bench)
+        catalog = prep.Catalog.for_bench(
+            *(use(bench, AdaptiveBench.adaptive.call()) for bench in benches)
+        )
+        with (
+            patch("ic.ledare.spec.preparation._ngspice", return_value=("ngspice", {})),
+            patch("ic.ledare.spec.preparation.kernel.execute", side_effect=execute),
+        ):
+            plan, results = prep.local(catalog, self.root / "local")
+        self.assertEqual([len(request.outputs) for request in simulated], [3])
+        (session,) = plan.combined
+        catalog.bind(("bench", 0), plan, results)
+        for bench, invocation in zip(benches, plan.invocations):
+            self.assertEqual(
+                bench.adaptive(),
+                list(session.members).index(invocation.sessions[0].digest) + 1,
+            )
 
     def test_identity_rejects_changed_bench_configuration(self) -> None:
         first = prep.Catalog.for_bench(

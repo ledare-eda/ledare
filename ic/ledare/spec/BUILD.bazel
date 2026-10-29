@@ -309,10 +309,39 @@ py_proto_library(
 )
 
 py_library(
+    name = "combined",
+    srcs = ["combined.py"],
+    deps = ["//ic/ledare/sim:session_py_pb2"],
+)
+
+# Simulates a session of several requests and each alone, on no PDK and
+# on both: three sessions alone and one combined a PDK, about 1 s each on
+# sky130A.
+py_test(
+    name = "combined_test",
+    size = "small",
+    srcs = ["combined_test.py"],
+    deps = [
+        ":combined",
+        "//ic/ledare:parameters_py_pb2",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:kernel_lib",
+        "//ic/ledare/sim:session_py_pb2",
+        "//ic/ledare/sim:simulator",
+    ],
+)
+
+py_library(
     name = "preparation",
     srcs = ["preparation.py"],
     deps = [
         ":bench",
+        ":combined",
         ":preparation_py_pb2",
         ":spec",
         "//ic/ledare:parallel",

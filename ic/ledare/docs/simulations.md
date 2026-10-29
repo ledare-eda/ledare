@@ -216,6 +216,20 @@ one canonical request file and one Bazel action through `map_directory`.
 Identical requests in later stages reference earlier results. Analyses, probes,
 initialization and seed grouping remain part of the request. Partially
 overlapping sweeps and different probe sets are not automatically combined.
+The requests of a stage whose testbenches differ only in their own sources'
+DC values, of operating points and AC analyses alone, simulate in one session
+(`ic/ledare/spec/combined.py`), as a corner's supplies and a test's DC inputs
+at them do: each such deck sets those values by `alter` after the lines that
+they share, alone or not, so a request's results are the same, to the bit,
+whatever shares its session, which the plans name with its requests, so
+that a reader reads each request's part of it. A sweep's `preparation.local`
+combines them alike
+([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
+"Requests that differ only in their testbenches' own sources' DC values ...").
+So a deck of operating points and AC analyses, alone too, shows its
+testbench's own sources at 0 in its netlist and sets their values by `alter`
+after its `save`, and its title names its structure rather than the
+testbench: read a source's value from its `alter` line.
 
 Solver actions run the small execution kernel alone, which bounds ngspice's
 time, and depend on their request, model files, pinned ngspice and the kernel.
@@ -226,7 +240,11 @@ reruns every simulation; `ic/ledare/sim/session.proto` says how to pass
 what the solver doesn't need in a session's plan instead. Waveforms are
 persisted with volatile headers removed.
 Failed or missing analyses fail their action; no error becomes a successful
-sample.
+sample. A session of several requests that fails fails each of them: the
+stage's merged plan (`stage_<n>.binpb`, its `combined`) lists the session's
+requests in their order, the one at position k writing its outputs as
+`m<k>_<seed>_<index>.raw`, so that a missing `m3_0_0.raw` names the fourth;
+`preparation.local` names their invocations in its error.
 Post-layout spec planning still requires verified extraction: for a layout
 that doesn't pass LVS it fails, and so does the check.
 

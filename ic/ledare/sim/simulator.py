@@ -39,7 +39,7 @@ import numpy as np
 import numpy.typing as npt
 from python.runfiles import runfiles
 
-from ic.ledare.circuit import circuit_pb2
+from ic.ledare.circuit import canonical, circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2, sections
 from ic.ledare.schematic.schematic import Block
@@ -294,6 +294,109 @@ def pdk_passives(package: circuit_pb2.Package) -> bool:
     return False
 
 
+# How every deck ends.
+_END = ".endc\n.end\n"
+
+
+def _member(position: int) -> str:
+    """The prefix of the names of the outputs of the request at `position`
+    of a session of several (`combined_request`)."""
+    return f"m{position}_"
+
+
+def _own(request: session_pb2.SessionRequest, shared: int) -> str:
+    """The lines of `request`'s deck after its `shared` ones, which set its
+    sources and run its analyses, without the deck's end."""
+    deck = request.deck
+    if not 0 < shared <= len(deck) - len(_END) or not deck.endswith(_END):
+        raise SimulationError(f"a deck that shares {shared} characters isn't one")
+    if deck[shared - 1] != "\n":
+        raise SimulationError("a deck's shared lines end at the end of a line")
+    return deck[shared : len(deck) - len(_END)]
+
+
+def combined_request(
+    members: Sequence[tuple[session_pb2.SessionRequest, int]],
+) -> session_pb2.SessionRequest:
+    """One solver session of `members`, each a request and the length of
+    its deck's lines that they all share (`_Simulator.shared_request`):
+    those lines once, then each request's own, in their order, which set
+    its sources and run its analyses, the request at position k writing
+    its outputs as "m<k>_<name>" (`member_result`)."""
+    first, length = members[0]
+    shared = first.deck[:length]
+    deck = [shared]
+    outputs: list[session_pb2.Output] = []
+    for position, (request, length) in enumerate(members):
+        if request.deck[:length] != shared:
+            raise SimulationError("requests of a session share different lines")
+        own = _own(request, length)
+        written = own.count(kernel.OUTPUT + "/")
+        if written != len(request.outputs):
+            raise SimulationError(
+                f"a deck writes {written} outputs where its request names "
+                f"{len(request.outputs)}"
+            )
+        prefix = _member(position)
+        deck.append(own.replace(kernel.OUTPUT + "/", kernel.OUTPUT + "/" + prefix))
+        outputs += [
+            session_pb2.Output(
+                name=prefix + output.name, plot_prefix=output.plot_prefix
+            )
+            for output in request.outputs
+        ]
+    deck.append(_END)
+    return session_pb2.SessionRequest(
+        deck="".join(deck), spiceinit=first.spiceinit, outputs=outputs
+    )
+
+
+def member_result(
+    result: session_pb2.SessionResult, position: int, digest: str
+) -> session_pb2.SessionResult:
+    """The result of `digest`, the request at `position` of a session of
+    several (`combined_request`), from `result`, the session's: its outputs
+    under their own names."""
+    prefix = _member(position)
+    return session_pb2.SessionResult(
+        request_digest=digest,
+        waveforms=[
+            session_pb2.Waveform(name=wave.name[len(prefix) :], raw=wave.raw)
+            for wave in result.waveforms
+            if wave.name.startswith(prefix)
+        ],
+    )
+
+
+def _sources(bench: Block) -> dict[str, float]:
+    """The DC values of the testbench's own independent sources, by name."""
+    found = {
+        device.name: getattr(device, kind).value.dc
+        for device in bench.module.netlist.devices
+        if (kind := device.WhichOneof("kind")) in ("voltage_source", "current_source")
+    }
+    return dict(sorted(found.items()))
+
+
+def _structure(bench: Block) -> circuit_pb2.Package:
+    """`bench`'s package with its own independent sources' DC values at 0,
+    and its top module named by that content, as `Netlist.build` names a
+    module: what a deck that sets those values by `alter` netlists
+    (`_Simulator.shared_request`), so that testbenches that differ only in
+    them share every line before the values."""
+    package = circuit_pb2.Package()
+    package.CopyFrom(bench.package)
+    top = next(m for m in package.modules if m.name == package.top)
+    for device in top.netlist.devices:
+        kind = device.WhichOneof("kind")
+        if kind in ("voltage_source", "current_source"):
+            getattr(device, kind).value.dc = 0.0
+    base = top.name.rsplit("_", 1)[0]
+    top.name = f"{base}_{canonical.module_hash(package, top.name)[:12]}"
+    package.top = top.name
+    return package
+
+
 def _ngspice() -> tuple[str, dict[str, str]]:
     files = runfiles.Create()
     path = files.Rlocation(_NGSPICE) if files is not None else None
@@ -360,6 +463,17 @@ class _Simulator:
             return pdk_lib.mismatch_root(self.pdk)
         return pdk_lib.models_root(self.pdk)
 
+    def shares(self, analyses: Sequence[Analysis]) -> bool:
+        """Whether a deck of `analyses` may share its solver session with
+        others (`shared_request`): operating points and AC analyses alone,
+        without Monte Carlo seeds, whose `mc_source` would read the circuit
+        again. Such a deck sets its testbench's own sources' DC values by
+        `alter`, before its analyses, alone or not, so that a result never
+        depends on what shares its session."""
+        # Their classes exactly: a subclass whose command set another option
+        # would leave it to the next request in a session.
+        return self._seeds == (0,) and all(type(a) in (Op, Ac) for a in analyses)
+
     def deck(
         self,
         bench: Block,
@@ -371,7 +485,25 @@ class _Simulator:
         directory/<s>_<i>.raw (seed 0 without Monte Carlo). `probes` are
         nets inside instances to save, as "DUT.mid" or "X1.X2.net" (see
         `probe_vector`)."""
-        lines = [f"* ledare testbench {bench.name}"]
+        shared, own = self._deck(bench, analyses, directory, probes)
+        return shared + own
+
+    def _deck(
+        self,
+        bench: Block,
+        analyses: Sequence[Analysis],
+        directory: Path,
+        probes: Sequence[str],
+    ) -> tuple[str, str]:
+        """The deck in two parts: the lines that a deck which `shares` its
+        session shares with the decks of testbenches that differ from
+        `bench` only in their own sources' DC values, which it writes at 0
+        (`_structure`), up to what it saves; and the rest, which sets those
+        values by `alter` and runs the analyses. "" and the whole deck for
+        one that doesn't share."""
+        shares = self.shares(analyses)
+        package = _structure(bench) if shares else bench.package
+        lines = [f"* ledare testbench {package.top}"]
         # KLU, which ngspice has but doesn't select (SPARSE is its default):
         # about three times faster on an extracted netlist's sweeps and
         # transients. Each analysis selects its tolerance (_STATIC_RELTOL).
@@ -408,9 +540,11 @@ class _Simulator:
         lines.append(f".temp {_number(self.temperature_c)}")
         descriptor = self.pdk.descriptor if self.pdk is not None else None
         places = _places(bench) if self.gradient is not None else None
+        if places is not None and bench.name in places:
+            places[package.top] = places.pop(bench.name)
         dealer = Dealer() if self.mismatch_models else None
         circuit = netlister.circuit(
-            bench.package,
+            package,
             descriptor,
             self.gradient,
             places,
@@ -431,6 +565,7 @@ class _Simulator:
         # ".option seed" would be re-applied by every mc_source.) Mismatch
         # is the deck's own: each seed sets every device's values, which
         # mc_source reads the circuit with.
+        shared = ""
         for seed in self._seeds:
             if seed:
                 lines.append(f"setseed {seed}")
@@ -441,6 +576,12 @@ class _Simulator:
                 lines.append("mc_source")
             # After mc_source too, which re-reads the circuit.
             lines.append(save)
+            if shares:
+                # What the decks of testbenches that differ only in their
+                # sources' values share ends here. Each then sets its own,
+                # overriding what the analyses before it in a session set.
+                shared = "\n".join(lines) + "\n"
+                lines = _source_commands(bench, _sources(bench))
             for index, analysis in enumerate(analyses):
                 # A failed analysis must not write the previous plot, even
                 # when both analyses have the same plot type. Circuit state
@@ -450,9 +591,7 @@ class _Simulator:
                     lines.extend(_source_commands(bench, analysis.sources))
                 lines.append(analysis.command())
                 lines.append(f"write {directory / f'{seed}_{index}.raw'} all")
-        lines.append(".endc")
-        lines.append(".end")
-        return "\n".join(lines) + "\n"
+        return shared, "\n".join(lines) + "\n" + _END
 
     def run(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
@@ -497,14 +636,26 @@ class _Simulator:
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
     ) -> session_pb2.SessionRequest:
         """Canonical solver instructions, independent of execution paths."""
+        return self.shared_request(bench, analyses, probes)[0]
+
+    def shared_request(
+        self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str] = ()
+    ) -> tuple[session_pb2.SessionRequest, int]:
+        """The request, and the length of its deck's lines that the requests
+        of testbenches that differ from `bench` only in their own sources'
+        DC values share, after which it sets them (`shares`), and which a
+        solver session may simulate together (ic/ledare/spec/combined.py);
+        0 for a request that simulates alone."""
         if bench.module.kind != circuit_pb2.Module.TESTBENCH:
             raise SimulationError(f"{bench.name} is not a testbench")
         if not analyses:
             raise SimulationError("a simulation needs at least one analysis")
-        deck = self.deck(bench, analyses, Path(kernel.OUTPUT), probes)
+        shared, own = self._deck(bench, analyses, Path(kernel.OUTPUT), probes)
         spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
         if self.pdk is not None:
-            deck = deck.replace(str(self._root()), kernel.MODELS)
+            root = str(self._root())
+            shared = shared.replace(root, kernel.MODELS)
+            own = own.replace(root, kernel.MODELS)
             # With soacheck, ngspice adds `.param SWSOA=1` after each `.lib`
             # line, and so not where a deck includes a section's file.
             if any(re.search(r"soacheck", line, re.IGNORECASE) for line in spiceinit):
@@ -512,8 +663,8 @@ class _Simulator:
                     f"{self.pdk.name}'s spiceinit sets soacheck, which a deck that "
                     "includes its library sections' files doesn't honour"
                 )
-        return session_pb2.SessionRequest(
-            deck=deck,
+        request = session_pb2.SessionRequest(
+            deck=shared + own,
             spiceinit=spiceinit,
             outputs=[
                 session_pb2.Output(
@@ -523,6 +674,7 @@ class _Simulator:
                 for index, a in enumerate(analyses)
             ],
         )
+        return request, len(shared)
 
     def _simulate(
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]

@@ -34,8 +34,13 @@ class Simulation:
     analyses: Sequence[Analysis]
     probes: Sequence[str] = ()
 
-    def request(self) -> session_pb2.SessionRequest:
-        return self.condition._simulator.request(self.bench, self.analyses, self.probes)
+    def shared_request(self) -> tuple[session_pb2.SessionRequest, int]:
+        """The request, and the length of its deck's lines that it may
+        share a solver session by (`_Simulator.shared_request`), 0 if
+        none."""
+        return self.condition._simulator.shared_request(
+            self.bench, self.analyses, self.probes
+        )
 
     @property
     def mismatch_models(self) -> bool:

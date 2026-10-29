@@ -1,15 +1,16 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); steps 1 to 6 and 8 are built (!233, !238,
-!249, !250, !254, !256, !255), their decisions recorded in
-decisions/specs.md, decisions/verification.md and
-decisions/pdks_and_tools.md, and step 7 for the voltage divider (!258),
-the Miller OTA (!262, on !260's widths per layer) and the resistor-load
-preamplifier (!264), recorded in decisions/blocks.md; the rest isn't. A
-probe in `scratch/` built the network that it proposes and measured what
-the check would find, and steps 2 to 6's and 8's checks measured it
-again ([What it would find today](#what-it-would-find-today)).
+([Decisions](#decisions)); steps 1 to 6, 8 and 9 are built (!233, !238,
+!249, !250, !254, !256, !255, !267), their decisions recorded in
+decisions/specs.md, decisions/verification.md,
+decisions/pdks_and_tools.md and decisions/netlists_and_simulation.md, and
+step 7 for the voltage divider (!258), the Miller OTA (!262, on !260's
+widths per layer) and the resistor-load preamplifier (!264), recorded in
+decisions/blocks.md; the rest isn't. A probe in `scratch/` built the
+network that it proposes and measured what the check would find, and
+steps 2 to 6's and 8's checks measured it again ([What it would find
+today](#what-it-would-find-today)).
 
 ## Summary
 
@@ -68,9 +69,9 @@ buffer's. This proposal adds:
 - **Then the resistors' corners, and the cost cut**: a dimension of
   conditions for the resistors' and capacitors' corners, which the check
   simulates with every MOSFET corner (step 8, built); one session for a
-  corner's supplies
-  (step 9), and a sweep's DC currents simulated once for all its
-  variants (step 10).
+  corner's supplies, and for any requests that differ only in their
+  sources' values (step 9, built), and a sweep's DC currents simulated
+  once for all its variants (step 10).
 - **Then every shortfall fixed**: a block that lists one changes its
   layout until it passes, and one that Ledare can't fix stays listed,
   with what Ledare would need recorded in framework_feedback.md.
@@ -1207,9 +1208,9 @@ order in which they're built is their own: step 8 is built before step
    minutes of CPU for a block of one state, 2.8 and 10 minutes for the
    current DAC's three. Since !253 a deck loads a corner's sections
    alone, and the current mirror's pool's 30 sessions take 29 s of CPU
-   rather than 196 s. Steps 9 and 10 cut it further, a session for a
-   corner's supplies and a sweep's currents simulated once, their gains
-   to be measured. The test takes 1 to 4 s, the current DAC's 11 s.
+   rather than 196 s. Step 9 cut it to 10 sessions a state, a session for
+   a corner's supplies (!267), and step 10 a sweep's currents, simulated
+   once. The test takes 1 to 4 s, the current DAC's 11 s.
 5. **Blocks that switch**: `@activity` and `no_activity="why"`, a
    keyword of the class statement as `no_operating_point` is, which
    every spec then declares or refuses, the comparators' and the logic
@@ -1464,7 +1465,8 @@ order in which they're built is their own: step 8 is built before step
    one takes 1 s (!253). A state of a block with the PDK's resistors or
    capacitors costs five times what it did, 150 sessions, 5.4 minutes on
    sky130A; one without, what it did. sky130A's pools took 79 s of wall
-   time rather than 42. Steps 9 and 10 cut it.
+   time rather than 42. Step 9 cut their sessions to a third (!267), and
+   step 10 a sweep's.
 9. **One session for a corner's supplies**: one simulator session runs a
    DC state at every supply of one corner, reporting each, where each
    condition is a session of its own today. It is general in the pool
@@ -1483,6 +1485,40 @@ order in which they're built is their own: step 8 is built before step
    `.lib sky130.lib.spice tt`, which read all 51 sections, and a sky130A
    session's loading takes about 1 s of CPU rather than 6.5 s, still
    most of a session of operating points.
+   **Built** (!267): a deck of operating points and AC analyses alone,
+   without Monte Carlo seeds, writes its testbench's own sources at 0 and
+   sets their values by `alter` after what it saves, so that the decks of
+   testbenches that differ only in those values share every line up to
+   there, and merging simulates a stage's requests that share them in one
+   session, from which each request's result is read
+   (decisions/netlists_and_simulation.md, "Requests that differ only in
+   their testbenches' own sources' DC values ..."). The user decided, on
+   the design: any requests that differ only in those values, not a
+   corner's supplies alone, as the current DAC's codes at a corner are
+   most of the gain; every such deck setting them by `alter`, alone or
+   not, so that no figure depends on what shares its session; and the
+   lines that they share stated by the simulator, not found in their text.
+   On sky130A a session at three supplies takes 1.14 s of CPU and one at
+   one 1.17 s; on gf180mcuD 0.175 and 0.169 s; Bazel adds 0.33 s an
+   action. A DC state simulates 10 sessions rather than 30, and 50 rather
+   than 150 for a block with the PDK's resistors or capacitors. Over the
+   blocks' 192 pools, as main had them before !262 and !264, 6,912
+   sessions of operating points and AC analyses become 2,152, their CPU
+   2,250 s rather than 7,560 (a third of them timed, at a load of 12; the
+   electromigration check's on sky130A 403 s rather than 1,282, the spec
+   checks' after layout 1,069 rather than 4,007); with Bazel's 0.33 s an
+   action, a cold suite's pools and spec reports take 6.3 hours of action
+   time rather than 8.2, the other sessions, which simulate alone, timed
+   from a sample of 4 %. Transients, DC sweeps and Monte Carlo samples
+   simulate alone, so the symmetry test, whose calibration is the nominal
+   condition and samples, gains nothing, nor the comparators' and the
+   logic blocks' activities, nor the OTA's spec, whose tests vary no
+   supply. Of the 94 spec checks' 54,644 measurements, 9,115 moved, in 32
+   reports, by what their analyses' tolerances allow (the OTA's DC gain on
+   gf180mcuD by 0.01 dB; the low-offset OTA's offset per threshold
+   gradient, at the solvers' noise, from 0.074 to 0.091 µm), none between
+   passing and failing, and the three qualification tables are as they
+   were.
 10. **A sweep's DC currents simulated once**: a DC state's terminal
     currents depend on the schematic and the use, not on the layout, so
     a sweep can share one cache of session results across its variants,
@@ -1494,8 +1530,9 @@ order in which they're built is their own: step 8 is built before step
     narrows a supply, which the check exists for. An activity's currents
     depend only on the schematic and the use too, so the same cache covers
     its transients, a comparator variant's 60, about 12.5 minutes of CPU on
-    sky130A before !253 (step 5). Its gain, as step 9's, is to be measured,
-    now that Ledare loads a corner's sections alone (!253).
+    sky130A before !253 (step 5). Its gain is to be measured, now that
+    Ledare loads a corner's sections alone (!253) and simulates a corner's
+    supplies in one session (step 9).
 
 Later, if a block needs it: the current that charges each net's wiring
 capacitance in a transient, spread over its metal by area (the

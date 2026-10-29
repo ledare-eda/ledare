@@ -223,9 +223,15 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   comparator's four activities are 60 sessions a variant, about 12.5
   minutes of CPU on SKY130 before !253 and about 26 s on GF180MCU; the
   inverter's one, 15 sessions, about 2 minutes on SKY130 before !253.
-  Steps 9 and 10 of
-  [proposals/electromigration.md](proposals/electromigration.md) plan to
-  cut both (its step 8 gives the pools' cost at the passive corners).
+  A corner's supplies simulate in one session, and a test's DC inputs at
+  them, so that a DC state's sessions are a third of its conditions'
+  ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
+  "Requests that differ only in their testbenches' own sources' DC values
+  ..."); an activity's transients still simulate one a condition, as their
+  pulses scale with the supply. Step 10 of
+  [proposals/electromigration.md](proposals/electromigration.md) plans to
+  cut them further (its step 8 gives the pools' cost at the passive
+  corners).
 
 ## Results
 
