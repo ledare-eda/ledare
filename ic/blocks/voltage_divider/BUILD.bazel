@@ -24,60 +24,6 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.textproto",
 }
 
-# The wires and vias of the picture that carry more current than
-# GF180MCU's limits at the use's 125 C allow, across the supply, where the
-# divider draws the most (ic/ledare/layout/electromigration.py), each with
-# the worst ratio to its limit that the electromigration test accepts: the
-# picture joins each resistor's head to its neighbour or its strap with m1
-# at its least width, 0.23 um, and lands vin's and vss's straps, at m3's
-# least width, with one via each, which its current overloads: 0.306 mA at
-# 125 C and 1.1 of the supply, where the most voltage is across it, at the
-# low resistances of the passive corners (ll and lh, the same resistors),
-# where its 14.7 kOhm is lowest, 1.24 times the 0.246 mA of typical
-# resistors, the same at every MOSFET corner. There each of the two
-# contacts on a resistor's head, which the strip's width holds, carries
-# half of it, over their limit too. Found when the check was added
-# (proposals/electromigration.md, steps 2 and 8); the picture can state
-# the wires' widths (`width`), and a wider strip, which the block's
-# parameters would state (its units are at the PDK's least width), holds
-# more contacts, which step 7 of the proposal does in a change of its own.
-_AT = " at 1.1 of the supply with low resistances (passives ll)"
-
-_FIX = "; the picture states no width yet"
-
-_HEAD = {
-    "contact": {
-        "at_most": 1.1,
-        "why": "each of the two contacts on a resistor's head carries half the divider's 0.306 mA" + _AT + ", 0.153 mA, 1.09 of its limit; a head holds the contacts that its strip's width does, the PDK's least, which a parameter of the block's, not a picture's width, would widen",
-    },
-    "m1": {
-        "at_most": 2.0,
-        "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.306 mA" + _AT + ", 1.33 mA per um, 1.99 of its limit" + _FIX,
-    },
-}
-
-_STRAP = {
-    "m3": {
-        "at_most": 1.65,
-        "why": "its strap, 0.28 um, m3's least width, carries the divider's 0.306 mA" + _AT + ", 1.09 mA per um, 1.63 of its limit" + _FIX,
-    },
-    "via1": {
-        "at_most": 1.75,
-        "why": "one via1 where the head's m1 lands on the strap carries the divider's 0.306 mA" + _AT + ", 1.70 of its limit" + _FIX,
-    },
-    "via2": {
-        "at_most": 1.75,
-        "why": "one via2 where the head's m1 lands on the strap carries the divider's 0.306 mA" + _AT + ", 1.70 of its limit" + _FIX,
-    },
-}
-
-_OVERCURRENTS = {
-    "out": _HEAD,
-    "top1": _HEAD,
-    "vin": _HEAD | _STRAP,
-    "vss": _HEAD | _STRAP,
-}
-
 ledare_block(
     name = "voltage_divider",
     srcs = [
@@ -88,7 +34,6 @@ ledare_block(
         "voltage_divider_spec.py",
     ],
     generator = "voltage_divider:voltage_divider",
-    known_overcurrents = {"gf180mcuD": _OVERCURRENTS},
     layout = "voltage_divider_layout:voltage_divider_layout",
     parameters_files = _PARAMETERS_FILES,
     requirements_files = {
@@ -106,36 +51,12 @@ ledare_block(
 # An even chain, which turns the first unit over, where the parameter
 # files' chain of three doesn't: the other side of the one choice of both
 # layouts that depends on the parameters, which units `flipped` turns over,
-# and a picture of its own (UNITS2_2), as each picture draws one chain. Its
-# whole suite, 15 tests, takes about two minutes of action time from a
-# cold cache; the qualification sweep reruns the other points on demand
-# (qualification/README.md).
+# and a picture of its own on each PDK (UNITS2_2_*), as each picture draws
+# one chain. Its whole suite has 17 tests; the qualification sweep reruns
+# the other points on demand (qualification/README.md).
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
-    # As the block's, at its 0.230 mA at 1.1 of the supply with low
-    # resistances, 1.24 times the 0.185 mA of typical resistors: each
-    # head's m1, and where vin's and vss's land on their straps, the vias
-    # and the straps' m3, 0.99 of its limit with typical resistors. Each
-    # head's contacts are within their limit, 0.82 of it.
-    known_overcurrents = {"gf180mcuD": {
-        net: {"m1": {
-            "at_most": 1.5,
-            "why": "the m1 from a resistor's head, 0.23 um, m1's least width, carries the divider's 0.230 mA" + _AT + ", 0.999 mA per um, 1.49 of its limit" + _FIX,
-        }} | ({
-            "m3": {
-                "at_most": 1.25,
-                "why": "its strap, 0.28 um, m3's least width, carries the divider's 0.230 mA" + _AT + ", 0.821 mA per um, 1.22 of its limit" + _FIX,
-            },
-        } | {
-            via: {
-                "at_most": 1.3,
-                "why": "one " + via + " where the head's m1 lands on the strap carries the divider's 0.230 mA" + _AT + ", 1.28 of its limit" + _FIX,
-            }
-            for via in ("via1", "via2")
-        } if net in ("vin", "vss") else {})
-        for net in ("bottom1", "out", "top1", "vin", "vss")
-    }},
     parameters = {
         pdk: {
             "bottom_units": 2,
@@ -147,8 +68,9 @@ ledare_variant(
 
 # What each element of the routing pictures expands to, for reading them:
 # `bazel run //ic/blocks/voltage_divider:voltage_divider_picture_explain`
-# for the parameter files' chain (UNITS2_1), and
-# `:voltage_divider_units2_2_picture_explain` for the even chain (UNITS2_2).
+# for the parameter files' chain (UNITS2_1_*), and
+# `:voltage_divider_units2_2_picture_explain` for the even chain
+# (UNITS2_2_*), each on gf180mcuD, and with `-- --pdk=sky130A` on sky130A.
 picture_explain(
     name = "voltage_divider_picture_explain",
     layout = "voltage_divider_layout:voltage_divider_layout",

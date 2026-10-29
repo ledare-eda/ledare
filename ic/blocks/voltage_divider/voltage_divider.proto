@@ -22,6 +22,12 @@ message VoltageDividerParameters {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.at_least) = 1
   ];
+  // How wide the layout draws the chain's wires from m2 up, which carry the
+  // divider's current (width(...) in its pictures): on gf180mcuD every net
+  // of the chain, on sky130A, whose joints between units are m1, the
+  // straps, out's column and the rail's feed. Unset, each layer's least
+  // width; set, more than 0.
+  ledare.Length wire_width = 4;
 }
 
 // What a use requires of the divider: the limits of its spec. No use gives

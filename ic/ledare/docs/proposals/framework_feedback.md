@@ -226,7 +226,17 @@ history.
   record here. *Proposal:* the picture draws such a run on `m2`, from a
   via at each head, which a width sizes, each head's `via1` carrying one
   strip's share (about 0.1 mA, 0.36 of its limit); or a width that sizes
-  a named net's `m1` runs where they aren't a row's contacts' lanes.
+  a named net's `m1` runs where they aren't a row's contacts' lanes. The
+  voltage divider (!258) took the first, but its resistors are one strip
+  each, and a via that lands on a terminal is one cut, which its 0.256 mA
+  on gf180mcuD puts at 1.42 of its limit: each head took two landings, one
+  each side of its label, which then stands between them, so an overlay
+  joins them over it, and where they rise to `m3`, a second overlay, as a
+  cell holds one glyph (the edit check composed one overlay until !257).
+  *Proposal:* a landing on a passive terminal is the array of cuts that
+  its window holds, as a landing on a rail is as tall as the rail, two
+  cuts on GF180MCU's heads, 0.81 µm of `m1`, so that one landing and no
+  overlay would do.
 - **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench,
   samples)` in `@spec`, !192). No sweep or command line can scale it,
   so an 800-sample comparison took scratch code. *Proposal:* a sweep
@@ -440,7 +450,20 @@ history.
   while the third ran, and failed for want of the copy that it reads.
   AGENTS.md says so of a sweep alone. *Proposal:* say it in AGENTS.md's
   "Scratch code" of any binary that a measurement runs.
-
+- **A path of one net doesn't let what it joins stand together** (!258).
+  The lowering keeps two items of a net apart, a space between them on
+  each layer, unless a run between them joins them on its layer; one that
+  joins them through bends, or through other items, doesn't. So `m3`
+  drawn up from one of a resistor head's two landings, across and down to
+  the other, the divider's first way to join them on a second layer, was
+  refused: the lowering asked 0.84 µm between the loop's leg and the
+  other landing, which the head holds 0.55 µm apart at most; and so was an
+  `m3` feed from an end head's landing down past the head, kept 0.84 µm
+  below it, where the rail stands nearer. Only a run straight between
+  them, which a label between them leaves to an overlay, joins them.
+  pictures.md doesn't say so. *Proposal:* say it in pictures.md, "Wires",
+  and name the two items and the run that doesn't join them in the
+  conflict.
 - **An activity with too few periods passes without a word** (!254).
   The electromigration check measures the last period of an activity's
   transient, which is periodic only if the activity runs enough periods
@@ -934,8 +957,11 @@ Tooling to author and edit pictures, which the user has deferred.
   generator; one of 60 lines for the voltage divider's pictures, of five
   lines then (!213); and for !215's four pictures of ten lines (its dropped
   branch, 63b2c448), one that placed text at given columns, after four
-  hand-typed drafts were refused. The edit tools insert, delete, move and
-  swap columns but only insert and delete lines, so the resistor-load
+  hand-typed drafts were refused; and one of about 100 lines that placed
+  the voltage divider's gf180mcuD pictures' text, with their overlays, at
+  given columns, through five drafts (!258). The edit tools insert,
+  delete, move and swap columns but only insert and delete lines, so the
+  resistor-load
   preamplifier's redraws used them for none: one moved its sources' track
   from next to the quad's rows to between its outputs' tracks, and its
   generator kept each side the other's mirror image. Trying a draft meant a
@@ -970,12 +996,13 @@ Tooling to author and edit pictures, which the user has deferred.
   elements' columns overlap from one line to another is part of what an edit
   must keep (`columns_changed`), and a label's word counts as an element, a
   port's, a terminal's and an annotation's too, which no order of the
-  expansion names. In the voltage divider's `UNITS2_1`, every insertion of a
-  column from column 11 to 20, from just right of `vin`'s strap to just
-  right of `R0.a`'s and `R0.b`'s words, is refused: `@vin↕`, beside the
-  strap, overlaps `R0.a` and `R0.b` below it by one column, and the edit
-  shifts one word and not the others (at columns 19 and 20, `R0.b`'s run
-  moves past it too). So a word's length decides which edits are taken
+  expansion names. In the voltage divider's `UNITS2_1_SKY130A`, every
+  insertion of a column from column 11 to 20, from just right of `vin`'s
+  strap to just right of `R0.a`'s and `R0.b`'s words, is refused: `@vin↕`,
+  beside the strap, overlaps `R0.a` and `R0.b` below it by one column, and
+  the edit shifts one word and not the others (at columns 19 and 20,
+  `R0.b`'s run moves past it too). So a word's length decides which edits
+  are taken
   (!234): `@inp↕` in the Miller OTA's gf180mcuD picture, a column wider
   than `@inp`, which starts a column further left, made the insertion of a
   column at 92 acceptable, which the tools refused on main ("which
