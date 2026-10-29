@@ -391,7 +391,8 @@ py_test(
 
 # Frames side by side, routed from one picture of them all: a two-stage
 # amplifier's stages and its compensation, aligned at their tops and at
-# their bottoms, each with a picture per PDK.
+# their bottoms, and at their tops with their ground rails held at one
+# height by a run between them, each with a picture per PDK.
 py_library(
     name = "frame_cases",
     testonly = True,
@@ -434,7 +435,8 @@ py_test(
 # derives and at those that composition.md's step 5 pinned, and each case
 # lowered again under reversed names. Medium: drawing and checking the
 # five placements took 17 s at a load of 35, and timed out a small test's
-# 60 s at 70 (52 s for its tests alone).
+# 60 s at 70 (52 s for its tests alone); the seven since LEVEL, 10 to 12 s
+# at 22.
 [
     py_test(
         name = "frames_check_test_" + pdk,

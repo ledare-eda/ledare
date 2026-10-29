@@ -462,7 +462,13 @@ ground              [──── vss ──────────•───
 - **A frame's columns are its span**, from its rows' leftmost bracket to
   their rightmost. The spans don't overlap and stand left to right. Rows
   of different frames on one line say nothing about their heights, which
-  the frames' alignment and each frame's gaps set.
+  the frames' alignment and each frame's gaps set; but a run between
+  landings on two frames' rails, whatever rows the frames align at, keeps
+  each landing within its rail, and the lowering widens either frame's
+  gaps until the run's line is within both. Where the landings' pads are
+  as tall as the rails, as at a rail's least height, the rails so stand
+  at one height (`frame_cases.py`'s LEVEL, which `frames_test` checks:
+  `test_a_run_between_two_frames_rails_holds_them_at_one_height`).
 - **Lines relate frames only through what crosses between them.** What
   stands in a gap between two spans, columns and runs, is ordered as
   anywhere else, against both frames' items that face it, and a run that

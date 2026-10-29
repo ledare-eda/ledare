@@ -3,27 +3,31 @@
 PDK (ROUTING_GF180MCUD, ROUTING_SKY130A), as
 ic/ledare/docs/proposals/done/composition.md's section 3 draws them.
 
-On gf180mcuD, three frames aligned at their top rows: the core, the first
-stage in mirror image about its axis (the tail M5 with its diode M8 at its
-centre, the input pair, its gates up, and the mirror, each pair
-interdigitated, a tap row above the tail, a well tap and a substrate tap
-between the pair and the mirror, and a substrate tap below the mirror);
-the second stage, M7 in two rows between a well tap above and one below
-them, and M6 between substrate taps; and the compensation, the Miller
-capacitor CC, its bottom plate's contacts on the left, over the nulling
-resistor RZ, turned over, centred on its frame's axis. The core and the
-second stage stand at least `stage_gap` apart, which keeps the second
-stage's well from the pair's; the compensation as near the second stage
-as the routing lets it, or `compensation_gap`. The gaps between the frames
-hold their lanes, columns that join the frames' arms: vdd's top rails
-join by one m2 run between landings, as they stand level, the core's
-beyond its row's bracket; ibias (B), y (L) and vss (E) between the core
-and the second stage, and y (J), out (K) and vss (M) between the second
-stage and the compensation. The parameters state how wide vdd's and
-vss's wires are from m2 up, and out's on m2 and m3 (`wire_width`,
-`techniques`), and how tall the tap rows' rails (`rail_width`,
-`rail_widths`), which carry the second stage's current: on gf180mcuD
-0.9 um, for GF180MCU's electromigration limits.
+On gf180mcuD, three frames aligned at their bottom rails
+(`align=("ground", "ground2", "rz")`): the core, the first stage in mirror
+image about its axis (the tail M5 with its diode M8 at its centre, the
+input pair, its gates up, and the mirror, each pair interdigitated, a tap
+row above the tail, a well tap and a substrate tap between the pair and
+the mirror, and a substrate tap below the mirror); the second stage, M7 in
+two rows between a well tap above and one below them, and M6 between
+substrate taps; and the compensation, the Miller capacitor CC, its bottom
+plate's contacts on the left, over the nulling resistor RZ, turned over,
+centred on its frame's axis. The core and the second stage stand at least
+`stage_gap` apart, which keeps the second stage's well from the pair's;
+the compensation as near the second stage as the routing lets it, or
+`compensation_gap`. vss runs along the bottom rails' line between
+landings, from beyond the core's bracket to the second stage's rail and
+on to RZ's tap's; each frame stands as tall as its own routing needs, so
+the second stage's top rail stands above the core's, and vdd steps up
+from a landing beyond the core's top bracket to the second stage's top
+rail, taken on to it (G). The gaps between the frames hold their lanes,
+columns that join the frames' arms: vdd (G), ibias (B) and y (L) between
+the core and the second stage, and out (K) between the second stage and
+the compensation; y runs on below the driver into RZ. The parameters
+state how wide vdd's and vss's wires are from m2 up, and out's on m2 and
+m3 (`wire_width`, `techniques`), and how tall the tap rows' rails
+(`rail_width`, `rail_widths`), which carry the second stage's current: on
+gf180mcuD 0.9 um, for GF180MCU's electromigration limits.
 
 On sky130A, the core is one stack, the second stage split across its axis
 in rows of its own, M7 above the tail and M6 below the mirror, as the rows
@@ -91,7 +95,7 @@ from ic.ledare.layout.routing.pictures import (
 from ic.ledare.units import length_nm
 
 ROUTING_GF180MCUD = """
-                       S       D       N         I   T     Y     A     X     U   R         P       V       W     B   L   E               F           H           O       Q                           J   K   M                        C
+                       S       D       N         I   T     Y     A     X     U   R         P       V     G W     B   L                   F           H           O       Q                               K                            C
                        ↑       ↑       ↑                         ↑                         ↑       ↑       ↑                             ↑           ↑           ↑       ↑
                        ║@vss↕  ║@vdd↕  ║@inn↕                    ║@ibias              @inp↕║  @vdd↕║  @vss↕║                             ║@vss↕      ║@ibias     ║@out↕  ║@vdd↕
 t3                     ║       ║       •━━━━━━━━━━━━━━━━━━━━━━◦  ║  ┏━━━━━━━━━━━━━━━━━━━━━━•       ║       ║                             ║           ║           ║       ║
@@ -101,7 +105,9 @@ t2                     ║       ║       ║         •━━━━━━━�
 t1                     ║       ║       ║         •━━━━━━━━━◦  ┏━━║━━━━━━━━━━━━━━━•         ║       ║       ║                             ║           ║           ║       ║
                        ║       ║       ║         ║            ┃  ║               ║         ║       ║       ║                             ║           ║           ║       ║
 t0                     ║       ║       •━━━━━━━━━║━━━━━━━━━━━━┛  ║  ◦━━━━━━━━━━━━║━━━━━━━━━•       ║       ║                             ║           ║           ║       ║
-top, well2, cc         ║   [───•───────║─────────║───────────────║── vdd ────────║─────────║───────•───]─•━║━━━━━━━━━━━━━━━━━•─[─────────║───────────║───────────║───────•────── vdd ──────────]                   [                                       ]
+, well2, cc            ║       ║       ║         ║               ║               ║         ║       ║     •─║───────────────────[─────────║───────────║───────────║───────•────── vdd ──────────]                   [                                       ]
+                       ║       ║       ║         ║               ║               ║         ║       ║     ║ ║                             ║           ║           ║       ║                                         [                                       ]
+top                    ║   [───•───────║─────────║───────────────║── vdd ────────║─────────║───────•───]─• ║                             ║           ║           ║       ║                                         [                                       ]
                        ║       ║       ║tail.sd↑━║━━━◆━━━━━━━━━━━║━━━━━━━━━━━◆━━━║━tail.sd↑║       ║       ║                    out.sd↑ ━║━━━━━━━━━━━║━━━━━━━━━━━◆━━━━━━━║━ out.sd↑                                [                                       ]
 , source_0             ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║                   [         ║           ║           ║       ║     vdd.sd↑         ]                   [                                       ]
 tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║ ibias.sd+g║   ║         ║       ║ ]     ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━• ibias.g↓  ║       ║                               •━━━━━━•┄┄[┄CC.b                                  ]
@@ -110,16 +116,15 @@ tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║
 , source_1             ║       ║inn.g↑ •  inp.g↑ •   ║                       ║   • inn.g↑  • inp.g↑║       ║                   [         ║                       ║       ║     vdd.sd↓         ]         ║         [                                       ]
 input                  ║   [   ║                     ║                       ║                     ║   ]   ║                    out.sd↓ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↓                      ║         [                 CC.a                  ]
 , well_bottom          ║       ║         y.sd↓ ━━━━━━║━━━━━•━━━━━━━━━━━━━━━━━║━y.sd↓               ║       ║                   [─────────║───────────────────────║───────•────── vdd ──────────]         ║                            ┆
-, , rz                 ║       ║         x.sd↓ ━━━━━━║━━━━━║━━━━━━━━━━━•━━━━━║━x.sd↓               ║       ║                             ║                       ║       ║                               ║                     [  RZ.b•      ]
-, substrate2           ║       ║         tail.sd↓━━━━◆━━━━━║━━━━━━━━━━━║━━━━━◆━━━━━tail.sd↓        ║       ║                   [─────────•───────────────────────║───────║────── vss ──────────]         ║                     [             ]
-well                   ║   [───•───────────────────────────║───────────║──────────── vdd ──────────•───]   ║                    out.sd↑ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↑ •━━━━━━━━━━━━━━━━━━━━•                     [             ]
-substrate, driver_0    •───[───║───────────────────────────║───────────║──────────── vss ──────────║───]───•                           [ ║                       ║       ║  vss.sd↑    ]             •━━━━━━━━━━━━━━━━━━━━━━•──[──RZ.a       ]
-                       ║       ║         y.sd↑ ━━━━━━━━━━━━•━━━━━━━━━━━║━y.sd↑ •━━━━━━━━━━━━━━━━━━━║━━━━━━━║━━━━━━━━━•                 [ ║          y.g          ║       ║             ]             ║       •━━━━━━━━━━━━━━━━━[•─── vss ────]
-                       ║       ║         x.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━•━x.sd↑                     ║       ║         ║                   ║           │           ║       ║                           ║       ║
-load                   ║       ║   [ vss.sd↑  x.sd+g                                           ]   ║       ║         •━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━•━━━━━━━━━━━║━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━•       ║
-, ground2              ║       ║                                                                   ║       ║             •━━━━━[•────────•───────────────────────║───────║────── vss ─────────•]━━━━━━━━━━━━━•
-                       ║       ║                                                                   ║       ║             ║               ║                       ║       ║
-ground                 •───[───║──────────────────────────────────────────────────── vss ──────────║───]───•━━━━━━━━━━━━━•               ║                       ║       ║
+                       ║       ║         x.sd↓ ━━━━━━║━━━━━║━━━━━━━━━━━•━━━━━║━x.sd↓               ║       ║                             ║                       ║       ║                               ║                            ┆
+, substrate2           ║       ║         tail.sd↓━━━━◆━━━━━║━━━━━━━━━━━║━━━━━◆━━━━━tail.sd↓        ║       ║                   [─────────•───────────────────────║───────║────── vss ──────────]         ║                            ┆
+well                   ║   [───•───────────────────────────║───────────║──────────── vdd ──────────•───]   ║                    out.sd↑ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↑ •━━━━━━━━━━━━━━━━━━━━•                            ┆
+substrate, driver_0    •───[───║───────────────────────────║───────────║──────────── vss ──────────║───]───•                           [ ║                       ║       ║  vss.sd↑    ]                                              ┆
+, , rz                 ║       ║         y.sd↑ ━━━━━━━━━━━━•━━━━━━━━━━━║━y.sd↑ •━━━━━━━━━━━━━━━━━━━║━━━━━━━║━━━━━━━━━•                 [ ║          y.g          ║       ║             ]                                       [  RZ.b•      ]
+                       ║       ║         x.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━•━x.sd↑                     ║       ║         ║                   ║           │           ║       ║                                                     [             ]
+load                   ║       ║   [ vss.sd↑  x.sd+g                                           ]   ║       ║         •━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━•━━━━━━━━━━━║━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•──[──RZ.a       ]
+                       ║       ║                                                                   ║       ║                             ║                       ║       ║                                                     [             ]
+ground, ground2        •───[───║──────────────────────────────────────────────────── vss ──────────║───]───•━━━━━━━━━━━━━━━━━━━[•────────•───────────────────────║───────║────── vss ─────────•]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[•─── vss ────]
                        ║       ║                                                                   ║       ║                             ║                       ║       ║
                        ↓       ↓                                                                   ↓       ↓                             ↓                       ↓       ↓
 """
@@ -283,7 +288,13 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             second,
             compensation,
             gaps=[stage, beside],
-            align="top",
+            # The bottom rails level, so that vss's run along their line
+            # lands on each, and each frame as tall as its own routing
+            # needs: aligned at their tops, the core's gaps widened to meet
+            # the second stage's ground rail and its bias's gates, and the
+            # cell stood 3.30 um taller as !262 drew it, 2.12 um with its
+            # bottom rails level too.
+            align=("ground", "ground2", "rz"),
             rail_widths=rail_widths(p, *core.rows, *second.rows),
         )
     core = frame(

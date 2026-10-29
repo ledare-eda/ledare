@@ -587,18 +587,21 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **65.10 × 34.19 µm (2226 µm²) on gf180mcuD**, its
+section 3 and step 7): **65.43 × 30.89 µm (2021 µm²) on gf180mcuD**, its
 supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
-electromigration limits (see [Electromigration](#electromigration)), and
-**40.32 × 30.76 µm (1240 µm²) on sky130A**. At the least widths, as the
-port drew them, they were 1934 and 1240 µm², 11.2 % and 14.1 % smaller
-than the rows engine's layouts, 2177 and 1443 µm², which the sections
-after [Before and after](#before-and-after) describe as they were.
+electromigration limits (see [Electromigration](#electromigration)), its
+frames aligned at their bottom rails (see [The bottom rails on one
+line](#the-bottom-rails-on-one-line)), and **40.32 × 30.76 µm (1240 µm²)
+on sky130A**. At the least widths, as the port drew them, they were 1934
+and 1240 µm², 11.2 % and 14.1 % smaller than the rows engine's layouts,
+2177 and 1443 µm², which the sections after [Before and
+after](#before-and-after) describe as they were.
 
 ### The pictures
 
-On gf180mcuD, three frames aligned at their top rows, each placed about
-an axis of its own:
+On gf180mcuD, three frames aligned at their bottom rails, the core's
+ground rail, the second stage's and RZ's tap's (`align=("ground",
+"ground2", "rz")`), each placed about an axis of its own:
 
 * **The core**, the first stage in mirror image about its axis: a `vdd`
   tap; the tail M5 with its diode M8 at its centre; the input pair, its
@@ -611,10 +614,15 @@ an axis of its own:
   frame's axis, CC's bottom plate's contacts on the left.
 
 The gaps between the frames hold the lanes that join them, columns that
-the lowering places: `ibias`'s, `y`'s and `vss`'s between the core and the
-second stage, `y`'s, `out`'s and `vss`'s between the second stage and the
-compensation; the frames' top rails, which stand level, join by one `m2`
-run, which lands on the core's beyond its bracket. On sky130A the core is
+the lowering places: `vdd`'s step (G), `ibias`'s (B) and `y`'s (L) between
+the core and the second stage, `out`'s (K) between the second stage and
+the compensation. `vss` runs along the bottom rails' line, from a landing
+beyond the core's bracket to the second stage's rail and on to RZ's
+tap's, and `y` along the line above it, below the driver, into RZ. Each
+frame stands as tall as its own routing needs, so the second stage's top
+rail stands 2.4 µm above the core's: `vdd` steps up from a landing on the
+core's beyond its bracket, on `m3` beside `vss`'s strap W, to the second
+stage's, taken on to the step on `m1`. On sky130A the core is
 one stack, the second stage split across its axis in rows of its own, M7
 above the tail and M6 below the mirror, as
 the rows engine drew it there, and the compensation a frame beside it,
@@ -634,9 +642,11 @@ What they draw, and why:
   `frame="core"`), but `x` and `y`, which have no mirror image.
 * **Only the pair's and the mirror's own nets' metal crosses their rows**
   (`clear("input")`, `clear("load")`): the tail's columns, mirror images,
-  and `vdd`'s straps, the pair's bulk's, the pair's (`m3` over 19.5 % of
-  each member's gate area on gf180mcuD, where the straps are 0.9 µm wide;
-  12.5 % at the least widths), and on sky130A `y`'s the mirror's.
+  and `vdd`'s straps, the pair's bulk's, the pair's (`m3` over 16.5 % of
+  each member's gate area on gf180mcuD, where the straps are 0.9 µm wide,
+  V 0.85 µm further in, left of `vdd`'s step, and D as its image; 19.5 %
+  with the frames aligned at their tops, 12.5 % at the least widths), and
+  on sky130A `y`'s the mirror's.
 * **M8's drain joins its gates in its row** (`ibias.sd+g`), and `ibias`'s
   column on the axis lands on the tail's gates' access: composition.md's
   access to the drain on the axis, above the row, and its gates', below
@@ -657,8 +667,9 @@ What they draw, and why:
   rows engine's 5 µm stood between its frames' boxes, wells included. At
   5 µm between the envelopes, the wells 4.14 µm apart, the pair's
   well-edge sums were 0.23 and 0.244, 0.0143 apart against a tolerance of
-  0.0149; at 5.86 µm they are 0.222 and 0.233 (Matching; 0.228 and 0.240
-  at the least widths). The routing alone needs less.
+  0.0149; at 5.86 µm they are 0.223 and 0.235 (Matching; 0.222 and 0.233
+  with the frames aligned at their tops, 0.228 and 0.240 at the least
+  widths). The routing alone needs less.
 * **sky130A's compensation stands at least 5 µm from the core**
   (`compensation_gap`), which keeps CC's bottom plate, on `out`, from the
   inputs' wiring on the core's right (the [spacing
@@ -695,15 +706,26 @@ What they draw, and why:
   the proof found nothing that kept `y`'s run from CC's terminals, and
   those layouts failed to draw. The run costs 630 nm between the two tap
   rows, 0.18 µm of the cell's height.
-* **On gf180mcuD `vdd`'s run between the top rails lands on the core's
-  beyond its bracket**, the rail taken on to it. It landed at the rail's
-  end within the bracket, beside `vdd`'s strap V's landing; with both
-  0.9 µm wide ([Electromigration](#electromigration)), `inp`'s column, V's
-  landing and the run's needed 0.22 µm more than the rail reaches right
-  of `inp`'s gates, which the lowering can't widen, as the rows set it.
-  Beyond the bracket, a bias with twice the fingers
-  or twice as long, which widens the tail's row to where the landing
-  stood, draws too.
+* **gf180mcuD's frames align at their bottom rails**, so that `vss`'s
+  run along their line lands on all three and each frame stands as tall
+  as its own routing needs; aligned at their tops the core stood as tall
+  as the second stage: the cell was 3.30 µm taller as !262 drew it, and
+  2.12 µm taller with its bottom rails level too ([The bottom rails on
+  one line](#the-bottom-rails-on-one-line)).
+* **On gf180mcuD `vdd`'s step to the second stage's top rail lands on the
+  core's beyond its bracket**, the rail taken on to it. Its run landed at
+  the rail's end within the bracket, beside `vdd`'s strap V's landing,
+  while the top rails stood level; with both 0.9 µm wide
+  ([Electromigration](#electromigration)), `inp`'s column, V's landing
+  and the run's needed 0.22 µm more than the rail reaches right of `inp`'s
+  gates, which the lowering can't widen, as the rows set it. Beyond the
+  bracket, a bias twice as long, which widens the tail's row to where the
+  landing stood, draws too. The step (G) stands on `m3` between V and
+  `vss`'s strap W, which stand 0.85 µm further in and 0.33 µm further out
+  for it, and D and S as their images: right of W, or on `m2` under W,
+  nothing ordered the step's landing on the core's rail against the
+  second stage's straps to its top rail, which the proof lacked apart
+  (`top.landing.3` and `source_0.vdd.sd.strap`).
 * **The pins**: the inputs' and `ibias`'s reach the top edge, where the
   schematic says that a parent joins them; `out`'s, `vdd`'s and `vss`'s
   are straps over the cell's height (`↕`): each supply's a pair either
@@ -736,20 +758,27 @@ refuses one by name, as the folded cascode's and the resistor-load
 preamplifier's do (`drawable` refuses only a PDK without a picture, and
 `stage_gap` on sky130A). The framework tests' size variants
 (`ic/framework_tests`, `miller_ota_size_variants_golden`) say which
-sizes they draw: the input pair's fingers or length doubled on both
-PDKs; every change of the driver's, and the bias's fingers or length
-doubled, on gf180mcuD; and the bias's length doubled on sky130A; and on
-sky130A every one of the 1 pF sweep's variants
+sizes they draw: the input pair's fingers or length doubled, and the
+bias's length doubled, on both PDKs; every change of the driver's on
+gf180mcuD; and on sky130A every one of the 1 pF sweep's variants
 (`sweeps/sky130A_1pf.textproto`), their compensations CC 19.5 or 20 µm
 square over one RZ strip 0.69 to 1 µm long, two of 2.2 µm or three of
 3.9 or 4.3 µm. A mirror with twice the fingers or twice as long,
 and on sky130A a driver, reaches as wide as the tap rows, leaving no room
 for the supplies' straps that the picture stands beside it, which `draw`
-refuses as a claim that the contacts contradict; on sky130A M8's
-fingers doubled leave its gates' access too near its diode's bus for the
-proof (proposals/framework_feedback.md, "`draw` can't order an access's
-escape"); and an odd finger count where a mirrored row splits a device
-is placement's to refuse.
+refuses as a claim that the contacts contradict; M8's fingers doubled
+leave its gates' access too near its diode's bus for the proof
+(proposals/framework_feedback.md, "`draw` can't order an access's
+escape"), on gf180mcuD since its frames align at their bottom rails: at
+their tops the core's gap between its tail and its pair stood 1.11 µm
+wide to meet the second stage's bias's gates, which kept the access
+apart. With that gap stated `at_least(825)` it draws, 2612 µm², and the
+cell at the parameter files' sizes is 2047 µm², 26 more (800 fails),
+which the block doesn't state: a number that holds one size's proof
+([decisions/blocks.md](../../ledare/docs/decisions/blocks.md), "On
+gf180mcuD the Miller OTA's frames align at their bottom rails, ...").
+An odd finger count where a mirrored row splits a device is placement's
+to refuse.
 
 ### Before and after
 
@@ -853,11 +882,14 @@ state the widths now (`parameters/gf180mcuD.textproto`):
   the via up to it is one cut, its pads on them narrow.
 * **`rail_width`, 0.9 µm**: every tap row's `m1` rail, from 0.38 µm, so
   that a strap's landing on it is 2 x 2 cuts too. The frames' top rails,
-  which one `m2` run joins along their line, stand as tall alike.
-* **`vdd`'s run between the top rails lands beyond the core's bracket**
-  ([The pictures](#the-pictures)).
+  which one `m2` run joined along their line while the frames aligned at
+  their tops, stood as tall alike.
+* **`vdd`'s run between the top rails landed beyond the core's bracket**,
+  where its step does now ([The pictures](#the-pictures)).
 
-The worst ratio of each to its limit, of every condition and pin:
+The worst ratio of each to its limit, of every condition and pin, before
+and after !262 (the frames then aligned at their tops; [The bottom rails
+on one line](#the-bottom-rails-on-one-line) gives what moved since):
 
 | Net | Layer | Before | After |
 |---|---|---:|---:|
@@ -883,8 +915,9 @@ bottom rail, at sf and 1.1 of the supply and the low resistances, at
 0.60, the most; the parameters state no width there, and its layout is
 unchanged.
 
-The cell is 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
-15.1 % more, against 3500 µm². The supplies' widths and the rails make it
+The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
+15.1 % more, against 3500 µm²; 2021 µm² since the frames align at their
+bottom rails. The supplies' widths and the rails make it
 2.33 µm taller and 0.45 µm wider (2097 µm²), four rails 0.52 µm taller in
 each frame; `out`'s three tracks in the second stage's channels, 0.62 µm
 wider each, 1.56 µm taller, and its lane between the second stage and the
@@ -897,7 +930,7 @@ drawn by a statement):
 or row.
 
 The spec after layout on gf180mcuD, the worst of each measurement over
-its conditions ([qualification.md](qualification.md)), before and after:
+its conditions, before and after !262:
 
 | | Before | After | Limit |
 |---|---:|---:|---:|
@@ -926,6 +959,104 @@ each member's gate area alike (12.5 % before), and the pair's well-edge
 sums 0.222 and 0.233, 0.78 of the tolerance apart (0.81); the symmetry
 test the pair's drains 0.3145 and 0.2753 fF per finger to `tail` (0.316
 and 0.279), its known shortfall.
+
+### The bottom rails on one line
+
+!262's widths left the core's ground rail setting the cell's bottom on
+gf180mcuD. The frames stood aligned at their top rows, so that the top
+rails stood level for `vdd`'s `m2` run between them, and `vss`'s lane E
+stepped from the second stage's ground rail down to the core's, a line
+below it in the picture: two 0.9 µm `m2` runs and their 0.28 µm space,
+1.18 µm (0.56 µm at the least widths), for which the lowering widened the
+core's gap above its ground rail from 1070 to 2500 nm. Aligned at their
+tops, the core also stood as tall as the second stage elsewhere: its gap
+between its tail and its pair stood 1.41 µm wide, where its own routing
+needs 0.26 µm, so that `ibias`'s run below the tail stood below the B
+lane's run to the second stage's bias gates, which stood level with the
+core's tail.
+
+Three ways, each drawn on gf180mcuD at the parameter files' sizes
+(scratch probes over `draw_miller_ota`):
+
+| Frames aligned at | The bottom rails | The top rails | Cell | Lowerings |
+|---|---|---|---|---|
+| their tops (!262) | a step, E, 1.18 µm | one `m2` run, level | 65.10 × 34.19 µm, 2226 µm² | 17 |
+| their tops | one `m2` run, level | one `m2` run, level | 65.10 × 33.01 µm, 2149 µm² | 13 |
+| their bottom rails, RZ's tap's too | one `m2` run, level, on to RZ's tap | a step, G, 2.4 µm | 65.43 × 30.89 µm, 2021 µm² | 5 |
+
+* **Level, aligned at their tops**: the picture draws the two bottom
+  rails on one line, one `m2` run between landings on both. That states
+  them level as it states the top rails level: `place_frames` aligns one
+  row of each frame, and the lowering's room widens the core's gap above
+  its ground rail to the 1.32 µm that holds the run. 1.18 µm less tall,
+  77 µm² smaller, but the core still stands as tall as the second stage.
+* **Aligned at their bottom rails** (`align=("ground", "ground2", "rz")`),
+  the layout's since !268: each frame stands as tall as its own routing
+  needs, the core 28.48 µm, 3.47 µm less than as !262 drew it and 2.29 µm
+  less than with the bottom rails level at the tops; the second stage, the
+  tallest, sets the cell's height, its top rail 2.4 µm above the core's,
+  and the inputs' crossing above the core's top rail stands below the
+  cell's top. `vdd` steps between the top rails on a lane of its own, G
+  (see [The pictures](#the-pictures) for its place), `vss` runs on one
+  line from the core's ground rail by the second stage's to RZ's tap's,
+  its lanes E and M gone, and `y` straight into RZ along the line above,
+  its lane J gone. Against !262's layout, 3.30 µm less tall and 0.33 µm
+  wider, for G: 205 µm², 9.2 %, smaller; against the bottom rails level at
+  the tops, 2.12 µm less tall, 128 µm² smaller. `y`'s run stands within
+  RZ's terminal, 0.14 µm above where `vss`'s run below it would let it,
+  which lifts the second stage's driver 0.115 µm.
+
+The size variants that draw on gf180mcuD (`ic/framework_tests`) are 4 to
+10 % smaller: the input pair's fingers doubled 2517 µm² (from 2784),
+its length doubled 2260 (2499), the bias's length doubled 2444 (2703),
+the driver's fingers one more 2021 (2226), doubled 2198 (2293), its
+length doubled 2021 (2244). The bias's fingers doubled draws no longer
+([The pictures](#the-pictures)).
+
+What moved, on gf180mcuD:
+
+* **Electromigration**: nothing over its limits, at the same widths. The
+  core's top rail carries 0.40 mA, 0.66 of the limit (0.68), and the
+  supplies' cuts where a strap lands on it 0.60 (0.61); `vdd`'s `m2` run
+  between the top rails is gone, its current on G, `m3`, and the second
+  stage's top rail taken on, `m1`, below the worst of either layer. The
+  rest is as it was: `vdd`'s strap 0.86, `vss`'s rails and runs 0.63, its
+  strap 0.83, its cuts 0.52 and 0.53, `out`'s 0.31, 0.63 and 0.52.
+* **Matching**: the pair's gates under `m3` alike, 16.5 % of each
+  member's (19.5 %), as V stands 0.85 µm further in and D as its image;
+  the pair's well-edge sums 0.223 and 0.235, 0.81 of the tolerance apart
+  (0.222 and 0.233, 0.78), the mirror's 0.0797 and 0.0843 (0.0805 and
+  0.0856), each well within its tolerance; the pair's drains 0.3138 and
+  0.2746 fF per finger to `tail` (0.3145 and 0.2753), the known
+  shortfall, 0.0392 fF apart either way; 0 of 223 parasitics differ from
+  their mirror images', the nearest `inn`'s and `inp`'s to `vss`,
+  0.0040 fF apart (0.0052), against 0.016 fF.
+* **The spec after layout**, the worst of each measurement over its
+  conditions ([qualification.md](qualification.md)):
+
+  | | Aligned at their tops | At their bottom rails | Limit |
+  |---|---:|---:|---:|
+  | Cell | 2226 µm² | 2021 µm² | 3500 µm² |
+  | DC gain, midpoint | 79.29 dB | 79.30 dB | 54.19 dB |
+  | DC gain, low and high output | 77.55, 78.05 dB | 77.56, 78.11 dB | 54.19 dB |
+  | Unity-gain frequency | 94.49 MHz | 94.29 MHz | 66.19 MHz |
+  | Phase margin, midpoint | 66.82° | 66.60° | 60° |
+  | Phase margin, low and high output | 66.90°, 66.55° | 66.67°, 66.32° | 60° |
+  | Slew rate, rising and falling | 95.58, 219.2 V/µs | 95.59, 218.9 V/µs | 90.75 V/µs |
+  | Settling, rising and falling step | 38.62, 26.98 ns | 38.57, 26.93 ns | 50 ns |
+  | Supply current, highest | 520.6 µA | 520.2 µA | 560 µA |
+  | Offset without mismatch | 0.224 mV | 0.227 mV | ±1.49 mV |
+  | 3-sigma offset | 6.38 (7.67) mV | 6.38 (7.67) mV | 16.5 mV |
+  | Mean offset | 0.375 (0.880) mV | 0.378 (0.883) mV | 1.65 mV |
+
+  Every requirement passes. The phase margins are 0.22 to 0.23° lower
+  and the unity-gain frequency 0.2 %: `x`, the mirror's gates, has
+  1.16 fF more, 1.05 of it to `vss`, now that the mirror stands 0.18 µm
+  above the ground rail rather than 2.5, which lowers the mirror's pole;
+  `y` has 1.17 fF less. The inputs couple 0.42 fF more to `ibias`, alike,
+  whose run below the tail stands nearer their gates. The offset without
+  mismatch and the mean offset are 3 µV higher, against 1.49 and
+  1.65 mV; the rest moves by 0.3 % or less.
 
 ### The rows engine's layouts
 
@@ -1476,10 +1607,11 @@ PDKs: two places per member in one mirrored row (`M1 M2 | M1 M2`), whose
 centroids are 3.12 and 2.56 µm apart on sky130A (0.27 and 0.29 of the
 group's extent), half of each member's fingers with their source on the
 left, and each member's gates under the same metal, their own nets':
-in the pictures, the tail's columns and `vdd`'s straps over 19.5 % of
-each of the pair's members' gate area on gf180mcuD (12.5 % at the least
-widths) and the tail's over 5.62 % on sky130A, none over the
-mirror's on gf180mcuD, and on sky130A `y`'s, on the axis, over 0.25 % of
+in the pictures, the tail's columns and `vdd`'s straps over 16.5 % of
+each of the pair's members' gate area on gf180mcuD (19.5 % with the
+frames aligned at their tops, 12.5 % at the least widths) and the
+tail's over 5.62 % on sky130A, none over the mirror's on gf180mcuD, and
+on sky130A `y`'s, on the axis, over 0.25 % of
 each of the mirror's (the rows engine's layouts: 11 % and 8.25 % on
 sky130A, none and 5.25 % on gf180mcuD). A wire of the compensation's
 that ran over the mirror's row in the rows engine's layout broke "same
@@ -1493,8 +1625,9 @@ edges, but not a common centroid, which two places per member in one
 mirrored row can't give (ABBA BAAB, four places per member, as the
 folded cascode's mirror, would; the block doesn't try it, as every
 measurement after layout here is of these rows). The pair's well-edge
-sums are 0.222 and 0.233 on gf180mcuD, 0.0115 apart against a tolerance
-of 0.0147 (0.228 and 0.240 at the least widths; 0.13 and 0.14 in the rows
+sums are 0.223 and 0.235 on gf180mcuD, 0.0119 apart against a tolerance
+of 0.0147 (0.222 and 0.233 with the frames aligned at their tops, 0.228
+and 0.240 at the least widths; 0.13 and 0.14 in the rows
 engine's layout, whose core's well
 reached further past the pair), 0.219 each on sky130A. They meet no
 unrelated metal, as the pictures keep their rows clear (`clear`), and in
@@ -1515,8 +1648,9 @@ compares the coupling of each member's drain to the nets that the
 members share, per finger: the pair's drains, `x` and `y`, have no
 mirror image, and the pictures collect them on a track each in the
 channel below the pair, `x`'s between `y`'s and `tail`'s, so `x` couples 0.242 fF per finger to `tail` and `y`
-0.215 fF on sky130A (0.315 and 0.275 fF on gf180mcuD, 0.316 and 0.279 at
-the least widths; the rows engine's
+0.215 fF on sky130A (0.314 and 0.275 fF on gf180mcuD, 0.315 and 0.275
+with the frames aligned at their tops, 0.316 and 0.279 at the least
+widths; the rows engine's
 twins, 0.315 and 0.252, and 0.357 and 0.295 fF), against a tolerance of
 0.013 fF, a shortfall that `known_mismatches` lists too. The mirror
 has nothing to compare: M3's drain is on the gates' net, `x`, which the
