@@ -880,32 +880,86 @@ set against every other net, as a clock's non-default rule is, and factors
 that aren't whole numbers.
 
 **A width is a statement on nets, `width(nets, nm)`, which the lowering
-draws exactly, with arrays of cuts where wide wires meet.** A designer sizes
-a path that carries current, not a layer, so a picture states a width of
-nets beside its other techniques (`Design.width` in the IR): their routed
-wires from `m2` up are that wide, `m1`'s, in the contacts' lanes, their
-least. The width is an exact nm, from the block's parameters, and the
-lowering never chooses one; a via that no stated width meets is drawn as
-before, so what draws without widths draws the same. A net's images under
-the picture's declarations are stated as wide, and `finish` checks the
-drawn cell. How the lowering draws it is routing.md's ("Wire widths").
-*Rejected:* a width per layer, in `parse` or `draw`, which the audit
-proposed (gap 10: it widens every net's wires on the layer, costing every
-channel room and coupling for nets that carry nothing); a mark per run in
-the text (a cell has no room for a number, columns aren't to scale, and an
-image would need it twice; a width over some of a net's lines, `within=`,
-is deferred until a net needs it); a multiple of the least width (`m3`'s
-least is twice `m2`'s on sky130A, and a current needs an absolute width);
-a width derived from a current and the PDK's electromigration limits (the
-lowering would choose a size that is the block's to state; the
-electromigration test holds the stated width to the limits instead,
-verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ..."); "at least" a width
-(the lowering would choose); a width per layer of a net (no block needs
-one yet); arrays wherever a via's pads have room, without a stated width
-(every layout would change, and the routing wouldn't say it).
+draws exactly, with arrays of cuts where wide wires meet; `layers=` limits
+it to the metals that it names.** A designer sizes a path that carries
+current, so a picture states a width of nets beside its other techniques
+(`Design.width` in the IR), rather than of a layer for every net: their
+routed wires from `m2` up are that wide, `m1`'s, in the contacts' lanes,
+their least. The width is an exact nm, from the block's parameters, and
+the lowering never chooses one; a via that no stated width meets is drawn
+as before, so what draws without widths draws the same. A net's images
+under the picture's declarations are stated as wide, and `finish` checks
+the drawn cell. How the lowering draws it is routing.md's ("Wire widths").
+With `layers=`, it sizes the nets' wires on those metals only ("A
+picture's width names the metals that it sizes, ...", below). *Rejected:*
+a width per layer, in `parse` or `draw`, which the audit proposed (gap 10:
+it widens every net's wires on the layer, costing every channel room and
+coupling for nets that carry nothing); a mark per run in the text (a cell
+has no room for a number, columns aren't to scale, and an image would need
+it twice); a multiple of the least width (`m3`'s least is twice `m2`'s on
+sky130A, and a current needs an absolute width); a width derived from a
+current and the PDK's electromigration limits (the lowering would choose a
+size that is the block's to state; the electromigration test holds the
+stated width to the limits instead, verification.md, "A layout's wires and
+cuts are held to the PDK's electromigration limits ..."); "at least" a
+width (the lowering would choose); arrays wherever a via's pads have room,
+without a stated width (every layout would change, and the routing
+wouldn't say it).
 
 ## Routing pictures
+
+**A picture's width names the metals that it sizes (`layers=`), which is
+what is built; a width over a region of the picture, or a second width on a
+net's other layers, isn't yet, and a follow-up weighs them.** (decided on
+!260) `width(nets, nm, layers=(...))` sizes the nets' wires on those
+metals, each from `m2` up, and leaves their other metals at their least, a
+via's pad there included, which stays one cut's, as do the cuts beside it:
+the Miller OTA's `out` on gf180mcuD carries the second stage's 0.377 mA on
+its `m2` drain tracks and `m3` strap, whose landings need 0.9 µm both ways
+for 2 x 2 cuts of `via2`, but runs onto the capacitor's bottom-plate
+terminal on `m5`, within the plate's 0.44 µm window, which a whole-net
+width would widen past, as the lowering refuses. One statement still sizes
+a net, on the layers that it names. `m1`, a cut, a layer that isn't the
+PDK's metal, an empty collection, which would read as the default, a layer
+on which a net has no run in the picture, and an image stated on other
+layers are refused, naming the statement, its nets and the layer, not
+ignored; a layer on which one lowering draws no segment of a net may be
+another lowering's, so `finish` checks the whole cell for a wire there. It
+names no position in the picture, so no edit changes what it sizes.
+
+Not built, for the follow-up to weigh:
+- a width over a region of the picture, per net and column or row
+  (`within=` a frame, or columns and lines). On the Miller OTA it would
+  leave `out`'s lane and feeds beside its second stage at their least, as
+  they carry no DC current: 28 µm² of its 2226, reckoned with the
+  lowering's widths patched in scratch code, not drawn by a statement. It
+  needs rules for a wire that crosses the region's edge, the region in the
+  drawn cell for `finish`, and explain's and the edit tools' reading of
+  it;
+- a second width on a net's other layers, several statements on one net
+  with a width each. The folded cascode's two `m2` tracks that collect its
+  mirror's and its lower sink row's sources are 0.9 µm wide, as its
+  supplies are, for their landings: at their least, 0.28 µm, they would
+  carry at most 0.153 mA along them, 0.82 of GF180MCU's 0.67 mA per µm at
+  125 °C (its electromigration report: 0.17 mA per µm of 0.9 µm at the
+  strap), but a landing of one cut would carry about 240 µA, 1.33 of a
+  cut's 0.18 mA (its parameter file). `layers=("m3",)` would leave the
+  tracks at their least and their landings one cut each, and a width per
+  region, narrower on the tracks, would leave each landing the square of
+  the narrower wire, one cut.
+
+*Rejected:* no width on such a net, its current split over several
+least-width columns spread along its tracks (no framework change and no
+taller channels, but the tracks' labels leave no room for them on the
+Miller OTA, and where the lowering puts each column, and so each one-cut
+landing's share, is the solve's tie-break, so the margins would be
+fragile); arrays over the overlap of a wide column and a narrower track
+rather than the square of the narrower (the Miller OTA would gain nothing,
+as two cuts in a row would carry 1.05 of the limit and three need a
+1.42 µm column, and the folded cascode's tracks would need a second width
+on its supplies' `m2` too); a via's pad on a layer that the width leaves
+out as wide as the wires either side of it (the net would widen where it
+is stated to stay narrow).
 
 **A picture's arrow ends a run at the cell's edge.** `↑`, `↓`, `←` or `→` (ASCII
 `^`, `v`, `<`, `>`) standing alone as a run's last cell, pointing out of it,

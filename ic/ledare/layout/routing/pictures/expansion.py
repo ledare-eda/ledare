@@ -1826,7 +1826,12 @@ class _Expander:
         the lowering draws, named as the statement is written."""
         for statement in dict.fromkeys(techniques):
             if isinstance(statement, Widened) and not stated_problem(statement):
-                self.design.width(str(statement), statement.nets, statement.nm)
+                self.design.width(
+                    str(statement),
+                    statement.nets,
+                    statement.nm,
+                    layers=statement.layers or None,
+                )
 
     def _techniques(
         self,
@@ -1850,7 +1855,7 @@ class _Expander:
                 for i, s in enumerate(symmetry)
             ),
             {
-                net: s.nm
+                net: s
                 for s in techniques
                 if isinstance(s, Widened) and not stated_problem(s)
                 for net in s.nets

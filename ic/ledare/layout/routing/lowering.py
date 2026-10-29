@@ -697,6 +697,14 @@ def _lower(
         and pin.native_area == "auto"
         and (access.pin, terminals[access.pin].layer) not in native_area
     }
+    # The metals that each net's width leaves out (layers=), where its vias'
+    # pads stay those of one cut.
+    left_out = {
+        net: frozenset(tech.metals[1:]) - set(w.layers)
+        for w in graph.widths
+        if w.layers
+        for net in w.nets
+    }
     for n in graph.nodes:
         if isinstance(n, Via):
             # Incident runs meet area directly or through checked native metal.
@@ -717,6 +725,7 @@ def _lower(
                 terminals,
                 rails,
                 tracks,
+                left_out.get(nets[n.name], frozenset()),
             )
             pads = primitives.via(
                 tech,
@@ -1660,7 +1669,7 @@ def _lower(
                     layout._meeting.append((side, shape))
     # And the spacings and widths, which finish checks in the drawn cell.
     layout._keep_routed_spacings(
-        [*kept, *(widened(w.nets, w.nm) for w in graph.widths)]
+        [*kept, *(widened(w.nets, w.nm, w.layers) for w in graph.widths)]
     )
     return DrawnGraph(
         tuple((n, coordinates[n + ".x"], coordinates[n + ".y"]) for n in sorted(nodes)),
@@ -3024,15 +3033,18 @@ def _widths(
     drawn: Sequence[Shape],
 ) -> tuple[Graph, frozenset[str], dict[str, str]]:
     """``graph`` with each segment of a net that a width (``Graph.widths``)
-    sizes, on a metal from m2 up, that wide: the segments that widths size,
-    and for each, its width as a reason says it (``1.5 um wide by width
-    supplies``). Refused where a width can't mean anything: without a unique
-    name, as written wrongly (``width_problem``), naming a net that neither
-    the graph nor its pins nor what is drawn before it has, sizing a net
-    that another width sizes too, an odd number of grid steps (a wire is
-    centred on its points), narrower than a layer's least width where it
-    sizes a segment there, against a segment's own ``width``, sizing no
-    segment, or a net of another width already stated to the layout."""
+    sizes, on a metal from m2 up, or on one that the width's layers name,
+    that wide: the segments that widths size, and for each, its width as a
+    reason says it (``1.5 um wide by width supplies``). Refused where a
+    width can't mean anything: without a unique name, as written wrongly
+    (``width_problem``), naming a layer that isn't a metal from m2 up,
+    naming a net that neither the graph nor its pins nor what is drawn
+    before it has, sizing a net that another width sizes too, an odd number
+    of grid steps (a wire is centred on its points), narrower than a
+    layer's least width where it sizes a segment there, against a segment's
+    own ``width``, sizing no segment, or a net of another width already
+    stated to the layout. A layer that it names on which a net has no
+    segment here, finish checks in the whole cell."""
     if not graph.widths:
         return graph, frozenset(), {}
     tech = layout.tech
@@ -3046,7 +3058,7 @@ def _widths(
                 f"width {w.name!r}: widths need unique, nonempty names without a $ "
                 "prefix"
             )
-        wrong = width_problem(w.nets, w.nm)
+        wrong = width_problem(w.nets, w.nm, w.layers)
         if wrong:
             raise LayoutError(f"{what}: {wrong}")
         unknown = sorted(set(w.nets) - known)
@@ -3069,9 +3081,12 @@ def _widths(
                     f"{what}: {net} is sized by {other.name} too: a net's wires are "
                     "one width"
                 )
-        wrong = layout._routed_width_problem(widened(w.nets, w.nm))
+        # A layer that no width sizes (techniques.layers_problem), or a net
+        # that the layout states otherwise; a picture's width is named as
+        # its statement is written, which the message begins with.
+        wrong = layout._routed_width_problem(widened(w.nets, w.nm, w.layers))
         if wrong:
-            raise LayoutError(f"{what}: {wrong}")
+            raise LayoutError(wrong if wrong.startswith(what) else f"{what}: {wrong}")
     upper = set(tech.metals[1:])
     segments: list[Segment] = []
     stated: set[str] = set()
@@ -3080,6 +3095,11 @@ def _widths(
     for s in graph.segments:
         w = by_net.get(nets[s.start])
         if w is None or s.layer not in upper:
+            segments.append(s)
+            continue
+        if w.layers and s.layer not in w.layers:
+            # A metal that the width leaves out: the least, or the
+            # segment's own.
             segments.append(s)
             continue
         what = w.name if w.name.startswith("width(") else f"width {w.name}"
@@ -3098,12 +3118,17 @@ def _widths(
         sized[s.name] = f"{_um(w.nm)} um wide by {what}"
         used.add(w.name)
     for w in graph.widths:
+        what = w.name if w.name.startswith("width(") else f"width {w.name}"
         if w.name not in used:
             raise LayoutError(
-                f"{w.name if w.name.startswith('width(') else f'width {w.name}'}: "
-                f"{', '.join(w.nets)} {'has' if len(w.nets) == 1 else 'have'} no "
-                f"segment on {', '.join(tech.metals[1:])}, so it sizes nothing"
+                f"{what}: {', '.join(w.nets)} {'has' if len(w.nets) == 1 else 'have'} "
+                f"no segment on {', '.join(w.layers or tech.metals[1:])}, so it "
+                "sizes nothing"
             )
+    # A layer that the width names, on which a net has no segment here, may
+    # be drawn by another lowering of the cell, before or after this one:
+    # finish checks that each has a wire there, in the whole cell
+    # (techniques.narrow_wires).
     return replace(graph, segments=tuple(segments)), frozenset(stated), sized
 
 
@@ -3122,6 +3147,7 @@ def _arrays(
     terminals: Mapping[str, Shape],
     rails: Collection[str],
     tracks: Mapping[str, _Track],
+    left: Collection[str] = (),
 ) -> dict[str, Rect]:
     """The regions about ``via``'s point that its cuts fill with arrays
     (``primitives.via``), by cut: where segments of a stated width meet it.
@@ -3133,8 +3159,11 @@ def _arrays(
     keeps it one cut, as does a segment of its layer's least width there.
     A wire that continues a rail is as wide as the rail is tall, which it
     states as a segment's width does. A via that no segment of a stated
-    width meets is one cut at every layer, as before widths. ``meeting``
-    are the segments that meet the via's point."""
+    width meets is one cut at every layer, as before widths. ``left`` are
+    the metals that the via's net's width leaves out (``layers=``): a cut
+    to one of them is one cut, even where the via's pad is its only metal
+    there, so that the pad on that layer is one cut's, as narrow as the net
+    stays there. ``meeting`` are the segments that meet the via's point."""
     if not stated:
         return {}
     widths = [s.width for s in meeting if s.name in stated]
@@ -3148,6 +3177,8 @@ def _arrays(
         bottom = cut.above
         here = [s for s in meeting if s.layer in (low, high)]
         if any(s.name not in stated | continuing for s in here):
+            continue
+        if low in left or high in left:
             continue
         side = min([s.width for s in here] or widths)
         across = side

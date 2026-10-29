@@ -67,7 +67,14 @@ See ic/ledare/docs/layout.md.
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import contextmanager
 from typing import Any, Generic, TypeVar
 
@@ -208,23 +215,42 @@ def spacing(a: str | Sequence[str], b: str | Sequence[str], *, times: int) -> Sp
     return _written(techniques.spaced(a, b, times))
 
 
-def width(nets: str | Sequence[str], nm: int) -> Widened:
+def width(
+    nets: str | Sequence[str], nm: int, *, layers: str | Iterable[str] | None = None
+) -> Widened:
     """A statement for `Layout.state`: the routed wires of nets `nets` (a
-    net, or nets), on each metal from "m2" up, `nm` wide (see
-    `techniques.narrow_wires`), which the routing lowering draws them. A
-    LayoutError if it names no net, or `nm` isn't a whole number of nm."""
-    return _written(techniques.widened(nets, nm))
+    net, or nets), on each metal from "m2" up, or on the metals `layers`
+    names (a metal, or a collection of metals, each from "m2" up), `nm`
+    wide (see `techniques.narrow_wires`), which the routing lowering draws
+    them; their wires on other metals keep their least. A LayoutError if it
+    names no net, `nm` isn't a whole number of nm, or `layers` names no
+    layer (an empty collection, which reads as the default, is refused) or
+    something that isn't a layer's name; the layout and the lowering refuse
+    a layer that isn't a metal from "m2" up."""
+    on, wrong = techniques.given_layers(layers)
+    if wrong:
+        raise LayoutError(f"{techniques.widened(nets, nm)}: {wrong}")
+    return _written(techniques.widened(nets, nm, on))
 
 
 _S = TypeVar("_S", Shielded, Cleared, Spaced, Widened)
 
 
 def _width_problem(
-    statement: Widened, stated: Sequence[Stated], nets: Collection[str], name: str
+    tech: Tech,
+    statement: Widened,
+    stated: Sequence[Stated],
+    nets: Collection[str],
+    name: str,
 ) -> str:
     """Why `statement` isn't stated with `stated`, which includes it, in
-    `name`, whose nets are `nets`: a net that isn't one of them, or one
-    that another width statement sizes otherwise; "" if it can be stated."""
+    `name`, whose nets are `nets`, on `tech`: a layer that isn't a metal
+    from "m2" up (`techniques.layers_problem`), a net that isn't one of
+    them, or one that another width statement sizes otherwise, as wide on
+    other layers included; "" if it can be stated."""
+    wrong = techniques.layers_problem(tech, statement)
+    if wrong:
+        return wrong
     unknown = sorted(set(statement.nets) - set(nets))
     if unknown:
         return (
@@ -232,15 +258,24 @@ def _width_problem(
             f"{'is not a net' if len(unknown) == 1 else 'are not nets'} of {name}"
         )
     for other in stated:
-        if not isinstance(other, Widened) or other.nm == statement.nm:
+        if not isinstance(other, Widened) or (
+            other.nm == statement.nm and other.layers == statement.layers
+        ):
             continue
         both = sorted(set(other.nets) & set(statement.nets))
-        if both:
+        if not both:
+            continue
+        are = "is" if len(both) == 1 else "are"
+        if other.nm != statement.nm:
             return (
-                f"{statement}: {' and '.join(both)} {'is' if len(both) == 1 else 'are'} "
-                f"already {other.nm / 1000:g} um wide ({other}): a net's wires are "
-                "one width"
+                f"{statement}: {' and '.join(both)} {are} already "
+                f"{other.nm / 1000:g} um wide ({other}): a net's wires are one width"
             )
+        return (
+            f"{statement}: {' and '.join(both)} {are} already sized on "
+            f"{', '.join(other.layers) or 'every metal from m2 up'} ({other}): "
+            "one statement sizes a net's wires"
+        )
     return ""
 
 
@@ -787,7 +822,7 @@ class Layout:
                 )
                 wrong = held if isinstance(held, str) else ""
             if not wrong and isinstance(statement, Widened):
-                wrong = _width_problem(statement, stated, nets, name)
+                wrong = _width_problem(self.tech, statement, stated, nets, name)
             if not wrong and isinstance(statement, Spaced):
                 unknown = sorted({*statement.a, *statement.b} - nets)
                 if unknown:
@@ -817,6 +852,7 @@ class Layout:
         if self.cell.frozen:
             return f"{statement}: {self.schematic.name} is finished"
         return _width_problem(
+            self.tech,
             statement,
             [*self._stated, statement],
             set(self.schematic.module.netlist.nets),

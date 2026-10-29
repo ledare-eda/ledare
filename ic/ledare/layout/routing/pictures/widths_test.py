@@ -1,13 +1,20 @@
 """A picture's widths (``width(nets, nm)``): what the lowering draws, the
-nets' wires that wide from m2 up, with arrays of cuts where they meet, a
-rail of a stated width (``place_rows(..., rail_widths=...)``), wide metal's
-spacing; and what the expansion, the lowering, the layout and native
-placement refuse."""
+nets' wires that wide from m2 up, or on the metals that ``layers=`` names,
+with arrays of cuts where they meet, a rail of a stated width
+(``place_rows(..., rail_widths=...)``), wide metal's spacing; what the
+expansion, the lowering, the layout and native placement refuse; and that
+the edit tool reads and edits a picture beside a width as before."""
 
 from __future__ import annotations
 
+import contextlib
+import io
+import re
+import tempfile
 import unittest
+from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import cast
 
 from ic.ledare.layout import primitives, techniques
@@ -23,10 +30,20 @@ from ic.ledare.layout.routing.pictures import (
     PictureError,
     crossing_cases,
     draw,
+    edit,
     expand,
+    explaining,
+    parse,
     width,
 )
-from ic.ledare.layout.routing.pictures.width_cases import CASES, Case, switch
+from ic.ledare.layout.routing.pictures.editing import insert_columns, insert_lines
+from ic.ledare.layout.routing.pictures.width_cases import (
+    CASES,
+    ROUTING,
+    STACKED_ROUTING,
+    Case,
+    switch,
+)
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 
@@ -146,6 +163,386 @@ class WidthsTest(unittest.TestCase):
                 cell = layout.finish()
                 via2 = [s for s in cell.shapes if s.layer == "via2" and s.net == "out"]
                 self.assertEqual(len(via2), 1)
+
+
+def _cuts(
+    shapes: Sequence[Shape], nets: Sequence[str], layers: Sequence[str]
+) -> dict[tuple[str, str], int]:
+    """How many cuts of each of ``layers`` each of ``nets`` has."""
+    return {
+        (net, layer): sum(s.layer == layer and s.net == net for s in shapes)
+        for net in nets
+        for layer in layers
+    }
+
+
+def _widths_by_layer(
+    layout: Layout, drawn: DrawnGraph
+) -> dict[tuple[str, str], set[int]]:
+    """The widths of out's and vss's routed wires, by net and layer."""
+    runs = {first for first, _ in drawn.runs}
+    found: dict[tuple[str, str], set[int]] = {}
+    for owner, shape in drawn.shapes:
+        if owner in runs and shape.net in ("out", "vss") and shape.layer != "m1":
+            found.setdefault((shape.net, shape.layer), set()).add(
+                min(shape.rect.width, shape.rect.height)
+            )
+    return found
+
+
+class LayersTest(unittest.TestCase):
+    def test_a_width_on_some_metals_sizes_those_alone(self) -> None:
+        # On m3 alone: the columns 2.4 um wide, out's track on m2 at its
+        # least, the via where out's column meets it one cut; vss's column
+        # lands on the rail through one cut at each level too, as its only m2,
+        # the landing's pad, is on a layer that the width leaves out.
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                layout, drawn = _drawn(pdk, CASES["layers"])
+                tech = layout.tech
+                self.assertEqual(
+                    _widths_by_layer(layout, drawn),
+                    {
+                        ("out", "m2"): {tech.width("m2")},
+                        ("out", "m3"): {2400},
+                        ("vss", "m3"): {2400},
+                    },
+                )
+                cell = layout.finish()
+                self.assertEqual(
+                    _cuts(cell.shapes, ("out", "vss"), ("via1", "via2")),
+                    {
+                        ("out", "via1"): 16,  # the drains' vias, a contact each
+                        ("out", "via2"): 1,
+                        ("vss", "via1"): 1,
+                        ("vss", "via2"): 1,
+                    },
+                )
+
+    def test_a_stacked_vias_pad_on_a_layer_left_out_is_one_cuts(self) -> None:
+        # out's column on m4 over its track on m2, the via between them
+        # with only its own pad on m3: on a layer that the width leaves out,
+        # that pad stays one cut's, and so do the cuts on both its sides;
+        # with every metal sized (no layers named), every cut there is an
+        # array. Naming m3, where out has no run, the expansion refuses.
+        p = pdks.load("gf180mcuD")
+        tech = Tech(p)
+        least = primitives.via(tech, "m2", "m4", 0, 0, "out")
+        pad = max(max(s.rect.width, s.rect.height) for s in least if s.layer == "m3")
+        for layers, arrays in (
+            (("m2",), False),
+            (("m4",), False),
+            (("m2", "m4"), False),
+            (None, True),
+        ):
+            with self.subTest(layers=layers):
+                layout = Layout(switch(p), p)
+                native = CASES["stacked"].place(layout)
+                expansion = expand(
+                    parse(STACKED_ROUTING),
+                    native,
+                    name="w",
+                    techniques=(width("out", 2400, layers=layers),),
+                )
+                draw(layout, expansion, native)
+                cell = layout.finish()
+                cuts = _cuts(cell.shapes, ("out",), ("via2", "via3"))
+                pads = [
+                    s.rect for s in cell.shapes if s.layer == "m3" and s.net == "out"
+                ]
+                if arrays:
+                    self.assertEqual(cuts, {("out", "via2"): 16, ("out", "via3"): 16})
+                else:
+                    self.assertEqual(cuts, {("out", "via2"): 1, ("out", "via3"): 1})
+                    self.assertEqual(max(max(r.width, r.height) for r in pads), pad)
+
+    def test_the_statement_reads_one_way(self) -> None:
+        # Its layers sorted, whatever collection names them, one bare.
+        stated = width(("vss", "out"), 2400, layers=("m3", "m2"))
+        self.assertEqual(
+            str(stated), 'width(("out", "vss"), 2400, layers=("m2", "m3"))'
+        )
+        for layers in (
+            ["m2", "m3"],
+            {"m3", "m2"},
+            frozenset(("m2", "m3")),
+            (k for k in ("m3", "m2")),
+            ("m3", "m2", "m3"),
+        ):
+            with self.subTest(layers=layers):
+                self.assertEqual(width(("out", "vss"), 2400, layers=layers), stated)
+        self.assertEqual(
+            str(width("out", 2400, layers="m3")), 'width("out", 2400, layers="m3")'
+        )
+        self.assertEqual(
+            width("out", 2400, layers=("m3",)), width("out", 2400, layers="m3")
+        )
+        # Without layers, as before.
+        self.assertEqual(str(width("out", 2400)), 'width("out", 2400)')
+        self.assertEqual(width("out", 2400, layers=None).layers, ())
+
+    def test_layers_that_name_no_layer_are_refused(self) -> None:
+        # An empty collection would read as the default, every metal from
+        # m2 up, and isn't taken for it, nor is what isn't a layer's name:
+        # by the picture's statement, the layout's and Design.width alike.
+        for layers, written in (
+            ((), "()"),
+            ([], "()"),
+            (set(), "()"),
+            (frozenset(), "()"),
+            (iter(()), "()"),
+            (("m3", 3), '("m3", 3)'),
+            (("m3", ""), '("m3", "")'),
+            (3, "3"),
+        ):
+            with self.subTest(layers=layers):
+                message = re.escape(
+                    f"layers={written}: name a metal, or metals, from m2 up"
+                )
+                with self.assertRaisesRegex(PictureError, message):
+                    width("out", 2400, layers=cast(tuple[str, ...], layers))
+                with self.assertRaisesRegex(LayoutError, message):
+                    layout_width("out", 2400, layers=cast(tuple[str, ...], layers))
+                with self.assertRaisesRegex(LayoutError, f"width w: {message}"):
+                    Design("d").width(
+                        "w", "out", 2400, layers=cast(tuple[str, ...], layers)
+                    )
+
+    def test_design_width_takes_layers(self) -> None:
+        # The routing IR's width, written in Python, takes layers as the
+        # picture's does, sorted.
+        d = Design("d")
+        for layers, taken in (
+            ("m3", ("m3",)),
+            (["m3", "m2"], ("m2", "m3")),
+            ({"m4"}, ("m4",)),
+            (None, ()),
+        ):
+            with self.subTest(layers=layers):
+                stated = d.width(f"w{len(taken)}{taken}", "out", 2400, layers=layers)
+                self.assertEqual(stated.layers, taken)
+
+    def test_a_layer_that_no_width_sizes_is_refused(self) -> None:
+        # m1, the contacts' stubs and straps and the rails, a cut, and a
+        # layer that isn't one of the PDK's metals, by the layout and the
+        # lowering alike, naming the statement, its net and the layer.
+        for layer, message in (
+            ("m1", r"m1 is no layer that a width sizes"),
+            ("via2", r"via2 is a cut, not a metal"),
+            ("m9", r"m9 is no metal of gf180mcuD"),
+        ):
+            with self.subTest(layer=layer):
+                p = pdks.load("gf180mcuD")
+                layout = Layout(switch(p), p)
+                CASES["arrays"].place(layout)
+                with self.assertRaisesRegex(
+                    LayoutError, f'width\\("out", 1000, layers="{layer}"\\): {message}'
+                ):
+                    layout.state(layout_width("out", 1000, layers=layer))
+            with self.subTest(lowering=layer):
+                layout, graph, native = self._graph()
+                graph = replace(graph, widths=(Width("w", ("out",), 2400, (layer,)),))
+                with self.assertRaisesRegex(
+                    LayoutError,
+                    f'^width w: width\\("out", 2400, layers="{layer}"\\): {message}',
+                ):
+                    lower(
+                        layout, graph, native.pins, native.objects, native.object_layers
+                    )
+
+    def test_a_layer_that_a_net_doesnt_draw_is_refused(self) -> None:
+        # The expansion, from the picture, names the net and the layer, and
+        # a layer that isn't a metal that a picture draws from m2 up.
+        p = pdks.load("gf180mcuD")
+        layout = Layout(switch(p), p)
+        native = CASES["arrays"].place(layout)
+        with self.assertRaisesRegex(
+            PictureError, "out has no run on m4, which layers= names"
+        ):
+            expand(
+                CASES["arrays"].routing(),
+                native,
+                name="w",
+                techniques=(width("out", 2400, layers=("m3", "m4")),),
+            )
+        with self.assertRaisesRegex(
+            PictureError, "m1 and via2 are no metal that a width"
+        ):
+            expand(
+                CASES["arrays"].routing(),
+                native,
+                name="w",
+                techniques=(width("out", 2400, layers=("m1", "via2")),),
+            )
+
+    def test_a_via_pad_is_no_run_that_a_width_sizes(self) -> None:
+        # out's column on m4 over its track on m2: its only m3 is the via's
+        # pad between them, which a width on m3 doesn't size, so the
+        # expansion refuses it, as explain says.
+        p = pdks.load("gf180mcuD")
+        layout = Layout(switch(p), p)
+        native = CASES["stacked"].place(layout)
+        with self.assertRaisesRegex(
+            PictureError,
+            re.escape(
+                "out has no run on m3, which layers= names (a via's pad there is "
+                "no wire that it sizes)"
+            ),
+        ):
+            expand(
+                parse(STACKED_ROUTING),
+                native,
+                name="w",
+                techniques=(width("out", 2400, layers="m3"),),
+            )
+        with explaining():
+            listed = expand(
+                parse(STACKED_ROUTING),
+                native,
+                name="w",
+                techniques=(width("out", 2400, layers="m3"),),
+            ).explain()
+        self.assertIn('width("out", 2400, layers="m3"): doesn\'t hold', listed)
+
+    def test_two_lowerings_of_a_net_share_its_width(self) -> None:
+        # One statement sizes a net that two lowerings draw, one on m2 and
+        # the other on m3: neither refuses the layer that it doesn't draw,
+        # and finish's check of the whole cell finds both sized; with one
+        # lowering alone, it finds m3 unsized.
+        p = pdks.load("gf180mcuD")
+        layout = Layout(switch(p), p)
+        native = layout.place_rows(
+            row("M0", name="switch", sd="down"),
+            tap("vss", name="vss"),
+            gaps=[1000],
+        )
+        box = native.bbox
+        stated = techniques.widened("out", 2400, ("m2", "m3"))
+        pads: dict[str, Shape] = {}
+        for k in range(2):
+            pad = Rect(-1500 + 6000 * k, box.y1 + 2000, 1500 + 6000 * k, box.y1 + 5000)
+            layout.add("m1", pad, "out")
+            pads[f"pad{k}"] = Shape("m1", pad, "out")
+            d = Design(f"lowering{k}")
+            contact = d.pin("c", source=f"pad{k}")
+            if k == 0:
+                via = d.via("v", bottom="m1", top="m2", at=contact)
+                edge = d.boundary("edge", layer="m2", side="right")
+                d.wire("run", via, edge, layer="m2", direction="right")
+            else:
+                via = d.via("v", bottom="m1", top="m3", at=contact)
+                edge = d.boundary("edge", layer="m3", side="top")
+                d.wire("run", via, edge, layer="m3", direction="up")
+            d.width("w", "out", 2400, layers=("m2", "m3"))
+            lower(
+                layout,
+                d.finish().graph(),
+                {**native.pins, **pads},
+                native.objects,
+                native.object_layers,
+            )
+            unsized = techniques.narrow_wires(layout.tech, layout.cell.shapes, [stated])
+            if k == 0:
+                self.assertEqual(
+                    unsized,
+                    [
+                        'width("out", 2400, layers=("m2", "m3")): out has no wire on m3 '
+                        "to size"
+                    ],
+                )
+        self.assertEqual(unsized, [])
+
+    def test_the_layout_refuses_a_net_sized_on_other_layers(self) -> None:
+        p = pdks.load("gf180mcuD")
+        layout = Layout(switch(p), p)
+        CASES["arrays"].place(layout)
+        layout.state(layout_width("out", 1000))
+        with self.assertRaisesRegex(
+            LayoutError, "out is already sized on every metal from m2 up"
+        ):
+            layout.state(layout_width("out", 1000, layers=("m3",)))
+        # The same statement again is the one statement.
+        layout.state(layout_width("out", 1000))
+
+    def test_finish_checks_the_named_layers_alone(self) -> None:
+        tech = Tech(pdks.load("gf180mcuD"))
+        stated = techniques.widened("a", 1000, ("m3",))
+        wide = Shape("m3", Rect(0, 0, 1000, 10_000), "a")
+        narrow_m2 = Shape("m2", Rect(0, 5000, 10_000, 5280), "a")
+        narrow_m3 = Shape("m3", Rect(5000, 0, 5280, 10_000), "a")
+        self.assertEqual(techniques.narrow_wires(tech, [wide, narrow_m2], [stated]), [])
+        problems = techniques.narrow_wires(tech, [wide, narrow_m3], [stated])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("a's m3 at", problems[0])
+        bare = techniques.narrow_wires(
+            tech, [narrow_m2], [techniques.widened("a", 1000, ("m2", "m3"))]
+        )
+        self.assertEqual(len(bare), 2)
+        self.assertIn(
+            'width("a", 1000, layers=("m2", "m3")): a has no wire on m3 to size', bare
+        )
+        # A via's pad is no wire on its layer, which the width would size.
+        pad = Shape("m3", Rect(0, 0, 380, 380), "a")
+        cut = Shape("via2", Rect(60, 60, 320, 320), "a")
+        self.assertEqual(
+            techniques.narrow_wires(tech, [pad, cut, narrow_m2], [stated]),
+            ['width("a", 1000, layers="m3"): a has no wire on m3 to size'],
+        )
+
+    def test_the_edit_tool_keeps_what_a_width_sizes(self) -> None:
+        # check reads the picture beside its width as before, an edit writes
+        # it back and leaves the statement, and the edited picture sizes the
+        # same wires: the statement names no position in the picture.
+        source = (
+            '"""A block\'s picture, with a width on m3."""\n\n'
+            "from ic.ledare.layout.routing.pictures import parse, width\n\n"
+            f'ROUTING = """{ROUTING}"""\n\n'
+            'WIDTH = width(("out", "vss"), 2400, layers=("m3",))\n\n\n'
+            "def routing():\n    return parse(ROUTING)\n"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "w_layout.py"
+            file.write_text(source)
+            for argv in (
+                ["check", str(file)],
+                ["insert-columns", str(file), "ROUTING", "O", "2"],
+                ["check", str(file)],
+            ):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    status = edit.main(argv)
+                self.assertEqual(status, 0, out.getvalue() + err.getvalue())
+            self.assertIn("ROUTING: reads, kept", out.getvalue())
+            self.assertIn(
+                'WIDTH = width(("out", "vss"), 2400, layers=("m3",))', file.read_text()
+            )
+        before = _widths_by_layer(*_drawn("gf180mcuD", CASES["layers"]))
+        for edited in (insert_columns(ROUTING, "O", 2), insert_lines(ROUTING, 5, 1)):
+            with self.subTest(edited=edited):
+                p = pdks.load("gf180mcuD")
+                layout = Layout(switch(p), p)
+                native = CASES["layers"].place(layout)
+                expansion = expand(
+                    parse(edited),
+                    native,
+                    name="w",
+                    techniques=CASES["layers"].techniques(layout.tech),
+                )
+                drawn = draw(layout, expansion, native).lowered
+                self.assertEqual(_widths_by_layer(layout, drawn), before)
+                layout.finish()
+
+    def _graph(self) -> tuple[Layout, Graph, NativeRows]:
+        p = pdks.load("gf180mcuD")
+        layout = Layout(switch(p), p)
+        native = CASES["arrays"].place(layout)
+        expansion = expand(
+            CASES["arrays"].routing(),
+            native,
+            name="w",
+            techniques=(width(("out", "vss"), 2400),),
+        )
+        return layout, expansion.graph, native
 
 
 class RefusalsTest(unittest.TestCase):
@@ -299,15 +696,21 @@ class RefusalsTest(unittest.TestCase):
         self.assertIn('width(("q", "qb"), 600): holds', expansion.explain())
 
     def test_statements_written_wrongly(self) -> None:
-        written: tuple[tuple[str | tuple[str, ...], object, str], ...] = (
-            ((), 600, "name a net"),
-            ("out", 0, "a width is a whole number of nm"),
-            ("out", 1.5, "a width is a whole number of nm"),
+        written: tuple[tuple[str | tuple[str, ...], object, object, str], ...] = (
+            ((), 600, None, "name a net"),
+            ("out", 0, None, "a width is a whole number of nm"),
+            ("out", 1.5, None, "a width is a whole number of nm"),
+            ("out", 600, ("",), "name a metal, or metals, from m2 up"),
+            ("out", 600, (3,), "name a metal, or metals, from m2 up"),
         )
-        for nets, nm, message in written:
-            with self.subTest(nets=nets, nm=nm):
+        for nets, nm, layers, message in written:
+            with self.subTest(nets=nets, nm=nm, layers=layers):
                 with self.assertRaisesRegex(PictureError, message):
-                    width(nets, cast(int, nm))
+                    width(
+                        nets,
+                        cast(int, nm),
+                        layers=cast("tuple[str, ...] | None", layers),
+                    )
 
 
 class FinishTest(unittest.TestCase):

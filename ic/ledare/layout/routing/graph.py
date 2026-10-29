@@ -156,15 +156,17 @@ class Spacing:
 
 @dataclass(frozen=True)
 class Width:
-    """The segments of nets ``nets`` on each metal from m2 up drawn ``nm``
-    wide, rather than at their layers' least width: a stated choice, which
-    the lowering draws, never one that it makes. Where such segments meet
-    at a via, the via's cuts between their layers are arrays that fill
-    them."""
+    """The segments of nets ``nets`` on each metal from m2 up, or on the
+    metals ``layers`` names, drawn ``nm`` wide, rather than at their
+    layers' least width: a stated choice, which the lowering draws, never
+    one that it makes; their segments on other metals keep their least.
+    Where such segments meet at a via, the via's cuts between their layers
+    are arrays that fill them."""
 
     name: str
     nets: tuple[str, ...]
     nm: int
+    layers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
