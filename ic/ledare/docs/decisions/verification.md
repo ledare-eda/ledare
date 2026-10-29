@@ -1189,8 +1189,8 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 
 **A layout's wires and cuts are held to the PDK's electromigration limits
 by a test per block and PDK, at the DC states and over the periods of the
-activities that its spec declares, at every MOSFET corner and each supply
-that its use states.**
+activities that its spec declares, at every MOSFET corner with every
+passive corner and each supply that its use states.**
 `:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration.py),
 which `_layout_checks` in ledare.bzl makes beside the symmetry and
 matching tests for every block with a layout, reads the cells and the
@@ -1207,15 +1207,23 @@ writes its arguments from LedareBlockInfo and LedareLayoutInfo, as the
 symmetry test's. It isn't a case of the spec: it changes nothing that a
 spec measures, and a block that fails it isn't a known post-layout
 failure. It simulates each state at the use's junction temperature and
-each supply that the use states, at every MOSFET corner, with resistors
-and capacitors typical (specs.md, "A use states where its chip runs for
-its lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only"):
-`corners()`, the typical first, a bench of the pool each for the DC
-states and one for the activities (`conditions_of`, `catalog`). It takes,
-wire by wire, the worst of every state and activity at every condition,
-as wear follows the largest current that a block sustains, which the
-corner and the supply move, and not alike for every net
-(proposals/electromigration.md, step 3). Its
+each supply that the use states, at every combination of a MOSFET corner
+and a passive corner (specs.md, "A use states where its chip runs for its
+lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only; ..."):
+`corners() * passive_corners()`, the typical ones first, a bench of the
+pool each for the DC states and one for the activities (`conditions_of`,
+`catalog`). It takes, wire by wire, the worst of every state and activity
+at every condition, as wear follows the largest current that a block
+sustains, which the corners and the supply move, and not alike for every
+net: the MOSFET corners a transistor's, the passive corners a resistor's,
+the voltage divider's 1.24 times as much at low resistances
+(proposals/electromigration.md, steps 3 and 8). A circuit without the
+PDK's resistors and capacitors is simulated once for its five passive
+corners (netlists_and_simulation.md, "A circuit without the PDK's
+resistors and capacitors ..."), at a DC state or over an activity, and a
+state at a condition whose currents into a net's metal repeat an earlier
+one's, as at every passive corner of such a block, is solved once, and
+the earlier one named. Its
 ElectromigrationReport (verification.proto) has, for each net that
 carries current, 1 pA or more (less is leakage), its largest current;
 for each layer of its metal, its worst cross-section against the limit,
@@ -1226,10 +1234,13 @@ put the most of its limit through it; and every wire and cut over its
 limit (below). Where several put as much through it within rounding, it
 names the earliest in the order that the check takes them: the sets of
 resistances, typical first, then the exits, then the conditions, the
-typical corner first and the use's supplies in its order, then the
-states, in the spec's order, and the activities and their figures; so a
-current that the corners don't vary, as a resistor's, names the typical
-corner. *Rejected:* a case of the spec (as above); drawing the layout
+typical MOSFET corner first, each with the typical passive corner first,
+and the use's supplies in its order, then the states, in the spec's
+order, and the activities and their figures; so a current that the
+MOSFET corners don't vary, as a resistor's, names the typical MOSFET
+corner, and one that the passive corners don't, as a transistor's, the
+typical passive corner, which the condition's description leaves unsaid.
+*Rejected:* a case of the spec (as above); drawing the layout
 again, as the matching test once did (the folded cascode's takes 363 s);
 the symmetry test's nominal operating point at 27 °C (the limits are the
 use's temperature's, and the currents change with it); the typical
@@ -1237,7 +1248,14 @@ corner and the nominal supply alone, as step 2 simulated them (they miss
 shortfalls that other conditions find; proposals/electromigration.md,
 step 3); the corners that move a block's currents most, as tt, ff and ss
 (which corners count is the PDK's models', not the check's: a use can't
-choose its die's corner); one bench whose measurements take the corner
+choose its die's corner); typical resistors and capacitors at every
+MOSFET corner, as steps 3 and 4 simulated them (the voltage divider's
+worst wire at 1.60 of its limit where low resistances put it at 1.99, and
+its resistors' heads' contacts within their limit where they fall short);
+the passive corners whose resistances differ on a PDK, as GF180MCU's
+"hh" and "hl" don't (the check would choose corners for the PDK, and
+SKY130's "hh" and "hl" differ in its metals' resistances, though not in
+its poly resistors'); one bench whose measurements take the corner
 and the supply as arguments (a bench is at one condition, whose PDK
 `preparation.local` simulates with).
 
@@ -1500,8 +1518,8 @@ wherever the check has nothing to read. It is the target's, a plain
 string, the same on every PDK, and a variant's own, as each is a use; a
 known shortfall listed where the check measures nothing (an opt-out, a
 block of blocks) fails. The targets that opt out today and the blocks
-that list shortfalls are in the proposal's steps 2 to 4 and the blocks'
-READMEs. *Rejected:* a report that fails nothing (a wire
+that list shortfalls are in the proposal's steps 2 to 4 and 8 and the
+blocks' READMEs. *Rejected:* a report that fails nothing (a wire
 that wears out is a design error, and a report alone rewards no width);
 entries without a bound (a listed shortfall could grow unseen); the
 spec's refusals alone as the opt-out (nothing there says that the check
@@ -1517,19 +1535,6 @@ that it misses).
   the buffer, which declares an activity, is reported as unchecked;
   [proposals/electromigration.md](../proposals/electromigration.md)'s
   step 6, decided and not built.
-* **Electromigration at the resistors' and capacitors' corners.** The
-  electromigration test simulates every MOSFET corner with resistors and
-  capacitors typical, as the conditions have no dimension of passive
-  corners yet (pdks_and_tools.md, "Corners vary MOSFETs only"), though
-  both PDKs' models define them: GF180MCU's `res_ff` and `res_ss`
-  sections, SKY130's `ll`, `hh`, `hl` and `lh`. A capacitor's corner
-  moves the charge of an activity's transient, and a resistor's current
-  moves with its corner at DC: at `res_ff` the voltage divider draws 306 µA rather
-  than 246 µA at 1.1 of the supply, its worst wire 1.99 of its limit
-  rather than 1.60, and wires and cuts within their limits at typical
-  resistors fall short, its two-and-two variant's `m3` straps at 1.22
-  (proposals/electromigration.md, step 3): the proposal's step 8, planned
-  and not built, adds them.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

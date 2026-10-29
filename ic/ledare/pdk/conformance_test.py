@@ -10,6 +10,13 @@ a descriptor, the netlister or the PDK's models broke once:
 * Corners: library sections mapped to the wrong corner.
 * Passives: resistor and capacitor corners tied to MOSFET corners, and
   descriptor estimates far from the models.
+* Passive corners: the corners of the resistors and capacitors, a dimension
+  of their own, must move each as named, alike at every MOSFET corner, and
+  leave the MOSFETs as their MOSFET corner has them: a PDK whose library
+  pairs the two in one section (SKY130's "ff_hl") could be given another
+  corner's section, and a circuit without the PDK's resistors and
+  capacitors simulates at the typical passive corner alone, which holds
+  only while no MOSFET's model reads their parameters.
 * Passive multipliers: the PDKs' own multiplier parameters ("par", "mult",
   "mf") put nothing in parallel.
 * Gradients: `delvto` on a MOSFET's instance is ignored without a warning on
@@ -53,10 +60,13 @@ from ic.ledare.sim import simulator as simulation
 from ic.ledare.sim.gradient import Gradient, Place, Places, Polarity
 from ic.ledare.sim.simulator import Ac, Analysis, Op
 from ic.ledare.spec.conditions import (
+    ALL_PASSIVE_CORNERS,
+    TYPICAL_PASSIVE_CORNER,
     Condition,
     _monte_carlo_conditions,
     corners,
     nominal,
+    passive_corners,
 )
 from ic.ledare.spec.sampling_error import assert_sigma
 from ic.ledare.spec.spec import Estimate, sigma
@@ -509,6 +519,120 @@ class ConformanceTest(unittest.TestCase):
         self.assertAlmostEqual(typical_r / estimate_r, 1, delta=0.1)
         self.assertAlmostEqual(typical_c / estimate_c, 1, delta=0.1)
 
+    def test_passive_corners_move_resistance_and_capacitance_as_named(
+        self,
+    ) -> None:
+        """At every MOSFET corner, each passive corner's resistor and
+        capacitor are above or below their typical values as its two
+        letters say, the resistance's first: "hl" a higher resistance and a
+        lower capacitance; and each passive corner's are the same, to the
+        bit, at every MOSFET corner, so that no MOSFET corner's entry for a
+        passive corner names another's sections."""
+        resistor = self.pdk.resistor_class("poly_high").resistor(l=units.um(10))
+        capacitor_class = self.pdk.capacitor_class("mim")
+        side = 4 * capacitor_class.descriptor.min_width_nm
+        capacitor = capacitor_class.capacitor(w=side, l=side)
+        conditions = list((corners() * passive_corners()).resolve(self.pdk))
+        measured = map_conditions(
+            lambda c: _passives(c, resistor, capacitor), conditions
+        )
+        values = {
+            (c.corner, c.passive_corner): value
+            for c, value in zip(conditions, measured)
+        }
+        for (corner, name), (resistance, capacitance) in values.items():
+            typical_r, typical_c = values[(corner, TYPICAL_PASSIVE_CORNER)]
+            for letter, value, typical in (
+                (name[0], resistance, typical_r),
+                (name[1], capacitance, typical_c),
+            ):
+                with self.subTest(corner=corner, passive_corner=name, letter=letter):
+                    if letter == "h":
+                        self.assertGreater(value / typical, 1.01)
+                    elif letter == "l":
+                        self.assertLess(value / typical, 0.99)
+                    else:
+                        self.assertEqual(value, typical)
+            with self.subTest(corner=corner, passive_corner=name):
+                self.assertEqual((resistance, capacitance), values[("tt", name)])
+
+    def test_passive_corners_leave_the_mosfets_as_they_are(self) -> None:
+        """A circuit of each device class's NMOS and PMOS, with an ideal
+        resistor and an ideal capacitor, simulates the same, to the bit, at
+        every passive corner of every MOSFET corner: no MOSFET's model
+        reads a passive corner's parameters, so its deck takes the typical
+        passive corner's sections (simulator.py, `pdk_passives`), which
+        this checks by simulating its deck with each passive corner's
+        sections in their place. A PDK whose MOSFETs read them fails here."""
+        pdk = self.pdk
+        vdd = _nominal(pdk).vdd
+        bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+        bench.add("VG", parts.vsource(vdd / 2, ac=1.0), p="g", n="gnd")
+        for device_class in pdk.descriptor.device_classes:
+            cell = pdk.device_class(device_class.name)
+            size = {"w": 4 * cell.min_width_nm, "l": 2 * cell.min_length_nm}
+            for polarity, part, rail in (
+                ("N", cell.nmos(**size), "gnd"),
+                ("P", cell.pmos(**size), "vdd"),
+            ):
+                name = f"{polarity}{device_class.name}"
+                bench.add(f"V{name}", parts.vsource(vdd / 2), p=f"d_{name}", n="gnd")
+                bench.add(name, part, d=f"d_{name}", g="g", s=rail, b=rail)
+        bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
+        bench.add("R", parts.resistor(10e3), a="r", b="gnd")
+        bench.add("C", parts.capacitor(1e-12), a="g", b="gnd")
+        block = bench.build("conformance", [ground("gnd")])
+        analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
+        ngspice, environment = simulation._ngspice()
+        cases: list[tuple[str, str, session_pb2.SessionRequest]] = []
+        for condition in (corners() * passive_corners()).resolve(pdk):
+            corner, name = condition.corner, condition.passive_corner
+            request = condition._simulator.request(block, analyses)
+            typical = replace(
+                condition, passive_corner=TYPICAL_PASSIVE_CORNER
+            )._simulator.request(block, analyses)
+            with self.subTest(corner=corner, passive_corner=name):
+                self.assertEqual(request, typical)
+            # The same deck with this passive corner's sections in place of
+            # the typical one's.
+            lines = {
+                passive: "".join(
+                    f'.include "{kernel.MODELS}/'
+                    f'{sections.section_file(s.file, s.section)}"\n'
+                    for s in simulation.corner_sections(pdk, corner, passive)[1].libs
+                )
+                for passive in (TYPICAL_PASSIVE_CORNER, name)
+            }
+            self.assertEqual(request.deck.count(lines[TYPICAL_PASSIVE_CORNER]), 1)
+            forced = session_pb2.SessionRequest()
+            forced.CopyFrom(request)
+            forced.deck = forced.deck.replace(
+                lines[TYPICAL_PASSIVE_CORNER], lines[name]
+            )
+            cases.append((corner, name, forced))
+
+        def simulated(
+            case: tuple[str, str, session_pb2.SessionRequest],
+        ) -> session_pb2.SessionResult:
+            return kernel.execute(
+                case[2], pdk_lib.models_root(pdk), ngspice, environment, timeout=300
+            )
+
+        results = {
+            (corner, name): result
+            for (corner, name, _), result in zip(
+                cases, map_conditions(simulated, cases)
+            )
+        }
+        self.assertEqual({name for _, name in results}, set(ALL_PASSIVE_CORNERS))
+        for (corner, name), result in results.items():
+            with self.subTest(corner=corner, passive_corner=name):
+                self.assertEqual(
+                    result.waveforms,
+                    results[(corner, TYPICAL_PASSIVE_CORNER)].waveforms,
+                )
+
     def test_threshold_gradient_shifts_gate_voltages(self) -> None:
         """Two fingers 100 um apart along x, each carrying one current with
         its drain at one voltage, differ in gate voltage by the gradient
@@ -733,12 +857,12 @@ class ConformanceTest(unittest.TestCase):
         """A deck that includes each library section from its own file in
         Ledare's copies of the models gives what one that loads it with
         `.lib` gives, to the bit, for each device class's NMOS and PMOS, a
-        resistor and a capacitor: at every corner and in a Monte Carlo
-        sample whose models draw its process variation and mismatch in the
-        netlist's order, with the copy of the PDK's models against the
-        PDK's own library; and in a sample whose mismatch Ledare deals, with
-        process variation, as pools simulate one, with the copy that deals
-        it against that copy's own library."""
+        resistor and a capacitor: at every MOSFET corner with every passive
+        corner and in a Monte Carlo sample whose models draw its process
+        variation and mismatch in the netlist's order, with the copy of the
+        PDK's models against the PDK's own library; and in a sample whose
+        mismatch Ledare deals, with process variation, as pools simulate
+        one, with the copy that deals it against that copy's own library."""
         pdk = self.pdk
         vdd = _nominal(pdk).vdd
         bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
@@ -770,20 +894,24 @@ class ConformanceTest(unittest.TestCase):
         block = bench.build("conformance", [ground("gnd")])
         analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
         (sample,) = _monte_carlo_conditions(_nominal(pdk), 1, process=True)
-        simulators = [c._simulator for c in corners().resolve(pdk)]
+        simulators = [
+            c._simulator for c in (corners() * passive_corners()).resolve(pdk)
+        ]
         # ngspice's draws, and Ledare's dealt mismatch.
         simulators += [replace(sample._simulator, mismatch=False), sample._simulator]
-        self.assertEqual([s.mismatch_models for s in simulators], [False] * 6 + [True])
+        self.assertEqual([s.mismatch_models for s in simulators], [False] * 26 + [True])
         simulation_ = pdk.descriptor.simulation
         ngspice, environment = simulation._ngspice()
         # Each request, and whether it loads its sections from the libraries.
         cases: list[tuple[session_pb2.SessionRequest, bool]] = []
         for simulator in simulators:
             request = simulator.request(block, analyses)
-            corner = next(c for c in simulation_.corners if c.name == simulator.corner)
+            corner, passives = simulation.corner_sections(
+                pdk, simulator.corner, simulator.passive_corner
+            )
             library = session_pb2.SessionRequest()
             library.CopyFrom(request)
-            for section in [*simulation_.always, *corner.libs]:
+            for section in [*simulation_.always, *corner.libs, *passives.libs]:
                 own = sections.section_file(section.file, section.section)
                 line = f'.include "{kernel.MODELS}/{own}"\n'
                 self.assertEqual(request.deck.count(line), 1, line)
@@ -811,6 +939,7 @@ class ConformanceTest(unittest.TestCase):
         for k, simulator in enumerate(simulators):
             with self.subTest(
                 corner=simulator.corner,
+                passive_corner=simulator.passive_corner,
                 seed=simulator.seed,
                 dealt=simulator.mismatch_models,
             ):

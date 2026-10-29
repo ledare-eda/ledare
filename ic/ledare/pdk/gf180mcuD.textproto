@@ -92,42 +92,161 @@ simulation {
   mosfet_form: SUBCIRCUIT
   length_unit_m: 1
   includes: "gf180mcuD/libs.tech/ngspice/design.ngspice"
-  # Corners vary only the MOSFETs, as SKY130's do; resistors and capacitors
-  # are typical in all of them.
-  #
-  # The corner sections load the resistors (res_* includes the "res" section of
-  # sm141064.spice) but not these MIM capacitors. Loading the "res" section of
-  # sm141064.ngspice as well breaks the resistors.
+  # The MIM capacitors' models, whose sizes the passive corners' "mimcap_*"
+  # sections set.
   always { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "cap_mim" }
+  # Each MOSFET corner's section holds its MOSFETs alone. GF180MCU gives
+  # its resistors' ("res_*") corners and its MIM capacitors' ("mimcap_*")
+  # apart, "ss" for the high resistance or capacitance and "ff" for the low,
+  # so each passive corner, as SKY130 pairs them, is a resistors' section
+  # and a capacitors', the same with every MOSFET corner. The resistors'
+  # sections load the resistors' models (res_* includes the "res" section
+  # of sm141064.spice): loading the "res" section of sm141064.ngspice as
+  # well breaks them.
   corners {
     name: "ff"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ff" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    passive_corners {
+      name: "hh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    }
   }
   corners {
     name: "fs"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "fs" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    passive_corners {
+      name: "hh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    }
   }
   corners {
     name: "sf"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "sf" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    passive_corners {
+      name: "hh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    }
   }
   corners {
     name: "ss"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "ss" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    passive_corners {
+      name: "hh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    }
   }
   corners {
     name: "tt"
     libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "typical" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
-    libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    passive_corners {
+      name: "hh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ss" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ss" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_ff" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_ff" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "res_typical" }
+      libs { file: "gf180mcuD/libs.tech/ngspice/sm141064.ngspice" section: "mimcap_typical" }
+    }
   }
   mismatch_params { name: "sw_stat_mismatch" value: "1" }
   process_params { name: "sw_stat_global" value: "1" }

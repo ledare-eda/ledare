@@ -6,9 +6,10 @@ temperature that its use states
 
 The currents are each device's at each DC state (`@operating_point`) and
 over each activity's period (`@activity`), simulated with the block's
-schematic under test at the use's temperature, at every MOSFET corner
-(`corners()`), with resistors and capacitors typical, and each supply
-that the use states (`conditions_of`): at a DC state, as
+schematic under test at the use's temperature, at every combination of a
+MOSFET corner (`corners()`) and a corner of the resistors and capacitors
+(`passive_corners()`), and each supply that the use states
+(`conditions_of`): at a DC state, as
 `operating_point.device_currents` gives them, the current into each
 terminal of a copy of the device held at its terminals' voltages; over an
 activity, the period that its transient ends with, through a 0 V source
@@ -150,7 +151,13 @@ from ic.ledare.spec.bench import (
     measurement,
     use,
 )
-from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
+from ic.ledare.spec.conditions import (
+    Condition,
+    corners,
+    passive_corners,
+    supplies,
+    temperatures,
+)
 from ic.ledare.spec.spec import (
     DcState,
     DeclaredActivity,
@@ -1373,11 +1380,17 @@ def _currents(
     grounded: Sequence[int],
     conductances: npt.NDArray[np.float64],
     injected: Sequence[npt.NDArray[np.float64]],
-) -> npt.NDArray[np.float64]:
-    """Each edge's current, from a to b, in amperes, a row, for each vector
-    of `injected`, a column, with the nodes of `grounded` at 0 V: of the
-    edges of `component`; 0 for the others. One factorization solves them
-    all."""
+) -> tuple[npt.NDArray[np.float64], list[int], npt.NDArray[np.int64]]:
+    """Each edge's current, from a to b, in amperes, a row, for each
+    distinct vector of `injected`, a column, with the nodes of `grounded`
+    at 0 V: of the edges of `component`; 0 for the others; the index in
+    `injected` of each column's vector, its first, in their order; and for
+    each vector of `injected`, the column that holds its currents. One
+    factorization solves them all, and a vector that another before it
+    repeats into the component isn't solved again: at the passive corners,
+    a block whose currents no resistor carries draws the same at each.
+    Vectors are distinct by what enters the component's unknown nodes, so
+    two that differ only on the grounded nodes share a column."""
     within = np.zeros(network.nodes, dtype=bool)
     within[list(component)] = True
     unknown = within.copy()
@@ -1385,7 +1398,20 @@ def _currents(
     index = np.full(network.nodes, -1, dtype=np.int64)
     index[unknown] = np.arange(int(unknown.sum()))
     inside = within[network.a]
-    potentials = np.zeros((network.nodes, len(injected)))
+    # What enters the unknown nodes alone decides the potentials, a row
+    # for each vector; each distinct row is solved once.
+    entering = np.stack([vector[unknown] for vector in injected])
+    first: dict[bytes, int] = {}
+    kept = [
+        k for k, row in enumerate(entering) if first.setdefault(row.tobytes(), k) == k
+    ]
+    column = {k: c for c, k in enumerate(kept)}
+    inverse = np.array(
+        [column[first[row.tobytes()]] for row in entering], dtype=np.int64
+    )
+    distinct = entering[kept]
+    columns = len(distinct)
+    potentials = np.zeros((network.nodes, columns))
     size = int(unknown.sum())
     if size:
         i, j, g = (
@@ -1395,17 +1421,18 @@ def _currents(
         )
         both = (i >= 0) & (j >= 0)
         rows = np.concatenate([i[i >= 0], j[j >= 0], i[both], j[both]])
-        columns = np.concatenate([i[i >= 0], j[j >= 0], j[both], i[both]])
+        ends = np.concatenate([i[i >= 0], j[j >= 0], j[both], i[both]])
         values = np.concatenate([g[i >= 0], g[j >= 0], -g[both], -g[both]])
-        laplacian = sparse.csc_matrix((values, (rows, columns)), shape=(size, size))
+        laplacian = sparse.csc_matrix((values, (rows, ends)), shape=(size, size))
         solver = sparse_linalg.splu(laplacian)
-        right = np.stack([vector[unknown] for vector in injected], axis=1)
-        potentials[unknown] = solver.solve(right).reshape(size, len(injected))
-    return np.where(
+        right = np.ascontiguousarray(distinct.T)
+        potentials[unknown] = solver.solve(right).reshape(size, columns)
+    flows: npt.NDArray[np.float64] = np.where(
         inside[:, None],
         conductances[:, None] * (potentials[network.a] - potentials[network.b]),
         0.0,
     )
+    return flows, kept, inverse
 
 
 def flows(
@@ -1419,13 +1446,14 @@ def flows(
     `into` entering the net's diffusion, tap and poly regions (`entering`)
     and leaving at `exit`, at `corner`'s resistances."""
     component = next(c for c in components(network) if exit.nodes[0] in c)
-    return _currents(
+    found, _, inverse = _currents(
         network,
         component,
         exit.nodes,
         network.conductances(tech, corner),
         [_injected(network, into)],
-    )[:, 0]
+    )
+    return found[:, inverse[0]]
 
 
 def through(network: Network, flow: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
@@ -1474,7 +1502,8 @@ class _Worst:
 # a fraction: more than the rounding of the solutions' arithmetic, so that
 # in a tree, where every set of resistances gives the same, the typical
 # one is named, and where every corner gives the same, as through a
-# resistor, which the MOSFET corners don't vary, the typical corner.
+# resistor, which the MOSFET corners don't vary, or through a block
+# without resistors, which the passive corners don't, the typical corner.
 _ROUNDING = 1e-9
 
 # The figures of a wire's current that the check holds to the PDK's limits
@@ -1681,35 +1710,41 @@ def measure_entering(
                 conductances = network.conductances(tech, resistances)
                 for exit in leaving:
                     if dc_ats:
-                        sections, cuts = units.signed(
+                        found, kept, _ = _currents(
                             network,
-                            _currents(
-                                network,
-                                component,
-                                exit.nodes,
-                                conductances,
-                                [vectors[at] for at in dc_ats],
-                            ),
+                            component,
+                            exit.nodes,
+                            conductances,
+                            [vectors[at] for at in dc_ats],
                         )
+                        sections, cuts = units.signed(network, found)
+                        # A state at a condition that repeats an earlier
+                        # one's currents into the component puts nothing
+                        # through it that the earlier one doesn't, which
+                        # the report names.
                         _record(
                             worst,
                             np.abs(sections),
                             np.abs(cuts),
                             section_limits[:, :1],
                             cut_limits[:, :1],
-                            [(at, resistances, exit.name, FIGURES[0]) for at in dc_ats],
+                            [
+                                (dc_ats[k], resistances, exit.name, FIGURES[0])
+                                for k in kept
+                            ],
                         )
                     if active:
-                        sections, cuts = units.signed(
+                        found, _, inverse = _currents(
                             network,
-                            _currents(
-                                network,
-                                component,
-                                exit.nodes,
-                                conductances,
-                                [units_here[r] for r in here],
-                            ),
+                            component,
+                            exit.nodes,
+                            conductances,
+                            [units_here[r] for r in here],
                         )
+                        # A column for each region, as `rows` takes them,
+                        # where two regions' units enter alike (none, where
+                        # all of a region's contacts are on the exit).
+                        sections, cuts = units.signed(network, found[:, inverse])
                         rows = [index[r] for r in here]
                         for at, (times, w, _) in active.items():
                             _record(
@@ -1868,6 +1903,9 @@ def _record(
     layer that no source limits, whose values are compared; NaN is of a
     figure that doesn't apply. The limits have a column for each of `by`,
     or for each of its figures, repeated for each of its states."""
+    assert section_value.shape[1] == cut_value.shape[1] == len(by), (
+        "a column of values for each of `by`"
+    )
     first = len(worst.by)
     worst.by.extend(by)
     for value, limits, key, kept, kept_limit, kept_by in (
@@ -2344,11 +2382,12 @@ def opt_out_problem(
 
 def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Condition]:
     """The conditions at which the check simulates the DC states and the
-    activities that `spec` declares: every MOSFET corner (`corners()`, the
-    typical first), with resistors and capacitors typical, at each supply
-    that the use states, at the junction temperature that it states. None
-    (`[]`) where the spec declares neither. Raises ElectromigrationError
-    for a PDK whose descriptor gives no limits and a use that states no
+    activities that `spec` declares: every combination of a MOSFET corner
+    (`corners()`) and a corner of the resistors and capacitors
+    (`passive_corners()`), the typical ones first, at each supply that the
+    use states, at the junction temperature that it states. None (`[]`)
+    where the spec declares neither. Raises ElectromigrationError for a
+    PDK whose descriptor gives no limits and a use that states no
     lifetime, and TechError for one that no limits cover."""
     if not _hooks(type(spec)):
         return []
@@ -2362,15 +2401,18 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
     use = find_use(spec.requirements, target, tech.name)
     tech.limit_column(use.temperature.celsius)
     stated = (
-        corners() * temperatures(use.temperature.celsius) * supplies(*use.supply_scales)
+        corners()
+        * passive_corners()
+        * temperatures(use.temperature.celsius)
+        * supplies(*use.supply_scales)
     )
     return list(stated.resolve(spec.pdk))
 
 
 def described(conditions: Sequence[Condition]) -> str:
-    """`conditions`, every combination of their corners, temperatures and
-    supplies, for people: "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and
-    3.63 V"."""
+    """`conditions`, every combination of their corners, passive corners,
+    temperatures and supplies, for people: "tt, ff, ss, fs and sf, passives
+    tt, ll, hh, hl and lh, 125 °C, vdd 2.97, 3.3 and 3.63 V"."""
 
     def listed(items: Sequence[str]) -> str:
         unique = list(dict.fromkeys(items))
@@ -2382,6 +2424,7 @@ def described(conditions: Sequence[Condition]) -> str:
 
     return (
         f"{listed([c.corner for c in conditions])}, "
+        f"passives {listed([c.passive_corner for c in conditions])}, "
         f"{listed([f'{c.temperature_c:g} °C' for c in conditions])}, "
         f"vdd {listed([f'{c.vdd:.4g}' for c in conditions])} V"
     )

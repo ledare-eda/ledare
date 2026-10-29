@@ -1194,10 +1194,10 @@ def ledare_block(
       of `name` and of those blocks, and the layout's LedareLayoutInfo.
     * `name_<pdk>_electromigration`: a test that the current in the layout's
       wires and cuts, at each DC state and over each activity's period that
-      the block's spec declares, at
-      every MOSFET corner and each supply that the use's requirements state (a
-      field of type `ledare.Electromigration`), is within the PDK's limits
-      at the junction temperature that they state, but for the shortfalls
+      the block's spec declares, at every MOSFET corner with every passive
+      corner and each supply that the use's requirements state (a field of
+      type `ledare.Electromigration`), is within the PDK's limits at the
+      junction temperature that they state, but for the shortfalls
       that `known_overcurrents` lists; or, where its
       target lists `no_electromigration_check`, that it is unchecked (see
       ic/ledare/layout/electromigration.py). It reads the cells and the
@@ -2420,9 +2420,9 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
     )
 
     # The current in the layout's wires and cuts at the block's DC states
-    # and over its activities' periods, at every MOSFET corner and its use's
-    # supplies, against the PDK's limits at its use's temperature, from the
-    # cells that the layout action drew; see
+    # and over its activities' periods, at every MOSFET corner with every
+    # passive corner and its use's supplies, against the PDK's limits at its
+    # use's temperature, from the cells that the layout action drew; see
     # ic/ledare/layout/electromigration.py.
     # The planner is the test's own program, as the symmetry test's is.
     electromigration = name + "_electromigration"

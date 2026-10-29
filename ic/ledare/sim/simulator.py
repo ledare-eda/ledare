@@ -41,7 +41,7 @@ from python.runfiles import runfiles
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
-from ic.ledare.pdk import sections
+from ic.ledare.pdk import pdk_pb2, sections
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, netlister, rawfile, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
@@ -252,6 +252,48 @@ class Result:
         return float(np.real(self.i(source))[0])
 
 
+# The passive corner of typical resistors and capacitors, at which a
+# condition that names none simulates (ic/ledare/spec/conditions.py).
+TYPICAL_PASSIVE_CORNER = "tt"
+
+
+def corner_sections(
+    pdk: pdk_lib.Pdk, corner: str, passive_corner: str
+) -> tuple[pdk_pb2.Corner, pdk_pb2.PassiveCorner]:
+    """The descriptor's MOSFET corner `corner` and its passive corner
+    `passive_corner`, whose sections a deck includes in that order."""
+    simulation = pdk.descriptor.simulation
+    mosfets = next((c for c in simulation.corners if c.name == corner), None)
+    if mosfets is None:
+        known = ", ".join(c.name for c in simulation.corners)
+        raise SimulationError(f"{pdk.name} has no corner {corner!r}; it has {known}")
+    passives = next(
+        (c for c in mosfets.passive_corners if c.name == passive_corner), None
+    )
+    if passives is None:
+        known = ", ".join(c.name for c in mosfets.passive_corners)
+        raise SimulationError(
+            f"{pdk.name} has no passive corner {passive_corner!r} with its corner "
+            f"{corner}; it has {known}"
+        )
+    return mosfets, passives
+
+
+def pdk_passives(package: circuit_pb2.Package) -> bool:
+    """Whether the circuit of `package` may hold the PDK's resistors or
+    capacitors, whose models a passive corner's sections set: a PDK resistor
+    or capacitor in any of its modules, or a module of SPICE text, as an
+    extracted netlist, whose devices nothing here reads. Ideal elements
+    don't count: no PDK's section sets them."""
+    for module in package.modules:
+        if module.HasField("external_spice"):
+            return True
+        for device in module.netlist.devices:
+            if device.WhichOneof("kind") in ("pdk_resistor", "pdk_capacitor"):
+                return True
+    return False
+
+
 def _ngspice() -> tuple[str, dict[str, str]]:
     files = runfiles.Create()
     path = files.Rlocation(_NGSPICE) if files is not None else None
@@ -275,7 +317,8 @@ _locks_lock = threading.Lock()
 
 @dataclass(frozen=True)
 class _Simulator:
-    """Runs analyses at one corner and temperature of a PDK."""
+    """Runs analyses at one corner of a PDK's MOSFETs, one of its resistors
+    and capacitors, and one temperature."""
 
     pdk: pdk_lib.Pdk | None
     corner: str = "tt"
@@ -297,6 +340,10 @@ class _Simulator:
     # instance (see ic/ledare/sim/mismatch.py), rather than let ngspice draw
     # them in the netlist's order.
     mismatch: bool = False
+    # The corner of the resistors and capacitors (`Corner.passive_corners`
+    # in the PDK's descriptor), as `corner` is of the MOSFETs; a circuit
+    # without the PDK's (`pdk_passives`) simulates at the typical one.
+    passive_corner: str = TYPICAL_PASSIVE_CORNER
 
     @property
     def mismatch_models(self) -> bool:
@@ -334,17 +381,26 @@ class _Simulator:
             simulation = self.pdk.descriptor.simulation
             for include in simulation.includes:
                 lines.append(f'.include "{root / include}"')
-            corner = next(
-                (c for c in simulation.corners if c.name == self.corner), None
+            corner, passives = corner_sections(
+                self.pdk, self.corner, self.passive_corner
             )
-            if corner is None:
-                raise SimulationError(f"{self.pdk.name} has no corner {self.corner!r}")
+            # A circuit without the PDK's resistors and capacitors simulates
+            # the same at every passive corner, to the bit, as no MOSFET
+            # model reads their parameters (conformance_test.py checks it on
+            # each PDK), so its deck takes the typical passive corner's
+            # sections, and a pool simulates its passive corners' requests,
+            # then the same, once (decisions/netlists_and_simulation.md).
+            if not pdk_passives(bench.package):
+                corner, passives = corner_sections(
+                    self.pdk, self.corner, TYPICAL_PASSIVE_CORNER
+                )
             # Each library section from the file of its own that Ledare's
             # copies of the models hold (ic/ledare/pdk/sections.py): with
             # `.lib "<file>" <section>`, ngspice reads the whole library,
             # every section's includes too, which was most of a session on
-            # SKY130 (decisions/netlists_and_simulation.md).
-            for section in [*simulation.always, *corner.libs]:
+            # SKY130 (decisions/netlists_and_simulation.md). The MOSFET
+            # corner's, then its passive corner's.
+            for section in [*simulation.always, *corner.libs, *passives.libs]:
                 own = sections.section_file(section.file, section.section)
                 lines.append(f'.include "{root / own}"')
         for name, value in self.params:

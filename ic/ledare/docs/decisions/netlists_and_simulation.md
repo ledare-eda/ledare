@@ -87,7 +87,7 @@ has in its layout: 2.40 against 1.04 um^2 on GF180MCU).
 
 ## The simulator
 
-**A deck includes each library section that its corner names from a file of
+**A deck includes each library section that its corners name from a file of
 its own, in Ledare's copy of the PDK's models.** With `.lib "<file>"
 <section>`, ngspice reads the whole library, and every file that any of its
 sections includes, before it keeps the one section, and each of SKY130's 51
@@ -96,20 +96,55 @@ sections includes one corner's models. So Ledare's copies of the models
 ic/ledare/pdk/models.py) hold each section in a file of its own beside its
 library, each `.lib` reference an `.include` of one (sections.py, which
 lists what a copy refuses rather than load a whole library), and solver
-actions take a copy as their models. A sky130A session's loading fell from
-6.6 s of CPU to 1.0 s, with results the same to the bit, which a
-conformance case checks (!253). *Rejected:* writing a section's lines into
-the deck (GF180MCU's corners hold their models in the sections that they
-refer to, 168 kB in each of its requests, which would then differ between
-the two copies); a library of each corner's sections alone, which a build
-action extracts (a section's includes are relative to its library, so only
-a directory that holds the models can hold it, and a descriptor that a tool
-changes, as the Miller OTA's passive sweep does, would name sections that
-it lacks); keeping `.lib` for a library whose sections include no files,
-GF180MCU's (a rule per library, under which one that came to include them
-would load slowly without a word); patching ngspice to read a library's
-includes for the section that it keeps alone (ngspice's reading of
-libraries, forked, across its upgrades).
+actions take a copy as their models. A deck includes the files of the
+sections that the descriptor gives every corner, its MOSFET corner, and
+then that corner's passive corner (pdks_and_tools.md, "Corners vary MOSFETs
+only; ..."). A sky130A session's loading fell from 6.6 s of CPU to 1.0 s,
+with results the same to the bit, which a conformance case checks at every
+MOSFET corner with every passive corner (!253). *Rejected:* writing a
+section's lines into the deck (GF180MCU's corners hold their models in the
+sections that they refer to, 168 kB in each of its requests, which would
+then differ between the two copies); a library of each corner's sections
+alone, which a build action extracts (a section's includes are relative to
+its library, so only a directory that holds the models can hold it, and a
+descriptor that a tool changes, as the Miller OTA's passive sweep does,
+would name sections that it lacks); keeping `.lib` for a library whose
+sections include no files, GF180MCU's (a rule per library, under which one
+that came to include them would load slowly without a word); patching
+ngspice to read a library's includes for the section that it keeps alone
+(ngspice's reading of libraries, forked, across its upgrades).
+
+**A circuit without the PDK's resistors and capacitors simulates at the
+typical passive corner, whichever its condition names.** Its deck takes the
+typical passive corner's sections where its package, the bench's modules
+and every module that they place, has no PDK resistor, no PDK capacitor and
+no module of SPICE text, as an extracted netlist, whose devices nothing
+here reads (`pdk_passives` in ic/ledare/sim/simulator.py); ideal elements
+don't count. So its five passive corners' requests are one, which a pool
+simulates once, as it simulates each distinct request once, for every
+caller alike: specs, sweeps, the symmetry test and the electromigration
+check, whose sessions at its 25 corner pairs fell from 5,550 to 1,950
+(proposals/electromigration.md, step 8). It holds as no MOSFET's model
+reads a passive corner's parameters: of SKY130's, the 23 that its r+c/
+files set apart and that the files of its MOSFET corners read are read by
+its resistors' and capacitors' models alone (the MIM and VPP capacitors,
+the varactors, the high and xhigh poly resistors and `res_iso_pw`), and
+GF180MCU's passive sections set `rsh_*`, `mim_corner_*` and `mc_c_cox_*`,
+which only its resistors' and MIM capacitors' sections read (its MOSFETs
+read `rsh_*_m`). A conformance case on each PDK guards it, simulating a
+circuit of its MOSFETs with an ideal resistor and capacitor with each
+passive corner's sections in place of the typical one's, the same to the
+bit, so that a PDK whose MOSFETs read them fails there; a device kind that
+the circuit format gains whose model reads them, as a varactor's, joins
+`pdk_passives`. *Rejected:* a circuit without a cell that a passive corner's
+sections define (SKY130's sections of a MOSFET corner with a passive
+corner define every cell); the electromigration check's planner simulating
+only the typical passive corner for such a block (the specs, the sweeps and
+the symmetry test would simulate five alike, and the check would decide
+for the simulator); simulating every passive corner and solving the
+repeated currents once, as the check also does (it saves the solve, not
+the 3,600 sessions); a statement of the block's or its spec's that it has
+no passives (one that could go stale, where the netlist says it).
 
 **Simulations save only the testbench's nets and sources.** ngspice saves
 every node by default, and an extracted netlist has a node per piece of

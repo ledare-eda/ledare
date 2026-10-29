@@ -54,10 +54,13 @@ py_library(
 )
 
 # A variant's electromigration check simulates an inverter of Ledare's own
-# (ic/ledare/layout/electromigration_case.py) at every MOSFET corner and supply of
-# its use on gf180mcuD, in process.
+# (ic/ledare/layout/electromigration_case.py) at every MOSFET corner with
+# every passive corner and each supply of its use on gf180mcuD, in process.
 py_test(
     name = "sweep_test",
+    # Small: 9.7 s at a load average of 47, beside other builds. The
+    # inverter has no PDK resistor or capacitor, so its five passive
+    # corners simulate as one.
     size = "small",
     srcs = ["sweep_test.py"],
     deps = [

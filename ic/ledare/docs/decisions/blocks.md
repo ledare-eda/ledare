@@ -1486,11 +1486,14 @@ picture already exercises `spacing`).
 ## Miller OTA
 
 **The SKY130 Miller OTA is sized against independent passive model corners.**
-Its ordinary PDK corners vary MOSFETs only. Re-sizing for the stage's 1 pF
+Its spec's tests name no passive corner, so they measure with typical
+resistors and capacitors (specs.md, "A test names the passive corners at
+which it measures, ..."). Re-sizing for the stage's 1 pF
 load exposed phase margins below 40° in the original design at the model
 library's independent resistor/capacitor extremes. A block-local sweep tool
-selects those library sections, preserves the existing MOS corner mapping,
-saves its exact PDK descriptor and also checks endpoint phase margins. The
+puts each of the descriptor's passive corners in place of the typical one
+at every MOSFET corner, so that the spec's tests run at it, saves its
+exact PDK descriptor and also checks endpoint phase margins. The
 selected geometry uses three longer parallel RZ strips: their smaller
 relative head contribution reduces global resistance spread at the desired
 total resistance; parallel strips do not average correlated process errors.
@@ -1511,7 +1514,10 @@ uncorrected extraction despite its known overlap artifact; tuning only
 nominal RZ (still below 50° at a passive corner);
 reducing second-stage current alone (loses stability or high-capacitance
 bandwidth); treating arbitrary geometry percentages as process bounds;
-adding general passive-corner infrastructure before a second block needs it.
+adding general passive-corner infrastructure before a second block needs it
+(step 8 of proposals/electromigration.md added it for the electromigration
+test, and the spec's tests could name the passive corners now, which would
+move its results and multiply its simulations).
 
 **The Miller OTA's layout is a picture per PDK: frames side by side on
 gf180mcuD, a stack and its compensation on sky130A.** It draws
@@ -1586,8 +1592,8 @@ parameter file, and the electromigration test checks it (verification.md,
 "A layout's wires and cuts are held to the PDK's electromigration
 limits ..."): at worst a strap joined at one end carries 0.619 mA per µm
 and a landing's `via1` 0.165 mA a cut, 0.92 and 0.91 of their limits at
-125 °C, at ff and 1.1 of the supply, the most of every MOSFET corner and
-supply of its use. The width sizes the tracks that collect the mirror's sources
+125 °C, at ff and 1.1 of the supply, the most of every MOSFET corner,
+passive corner and supply of its use. The width sizes the tracks that collect the mirror's sources
 and the lower sink row's too, which a statement on nets can't leave
 narrower. *Rejected:* 0.84 µm, the strap's own need (each via where
 the supplies meet one cut at each level, up to 1.6 times the limit); 0.42

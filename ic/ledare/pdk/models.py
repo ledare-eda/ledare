@@ -13,7 +13,8 @@ It fails to build if a library can't be split (sections.py), if a
 reference names a section that its library doesn't define, if two of
 its files would be one, a section's and a file of the PDK's or two
 sections' (section `a.b` of `lib.spice` and section `b` of
-`lib.spice.a`), or if a section or an include that the descriptor names
+`lib.spice.a`), or if a section or an include that the descriptor names,
+of every corner or of a MOSFET corner or of a passive corner with it,
 isn't in the copy.
 
     models --descriptor=<pdk>.textproto --root=<PDK_ROOT's directory>
@@ -141,6 +142,12 @@ def main(argv: Sequence[str]) -> int:
         for library in [
             *simulation.always,
             *(library for corner in simulation.corners for library in corner.libs),
+            *(
+                library
+                for corner in simulation.corners
+                for passives in corner.passive_corners
+                for library in passives.libs
+            ),
         ]
     ]
     copy(

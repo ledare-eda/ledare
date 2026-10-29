@@ -598,12 +598,12 @@ The electromigration test, `:<block>_<pdk>_electromigration`
 layout action drew: it splits each net's current, at the DC states and
 over the periods of the activities that the spec declares, at the
 junction temperature and each supply that the use states and every
-MOSFET corner, with resistors and capacitors typical, over a mesh of the
-net's metal on each layer, and holds each wire's cross-sections, their
-current over their length, the wire's width, and each cut, to the PDK's
-limits there, the worst of every state, activity and condition: an
-activity's current by each figure that the PDK limits, its average, its
-average in a direction and its RMS. So a width that a picture states
+MOSFET corner with every passive corner, over a mesh of the net's metal
+on each layer, and holds each wire's cross-sections, their current over
+their length, the wire's width, and each cut, to the PDK's limits there,
+the worst of every state, activity and condition: an activity's current
+by each figure that the PDK limits, its average, its average in a
+direction and its RMS. So a width that a picture states
 (`width`) is what it measures, and a wire at its layer's least width that
 carries a supply's current fails it, as the Miller OTA's do, which its
 block lists in `known_overcurrents` (see
@@ -796,7 +796,12 @@ diff -r scratch/before scratch/after
    layers that no source limits (`unlimited`), and each conductor's and
    cut's resistance, typical, high and low. Every descriptor gives limits
    (`tech_test`'s `DescriptorTest`), and the electromigration test fails
-   on a PDK without them (see [Checks](#checks)).
+   on a PDK without them (see [Checks](#checks)). Its `simulation`
+   section gives each MOSFET corner the sections of its models' own
+   library, and with each the sections of every corner of the resistors
+   and capacitors (`Corner.passive_corners`), which `pdk_test` and the
+   conformance suite (`//ic/ledare/pdk:conformance_<pdk>`) check
+   (decisions/pdks_and_tools.md, "Corners vary MOSFETs only; ...").
 2. Add the PDK to the layout tests, which list the PDKs they run on: the
    three `for pdk in [...]` loops in `ic/ledare/layout/BUILD.bazel`
    (`check_test_<pdk>`, `rows_check_test_<pdk>` and

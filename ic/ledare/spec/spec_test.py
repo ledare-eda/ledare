@@ -39,6 +39,7 @@ from ic.ledare.spec.conditions import (
     Condition,
     corners,
     nominal,
+    passive_corners,
     pvt,
     supplies,
     sweep,
@@ -103,6 +104,33 @@ class ConditionsTest(unittest.TestCase):
     def test_describe(self) -> None:
         (condition,) = (corners("ss") * sweep("vcm", 0.9)).resolve(_sky130())
         self.assertEqual(condition.describe(), "ss, 27 °C, vdd 1.8 V, vcm=0.9")
+
+    def test_passive_corners_are_a_dimension_of_their_own(self) -> None:
+        """A condition that names no passive corner has the typical one,
+        which neither its description nor its report says; one that names
+        another says it, beside its MOSFET corner."""
+        (typical,) = corners("ss").resolve(_sky130())
+        self.assertEqual(typical.passive_corner, "tt")
+        self.assertEqual(typical.proto().passive_corner, "")
+        conditions = list((corners("ss") * passive_corners()).resolve(_sky130()))
+        self.assertEqual(
+            [(c.corner, c.passive_corner) for c in conditions],
+            [("ss", p) for p in ("tt", "ll", "hh", "hl", "lh")],
+        )
+        self.assertEqual(conditions[0], typical)
+        hl = conditions[3]
+        self.assertEqual(hl.describe(), "ss, passives hl, 27 °C, vdd 1.8 V")
+        self.assertEqual(hl.proto().passive_corner, "hl")
+        self.assertEqual(
+            reading.describe_condition(hl.proto()), "ss, passives hl, 27 °C, vdd 1.8 V"
+        )
+        self.assertEqual(
+            reading.describe_condition(typical.proto()), "ss, 27 °C, vdd 1.8 V"
+        )
+        with self.assertRaisesRegex(ValueError, "unknown passive corner 'ht'"):
+            passive_corners("ht")
+        with self.assertRaisesRegex(ValueError, "reserved"):
+            sweep("passive_corner", 1)
 
 
 class ExpectTest(unittest.TestCase):

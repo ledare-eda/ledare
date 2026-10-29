@@ -27,13 +27,56 @@ supported PDK and caches each one's results independently.
 GF180MCU uses the same tools but differs in voltages, metal stacks and model
 library structure, which exposes hidden assumptions.
 
-**Corners vary MOSFETs only.** The standard corners ("tt", "ff", "ss", "fs",
-"sf") mean the same on every PDK: MOSFET process corners, with resistors and
-capacitors typical. This is how SKY130's corner sections work; GF180MCU's
-descriptor follows it. Resistor and capacitor corners will be a separate
-dimension of conditions.
+**Corners vary MOSFETs only; the resistors' and capacitors' corners are a
+dimension of conditions of their own, named alike on every PDK, as SKY130
+pairs them.** The standard corners ("tt", "ff", "ss", "fs", "sf") mean the
+same on every PDK: MOSFET process corners, with resistors and capacitors
+typical. The passive corners ("tt", "ll", "hh", "hl", "lh") are two letters,
+the resistance's and then the capacitance's, h for high, l for low and t
+for typical ("hl": high resistance, low capacitance), and vary the
+resistors and capacitors alone. A condition takes one of each
+(ic/ledare/spec/conditions.py, `corners()` and `passive_corners()`), and
+one that names no passive corner has typical resistors and capacitors.
+The descriptor gives each MOSFET corner its sections, then each of its
+passive corners' (`Corner.passive_corners`), which a deck includes in
+that order, so that each PDK's corners come from its models' own sections:
+SKY130's library has a section of each MOSFET corner with each passive
+corner ("ff_hl", and "ff" with typical passives, "hl" with typical MOSFETs),
+and none of either alone, so each passive corner of a MOSFET corner is
+that section, and the MOSFET corner has no section of its own; GF180MCU's
+gives its MOSFETs', its resistors' ("res_ss", "res_ff") and its MIM
+capacitors' ("mimcap_ss", "mimcap_ff") corners apart, so a MOSFET corner
+is its section, and each passive corner of it a resistors' section with a
+capacitors', the same with every MOSFET corner. SKY130's passive corners
+couple the two: each of its r+c/ files sets the resistors and the
+capacitors together, with the metals' resistances and widths, "hh" taking
+the metals' resistances 70 % of the way to their extreme (its met1 0.139 Ω
+a square, against 0.125 typical and 0.145 in "hl") and "hl" all of the way;
+its high-resistance poly resistors' spread is the same in both, but generic
+poly, its contacts and the diffusion and well resistances differ. A deck at
+a MOSFET corner and typical passives is the deck that the MOSFET corner
+alone was, and a circuit without the PDK's resistors and capacitors
+simulates at the typical passive corner whichever its condition names
+(netlists_and_simulation.md, "A circuit without the PDK's resistors and
+capacitors ..."). pdk_test.py checks that every descriptor has the MOSFET
+corners and, with each, the passive corners that conditions.py names, and
+conformance_test.py that a passive corner moves the resistor and the
+capacitor as its letters say, the same to the bit at every MOSFET corner,
+and leaves the MOSFETs as their corner has them, to the bit.
 *Rejected:* tying passive corners to MOSFET corners (GF180MCU's "ff" would then
-mean something different from SKY130's).
+mean something different from SKY130's); resistors' corners alone, with
+typical capacitors (SKY130's files can't express them: each r+c/ file sets
+both, a second one would define every parameter twice, and a file of
+Ledare's own would be a corner that the foundry doesn't define); the
+resistors' and the capacitors' corners as two dimensions (SKY130 defines
+five of their nine combinations); a list of passive corners beside the
+MOSFET corners, each with the files that a deck adds to any MOSFET
+corner's (SKY130's MOSFET corners would then be its files, not its
+sections, with its `.param` lines in the descriptor, and every deck on
+SKY130 would change, rerunning each of its simulations for the same
+results); a passive corner with a MOSFET corner's sections chosen by
+their names (SKY130's "<corner>_<passive corner>", as the Miller OTA's
+passive sweep chose them: a rule of one PDK's naming).
 
 **Mixed corners are named NMOS first.** "fs" is a fast NMOS with a slow PMOS
 on every PDK. SKY130 names its corner sections the other way around, so its
@@ -47,7 +90,10 @@ descriptors and the netlister, where blocks can't hit them.
 stack: fingers match parallel devices, mismatch scales with parallel devices,
 mismatch is present and reproducible, corners order NMOS and PMOS currents as
 named, and resistors and capacitors are typical at every corner and match the
-descriptor's estimates. Its first run found SKY130's reversed corner names.
+descriptor's estimates; each passive corner moves the resistor and the
+capacitor as its letters say, alike at every MOSFET corner, and leaves the
+MOSFETs as they are, to the bit, which a circuit without the PDK's resistors
+and capacitors relies on. Its first run found SKY130's reversed corner names.
 
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the

@@ -158,12 +158,12 @@ max_area { square_meters: 30.5e-12 }
   supplies, as fractions of the nominal supply: the electromigration test
   holds the layout's wires and cuts to the PDK's limits at that
   temperature, with the currents of each of those supplies at every
-  MOSFET corner, with resistors and capacitors typical, and finds the
-  field by its type. Every use states it (125 °C on gf180mcuD and 90 °C
-  on sky130A, the only temperature that SKY130's limits cover, at
-  supplies of 0.9, 1.0 and 1.1, each value's source in its comment, as
-  `SAR_ADC` states the SAR ADC's blocks'), or the test fails, naming the
-  target, the PDK and the field
+  MOSFET corner with every passive corner, and finds the field by its
+  type. Every use states it (125 °C on gf180mcuD and 90 °C on sky130A,
+  the only temperature that SKY130's limits cover, at supplies of 0.9,
+  1.0 and 1.1, each value's source in its comment, as `SAR_ADC` states
+  the SAR ADC's blocks'), or the test fails, naming the target, the PDK
+  and the field
   ([decisions/specs.md](decisions/specs.md#requirements)):
 
   ```text
@@ -395,9 +395,16 @@ class InverterSpec(
         expect(delay, "delay", "s").at_most(required.max_delay.seconds)
 ```
 
-* Conditions combine with `*`: `corners()`, `temperatures(...)`,
+* Conditions combine with `*`: `corners()` (the MOSFETs'),
+  `passive_corners()` (the resistors' and capacitors': "tt", "ll", "hh",
+  "hl", "lh", the resistance's letter first, each moving both together, as
+  SKY130's library pairs them: "hl" raises the resistances and lowers the
+  capacitances), `temperatures(...)`,
   `supplies(...)` (fractions of the nominal supply), `sweep(name, ...)` (read
-  as `condition[name]`) and `monte_carlo(n)`.
+  as `condition[name]`) and `monte_carlo(n)`. A dimension that a test
+  doesn't name takes its nominal value: the typical corners, 27 °C and
+  the nominal supply; so a test whose figure a resistor or a capacitor
+  moves names the passive corners that it measures at.
 * `expect(value, label, unit)` followed by `at_least`, `at_most`, `between`,
   `within` or `within_relative`; `expect_true(...)` for functional checks.
   Keep labels stable: reports track them over time. A label names what is
@@ -456,7 +463,8 @@ class InverterSpec(
   condition, with the schematic under test, for each device's current,
   and compares the drops in the wiring of the block's matched groups of
   MOSFETs at those currents; the electromigration test simulates every
-  state at its use's temperature and supplies, at every MOSFET corner, as wear
+  state at its use's temperature and supplies, at every MOSFET corner with
+  every passive corner, as wear
   follows the largest current that a block sustains (declare the states
   that carry it, as the current DAC declares full scale both ways); the
   children test checks
@@ -925,8 +933,8 @@ trivially.
 The electromigration test holds the current in the layout's wires and
 cuts, at each DC state and over each activity's period that the spec
 declares, simulated at the junction temperature and each supply that the
-use's requirements state and every MOSFET corner, with resistors and
-capacitors typical, the worst of them, to the PDK's limits there: per µm
+use's requirements state and every MOSFET corner with every passive
+corner, the worst of them, to the PDK's limits there: per µm
 of a wire's drawn width, the current through each cross-section of its
 metal over its length, and per cut of a via or contact, with the current
 leaving at each pin alone, at either end or its middle, and at every pin

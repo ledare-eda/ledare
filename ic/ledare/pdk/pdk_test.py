@@ -7,6 +7,7 @@ import unittest
 
 from ic.ledare import units
 from ic.ledare.pdk import pdk, pdk_pb2, sections
+from ic.ledare.spec import conditions
 
 _PDKS = ("sky130A", "gf180mcuD")
 
@@ -20,15 +21,28 @@ class DescriptorTest(unittest.TestCase):
                 [c.name for c in descriptor.resistor_classes],
                 [c.name for c in descriptor.capacitor_classes],
                 [c.name for c in descriptor.simulation.corners],
+                *(
+                    [p.name for p in c.passive_corners]
+                    for c in descriptor.simulation.corners
+                ),
             ):
                 with self.subTest(pdk=name, field=field):
                     self.assertEqual(field, sorted(field))
 
     def test_every_pdk_has_the_standard_corners_and_core_devices(self) -> None:
+        """Every PDK has the MOSFET corners that `conditions.corners()`
+        names, and with each of them the passive corners that
+        `conditions.passive_corners()` names."""
         for name in _PDKS:
             loaded = pdk.load(name)
-            corners = [c.name for c in loaded.descriptor.simulation.corners]
-            self.assertEqual(corners, ["ff", "fs", "sf", "ss", "tt"])
+            corners = loaded.descriptor.simulation.corners
+            self.assertEqual([c.name for c in corners], sorted(conditions.ALL_CORNERS))
+            for corner in corners:
+                with self.subTest(pdk=name, corner=corner.name):
+                    self.assertEqual(
+                        [p.name for p in corner.passive_corners],
+                        sorted(conditions.ALL_PASSIVE_CORNERS),
+                    )
             loaded.device_class("core")
 
     def test_library_sections_are_files_of_the_copies(self) -> None:
@@ -38,6 +52,8 @@ class DescriptorTest(unittest.TestCase):
             libraries: list[pdk_pb2.LibSection] = list(simulation.always)
             for corner in simulation.corners:
                 libraries.extend(corner.libs)
+                for passives in corner.passive_corners:
+                    libraries.extend(passives.libs)
             for root in (pdk.models_root(loaded), pdk.mismatch_root(loaded)):
                 for library in libraries:
                     own = sections.section_file(library.file, library.section)

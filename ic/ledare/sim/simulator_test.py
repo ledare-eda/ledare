@@ -26,6 +26,7 @@ from ic.ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
+    inout,
     inp,
     out,
     schematic,
@@ -42,6 +43,7 @@ from ic.ledare.sim.simulator import (
     Tran,
     _ngspice,
     _Simulator,
+    pdk_passives,
     probe_vector,
 )
 
@@ -629,6 +631,126 @@ class PdkCircuitTest(unittest.TestCase):
         changed.simulation.spiceinit.append("set soacheck")
         with self.assertRaisesRegex(SimulationError, "soacheck"):
             _Simulator(Pdk(changed), "tt").request(_rc_bench(), [Op()])
+
+    def test_a_deck_includes_its_mosfet_corners_sections_then_its_passive_corners(
+        self,
+    ) -> None:
+        """At a MOSFET corner and a passive corner, a deck of a circuit with
+        a PDK resistor includes the sections that the descriptor gives
+        every corner, the MOSFET corner's and then its passive corner's:
+        GF180MCU's MOSFET corner and its resistors' and capacitors' sections
+        apart, SKY130's section of the two together, which its mixed
+        corners name PMOS first. A circuit without the PDK's resistors and
+        capacitors, of ideal elements here, takes the typical passive
+        corner's sections at every passive corner."""
+
+        def included(
+            name: str, corner: str, passive: str, pdk_resistor: bool
+        ) -> list[str]:
+            pdk = pdk_lib.load(name)
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("VR", parts.vsource(1.0), p="r", n=GROUND)
+            resistor = (
+                pdk.resistor_class("poly_high").resistor(l=10_000)
+                if pdk_resistor
+                else parts.resistor(1e3)
+            )
+            pins = {"body": GROUND} if pdk_resistor else {}
+            netlist.add("R", resistor, a="r", b=GROUND, **pins)
+            bench = netlist.build("resistor", [ground(GROUND)])
+            deck = _Simulator(pdk, corner, passive_corner=passive).deck(
+                bench, [Op()], Path("/out")
+            )
+            return [
+                line.split(".")[-2]
+                for line in deck.splitlines()
+                if line.startswith(".include") and line.endswith('.section"')
+            ]
+
+        for name, corner, passive, expected in (
+            ("gf180mcuD", "ff", "hl", ["cap_mim", "ff", "res_ss", "mimcap_ff"]),
+            (
+                "gf180mcuD",
+                "tt",
+                "tt",
+                ["cap_mim", "typical", "res_typical", "mimcap_typical"],
+            ),
+            ("sky130A", "fs", "hl", ["sf_hl"]),
+            ("sky130A", "tt", "lh", ["lh"]),
+            ("sky130A", "sf", "tt", ["fs"]),
+        ):
+            with self.subTest(pdk=name, corner=corner, passive_corner=passive):
+                self.assertEqual(included(name, corner, passive, True), expected)
+        for name, corner, passive, expected in (
+            (
+                "gf180mcuD",
+                "ff",
+                "hl",
+                ["cap_mim", "ff", "res_typical", "mimcap_typical"],
+            ),
+            ("sky130A", "fs", "hl", ["sf"]),
+        ):
+            with self.subTest(pdk=name, corner=corner, ideal=passive):
+                self.assertEqual(included(name, corner, passive, False), expected)
+        with self.assertRaisesRegex(
+            SimulationError,
+            "gf180mcuD has no passive corner 'ht' with its corner ff; it has hh, "
+            "hl, lh, ll, tt",
+        ):
+            _Simulator(pdk_lib.load("gf180mcuD"), "ff", passive_corner="ht").deck(
+                _source_bench(), [Op()], Path("/out")
+            )
+
+    def test_pdk_passives_are_found_in_every_module(self) -> None:
+        """A PDK resistor or capacitor inside a module that the bench places
+        counts as one in the bench, and so does a module of SPICE text, as
+        an extracted netlist's, whose devices nothing reads; ideal elements
+        and MOSFETs don't."""
+        pdk = pdk_lib.load("gf180mcuD")
+        side = pdk.capacitor_class("mim").descriptor.min_width_nm
+        devices = {
+            "resistor": (
+                pdk.resistor_class("poly_high").resistor(l=10_000),
+                {"a": "a", "b": "y", "body": "y"},
+            ),
+            "capacitor": (
+                pdk.capacitor_class("mim").capacitor(w=side, l=side),
+                {"a": "a", "b": "y"},
+            ),
+            "ideal": (parts.resistor(1e3), {"a": "a", "b": "y"}),
+        }
+        found: dict[str, bool] = {}
+        for name, (part, pins) in devices.items():
+            # Ideal elements go in a testbench's module alone.
+            child = (
+                Netlist(kind=circuit_pb2.Module.TESTBENCH)
+                if name == "ideal"
+                else Netlist()
+            )
+            child.add("D", part, **pins)
+            block = child.build(f"child_{name}", [inout("a"), inout("y")])
+            netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+            netlist.add("VIN", parts.vsource(1.0), p="in", n=GROUND)
+            netlist.add("X1", block, a="in", y=GROUND)
+            bench = netlist.build(f"bench_{name}", [ground(GROUND)])
+            top = next(m for m in bench.package.modules if m.name == bench.package.top)
+            self.assertFalse(
+                any(d.WhichOneof("kind").startswith("pdk") for d in top.netlist.devices)
+            )
+            found[name] = pdk_passives(bench.package)
+        self.assertEqual(found, {"resistor": True, "capacitor": True, "ideal": False})
+        mosfets = _bench(buffer(NoParameters(), pdk), 3.3, 0).package
+        self.assertFalse(pdk_passives(mosfets))
+        extracted = circuit_pb2.Package()
+        extracted.CopyFrom(mosfets)
+        extracted.modules.add(
+            name="extracted",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            external_spice=circuit_pb2.ExternalSpice(
+                subckt="extracted", spice=".subckt extracted a\n.ends\n"
+            ),
+        )
+        self.assertTrue(pdk_passives(extracted))
 
     def test_source_updates_retain_one_physical_mismatch_sample(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")

@@ -369,7 +369,8 @@ class ElectromigrationTest(unittest.TestCase):
         self.assertEqual(report.error, "")
         self.assertEqual(
             report.conditions,
-            "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and 3.63 V",
+            "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, "
+            "vdd 2.97, 3.3 and 3.63 V",
         )
         self.assertEqual({net.net for net in report.nets}, {"vdd", "vss", "y"})
         vdd = next(net for net in report.nets if net.net == "vdd")
@@ -400,7 +401,8 @@ class ElectromigrationTest(unittest.TestCase):
         self.assertIn(
             "enters a piece of vdd's metal that no pin leads out of", pinless.error
         )
-        self.assertEqual(len(pinless.error.splitlines()), 15)
+        # A line at each MOSFET corner with each passive corner and supply.
+        self.assertEqual(len(pinless.error.splitlines()), 75)
         self.assertEqual(sweep._electromigration(pinless), "error")
 
 

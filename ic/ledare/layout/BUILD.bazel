@@ -714,10 +714,13 @@ py_library(
 
 # The network, the currents and the report, on cells of Ledare's own,
 # with currents given rather than simulated, but for one DC state of a
-# spec simulated at every MOSFET corner and supply of its use through the pool's
-# benches, in process.
+# spec simulated at every MOSFET corner with every passive corner and
+# each supply of its use through the pool's benches, in process.
 py_test(
     name = "electromigration_test",
+    # Small: 16.7 s at a load average of 47, beside other builds, most of
+    # it the inverter's activity's transients. The inverter has no PDK
+    # resistor or capacitor, so its five passive corners simulate as one.
     size = "small",
     srcs = ["electromigration_test.py"],
     deps = [
