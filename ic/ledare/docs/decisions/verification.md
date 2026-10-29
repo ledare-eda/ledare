@@ -1188,18 +1188,21 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 ## The electromigration test
 
 **A layout's wires and cuts are held to the PDK's electromigration limits
-by a test per block and PDK, at the DC states that its spec declares, at
-every MOSFET corner and each supply that its use states.**
+by a test per block and PDK, at the DC states and over the periods of the
+activities that its spec declares, at every MOSFET corner and each supply
+that its use states.**
 `:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration.py),
 which `_layout_checks` in ledare.bzl makes beside the symmetry and
 matching tests for every block with a layout, reads the cells and the
 circuit that the layout action drew (LedareLayoutInfo), and each DC
-state's device currents (specs.md, "Hooks and DC states") from a pool of
-its own, `name_<pdk>_electromigration_simulations`
-(`electromigration_simulations` in ic/ledare/spec/simulation.bzl), which
-its program plans in two stages, the operating point with the schematic
-under test, then each device held at its terminals' voltages
-(operating_point.py), as cached actions keyed by their requests. A rule
+state's and each activity's device currents (specs.md, "Hooks, DC states
+and activities") from a pool of its own,
+`name_<pdk>_electromigration_simulations` (`electromigration_simulations`
+in ic/ledare/spec/simulation.bzl), which its program plans, a DC state in
+two stages, the operating point with the schematic under test, then each
+device held at its terminals' voltages (operating_point.py), and an
+activity in one, its transient (below), as cached actions keyed by their
+requests. A rule
 writes its arguments from LedareBlockInfo and LedareLayoutInfo, as the
 symmetry test's. It isn't a case of the spec: it changes nothing that a
 spec measures, and a block that fails it isn't a known post-layout
@@ -1207,22 +1210,24 @@ failure. It simulates each state at the use's junction temperature and
 each supply that the use states, at every MOSFET corner, with resistors
 and capacitors typical (specs.md, "A use states where its chip runs for
 its lifetime, ..."; pdks_and_tools.md, "Corners vary MOSFETs only"):
-`corners()`, the typical first, a bench of the pool each
-(`conditions_of`, `catalog`). It takes, wire by wire, the worst of every
-state at every condition, as wear follows the largest current that a
-block sustains, which the corner and the supply move, and not alike for
-every net (proposals/electromigration.md, step 3). Its
+`corners()`, the typical first, a bench of the pool each for the DC
+states and one for the activities (`conditions_of`, `catalog`). It takes,
+wire by wire, the worst of every state and activity at every condition,
+as wear follows the largest current that a block sustains, which the
+corner and the supply move, and not alike for every net
+(proposals/electromigration.md, step 3). Its
 ElectromigrationReport (verification.proto) has, for each net that
 carries current, 1 pA or more (less is leakage), its largest current;
 for each layer of its metal, its worst cross-section against the limit,
 with its length (the wire's width), place and the drawn shapes that it
 crosses, and for each cut layer its worst cut, each with the state, the
-condition, the set of resistances and the exit that put the most through
-it; and every wire and cut over its limit (below). Where several put as
-much through it within rounding, it names the earliest in the order that
-the check takes them: the sets of resistances, typical first, then the
-exits, then the conditions, the typical corner first and the use's
-supplies in its order, then the states, in the spec's order; so a
+condition, the set of resistances, the exit and the figure (below) that
+put the most of its limit through it; and every wire and cut over its
+limit (below). Where several put as much through it within rounding, it
+names the earliest in the order that the check takes them: the sets of
+resistances, typical first, then the exits, then the conditions, the
+typical corner first and the use's supplies in its order, then the
+states, in the spec's order, and the activities and their figures; so a
 current that the corners don't vary, as a resistor's, names the typical
 corner. *Rejected:* a case of the spec (as above); drawing the layout
 again, as the matching test once did (the folded cascode's takes 363 s);
@@ -1388,6 +1393,91 @@ loops); Magic's `extresist` (its resistors have no widths, and it merges
 them); a poly shape as one node joining its contacts, as the probe made
 it (it could short two pieces of metal through a gate at 0 Ω).
 
+**A switching block's wires are held over the period that each
+activity's transient ends with, through a 0 V source at each terminal of
+its devices, placed in the testbench.** An activity (specs.md, "Hooks, DC
+states and activities") is a testbench that places the block once,
+driven as its use drives it without pause, the transient that simulates
+it and its period: the check simulates a copy of the testbench with the
+block's devices, at every level of its hierarchy, placed in it instead,
+each terminal joined to its net through a 0 V source
+(`operating_point.metered`), whose current ngspice saves, as it saves
+every source of a testbench, and takes each terminal's current over the
+transient's last period, interpolated at its start
+(`Waveforms.over`). A device's every terminal is placed, as over a
+period its gate and bulk carry what charges its capacitances, on the
+comparators a quarter to two fifths of what the drains carry: a MOSFET's
+gate current enters the poly over its fingers' channels, and its bulk's
+the tap of its bulk's net nearest each finger (`_nearest_tap`), as the
+well carries it least far there and the check has no network of the
+well's resistance; a resistor's body's, the tap nearest each strip; a
+bulk whose net has no tap in the cell leaves through the substrate, past
+the cell's wires. A capacitor that draws current fails the test, as the
+check doesn't know where its current enters; none does at DC. The
+network is linear, so one solution per region where current enters, for
+each set of resistances and exit, gives every cross-section's and cut's
+current at every time as the regions' currents weighted, and each of the
+figures that the next entry holds is exact for currents linear between
+the transient's times (`_over_period`); what a net carries is reported
+as the average over the period of the larger of what its regions let in
+and what they draw, which counts current that flows between its regions,
+as a bulk's back to its tap, beside what its pins carry. An activity's
+currents balance, within
+`KCL_TOLERANCE`, at each time of the period, where no pin leads out, as
+a DC state's do.
+*Rejected:* ngspice's `savecurrents` (a BSIM4 device's channel current
+alone, without its charge currents) and `.probe` (devices at the top
+level only), each device's terminal voltages replayed as piecewise
+linear sources, the operating point's way extended (the charge currents
+would follow the interpolation between time points)
+(proposals/electromigration.md, "Over a period of activity"); the
+average over every period but the first, or a start that the activity
+states (the last is the furthest from the initial operating point, and
+the spec states how many come before it by the transient's stop time); a
+device's gate and bulk currents left out, as at DC (an internal net that
+joins drains to gates, a latch's, wouldn't balance, and the comparators'
+supplies would lose the junctions' charge); each bulk's current shared by
+every tap of its net (a far tap would carry what the near one does).
+
+**A current that reverses is held as the PDK's source holds it, by the
+figures that the descriptor gives; on SKY130, which gives no
+bidirectional figure, each direction's average to the steady limit and
+the RMS to the RMS limit (decided by the user).** Every wire and cut of
+an activity is held to the unidirectional limit, of a steady current, by
+its time average's size, as a DC state's current is (`FIGURES`,
+"average"); where the descriptor gives a bidirectional limit, as
+GF180MCU's design manual does (14.2: a current "averaged over one
+direction with the higher peak current", the other neglected), to it by
+its average in the direction with the higher peak ("bidirectional"); else
+by each direction's average to the unidirectional limit ("each
+direction"), the conservative bound where there is no reversing figure,
+as SKY130's tech LEF gives none; and where the descriptor gives an RMS
+limit, as SKY130's LEF does for its metals (`ACCURRENTDENSITY RMS`), its
+RMS current to it ("rms"). The report names the figure nearest its
+limit. On GF180MCU a current pulsed always one way is held by its time
+average to the unidirectional limit, as the manual defines it; one that
+reverses is held to the bidirectional limit by the higher peak's
+direction, and to the unidirectional limit by its time average too, so
+that a current that reverses little isn't loosened to the bidirectional
+limit by a glitch the other way: for a current that never reverses the
+bidirectional check is the looser, and for one that reverses evenly the
+average is near nothing. Between them it is stricter than the manual's
+rule read literally, by up to the two limits' ratio, 1.5: a strap at
++1 mA half the period and −0.1 mA the other half is held at 1.68 of the
+unidirectional limit by its time average, where the bidirectional one
+would hold it at 1.25 (electromigration_test.py). GF180MCU gives no RMS figure, and neither
+source a peak one. A figure is read through `Tech.reversing_limit`,
+which raises where the descriptor gives none (0), and asked of through
+`Tech.gives`, so that a missing figure can't pass for a limit, and the
+rule is the descriptor's figures, not a case for a PDK. *Rejected:* a
+bidirectional figure for SKY130 derived from GF180MCU's ratio of its
+bidirectional to its steady figures (another process's ratio, which no
+source of SKY130's gives); only the RMS on SKY130 (its average limit
+holds a current that reverses rarely, whose RMS is small); a threshold
+that classifies a current as reversing, as the bidirectional check
+alone would need (a constant that no source gives, and every
+transient's current reverses by a little).
+
 **Shortfalls are listed by PDK, net and layer, with the worst ratio
 accepted; a target opts out of the check by naming it.**
 `known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
@@ -1401,10 +1491,10 @@ checked, and a second wire of a listed layer passes within the bound,
 named in the report. `at_most` is a number above 1 and `why` isn't
 blank, or the BUILD file fails to load. `no_electromigration_check =
 "why"` says that the check has nothing to read: the test requires it
-where nothing declares a DC state, a spec that refuses them or a block
-without a spec (as the symmetry test's drops are listed for one), and
-refuses it where the spec declares one, so that it can't go stale; with
-it the test reports "unchecked: <why>". A block without a spec lists it
+where nothing declares a DC state or an activity, a spec that refuses
+both or a block without a spec (as the symmetry test's drops are listed
+for one), and refuses it where the spec declares either, so that it
+can't go stale; with it the test reports "unchecked: <why>". A block without a spec lists it
 too, as the rule is that an opt-out names the check, with a reason,
 wherever the check has nothing to read. It is the target's, a plain
 string, the same on every PDK, and a variant's own, as each is a use; a
@@ -1422,18 +1512,19 @@ that it misses).
 
 ## Deferred
 
-* **Electromigration of switching blocks and blocks of blocks.** The
-  electromigration test (above) checks no switching block, and no block
-  of blocks, even at DC:
+* **Electromigration of blocks of blocks.** The electromigration test
+  (above) checks no block of blocks, at a DC state or over an activity:
+  the buffer, which declares an activity, is reported as unchecked;
   [proposals/electromigration.md](../proposals/electromigration.md)'s
-  steps 5 and 6, decided and not built.
+  step 6, decided and not built.
 * **Electromigration at the resistors' and capacitors' corners.** The
   electromigration test simulates every MOSFET corner with resistors and
   capacitors typical, as the conditions have no dimension of passive
   corners yet (pdks_and_tools.md, "Corners vary MOSFETs only"), though
   both PDKs' models define them: GF180MCU's `res_ff` and `res_ss`
-  sections, SKY130's `ll`, `hh`, `hl` and `lh`. A resistor's current
-  moves with them: at `res_ff` the voltage divider draws 306 µA rather
+  sections, SKY130's `ll`, `hh`, `hl` and `lh`. A capacitor's corner
+  moves the charge of an activity's transient, and a resistor's current
+  moves with its corner at DC: at `res_ff` the voltage divider draws 306 µA rather
   than 246 µA at 1.1 of the supply, its worst wire 1.99 of its limit
   rather than 1.60, and wires and cuts within their limits at typical
   resistors fall short, its two-and-two variant's `m3` straps at 1.22

@@ -10,6 +10,7 @@ from ic.ledare.spec.spec import Spec, expect_true, spec
 class UnfinishedSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a test block, which no bench biases",
+    no_activity="a test block, which no bench drives",
 ):
     @spec()
     def test_ports(self, condition: Condition) -> None:

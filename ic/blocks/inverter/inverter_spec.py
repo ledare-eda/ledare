@@ -1,6 +1,7 @@
 """Specification of the inverter.
 
-What a use requires, the load and the limits on the delay, the energy and
+What a use requires, the load, the rate at which its input cycles, where
+its chip runs for its lifetime, and the limits on the delay, the energy and
 the area, are the requirements (`requirements/<pdk>.textproto`), whose
 comments say where each comes from.
 """
@@ -11,7 +12,13 @@ from ic.blocks.inverter.inverter_bench import InverterBench
 from ic.blocks.inverter.inverter_pb2 import InverterParameters, InverterRequirements
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
-from ic.ledare.spec.spec import Spec, expect, spec
+from ic.ledare.spec.spec import Activity, Spec, activity, expect, spec
+
+# The periods of the input that the activity's transient runs: the first
+# from the initial operating point, the input low and the output charged,
+# as at each period's end, and the second, which the electromigration test
+# measures.
+_ACTIVITY_PERIODS = 2
 
 
 class InverterSpec(
@@ -20,6 +27,19 @@ class InverterSpec(
 ):
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
+
+    @activity
+    def cycling(self, condition: Condition) -> Activity:
+        """The input cycling without pause at the use's rate, a rising and a
+        falling edge a period, into the use's load: what its use sustains
+        at most, each edge charging or discharging the load."""
+        period = 1 / self.requirements.rate.hertz
+        bench = self._bench(condition)
+        return Activity(
+            bench.cycling(period, self.requirements.load.farads),
+            bench.cycling_transient(period, _ACTIVITY_PERIODS),
+            period,
+        )
 
     def _load_bench(self, condition: Condition) -> BenchUse[InverterBench]:
         """The bench driving the requirements' load: its delay, and the

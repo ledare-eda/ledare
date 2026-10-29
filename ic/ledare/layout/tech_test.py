@@ -7,7 +7,14 @@ import unittest
 
 from google.protobuf import text_format
 
-from ic.ledare.layout.tech import NODE_LAYERS, RESISTANCES, Enclosure, Tech, TechError
+from ic.ledare.layout.tech import (
+    NODE_LAYERS,
+    RESISTANCES,
+    REVERSING,
+    Enclosure,
+    Tech,
+    TechError,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 
@@ -104,13 +111,18 @@ electromigration {
 """
 
 
-def _check_limit(test: unittest.TestCase, limit: pdk_pb2.CurrentLimit) -> None:
+def _check_limit(
+    test: unittest.TestCase, tech: Tech, layer: str, celsius: float, below: str = ""
+) -> None:
     """A limit of a steady current, and of a reversing one's average and of
-    the RMS current no lower, or none (0) where the source gives none."""
-    test.assertGreater(limit.unidirectional_ma, 0)
-    for other in (limit.bidirectional_ma, limit.rms_ma):
-        if other:
-            test.assertLessEqual(limit.unidirectional_ma, other)
+    the RMS current no lower, where the source gives those."""
+    steady = tech.current_limit(layer, celsius, below)
+    test.assertGreater(steady, 0)
+    for figure in REVERSING:
+        if tech.gives(layer, celsius, figure, below):
+            test.assertLessEqual(
+                steady, tech.reversing_limit(layer, celsius, figure, below)
+            )
 
 
 def _toy() -> Tech:
@@ -218,7 +230,7 @@ class PdkTest(unittest.TestCase):
         gf180 = self.gf180
 
         def limit(layer: str, celsius: float, below: str = "") -> float:
-            return gf180.current_limit(layer, celsius, below).unidirectional_ma
+            return gf180.current_limit(layer, celsius, below)
 
         self.assertEqual(limit("m1", 125), 0.67)
         self.assertEqual(limit("m4", 125), 0.67)
@@ -230,7 +242,18 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(limit("capm_via", 125), 0.18)
         self.assertEqual(limit("m3", 110), 1.0)
         self.assertEqual(limit("via1", 110), 0.28)
-        self.assertEqual(gf180.current_limit("m2", 125).bidirectional_ma, 1.0)
+        self.assertEqual(gf180.reversing_limit("m2", 125, "bidirectional"), 1.0)
+        self.assertEqual(gf180.reversing_limit("via1", 110, "bidirectional"), 0.42)
+        self.assertEqual(
+            gf180.reversing_limit("contact", 125, "bidirectional", "poly"), 0.21
+        )
+        self.assertTrue(gf180.gives("m5", 125, "bidirectional"))
+        self.assertFalse(gf180.gives("m1", 125, "rms"))
+        with self.assertRaisesRegex(
+            TechError,
+            "gf180mcuD's electromigration limits at 125 °C give no rms figure of m1",
+        ):
+            gf180.reversing_limit("m1", 125, "rms")
         self.assertEqual(limit("m1", 111), 0.67)
         self.assertEqual(limit("m1", 100), 1.0)
         self.assertEqual(limit("m1", 27), 2.09)
@@ -256,7 +279,7 @@ class PdkTest(unittest.TestCase):
         sky130 = self.sky130
 
         def limit(layer: str, celsius: float = 90) -> float:
-            return sky130.current_limit(layer, celsius).unidirectional_ma
+            return sky130.current_limit(layer, celsius)
 
         self.assertTrue(sky130.current_limits)
         self.assertEqual(limit("m1"), 2.8)
@@ -271,10 +294,19 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(limit("via4"), 2.49)
         self.assertEqual(limit("capm_via"), 0.48)
         self.assertEqual(limit("m1", 27), 2.8)
-        self.assertEqual(sky130.current_limit("m1", 90).rms_ma, 6.1)
-        self.assertEqual(sky130.current_limit("m5", 90).rms_ma, 22.34)
-        self.assertEqual(sky130.current_limit("via1", 90).rms_ma, 0)
-        self.assertEqual(sky130.current_limit("m3", 90).bidirectional_ma, 0)
+        self.assertEqual(sky130.reversing_limit("m1", 90, "rms"), 6.1)
+        self.assertEqual(sky130.reversing_limit("m5", 90, "rms"), 22.34)
+        self.assertFalse(sky130.gives("via1", 90, "rms"))
+        self.assertFalse(sky130.gives("m3", 90, "bidirectional"))
+        # A figure that the descriptor doesn't give, 0, is no limit.
+        with self.assertRaisesRegex(
+            TechError,
+            "sky130A's electromigration limits at 90 °C give no bidirectional "
+            "figure of m3",
+        ):
+            sky130.reversing_limit("m3", 90, "bidirectional")
+        with self.assertRaisesRegex(TechError, "give no rms figure of via1"):
+            sky130.reversing_limit("via1", 90, "rms")
         self.assertEqual(sky130.unlimited, {"li", "contact", "capm"})
         with self.assertRaisesRegex(TechError, "limits no current of li"):
             sky130.current_limit("li", 90)
@@ -405,12 +437,14 @@ class ErrorTest(unittest.TestCase):
 
     def test_current_limits_by_temperature_and_conductor(self) -> None:
         tech = self.tech
-        self.assertEqual(tech.current_limit("m1", 50).unidirectional_ma, 2)
-        self.assertEqual(tech.current_limit("m1", 60).unidirectional_ma, 1)
+        self.assertEqual(tech.current_limit("m1", 50), 2)
+        self.assertEqual(tech.current_limit("m1", 60), 1)
+        self.assertEqual(tech.reversing_limit("m1", 60, "bidirectional"), 1.5)
+        self.assertFalse(tech.gives("m1", 60, "rms"))
         # The entry for a contact's conductor, else the one for any.
-        self.assertEqual(
-            tech.current_limit("contact", 60, "poly").unidirectional_ma, 0.1
-        )
+        self.assertEqual(tech.current_limit("contact", 60, "poly"), 0.1)
+        with self.assertRaisesRegex(TechError, "toy limits no current of m2"):
+            tech.gives("m2", 60, "rms")
         with self.assertRaisesRegex(
             TechError, "limits at 100 °C give no one limit of contact on diff"
         ):
@@ -551,7 +585,7 @@ class DescriptorTest(unittest.TestCase):
                     if layer in tech.unlimited:
                         continue
                     with self.subTest(pdk=name, celsius=celsius, layer=layer):
-                        _check_limit(self, tech.current_limit(layer, celsius))
+                        _check_limit(self, tech, layer, celsius)
                 for cut in tech.rules.cuts:
                     if cut.name in tech.unlimited:
                         continue
@@ -559,9 +593,7 @@ class DescriptorTest(unittest.TestCase):
                         with self.subTest(
                             pdk=name, celsius=celsius, cut=cut.name, below=below
                         ):
-                            _check_limit(
-                                self, tech.current_limit(cut.name, celsius, below)
-                            )
+                            _check_limit(self, tech, cut.name, celsius, below)
             temperatures = [column.temperature.celsius for column in rules.columns]
             self.assertEqual(len(temperatures), len(set(temperatures)), name)
 

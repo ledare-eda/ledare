@@ -315,11 +315,11 @@ def differences(message: Message, other: Message, path: str = "") -> list[str]:
 
 def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
     """The benches of `instance`'s tests, at each of their conditions, as
-    the first stage of each measurement builds them, and each DC state
-    that its spec declares at the nominal condition, each with the name of
-    what declares it: "bench
+    the first stage of each measurement builds them, and each DC state and
+    each activity that its spec declares at the nominal condition, each
+    with the name of what declares it: "bench
     <test>/<condition>/<bench>/<sample>/<measurement>/<simulation>", each a
-    position, or "operating point <method>"."""
+    position, "operating point <method>" or "activity <method>"."""
     found: list[tuple[str, Block]] = []
     for entry in preparation.Catalog(instance).entries:
         method, call = entry.call.method(), entry.call
@@ -336,6 +336,13 @@ def benches(instance: spec_lib.Spec) -> list[tuple[str, Block]]:
     for state in spec_lib.dc_states(type(instance)):
         found.append(
             (f"operating point {state.name}", state.testbench(instance, condition))
+        )
+    for declared in spec_lib.activities(type(instance)):
+        found.append(
+            (
+                f"activity {declared.name}",
+                declared.activity(instance, condition).testbench,
+            )
         )
     return found
 

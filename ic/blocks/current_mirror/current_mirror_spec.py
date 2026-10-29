@@ -43,7 +43,10 @@ _LOWEST_INPUT = 5e-6
 _HIGHEST_INPUT = 20e-6
 
 
-class CurrentMirrorSpec(Spec[CurrentMirrorParameters, CurrentMirrorRequirements]):
+class CurrentMirrorSpec(
+    Spec[CurrentMirrorParameters, CurrentMirrorRequirements],
+    no_activity="biased at DC: a current mirror, whose DC state carries its current",
+):
     def _bench(self, condition: Condition) -> CurrentMirrorBench:
         return CurrentMirrorBench(self.dut, condition)
 

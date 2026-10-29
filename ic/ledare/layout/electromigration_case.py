@@ -1,9 +1,10 @@
 """An inverter of Ledare's own for the electromigration check's tests, in
 ic/ledare/layout and ic/ledare/sweep: its schematic and its layout
 (inverter_case.py), a spec that declares a DC state, its input at half the
-supply so that both MOSFETs conduct, a spec that refuses DC states, a
-use's lifetime (electromigration_case.proto), and a layout whose net's
-current has no way out."""
+supply so that both MOSFETs conduct, a spec that declares an activity, its
+input cycling into a load, and one that refuses both, a use's lifetime
+(electromigration_case.proto), and a layout whose net's current has no way
+out."""
 
 from __future__ import annotations
 
@@ -26,9 +27,15 @@ from ic.ledare.schematic.schematic import (
     out,
     supply,
 )
+from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec
+from ic.ledare.spec.spec import Activity, Spec
+
+# The period of the inverter's input in its activity, and the load that it
+# drives there.
+PERIOD_S = 2e-9
+LOAD_F = 20e-15
 
 
 @generator(
@@ -57,7 +64,43 @@ def midway_bench(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-class BiasedSpec(Spec[units_pb2.Length, Lifetime]):
+def toggling(dut: Block, condition: Condition) -> Activity:
+    """The inverter's input cycling, rising a quarter into each period and
+    falling three quarters in, in 20 ps, with the output into `LOAD_F`:
+    two periods, the second measured."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    edge = 20e-12
+    netlist.add(
+        "VA",
+        parts.vsource(
+            0,
+            transient=parts.pulse(
+                0,
+                condition.vdd,
+                delay_s=PERIOD_S / 4,
+                rise_s=edge,
+                fall_s=edge,
+                width_s=PERIOD_S / 2 - edge,
+                period_s=PERIOD_S,
+            ),
+        ),
+        p="a",
+        n=GROUND,
+    )
+    netlist.add("CL", parts.capacitor(LOAD_F), a="y", b=GROUND)
+    return Activity(
+        netlist.build("testbench", [ground(GROUND)]),
+        Tran(1e-12, 2 * PERIOD_S, max_step_s=5e-12),
+        PERIOD_S,
+    )
+
+
+class BiasedSpec(
+    Spec[units_pb2.Length, Lifetime],
+    no_activity="the inverter held midway, biased at DC",
+):
     """The inverter's spec, which declares one DC state, `midway`."""
 
     @spec_lib.operating_point(typical=True)
@@ -69,7 +112,20 @@ class LogicSpec(
     Spec[units_pb2.Length, Lifetime],
     no_operating_point="CMOS logic: no current at rest but leakage",
 ):
-    """The inverter's spec, which refuses DC states."""
+    """The inverter's spec, which refuses DC states and declares an
+    activity, `cycling`."""
+
+    @spec_lib.activity
+    def cycling(self, condition: Condition) -> Activity:
+        return toggling(self.dut, condition)
+
+
+class IdleSpec(
+    Spec[units_pb2.Length, Lifetime],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+    no_activity="a fixture whose input nothing drives",
+):
+    """The inverter's spec, which refuses DC states and activities."""
 
 
 def lifetime(

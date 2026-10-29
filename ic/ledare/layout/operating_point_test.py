@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import unittest
 
+import numpy as np
+
 from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import operating_point
@@ -9,7 +11,15 @@ from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import moderate_match
-from ic.ledare.schematic.schematic import GROUND, Block, Netlist, ground, inout
+from ic.ledare.schematic.schematic import (
+    GROUND,
+    Block,
+    Netlist,
+    SchematicError,
+    ground,
+    inout,
+)
+from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.sampling_error import assert_sigma
@@ -52,7 +62,10 @@ def _bench(dut: Block, condition: Condition) -> Block:
     return netlist.build("testbench", [ground(GROUND)])
 
 
-class _MirrorSpec(Spec[NoParameters, NoRequirements]):
+class _MirrorSpec(
+    Spec[NoParameters, NoRequirements],
+    no_activity="a fixture of the mirror's operating point: biased at DC",
+):
     @spec_lib.operating_point(typical=True)
     def fed(self, condition: Condition) -> Block:
         return _bench(self.dut, condition)
@@ -61,6 +74,7 @@ class _MirrorSpec(Spec[NoParameters, NoRequirements]):
 class _UnbiasedSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of the mirror whose spec declares no DC state",
+    no_activity="a fixture of the mirror whose spec declares no activity",
 ):
     pass
 
@@ -93,6 +107,103 @@ class DeviceCurrentsTest(unittest.TestCase):
         bench = netlist.build("testbench", [ground(GROUND)])
         with self.assertRaisesRegex(ValueError, "places .* 0 times"):
             operating_point.device_currents(bench, mirror, Condition(pdk))
+
+
+def _stack(pdk: pdk_lib.Pdk) -> Block:
+    """Two diode-connected NMOS in series, through a net of their own, mid."""
+    netlist = Netlist()
+    core = pdk.device_class("core")
+    unit = core.nmos(w=units.um(2), l=units.um(1))
+    netlist.add("M1", unit, d="iin", g="iin", s="mid", b="vss")
+    netlist.add("M2", unit, d="mid", g="mid", s="vss", b="vss")
+    return netlist.build("stack", [inout("iin"), ground("vss")])
+
+
+def _nested(pdk: pdk_lib.Pdk) -> Block:
+    """The stack inside a block of its own, as instance X1."""
+    netlist = Netlist()
+    netlist.add("X1", _stack(pdk), iin="iin", vss="vss")
+    return netlist.build("nested", [inout("iin"), ground("vss")])
+
+
+def _pulsed(dut: Block, condition: Condition, clash: bool = False) -> Block:
+    """A pulse of 10 uA into the stack's input, which charges 5 fF there,
+    beside another stack, placed as a block of the bench, fed 5 uA; with
+    `clash`, a net of the bench named as the one inside the block under
+    test."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, iin="iin", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    pulse = parts.pulse(
+        0,
+        10e-6,
+        delay_s=1e-9,
+        rise_s=0.1e-9,
+        fall_s=0.1e-9,
+        width_s=6e-9,
+        period_s=20e-9,
+    )
+    netlist.add("IIN", parts.isource(0, transient=pulse), p="vdd", n="iin")
+    netlist.add("CIN", parts.capacitor(5e-15), a="iin", b=GROUND)
+    netlist.add("LOAD", _stack(condition.pdk), iin="other", vss=GROUND)
+    netlist.add("IOTHER", parts.isource(5e-6), p="vdd", n="other")
+    if clash:
+        netlist.add("VCLASH", parts.vsource(0), p="DUT.X1.mid", n=GROUND)
+    return netlist.build("pulsed", [ground(GROUND)])
+
+
+class MeteredTest(unittest.TestCase):
+    def test_a_transient_of_the_devices_placed_in_the_bench(self) -> None:
+        """The block's devices, at every level of its hierarchy, placed in
+        a copy of the bench, each terminal through a 0 V source, its
+        nets inside instances the bench's by their paths; the bench's
+        other parts kept, a block that it places too. Each terminal's
+        current over a transient adds up to nothing, device by device; the
+        stack's input draws the pulse less what charges the capacitor; and
+        the net inside the block is where the bench's own transient puts
+        it."""
+        pdk = pdk_lib.load("gf180mcuD")
+        condition = Condition(pdk)
+        dut = _nested(pdk)
+        bench = _pulsed(dut, condition)
+        metered = operating_point.metered(bench, dut)
+        netlist = metered.module.netlist
+        self.assertIn("DUT.X1.mid", netlist.nets)
+        self.assertEqual([i.name for i in netlist.instances], ["LOAD"])
+        self.assertEqual(
+            sorted(d.name for d in netlist.devices if d.name.startswith("METERED")),
+            ["METERED0", "METERED1"],
+        )
+        transient = Tran(10e-12, 9e-9, max_step_s=20e-12)
+        (result,) = condition._simulator.run(metered, [transient])
+        currents = operating_point.metered_currents(bench, dut, result)
+        self.assertEqual(set(currents), {"XX1.M1", "XX1.M2"})
+        for device, terminals in currents.items():
+            self.assertEqual(set(terminals), {"d", "g", "s", "b"})
+            total = sum(terminals.values())
+            self.assertLess(float(np.max(np.abs(total))), 1e-12, device)
+        t = result.x
+        # Settled within the pulse, the diode-connected M1 carries it all,
+        # and M2 the same, through mid.
+        settled = int(np.searchsorted(t, 6.5e-9))
+        for name in ("XX1.M1", "XX1.M2"):
+            self.assertAlmostEqual(
+                float(currents[name]["d"][settled]), 10e-6, delta=0.1e-6
+            )
+        (plain,) = condition._simulator.run(bench, [transient], ["DUT.X1.mid"])
+        inside = np.interp(t, plain.x, np.real(plain.v("mid", inside=["DUT", "X1"])))
+        np.testing.assert_allclose(np.real(result.v("DUT.X1.mid")), inside, atol=2e-3)
+
+    def test_a_bench_with_a_net_named_as_one_inside(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        condition = Condition(pdk)
+        dut = _nested(pdk)
+        with self.assertRaisesRegex(
+            SchematicError,
+            "has nets named as nets inside DUT, DUT.X1.mid, which the metered "
+            "copy would join",
+        ):
+            operating_point.metered(_pulsed(dut, condition, clash=True), dut)
 
 
 def _unit(pdk: pdk_lib.Pdk, polarity: circuit_pb2.Polarity) -> circuit_pb2.Mosfet:

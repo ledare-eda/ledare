@@ -129,6 +129,25 @@ class DoubleTailBench(Bench):
     def _prepare_cycles(
         self, differences: Sequence[float], common_mode: float
     ) -> Simulation:
+        return Simulation(
+            bench=self.testbench(differences, common_mode),
+            condition=self.condition,
+            analyses=(self.transient(len(differences)),),
+            probes=["DUT.fn", "DUT.fp"],
+        )
+
+    def transient(self, cycles: int) -> Tran:
+        """The transient over `cycles` periods of the clocks, as every
+        measurement simulates its testbench."""
+        return Tran(
+            self.period / 400, self.period * cycles, max_step_s=self.period / 400
+        )
+
+    def testbench(self, differences: Sequence[float], common_mode: float) -> Block:
+        """The comparator clocked without pause, its inputs the top plates
+        of the DAC's capacitors, whose bottom plates are at `common_mode`
+        apart by each of `differences` in turn, a cycle each, changed while
+        clk is low, its outputs loaded."""
         vdd = self.condition.vdd
         period = self.period
         edge = period * _EDGE_FRACTION
@@ -189,14 +208,7 @@ class DoubleTailBench(Bench):
         netlist.add("RDN", parts.resistor(_DAC_LEAK_OHMS), a="dacn", b="inn")
         netlist.add("CLP", parts.capacitor(self.load), a="outp", b=GROUND)
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
-        bench = netlist.build("testbench", [ground(GROUND)])
-        stop = period * len(differences)
-        return Simulation(
-            bench=bench,
-            condition=self.condition,
-            analyses=(Tran(period / 400, stop, max_step_s=period / 400),),
-            probes=["DUT.fn", "DUT.fp"],
-        )
+        return netlist.build("testbench", [ground(GROUND)])
 
     @measurement(prepare=_prepare_cycles)
     def _simulate(

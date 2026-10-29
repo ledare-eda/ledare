@@ -238,6 +238,7 @@ class EstimateTest(unittest.TestCase):
 class _ExampleSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     @spec(corners("ss", "tt", "ff"))
     def test_threshold(self, condition: Condition) -> None:
@@ -486,6 +487,7 @@ def resistor_layout(p: NoParameters, layout: Layout) -> None:
 class _AreaSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     @spec()
     def test_area(self, condition: Condition) -> None:
@@ -517,6 +519,7 @@ class _CountingLayout(LayoutGenerator[NoParameters]):
 class _AreaAtConditionsSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     """A test that measures the layout at nine conditions, which run at
     once, and one that doesn't measure it."""
@@ -719,6 +722,7 @@ class LayoutSizeTest(unittest.TestCase):
 class _RequirementsSpec(
     Spec[NoParameters, Requirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     """A limit on the layout's area that the requirements give."""
 

@@ -247,20 +247,23 @@ message MatchingRule {
 }
 
 // How the current in a layout's wires and cuts compares with the PDK's
-// electromigration limits, at the DC states that the block's spec declares
-// (see ic/ledare/layout/electromigration.py).
+// electromigration limits, at the DC states and over the periods of the
+// activities that the block's spec declares (see
+// ic/ledare/layout/electromigration.py).
 message ElectromigrationReport {
   string cell = 1;
   string pdk = 2;
   // Why nothing was measured: the reason that the target gives in
-  // no_electromigration_check, that the spec declares no DC state, or that
-  // the cell places others. Empty where the check measured.
+  // no_electromigration_check, that the spec declares no DC state and no
+  // activity, or that the cell places others. Empty where the check
+  // measured.
   string unchecked = 3;
   // The junction temperature that the use states, and the tabulated one
   // whose limits hold at it, in degrees Celsius.
   double temperature_c = 4;
   double limits_c = 5;
-  // The conditions at which the states were simulated, every MOSFET
+  // The conditions at which the states and the activities were simulated,
+  // every MOSFET
   // corner, with resistors and capacitors typical, at each supply that the
   // use states, at its
   // temperature, for people: "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3
@@ -268,12 +271,15 @@ message ElectromigrationReport {
   string conditions = 6;
   // The DC states, by the names of the spec's methods that build them.
   repeated string states = 7;
+  // The activities, by the names of the spec's methods that build them.
+  repeated string activities = 10;
   // Each net that carries current, 1 pA or more, by name, each of its
-  // figures the worst of every state at every condition.
+  // figures the worst of every state and activity at every condition.
   repeated NetCurrent nets = 8;
   // What the check couldn't take as it is, a line each: the use, the
   // layout or the circuit, where it measured nothing (a use that states no
-  // lifetime, say; `states` is empty); or current with no way out as drawn,
+  // lifetime, say; `states` and `activities` are empty); or current with no
+  // way out as drawn,
   // into metal that no pin leads out of or diffusion that no contact joins
   // to metal, beside what it measured. Empty where neither. The test fails
   // on it, and a sweep's `em` column says "error".
@@ -282,8 +288,12 @@ message ElectromigrationReport {
 
 message NetCurrent {
   string net = 1;
-  // The most current that the net carries at any state, from its
-  // terminals to its pins or between them, in amperes.
+  // The most current that the net carries, in amperes: at a DC state, the
+  // larger of what its devices let into it and what they draw from it; over
+  // an activity's period, the average of that larger at each time. Both
+  // count what flows between its regions as well as through its pins, as
+  // a MOSFET's junction current from its source back through its bulk's
+  // tap, so an activity's can be more than its pins carry.
   double amperes = 2;
   // Each layer of its metal and each cut layer, bottom up.
   repeated LayerCurrent layers = 3;
@@ -309,12 +319,25 @@ message LayerCurrent {
 // their current, where its current is the most of its limit.
 message WireCurrent {
   // In mA per um of drawn width, of a wire: the current through the
-  // cross-section over its length; or per cut.
+  // cross-section over its length; or per cut. Of `figure`.
   double value_ma = 1;
-  // The limit at the use's temperature, in the same unit, and the value's
-  // ratio to it; both 0 for a layer that no source limits.
+  // The limit of `figure` at the use's temperature, in the same unit, and
+  // the value's ratio to it; both 0 for a layer that no source limits.
   double limit_ma = 2;
   double ratio = 3;
+  // Which figure of the current the value is, and which of the PDK's
+  // limits holds it: "average", the time average of an activity's period,
+  // or a DC state's current, held to the unidirectional limit, of a steady
+  // current; "bidirectional", the average over the direction with the
+  // higher peak, held to the bidirectional limit, where the PDK gives one
+  // (GF180MCU); "each direction", the average in the direction where it is
+  // larger, held to the unidirectional limit, where the PDK gives no
+  // bidirectional one (SKY130); "rms", held to the RMS limit, where the PDK
+  // gives one (SKY130's metals). An activity's current is held to each
+  // that applies, a DC state's to the average alone; this is the one
+  // nearest its limit, the first of them in that order where several are
+  // as near.
+  string figure = 14;
   // A wire's width there, the cross-section's length, in um; or an
   // array's cuts, and the conductor below them.
   double width_um = 4;
@@ -324,7 +347,8 @@ message WireCurrent {
   // array.
   double x_um = 7;
   double y_um = 8;
-  // Where the current is this: the DC state, the condition, as
+  // Where the current is this: the DC state or the activity, the
+  // condition, as
   // `Condition.describe` says it ("ff, 125 °C, vdd 3.63 V"), the set of
   // resistances ("typical", "high" or "low") and where it leaves the net.
   // The condition is words, not spec_report.proto's Condition, as that

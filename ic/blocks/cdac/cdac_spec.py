@@ -22,6 +22,7 @@ _SAMPLES = 50
 class CdacSpec(
     Spec[CdacParameters, CdacRequirements],
     no_operating_point="capacitors only: no DC current",
+    no_activity="its plates switch when its parent drives them",
 ):
     def _bench(self, condition: Condition) -> CdacBench:
         return CdacBench(self.dut, condition, self.parameters.bits)

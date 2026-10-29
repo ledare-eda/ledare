@@ -58,7 +58,12 @@ _MATCHING_CONDITIONS = corners("tt") * temperatures(-40, 27, 125) + corners(
 _GRADIENT_SHARE = 0.1
 
 
-class MirrorBankSpec(Spec[MirrorBankParameters, MirrorBankRequirements]):
+class MirrorBankSpec(
+    Spec[MirrorBankParameters, MirrorBankRequirements],
+    no_activity=(
+        "biased at DC: a bank of current mirrors, whose DC state carries their currents"
+    ),
+):
     def _nominal_output(self, condition: Condition) -> float:
         """The outputs' nominal voltage: the middle of the range that their
         loads put them at."""

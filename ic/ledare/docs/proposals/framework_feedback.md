@@ -439,10 +439,23 @@ history.
   AGENTS.md says so of a sweep alone. *Proposal:* say it in AGENTS.md's
   "Scratch code" of any binary that a measurement runs.
 
+- **An activity with too few periods passes without a word** (!254).
+  The electromigration check measures the last period of an activity's
+  transient, which is periodic only if the activity runs enough periods
+  before it from the initial operating point, which the spec states by
+  the transient's stop time. Today's run two; a scratch probe found the
+  second's supply current within 0.004 % of a third's, and within 0.14 %
+  for the double tail at ss and 0.9 of the supply on sky130A, but nothing
+  in the check would notice an activity whose last period isn't
+  periodic, as one that starts far from its periodic state could be.
+  *Proposal:* the check compares each terminal's average over the last
+  two periods and fails beyond a tolerance, as `KCL_TOLERANCE` holds the
+  balance, at one more period a transient.
+
 ## Usability and ergonomics
 
 - **A bench that builds its testbench only inside its preparation has
-  none to declare** (!233). A DC state returns a testbench without
+  none to declare** (!233, !254). A DC state returns a testbench without
   simulating it, so a bench needs a method that builds it, which its
   preparation calls too. Of the ten benches that the eleven declaring
   specs read (the two OTAs share one), nine had one (`testbench`,
@@ -451,8 +464,11 @@ history.
   built its testbench in `_prepare_measure`, and gained `testbench()`,
   which builds the same netlist, so its simulations stayed cached.
   writing_a_block.md asks for such a method; nothing checks that a bench
-  has one. The six refusing blocks' benches have none, which step 5's
-  activities will need.
+  has one. An activity (!254) returns a testbench and its transient: the
+  comparators' benches built both in `_prepare_cycles`, and gained
+  `testbench` and `transient`, which it calls; the inverter's and the
+  buffer's cycle their input in a measurement whose 10 ns period is fixed,
+  and gained `cycling` and `cycling_transient`, at their use's rate.
 - **`Layout.connect` finds no height on a short pin beside its own via**
   (!210). It tries the lowest height where its wire's via keeps the
   space from every other shape, or just above another, but none where the
@@ -552,6 +568,15 @@ history.
   their own, parse the parameters, build the schematic and read the
   requirements (`requirements.read`). *Proposal:* one function that
   builds a block's spec from its references and files, which each calls.
+
+- **A hook declares one case a method** (!254). The comparators declare
+  four activities each, the smallest input of either sign at either end
+  of their input range, as four one-line methods calling one helper, and
+  the current DAC three DC states alike (!233): a hook takes no
+  arguments, where a `@spec` test is run at each of its conditions,
+  `sweep("common_mode", 0.5, 0.8)` among them. *Proposal:* a hook
+  declared over values, as a test is over its conditions, each case
+  named by its method and its values.
 
 ## Tooling and iteration time
 
@@ -744,21 +769,24 @@ history.
   the descriptor's sections in files of their own (`layout`,
   `simulation`, `electromigration`), each tool depending on those that it
   reads, and LVS's and the extraction's tools on their process's alone.
-- **What a pool's actions cost is in no report** (!250, !253). Measuring
-  the sky130A pools' CPU took the build event protocol's per-mnemonic
-  metrics (`--experimental_record_metrics_for_all_mnemonics`, their
-  `LedareSimulate` user and system time) and the execution log's wall time
-  per action, one pool built at a time on a cold cache. !253 ran the
-  kernel on a pool's requests one at a time in a scratch binary, which
-  times each session alone and outside the sandbox, and compared each with
-  `main`'s by writing its deck back as `main` wrote it. A pool that the
-  cache served leaves its requests' directories (`requests_<n>`) empty, as
-  Bazel downloads a cached action's outputs only for the top-level targets
-  (`--remote_download_outputs=toplevel`, its default, also from the disk
-  cache), so that took `--remote_download_outputs=all`; and counting the
-  requests of every pool takes a build of them all, as only planning knows
-  them. *Proposal:* a line in simulations.md on how to measure a pool, and
-  a tool that times a pool's requests.
+- **What a pool's actions cost is in no report** (!250, !253, !254).
+  Measuring the sky130A pools' CPU took the build event protocol's
+  per-mnemonic metrics (`--experimental_record_metrics_for_all_mnemonics`,
+  their `LedareSimulate` user and system time) and the execution log's
+  wall time per action, one pool built at a time on a cold cache. !253
+  ran the kernel on a pool's requests one at a time in a scratch binary,
+  which times each session alone and outside the sandbox, and compared
+  each with `main`'s by writing its deck back as `main` wrote it. A pool
+  that the cache served leaves its requests' directories (`requests_<n>`)
+  empty, as Bazel downloads a cached action's outputs only for the
+  top-level targets (`--remote_download_outputs=toplevel`, its default,
+  also from the disk cache), so that took `--remote_download_outputs=all`;
+  and counting the requests of every pool takes a build of them all, as
+  only planning knows them. A pool whose sessions were cached ran them
+  again with
+  `--modify_execution_info=LedareSimulate=+no-cache` (!254).
+  *Proposal:* a line in simulations.md on how to measure a pool, and a
+  tool that times a pool's requests.
 - **A pool plans every stage, also with nothing to simulate** (!238).
   `_pool` (spec/simulation.bzl) makes a planning action for each stage
   and one more, each importing the block's code and its PDK, and a
@@ -790,6 +818,16 @@ history.
   *Proposal:* if gf180mcuD's pools' cost comes to matter, a solver action
   that runs several of a stage's requests, trading a request's own cache
   entry for fewer starts.
+
+- **An electromigration report keeps one wire a layer** (!254). For
+  each net's layer it keeps the wire nearest its limit, with the figure
+  that puts it there, so where a one-way strap of a layer is nearer its
+  limit than a wire whose current reverses, the reversing wire's
+  bidirectional figure is in no report: the inverter's output, whose
+  drains' straps carry one half of the period each, showed only its
+  averages, and checking the bidirectional figure took a test's wire of
+  its own. *Proposal:* the report keeps each figure's worst of each
+  layer, beside the layer's worst.
 
 ## Deferred
 

@@ -588,6 +588,33 @@ the quad's area allowed. The quad went with the rows engine's layout, as
 neither of the layouts draws one, and the parameters that chose it,
 `input_pair` and `quad_crossings`, went with it.
 
+## Electromigration
+
+The electromigration test (`:double_tail_<pdk>_electromigration`) holds
+the layout's wires and cuts to the PDK's limits over the activities that
+the spec declares (`@activity`), at every corner and 0.9, 1.0 and 1.1 of
+the supply, at the SAR ADC's chip's temperature (`SAR_ADC`'s
+`electromigration`: 125 °C on gf180mcuD, 90 °C on sky130A), as the
+StrongARM's: clocked without pause at its use's clock, its inputs on the
+DAC's top plates, deciding the smallest input every cycle, of either
+sign, at half the supply or at 0.8 of it. Both ends of the input range
+are needed: at tt and the nominal supply the supply current is the
+larger at 0.8 of the supply on gf180mcuD, 96 against 86 µA, and at half
+of it on sky130A, 145 against 119 µA. Each transient runs two periods,
+the second measured, periodic within 0.004 % but at ss and 0.9 of the
+supply on sky130A, at half of it, within 0.14 % (a scratch probe).
+
+| Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
+|---|---|---|
+| The block | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm on average, at sf and 1.1 of the supply, deciding negative at half of it | 0.60: `vdd`'s `via1` where its `m2` track lands on its strap, 0.174 mA in one direction, at sf and 1.1, negative at half the supply, low resistances |
+| Next | 0.39: an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.262 mA/µm, at ff, at 0.8 of the supply; 0.37 `vdd`'s `via1` and `via2`, 0.066 mA | 0.58: that `m2` track, 0.14 µm, 3.53 mA/µm RMS; 0.57 `vss`'s `m1` strap, 3.48 mA/µm RMS |
+
+So the layout passes, and lists no `known_overcurrents`; its supplies'
+least-width wires on sky130A are the nearest their limits, which a
+`width` on `vdd` and `vss` would widen. The test's pool simulates 60
+transients a PDK, 12.8 s of CPU each on sky130A before !253 and 0.44 s
+on gf180mcuD.
+
 ## Matching
 
 The schematic's matched groups (`intents=` in `double_tail.py`; see

@@ -54,7 +54,13 @@ _SLEWING_FRACTION = 0.4
 _SAMPLES = 50
 
 
-class MillerOtaSpec(Spec[MillerOtaParameters, MillerOtaRequirements]):
+class MillerOtaSpec(
+    Spec[MillerOtaParameters, MillerOtaRequirements],
+    no_activity=(
+        "biased at DC: an amplifier whose supply current is its bias, which "
+        "its DC states carry"
+    ),
+):
     def _bench(self, condition: Condition) -> MillerOtaBench:
         return MillerOtaBench(
             self.dut,

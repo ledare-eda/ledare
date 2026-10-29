@@ -67,6 +67,7 @@ def drifting(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 class _FailingSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     """An expectation that fails at one condition, a test that raises at
     one, and one that makes no expectation."""
@@ -90,6 +91,7 @@ class _FailingSpec(
 class _TransientSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     """A check that runs out of what the machine has (`error`), directly or
     as the cause of what it raises."""
@@ -104,6 +106,7 @@ class _TransientSpec(
 class _SetSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     """A check whose error prints a set of names, in the order that the
     process's hash seed gives them."""
@@ -117,6 +120,7 @@ class _SetSpec(
 class _PassingSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of specs, which simulates nothing",
+    no_activity="a fixture of specs, which simulates nothing",
 ):
     @spec(corners("ss", "tt"))
     def test_threshold(self, condition: Condition) -> None:

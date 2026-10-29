@@ -1,11 +1,11 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); steps 1 to 4 are built (!233, !238, !249,
-!250), their decisions recorded in decisions/specs.md and
+([Decisions](#decisions)); steps 1 to 5 are built (!233, !238, !249,
+!250, !254), their decisions recorded in decisions/specs.md and
 decisions/verification.md, and the rest isn't. A probe in `scratch/`
 built the network that it proposes and measured what the check would
-find, and steps 2 to 4's checks measured it again ([What it would find
+find, and steps 2 to 5's checks measured it again ([What it would find
 today](#what-it-would-find-today)).
 
 ## Summary
@@ -16,12 +16,13 @@ had nothing that rewarded it
 ([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
 a search that narrowed a supply to save area met no check, and the
 folded cascode's supplies were as wide as its parameter file's arithmetic
-said, which nothing verified. Steps 2 to 4 check it on GF180MCU and
+said, which nothing verified. Steps 2 to 5 check it on GF180MCU and
 SKY130, at every MOSFET corner, with resistors and capacitors typical,
-and each supply that the use states; switching blocks and blocks of
-blocks are decided and not built, and the resistors' corners aren't
-simulated until step 8 (decisions/verification.md, "Deferred"). This
-proposal adds:
+and each supply that the use states, at a block's DC states and over its
+activities, the comparators', the inverter's and its variant's; blocks
+of blocks are decided and not built, and the resistors' and capacitors'
+corners aren't simulated until step 8 (decisions/verification.md,
+"Deferred"). This proposal adds:
 
 - **Hooks that a spec declares, first**: a spec states facts about the
   circuit and answers two questions, `@operating_point` on any method
@@ -57,8 +58,10 @@ proposal adds:
   the symmetry and matching tests, which fails on a shortfall that the
   block doesn't list in `known_overcurrents`, by PDK, net and layer, with
   the worst ratio it accepts and why.
-- **Then switching blocks**, from a declared activity and a transient,
-  and blocks of blocks, whose children's uses may state no cooler
+- **Then switching blocks** (built in step 5), from a declared activity
+  and a transient, each wire's averages and RMS over the activity's
+  period held as each PDK's source holds a current that reverses; and
+  blocks of blocks, whose children's uses may state no cooler
   temperature than their parent's.
 - **Then the resistors' corners, and the cost cut**: a dimension of
   conditions for the resistors' corners, which the check simulates with
@@ -139,7 +142,7 @@ class StrongArmSpec(
   refuses a hook; for one that doesn't mark exactly one state typical, a
   lone state too, as nothing else says where the symmetry test takes the
   drops; and for a hook declared on a base of the spec, as a spec's hooks
-  are its own. Until step 5 only the first question is asked.
+  are its own. Until step 5 only the first question was asked.
 - A spec derives from `Spec` directly, never from another spec, which
   `__init_subclass__` refuses (decisions/specs.md, "A spec derives from
   `Spec` directly, never from another spec"), so no hook is inherited
@@ -402,7 +405,11 @@ the same 90 °C (1.79 mA per µm in 0.55 µm, by 14.2.2, within its range).
 - **Unidirectional** for a DC state. A switching block's wire whose
   current reverses (an output charged and discharged) is held, as
   GF180's manual says, to the bi-directional limit by the average over
-  the direction with the higher peak.
+  the direction with the higher peak; one whose current is pulsed always
+  one way, to the unidirectional limit by its time average. On SKY130,
+  whose LEF gives no bidirectional figure, each direction's average is
+  held to the unidirectional figure, the conservative bound where there
+  is no reversing figure (decision 18).
 - **RMS** only where a source gives it, SKY130's LEF for its metals, and
   only for switching blocks (step 5). Neither source has a peak limit.
 - **Thick and thin metal by layer**: the descriptor gives each layer its
@@ -904,6 +911,40 @@ which the LEF doesn't limit, carry at most 0.021 mA per µm (the Miller
 OTA's `vss`) and 0.104 mA a cut (the resistors' heads of the preamplifier
 and the divider), which the reports give as unchecked (decision 8).
 
+Step 5's check measured the switching blocks over their activities, on
+both PDKs, at every MOSFET corner and 0.9, 1.0 and 1.1 of the supply: the
+comparators clocked at their use's clock, a run of the smallest input's
+decision of either sign at either end of their input range, and the
+inverter and its three-times variant cycling at 200 MHz on gf180mcuD and
+500 MHz on sky130A into their loads. Each block's worst, of its limit,
+and which figure of its current (decision 18); every one at 1.1 of the
+supply:
+
+| Block | gf180mcuD, 125 °C | sky130A, 90 °C |
+|---|---|---|
+| StrongARM | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.334 mA/µm on average, all its pins joined, at ff, deciding negative at 0.8 of the supply; 0.43 the tail's one `via2` | 0.27: the same stub, 0.14 µm, 1.63 mA/µm RMS, at ff, negative at 0.8 of the supply |
+| Double tail | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm, at sf, negative at half the supply; 0.39 an `m1` stub where it meets `vdd`'s rail, at ff, at 0.8 of it | 0.60: `vdd`'s `via1` where its `m2` track lands on its strap, 0.174 mA a cut in one direction, at sf, negative at half the supply, low resistances; 0.58 that track, 0.14 µm, 3.53 mA/µm RMS; 0.57 `vss`'s `m1` strap |
+| Inverter, 10 fF | 0.07: the sources' `m1` straps to the supplies' rails, at ss | 0.09: the same, RMS, at fs and sf |
+| Its variant `inverter_x3`, the buffer's second stage, 100 fF | 0.55: the sources' `m1` straps to the supplies' rails, 0.23 µm, 0.372 mA/µm, at ss; 0.47 their one `via1` and `via2` | 0.46: `vdd`'s `m1`, 0.14 µm, 2.80 mA/µm RMS, at ff |
+| Buffer | unchecked, a block of blocks (step 6) | the same |
+
+So no switching block falls short, and none lists `known_overcurrents`.
+The supplies carry the most, one way, on gf180mcuD held by their average
+to the steady limit; a current that reverses, as the clocks', the inputs'
+and the inverter's input's, is held to the bidirectional limit there, at
+0.07 of it at most. On sky130A the metals' RMS figure is the nearest its
+limit, as the comparators' supply current comes in pulses. Both ends of
+the input range and both signs are needed: the StrongARM's worst is at
+0.8 of the supply on both PDKs, the double tail's at half of it on
+sky130A and either on gf180mcuD, and each sign is the worst for one
+side's nets. The slow corner is the inverter's worst, its edges' current
+through both transistors the longest. [The check](#the-check) estimated
+the comparators' supply currents from their energies at 83 to 255 µA;
+their transients average 47 to 73 µA (the StrongARM) and 86 to 145 µA
+(the double tail) at the typical corner and the nominal supply, at
+either end of the input range, and the double tail's 222 µA at sf and
+1.1 of the supply on sky130A.
+
 The two blocks whose widths are stated, in detail, the folded cascode
 at typical / high / low resistances where they differ:
 
@@ -1110,9 +1151,63 @@ order in which they're built is their own: step 8 is built before step
    raises where the descriptor gives none (0, as sky130A's bidirectional
    figures are), as `current_limit` does for an unlimited layer, so that
    a missing figure can't pass silently.
+   **Built** (!254): the hooks are in ic/ledare/spec/spec.py
+   (`activity`, `Activity`, `activities`, `no_activity_reason`), an
+   activity a testbench, its transient and its period, the transient's
+   last; the check simulates a copy of the testbench with the block's
+   devices placed in it, each terminal through a 0 V source
+   (`operating_point.metered`), and holds each wire's current over the
+   period, from one solution per region where current enters, exact for
+   currents linear between the transient's times
+   (`electromigration._over_period`). The user decided, on this step,
+   how a current that reverses is held (decision 18): on GF180MCU by the
+   average over the direction with the higher peak to the bidirectional
+   limit, a current pulsed one way by its time average to the
+   unidirectional limit; on SKY130 each direction's average to the
+   unidirectional limit and the RMS to the RMS limit; the rule is the
+   descriptor's figures (`Tech.gives`, `Tech.reversing_limit`), not a
+   case for a PDK. Decided here, for the user to confirm on !254: a
+   current that reverses is held by its time average to the
+   unidirectional limit too, so that a little reversal doesn't loosen a
+   one-way current to the bidirectional limit, which is stricter than
+   the manual's rule read literally by up to the limits' ratio, 1.5, for
+   a current mostly one way (1.68 of a limit against 1.25 in a test's
+   case); a device's gate and bulk currents are placed, as an activity's
+   charge currents flow through them (the gate's at its poly, the bulk's
+   at the nearest tap of its net), which a latch's internal nets need to
+   balance; the period measured is the transient's last, of two, the
+   first from the initial operating point, the second periodic within
+   0.004 % (0.14 % for the double tail at ss and 0.9 of the supply on
+   sky130A); the comparators' four activities each, a run of one
+   decision of the smallest input of either sign at either end of their
+   input range; and the inverter's and the buffer's rate, no product
+   here stating one, the fastest clock of any block here, the SAR ADC's
+   comparator's, 200 MHz on gf180mcuD and 500 MHz on sky130A, which
+   their requirements state, the buffer's and its second stage's through
+   `_SHARED` in its BUILD.bazel, with their lifetime, a copy of the
+   clock that its comments say is one; the logic blocks' figures scale
+   with it, `inverter_x3`'s 0.55 on gf180mcuD linearly, and on sky130A
+   the RMS that binds with the input's 20 ps edges too, which no use
+   states either. Every spec answers: the blocks biased at DC, the CDAC
+   and the RC low-pass refuse, each with its reason, and Ledare's
+   fixtures too. The comparators', the inverter's and `inverter_x3`'s
+   targets are checked on both PDKs, within their limits, at 0.60 of
+   them at worst ([What it would find
+   today](#what-it-would-find-today)); the buffer's is unchecked until
+   step 6. The transients cost, on sky130A before !253, 60 sessions a
+   comparator, 12.5 and 12.8 s of CPU each, and 15 a logic target, 8.0
+   to 8.4 s each, most of it loading the models: 29.4 minutes of CPU for
+   the four targets, each pool's sessions done within 27 to 31 s of wall
+   time for a comparator and 8 to 11 s for an inverter, at a load of up
+   to 15 on 32 cores; on gf180mcuD 0.27 to 0.44 s a session, 1.0 minute
+   of CPU in all. The test reads them and takes 4 to 7 s for a comparator.
 6. **Blocks of blocks**: the buffer, whose wires carry its stages'
    currents; and the children test's `cooler`, which checks each
    child's temperature, and its supplies where they join its parent's.
+   Step 5 refuses a capacitor that draws current, which will stop the
+   DAC comparator and its CDAC once it has a spec; the general fix is to
+   let a capacitor's current in at its plates' contacts, as a resistor's
+   enters at its heads.
 7. **Every shortfall fixed**: each block that lists `known_overcurrents`
    changes its layout until its wires and cuts are within their limits
    and the entry goes, with the means that its layout has, such as a
@@ -1173,9 +1268,11 @@ order in which they're built is their own: step 8 is built before step
     symmetry column, whose calibration simulates the typical state, gains
     too. It is the alternative to a flag that leaves `em` out of a sweep,
     which it rejects: the flag would leave unchecked the search that
-    narrows a supply, which the check exists for. Its gain, as step 9's,
-    is to be measured, now that Ledare loads a corner's sections alone
-    (!253).
+    narrows a supply, which the check exists for. An activity's currents
+    depend only on the schematic and the use too, so the same cache covers
+    its transients, a comparator variant's 60, about 12.5 minutes of CPU on
+    sky130A before !253 (step 5). Its gain, as step 9's, is to be measured,
+    now that Ledare loads a corner's sections alone (!253).
 
 Later, if a block needs it: the current that charges each net's wiring
 capacitance in a transient, spread over its metal by area (the
@@ -1343,3 +1440,16 @@ when its step is built.
     nothing the block can state fixes it, which framework_feedback.md
     then records. *Rejected:* an entry kept for good within its bound (a
     block that ships a wire that wears out).
+18. **A current that reverses is held as the PDK's source holds it**
+    (decided on step 5, !254): on GF180MCU, as its manual says, to the
+    bidirectional limit by the average over the direction with the
+    higher peak, and a current pulsed always in one direction to the
+    unidirectional limit by its time average; GF180MCU gives no RMS
+    figure. On SKY130, whose LEF gives no bidirectional figure, each
+    direction's average to the steady (unidirectional) figure, and the
+    RMS to the LEF's RMS figure: there is no reversing figure, so the
+    steady one is the conservative bound, and the LEF does give an RMS
+    figure. *Rejected:* a SKY130 bidirectional figure derived from
+    another source's ratio (no source gives one); the RMS alone on SKY130
+    (its average limit holds a current that reverses rarely)
+    ([The quantities](#the-quantities)).

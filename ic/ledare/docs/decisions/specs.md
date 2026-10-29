@@ -4,8 +4,8 @@ Whether a block has a spec, that it derives from `Spec` directly, where
 a spec's conditions and limits live (a use's requirements), what a spec
 bounds (area, power, delay, offsets under gradients across the die), how
 it and a test check a statistic of Monte Carlo samples, the hooks that
-checks read (its DC states), and sweeps. How measurements run is in
-[netlists_and_simulation.md](netlists_and_simulation.md).
+checks read (its DC states and activities), and sweeps. How measurements
+run is in [netlists_and_simulation.md](netlists_and_simulation.md).
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -301,13 +301,16 @@ targets, ...").
 Each variant runs in a process of its own, as many at once as the CPUs and
 memory allow, and the report keeps every measurement. A variant's layout
 is held to the electromigration limits as the block's test holds it, at
-every DC state at every condition (verification.md, "A layout's wires
-and cuts are held to the PDK's electromigration limits ..."), and its
+every DC state and over every activity's period at every condition
+(verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."), and its
 `em` column counts the nets' layers over their limits, as `match` counts
 the rules that the matched groups fall short of: a sweep reads neither
 the block's `known_overcurrents` nor its target's
 `no_electromigration_check`, so it counts the block's listed shortfalls
-too, and a spec that declares no DC state reads `-`. *Rejected:* a sweep
+too, and a spec that declares no DC state and no activity reads `-`; a
+variant of a comparator simulates its activities' 60 transients, about
+12.5 minutes of CPU on SKY130 before !253. *Rejected:* a sweep
 with its own conditions or figures of merit, which would drift from the
 spec; a Bazel target per variant, which builds one at a time and can't be
 generated from a grid; counting the wires and cuts over their limits (a
@@ -693,23 +696,28 @@ time in seven); the spec's bounds at 95 % (two-sided, an interval at
 90 %, which a redeal leaves one time in ten); a level per test (a test
 could widen its interval until it passes).
 
-## Hooks and DC states
+## Hooks, DC states and activities
 
 **The hooks that a check reads are declared, never found by overriding a
 method or by a name, and a spec that answers neither way is an error; a
 block opts out of a check by naming the check, with a reason, in its
-BUILD.bazel.** Today a spec says whether its block has DC states:
-`@operating_point()` on each method that builds one, `(self, condition:
-Condition) -> Block`, exactly one of them `typical=True`, or
-`no_operating_point="why"` in its class statement; step 5 of
-proposals/electromigration.md adds `@activity` or `no_activity="why"`
-alike. The framework finds the methods by their decorator (`dc_states`,
-`typical_state`), and `Spec.__init_subclass__` fails, saying what to add,
-for neither, both, not exactly one typical, a hook on a base of the
-spec, or an empty reason; a misspelt decorator or keyword fails at
-import, and ty checks a state's signature and the keyword. A refusal is
-a fact of the circuit, not an excusal: a check that reads the hook fails
-unless the block lists what it leaves unchecked (`known_mismatches`).
+BUILD.bazel.** A spec answers two questions about its circuit: whether
+its block has DC states, `@operating_point()` on each method that builds
+one, `(self, condition: Condition) -> Block`, exactly one of them
+`typical=True`, or `no_operating_point="why"` in its class statement; and
+whether it switches, `@activity` on each method that builds a period of
+its activity, `(self, condition: Condition) -> Activity`, or
+`no_activity="why"`. The framework finds the methods by their decorator
+(`dc_states`, `typical_state`, `activities`), and `Spec.__init_subclass__`
+fails, saying what to add, for a question answered neither way or both,
+not exactly one typical state, a hook on a base of the spec, or an empty
+reason; a misspelt decorator or keyword fails at import, and ty checks a
+hook's signature and the keywords. A refusal is a fact of the circuit,
+not an excusal: a check that reads the hook fails unless the block lists
+what it leaves unchecked (`known_mismatches`), or its target opts out of
+the check (`no_electromigration_check`, where it refuses both). Both
+refusals stay, so that a block that is biased and also switches hard, as
+a charge pump is, can't skip the activity question.
 *Rejected:* `Spec.operating_point`, a method of the base class that
 returned None unless a spec overrode it (a misnamed override defined a
 method that nothing called, and the drops went unchecked); keeping it
@@ -720,7 +728,9 @@ check is the use's); the refusal as a class decorator (Python calls
 `__init_subclass__` before it applies one, so seeing it needs frame
 inspection); a lone state typical without its mark, or states read from
 a helper base (a default that decides where the drops are taken, or a
-hook that no line of the spec declares).
+hook that no line of the spec declares); inferring that a block switches
+from its `CLOCK` ports (a charge pump's `UP` and `DN`, and an inverter's
+input, are signal ports).
 
 **A spec's typical DC state is where the symmetry test takes the drops.**
 Each state's testbench places the block under test once, at inputs that
@@ -751,6 +761,30 @@ drops at every condition or state (they are held against the random
 spread at one bias); passing a block that refuses, its drops reported as
 unchecked (the excusal is `known_mismatches`, which says why); failing it
 with no way out (a clocked comparator has no DC operating point).
+
+**A spec's activities are what its use sustains at most, each a
+testbench, the transient that simulates it and the period that it ends
+with, which the electromigration test measures.** An `@activity` method
+returns an `Activity`: a testbench that places the block once, driven as
+its use drives it without pause, as a bench of the spec's tests drives
+it, the transient that simulates it, and its period, which is the
+transient's last; the spec states how many periods come before it, from
+the initial operating point, by the transient's stop time, enough for the
+last to be periodic. A spec declares the activities that carry the most
+current that its use sustains, each wire's, which may take several: a
+run of one decision of either sign, as each discharges one side, at
+either end of an input range where the end that draws more differs by
+PDK, as the comparators' READMEs measure them ("Electromigration"). How
+often a use drives its block is a requirement, as the comparators'
+`clock_period` and the logic blocks' `rate` are. The electromigration
+test simulates every activity at its use's conditions, and the children
+test checks the blocks that every activity's testbench places.
+*Rejected:* a period that the framework chooses, its stop or the number
+of periods before it (a parameter that the spec's bench knows, chosen
+quietly); the check's own testbench for a block that switches (the
+spec's bench drives it as its use does); one activity of alternating
+decisions (each side's nodes discharge every other period, half of what a
+run of one decision puts through them).
 
 ## Gradients
 

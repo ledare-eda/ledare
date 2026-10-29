@@ -16,7 +16,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
 from ic.ledare.layout.electromigration_case import (
     BiasedSpec,
-    LogicSpec,
+    IdleSpec,
     inverter_layout,
     lifetime,
     without_pins,
@@ -273,6 +273,7 @@ _PARENT = Generator("parent", MosfetSize, _placing, "ic.blocks.parent.parent")
 class _ParentSpec(
     Spec[MosfetSize, NoRequirements],
     no_operating_point="a fixture of sweeps, which simulates nothing",
+    no_activity="a fixture of sweeps, which simulates nothing",
 ):
     @spec()
     def test_width(self, condition: Condition) -> None:
@@ -313,6 +314,7 @@ class _LoadBench(Bench):
 class _LoadedSpec(
     Spec[MosfetSize, NoRequirements],
     no_operating_point="a fixture of sweeps, which simulates nothing",
+    no_activity="a fixture of sweeps, which simulates nothing",
 ):
     """`_ParentSpec`'s test, and a test whose bench places a load as long as
     the parent's width, which the sweep doesn't run."""
@@ -332,6 +334,7 @@ class _LoadedSpec(
 class _StageSpec(
     Spec[Length, NoRequirements],
     no_operating_point="a fixture of sweeps, which simulates nothing",
+    no_activity="a fixture of sweeps, which simulates nothing",
 ):
     @spec()
     def test_length(self, condition: Condition) -> None:
@@ -379,15 +382,17 @@ class ElectromigrationTest(unittest.TestCase):
             wire for net in report.nets for layer in net.layers for wire in layer.over
         ]
         self.assertGreater(len(over), 12)
-        # A spec that declares no DC state has nothing to measure, whatever
-        # its target says; a use that states no lifetime, and current with
-        # no way out, are the check's error, not the variant's.
-        logic = measured(LogicSpec, Lifetime())
+        # A spec that declares no DC state and no activity has nothing to
+        # measure, whatever its target says; a use that states no lifetime,
+        # and current with no way out, are the check's error, not the
+        # variant's.
+        idle = measured(IdleSpec, Lifetime())
         self.assertEqual(
-            logic.unchecked,
-            "its spec declares no DC state: CMOS logic: no current at rest but leakage",
+            idle.unchecked,
+            "its spec declares no DC state and no activity: CMOS logic: no "
+            "current at rest but leakage; a fixture whose input nothing drives",
         )
-        self.assertEqual(sweep._electromigration(logic), "-")
+        self.assertEqual(sweep._electromigration(idle), "-")
         bare = measured(BiasedSpec, Lifetime())
         self.assertIn("//t:inverter on gf180mcuD: its requirements don't", bare.error)
         self.assertEqual(sweep._electromigration(bare), "error")

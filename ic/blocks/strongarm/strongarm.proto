@@ -56,4 +56,9 @@ message StrongArmRequirements {
   // The most that the decision threshold without mismatch, over process,
   // temperature and common mode, may be from zero, either way.
   ledare.Voltage max_systematic_offset = 11 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime: the junction temperature and
+  // the supplies, at which the electromigration check holds the layout's
+  // wires and cuts to the PDK's limits over its activities
+  // (ic/ledare/layout/electromigration.py).
+  ledare.Electromigration electromigration = 12;
 }

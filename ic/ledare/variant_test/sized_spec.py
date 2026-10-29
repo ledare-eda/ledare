@@ -11,6 +11,7 @@ from ic.ledare.variant_test.sized_pb2 import SizedParameters, SizedRequirements
 class SizedSpec(
     Spec[SizedParameters, SizedRequirements],
     no_operating_point="a fixture of variants, which simulates nothing",
+    no_activity="a fixture of variants, which simulates nothing",
 ):
     @spec()
     def test_area(self, condition: Condition) -> None:

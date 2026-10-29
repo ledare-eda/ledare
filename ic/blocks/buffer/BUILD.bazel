@@ -17,11 +17,66 @@ _PDKS = [
 # buffer's own.
 _LOAD = {"farads": 100e-15}
 
+# How often the input of the buffer and of its second stage cycles, a
+# rising and a falling edge each, without pause, on each process: the
+# activity at which the electromigration check holds their wires and cuts
+# (their requirements' `rate`). Its README describes no use, so it is the
+# inverter's (ic/blocks/inverter/requirements/), the fastest clock of any
+# block here, the SAR ADC's comparator's, at which a buffer of that clock
+# cycles: a copy of the inverter's, itself a copy of `SAR_ADC`'s
+# `comparator_clock_period` (5 and 2 ns), which changes with it.
+_RATE = {
+    "gf180mcuD": {"hertz": 200e6},
+    "sky130A": {"hertz": 500e6},
+}
+
+# Where the chip of the buffer and of its second stage runs for its
+# lifetime, on each process: the junction temperature and the supplies at
+# which the electromigration check holds their wires and cuts to the PDK's
+# limits (their requirements' `electromigration`), one chip's, so that the
+# stage states no cooler temperature than the buffer. Its README describes
+# no use, so it is the inverter's (ic/blocks/inverter/requirements/), as
+# no product here states its lifetime: on gf180mcuD the hottest
+# temperature at which any block's spec checks that it works, 125 C, on
+# sky130A 90 C, the only temperature that SKY130's source of limits
+# covers, and on both the supply's tolerance in `pvt`, 0.9 to 1.1 of the
+# nominal (ic/ledare/docs/proposals/electromigration.md, "The temperature
+# and the supplies").
+_ELECTROMIGRATION = {
+    "gf180mcuD": {
+        "supply_scales": [
+            0.9,
+            1.0,
+            1.1,
+        ],
+        "temperature": {"celsius": 125.0},
+    },
+    "sky130A": {
+        "supply_scales": [
+            0.9,
+            1.0,
+            1.1,
+        ],
+        "temperature": {"celsius": 90.0},
+    },
+}
+
+# What the buffer and its second stage both take, by process.
+_SHARED = {
+    pdk: {
+        "electromigration": _ELECTROMIGRATION[pdk],
+        "load": _LOAD,
+        "rate": _RATE[pdk],
+    }
+    for pdk in _PDKS
+}
+
 proto_library(
     name = "buffer_proto",
     srcs = ["buffer.proto"],
     deps = [
         "//ic/blocks/inverter:inverter_proto",
+        "//ic/ledare:parameters_proto",
         "//ic/ledare:units_proto",
     ],
 )
@@ -31,20 +86,15 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
-# Why the electromigration tests of the buffer and its second stage check
-# nothing.
-_LOGIC = "CMOS logic, whose spec declares no DC state: unchecked until its activity is declared (step 5 of proposals/electromigration.md)"
-
 # The second stage: the inverter three times as wide, with the buffer's
-# load, _LOAD, and the limits of its files (requirements/inverter_x3/,
-# whose comments say why each is what it is): the delay and the energy at
-# that load, and the area. It sets the widths, which the inverter exposes
-# to a variant in another package; the length stays the inverter's.
+# load, rate and lifetime, _SHARED, and the limits of its files
+# (requirements/inverter_x3/, whose comments say why each is what it is):
+# the delay and the energy at that load, and the area. It sets the widths,
+# which the inverter exposes to a variant in another package; the length
+# stays the inverter's.
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
-    # As the inverter's own target, a use of its own.
-    no_electromigration_check = _LOGIC,
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -55,7 +105,7 @@ ledare_variant(
             "wp": {"um": 6.3},
         },
     },
-    requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},
+    requirements = _SHARED,
     requirements_files = {
         "gf180mcuD": "requirements/inverter_x3/gf180mcuD.textproto",
         "sky130A": "requirements/inverter_x3/sky130A.textproto",
@@ -90,15 +140,13 @@ ledare_block(
     },
     generator = "buffer:buffer",
     layout = "buffer_layout:buffer_layout",
-    # Its spec declares no DC state, CMOS logic drawing no current at rest
-    # but leakage, and its activity is unchecked until step 5 of
-    # ic/ledare/docs/proposals/electromigration.md declares it.
-    no_electromigration_check = _LOGIC,
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
-    # Its load, which its second stage shares, over its files' delay,
-    # energy and area.
-    requirements = {pdk: {"load": _LOAD} for pdk in _PDKS},
+    # Its load, rate and lifetime, which its second stage shares, over its
+    # files' delay, energy and area. Its electromigration test reports it
+    # unchecked, as a cell that places others, until step 6 of
+    # ic/ledare/docs/proposals/electromigration.md.
+    requirements = _SHARED,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",

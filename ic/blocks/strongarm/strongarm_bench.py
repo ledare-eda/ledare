@@ -151,6 +151,26 @@ class StrongArmBench(Bench):
     def _prepare_cycles(
         self, differences: Sequence[float], common_mode: float
     ) -> Simulation:
+        return Simulation(
+            bench=self.testbench(differences, common_mode),
+            condition=self.condition,
+            analyses=(self.transient(len(differences)),),
+        )
+
+    def transient(self, cycles: int) -> Tran:
+        """The transient over `cycles` periods of the clock, as every
+        measurement simulates its testbench."""
+        return Tran(
+            self.max_step,
+            self.period * cycles,
+            max_step_s=self.max_step,
+            method=self.method,
+        )
+
+    def testbench(self, differences: Sequence[float], common_mode: float) -> Block:
+        """The comparator clocked without pause, its inputs at `common_mode`
+        apart by each of `differences` in turn, a cycle each, changed while
+        the clock is low, its outputs loaded."""
         vdd = self.condition.vdd
         period = self.period
         edge = period * _EDGE_FRACTION
@@ -206,15 +226,7 @@ class StrongArmBench(Bench):
         )
         netlist.add("CLP", parts.capacitor(self.load), a="outp", b=GROUND)
         netlist.add("CLN", parts.capacitor(self.load), a="outn", b=GROUND)
-        bench = netlist.build("testbench", [ground(GROUND)])
-        stop = period * len(differences)
-        return Simulation(
-            bench=bench,
-            condition=self.condition,
-            analyses=(
-                Tran(self.max_step, stop, max_step_s=self.max_step, method=self.method),
-            ),
-        )
+        return netlist.build("testbench", [ground(GROUND)])
 
     @measurement(prepare=_prepare_cycles)
     def _simulate(

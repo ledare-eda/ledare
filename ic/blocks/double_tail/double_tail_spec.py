@@ -3,9 +3,10 @@ SAR ADC that the StrongARM (ic/blocks/strongarm) is specified for.
 
 What a use requires, what the SAR ADC states about its comparator (as
 for the StrongARM: the clock, the load, the DAC that its inputs are, the
-smallest input, the time to decide it and the offset), how late clkb may
-be, and the limits on the kickback, the offset without mismatch, the
-energy, the area and the inputs' coupling, are the requirements
+smallest input, the time to decide it and the offset) and where its chip
+runs for its lifetime, how late clkb may be, and the limits on the
+kickback, the offset without mismatch, the energy, the area and the
+inputs' coupling, are the requirements
 (`SAR_ADC` in `ic/blocks/cdac/requirements/sar_adc.bzl`, and
 `requirements/<pdk>.textproto`), whose comments say where each comes
 from.
@@ -31,10 +32,12 @@ from ic.ledare.spec.conditions import (
     temperatures,
 )
 from ic.ledare.spec.spec import (
+    Activity,
     BenchSamples,
     Gradients,
     MonteCarlo,
     Spec,
+    activity,
     expect,
     expect_true,
     gradient_sensitivity,
@@ -47,6 +50,10 @@ from ic.ledare.spec.spec import (
 # fraction of the supply.
 _RESET_FRACTION = 0.05
 
+# The input range, as fractions of the supply, the StrongARM's: the decision
+# tests' common modes, and the activities' (see `_activity`).
+_INPUT_RANGE = (0.5, 0.8)
+
 # The StrongARM's conditions (every corner, -40 and 125 C, common modes of
 # 0.5 and 0.8 of the supply), at 0.9, 1.0 and 1.1 of the nominal supply
 # rather than only at it: the double tail is meant to work at a lower supply.
@@ -54,7 +61,7 @@ _DECISION_CONDITIONS = (
     corners()
     * temperatures(-40, 125)
     * supplies(0.9, 1.0, 1.1)
-    * sweep("common_mode", 0.5, 0.8)
+    * sweep("common_mode", *_INPUT_RANGE)
 )
 
 # The Monte Carlo samples of test_offset. On sky130A the 3-sigma offset is
@@ -77,6 +84,15 @@ _OFFSET_COMMON_MODE = 0.6
 # 10 mV/mm and 1 %/mm, the limits are 300 um (a uV of offset per mV/mm)
 # and 3 mV per %/mm, on both PDKs.
 _GRADIENT_SHARE = 0.1
+
+# The periods of the clocks that an activity's transient runs: the first
+# from the initial operating point, and the second, which the
+# electromigration test measures, periodic: a third period's supply
+# current averaged the same within 0.004 % at every condition of gf180mcuD
+# and at three of sky130A's, at both ends of the input range, but at ss
+# and 0.9 of the supply on sky130A, at half of it, within 0.14 % (README.md,
+# "Electromigration").
+_ACTIVITY_PERIODS = 2
 
 
 class DoubleTailSpec(
@@ -177,6 +193,43 @@ class DoubleTailSpec(
         expect(min(energies), "energy", "J").at_least(bench.load * vdd**2)
         expect(max(energies), "energy_budget", "J").at_most(required.max_energy.joules)
 
+    def _activity(
+        self, condition: Condition, sign: int, common_mode: float
+    ) -> Activity:
+        """Clocked without pause at its use's clock, deciding the smallest
+        input, of `sign`, every cycle, at `common_mode` of the supply, its
+        inputs on the DAC's top plates: the heaviest activity that its use
+        sustains, a run of the same decision, as a conversion near a full
+        scale makes, in which each decision charges the same output and
+        discharges the same side of the input stage, which each reset
+        restores. Its supply current is the larger at 0.8 of the supply on
+        gf180mcuD, by a ninth, and at half of it on sky130A, by a fifth
+        (README.md, "Electromigration"), so both ends of the input range
+        are declared, and each sign, as the layout isn't symmetric."""
+        bench = self._bench(condition)
+        inputs = self._inputs(*[sign] * _ACTIVITY_PERIODS)
+        return Activity(
+            bench.testbench(inputs, common_mode * condition.vdd),
+            bench.transient(_ACTIVITY_PERIODS),
+            bench.period,
+        )
+
+    @activity
+    def positive_at_half_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, 1, _INPUT_RANGE[0])
+
+    @activity
+    def negative_at_half_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, -1, _INPUT_RANGE[0])
+
+    @activity
+    def positive_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, 1, _INPUT_RANGE[1])
+
+    @activity
+    def negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, -1, _INPUT_RANGE[1])
+
     @spec()
     def test_area(self, condition: Condition) -> None:
         """The width and area of the layout that the layout generator
@@ -222,7 +275,7 @@ class DoubleTailSpec(
             DoubleTailBench.offset.call(common_mode, span=0.006, steps=60),
         )
 
-    @spec(sweep("common_mode", 0.5, 0.8), benches=(_systematic_offset_bench,))
+    @spec(sweep("common_mode", *_INPUT_RANGE), benches=(_systematic_offset_bench,))
     def test_systematic_offset(
         self, condition: Condition, bench: DoubleTailBench
     ) -> None:

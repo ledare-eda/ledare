@@ -1193,7 +1193,8 @@ def ledare_block(
       arguments (`name_<pdk>_matching_arguments`) from the LedareBlockInfo
       of `name` and of those blocks, and the layout's LedareLayoutInfo.
     * `name_<pdk>_electromigration`: a test that the current in the layout's
-      wires and cuts, at each DC state that the block's spec declares, at
+      wires and cuts, at each DC state and over each activity's period that
+      the block's spec declares, at
       every MOSFET corner and each supply that the use's requirements state (a
       field of type `ledare.Electromigration`), is within the PDK's limits
       at the junction temperature that they state, but for the shortfalls
@@ -1311,9 +1312,10 @@ def ledare_block(
         It isn't tagged manual, so the block's other nets stay checked.
       no_electromigration_check: Why the electromigration test checks
         nothing, a fact of the use, the same on every PDK: the block's spec
-        declares no DC state (`no_operating_point` in its class statement),
-        or the block has no spec, so the check has nothing to read. The
-        test requires it there and refuses it where the spec declares one,
+        declares no DC state and no activity (`no_operating_point` and
+        `no_activity` in its class statement), or the block has no spec, so
+        the check has nothing to read. The test requires it there and
+        refuses it where the spec declares either,
         so that it can't go stale; and reports the block as unchecked, with
         the reason, which mustn't be blank. Only of a block with a layout.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
@@ -2257,8 +2259,9 @@ def _electromigration_arguments_impl(ctx):
         [info.requirements_files[pdk]] if info.spec else []
     )
 
-    # A block without a spec declares no DC state and has no requirements;
-    # the test, given no --spec, requires its target's opt-out.
+    # A block without a spec declares no DC state or activity and has no
+    # requirements; the test, given no --spec, requires its target's
+    # opt-out.
     out = _arguments_file(ctx, [
         "check",
         "--cells=" + _rlocationpath(ctx, files[0]),
@@ -2294,8 +2297,9 @@ def _electromigration_arguments_impl(ctx):
 # layout action drew and its process, from the layout's LedareLayoutInfo;
 # the block's label, generator, spec, parameters and requirements on the
 # process, its target's no_electromigration_check and its
-# known_overcurrents there, from its LedareBlockInfo; and the DC states'
-# simulations, from the pool. With those files in its runfiles.
+# known_overcurrents there, from its LedareBlockInfo; and the DC states' and
+# the activities' simulations, from the pool. With those files in its
+# runfiles.
 _electromigration_arguments = rule(
     implementation = _electromigration_arguments_impl,
     attrs = {
@@ -2415,10 +2419,11 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         ],
     )
 
-    # The current in the layout's wires and cuts at the block's DC states,
-    # at every MOSFET corner and its use's supplies, against the PDK's limits at
-    # its use's temperature, from the cells that the layout action drew;
-    # see ic/ledare/layout/electromigration.py.
+    # The current in the layout's wires and cuts at the block's DC states
+    # and over its activities' periods, at every MOSFET corner and its use's
+    # supplies, against the PDK's limits at its use's temperature, from the
+    # cells that the layout action drew; see
+    # ic/ledare/layout/electromigration.py.
     # The planner is the test's own program, as the symmetry test's is.
     electromigration = name + "_electromigration"
     planner = electromigration + "_plan_tool"
@@ -2453,7 +2458,8 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
     )
     py_test(
         # Small: it reads the cells and the pool's results, and builds and
-        # solves the nets' networks in a few seconds.
+        # solves the nets' networks in a few seconds, the comparators', over
+        # their activities' periods, in 4 to 7 s on a quiet machine.
         name = electromigration,
         size = "small",
         main_module = "ic.ledare.layout.electromigration",

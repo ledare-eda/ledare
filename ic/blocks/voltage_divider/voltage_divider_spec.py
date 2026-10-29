@@ -18,7 +18,13 @@ from ic.ledare.spec.conditions import Condition, corners, temperatures
 from ic.ledare.spec.spec import Spec, expect, operating_point, spec
 
 
-class VoltageDividerSpec(Spec[VoltageDividerParameters, VoltageDividerRequirements]):
+class VoltageDividerSpec(
+    Spec[VoltageDividerParameters, VoltageDividerRequirements],
+    no_activity=(
+        "biased at DC: resistors across the supply, whose DC state carries "
+        "their current"
+    ),
+):
     def _bench(self, condition: Condition) -> VoltageDividerBench:
         return VoltageDividerBench(self.dut, condition)
 

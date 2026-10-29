@@ -2,9 +2,9 @@
 # proto-message: ic.blocks.buffer.BufferRequirements
 #
 # What a use of the buffer requires on gf180mcuD. Its README describes no
-# use, so these are the buffer's own. Its load is _LOAD in BUILD.bazel,
-# which merges it over this file, as its second stage, inverter_x3,
-# drives the same load.
+# use, so these are the buffer's own. Its load, rate and lifetime are
+# _SHARED in BUILD.bazel, which merges them over this file, as its second
+# stage, inverter_x3, drives the same load in the same chip.
 
 # The longest delay driving the load, which the spec holds each of the
 # rising and the falling delays to. No use gives the buffer one: 1.25

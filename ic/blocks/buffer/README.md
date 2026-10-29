@@ -43,9 +43,11 @@ load (see [Its stages](#its-stages)).
   reads: the limits on the delays, the energy and the area
   (`BufferRequirements`), with where each comes from; and in
   `requirements/inverter_x3/`, what the buffer requires of its second
-  stage (`InverterRequirements`). The 100 fF load, which both drive, is
-  `_LOAD` in `BUILD.bazel`, which puts it into both's requirements, so
-  that it is written once.
+  stage (`InverterRequirements`). The 100 fF load, which both drive, how
+  often their input cycles and where their chip runs for its lifetime
+  are `_SHARED` in `BUILD.bazel`, which puts them into both's
+  requirements, so that each is written once (see
+  [Electromigration](#electromigration)).
 
 | Worst over corners, driving 100 fF | sky130A schematic | sky130A post-layout | gf180mcuD schematic | gf180mcuD post-layout |
 |---|---|---|---|---|
@@ -169,3 +171,27 @@ and `bazel test //scratch:first_stage_sky130A_postlayout
 `buffer_layout_test` draws the buffer with second stages from 0.5 to
 5.05 times the first's widths, which no target declares: those draws
 check the layout generator, and aren't uses of the inverter.
+
+## Electromigration
+
+The buffer's spec declares an activity (`cycling`), its input cycling
+without pause at its use's rate into its 100 fF, and its second stage's
+target, `inverter_x3`, the inverter's (`cycling`), into the same load.
+The rate is the inverter's, as the buffer's README describes no use: the
+fastest clock of any block here, the SAR ADC's comparator's, 200 MHz on
+gf180mcuD and 500 MHz on sky130A; and so is the lifetime, 125 °C and
+90 °C at 0.9 to 1.1 of the supply, one chip's for the buffer and its
+stage, so that the stage states no cooler temperature than the buffer
+(`_RATE`, `_ELECTROMIGRATION` and `_SHARED` in `BUILD.bazel`).
+
+The buffer's own electromigration test reports it as unchecked: its
+cell places its stages' cells, whose wires carry its currents, which
+blocks of blocks are, until step 6 of
+[proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md).
+`inverter_x3`'s test checks the second stage's cell alone, over its
+activity: at worst 0.55 of its limit on gf180mcuD, its sources' `m1`
+straps to the supplies' rails, 0.23 µm, 0.372 mA/µm on average at ss and
+1.1 of the supply, and 0.47 their one `via1` and `via2`, 0.085 mA; and
+0.46 on sky130A, `vdd`'s `m1`, 0.14 µm, 2.80 mA/µm RMS at ff and 1.1 of
+the supply. The first stage is the inverter's own target, at 0.07 and
+0.09 of its limits ([inverter](../inverter#electromigration)).

@@ -19,12 +19,26 @@ diode-connected and fed the members' current per finger, over 100 Monte
 Carlo samples of mismatch at the nominal condition: the random offset that
 the drops are held against. It depends on the bias as well as on the
 device, so a coefficient per device cell wouldn't do.
+
+The electromigration check reads each device's currents too, at every DC
+state that the spec declares (`device_currents`, in two stages:
+`current_probes`, `held_devices`, `read_currents`), and over a period of
+each activity that it declares (`metered`, `metered_currents`): there
+the device itself can't be held, as its terminals' currents include what
+charges its capacitances, so the check simulates a copy of the activity's
+testbench with the block's devices placed in it instead, each terminal
+through a 0 V source, whose current ngspice saves, as it does every
+source of a testbench (proposals/electromigration.md, "Over a period of
+activity").
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+
+import numpy as np
+import numpy.typing as npt
 
 from ic.ledare.circuit import circuit_pb2, devices
 from ic.ledare.layout import mirror, names
@@ -34,6 +48,7 @@ from ic.ledare.schematic.schematic import (
     GROUND,
     Block,
     Netlist,
+    PortSpec,
     SchematicError,
     ground,
 )
@@ -197,6 +212,75 @@ def read_currents(
     return {
         name: {terminal: -result.scalar_i(f"V{k}_{terminal}") for terminal in nets}
         for k, (name, _, nets) in enumerate(found)
+    }
+
+
+def metered(bench: Block, dut: Block) -> Block:
+    """A copy of testbench `bench`, which places `dut` once, with `dut`'s
+    devices placed in it instead, at every level of its hierarchy: each
+    `METERED<k>`, in the order of `dut`'s flat netlist, each terminal
+    joined to its net through a 0 V source, `VMETERED<k>_<terminal>`, from
+    the net to the terminal, whose current ngspice saves, as it does every
+    source of a testbench, and reports only of sources
+    (`metered_currents`). A net inside `dut` is the testbench's net of its
+    path, "DUT.X1.mid". Raises SchematicError for a name that the copy
+    would give twice."""
+    found = _flat_devices(bench, dut)
+    module = bench.module
+    (placed,) = (i for i in module.netlist.instances if i.module == dut.name)
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    for net in module.netlist.nets:
+        netlist.net(net)
+    for device in module.netlist.devices:
+        netlist.place(device.name, _Copy(device), dict(devices.terminals(device)))
+    for instance in module.netlist.instances:
+        if instance.name != placed.name:
+            netlist.place(
+                instance.name,
+                bench.instance(instance.name),
+                {c.port: c.net for c in instance.connections},
+            )
+    inner = {
+        ".".join(where)
+        for _, _, nets in found
+        for where in nets.values()
+        if len(where) > 1
+    }
+    if clashes := sorted(inner & set(module.netlist.nets)):
+        raise SchematicError(
+            f"{bench.name} has nets named as nets inside {placed.name}, "
+            f"{', '.join(clashes)}, which the metered copy would join"
+        )
+    for k, (_, device, nets) in enumerate(found):
+        held: dict[str, str] = {}
+        for terminal, where in nets.items():
+            held[terminal] = netlist.net(f"metered{k}_{terminal}")
+            netlist.add(
+                f"VMETERED{k}_{terminal}",
+                parts.vsource(0),
+                p=".".join(where),
+                n=held[terminal],
+            )
+        netlist.place(f"METERED{k}", _Copy(device), held)
+    ports = [PortSpec(p.name, p.direction, p.role) for p in module.ports]
+    return netlist.build("metered", ports)
+
+
+def metered_currents(
+    bench: Block, dut: Block, result: Result
+) -> dict[str, dict[str, npt.NDArray[np.float64]]]:
+    """The current into each terminal of each device of `dut`, in amperes,
+    at each time of `result`, a transient of `metered(bench, dut)`: by the
+    device's name in `dut`'s flat netlist and terminal, as
+    `device_currents` gives them at an operating point."""
+    # A source's current flows from p, the net, through it to n, the
+    # device's terminal: into the device.
+    return {
+        name: {
+            terminal: np.real(result.i(f"VMETERED{k}_{terminal}")).astype(np.float64)
+            for terminal in nets
+        }
+        for k, (name, _, nets) in enumerate(_flat_devices(bench, dut))
     }
 
 

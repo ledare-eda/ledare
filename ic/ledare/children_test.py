@@ -8,6 +8,7 @@ import contextlib
 import io
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -27,9 +28,10 @@ from ic.ledare.schematic.schematic import (
     ground,
     inout,
 )
+from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec, operating_point, spec
+from ic.ledare.spec.spec import Activity, Spec, activity, operating_point, spec
 from ic.ledare.units_pb2 import Length
 
 _PDK = pdk_lib.load("sky130A")
@@ -302,6 +304,7 @@ class _ParentBench(Bench):
 class _ParentSpec(
     Spec[Length, NoRequirements],
     no_operating_point="a fixture of the children test, whose benches it checks",
+    no_activity="a fixture of the children test, whose benches it checks",
 ):
     def _bench(self, condition: Condition) -> _ParentBench:
         return _ParentBench(self.dut, condition)
@@ -311,7 +314,10 @@ class _ParentSpec(
         raise AssertionError("the children test runs no test")
 
 
-class _StatesSpec(Spec[Length, NoRequirements]):
+class _StatesSpec(
+    Spec[Length, NoRequirements],
+    no_activity="a fixture of the children test, whose DC states it checks",
+):
     """A spec of the parent without tests, with two DC states, the one
     that isn't typical loaded with a stage that no child names."""
 
@@ -327,6 +333,35 @@ class _StatesSpec(Spec[Length, NoRequirements]):
         netlist.add("DUT", self.dut, a="a", b=GROUND)
         netlist.add("XL", _STAGE(units.nm(400), _PDK), a="a", b=GROUND)
         return netlist.build("loaded", [ground(GROUND)])
+
+
+def _loaded(name: str) -> Callable[[Block], Block]:
+    """A testbench of the parent named `name`, loaded with a stage that no
+    child names."""
+
+    def build(dut: Block) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", dut, a="a", b=GROUND)
+        netlist.add("XL", _STAGE(units.nm(400), _PDK), a="a", b=GROUND)
+        return netlist.build(name, [ground(GROUND)])
+
+    return build
+
+
+class _PumpSpec(Spec[Length, NoRequirements]):
+    """A spec of the parent without tests that, as a charge pump's, declares
+    a DC state and an activity, the activity's testbench loaded with a
+    stage that no child names."""
+
+    @operating_point(typical=True)
+    def held(self, condition: Condition) -> Block:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, a="a", b=GROUND)
+        return netlist.build("held", [ground(GROUND)])
+
+    @activity
+    def pumping(self, condition: Condition) -> Activity:
+        return Activity(_loaded("pumping")(self.dut), Tran(1e-12, 2e-9), 1e-9)
 
 
 class BenchesTest(unittest.TestCase):
@@ -360,6 +395,25 @@ class BenchesTest(unittest.TestCase):
             misplaced(roots, _PARENT_GENERATOR, _CHILDREN, _OTHERS),
             [
                 f"operating point loaded: XL: made by {_STAGES}:stage at "
+                "parameters that are no child's: they differ from first "
+                "(//ic/blocks/stage)'s in nm: 400, not 150"
+            ],
+        )
+
+    def test_a_block_that_an_activity_places_is_a_use(self) -> None:
+        """A spec may declare DC states and activities both, as a charge
+        pump's would; every activity's testbench is a bench whose blocks
+        the test checks too."""
+        schematic = _parent(_STAGE(_SHORT, _PDK), _STAGE(_LONG, _PDK))
+        roots = [("", schematic)] + benches(_PumpSpec(schematic, _PDK, _SHORT))
+        self.assertEqual(
+            [name for name, _ in roots],
+            ["", "operating point held", "activity pumping"],
+        )
+        self.assertEqual(
+            misplaced(roots, _PARENT_GENERATOR, _CHILDREN, _OTHERS),
+            [
+                f"activity pumping: XL: made by {_STAGES}:stage at "
                 "parameters that are no child's: they differ from first "
                 "(//ic/blocks/stage)'s in nm: 400, not 150"
             ],

@@ -11,9 +11,9 @@ load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulation
 load(":known_failure_test.bzl", "fails_to_build_test", "overcurrents")
 
 # Why a test block's electromigration test checks nothing: its spec
-# declares no DC state (no_operating_point), so the test requires its
-# target to say so.
-_NO_DC_STATE = "a test block, which no bench biases: its spec declares no DC state"
+# declares no DC state and no activity (no_operating_point, no_activity),
+# so the test requires its target to say so.
+_NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec declares no DC state and no activity"
 
 # A block that is known to fail post-layout, and what that blocks.
 ledare_block(
@@ -25,7 +25,7 @@ ledare_block(
     generator = "unfinished:unfinished",
     known_postlayout_failures = {"gf180mcuD": "a test of known failures"},
     layout = "unfinished:unfinished_layout",
-    no_electromigration_check = _NO_DC_STATE,
+    no_electromigration_check = _NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "unfinished_spec:UnfinishedSpec",
     deps = ["//ic/ledare/layout/routing/pictures"],
@@ -122,7 +122,7 @@ ledare_block(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}},
     layout = "mismatched_parent:mismatched_parent_layout",
-    no_electromigration_check = _NO_DC_STATE,
+    no_electromigration_check = _NOTHING_TO_READ,
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = "mismatched_parent_spec:MismatchedParentSpec",
@@ -142,7 +142,7 @@ block_info_test(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}}),
     layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
-    no_electromigration_check = _NO_DC_STATE,
+    no_electromigration_check = _NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto"},
@@ -162,7 +162,7 @@ block_info_test(
     block = "//ic/ledare/known_failure_test:unfinished",
     generator = "ic.ledare.known_failure_test.unfinished:unfinished",
     layout = "ic.ledare.known_failure_test.unfinished:unfinished_layout",
-    no_electromigration_check = _NO_DC_STATE,
+    no_electromigration_check = _NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto"},
@@ -535,7 +535,8 @@ check_arguments_test(
 
 # The electromigration test's pool, planned by the test's own program
 # from the block's spec and the layout's circuit and cells (it plans
-# nothing, as the spec declares no DC state); and its arguments, with the target's
+# nothing, as the spec declares no DC state and no activity); and its
+# arguments, with the target's
 # no_electromigration_check as written, `$`, `|` and `'` included.
 spec_simulations_test(
     name = "mismatched_electromigration_simulations_test",
@@ -976,7 +977,7 @@ ledare_variant(
     known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
         "no unrelated metal": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}},
-    no_electromigration_check = _NO_DC_STATE,
+    no_electromigration_check = _NOTHING_TO_READ,
     parameters = {"gf180mcuD": {}},
 )
 

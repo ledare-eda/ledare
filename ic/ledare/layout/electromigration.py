@@ -1,19 +1,35 @@
 """The electromigration check: the current in each of a layout's wires and
-cuts, at the DC states that the block's spec declares, against the PDK's
-limits at the junction temperature that its use states
+cuts, at the DC states and over the periods of the activities that the
+block's spec declares, against the PDK's limits at the junction
+temperature that its use states
 (ic/ledare/docs/proposals/electromigration.md).
 
-The currents are each device's at each DC state (`@operating_point`),
-simulated with the block's schematic under test at the use's temperature,
-at every MOSFET corner (`corners()`), with resistors and capacitors
-typical, and each supply that the use states (`conditions_of`), as
-`operating_point.device_currents` gives
-them: the current into each terminal of a copy of the device held at its
-terminals' voltages. A MOSFET's is shared equally by its fingers, which
-`fingers.fingers` finds in the drawn cell with their source and drain; a
-resistor's by its strips, at their heads (`Inlets`). A capacitor carries
-none at DC. The check takes, wire by wire, the worst of every state at
-every condition.
+The currents are each device's at each DC state (`@operating_point`) and
+over each activity's period (`@activity`), simulated with the block's
+schematic under test at the use's temperature, at every MOSFET corner
+(`corners()`), with resistors and capacitors typical, and each supply
+that the use states (`conditions_of`): at a DC state, as
+`operating_point.device_currents` gives them, the current into each
+terminal of a copy of the device held at its terminals' voltages; over an
+activity, the period that its transient ends with, through a 0 V source
+at each terminal of the device placed in a copy of the activity's
+testbench (`operating_point.metered`), as ngspice reports currents only
+of sources. A MOSFET's is shared equally by its fingers, which
+`fingers.fingers` finds in the drawn cell with their source and drain, at
+those, at the poly over their channels, their gates, and at the tap of
+its bulk's net nearest each; a resistor's by its strips, at their heads,
+and its body's at the tap nearest each (`Inlets`). A capacitor that draws
+current fails the check, which doesn't know where it enters; none does
+at DC. The check takes, wire by wire, the worst of every state and
+activity at every condition: of a DC state's current, its size, held to
+the PDK's unidirectional limit, of a steady current; of an activity's, as
+the network is linear, from one solution per region where current
+enters, each of the `FIGURES` over the period, exactly for currents
+linear between the transient's times (`_over_period`): its time average
+to the unidirectional limit, and, where the PDK gives a bidirectional
+limit (GF180MCU), its average over the direction with the higher peak to
+it, else each direction's average to the unidirectional limit (SKY130),
+and its RMS to the RMS limit where the PDK gives one (SKY130's metals).
 
 Each net's current is split over its drawn metal by a resistor network
 built from the cell's shapes (`networks`). The union of the net's shapes on
@@ -54,13 +70,15 @@ their limit per cut.
 The check reports, for each net that carries current (1 pA or more), the
 worst cross-section of each layer of its metal, with the drawn shapes that
 it crosses, and the worst cut of each cut layer, against the limit at the
-use's temperature, each with the state, the condition, the set of
-resistances and the exit at which it is worst, and every wire (a straight
+use's temperature, each with the state or activity, the condition, the set
+of resistances, the exit and the figure at which it is worst, and every
+wire (a straight
 run of cross-sections, `_wires`) and cut over its limit, which fails the
 test unless the block's `known_overcurrents` lists its net and layer with
 the worst ratio it accepts. The target of a block whose spec declares no
-DC state (or which has no spec) lists `no_electromigration_check = "why"`
-in its BUILD.bazel, and no other may: the check reports it as unchecked.
+DC state and no activity (or which has no spec) lists
+`no_electromigration_check = "why"` in its BUILD.bazel, and no other may:
+the check reports it as unchecked.
 So does it a cell that places others (`places_others`). A PDK whose
 descriptor gives no limits fails the check, naming the PDK, rather than
 leaving its blocks unchecked.
@@ -76,8 +94,8 @@ leaving its blocks unchecked.
 
 `check` is the test, `:<block>_<pdk>_electromigration`, which reads the
 cells and the circuit that the block's layout action drew, and its DC
-states' currents from its pool of simulations, which `plan` plans; given no
-pool, it simulates them itself. Its report, an ElectromigrationReport
+states' and activities' currents from its pool of simulations, which
+`plan` plans; given no pool, it simulates them itself. Its report, an ElectromigrationReport
 textproto, goes to Bazel's undeclared outputs.
 """
 
@@ -90,8 +108,9 @@ import os
 import sys
 import tempfile
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
@@ -123,6 +142,7 @@ from ic.ledare.sim.simulator import Op
 from ic.ledare.spec import preparation, preparation_pb2
 from ic.ledare.spec.bench import (
     Bench,
+    BenchUse,
     Done,
     MeasurementData,
     Simulation,
@@ -133,8 +153,11 @@ from ic.ledare.spec.bench import (
 from ic.ledare.spec.conditions import Condition, corners, supplies, temperatures
 from ic.ledare.spec.spec import (
     DcState,
+    DeclaredActivity,
     Spec,
+    activities,
     dc_states,
+    no_activity_reason,
     no_operating_point_reason,
 )
 
@@ -931,10 +954,54 @@ class _Builder:
 Currents = Mapping[str, Mapping[str, float]]
 
 
+@dataclass(frozen=True)
+class Waveforms:
+    """The currents of a period of an activity: into each terminal of each
+    device of the block, by the device's name in its flat netlist and the
+    terminal, in amperes, at each of `times`, in seconds, which run from
+    the period's start to its end, between which a current is linear."""
+
+    times: npt.NDArray[np.float64]
+    currents: Mapping[str, Mapping[str, npt.NDArray[np.float64]]]
+
+    @staticmethod
+    def over(
+        times: npt.NDArray[np.float64],
+        currents: Mapping[str, Mapping[str, npt.NDArray[np.float64]]],
+        start: float,
+        stop: float,
+    ) -> Waveforms:
+        """`currents` at `times`, a transient's, from `start`, where each is
+        interpolated, to `stop`, the transient's last time."""
+        if not times[0] <= start < stop <= times[-1] * (1 + 1e-9):
+            raise ElectromigrationError(
+                f"the period from {start:g} s to {stop:g} s isn't within the "
+                f"transient's {times[0]:g} s to {times[-1]:g} s"
+            )
+        keep = times > start
+        kept = np.concatenate([[start], times[keep]])
+        return Waveforms(
+            kept,
+            {
+                device: {
+                    terminal: np.concatenate(
+                        [[float(np.interp(start, times, values))], values[keep]]
+                    )
+                    for terminal, values in terminals.items()
+                }
+                for device, terminals in currents.items()
+            },
+        )
+
+
+# What the check reads of a DC state, or of a period of an activity.
+Measured = Currents | Waveforms
+
+
 class At(NamedTuple):
-    """A DC state, by the name of the spec's method that builds it, at a
-    condition, as `Condition.describe` says it: where the check takes a
-    block's currents."""
+    """A DC state or an activity, by the name of the spec's method that
+    builds it, at a condition, as `Condition.describe` says it: where the
+    check takes a block's currents."""
 
     state: str
     condition: str
@@ -975,15 +1042,23 @@ def _beside(channel: Rect, side: fingers.Side, shapes: Sequence[Shape]) -> list[
     return found
 
 
+# A current, in amperes: a DC state's, or an activity's at each time of its
+# period.
+Amperes = float | npt.NDArray[np.float64]
+
+
 @dataclass(frozen=True)
 class Entering:
     """The current that enters each diffusion, tap and poly region of a
     cell's nets (`regions`) at a DC state, in amperes, by the region; and
     the sum of the sizes of the devices' currents that make it up, which
-    the balance of what nothing leads out of is held to (KCL_TOLERANCE)."""
+    the balance of what nothing leads out of is held to (KCL_TOLERANCE).
+    Over a period of an activity, each at each of `times`, its
+    `Waveforms.times`; None at a DC state."""
 
-    amperes: Mapping[int, float]
-    gross: Mapping[int, float]
+    amperes: Mapping[int, Amperes]
+    gross: Mapping[int, Amperes]
+    times: npt.NDArray[np.float64] | None = None
 
 
 @dataclass(frozen=True)
@@ -993,8 +1068,10 @@ class Inlets:
     state and condition: each `(device, terminal, region, parts)`, a
     region (`regions`) that a part of the terminal's current enters, one
     of `parts` equal ones, as a MOSFET's is shared equally by its fingers,
-    at their sources and drains, and a resistor's by its strips, at their
-    heads."""
+    at their sources and drains, at the poly over their channels, their
+    gates, and at the tap of its bulk's net nearest each (`_nearest_tap`),
+    and a resistor's by its strips, at their heads, and its body's at the
+    tap nearest each strip."""
 
     inlets: list[tuple[str, str, int, int]]
     # Each device's kind, by its name in the circuit's top module, and the
@@ -1003,17 +1080,22 @@ class Inlets:
     resistors: Mapping[str, circuit_pb2.PdkResistor]
     drawn: frozenset[str]
 
-    def entering(self, currents: Currents) -> Entering:
+    def entering(self, measured: Measured) -> Entering:
         """The current that enters each region at a DC state whose devices
-        draw `currents`. Raises ElectromigrationError for a device of
-        another kind than a MOSFET, a resistor or a capacitor that draws
-        current, and for a resistor that draws current where the cell has
-        none of its strips."""
+        draw `measured`, or at each time of a period of an activity.
+        Raises ElectromigrationError for a device of another kind than a
+        MOSFET or a resistor that draws current, a capacitor too, and for
+        a resistor that draws current where the cell has none of its
+        strips."""
+        if isinstance(measured, Waveforms):
+            currents, times = measured.currents, measured.times
+        else:
+            currents, times = measured, None
         for name, device in currents.items():
             kind = self.kinds.get(name)
-            if kind in (None, "mosfet", "pdk_resistor", "pdk_capacitor"):
+            if kind in (None, "mosfet", "pdk_resistor"):
                 continue
-            if any(abs(amperes) > _FLOOR for amperes in device.values()):
+            if _draws(device.values()):
                 raise ElectromigrationError(
                     f"{name}, a {kind}, draws current, and the check knows only how "
                     "MOSFETs' and resistors' enters their nets"
@@ -1021,34 +1103,64 @@ class Inlets:
         # Each strip is a resistor's, and each resistor that draws current
         # has strips, or its current would enter nothing.
         for name, device in sorted(self.resistors.items()):
-            if name not in self.drawn and any(
-                abs(amperes) > _FLOOR for amperes in currents.get(name, {}).values()
-            ):
+            if name not in self.drawn and _draws(currents.get(name, {}).values()):
                 raise ElectromigrationError(
                     f"{name}, a resistor between {device.a} and {device.b}, draws "
                     "current, and the cell has none of its strips, the bodies of "
                     "the PDK's resistor cells between heads of its nets"
                 )
-        found: dict[int, float] = defaultdict(float)
-        gross: dict[int, float] = defaultdict(float)
+        found: dict[int, Amperes] = defaultdict(float)
+        gross: dict[int, Amperes] = defaultdict(float)
         for device, terminal, region, parts in self.inlets:
             amperes = currents.get(device, {}).get(terminal, 0.0) / parts
             # Into the net, out of the device.
-            found[region] -= amperes
-            gross[region] += abs(amperes)
-        return Entering(dict(found), dict(gross))
+            found[region] = found[region] - amperes
+            gross[region] = gross[region] + abs(amperes)
+        return Entering(dict(found), dict(gross), times)
+
+
+def _draws(currents: Iterable[Amperes]) -> bool:
+    """Whether any of `currents`, at any time, is 1 pA or more."""
+    return any(bool(np.any(np.abs(amperes) > _FLOOR)) for amperes in currents)
+
+
+def _nearest_tap(
+    rect: Rect, taps: Sequence[int], shapes: Sequence[Shape]
+) -> int | None:
+    """Of `taps`, shapes of a net's taps, the nearest to `rect`, where a
+    bulk's or a body's current from `rect` enters the net's metal: the
+    well or the substrate carries it to the nearest, as it carries it
+    least far, and the check has no network of the well's resistance that
+    would share it; the first of those as near. None if there are none:
+    its current then leaves the cell through the substrate, past its
+    wires."""
+    if not taps:
+        return None
+    return min(taps, key=lambda k: (rect.distance(shapes[k].rect), k))
 
 
 def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
     """Where each device of `package`'s top module, which `cell` draws,
     lets its current into `cell`'s nets (`Inlets`). Raises
     ElectromigrationError for a finger without diffusion beside its
-    channel, a resistor body without two heads, and resistor strips
-    between two nets that the module's resistors on them don't have as
-    many of."""
+    channel or poly with a net over it, a resistor body without two
+    heads, and resistor strips between two nets that the module's
+    resistors on them don't have as many of."""
     shapes = list(cell.shapes)
     region_of = regions(shapes)
     module = next(m for m in package.modules if m.name == cell.name)
+    taps: dict[str, list[int]] = defaultdict(list)
+    polys = _Index()
+    for k, shape in enumerate(shapes):
+        if shape.layer == "tap" and shape.net:
+            taps[shape.net].append(k)
+        if shape.layer == "poly" and shape.net:
+            polys.add(k, shape.rect)
+    bulks = {
+        d.name: d.mosfet.b
+        for d in module.netlist.devices
+        if d.WhichOneof("kind") == "mosfet"
+    }
     found: list[tuple[str, str, int, int]] = []
     counted: dict[str, int] = defaultdict(int)
     every = fingers.fingers(cell, package)
@@ -1058,6 +1170,7 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
     for finger in every:
         if finger.dummy:
             continue
+        parts = counted[finger.name]
         source = finger.source or _ENDS[finger.direction][0]
         for terminal, side in (("s", source), ("d", _OPPOSITE[source])):
             beside = _beside(finger.channel, side, shapes)
@@ -1066,18 +1179,35 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                     f"{finger.name}'s finger at {finger.channel} has no diffusion "
                     f"on its {side}"
                 )
-            found.append(
-                (finger.name, terminal, region_of[beside[0]], counted[finger.name])
+            found.append((finger.name, terminal, region_of[beside[0]], parts))
+        gate = next(
+            (
+                k
+                for k in sorted(polys.near(finger.channel))
+                if shapes[k].rect.overlaps(finger.channel)
+            ),
+            None,
+        )
+        if gate is None:
+            raise ElectromigrationError(
+                f"{finger.name}'s finger at {finger.channel} has no poly with a "
+                "net over it, its gate"
             )
+        found.append((finger.name, "g", region_of[gate], parts))
+        tap = _nearest_tap(
+            finger.channel, taps.get(bulks.get(finger.name, ""), []), shapes
+        )
+        if tap is not None:
+            found.append((finger.name, "b", region_of[tap], parts))
     resistors = {
         d.name: d.pdk_resistor
         for d in module.netlist.devices
         if d.WhichOneof("kind") == "pdk_resistor"
     }
     strips = _strips(shapes, tech)
-    by_nets: dict[frozenset[str], list[tuple[int, int]]] = defaultdict(list)
+    by_nets: dict[frozenset[str], list[tuple[int, int, int]]] = defaultdict(list)
     for heads in strips:
-        by_nets[frozenset(shapes[h].net for h in heads)].append(heads)
+        by_nets[frozenset(shapes[h].net for h in heads[:2])].append(heads)
     drawn: set[str] = set()
     for nets, found_strips in sorted(by_nets.items(), key=lambda item: sorted(item[0])):
         names = sorted(n for n, r in resistors.items() if {r.a, r.b} == set(nets))
@@ -1089,7 +1219,8 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                 f"{' and '.join(sorted(nets))}, where the module's resistors on "
                 f"them ({', '.join(names) or 'none'}) have {expected}"
             )
-        for heads in found_strips:
+        for first, second, body in found_strips:
+            heads = (first, second)
             for name in names:
                 device = resistors[name]
                 for terminal in ("a", "b"):
@@ -1098,6 +1229,9 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                     if device.a == device.b and terminal == "b":
                         head = heads[1]
                     found.append((name, terminal, region_of[head], len(found_strips)))
+                tap = _nearest_tap(shapes[body].rect, taps.get(device.body, []), shapes)
+                if tap is not None:
+                    found.append((name, "body", region_of[tap], len(found_strips)))
     return Inlets(
         found,
         {d.name: d.WhichOneof("kind") for d in module.netlist.devices},
@@ -1107,23 +1241,23 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
 
 
 def entering(
-    cell: Cell, package: circuit_pb2.Package, tech: Tech, currents: Currents
+    cell: Cell, package: circuit_pb2.Package, tech: Tech, measured: Measured
 ) -> Entering:
     """The current that enters each diffusion, tap and poly region of
-    `cell`'s nets (`regions`), at a DC state whose devices draw `currents`
-    (`inlets`, `Inlets.entering`)."""
-    return inlets(cell, package, tech).entering(currents)
+    `cell`'s nets (`regions`), at a DC state whose devices draw `measured`,
+    or over a period of an activity (`inlets`, `Inlets.entering`)."""
+    return inlets(cell, package, tech).entering(measured)
 
 
-def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int]]:
+def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int, int]]:
     """Each resistor strip of `shapes`, the PDK's resistor cells' bodies:
     the indices of its two heads, the shapes with a net that its body
-    touches at its ends."""
+    touches at its ends, and of its body."""
     layouts = tech.rules.resistors
     bodies = {layout.body for layout in layouts}
     heads = {layout.head for layout in layouts}
     found = []
-    for shape in shapes:
+    for k, shape in enumerate(shapes):
         if shape.layer not in bodies or shape.net:
             continue
         ends = [
@@ -1138,8 +1272,13 @@ def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int]]:
             raise ElectromigrationError(
                 f"the resistor body at {shape.rect} has {len(ends)} heads, not two"
             )
-        found.append((ends[0], ends[1]))
+        found.append((ends[0], ends[1], k))
     return found
+
+
+def _at_rest(amperes: Mapping[int, Amperes]) -> dict[int, float]:
+    """What enters each region at a DC state, a number each."""
+    return {region: float(value) for region, value in amperes.items()}
 
 
 def _injected(
@@ -1158,23 +1297,36 @@ def _injected(
     return vector
 
 
+def _unbalanced(left: Amperes, scale: Amperes) -> float | None:
+    """`left`, what adds up to nothing within KCL_TOLERANCE of `scale`, the
+    sum of the sizes of the currents that make it up, where it doesn't, at
+    its worst time; None where it does."""
+    left_, scale_ = np.atleast_1d(left), np.atleast_1d(scale)
+    over = (np.abs(left_) > _FLOOR) & (np.abs(left_) > KCL_TOLERANCE * scale_)
+    if not np.any(over):
+        return None
+    return float(left_[np.argmax(np.where(over, np.abs(left_), -1.0))])
+
+
 def _contactless(
     cell: Cell, at: At, found: Entering, built: Mapping[str, Network]
 ) -> list[str]:
     """What enters diffusion, a tap or poly that no contact joins to metal,
-    at a state and condition, `at`, and doesn't leave through it to other
-    devices: the currents into such a region, as series devices share one,
-    add up to nothing, within KCL_TOLERANCE of their sizes' sum."""
+    at a state or an activity and a condition, `at`, and doesn't leave
+    through it to other devices: the currents into such a region, as
+    series devices share one, add up to nothing, within KCL_TOLERANCE of
+    their sizes' sum, at each time of an activity's period."""
     contacted = {region for n in built.values() for region in n.contacts}
     problems = []
     shapes = list(cell.shapes)
     for region, amperes in found.amperes.items():
         if region in contacted:
             continue
-        if abs(amperes) > _FLOOR and abs(amperes) > KCL_TOLERANCE * found.gross[region]:
+        left = _unbalanced(amperes, found.gross[region])
+        if left is not None:
             shape = shapes[region]
             problems.append(
-                f"{at.describe()}: {amperes * 1e6:.4g} uA enters {shape.net}'s "
+                f"{at.describe()}: {left * 1e6:.4g} uA enters {shape.net}'s "
                 f"{shape.layer} at {shape.rect}, which no contact joins to metal"
             )
     return problems
@@ -1287,18 +1439,35 @@ def through(network: Network, flow: npt.NDArray[np.float64]) -> npt.NDArray[np.f
 @dataclass
 class _Worst:
     """For each cross-section and cut of a net, the most of its limit (or
-    of its value, without one) that a state at a condition, a set of
-    resistances and an exit put through it, and which put it there."""
+    of its value, without one) that a state or an activity at a
+    condition, a set of resistances and an exit put through it, which
+    figure of its current that is, its limit, and which put it there."""
 
     section_key: npt.NDArray[np.float64]
     section_value: npt.NDArray[np.float64]
+    section_limit: npt.NDArray[np.float64]
     section_by: npt.NDArray[np.int64]
     cut_key: npt.NDArray[np.float64]
     cut_value: npt.NDArray[np.float64]
+    cut_limit: npt.NDArray[np.float64]
     cut_by: npt.NDArray[np.int64]
-    # Each (state at a condition, set of resistances, exit) that `*_by`
-    # names.
-    by: list[tuple[At, str, str]] = field(default_factory=list)
+    # Each (state or activity at a condition, set of resistances, exit,
+    # figure) that `*_by` names.
+    by: list[tuple[At, str, str, str]] = field(default_factory=list)
+
+    @staticmethod
+    def of(network: Network) -> _Worst:
+        sections, cuts = len(network.sections), len(network.cuts)
+        return _Worst(
+            np.full(sections, -1.0),
+            np.zeros(sections),
+            np.zeros(sections),
+            np.zeros(sections, dtype=np.int64),
+            np.full(cuts, -1.0),
+            np.zeros(cuts),
+            np.zeros(cuts),
+            np.zeros(cuts, dtype=np.int64),
+        )
 
 
 # How much larger a current must be than another to be another's worst, as
@@ -1308,25 +1477,63 @@ class _Worst:
 # resistor, which the MOSFET corners don't vary, the typical corner.
 _ROUNDING = 1e-9
 
+# The figures of a wire's current that the check holds to the PDK's limits
+# (`WireCurrent.figure` in verification.proto), in the order in which it
+# names the first of those as near their limits: a DC state's current, or
+# an activity's time average, to the unidirectional limit; over an
+# activity's period, the average over the direction with the higher peak
+# to the bidirectional limit, where the PDK gives one, as GF180MCU's design
+# manual holds a current that reverses (14.2), else each direction's
+# average to the unidirectional limit, the conservative bound where it
+# gives none, as SKY130's tech LEF doesn't; and the RMS current to the RMS
+# limit, where it gives one (decisions/verification.md, "A current that
+# reverses is held ...").
+FIGURES = ("average", "bidirectional", "each direction", "rms")
+
+
+def _figure_limits(
+    tech: Tech, temperature_c: float, layer: str, below: str
+) -> tuple[float, float, float, float]:
+    """The limits of `FIGURES` of a wire or cut on `layer`, on `below` for
+    a contact, at a junction of `temperature_c`, in mA per um or per cut:
+    NaN for one that doesn't apply, 0 for a layer that no source limits,
+    whose average and each direction's are reported by their values."""
+    if layer in tech.unlimited:
+        return (0.0, math.nan, 0.0, math.nan)
+    below = below if tech.is_cut(layer) else ""
+    steady = tech.current_limit(layer, temperature_c, below)
+    reversing = (
+        tech.reversing_limit(layer, temperature_c, "bidirectional", below)
+        if tech.gives(layer, temperature_c, "bidirectional", below)
+        else math.nan
+    )
+    rms = (
+        tech.reversing_limit(layer, temperature_c, "rms", below)
+        if tech.gives(layer, temperature_c, "rms", below)
+        else math.nan
+    )
+    return (steady, reversing, steady if math.isnan(reversing) else math.nan, rms)
+
 
 def measure(
     cell: Cell,
     package: circuit_pb2.Package,
     tech: Tech,
     temperature_c: float,
-    states: Mapping[At, Currents],
+    states: Mapping[At, Measured],
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The current in each wire and cut of `cell`, the layout of `package`'s
-    top module, at each of `states`, a DC state at a condition, whose
-    devices draw the currents given (`inlets`, `measure_entering`)."""
+    top module, at each of `states`, a DC state or an activity at a
+    condition, whose devices draw the currents given (`inlets`,
+    `measure_entering`)."""
     found = inlets(cell, package, tech)
     return measure_entering(
         cell,
         tech,
         temperature_c,
-        {at: found.entering(currents) for at, currents in states.items()},
+        {at: found.entering(measured) for at, measured in states.items()},
         size,
         aspect,
     )
@@ -1341,34 +1548,34 @@ def measure_entering(
     aspect: float = MESH_ASPECT,
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The current in each wire and cut of `cell` at each of `states`, a DC
-    state at a condition, what enters its regions, against `tech`'s limits
-    at a junction of `temperature_c`, its metal meshed within `size` and
-    `aspect` (`networks`), the worst of them taken wire by wire; and what
-    the network can't carry as drawn: current into metal that no pin leads
-    out of, or into diffusion that no contact joins to metal. A net that
-    carries less than 1 pA isn't reported."""
+    state or an activity at a condition, what enters its regions, against
+    `tech`'s limits at a junction of `temperature_c`, its metal meshed
+    within `size` and `aspect` (`networks`), the worst of them taken wire
+    by wire and figure by figure (`FIGURES`); and what the network can't
+    carry as drawn: current into metal that no pin leads out of, or into
+    diffusion that no contact joins to metal. A net that carries less than
+    1 pA isn't reported."""
     column = tech.limit_column(temperature_c)
+    dc = {at: found for at, found in states.items() if found.times is None}
+    switching = {at: found for at, found in states.items() if found.times is not None}
     report = verification_pb2.ElectromigrationReport(
         cell=cell.name,
         pdk=tech.name,
         temperature_c=temperature_c,
         limits_c=column.temperature.celsius,
-        states=list(dict.fromkeys(at.state for at in states)),
+        states=list(dict.fromkeys(at.state for at in dc)),
+        activities=list(dict.fromkeys(at.state for at in switching)),
     )
     built = networks(cell, tech, size, aspect)
     problems: list[str] = []
     for at, found in states.items():
         problems += _contactless(cell, at, found, built)
-    limits: dict[tuple[str, str], float] = {}
+    limits: dict[tuple[str, str], tuple[float, float, float, float]] = {}
 
-    def limit(layer: str, below: str = "") -> float:
-        if layer in tech.unlimited:
-            return 0.0
+    def limit(layer: str, below: str = "") -> tuple[float, float, float, float]:
         key = (layer, below if tech.is_cut(layer) else "")
         if key not in limits:
-            limits[key] = tech.current_limit(
-                layer, temperature_c, key[1]
-            ).unidirectional_ma
+            limits[key] = _figure_limits(tech, temperature_c, layer, key[1])
         return limits[key]
 
     order = {
@@ -1377,119 +1584,321 @@ def measure_entering(
     }
     for net, network in built.items():
         injected = {
-            at: _injected(network, found.amperes) for at, found in states.items()
+            at: _injected(network, _at_rest(found.amperes)) for at, found in dc.items()
         }
-        sizes = {at: _injected(network, found.gross) for at, found in states.items()}
-        carried = max(
-            (
-                max(float(v[v > 0].sum()), float(-v[v < 0].sum()))
-                for v in injected.values()
-            ),
-            default=0.0,
-        )
-        if not len(network.a) or carried < _FLOOR:
+        sizes = {
+            at: _injected(network, _at_rest(found.gross)) for at, found in dc.items()
+        }
+        # The net's regions, where its devices' currents enter, and what
+        # enters each at each time of an activity's period, a row each.
+        regions = sorted(network.contacts)
+        index = {r: i for i, r in enumerate(regions)}
+        waves = {
+            at: (
+                found.times,
+                _by_region(found.amperes, regions, found.times),
+                _by_region(found.gross, regions, found.times),
+            )
+            for at, found in switching.items()
+            if found.times is not None
+        }
+        # What the net carries: the larger of what its regions let in and
+        # what they draw, at a DC state, and that at each time averaged over
+        # an activity's period, with its most at any time; it counts what
+        # flows between its regions, as a bulk's current back to its tap,
+        # beside what its pins carry (`NetCurrent.amperes`).
+        steady = [
+            max(float(v[v > 0].sum()), float(-v[v < 0].sum()))
+            for v in injected.values()
+        ]
+        carried = [(c, c) for c in steady] + [
+            _period_carried(times, w) for times, w, _ in waves.values()
+        ]
+        amperes = max((c[0] for c in carried), default=0.0)
+        if not len(network.a) or max((c[1] for c in carried), default=0.0) < _FLOOR:
             continue
-        section_limits = np.array([limit(s.layer) for s in network.sections])
-        cut_limits = np.array([limit(c.layer, c.below) for c in network.cuts])
-        worst = _Worst(
-            np.full(len(network.sections), -1.0),
-            np.zeros(len(network.sections)),
-            np.zeros(len(network.sections), dtype=np.int64),
-            np.full(len(network.cuts), -1.0),
-            np.zeros(len(network.cuts)),
-            np.zeros(len(network.cuts), dtype=np.int64),
-        )
+        section_limits = np.array(
+            [limit(s.layer) for s in network.sections], dtype=float
+        ).reshape(len(network.sections), len(FIGURES))
+        cut_limits = np.array(
+            [limit(c.layer, c.below) for c in network.cuts], dtype=float
+        ).reshape(len(network.cuts), len(FIGURES))
+        worst = _Worst.of(network)
+        units = _Units.of(network)
         for component in components(network):
             nodes = sorted(component)
             vectors = {at: v for at, v in injected.items() if np.any(v[nodes])}
-            if not vectors:
+            units_here = {
+                r: u
+                for r in regions
+                if np.any((u := _injected(network, {r: 1.0}))[nodes])
+            }
+            share = {r: float(u[nodes].sum()) for r, u in units_here.items()}
+            active = {
+                at: (times, w, gross)
+                for at, (times, w, gross) in waves.items()
+                if any(np.any(w[index[r]]) for r in units_here)
+            }
+            if not vectors and not active:
                 continue
             leaving = exits(network, component)
             if not leaving:
                 for at, v in vectors.items():
-                    left = float(v[nodes].sum())
-                    scale = float(sizes[at][nodes].sum())
-                    if abs(left) > _FLOOR and abs(left) > KCL_TOLERANCE * scale:
+                    left = _unbalanced(
+                        float(v[nodes].sum()), float(sizes[at][nodes].sum())
+                    )
+                    if left is not None:
                         problems.append(
                             f"{at.describe()}: {left * 1e6:.4g} uA enters a piece of "
                             f"{net}'s metal that no pin leads out of"
                         )
-                first = next(
-                    node for node in nodes if any(v[node] for v in vectors.values())
-                )
+                for at, (_, w, gross) in active.items():
+                    left = _unbalanced(
+                        sum(share[r] * w[index[r]] for r in units_here),
+                        sum(share[r] * gross[index[r]] for r in units_here),
+                    )
+                    if left is not None:
+                        problems.append(
+                            f"{at.describe()}: {left * 1e6:.4g} uA enters a piece of "
+                            f"{net}'s metal that no pin leads out of, at its worst "
+                            "time"
+                        )
+                fed = [v for v in vectors.values()] + [
+                    units_here[r]
+                    for r in units_here
+                    if any(np.any(w[index[r]]) for _, w, _ in active.values())
+                ]
+                first = next(node for node in nodes if any(v[node] for v in fed))
                 leaving = [
                     Exit(
                         (first,),
                         "no pin, so what enters it leaves through its other terminals",
                     )
                 ]
-            ats = list(vectors)
+            dc_ats = list(vectors)
+            here = list(units_here)
             for resistances in RESISTANCES:
                 conductances = network.conductances(tech, resistances)
                 for exit in leaving:
-                    _record(
-                        network,
-                        _currents(
+                    if dc_ats:
+                        sections, cuts = units.signed(
                             network,
-                            component,
-                            exit.nodes,
-                            conductances,
-                            [vectors[at] for at in ats],
-                        ),
-                        worst,
-                        section_limits,
-                        cut_limits,
-                        [(at, resistances, exit.name) for at in ats],
-                    )
-        entry = report.nets.add(net=net, amperes=carried)
+                            _currents(
+                                network,
+                                component,
+                                exit.nodes,
+                                conductances,
+                                [vectors[at] for at in dc_ats],
+                            ),
+                        )
+                        _record(
+                            worst,
+                            np.abs(sections),
+                            np.abs(cuts),
+                            section_limits[:, :1],
+                            cut_limits[:, :1],
+                            [(at, resistances, exit.name, FIGURES[0]) for at in dc_ats],
+                        )
+                    if active:
+                        sections, cuts = units.signed(
+                            network,
+                            _currents(
+                                network,
+                                component,
+                                exit.nodes,
+                                conductances,
+                                [units_here[r] for r in here],
+                            ),
+                        )
+                        rows = [index[r] for r in here]
+                        for at, (times, w, _) in active.items():
+                            _record(
+                                worst,
+                                _over_period(sections, w[rows], times),
+                                _over_period(cuts, w[rows], times),
+                                section_limits,
+                                cut_limits,
+                                [
+                                    (at, resistances, exit.name, figure)
+                                    for figure in FIGURES
+                                ],
+                            )
+        entry = report.nets.add(net=net, amperes=amperes)
         for layer, measured in sorted(
-            _layers(network, worst, section_limits, cut_limits).items(),
+            _layers(network, worst).items(),
             key=lambda item: order.get(item[0], len(order)),
         ):
             entry.layers.append(measured)
     return report, problems
 
 
+@dataclass(frozen=True)
+class _Units:
+    """What turns a net's edges' currents into what its cross-sections and
+    cuts are held to their limits by: mA per um of a cross-section's
+    length, and mA per cut."""
+
+    per_section: npt.NDArray[np.float64]
+    per_cut: npt.NDArray[np.float64]
+
+    @staticmethod
+    def of(network: Network) -> _Units:
+        lengths = np.array([s.length_nm for s in network.sections], dtype=float)
+        cuts = np.array([cut.cuts for cut in network.cuts], dtype=float)
+        return _Units(1e6 / lengths, 1e3 / np.maximum(cuts, 1))
+
+    def signed(
+        self, network: Network, flows: npt.NDArray[np.float64]
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """The currents through each cross-section, across its line, and
+        each cut, from below, in their units, of the edges' currents
+        `flows`, a column each."""
+        sections = through(network, flows) * self.per_section[:, None]
+        cuts = flows[: len(network.cuts)] * self.per_cut[:, None]
+        return sections, cuts
+
+
+def _by_region(
+    amperes: Mapping[int, Amperes],
+    regions: Sequence[int],
+    times: npt.NDArray[np.float64],
+) -> npt.NDArray[np.float64]:
+    """What enters each of `regions` at each of `times`, a row each, of
+    `amperes`, by region; none where it has none."""
+    rows = [
+        np.broadcast_to(np.asarray(amperes.get(r, 0.0), dtype=float), times.shape)
+        for r in regions
+    ]
+    return np.stack(rows) if rows else np.zeros((0, len(times)))
+
+
+def _period_carried(
+    times: npt.NDArray[np.float64], w: npt.NDArray[np.float64]
+) -> tuple[float, float]:
+    """What a net carries over an activity's period, of what enters its
+    regions at each of `times` (`w`, a row each): its average over the
+    period of the larger of what enters and what leaves, and its most."""
+    if not len(w):
+        return 0.0, 0.0
+    each = np.maximum(
+        np.where(w > 0, w, 0).sum(axis=0), -np.where(w < 0, w, 0).sum(axis=0)
+    )
+    weights = _trapezoid(times)
+    return float(each @ weights / (times[-1] - times[0])), float(each.max())
+
+
+def _trapezoid(times: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+    """The weight of each of `times` in the integral, by the trapezoid rule,
+    of a function linear between them."""
+    steps = np.diff(times)
+    weights = np.zeros(len(times))
+    weights[:-1] += steps / 2
+    weights[1:] += steps / 2
+    return weights
+
+
+def _over_period(
+    response: npt.NDArray[np.float64],
+    w: npt.NDArray[np.float64],
+    times: npt.NDArray[np.float64],
+) -> npt.NDArray[np.float64]:
+    """The `FIGURES` of the current through each cross-section or cut, over
+    an activity's period, a row each: `response`, its current in its unit
+    for an ampere into each of the net's regions here, a column each, and
+    `w`, what enters each of those regions, a row each, at each of
+    `times`, linear between them. Its time average's size; its average
+    over the direction with the higher peak; its larger direction's
+    average; and its RMS: each exact for a current linear between times."""
+    rows = len(response)
+    if not rows:
+        return np.zeros((0, len(FIGURES)))
+    period = times[-1] - times[0]
+    steps = np.diff(times)
+    weights = _trapezoid(times)
+    mean = response @ (w @ weights) / period
+    # The integral of the square of a current linear between times, as a
+    # quadratic form of what enters the regions.
+    early, late = w[:, :-1] * steps, w[:, 1:]
+    gram = (
+        early @ w[:, :-1].T
+        + (w[:, 1:] * steps) @ late.T
+        + (early @ late.T + (early @ late.T).T) / 2
+    ) / 3
+    squares = np.einsum("ij,jk,ik->i", response, gram, response) / period
+    current = response @ w
+    size = np.abs(current) @ weights
+    # Where the current changes sign within a step, the trapezoid's size
+    # overstates its integral: |a| and |b| a step apart, of opposite signs,
+    # have (a^2 + b^2) / (2 (|a| + |b|)) of it.
+    a, b = current[:, :-1], current[:, 1:]
+    i, j = np.nonzero(a * b < 0)
+    if len(i):
+        ends = np.abs(a[i, j]) + np.abs(b[i, j])
+        exact = (a[i, j] ** 2 + b[i, j] ** 2) / (2 * ends) * steps[j]
+        np.add.at(size, i, exact - ends / 2 * steps[j])
+    size /= period
+    up = np.maximum((size + mean) / 2, 0)
+    down = np.maximum((size - mean) / 2, 0)
+    higher = current.max(axis=1) >= -current.min(axis=1)
+    return np.stack(
+        [
+            np.abs(mean),
+            np.where(higher, up, down),
+            np.maximum(up, down),
+            np.sqrt(np.maximum(squares, 0)),
+        ],
+        axis=1,
+    )
+
+
 def _record(
-    network: Network,
-    flows: npt.NDArray[np.float64],
     worst: _Worst,
+    section_value: npt.NDArray[np.float64],
+    cut_value: npt.NDArray[np.float64],
     section_limits: npt.NDArray[np.float64],
     cut_limits: npt.NDArray[np.float64],
-    by: Sequence[tuple[At, str, str]],
+    by: Sequence[tuple[At, str, str, str]],
 ) -> None:
-    """Each cross-section's and cut's current against its limit, of the
-    edges' currents `flows`, a column for each of `by`, kept where it is
-    the most yet: of the columns, the first within rounding of the most
-    (`_ROUNDING`), and only where it is more than what was kept beyond
-    rounding, so that an earlier state, condition, set of resistances and
-    exit is named where a later one puts as much through it."""
+    """Each cross-section's and cut's figures against their limits, a row
+    each and a column for each of `by`, kept where one is the most yet:
+    of the columns, the first within rounding of the most (`_ROUNDING`),
+    and only where it is more than what was kept beyond rounding, so that
+    an earlier state, condition, set of resistances, exit and figure is
+    named where a later one is as near its limit. A limit of 0 is of a
+    layer that no source limits, whose values are compared; NaN is of a
+    figure that doesn't apply. The limits have a column for each of `by`,
+    or for each of its figures, repeated for each of its states."""
     first = len(worst.by)
     worst.by.extend(by)
-    cuts = np.array([cut.cuts for cut in network.cuts], dtype=float)
-    cut_value = np.abs(flows[: len(network.cuts)]) * 1e3 / np.maximum(cuts, 1)[:, None]
-    section_value = (
-        np.abs(through(network, flows))
-        * 1e6
-        / np.array([s.length_nm for s in network.sections])[:, None]
-    )
-    for value, limits, key, kept, kept_by in (
+    for value, limits, key, kept, kept_limit, kept_by in (
         (
             section_value,
             section_limits,
             worst.section_key,
             worst.section_value,
+            worst.section_limit,
             worst.section_by,
         ),
-        (cut_value, cut_limits, worst.cut_key, worst.cut_value, worst.cut_by),
+        (
+            cut_value,
+            cut_limits,
+            worst.cut_key,
+            worst.cut_value,
+            worst.cut_limit,
+            worst.cut_by,
+        ),
     ):
         if not len(value):
             continue
-        current = np.where(
-            limits[:, None] > 0,
-            value / np.where(limits > 0, limits, 1)[:, None],
-            value,
+        limit = np.broadcast_to(
+            np.tile(limits, (1, value.shape[1] // limits.shape[1])), value.shape
         )
+        with np.errstate(invalid="ignore", divide="ignore"):
+            current = np.where(
+                limit > 0,
+                value / np.where(limit > 0, limit, 1),
+                np.where(limit == 0, value, -np.inf),
+            )
         most = current.max(axis=1)
         column = np.argmax(current * (1 + _ROUNDING) >= most[:, None], axis=1)
         rows = np.arange(len(value))
@@ -1497,14 +1906,12 @@ def _record(
         better = (chosen > key * (1 + _ROUNDING)) & (measured > 0)
         key[better] = chosen[better]
         kept[better] = measured[better]
+        kept_limit[better] = limit[rows, column][better]
         kept_by[better] = first + column[better]
 
 
 def _layers(
-    network: Network,
-    worst: _Worst,
-    section_limits: npt.NDArray[np.float64],
-    cut_limits: npt.NDArray[np.float64],
+    network: Network, worst: _Worst
 ) -> dict[str, verification_pb2.LayerCurrent]:
     """Each layer's worst cross-section or cut, and every wire or cut over
     its limit, a wire at its worst cross-section (`_wires`)."""
@@ -1516,14 +1923,16 @@ def _layers(
     for layer, ks in by_layer.items():
         k = max(ks, key=lambda k: (worst.section_key[k], -k))
         measured = verification_pb2.LayerCurrent(layer=layer)
-        measured.worst.CopyFrom(_section(network, worst, section_limits, k))
-        over = [k for k in ks if section_limits[k] and worst.section_key[k] > 1]
+        measured.worst.CopyFrom(_section(network, worst, k))
+        over = [
+            k for k in ks if worst.section_limit[k] > 0 and worst.section_key[k] > 1
+        ]
         wires = [
             max(wire, key=lambda k: (worst.section_key[k], -k))
             for wire in _wires(network, over)
         ]
         measured.over.extend(
-            _section(network, worst, section_limits, k)
+            _section(network, worst, k)
             for k in sorted(wires, key=lambda k: (-worst.section_key[k], k))
         )
         found[layer] = measured
@@ -1534,11 +1943,11 @@ def _layers(
     for layer, ks in cuts_by_layer.items():
         k = max(ks, key=lambda k: (worst.cut_key[k], -k))
         measured = verification_pb2.LayerCurrent(layer=layer)
-        measured.worst.CopyFrom(_cut(network, worst, cut_limits, k))
+        measured.worst.CopyFrom(_cut(network, worst, k))
         measured.over.extend(
-            _cut(network, worst, cut_limits, k)
+            _cut(network, worst, k)
             for k in sorted(
-                (k for k in ks if cut_limits[k] and worst.cut_key[k] > 1),
+                (k for k in ks if worst.cut_limit[k] > 0 and worst.cut_key[k] > 1),
                 key=lambda k: -worst.cut_key[k],
             )
         )
@@ -1617,19 +2026,16 @@ def _covered(
     return True
 
 
-def _section(
-    network: Network,
-    worst: _Worst,
-    limits: npt.NDArray[np.float64],
-    k: int,
-) -> verification_pb2.WireCurrent:
+def _section(network: Network, worst: _Worst, k: int) -> verification_pb2.WireCurrent:
     section = network.sections[k]
-    at, resistances, exit = worst.by[worst.section_by[k]]
+    at, resistances, exit, figure = worst.by[worst.section_by[k]]
     x, y = section.middle
+    limit = worst.section_limit[k]
     return verification_pb2.WireCurrent(
         value_ma=worst.section_value[k],
-        limit_ma=limits[k],
-        ratio=worst.section_value[k] / limits[k] if limits[k] else 0.0,
+        limit_ma=limit,
+        ratio=worst.section_value[k] / limit if limit else 0.0,
+        figure=figure,
         width_um=section.length_nm / 1000,
         x_um=x / 1000,
         y_um=y / 1000,
@@ -1641,18 +2047,15 @@ def _section(
     )
 
 
-def _cut(
-    network: Network,
-    worst: _Worst,
-    limits: npt.NDArray[np.float64],
-    k: int,
-) -> verification_pb2.WireCurrent:
+def _cut(network: Network, worst: _Worst, k: int) -> verification_pb2.WireCurrent:
     cut = network.cuts[k]
-    at, resistances, exit = worst.by[worst.cut_by[k]]
+    at, resistances, exit, figure = worst.by[worst.cut_by[k]]
+    limit = worst.cut_limit[k]
     return verification_pb2.WireCurrent(
         value_ma=worst.cut_value[k],
-        limit_ma=limits[k],
-        ratio=worst.cut_value[k] / limits[k] if limits[k] else 0.0,
+        limit_ma=limit,
+        ratio=worst.cut_value[k] / limit if limit else 0.0,
+        figure=figure,
         cuts=cut.cuts,
         below=cut.below,
         x_um=cut.x_nm / 1000,
@@ -1741,6 +2144,15 @@ def known_problems(
     return problems
 
 
+# A figure of a wire's current (`FIGURES`) in words, after its value; none
+# for the average, a DC state's current.
+_FIGURE_WORDS = {
+    "bidirectional": " averaged over the direction with the higher peak",
+    "each direction": " averaged in one direction",
+    "rms": " RMS",
+}
+
+
 def _describe(wire: verification_pb2.WireCurrent, layer: str) -> str:
     """A wire's current, for people."""
     if wire.cuts:
@@ -1753,8 +2165,10 @@ def _describe(wire: verification_pb2.WireCurrent, layer: str) -> str:
         )
         size = f"{layer} {wire.width_um:.3g} um wide across {shapes}"
         unit = "mA per um"
+    figure = _FIGURE_WORDS.get(wire.figure, "")
     text = (
-        f"{wire.value_ma:.3g} {unit}, {size}, at ({wire.x_um:.2f}, {wire.y_um:.2f}) um"
+        f"{wire.value_ma:.3g} {unit}{figure}, {size}, at ({wire.x_um:.2f}, "
+        f"{wire.y_um:.2f}) um"
     )
     if wire.limit_ma:
         text += f", {wire.ratio:.2f} of its limit, {wire.limit_ma:g}"
@@ -1768,15 +2182,19 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
     """What `report` says, for people."""
     if report.unchecked:
         return f"Electromigration of {report.cell} on {report.pdk}: unchecked: {report.unchecked}"
-    if not report.states:
+    if not report.states and not report.activities:
         # Nothing simulated or measured: the use, the layout or the circuit
         # that the check couldn't take as they are.
         return f"Electromigration of {report.cell} on {report.pdk}: not measured: {report.error}"
     at = f" at {report.conditions}" if report.conditions else ""
+    measured = [
+        *(f"the DC state {state}" for state in report.states),
+        *(f"the activity {name}" for name in report.activities),
+    ]
     lines = [
         f"Electromigration of {report.cell} on {report.pdk}, at a junction of "
         f"{report.temperature_c:g} °C, held to the limits of {report.limits_c:g} °C; "
-        f"{', '.join(report.states)}{at}"
+        f"{', '.join(measured)}{at}"
     ]
     wires = cuts = 0
     for net in report.nets:
@@ -1834,7 +2252,8 @@ def find_use(requirements: Message, target: str, pdk: str) -> Electromigration:
             "its use's chip runs for its lifetime and the supplies that it runs "
             "at, which the electromigration check holds its wires to: add one to "
             "the message and state it in the requirements, or, if the block has "
-            "no DC state, list no_electromigration_check in its target"
+            "no DC state and no activity, list no_electromigration_check in its "
+            "target"
         )
     if len(found) > 1:
         raise ElectromigrationError(
@@ -1874,26 +2293,47 @@ def find_use(requirements: Message, target: str, pdk: str) -> Electromigration:
     return use
 
 
+def _hooks(spec_class: type[Spec[Any, Any]] | None) -> list[str]:
+    """What a block's spec class declares that the check reads, for
+    people: its DC states and its activities, by their methods' names."""
+    if spec_class is None:
+        return []
+    return [
+        *(f"the DC state {state.name}" for state in dc_states(spec_class)),
+        *(f"the activity {found.name}" for found in activities(spec_class)),
+    ]
+
+
+def _refusals(spec_class: type[Spec[Any, Any]]) -> str:
+    """Why `spec_class`'s block has no DC state and no activity, as its
+    class statement says."""
+    return (
+        f"no_operating_point={no_operating_point_reason(spec_class)!r}, "
+        f"no_activity={no_activity_reason(spec_class)!r}"
+    )
+
+
 def opt_out_problem(
     spec_class: type[Spec[Any, Any]] | None, no_check: str, target: str
 ) -> str | None:
     """What is wrong with a target's `no_electromigration_check`, `no_check`
     ("" for none), given its block's spec class (None for a block without a
-    spec): the check needs it where nothing declares a DC state, and
-    refuses it where the spec declares one, so that it can't go stale."""
-    states = dc_states(spec_class) if spec_class is not None else ()
-    if states and no_check:
+    spec): the check needs it where nothing declares a DC state or an
+    activity, and refuses it where the spec declares one, so that it
+    can't go stale."""
+    hooks = _hooks(spec_class)
+    if hooks and no_check:
         return (
             f"{target} lists no_electromigration_check ({no_check!r}), but its "
-            f"spec declares DC states ({', '.join(s.name for s in states)}), "
-            "which the check reads: remove it from its BUILD.bazel"
+            f"spec declares {', '.join(hooks)}, which the check reads: remove it "
+            "from its BUILD.bazel"
         )
-    if not states and not no_check:
+    if not hooks and not no_check:
         why = (
             "has no spec"
             if spec_class is None
-            else "has a spec that declares no DC state "
-            f"(no_operating_point={no_operating_point_reason(spec_class)!r})"
+            else "has a spec that declares no DC state and no activity "
+            f"({_refusals(spec_class)})"
         )
         return (
             f"{target} {why}, so the electromigration check has nothing to read: "
@@ -1903,14 +2343,14 @@ def opt_out_problem(
 
 
 def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Condition]:
-    """The conditions at which the check simulates the DC states that
-    `spec` declares: every MOSFET corner (`corners()`, the typical first),
-    with resistors and capacitors typical, at each supply that the use
-    states, at the junction temperature that it states. None (`[]`) where
-    the spec declares no DC state. Raises ElectromigrationError for a PDK
-    whose descriptor gives no limits and a use that states no lifetime,
-    and TechError for one that no limits cover."""
-    if not dc_states(type(spec)):
+    """The conditions at which the check simulates the DC states and the
+    activities that `spec` declares: every MOSFET corner (`corners()`, the
+    typical first), with resistors and capacitors typical, at each supply
+    that the use states, at the junction temperature that it states. None
+    (`[]`) where the spec declares neither. Raises ElectromigrationError
+    for a PDK whose descriptor gives no limits and a use that states no
+    lifetime, and TechError for one that no limits cover."""
+    if not _hooks(type(spec)):
         return []
     if not tech.current_limits:
         raise ElectromigrationError(
@@ -1949,6 +2389,10 @@ def described(conditions: Sequence[Condition]) -> str:
 
 def _state(spec: Spec[Any, Any], name: str) -> DcState:
     return next(s for s in dc_states(type(spec)) if s.name == name)
+
+
+def _activity(spec: Spec[Any, Any], name: str) -> DeclaredActivity:
+    return next(a for a in activities(type(spec)) if a.name == name)
 
 
 class _DcCurrents(Bench):
@@ -2009,46 +2453,100 @@ class _DcCurrents(Bench):
         }
 
 
+class _ActivityCurrents(Bench):
+    """The devices' currents over a period of a block's activities, at one
+    condition: a transient of a copy of the activity's testbench with the
+    block's devices placed in it, each terminal through a 0 V source
+    (`operating_point.metered`), as ngspice reports currents only of
+    sources. The check declares one for each of its conditions
+    (`catalog`)."""
+
+    def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
+        self.spec = spec
+        self.condition = condition
+
+    def _prepare(self, name: str) -> Simulation:
+        built = _activity(self.spec, name).activity(self.spec, self.condition)
+        return Simulation(
+            operating_point.metered(built.testbench, self.spec.dut),
+            self.condition,
+            (built.transient,),
+        )
+
+    @measurement(prepare=_prepare)
+    def waveforms(self, data: MeasurementData, name: str) -> Waveforms:
+        """Each device's current into each terminal over the period that
+        the activity's transient ends with."""
+        built = _activity(self.spec, name).activity(self.spec, self.condition)
+        result = data.sessions[0][0]
+        return Waveforms.over(
+            result.x,
+            operating_point.metered_currents(built.testbench, self.spec.dut, result),
+            built.start_s,
+            built.transient.stop_s,
+        )
+
+
 def catalog(
     spec: Spec[Any, Any] | None, conditions: Sequence[Condition]
 ) -> preparation.Catalog:
-    """The simulations of the DC states that `spec` declares, at each of
-    `conditions` (`conditions_of`), a bench each; none without either."""
+    """The simulations of the DC states and the activities that `spec`
+    declares, at each of `conditions` (`conditions_of`), a bench of each
+    kind each; none without either."""
     if spec is None or not conditions:
         return preparation.Catalog.empty()
-    calls = [_DcCurrents.currents.call(state.name) for state in dc_states(type(spec))]
-    return preparation.Catalog.for_bench(
-        *(use(_DcCurrents(spec, condition), *calls) for condition in conditions)
-    )
+    states = [_DcCurrents.currents.call(s.name) for s in dc_states(type(spec))]
+    switching = [
+        _ActivityCurrents.waveforms.call(a.name) for a in activities(type(spec))
+    ]
+    uses: list[BenchUse[Any]] = []
+    for condition in conditions:
+        if states:
+            uses.append(use(_DcCurrents(spec, condition), *states))
+        if switching:
+            uses.append(use(_ActivityCurrents(spec, condition), *switching))
+    return preparation.Catalog.for_bench(*uses)
 
 
-def _read(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Currents]:
-    """Each DC state's currents at each condition, from `catalog`'s benches,
-    prepared. Raises ElectromigrationError where two benches are at one
-    condition, as `Condition.describe` says it, whose currents one entry
-    would keep."""
+def _read(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Measured]:
+    """Each DC state's currents and each activity's at each condition, from
+    `catalog`'s benches, prepared. Raises ElectromigrationError where two
+    benches of a kind are at one condition, as `Condition.describe` says
+    it, whose currents one entry would keep."""
     states = [state.name for state in dc_states(type(spec))]
-    ats: list[tuple[At, _DcCurrents]] = []
+    switching = [found.name for found in activities(type(spec))]
+    ats: list[tuple[At, Callable[[], Measured]]] = []
     for bench in benches:
-        assert isinstance(bench, _DcCurrents)
-        ats += [(At(state, bench.condition.describe()), bench) for state in states]
-    found = {at: bench for at, bench in ats}
+        if isinstance(bench, _DcCurrents):
+            ats += [
+                (At(name, bench.condition.describe()), partial(bench.currents, name))
+                for name in states
+            ]
+        else:
+            assert isinstance(bench, _ActivityCurrents)
+            ats += [
+                (At(name, bench.condition.describe()), partial(bench.waveforms, name))
+                for name in switching
+            ]
+    found = dict(ats)
     if len(found) != len(ats):
         twice = sorted(
             {at.describe() for at, _ in ats if sum(a == at for a, _ in ats) > 1}
         )
         raise ElectromigrationError(
-            f"the DC states are simulated twice at one condition: {', '.join(twice)}"
+            "the DC states or the activities are simulated twice at one "
+            f"condition: {', '.join(twice)}"
         )
-    return {at: bench.currents(at.state) for at, bench in found.items()}
+    return {at: read() for at, read in found.items()}
 
 
 def simulated(
     spec: Spec[Any, Any], conditions: Sequence[Condition]
-) -> dict[At, Currents]:
-    """Each DC state's currents at each of `conditions`, simulated in
-    process, as many at once as LEDARE_WORKERS allows (`preparation.local`),
-    as a sweep simulates them, and the test without its pool."""
+) -> dict[At, Measured]:
+    """Each DC state's currents and each activity's at each of
+    `conditions`, simulated in process, as many at once as LEDARE_WORKERS
+    allows (`preparation.local`), as a sweep simulates them, and the test
+    without its pool."""
     found = catalog(spec, conditions)
     if not found.entries:
         return {}
@@ -2063,17 +2561,17 @@ def measure_layout(
     tech: Tech,
     spec: Spec[Any, Any] | None,
     target: str,
-    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Currents]],
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     no_check: str = "",
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The current in the wires and cuts of `cell`, the layout of `package`,
     by `target`, whose block's spec is `spec` (None for a block without
-    one), on `tech`'s PDK, at every state at every condition
-    (`conditions_of`), whose currents `simulate` gives; and what the
-    network can't carry as drawn (`measure_entering`), which the report's
-    `error` says too. Reported as unchecked: a target that opts out
-    (`no_check`), a block without a DC state and a cell that places others
-    (`places_others`). Raises ValueError (ElectromigrationError, or
+    one), on `tech`'s PDK, at every state and over every activity's period
+    at every condition (`conditions_of`), whose currents `simulate` gives;
+    and what the network can't carry as drawn (`measure_entering`), which
+    the report's `error` says too. Reported as unchecked: a target that
+    opts out (`no_check`), a block without a DC state or an activity, and
+    a cell that places others (`places_others`). Raises ValueError (ElectromigrationError, or
     TechError) for a PDK without limits, a use that states no lifetime, or
     that no limits cover, and for a layout or a circuit that the check
     can't measure."""
@@ -2082,9 +2580,10 @@ def measure_layout(
         report.unchecked = no_check
     elif spec is None:
         report.unchecked = f"{target} has no spec"
-    elif not dc_states(type(spec)):
+    elif not _hooks(type(spec)):
         report.unchecked = (
-            f"its spec declares no DC state: {no_operating_point_reason(type(spec))}"
+            "its spec declares no DC state and no activity: "
+            f"{no_operating_point_reason(type(spec))}; {no_activity_reason(type(spec))}"
         )
     elif cell.instances:
         report.unchecked = f"{cell.name} {places_others(cell)}"
@@ -2113,12 +2612,13 @@ def check(
     target: str,
     no_check: str,
     known: Mapping[tuple[str, str], Known],
-    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Currents]],
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The electromigration check of `cell`, the layout of `package`, by
     `target`, whose block's spec is `spec` (of `spec_class`, both None for a
     block without one), on `tech`'s PDK; its report and what fails it.
-    `simulate` gives each DC state's currents at each condition. Its
+    `simulate` gives each DC state's currents and each activity's at each
+    condition. Its
     target's opt-out (`no_check`) must say what the spec does
     (`opt_out_problem`); a shortfall must be what `known` lists, and a
     listed one is stale where the check measures nothing
@@ -2218,7 +2718,7 @@ def run_check(args: argparse.Namespace) -> bool:
 
     def simulate(
         spec: Spec[Any, Any], conditions: Sequence[Condition]
-    ) -> Mapping[At, Currents]:
+    ) -> Mapping[At, Measured]:
         if not args.simulation_manifest:
             return simulated(spec, conditions)
         found = catalog(spec, conditions)
@@ -2254,10 +2754,10 @@ def run_check(args: argparse.Namespace) -> bool:
 
 
 def run_plan(args: argparse.Namespace) -> bool:
-    """Plans the pool's simulations of the DC states, or none where the
-    check simulates nothing (a block without a DC state, a cell that
-    places others) or fails before simulating (a PDK without limits, a use
-    without a lifetime), which the test reports."""
+    """Plans the pool's simulations of the DC states and the activities, or
+    none where the check simulates nothing (a block without either, a
+    cell that places others) or fails before simulating (a PDK without
+    limits, a use without a lifetime), which the test reports."""
     if os.environ.get("LEDARE_WORKERS", "1") != "1":
         raise ValueError("electromigration planning must use one CPU")
     pdk = pdk_lib.load(args.pdk)
@@ -2296,7 +2796,10 @@ def run_plan(args: argparse.Namespace) -> bool:
         any(not item.complete for item in planned.invocations)
         or any(Path(args.simulation_requests_out).iterdir())
     ):
-        raise ValueError("the DC states' currents exceeded their allocated stages")
+        raise ValueError(
+            "the DC states' and the activities' currents exceeded their "
+            "allocated stages"
+        )
     Path(args.simulation_plan_out).write_bytes(
         planned.SerializeToString(deterministic=True)
     )

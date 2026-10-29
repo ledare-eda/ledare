@@ -5,18 +5,23 @@ that Ledare works on every PDK.
 
 * `inverter.py`: the schematic. A parent joins the input and the output
   at the cell's top edge (`edge=`).
-* `inverter_bench.py`: measures the DC transfer curve and the propagation delay.
+* `inverter_bench.py`: measures the DC transfer curve and the propagation
+  delay, and builds the input cycling without pause (`cycling`), the
+  spec's activity.
 * `inverter_layout.py`: the layout, the PMOS above the NMOS, placed with
   `Layout.place_rows` and routed from its [routing
   picture](../../ledare/docs/pictures.md), `ROUTING` (see [Layout](#layout)).
 * `inverter_spec.py`: output levels, switching threshold and gain over corners,
   temperatures and supply; delay driving 10 fF over corners, and the
   energy that a cycle of the input, a rising and a falling edge, takes
-  from the supply; and the cell's area.
+  from the supply; and the cell's area. Its activity, `cycling`, is what
+  the electromigration test holds the layout to (see
+  [Electromigration](#electromigration)).
 * `requirements/`: what a use requires on each PDK, which the spec reads:
-  the 10 fF load and the limits on the delay, the energy and the area
-  (`InverterRequirements`), with where each comes from (see [What it
-  costs](#what-it-costs)).
+  the 10 fF load, how often the input cycles (`rate`), where the chip
+  runs for its lifetime (`electromigration`) and the limits on the delay,
+  the energy and the area (`InverterRequirements`), with where each comes
+  from (see [What it costs](#what-it-costs)).
 * `inverter.proto`: the parameters, of which the widths, `wn` and `wp`,
   are exposed to variants in other packages (`(ledare.variant)`): a parent
   that drives another load declares the inverter at its own widths, with
@@ -149,3 +154,32 @@ No use gives the inverter room, so its area may be at most a quarter
 more than the cell's when the limit was set: 3.64 × 6.71 µm (24.4 µm²)
 on SKY130 and 3.62 × 8.44 µm (30.6 µm²) on GF180MCU. See "Area and
 power" in [the blocks' README](../README.md#area-and-power).
+
+## Electromigration
+
+The electromigration test (`:inverter_<pdk>_electromigration`) holds the
+layout's wires and cuts to the PDK's limits over the inverter's activity
+(`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply: its
+input cycling without pause at its use's rate, a rising and a falling
+edge a period, into its 10 fF. No use gives the inverter a rate, so its
+requirements state the fastest clock of any block here, the SAR ADC's
+comparator's, at which a buffer of that clock would cycle: 200 MHz on
+gf180mcuD and 500 MHz on sky130A; and no product states its lifetime, so
+125 °C and 90 °C, the uses' of the other blocks (`requirements/`). Its
+transient runs two periods, the first from the initial operating point,
+the input low, as at each period's end, and measures the second.
+
+It carries little: at worst 0.07 of its limit on gf180mcuD, the sources'
+`m1` straps to the supplies' rails, 0.050 mA/µm on average at ss and 1.1
+of the supply, as the slow corner's edges pass current through both
+transistors the longest; and 0.09 on sky130A, the same wires' RMS. The
+output's metal between its pin and the drains carries the load's charge
+both ways, and on gf180mcuD is held to the bidirectional limit by its
+average in the direction with the higher peak; each drain's strap and
+contacts carry one half of the period, one way, which the steady limit
+holds tighter.
+Three times as wide into the buffer's 100 fF, `inverter_x3` carries six
+to seven times as much, at 0.55 and 0.46 of its limits
+([buffer](../buffer#electromigration)). The test's pool simulates 15
+transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s
+on gf180mcuD.

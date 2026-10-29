@@ -1,6 +1,7 @@
 """The hooks that a spec declares: its block's DC states, `@operating_point`
 on the methods that build them, or `no_operating_point="why"` in its class
-statement, and the errors of a spec that answers neither way, both, or
+statement, and its activities, `@activity`, or `no_activity="why"`; and
+the errors of a spec that answers a question neither way or both, or
 with several states and not one typical, or that derives from another
 spec, when its class is defined."""
 
@@ -11,10 +12,15 @@ import unittest
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Netlist, inout
+from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import (
+    Activity,
     Spec,
+    activities,
+    activity,
     dc_states,
+    no_activity_reason,
     no_operating_point_reason,
     operating_point,
     typical_state,
@@ -29,7 +35,15 @@ def _bench(name: str) -> Block:
     return netlist.build(name, [inout("a")])
 
 
-class _Dac(Spec[NoParameters, NoRequirements]):
+# What the fixtures that don't switch say of it.
+_STEADY = "a fixture: nothing in it switches"
+
+
+def _activity(name: str, period_s: float = 1e-9, stop_s: float = 2e-9) -> Activity:
+    return Activity(_bench(name), Tran(1e-12, stop_s), period_s)
+
+
+class _Dac(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
     """Two states, the typical one first by its decorator, not its name."""
 
     @operating_point()
@@ -49,7 +63,19 @@ class _Clocked(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a clocked comparator: no DC state carries its current",
 ):
-    pass
+    """Two activities, by their decorator, not their names."""
+
+    @activity
+    def deciding_high(self, condition: Condition) -> Activity:
+        return _activity(f"high_{condition.temperature_c:g}")
+
+    @activity
+    def a_deciding_low(self, condition: Condition) -> Activity:
+        return _activity(f"low_{condition.temperature_c:g}")
+
+    def activities(self, condition: Condition) -> Activity:
+        """A misnamed method, which declares nothing."""
+        return _activity("misnamed")
 
 
 class DeclaredTest(unittest.TestCase):
@@ -69,7 +95,7 @@ class DeclaredTest(unittest.TestCase):
         self.assertEqual(states[0].testbench(instance, condition), _bench("full_85"))
 
     def test_a_lone_state_marked_typical_is_the_typical_one(self) -> None:
-        class Lone(Spec[NoParameters, NoRequirements]):
+        class Lone(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
             @operating_point(typical=True)
             def fed(self, condition: Condition) -> Block:
                 return _bench("fed")
@@ -86,9 +112,68 @@ class DeclaredTest(unittest.TestCase):
             "a clocked comparator: no DC state carries its current",
         )
 
+    def test_activities_are_found_by_their_decorator_whatever_their_names(
+        self,
+    ) -> None:
+        found = activities(_Clocked)
+        self.assertEqual(
+            [declared.name for declared in found], ["a_deciding_low", "deciding_high"]
+        )
+        self.assertIsNone(no_activity_reason(_Clocked))
+        instance = _Clocked(_bench("dut"), _PDK, NoParameters())
+        condition = Condition(_PDK, temperature_c=85)
+        built = found[1].activity(instance, condition)
+        self.assertEqual(built.testbench, _bench("high_85"))
+        self.assertEqual((built.period_s, built.start_s), (1e-9, 1e-9))
+        self.assertEqual(activities(_Dac), ())
+        self.assertEqual(no_activity_reason(_Dac), _STEADY)
+
+    def test_a_block_biased_and_switching_declares_both(self) -> None:
+        """A charge pump is biased and switches hard: its spec declares a
+        DC state and an activity, and neither refusal."""
+
+        class Pump(Spec[NoParameters, NoRequirements]):
+            @operating_point(typical=True)
+            def held(self, condition: Condition) -> Block:
+                return _bench("held")
+
+            @activity
+            def pumping(self, condition: Condition) -> Activity:
+                return _activity("pumping")
+
+        self.assertEqual([state.name for state in dc_states(Pump)], ["held"])
+        self.assertEqual([found.name for found in activities(Pump)], ["pumping"])
+        self.assertIsNone(no_operating_point_reason(Pump))
+        self.assertIsNone(no_activity_reason(Pump))
+
+    def test_an_activitys_period_is_its_transients_last(self) -> None:
+        self.assertAlmostEqual(_activity("a", 1e-9, 3e-9).start_s, 2e-9)
+        for period in (0, -1e-9, 3e-9):
+            with self.subTest(period=period):
+                with self.assertRaisesRegex(
+                    ValueError, "is the last of its transient, which stops at 2e-09 s"
+                ):
+                    _activity("a", period, 2e-9)
+
+    def test_an_activity_that_builds_something_else_fails(self) -> None:
+        class Wrong(Spec[NoParameters, NoRequirements], no_operating_point="a fixture"):
+            @activity
+            def toggling(self, condition: Condition) -> Activity:
+                return _bench("toggling")  # ty: ignore[invalid-return-type]
+
+        (declared,) = activities(Wrong)
+        with self.assertRaisesRegex(
+            TypeError, r"Wrong.toggling, an @activity, returns a Block, not an Activity"
+        ):
+            declared.activity(
+                Wrong(_bench("dut"), _PDK, NoParameters()), Condition(_PDK)
+            )
+
     def test_the_base_class_answers_for_no_block(self) -> None:
         with self.assertRaisesRegex(TypeError, "Spec answers for no block"):
             dc_states(Spec)
+        with self.assertRaisesRegex(TypeError, "Spec answers for no block"):
+            activities(Spec)
 
 
 class ErrorTest(unittest.TestCase):
@@ -100,10 +185,34 @@ class ErrorTest(unittest.TestCase):
             r'no_operating_point="why it has none", class Unanswered\(Spec\[',
         ):
 
-            class Unanswered(Spec[NoParameters, NoRequirements]):
+            class Unanswered(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
                 # Misnamed, as an override of the method that Spec had.
                 def operating_point(self, condition: Condition) -> Block:
                     return _bench("misnamed")
+
+    def test_a_spec_that_says_nothing_of_its_activity_fails(self) -> None:
+        with self.assertRaisesRegex(
+            TypeError,
+            r"Unswitched doesn't say whether its block switches, which the "
+            r"electromigration test reads: .*\(self, condition: Condition\) -> "
+            r'Activity, with @activity .*no_activity="why it has none", class '
+            r"Unswitched\(Spec\[",
+        ):
+
+            class Unswitched(
+                Spec[NoParameters, NoRequirements], no_operating_point="x"
+            ):
+                pass
+
+    def test_a_spec_that_answers_neither_question_names_both(self) -> None:
+        with self.assertRaisesRegex(
+            TypeError,
+            r"Silent doesn't say whether its block has DC states, .*; .*Silent "
+            r"doesn't say whether its block switches, ",
+        ):
+
+            class Silent(Spec[NoParameters, NoRequirements]):
+                pass
 
     def test_a_spec_that_declares_and_refuses_fails(self) -> None:
         with self.assertRaisesRegex(
@@ -112,10 +221,30 @@ class ErrorTest(unittest.TestCase):
             r"no_operating_point='none'",
         ):
 
-            class Both(Spec[NoParameters, NoRequirements], no_operating_point="none"):
+            class Both(
+                Spec[NoParameters, NoRequirements],
+                no_operating_point="none",
+                no_activity=_STEADY,
+            ):
                 @operating_point()
                 def fed(self, condition: Condition) -> Block:
                     return _bench("fed")
+
+    def test_a_spec_that_declares_and_refuses_activities_fails(self) -> None:
+        with self.assertRaisesRegex(
+            TypeError,
+            r"Switching declares activities \(toggling\) and refuses them, "
+            r"no_activity='steady': a block switches or it doesn't",
+        ):
+
+            class Switching(
+                Spec[NoParameters, NoRequirements],
+                no_operating_point="logic",
+                no_activity="steady",
+            ):
+                @activity
+                def toggling(self, condition: Condition) -> Activity:
+                    return _activity("toggling")
 
     def test_several_states_and_none_typical_fail(self) -> None:
         with self.assertRaisesRegex(
@@ -124,7 +253,7 @@ class ErrorTest(unittest.TestCase):
             r"typical: .*@operating_point\(typical=True\)",
         ):
 
-            class Untypical(Spec[NoParameters, NoRequirements]):
+            class Untypical(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
                 @operating_point()
                 def low(self, condition: Condition) -> Block:
                     return _bench("low")
@@ -141,7 +270,7 @@ class ErrorTest(unittest.TestCase):
             r"@operating_point\(typical=True\), a lone state too",
         ):
 
-            class Unmarked(Spec[NoParameters, NoRequirements]):
+            class Unmarked(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
                 @operating_point()
                 def fed(self, condition: Condition) -> Block:
                     return _bench("fed")
@@ -151,7 +280,7 @@ class ErrorTest(unittest.TestCase):
             TypeError, r"Typical declares 2 typical DC states, high, low: one is"
         ):
 
-            class Typical(Spec[NoParameters, NoRequirements]):
+            class Typical(Spec[NoParameters, NoRequirements], no_activity=_STEADY):
                 @operating_point(typical=True)
                 def low(self, condition: Condition) -> Block:
                     return _bench("low")
@@ -168,7 +297,21 @@ class ErrorTest(unittest.TestCase):
                 ):
 
                     class Reasonless(
-                        Spec[NoParameters, NoRequirements], no_operating_point=reason
+                        Spec[NoParameters, NoRequirements],
+                        no_operating_point=reason,
+                        no_activity=_STEADY,
+                    ):
+                        pass
+
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "Idle: no_activity needs a reason, why the block has no activity",
+                ):
+
+                    class Idle(
+                        Spec[NoParameters, NoRequirements],
+                        no_operating_point="x",
+                        no_activity=reason,
                     ):
                         pass
 
@@ -180,6 +323,17 @@ class ErrorTest(unittest.TestCase):
             class Misspelt(
                 Spec[NoParameters, NoRequirements],
                 no_operating_pont="why",  # ty: ignore[unknown-argument]
+            ):
+                pass
+
+        with self.assertRaisesRegex(
+            TypeError, "unexpected keyword argument 'no_activities'"
+        ):
+
+            class Plural(
+                Spec[NoParameters, NoRequirements],
+                no_operating_point="why",
+                no_activities="why",  # ty: ignore[unknown-argument]
             ):
                 pass
 
@@ -229,13 +383,18 @@ class DirectTest(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, expected.format("Refuses", "Refuses")):
 
             class Refuses(
-                Shared, Spec[NoParameters, NoRequirements], no_operating_point="why"
+                Shared,
+                Spec[NoParameters, NoRequirements],
+                no_operating_point="why",
+                no_activity=_STEADY,
             ):
                 pass
 
         with self.assertRaisesRegex(TypeError, expected.format("Declares", "Declares")):
 
-            class Declares(Shared, Spec[NoParameters, NoRequirements]):
+            class Declares(
+                Shared, Spec[NoParameters, NoRequirements], no_activity=_STEADY
+            ):
                 @operating_point(typical=True)
                 def other(self, condition: Condition) -> Block:
                     return _bench("other")
@@ -243,6 +402,24 @@ class DirectTest(unittest.TestCase):
         with self.assertRaisesRegex(TypeError, expected.format("Neither", "Neither")):
 
             class Neither(Shared, Spec[NoParameters, NoRequirements]):
+                pass
+
+    def test_an_activity_declared_on_a_base_that_isnt_a_spec_fails(self) -> None:
+        class Shared:
+            @activity
+            def toggling(self, condition: Condition) -> Activity:
+                return _activity("toggling")
+
+        with self.assertRaisesRegex(
+            TypeError,
+            r"Inherits's base .*Shared declares an activity, toggling, with "
+            r"@activity: a spec's hooks are its own, so declare the activity on "
+            r"Inherits",
+        ):
+
+            class Inherits(
+                Shared, Spec[NoParameters, NoRequirements], no_operating_point="why"
+            ):
                 pass
 
     def test_a_spec_may_have_a_base_that_isnt_a_spec(self) -> None:
@@ -254,6 +431,7 @@ class DirectTest(unittest.TestCase):
             Helpers,
             Spec[NoParameters, NoRequirements],
             no_operating_point="a fixture with a helper base",
+            no_activity=_STEADY,
         ):
             pass
 

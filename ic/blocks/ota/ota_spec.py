@@ -26,7 +26,13 @@ from ic.ledare.spec.spec import (
 )
 
 
-class OtaSpec(Spec[OtaParameters, OtaRequirements]):
+class OtaSpec(
+    Spec[OtaParameters, OtaRequirements],
+    no_activity=(
+        "biased at DC: an amplifier whose supply current is its bias, which "
+        "its DC state carries"
+    ),
+):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
             self.dut,

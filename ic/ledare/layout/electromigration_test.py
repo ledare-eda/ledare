@@ -18,7 +18,10 @@ from ic.ledare.layout import electromigration as em
 from ic.ledare.layout import operating_point, passives, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration_case import (
+    LOAD_F,
+    PERIOD_S,
     BiasedSpec,
+    IdleSpec,
     LogicSpec,
     inverter,
     inverter_layout,
@@ -535,7 +538,7 @@ class EnteringTest(unittest.TestCase):
         by_net: dict[str, float] = {}
         for region, amperes in found.items():
             net = cell.shapes[region].net
-            by_net[net] = by_net.get(net, 0.0) + amperes
+            by_net[net] = by_net.get(net, 0.0) + float(amperes)
             self.assertEqual(regions[region], region)
         self.assertAlmostEqual(by_net["vdd"], -_MA)
         self.assertAlmostEqual(by_net["vss"], _MA)
@@ -570,6 +573,66 @@ class EnteringTest(unittest.TestCase):
             em.entering(cell, block.package, _TECH, {"R1": {"a": _MA, "b": -_MA}})
         quiet = em.entering(cell, block.package, _TECH, {"R1": {"a": 0.0, "b": 0.0}})
         self.assertEqual(quiet.amperes, {})
+
+    def test_a_mosfets_gate_and_bulk(self) -> None:
+        """A gate's current enters the poly over its fingers' channels, and
+        a bulk's the tap of its net nearest each finger: the inverter's
+        PMOS's the n-well's tap, vdd's, and its NMOS's vss's."""
+        cell, package = _drawn()
+        shapes = list(cell.shapes)
+        currents = {
+            "MP": {"d": 0.0, "g": 2 * _MA, "s": 0.0, "b": 3 * _MA},
+            "MN": {"d": 0.0, "g": 5 * _MA, "s": 0.0, "b": 7 * _MA},
+        }
+        found = em.entering(cell, package, _TECH, currents).amperes
+        by: dict[tuple[str, str], float] = {}
+        for region, amperes in found.items():
+            key = (shapes[region].net, shapes[region].layer)
+            by[key] = by.get(key, 0.0) + float(amperes) / _MA
+        self.assertAlmostEqual(by[("a", "poly")], -7)
+        self.assertAlmostEqual(by[("vdd", "tap")], -3)
+        self.assertAlmostEqual(by[("vss", "tap")], -7)
+
+    def test_a_resistors_body_current_enters_at_the_nearest_tap(self) -> None:
+        """A resistor's body current, over an activity the charge of its
+        capacitance to the well, enters the tap of its body's net nearest
+        each strip, shared by its strips; a farther tap gets none."""
+        block = resistor(units.um(5), _GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.resistors(_TECH, [("R1", device.pdk_resistor)], ())
+        cell = Cell(block.name)
+        # The strips without the drawing's own taps, so that the two below
+        # are the body's only ones.
+        for shape in drawing.shapes:
+            if shape.layer != "tap":
+                cell.add(shape.layer, shape.rect, shape.net)
+        box = Rect.bounding(shape.rect for shape in drawing.shapes)
+        near = len(cell.shapes)
+        cell.add("tap", Rect(box.x0, box.y1 + 1000, box.x1, box.y1 + 1500), "vss")
+        far = len(cell.shapes)
+        cell.add("tap", Rect(box.x0, box.y1 + 50000, box.x1, box.y1 + 50500), "vss")
+        currents = {"R1": {"a": _MA, "b": -3 * _MA, "body": 2 * _MA}}
+        found = em.entering(cell, block.package, _TECH, currents).amperes
+        regions = em.regions(list(cell.shapes))
+        self.assertAlmostEqual(float(found[regions[near]]) / _MA, -2)
+        self.assertNotIn(regions[far], found)
+
+    def test_a_capacitor_that_draws_current(self) -> None:
+        """A capacitor draws current over an activity, which the check
+        doesn't know where to let in: it fails, rather than losing it."""
+        cell, package = _drawn()
+        module = next(m for m in package.modules if m.name == cell.name)
+        found = em.inlets(cell, package, _TECH)
+        kinds = dict(found.kinds, C1="pdk_capacitor")
+        del module
+        with self.assertRaisesRegex(
+            em.ElectromigrationError,
+            "C1, a pdk_capacitor, draws current, and the check knows only how "
+            "MOSFETs' and resistors' enters their nets",
+        ):
+            em.Inlets(found.inlets, kinds, found.resistors, found.drawn).entering(
+                {"C1": {"a": _MA, "b": -_MA}}
+            )
 
 
 class ReportTest(unittest.TestCase):
@@ -881,7 +944,7 @@ def _spec(
 
 def _alike(
     spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
-) -> dict[em.At, em.Currents]:
+) -> dict[em.At, em.Measured]:
     """0.1 mA through the inverter at every condition."""
     return {
         em.At("midway", condition.describe()): _through_inverter(0.1 * _MA)
@@ -897,7 +960,7 @@ def _check(
     parent: bool = False,
     simulate: Callable[
         [Spec[units_pb2.Length, Lifetime], Sequence[Condition]],
-        Mapping[em.At, em.Currents],
+        Mapping[em.At, em.Measured],
     ] = _alike,
     without: str = "",
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
@@ -929,15 +992,18 @@ class CheckTest(unittest.TestCase):
     the use's lifetime."""
 
     def test_the_opt_out_is_strict_both_ways(self) -> None:
-        _, problems = _check(_spec(cls=LogicSpec))
+        """A spec that refuses DC states and activities needs the opt-out;
+        one that declares either refuses it."""
+        _, problems = _check(_spec(cls=IdleSpec))
         (problem,) = problems
         self.assertIn(
-            "//t:inverter has a spec that declares no DC state "
-            "(no_operating_point='CMOS logic: no current at rest but leakage')",
+            "//t:inverter has a spec that declares no DC state and no activity "
+            "(no_operating_point='CMOS logic: no current at rest but leakage', "
+            "no_activity='a fixture whose input nothing drives')",
             problem,
         )
         self.assertIn('no_electromigration_check = "why"', problem)
-        report, problems = _check(_spec(cls=LogicSpec), no_check="logic")
+        report, problems = _check(_spec(cls=IdleSpec), no_check="logic")
         self.assertEqual((report.unchecked, problems), ("logic", []))
         self.assertEqual(
             em.summary(report),
@@ -945,14 +1011,21 @@ class CheckTest(unittest.TestCase):
         )
         (problem,) = _check(_spec(), no_check="logic")[1]
         self.assertIn(
-            "lists no_electromigration_check ('logic'), but its spec declares DC states (midway)",
+            "lists no_electromigration_check ('logic'), but its spec declares "
+            "the DC state midway, which the check reads",
+            problem,
+        )
+        (problem,) = _check(_spec(cls=LogicSpec), no_check="logic")[1]
+        self.assertIn(
+            "lists no_electromigration_check ('logic'), but its spec declares "
+            "the activity cycling, which the check reads",
             problem,
         )
         (problem,) = _check(None)[1]
         self.assertIn("//t:inverter has no spec", problem)
         self.assertEqual(_check(None, no_check="no spec yet")[1], [])
         (problem,) = _check(
-            _spec(cls=LogicSpec), "logic", {("vdd", "m1"): em.Known(2, "why")}
+            _spec(cls=IdleSpec), "logic", {("vdd", "m1"): em.Known(2, "why")}
         )[1]
         self.assertIn(
             "lists m1 of vdd, which the check doesn't measure on gf180mcuD: logic",
@@ -994,7 +1067,7 @@ class CheckTest(unittest.TestCase):
         )
         self.assertEqual(report.error, problem)
         self.assertEqual(report.unchecked, "")
-        report, problems = _check(_spec(cls=LogicSpec), no_check="logic", tech=tech)
+        report, problems = _check(_spec(cls=IdleSpec), no_check="logic", tech=tech)
         self.assertEqual((report.unchecked, problems), ("logic", []))
 
     def test_a_use_hotter_than_every_column(self) -> None:
@@ -1032,7 +1105,8 @@ class CheckTest(unittest.TestCase):
         condition = em.conditions_of(spec, _TECH, "//t:inverter")[0]
         with self.assertRaisesRegex(
             em.ElectromigrationError,
-            "the DC states are simulated twice at one condition: midway at tt, "
+            "the DC states or the activities are simulated twice at one "
+            "condition: midway at tt, "
             "125 °C, vdd 2.97 V",
         ):
             em._read(
@@ -1085,7 +1159,7 @@ class CheckTest(unittest.TestCase):
 
         def simulate(
             s: Spec[units_pb2.Length, Lifetime], at: Sequence[Condition]
-        ) -> dict[em.At, em.Currents]:
+        ) -> dict[em.At, em.Measured]:
             given.extend(at)
             return {
                 em.At("midway", c.describe()): _through_inverter(
@@ -1103,6 +1177,294 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(report.limits_c, 85)
         for measured in next(n for n in report.nets if n.net == "vdd").layers:
             self.assertEqual(measured.worst.condition, "tt, 85 °C, vdd 3.96 V")
+
+
+def _cycle(times: Sequence[float], into_y: Sequence[float]) -> em.Waveforms:
+    """The inverter's currents over a period: `into_y`, at each of `times`,
+    flowing from vdd through MP into y where it is positive, and out of y
+    through MN to vss where it is negative; its gates and bulks none."""
+    t = np.array(times, dtype=float)
+    c = np.array(into_y, dtype=float)
+    up, down = np.maximum(c, 0), np.maximum(-c, 0)
+    none = np.zeros_like(c)
+    return em.Waveforms(
+        t,
+        {
+            "MP": {"s": up, "d": -up, "g": none, "b": none},
+            "MN": {"d": down, "s": -down, "g": none, "b": none},
+        },
+    )
+
+
+def _worst_of(
+    report: verification_pb2.ElectromigrationReport, net: str
+) -> verification_pb2.WireCurrent:
+    """The worst wire or cut of `net`, of its limit."""
+    found = next(n for n in report.nets if n.net == net)
+    return max((m.worst for m in found.layers), key=lambda w: w.ratio)
+
+
+class ActivityTest(unittest.TestCase):
+    """An activity's currents, each wire held over its period to the
+    figures that the PDK limits."""
+
+    def test_the_figures_of_a_current_over_a_period(self) -> None:
+        """Its time average's size; its average over the direction with
+        the higher peak; its larger direction's average; and its RMS: each
+        exact for a current linear between times, also where it changes
+        sign within a step."""
+        one = np.array([[1.0]])
+        figures = em._over_period(
+            one, np.array([[0.0, 2.0, 0.0, -1.0, 0.0]]), np.arange(5.0)
+        )
+        np.testing.assert_allclose(figures[0], [0.25, 0.5, 0.5, np.sqrt(5 / 6)])
+        figures = em._over_period(one, np.array([[1.0, -1.0]]), np.array([0.0, 1.0]))
+        np.testing.assert_allclose(
+            figures[0], [0, 0.25, 0.25, np.sqrt(1 / 3)], atol=1e-15
+        )
+        # A tall short pulse one way and a long low current the other: the
+        # higher peak, not the larger average, chooses the direction.
+        figures = em._over_period(
+            one,
+            np.array([[0.0, 4.0, 0.0, -1.0, -1.0, -1.0, 0.0]]),
+            np.array([0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0]),
+        )
+        np.testing.assert_allclose(figures[0][:3], [0.2, 0.4, 0.6])
+        # Two regions' currents, a wire carrying their difference.
+        figures = em._over_period(
+            np.array([[1.0, -1.0], [2.0, 0.0]]),
+            np.array([[1.0, 1.0], [1.0, 1.0]]),
+            np.array([0.0, 1.0]),
+        )
+        np.testing.assert_allclose(figures, [[0, 0, 0, 0], [2, 2, 2, 2]])
+
+    def test_the_limits_that_each_pdk_holds_a_current_to(self) -> None:
+        """GF180MCU holds a reversing current's average over the direction
+        with the higher peak to its bidirectional limit, and gives no RMS
+        limit; SKY130, which gives no bidirectional limit, each direction's
+        average to its steady limit, and its metals' RMS to their RMS
+        limit. A layer that no source limits is reported by its values."""
+        sky130 = Tech(pdk_lib.load("sky130A"))
+        nan = float("nan")
+        cases = [
+            (_TECH, 125, "m1", "", (0.67, 1.0, nan, nan)),
+            (_TECH, 125, "contact", "poly", (0.14, 0.21, nan, nan)),
+            (_TECH, 125, "capm", "", (0.0, nan, 0.0, nan)),
+            (sky130, 90, "m1", "", (2.8, nan, 2.8, 6.1)),
+            (sky130, 90, "via1", "", (0.29, nan, 0.29, nan)),
+            (sky130, 90, "li", "", (0.0, nan, 0.0, nan)),
+        ]
+        for tech, celsius, layer, below, expected in cases:
+            with self.subTest(pdk=tech.name, layer=layer):
+                np.testing.assert_equal(
+                    em._figure_limits(tech, celsius, layer, below), expected
+                )
+
+    def test_a_wire_whose_current_reverses(self) -> None:
+        """On gf180mcuD, 0.9 mA in for 0.4 of the period and 0.45 mA out
+        for as long, through a 0.4 um wire to its pin: held to the
+        bidirectional limit, 1.0 mA per um, by its average in the direction
+        with the higher peak, 0.36 mA, 0.9 mA per um, rather than to the
+        steady limit, 0.67, by its time average, 0.18 mA, 0.45 mA per um;
+        and its contact alike, against 0.28 mA a cut."""
+        cell = Cell("wire")
+        _wire(
+            cell,
+            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
+            [Rect(19000, 0, 20000, 400)],
+        )
+        times = np.array([0.0, 0.1, 0.4, 0.5, 0.6, 0.9, 1.0])
+        into = np.array([0, 0.9, 0.9, 0, -0.45, -0.45, 0]) * _MA
+        report, problems = em.measure_entering(
+            cell,
+            _TECH,
+            125,
+            {em.At("cycling", _TT): em.Entering({0: into}, {0: np.abs(into)}, times)},
+        )
+        self.assertEqual(problems, [])
+        (net,) = report.nets
+        # What it carries, on average over the period, either way.
+        self.assertAlmostEqual(net.amperes / _MA, 0.54)
+        m1 = _layer(report, "a", "m1").worst
+        self.assertEqual((m1.figure, m1.limit_ma), ("bidirectional", 1.0))
+        self.assertAlmostEqual(m1.value_ma, 0.9, places=6)
+        self.assertAlmostEqual(m1.ratio, 0.9, places=6)
+        contact = _layer(report, "a", "contact").worst
+        self.assertEqual((contact.figure, contact.limit_ma), ("bidirectional", 0.28))
+        self.assertAlmostEqual(contact.value_ma, 0.36, places=6)
+        self.assertIn(
+            "0.9 mA per um averaged over the direction with the higher peak, m1 "
+            "0.4 um wide",
+            em.summary(report),
+        )
+
+    def test_a_current_mostly_one_way_is_held_by_its_average(self) -> None:
+        """On gf180mcuD, 1 mA in for half the period and 0.1 mA out for the
+        other half, through the 0.4 um wire: its time average, 0.45 mA,
+        1.12 mA per um, 1.68 of the steady limit, binds, where the
+        manual's rule for a current that reverses, its average in the
+        direction with the higher peak, 0.5 mA, 1.25 mA per um, against the
+        bidirectional limit, would hold it to 1.25 of that: the check holds
+        a current to both, stricter by up to the two limits' ratio, 1.5."""
+        cell = Cell("wire")
+        _wire(
+            cell,
+            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
+            [Rect(19000, 0, 20000, 400)],
+        )
+        times = np.array([0.0, 0.5, 0.5, 1.0])
+        into = np.array([1.0, 1.0, -0.1, -0.1]) * _MA
+        report, problems = em.measure_entering(
+            cell,
+            _TECH,
+            125,
+            {em.At("pulsed", _TT): em.Entering({0: into}, {0: np.abs(into)}, times)},
+        )
+        self.assertEqual(problems, [])
+        m1 = _layer(report, "a", "m1")
+        self.assertEqual((m1.worst.figure, m1.worst.limit_ma), ("average", 0.67))
+        self.assertAlmostEqual(m1.worst.value_ma, 1.125, places=6)
+        self.assertAlmostEqual(m1.worst.ratio, 1.125 / 0.67, places=6)
+        self.assertEqual(len(m1.over), 1)
+        figures = em._over_period(np.array([[1.0]]), into[None, :], times)
+        np.testing.assert_allclose(figures[0] / _MA, [0.45, 0.5, 0.5, np.sqrt(0.505)])
+
+    def test_currents_that_dont_balance_at_some_time(self) -> None:
+        """Over an activity, what enters diffusion that no contact joins to
+        metal, and what enters a piece of metal that no pin leads out of,
+        balance at each time of the period, not on average: a current in
+        and out again within the period fails, named at its worst time."""
+        cell = Cell("wire")
+        _wire(
+            cell,
+            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
+            [Rect(19000, 0, 20000, 400)],
+        )
+        loose = len(cell.shapes)
+        cell.add("diff", Rect(0, 5000, 400, 5400), "b")
+        times = np.array([0.0, 0.25, 0.5, 0.75, 1.0])
+        swing = np.array([0.0, 1.0, 0.0, -1.0, 0.0]) * _MA
+        report, problems = em.measure_entering(
+            cell,
+            _TECH,
+            125,
+            {
+                em.At("swinging", _TT): em.Entering(
+                    {0: swing, loose: swing},
+                    {0: np.abs(swing), loose: np.abs(swing)},
+                    times,
+                )
+            },
+        )
+        (problem,) = problems
+        self.assertEqual(
+            problem,
+            f"swinging at {_TT}: 1000 uA enters b's diff at {Rect(0, 5000, 400, 5400)}, "
+            "which no contact joins to metal",
+        )
+        report, problems = em.measure_entering(
+            without_pins(cell, "a"),
+            _TECH,
+            125,
+            {
+                em.At("swinging", _TT): em.Entering(
+                    {0: swing}, {0: np.abs(swing)}, times
+                )
+            },
+        )
+        (problem,) = problems
+        self.assertEqual(
+            problem,
+            f"swinging at {_TT}: 1000 uA enters a piece of a's metal that no pin "
+            "leads out of, at its worst time",
+        )
+
+    def test_a_period_outside_the_transient(self) -> None:
+        times = np.array([0.0, 1e-9, 2e-9])
+        currents = {"M1": {"d": np.zeros(3)}}
+        found = em.Waveforms.over(times, currents, 1e-9, 2e-9)
+        self.assertEqual(found.times.tolist(), [1e-9, 2e-9])
+        for start, stop in ((-1e-9, 2e-9), (1e-9, 3e-9), (2e-9, 2e-9)):
+            with self.subTest(start=start, stop=stop):
+                with self.assertRaisesRegex(
+                    em.ElectromigrationError,
+                    "isn't within the transient's 0 s to 2e-09 s",
+                ):
+                    em.Waveforms.over(times, currents, start, stop)
+
+    def test_an_output_that_charges_and_discharges(self) -> None:
+        """On gf180mcuD, y's current reverses between its pin and the
+        drains, where both halves of the period pass; but each drain's
+        strap and contacts carry one half, one way, which the steady
+        limit holds tighter. vdd's doesn't reverse, and is held to the
+        steady limit by its average, as a DC state's current is, 0.4 of
+        what a steady current of the pulses' height puts through it."""
+        cell, package = _drawn()
+        times = [0.0, 0.1, 0.4, 0.5, 0.6, 0.9, 1.0]
+        amperes = 0.1 * _MA
+        cycle = _cycle(times, [0, amperes, amperes, 0, -amperes, -amperes, 0])
+        report, problems = em.measure(
+            cell, package, _TECH, 125, {em.At("cycling", _TT): cycle}
+        )
+        self.assertEqual(problems, [])
+        self.assertEqual(
+            (list(report.states), list(report.activities)), ([], ["cycling"])
+        )
+        y = next(n for n in report.nets if n.net == "y")
+        figures = {m.layer: (m.worst.figure, m.worst.limit_ma) for m in y.layers}
+        self.assertEqual(figures["m1"], ("average", 0.67))
+        self.assertEqual(figures["contact"], ("average", 0.18))
+        for net in ("vdd", "vss"):
+            found = next(n for n in report.nets if n.net == net)
+            self.assertEqual({m.worst.figure for m in found.layers}, {"average"})
+        steady, _ = em.measure(
+            cell, package, _TECH, 125, {em.At("on", _TT): _through_inverter(amperes)}
+        )
+        for net in ("vdd", "vss"):
+            self.assertAlmostEqual(
+                _worst_of(report, net).value_ma / _worst_of(steady, net).value_ma, 0.4
+            )
+        amperes_of = {net.net: net.amperes for net in report.nets}
+        self.assertAlmostEqual(amperes_of["vdd"] / amperes, 0.4)
+        self.assertIn("; the activity cycling\n", em.summary(report))
+
+    def test_pulses_on_sky130A(self) -> None:
+        """On sky130A, short pulses each way are held to the RMS limit on
+        the metals, where it is the nearer, and on the cuts, which have
+        none, by each direction's average to the steady limit."""
+        sky130 = pdk_lib.load("sky130A")
+        drawn = inverter_layout.draw(units.um(2), sky130)
+        amperes = 0.1 * _MA
+        times = [0.0, 0.01, 0.04, 0.05, 0.5, 0.51, 0.54, 0.55, 1.0]
+        into_y = [0, amperes, amperes, 0, 0, -amperes, -amperes, 0, 0]
+        report, problems = em.measure(
+            drawn.cell,
+            drawn.schematic.package,
+            Tech(sky130),
+            90,
+            {em.At("cycling", "tt, 90 °C, vdd 1.8 V"): _cycle(times, into_y)},
+        )
+        self.assertEqual(problems, [])
+        cuts = {"mcon", "via1", "via2", "via3", "via4"}
+        y = next(n for n in report.nets if n.net == "y")
+        figures = set()
+        for measured in y.layers:
+            if not measured.worst.limit_ma:
+                continue
+            with self.subTest(layer=measured.layer):
+                figure = measured.worst.figure
+                figures.add(figure)
+                if measured.layer in cuts:
+                    # A cut that only one half of the period passes holds
+                    # its average, as large as its direction's.
+                    self.assertIn(figure, ("average", "each direction"))
+                else:
+                    self.assertEqual(figure, "rms")
+                    self.assertEqual(
+                        measured.worst.limit_ma,
+                        Tech(sky130).reversing_limit(measured.layer, 90, "rms"),
+                    )
+        self.assertIn("rms", figures)
 
 
 class SimulationTest(unittest.TestCase):
@@ -1127,13 +1489,18 @@ class SimulationTest(unittest.TestCase):
                 state.testbench(spec, condition), spec.dut, condition
             )
             found = prepared[em.At("midway", condition.describe())]
+            assert not isinstance(found, em.Waveforms)
             self.assertEqual(set(found), {"MP", "MN"})
             for device, terminals in direct.items():
                 for terminal, amperes in terminals.items():
                     self.assertAlmostEqual(
                         found[device][terminal], amperes, delta=1e-12
                     )
-        through = {at: currents["MN"]["d"] for at, currents in prepared.items()}
+        through = {
+            at: currents["MN"]["d"]
+            for at, currents in prepared.items()
+            if not isinstance(currents, em.Waveforms)
+        }
         most = max(through, key=lambda at: through[at])
         self.assertEqual(most.condition, "ff, 125 °C, vdd 3.63 V")
         nominal = em.At("midway", conditions[1].describe())
@@ -1147,9 +1514,60 @@ class SimulationTest(unittest.TestCase):
         self.assertAlmostEqual(amperes["vss"] / through[most], 1, places=3)
         worst = _layer(report, "vdd", "m1").worst
         self.assertEqual(worst.condition, most.condition)
-        self.assertEqual(em.catalog(_spec(cls=LogicSpec), []).entries, [])
+        self.assertEqual(em.catalog(_spec(cls=IdleSpec), []).entries, [])
         self.assertEqual(
-            em.conditions_of(_spec(cls=LogicSpec), _TECH, "//t:inverter"), []
+            em.conditions_of(_spec(cls=IdleSpec), _TECH, "//t:inverter"), []
+        )
+
+    def test_an_activitys_benches_give_the_devices_currents(self) -> None:
+        """The inverter's input cycling, at every MOSFET corner and each of
+        the use's supplies: the devices placed in the testbench, each
+        terminal through a 0 V source, give each terminal's current over
+        the transient's last period, whose terminals' currents add up to
+        nothing, device by device; vdd carries at least the load's charge
+        each period, the most at the highest supply. The layout carries
+        them with nothing left over, the output's current reversing."""
+        spec = _spec(cls=LogicSpec)
+        conditions = em.conditions_of(spec, _TECH, "//t:inverter")
+        self.assertEqual(len(conditions), 15)
+        prepared = em.simulated(spec, conditions)
+        self.assertEqual(
+            list(prepared), [em.At("cycling", c.describe()) for c in conditions]
+        )
+        supplied: dict[str, float] = {}
+        for condition in conditions:
+            found = prepared[em.At("cycling", condition.describe())]
+            assert isinstance(found, em.Waveforms)
+            self.assertAlmostEqual(found.times[0], PERIOD_S, delta=1e-18)
+            self.assertAlmostEqual(found.times[-1], 2 * PERIOD_S, delta=1e-18)
+            self.assertEqual(set(found.currents), {"MP", "MN"})
+            for device, terminals in found.currents.items():
+                total = sum(terminals.values())
+                size = sum(np.abs(w) for w in terminals.values())
+                self.assertLess(
+                    float(np.max(np.abs(total) - 1e-6 * size)), 1e-12, device
+                )
+            charge = float(found.currents["MP"]["s"] @ em._trapezoid(found.times))
+            self.assertGreater(charge, LOAD_F * condition.vdd)
+            supplied[condition.describe()] = charge / PERIOD_S
+        self.assertEqual(
+            max(supplied, key=lambda at: supplied[at])[-8:], "vdd 3.63 V"[-8:]
+        )
+        cell, package = _drawn()
+        report, problems = em.measure(cell, package, _TECH, 125, prepared)
+        self.assertEqual(problems, [])
+        self.assertEqual(list(report.activities), ["cycling"])
+        self.assertLessEqual(
+            {m.worst.figure for n in report.nets for m in n.layers},
+            {"average", "bidirectional"},
+        )
+        report, problems = _check(spec, simulate=em.simulated)
+        self.assertEqual(problems, [])
+        self.assertEqual(
+            em.summary(report).splitlines()[0],
+            f"Electromigration of {cell.name} on gf180mcuD, at a junction of "
+            "125 °C, held to the limits of 125 °C; the activity cycling at tt, "
+            "ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and 3.63 V",
         )
 
 

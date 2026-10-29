@@ -14,6 +14,8 @@ if any of its expectations fails.
         def _bench(self, condition: Condition) -> InverterBench:
             return InverterBench(self.dut, condition)
 
+        # Its activity, `@activity` on a method (see `activity`).
+
         @spec(corners() * supplies(0.9, 1.1),
               benches=((_bench, InverterBench.transfer_curve.call()),))
         def test_output_levels(self, condition: Condition, bench: InverterBench) -> None:
@@ -27,13 +29,17 @@ requires, its conditions (a load) and its limits (a delay, an area), are
 the spec's `requirements`, a message that the block's requirement files
 give on each process.
 
-A spec also says whether its block has DC states, which checks of its
-layout read (the symmetry test's drops): `@operating_point()` on each
-method that builds a testbench of the block at one, one of them
+A spec also says whether its block has DC states and whether it
+switches, which checks of its layout read (the symmetry test's drops, the
+electromigration test's currents): `@operating_point()` on each method
+that builds a testbench of the block at a DC state, one of them
 `@operating_point(typical=True)`, or `no_operating_point="why"` in its
-class statement, as the inverter, CMOS logic, has none. A spec that says
-neither fails when its class is defined (decisions/specs.md, "The hooks
-that a check reads are declared, ...").
+class statement, as the inverter, CMOS logic, has none; and `@activity`
+on each method that builds a period of its activity, as the inverter's
+input cycling at its use's rate, or `no_activity="why"`, as a current
+mirror, biased at DC, has none. A spec that answers either question
+neither way fails when its class is defined (decisions/specs.md, "The
+hooks that a check reads are declared, ...").
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ from ic.ledare.parameters_pb2 import NoRequirements
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim.gradient import Gradient, Parameter, Polarity
+from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec._gradient_cases import GRADIENT_CASES as _GRADIENT_CASES
 from ic.ledare.spec.bench import Bench, BenchUse, MeasurementCall, use
@@ -93,9 +100,11 @@ class Spec(Generic[P, R]):
     it states every test that it checks, and says whether its block has DC
     states, with `@operating_point` on the methods that build them, one of
     them `typical=True`, or `no_operating_point="why"` in its class
-    statement; `__init_subclass__` raises for one derived from another
-    spec, for a state declared on a base, and for one that says neither,
-    both, or doesn't mark exactly one state typical.
+    statement, and whether it switches, with `@activity` on the methods
+    that build its periods of activity, or `no_activity="why"`;
+    `__init_subclass__` raises for one derived from another spec, for a
+    hook declared on a base, and for one that answers a question neither
+    way or both, or doesn't mark exactly one state typical.
 
     `dut` is the block under test, built from `parameters` for `pdk`.
     `requirements` are what its use requires on `pdk`: the conditions under
@@ -111,14 +120,22 @@ class Spec(Generic[P, R]):
     tests call `self.layout_size()`.
     """
 
-    def __init_subclass__(cls, *, no_operating_point: str | None = None) -> None:
+    def __init_subclass__(
+        cls,
+        *,
+        no_operating_point: str | None = None,
+        no_activity: str | None = None,
+    ) -> None:
         """Checks that the class derives from Spec directly and says
-        whether its block has DC states: `@operating_point` on the methods
-        that build them, or `no_operating_point`, why it has none, a
-        keyword of its class statement (see `operating_point`)."""
+        whether its block has DC states, `@operating_point` on the methods
+        that build them, or `no_operating_point`, why it has none, and
+        whether it switches, `@activity` on the methods that build its
+        periods of activity, or `no_activity`, why it has none, each a
+        keyword of its class statement (see `operating_point` and
+        `activity`)."""
         super().__init_subclass__()
         _check_direct(cls)
-        _answer(cls, no_operating_point)
+        _answer(cls, no_operating_point, no_activity)
 
     def __init__(
         self,
@@ -325,8 +342,11 @@ def benches_of(method: object) -> tuple[object, ...]:
 # declared, ...").
 _RULE = 'decisions/specs.md, "The hooks that a check reads are declared, ..."'
 _OPERATING_POINT_ATTRIBUTE = "_ledare_operating_point"
+_ACTIVITY_ATTRIBUTE = "_ledare_activity"
 _REFUSAL_ATTRIBUTE = "_ledare_no_operating_point"
+_NO_ACTIVITY_ATTRIBUTE = "_ledare_no_activity"
 _STATES_ATTRIBUTE = "_ledare_dc_states"
+_ACTIVITIES_ATTRIBUTE = "_ledare_activities"
 
 S = TypeVar("S", bound="Spec[Any, Any]")
 
@@ -362,9 +382,11 @@ def operating_point(*, typical: bool = False) -> _Declaration:
     symmetry test simulates the typical state at the nominal condition,
     with the block's schematic as `dut`, for each device's current, at
     which it compares the drops in the wiring of the block's matched groups
-    (see ic/ledare/layout/mirror.py); the children test checks the blocks
-    that every state's testbench places. A spec whose block has no DC state
-    says so in its class statement instead, `no_operating_point="why"`:
+    (see ic/ledare/layout/mirror.py); the electromigration test simulates
+    every state at its use's conditions; the children test checks the
+    blocks that every state's testbench places. A spec whose block has no
+    DC state says so in its class statement instead,
+    `no_operating_point="why"`:
 
         class StrongArmSpec(
             Spec[StrongArmParameters, StrongArmRequirements],
@@ -397,9 +419,103 @@ class DcState:
         return self.method(instance, condition)
 
 
+@dataclass(frozen=True)
+class Activity:
+    """A period of a block's activity, which a method of its spec builds
+    (`activity`): `testbench`, which places the block once, driven as its
+    use drives it without pause; `transient`, the analysis that simulates
+    it, as a bench of the spec's tests simulates the same testbench; and
+    `period_s`, the period, in seconds, which is the transient's last: the
+    transient runs as many periods before it as the block needs to reach
+    its periodic state from the initial operating point, which the method
+    states by the transient's stop time. The electromigration test takes
+    each wire's averages over that period."""
+
+    testbench: Block
+    transient: Tran
+    period_s: float
+
+    def __post_init__(self) -> None:
+        if not (0 < self.period_s <= self.transient.stop_s):
+            raise ValueError(
+                f"an activity's period, {self.period_s:g} s, is the last of its "
+                f"transient, which stops at {self.transient.stop_s:g} s: a period "
+                "above 0, no longer than the transient"
+            )
+
+    @property
+    def start_s(self) -> float:
+        """When the period that the test measures starts, in seconds."""
+        return self.transient.stop_s - self.period_s
+
+
+def activity(
+    method: Callable[[S, Condition], Activity],
+) -> Callable[[S, Condition], Activity]:
+    """Declares a method of a Spec that builds a period of its block's
+    activity (`Activity`) at `condition`: a testbench that places `dut`
+    once, driven as its use drives it without pause, as a bench of the
+    spec's tests drives it, the transient that simulates it and the
+    period that the transient ends with:
+
+        @activity
+        def high_at_half_supply(self, condition: Condition) -> Activity:
+            # Clocked without pause at its use's clock, deciding the
+            # smallest input, positive, at half the supply.
+            return self._bench(condition).activity(...)
+
+    A method of any name, of the spec's own class; ty checks its signature
+    through this decorator's type. Declare the activities that carry the
+    most current that the block's use sustains, each wire's (a comparator
+    deciding either way, as each decision discharges one side). The
+    electromigration test simulates each at its use's conditions, with the
+    block's schematic as `dut` and its devices placed in the testbench
+    itself, each terminal through a 0 V source, as ngspice reports
+    currents only of sources, and holds each wire's averages over the
+    period, in each direction, and its RMS, to the PDK's limits; the
+    children test checks the blocks that every activity's testbench
+    places. A spec whose block doesn't switch says so in its class
+    statement instead, `no_activity="why"`:
+
+        class CurrentMirrorSpec(
+            Spec[CurrentMirrorParameters, CurrentMirrorRequirements],
+            no_activity="biased at DC: nothing in it switches",
+        ):
+
+    A refusal is a fact of the circuit, not an excusal: a block whose spec
+    refuses DC states and activities has nothing that the electromigration
+    test reads, which fails unless its target says so,
+    `no_electromigration_check = "why"`."""
+    setattr(method, _ACTIVITY_ATTRIBUTE, True)
+    return method
+
+
+@dataclass(frozen=True)
+class DeclaredActivity:
+    """An activity of a block, which its spec declares (`activity`): the
+    name of the method that builds it, and the method."""
+
+    name: str
+    method: Callable[[Any, Condition], Activity]
+
+    def activity(self, instance: Spec[Any, Any], condition: Condition) -> Activity:
+        """`instance`'s block's period of this activity at `condition`."""
+        built = self.method(instance, condition)
+        if not isinstance(built, Activity):
+            raise TypeError(
+                f"{type(instance).__qualname__}.{self.name}, an @activity, returns "
+                f"a {type(built).__name__}, not an Activity"
+            )
+        return built
+
+
 def _declaration(value: object) -> _Declaration | None:
     found = getattr(value, _OPERATING_POINT_ATTRIBUTE, None)
     return found if isinstance(found, _Declaration) else None
+
+
+def _is_activity(value: object) -> bool:
+    return getattr(value, _ACTIVITY_ATTRIBUTE, None) is True
 
 
 def _check_direct(cls: type) -> None:
@@ -422,47 +538,83 @@ def _check_direct(cls: type) -> None:
         )
 
 
-def _answer(cls: type, reason: str | None) -> None:
-    """Finds the DC states that `cls` declares and keeps them on it, with
-    the reason of its refusal, `reason`; raises, saying what to change, if
-    one of its bases declares a state, or it answers neither way (states or
-    a refusal), both, or doesn't mark exactly one state typical, or
-    refuses without a reason."""
-    name = cls.__qualname__
+def _reason(name: str, keyword: str, reason: str | None, what: str) -> None:
+    """Raises ValueError for a refusal, `keyword`, without a reason."""
     if reason is not None and (not isinstance(reason, str) or not reason.strip()):
-        raise ValueError(
-            f"{name}: no_operating_point needs a reason, why the block has no DC state"
-        )
+        raise ValueError(f"{name}: {keyword} needs a reason, why the block has {what}")
+
+
+def _answer(cls: type, reason: str | None, no_activity: str | None) -> None:
+    """Finds the DC states and the activities that `cls` declares and keeps
+    them on it, with the reasons of its refusals, `reason` of DC states and
+    `no_activity` of activities; raises, saying what to change, if one of
+    its bases declares a hook, or it answers a question neither way
+    (hooks or a refusal) or both, or doesn't mark exactly one state
+    typical, or refuses without a reason."""
+    name = cls.__qualname__
+    _reason(name, "no_operating_point", reason, "no DC state")
+    _reason(name, "no_activity", no_activity, "no activity")
     for base in cls.__mro__[1:]:
         for attribute, value in vars(base).items():
             if _declaration(value) is not None:
-                raise TypeError(
-                    f"{name}'s base {base.__qualname__} declares a DC state, "
-                    f"{attribute}, with @operating_point: a spec's hooks are "
-                    f"its own, so declare the state on {cls.__name__}, calling "
-                    f"{base.__qualname__}.{attribute} from it if needed ({_RULE})"
-                )
+                hook, decorator = "state", "@operating_point"
+            elif _is_activity(value):
+                hook, decorator = "activity", "@activity"
+            else:
+                continue
+            raise TypeError(
+                f"{name}'s base {base.__qualname__} declares "
+                f"{'a DC state' if hook == 'state' else 'an activity'}, "
+                f"{attribute}, with {decorator}: a spec's hooks are its own, "
+                f"so declare the {hook} on {cls.__name__}, calling "
+                f"{base.__qualname__}.{attribute} from it if needed ({_RULE})"
+            )
     declared = {
         attribute: (value, declaration)
         for attribute, value in sorted(vars(cls).items())
         if (declaration := _declaration(value)) is not None
     }
+    switching = {
+        attribute: value
+        for attribute, value in sorted(vars(cls).items())
+        if _is_activity(value)
+    }
+    unanswered = []
     if not declared and reason is None:
+        unanswered.append(
+            "whether its block has DC states, which checks of its layout read "
+            "(the symmetry test's drops, at the typical one, and the "
+            "electromigration test's currents): decorate each method that "
+            "builds a testbench of the block at one, (self, condition: "
+            "Condition) -> Block, with @operating_point(), the typical one "
+            "@operating_point(typical=True) (from ic.ledare.spec.spec), or give "
+            'its class statement the keyword no_operating_point="why it has '
+            f'none", class {cls.__name__}(Spec[...], no_operating_point=...)'
+        )
+    if not switching and no_activity is None:
+        unanswered.append(
+            "whether its block switches, which the electromigration test reads: "
+            "decorate each method that builds a period of its activity, (self, "
+            "condition: Condition) -> Activity, with @activity (from "
+            "ic.ledare.spec.spec), or give its class statement the keyword "
+            f'no_activity="why it has none", class {cls.__name__}(Spec[...], '
+            "no_activity=...)"
+        )
+    if unanswered:
         raise TypeError(
-            f"{name} doesn't say whether its block has DC states, which checks "
-            "of its layout read (the symmetry test's drops, at the typical "
-            "one): decorate each method that builds a testbench of the block "
-            "at one, (self, condition: Condition) -> Block, with "
-            "@operating_point(), the typical one @operating_point(typical=True) "
-            "(from ic.ledare.spec.spec), or give its class statement the "
-            f'keyword no_operating_point="why it has none", class {cls.__name__}('
-            f"Spec[...], no_operating_point=...) ({_RULE})"
+            "; ".join(f"{name} doesn't say {item}" for item in unanswered)
+            + f" ({_RULE})"
         )
     if declared and reason is not None:
         raise TypeError(
             f"{name} declares DC states ({', '.join(declared)}) and refuses "
             f"them, no_operating_point={reason!r}: a block has DC states or it "
             "has none"
+        )
+    if switching and no_activity is not None:
+        raise TypeError(
+            f"{name} declares activities ({', '.join(switching)}) and refuses "
+            f"them, no_activity={no_activity!r}: a block switches or it doesn't"
         )
     typical = [attribute for attribute, (_, d) in declared.items() if d.typical]
     if len(typical) > 1:
@@ -480,6 +632,7 @@ def _answer(cls: type, reason: str | None) -> None:
             "a lone state too, as the symmetry test takes the drops there"
         )
     setattr(cls, _REFUSAL_ATTRIBUTE, reason)
+    setattr(cls, _NO_ACTIVITY_ATTRIBUTE, no_activity)
     setattr(
         cls,
         _STATES_ATTRIBUTE,
@@ -492,25 +645,34 @@ def _answer(cls: type, reason: str | None) -> None:
             for attribute, (value, declaration) in declared.items()
         ),
     )
+    setattr(
+        cls,
+        _ACTIVITIES_ATTRIBUTE,
+        tuple(
+            DeclaredActivity(
+                attribute, cast("Callable[[Any, Condition], Activity]", value)
+            )
+            for attribute, value in switching.items()
+        ),
+    )
 
 
-def _answered(spec_class: type) -> tuple[tuple[DcState, ...], str | None]:
-    """The DC states that `spec_class` declares and the reason of its
-    refusal, one of which is empty."""
+def _answered(spec_class: type) -> Mapping[str, Any]:
+    """What `spec_class` declares and refuses, by attribute."""
     if _STATES_ATTRIBUTE not in vars(spec_class):
         raise TypeError(
-            f"{spec_class.__qualname__} answers for no block's DC states: only a "
-            "subclass of Spec does, which says whether its block has any "
-            f"({_RULE})"
+            f"{spec_class.__qualname__} answers for no block's DC states or "
+            "activities: only a subclass of Spec does, which says whether its "
+            f"block has any ({_RULE})"
         )
-    return vars(spec_class)[_STATES_ATTRIBUTE], vars(spec_class)[_REFUSAL_ATTRIBUTE]
+    return vars(spec_class)
 
 
 def dc_states(spec_class: type[Spec[Any, Any]]) -> tuple[DcState, ...]:
     """The DC states that `spec_class` declares (`operating_point`), by
     the names of their methods; none if it refuses them
     (`no_operating_point="why"` in its class statement)."""
-    return _answered(spec_class)[0]
+    return _answered(spec_class)[_STATES_ATTRIBUTE]
 
 
 def typical_state(spec_class: type[Spec[Any, Any]]) -> DcState | None:
@@ -523,7 +685,20 @@ def no_operating_point_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
     """Why `spec_class` says that its block has no DC state
     (`no_operating_point` in its class statement); None if it declares
     states."""
-    return _answered(spec_class)[1]
+    return _answered(spec_class)[_REFUSAL_ATTRIBUTE]
+
+
+def activities(spec_class: type[Spec[Any, Any]]) -> tuple[DeclaredActivity, ...]:
+    """The activities that `spec_class` declares (`activity`), by the
+    names of their methods; none if it refuses them (`no_activity="why"`
+    in its class statement)."""
+    return _answered(spec_class)[_ACTIVITIES_ATTRIBUTE]
+
+
+def no_activity_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
+    """Why `spec_class` says that its block doesn't switch (`no_activity`
+    in its class statement); None if it declares activities."""
+    return _answered(spec_class)[_NO_ACTIVITY_ATTRIBUTE]
 
 
 B = TypeVar("B", bound=Bench)
