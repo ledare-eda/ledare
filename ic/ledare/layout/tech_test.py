@@ -639,8 +639,9 @@ class DescriptorTest(unittest.TestCase):
 
     def test_what_is_unanswered_is_named(self) -> None:
         """A hazard left out, an empty answer, and each answer without what
-        it needs, on a copy of gf180mcuD's descriptor, whose decks are
-        KLayout's."""
+        it needs, a deck of the hazard alone with rules, or Magic's DRC,
+        whose rules have no names, on a copy of gf180mcuD's descriptor,
+        whose decks are KLayout's."""
         loaded = pdk_lib.load("gf180mcuD").descriptor
 
         def broken(change: Callable[[pdk_pb2.Signoff], object]) -> list[str]:
@@ -651,6 +652,9 @@ class DescriptorTest(unittest.TestCase):
 
         def magic(signoff: pdk_pb2.Signoff) -> None:
             signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
+
+        def magic_antenna(signoff: pdk_pb2.Signoff) -> None:
+            signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_ANTENNA
 
         def empty(signoff: pdk_pb2.Signoff) -> None:
             signoff.tap_distance.ClearField("limits")
@@ -674,7 +678,20 @@ class DescriptorTest(unittest.TestCase):
                 lambda s: s.antenna.deck.ClearField("rules"),
                 ["antenna: a deck without the rules that report it"],
             ),
-            (magic, ["antenna: a deck that the descriptor doesn't run"]),
+            (
+                magic,
+                [
+                    "antenna: a deck that the descriptor doesn't run",
+                    "antenna: a deck whose rules have no names to answer by",
+                ],
+            ),
+            (
+                magic_antenna,
+                [
+                    "antenna: a deck that the descriptor doesn't run",
+                    "antenna: rules of a deck that checks it alone",
+                ],
+            ),
             (empty, ["tap_distance: empty figures"]),
         ):
             with self.subTest(problems[0]):

@@ -149,12 +149,12 @@ def _tcl_string(value: str) -> str:
     return "{" + value + "}"
 
 
-def run_magic(magic: Path, pdk: Pdk, script: str, workdir: Path) -> list[str]:
-    """Runs a Tcl script in batch Magic, in `workdir`.
-
-    Returns the lines the script printed starting with "LEDARE ", without that
-    prefix. Magic writes its full output to `magic.log` in `workdir`.
-    """
+def _magic(
+    magic: Path, pdk: Pdk, script: str, workdir: Path
+) -> subprocess.CompletedProcess[str]:
+    """Runs a Tcl script in batch Magic, in `workdir`, which fails unless
+    Magic exits successfully. Magic writes its full output to `magic.log` in
+    `workdir`, what it prints and then its errors, which it prints apart."""
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "script.tcl").write_text(script + "\nquit -noprompt\n")
     rcfile = pdk_lib.root(pdk) / pdk.descriptor.verification.magicrc
@@ -171,12 +171,25 @@ def run_magic(magic: Path, pdk: Pdk, script: str, workdir: Path) -> list[str]:
     (workdir / "magic.log").write_text(result.stdout + result.stderr)
     if result.returncode != 0:
         raise ToolError(f"magic failed; see {workdir / 'magic.log'}")
+    return result
+
+
+def _marked(printed: str) -> list[str]:
+    """The lines of `printed` starting with "LEDARE ", without that
+    prefix."""
     prefix = _MARK + " "
     return [
-        line[len(prefix) :]
-        for line in result.stdout.splitlines()
-        if line.startswith(prefix)
+        line[len(prefix) :] for line in printed.splitlines() if line.startswith(prefix)
     ]
+
+
+def run_magic(magic: Path, pdk: Pdk, script: str, workdir: Path) -> list[str]:
+    """Runs a Tcl script in batch Magic, in `workdir`.
+
+    Returns the lines the script printed starting with "LEDARE ", without that
+    prefix. Magic writes its full output to `magic.log` in `workdir`.
+    """
+    return _marked(_magic(magic, pdk, script, workdir).stdout)
 
 
 def _load_top_cell(gds: Path, mask_hints: Sequence[str] = ()) -> str:
@@ -208,6 +221,38 @@ def _cell(lines: list[str], gds: Path) -> str:
     raise ToolError(f"magic did not read {gds}")
 
 
+@dataclass(frozen=True)
+class Antenna:
+    """A violation of Magic's `antennacheck`, as `antennacheck debug` prints
+    it: a gate's node whose conductors on `plane` ("metal1", or "metal1
+    contact" for its cuts), as that plane and those below join them, are
+    over the plane's limit (see AntennaViolation in verification.proto).
+    Magic checks each node once, from one of its gates, and what joins
+    that gate only through a higher plane it leaves out at the lower ones.
+    Magic's effective `ratio` and `limit` are each scaled by the largest of
+    the tech file's ratios, so only `figure`, their ratio, is the node's
+    figure against its plane's limit. `gate` and `antenna` are a rectangle
+    of one of the gates that it reached and one of the conductors on the
+    plane, the last of each that Magic visited, in nm in the top cell,
+    (x0, y0, x1, y1)."""
+
+    cell: str
+    plane: str
+    ratio: float
+    limit: float
+    gate: tuple[int, int, int, int]
+    antenna: tuple[int, int, int, int]
+
+    @property
+    def figure(self) -> float:
+        return self.ratio / self.limit
+
+    @property
+    def rule(self) -> str:
+        """The rule that it breaks, as Magic describes it."""
+        return f"Antenna violation detected at plane {self.plane}"
+
+
 @dataclass
 class Drc:
     cell: str
@@ -218,6 +263,8 @@ class Drc:
     # category ("" for Magic, which names a rule only by its description),
     # and its description.
     named: dict[tuple[str, str], int] = field(default_factory=dict)
+    # Magic's antenna check's violations, the worst first.
+    antennas: list[Antenna] = field(default_factory=list)
 
 
 def drc(
@@ -354,6 +401,14 @@ def read_klayout_rules(report: Path, cell: str) -> dict[tuple[str, str], int]:
     return rules
 
 
+def read_klayout_categories(report: Path) -> list[str]:
+    """Every rule that the deck of a KLayout DRC report checked, violated or
+    not, by its category's name, as `read_klayout_rules` names them,
+    sorted: KLayout makes a category for each."""
+    root = ElementTree.parse(report).getroot()
+    return sorted(_report_categories(root.find("categories")))
+
+
 def _portable(report: Path, gds: Path, deck: Path, name: str) -> None:
     """Rewrites the KLayout report `report` of `gds` by the deck at `deck`
     so that it is the same wherever the deck ran: the GDS named by its
@@ -425,12 +480,138 @@ def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
     return Drc(cell, sum(named.values()), rules, named)
 
 
+# A violation as `antennacheck debug` prints it among Magic's errors (see
+# antennacheckVisit in Magic's extflat/EFantenna.c): rectangles in Magic's
+# units.
+_ANTENNA = re.compile(
+    r"^Cell: (?P<cell>.*)\n"
+    r"Antenna violation detected at plane (?P<plane>.*)\n"
+    r"Effective antenna ratio (?P<ratio>\S+) > limit (?P<limit>\S+)\n"
+    r"Gate rect \((?P<g0>-?\d+) (?P<g1>-?\d+)\) to \((?P<g2>-?\d+) (?P<g3>-?\d+)\)\n"
+    r"Antenna rect \((?P<a0>-?\d+) (?P<a1>-?\d+)\) to \((?P<a2>-?\d+) (?P<a3>-?\d+)\)$",
+    re.MULTILINE,
+)
+
+
+def read_antennacheck(errors: str, um_per_unit: float) -> list[Antenna]:
+    """The violations that `antennacheck debug` printed among Magic's
+    errors, `errors`, the worst first, their rectangles in nm (`um_per_unit`
+    um to a unit of Magic's). A violation begun that can't be read is an
+    error, so that none is lost to a change in how Magic prints them."""
+
+    def rect(match: re.Match[str], key: str) -> tuple[int, int, int, int]:
+        x0, y0, x1, y1 = (
+            round(int(match[f"{key}{i}"]) * um_per_unit * 1000) for i in range(4)
+        )
+        return x0, y0, x1, y1
+
+    found = [
+        Antenna(
+            cell=match["cell"],
+            plane=match["plane"],
+            ratio=float(match["ratio"]),
+            limit=float(match["limit"]),
+            gate=rect(match, "g"),
+            antenna=rect(match, "a"),
+        )
+        for match in _ANTENNA.finditer(errors)
+    ]
+    begun = sum(
+        line.startswith("Antenna violation detected") for line in errors.splitlines()
+    )
+    if begun != len(found):
+        raise ToolError(
+            f"magic printed {begun} antenna violations, of which {len(found)} "
+            "can be read"
+        )
+    return sorted(found, key=lambda a: (-a.figure, a.cell, a.plane, a.gate, a.antenna))
+
+
+def antenna(magic: Path, pdk: Pdk, gds: Path, workdir: Path, style: str) -> Drc:
+    """Runs Magic's antenna check, `antennacheck`, with the antenna rules of
+    extraction style `style`, on the top cell of `gds`, as SKY130's own
+    libs.tech/magic/check_antenna.py runs it: it extracts the cell, each of
+    its cells into a .ext file in `workdir`, and checks each gate's node,
+    plane by plane, from one of its gates, the first that it visits, so
+    that what joins that gate only through a higher plane goes unchecked at
+    the lower ones (see `Antenna`).
+
+    Its violations are those that `antennacheck debug` prints, a node and a
+    plane each (`read_antennacheck`), counted by the rule of the plane: not
+    Magic's feedback entries, which mark each tile of the gates and of the
+    antenna, among the extraction's own warnings. Those that the check adds
+    must agree with them, as Magic's DRC's count must with its error areas.
+    A layout in which Magic finds nothing to extract, without conductors,
+    has no gates to check.
+    """
+    # The style is set only where it isn't Magic's own, which the PDK's
+    # script runs with, as setting it loads it again.
+    script = (
+        _load_top_cell(gds)
+        + f"""
+if {{[extract list style] != {_tcl_string(style)}}} {{
+    extract style {_tcl_string(style)}
+}}
+if {{[extract list style] != {_tcl_string(style)}}} {{
+    puts "{_MARK} STYLE [extract list style]"
+    quit -noprompt
+}}
+select top cell
+expand
+extract do local
+extract no all
+extract all
+puts "{_MARK} SCALE [cif scale out]"
+puts "{_MARK} BEFORE [feedback count]"
+antennacheck debug
+antennacheck
+puts "{_MARK} AFTER [feedback count]"
+"""
+    )
+    result = _magic(magic, pdk, script, workdir)
+    lines = _marked(result.stdout)
+    cell = _cell(lines, gds)
+    figures: dict[str, float] = {}
+    for line in lines:
+        if line.startswith("STYLE "):
+            raise ToolError(
+                f"magic has no extraction style {style!r}, but {line[6:]!r}"
+            )
+        key, _, value = line.partition(" ")
+        if key in ("SCALE", "BEFORE", "AFTER"):
+            try:
+                figures[key] = float(value)
+            except ValueError:
+                raise ToolError(
+                    f"magic printed {key} {value!r}; see {workdir / 'magic.log'}"
+                ) from None
+    if "There is nothing here to extract." in result.stderr:
+        return Drc(cell, 0, {})
+    if "antennacheck finished." not in result.stdout or len(figures) != 3:
+        raise ToolError(
+            f"magic did not check the antennas of {gds}; see {workdir / 'magic.log'}"
+        )
+    found = read_antennacheck(result.stderr, figures["SCALE"])
+    marked = int(figures["AFTER"] - figures["BEFORE"])
+    if bool(marked) != bool(found):
+        raise ToolError(
+            f"magic marked {marked} antenna errors in {gds} but printed "
+            f"{len(found)} violations; see {workdir / 'magic.log'}"
+        )
+    rules: dict[str, int] = {}
+    for violation in found:
+        rules[violation.rule] = rules.get(violation.rule, 0) + 1
+    named = {("", rule): count for rule, count in rules.items()}
+    return Drc(cell, len(found), rules, named, found)
+
+
 @dataclass
 class Deck:
     """A DRC deck that ran: which of the descriptor's it is (`kind`, as a
     hazard's answer names a deck), its tool ("magic" or "klayout"), the
-    deck (Magic's style, or the KLayout deck's file's name), the options
-    that the descriptor runs it with ("name=value"), and what it found."""
+    deck (Magic's style, "antennacheck", or the KLayout deck's file's
+    name), the options that the descriptor runs it with ("name=value"), and
+    what it found."""
 
     kind: pdk_pb2.DeckRules.Deck
     tool: str
@@ -451,7 +632,10 @@ def pdk_drc(
     pdk: Pdk, gds: Path, workdir: Path, magic: Path, strmrun: Path
 ) -> tuple[list[Deck], Drc]:
     """Runs the DRC decks the PDK's descriptor names, in Magic and in KLayout
-    (`strmrun`, from //tools/klayout), on the top cell of `gds`.
+    (`strmrun`, from //tools/klayout), on the top cell of `gds`: Magic's
+    and KLayout's rule decks, and then Magic's antenna check, which
+    extracts the cell in `workdir`'s `antenna`, apart from the DRC decks'
+    files.
 
     Returns each deck that ran, with what it found, and the result of them
     all, with the violations of every deck.
@@ -474,6 +658,18 @@ def pdk_drc(
         decks.append(
             Deck(pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout", deck, variables, result)
         )
+    if verification.HasField("magic_antenna"):
+        style = verification.magic_antenna.style
+        result = antenna(magic, pdk, gds, workdir / "antenna", style)
+        decks.append(
+            Deck(
+                pdk_pb2.DeckRules.MAGIC_ANTENNA,
+                "magic",
+                "antennacheck",
+                [f"style={style}"],
+                result,
+            )
+        )
     if not decks:
         raise ToolError(f"{pdk.name} has no DRC deck")
     rules: dict[str, int] = {}
@@ -484,7 +680,8 @@ def pdk_drc(
         for key, count in found.result.named.items():
             named[key] = named.get(key, 0) + count
     violations = sum(found.result.violations for found in decks)
-    return decks, Drc(decks[0].result.cell, violations, rules, named)
+    antennas = [a for found in decks for a in found.result.antennas]
+    return decks, Drc(decks[0].result.cell, violations, rules, named, antennas)
 
 
 def extract(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> tuple[str, Path]:

@@ -280,6 +280,29 @@ verification {
       value: "1"
     }
   }
+  # SkyWater's antenna rules (rules/antenna.html), which neither deck above
+  # checks, as Magic codes them in the tech file's extraction style
+  # (sky130A.tech, `model partial` and its `antenna` and `tiedown` lines),
+  # checked by `antennacheck` as the PDK's check_antenna.py runs it. Its
+  # figures are no looser than SkyWater's. Its ratios are SkyWater's,
+  # but for via, 3 with K 18 against via.1's 6 with K 36. A sidewall's
+  # thickness is its own `height` line: m1 and m2 0.36 um against
+  # SkyWater's 0.35, m3 and m4 0.845 against 0.8, m5 1.26 against 1.2.
+  # Though its comment says "checks w/diode diffusion are not modeled", it
+  # credits every diffusion that isn't a channel (`tiedown alldiffnonfet`)
+  # that the gate's node reaches through the layers up to the one checked,
+  # as SkyWater credits a diode: the limit becomes the ratio, plus the
+  # bonus, plus K times the diffusion's area in um^2. So 1 um^2 of n+
+  # diffusion on a least nfet's 300 um m1 wire raised m1's limit from 400
+  # to 3000 (signoff.md, step 1's probe). It checks each gate's node once,
+  # from one of its gates, the first that it visits: at each plane, what
+  # that plane and those below join to that gate. So what joins that gate
+  # only through a higher plane goes unchecked at the lower ones: a gate on
+  # the long wire, joined on m2 to another gate that Magic visits first,
+  # has its m1 checked from neither (decisions/verification.md).
+  magic_antenna {
+    style: "ngspice()"
+  }
 }
 
 klayout_layer_properties: "sky130A/libs.tech/klayout/tech/sky130A.lyp"
@@ -635,9 +658,11 @@ layout {
 # it.
 signoff {
   # SkyWater's antenna rules (rules/antenna.html), which Magic's
-  # antennacheck checks, and neither deck as Ledare runs them.
+  # antennacheck checks (`verification.magic_antenna`), every violation of
+  # which is the hazard's. It leaves out what joins a node's gates only
+  # through a higher plane than the one checked (above).
   antenna {
-    unchecked { reason: "not built (signoff.md, step 4)" }
+    deck { deck: MAGIC_ANTENNA }
   }
   # LU.2 and LU.3 as Magic's drc(full) codes them, for every diffusion,
   # 5 V devices' too: within 15 um of a tap's contacts, around wells.

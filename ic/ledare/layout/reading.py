@@ -52,7 +52,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ic.ledare import arguments
-from ic.ledare.layout import matching_reading, mirror, verification_pb2
+from ic.ledare.layout import cell_pb2, matching_reading, mirror, verification_pb2
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.pdk import pdk_pb2
 
@@ -316,6 +316,27 @@ def _read(message: type[_Report], rlocation: str) -> _Report:
     return report
 
 
+def _corners(rect: cell_pb2.Rect) -> str:
+    return (
+        f"({rect.x0 / 1000:g}, {rect.y0 / 1000:g}) to "
+        f"({rect.x1 / 1000:g}, {rect.y1 / 1000:g}) um"
+    )
+
+
+def describe_antenna(violation: verification_pb2.AntennaViolation) -> str:
+    """A violation of Magic's antenna check, for people: where the gate is,
+    Magic's ratio and limit on the plane and their ratio, the node's
+    figure, and a rectangle of a gate and one of the antenna, in um: "X1:
+    a gate at (-0.075, 0.44) to (0.075, 0.86) um, 3439.94 > 400, 8.6 of
+    its limit, by metal1 at (...)"."""
+    return (
+        f"{violation.cell}: a gate at {_corners(violation.gate)}, "
+        f"{violation.ratio:g} > {violation.limit:g}, "
+        f"{violation.figure:.3g} of its limit, by {violation.plane} at "
+        f"{_corners(violation.antenna)}"
+    )
+
+
 def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
     report = _read(verification_pb2.DrcReport, args.report)
     _write(report, outputs / "drc_report.textproto")
@@ -326,6 +347,13 @@ def check_drc(args: argparse.Namespace, outputs: Path) -> bool:
         print(f"  {' '.join([kind, deck.deck, *deck.options])}: {deck.violations}")
         for rule in deck.rules:
             print(f"    {rule.violations:6d}  {rule.description}")
+            # Magic's antenna check's, under the rule of their plane, as
+            # eda.Antenna.rule describes it.
+            for violation in deck.antennas:
+                if rule.description == (
+                    f"Antenna violation detected at plane {violation.plane}"
+                ):
+                    print(f"            {describe_antenna(violation)}")
     if report.violations and (outputs / "drc" / "drc.lyrdb").exists():
         print("Where each violation is: drc/drc.lyrdb in the test's outputs")
     return report.violations == 0

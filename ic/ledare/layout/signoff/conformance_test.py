@@ -1,0 +1,291 @@
+"""Whether a PDK's answers to what sign-off checks catch what they claim to
+(ic/ledare/docs/proposals/signoff.md, "Conformance").
+
+A descriptor answers each hazard of its catalogue (`Signoff` in
+ic/ledare/pdk/pdk.proto) by one of its decks and the rules of it that
+report the hazard, by the figures that Ledare's check reads, or as
+unchecked. A deck's answer is a claim, which nothing else checks: that the
+rules it names catch the hazard. So each hazard that has a fixture
+(fixtures.py), a layout that breaks it drawn from the PDK's rules, is
+checked on the PDK as its descriptor answers it, with the decks that the
+layout tests run:
+- by a deck: every rule that the answer names must be one that the deck
+  checks, where its report lists them (a KLayout deck's every category);
+  the deck must report one of them, or, a deck of the hazard alone, any
+  violation (`reported`); and the fixture must break no other rule, so
+  that it is the hazard that the rule caught;
+- by Ledare's check: the sign-off report must have a finding of the hazard
+  that falls short;
+- as unchecked: the sign-off report must list it as unchecked, with the
+  descriptor's reason.
+
+So a PDK update that renames or drops any rule that an answer names, or a
+deck option that drops it (as `-density` drops the density rules), fails
+here, as does a new PDK's answer that its decks don't back. What it
+doesn't show is that each named rule catches its part of the hazard: the
+fixture breaks one of them (the antenna's, `m1`'s). A hazard that a deck
+answers needs a fixture, as nothing else checks the claim.
+
+The sign-off report (`_reports`) holds no check's findings yet, and lists
+the unchecked hazards from the descriptor alone, so that the unchecked
+branch holds by construction until a check replaces it: a step that builds
+a check of Ledare's adds its findings to the report there, and its
+hazard's fixture.
+
+Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
+rlocation>.
+"""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from collections.abc import Collection
+from pathlib import Path
+from typing import Any
+
+from python.runfiles import runfiles
+
+from ic.ledare.layout import check, eda, gds, verification_pb2
+from ic.ledare.layout.signoff import catalogue, fixtures, report, report_pb2
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
+
+PDK = ""
+MAGIC = ""
+STRMRUN = ""
+
+
+def _runfile(path: str) -> Path:
+    files = runfiles.Create()
+    located = files.Rlocation(path) if files is not None else None
+    assert located is not None, path
+    return Path(located)
+
+
+def reported(
+    answer: pdk_pb2.DeckRules, drc: verification_pb2.DrcReport
+) -> list[verification_pb2.DrcRule]:
+    """The rules of `drc` that `answer` claims for its hazard and that found
+    violations: those of the deck that it names (`DrcDeck.kind`) that it
+    names by their names (`DrcRule.name`), or every one of a deck of the
+    hazard alone (`catalogue.WHOLE`). None where the deck didn't run."""
+    named = set(answer.rules)
+    return [
+        rule
+        for deck in drc.decks
+        if deck.kind == answer.deck
+        for rule in deck.rules
+        if rule.violations and (answer.deck in catalogue.WHOLE or rule.name in named)
+    ]
+
+
+def problems(
+    hazard: str,
+    answer: Any,
+    drc: verification_pb2.DrcReport,
+    signoff: report_pb2.SignoffReport,
+    checked: Collection[str] | None = None,
+) -> list[str]:
+    """Why the fixture of `hazard`, of which DRC reported `drc` and the
+    sign-off checks `signoff`, isn't caught as `answer`, the descriptor's
+    answer to the hazard, says: none where it is. `checked` is every rule
+    of the deck that the answer names, by name, where its report lists them
+    (a KLayout deck's categories)."""
+    kind = answer.WhichOneof("answer")
+    if kind == "deck":
+        deck = pdk_pb2.DeckRules.Deck.Name(answer.deck.deck)
+        unknown = [
+            r for r in answer.deck.rules if checked is not None and r not in checked
+        ]
+        found = reported(answer.deck, drc)
+        caught = {(answer.deck.deck, r.name, r.description) for r in found}
+        stray = sorted(
+            rule.description
+            for ran in drc.decks
+            for rule in ran.rules
+            if rule.violations and (ran.kind, rule.name, rule.description) not in caught
+        )
+        named = ", ".join(answer.deck.rules) or "its rules"
+        return [
+            *([f"{deck} checks no {', '.join(unknown)}"] if unknown else []),
+            *([] if found else [f"{deck} reports none of {named}"]),
+            *([f"it breaks other rules too: {'; '.join(stray)}"] if stray else []),
+        ]
+    if kind == "unchecked":
+        listed = report_pb2.UncheckedHazard(
+            hazard=hazard, reason=answer.unchecked.reason
+        )
+        return [] if listed in signoff.unchecked else ["it isn't reported unchecked"]
+    falling_short = [
+        f
+        for f in signoff.findings
+        if f.hazard == hazard and (f.ratio > 1 or not f.limit)
+    ]
+    return [] if falling_short else ["Ledare's check finds nothing that falls short"]
+
+
+class ProblemsTest(unittest.TestCase):
+    """`problems`, on reports made up for it: whether this suite would
+    catch a deck's renamed rule, a stray violation, a hazard unreported."""
+
+    def setUp(self) -> None:
+        self.klayout = pdk_pb2.Hazard(
+            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.KLAYOUT_DRC, rules=["A.1"])
+        )
+        self.drc = verification_pb2.DrcReport(
+            cell="fixture",
+            decks=[
+                verification_pb2.DrcDeck(kind=pdk_pb2.DeckRules.MAGIC_DRC),
+                verification_pb2.DrcDeck(
+                    kind=pdk_pb2.DeckRules.KLAYOUT_DRC,
+                    rules=[
+                        verification_pb2.DrcRule(
+                            name="A.1", description="A.1: the ratio", violations=1
+                        )
+                    ],
+                ),
+            ],
+        )
+        self.signoff = report_pb2.SignoffReport(cell="fixture")
+
+    def test_a_named_rule_of_the_named_deck_catches_it(self) -> None:
+        self.assertEqual(problems("antenna", self.klayout, self.drc, self.signoff), [])
+
+    def test_a_rule_renamed_or_of_another_deck_doesnt(self) -> None:
+        renamed = pdk_pb2.Hazard()
+        renamed.CopyFrom(self.klayout)
+        renamed.deck.rules[:] = ["ANT.1"]
+        magic = pdk_pb2.Hazard()
+        magic.CopyFrom(self.klayout)
+        magic.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
+        for answer, deck in ((renamed, "KLAYOUT_DRC"), (magic, "MAGIC_DRC")):
+            named = ", ".join(answer.deck.rules)
+            self.assertEqual(
+                problems("antenna", answer, self.drc, self.signoff),
+                [
+                    f"{deck} reports none of {named}",
+                    "it breaks other rules too: A.1: the ratio",
+                ],
+            )
+
+    def test_every_named_rule_is_one_that_the_deck_checks(self) -> None:
+        """A rule that the fixture doesn't break must still be one of the
+        deck's, so that a rename of any rule that an answer names fails."""
+        both = pdk_pb2.Hazard()
+        both.CopyFrom(self.klayout)
+        both.deck.rules.append("A.2")
+        self.assertEqual(
+            problems("antenna", both, self.drc, self.signoff, ["A.1", "A.2"]), []
+        )
+        self.assertEqual(
+            problems("antenna", both, self.drc, self.signoff, ["A.1", "B.2"]),
+            ["KLAYOUT_DRC checks no A.2"],
+        )
+
+    def test_a_rule_of_the_same_name_in_another_deck_is_stray(self) -> None:
+        self.drc.decks[0].rules.add(
+            name="A.1", description="A.1: the ratio", violations=1
+        )
+        self.assertEqual(
+            problems("antenna", self.klayout, self.drc, self.signoff),
+            ["it breaks other rules too: A.1: the ratio"],
+        )
+
+    def test_any_violation_of_a_deck_of_the_hazard_alone_catches_it(self) -> None:
+        alone = pdk_pb2.Hazard(
+            deck=pdk_pb2.DeckRules(deck=pdk_pb2.DeckRules.MAGIC_ANTENNA)
+        )
+        self.drc.decks.add(
+            kind=pdk_pb2.DeckRules.MAGIC_ANTENNA,
+            rules=[verification_pb2.DrcRule(description="at metal1", violations=2)],
+        )
+        self.assertEqual(
+            problems("antenna", alone, self.drc, self.signoff),
+            ["it breaks other rules too: A.1: the ratio"],
+        )
+        del self.drc.decks[1]
+        self.assertEqual(problems("antenna", alone, self.drc, self.signoff), [])
+        del self.drc.decks[1]
+        self.assertEqual(
+            problems("antenna", alone, self.drc, self.signoff),
+            ["MAGIC_ANTENNA reports none of its rules"],
+        )
+
+    def test_an_unchecked_hazard_is_reported_with_its_reason(self) -> None:
+        unchecked = pdk_pb2.Hazard(unchecked=pdk_pb2.Unchecked(reason="no rule"))
+        self.assertEqual(
+            problems("antenna", unchecked, self.drc, self.signoff),
+            ["it isn't reported unchecked"],
+        )
+        self.signoff.unchecked.add(hazard="antenna", reason="no rule")
+        self.assertEqual(problems("antenna", unchecked, self.drc, self.signoff), [])
+
+    def test_ledares_check_finds_what_falls_short(self) -> None:
+        figures = pdk_pb2.TapDistance(limits=pdk_pb2.TapDistances())
+        self.assertEqual(
+            problems("tap_distance", figures, self.drc, self.signoff),
+            ["Ledare's check finds nothing that falls short"],
+        )
+        self.signoff.findings.add(hazard="tap_distance", value=5, limit=6, ratio=0.8)
+        self.assertEqual(
+            problems("tap_distance", figures, self.drc, self.signoff),
+            ["Ledare's check finds nothing that falls short"],
+        )
+        self.signoff.findings.add(hazard="tap_distance", value=7, limit=6, ratio=1.2)
+        self.assertEqual(problems("tap_distance", figures, self.drc, self.signoff), [])
+
+
+class ConformanceTest(unittest.TestCase):
+    """The fixtures on the PDK."""
+
+    def setUp(self) -> None:
+        self.pdk = pdk_lib.load(PDK)
+        self.directory = Path(tempfile.mkdtemp())
+
+    def _reports(
+        self, hazard: str
+    ) -> tuple[verification_pb2.DrcReport, report_pb2.SignoffReport, Path]:
+        """The DRC and sign-off reports of the fixture of `hazard`, and the
+        directory of the decks' files. A step that builds a check of
+        Ledare's adds its findings to the sign-off report here."""
+        cell = fixtures.FIXTURES[hazard](self.pdk)
+        path = self.directory / f"{hazard}.gds"
+        gds.write(cell, Tech(self.pdk), path)
+        workdir = self.directory / hazard
+        drc = check.drc_report(
+            self.pdk, path, workdir, _runfile(MAGIC), _runfile(STRMRUN)
+        )
+        return drc, report.report(cell.name, self.pdk), workdir
+
+    def test_each_fixture_is_caught_as_its_hazard_is_answered(self) -> None:
+        for hazard in fixtures.FIXTURES:
+            with self.subTest(hazard=hazard):
+                answer = getattr(self.pdk.descriptor.signoff, hazard)
+                drc, signoff, workdir = self._reports(hazard)
+                # KLayout's report lists every rule that its deck checked.
+                lyrdb = workdir / "drc.lyrdb"
+                checked = (
+                    eda.read_klayout_categories(lyrdb)
+                    if answer.WhichOneof("answer") == "deck"
+                    and answer.deck.deck == pdk_pb2.DeckRules.KLAYOUT_DRC
+                    else None
+                )
+                self.assertEqual(
+                    problems(hazard, answer, drc, signoff, checked), [], drc
+                )
+
+    def test_every_hazard_that_a_deck_answers_has_a_fixture(self) -> None:
+        """A deck's answer is a claim that only this suite checks."""
+        for hazard, answer in catalogue.hazards(self.pdk.descriptor):
+            if answer is not None and answer.WhichOneof("answer") == "deck":
+                with self.subTest(hazard=hazard):
+                    self.assertIn(hazard, fixtures.FIXTURES)
+
+
+if __name__ == "__main__":
+    PDK, MAGIC, STRMRUN = sys.argv[1:4]
+    del sys.argv[1:4]
+    unittest.main()

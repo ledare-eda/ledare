@@ -20,6 +20,7 @@ package ledare;
 
 // LvsReport, which code that reads every check's report finds here too.
 import public "ic/ledare/layout/lvs_report.proto";
+import "ic/ledare/layout/cell.proto";
 import "ic/ledare/pdk/pdk.proto";
 
 message DrcReport {
@@ -46,16 +47,20 @@ message DrcDeck {
   // (`DeckRules.deck` in ic/ledare/pdk/pdk.proto), so that a reader matches
   // an answer to the deck that ran it.
   DeckRules.Deck kind = 1;
-  // Magic's DRC style, e.g. "drc(full)", or the KLayout deck's file, e.g.
-  // "sky130A_mr.drc".
+  // Magic's DRC style, e.g. "drc(full)", "antennacheck" for Magic's antenna
+  // check, or the KLayout deck's file, e.g. "sky130A_mr.drc".
   string deck = 2;
   // What the descriptor runs it with, each "name=value": the KLayout deck's
-  // variables ("feol=true"), Magic's mask hints ("maskhints=RPM"); not
-  // those that Ledare sets for every run (the input, the top cell, the
+  // variables ("feol=true"), Magic's mask hints ("maskhints=RPM"), the
+  // extraction style whose antenna rules Magic checks ("style=ngspice()");
+  // not those that Ledare sets for every run (the input, the top cell, the
   // threads).
   repeated string options = 3;
   int64 violations = 4;
   repeated DrcRule rules = 5;
+  // Of Magic's antenna check, each of its violations, a gate's node and a
+  // plane, the worst first.
+  repeated AntennaViolation antennas = 6;
 }
 
 // Violations of one rule.
@@ -68,6 +73,40 @@ message DrcRule {
   // The rule as the tool describes it.
   string description = 1;
   int64 violations = 2;
+}
+
+// A gate's node whose conductors on a plane are over the plane's limit, as
+// Magic's `antennacheck debug` prints it; its rule, `DrcRule.description`,
+// is "Antenna violation detected at plane <plane>". Magic checks each
+// gate's node once, from one of its gates, the first that it visits: at
+// each plane, what that plane and those below join to that gate, the other
+// gates and the diffusion that they reach among it. So the figure is over
+// all the gates that it reaches there, and `gate` is one of them; and what
+// joins that gate only through a higher plane goes unchecked at the lower
+// ones, as a gate's `m1` that a via joins to the node on `m2`
+// (decisions/verification.md, "SKY130's antenna rules are Magic's
+// `antennacheck`, ...").
+message AntennaViolation {
+  // Where the gate is, as Magic names it: the instance of a placed block
+  // that holds it, by its name, or the cell.
+  string cell = 1;
+  // As Magic names it: "metal1", "locali", or, for the cuts on it, "metal1
+  // contact".
+  string plane = 2;
+  // Magic's effective antenna ratio and limit. The limit is the largest of
+  // the style's ratios, each raised by the diffusion that the node
+  // reaches, not the plane's own, and the effective ratio is the node's
+  // figure against the plane's limit times it; so their ratio, `figure`,
+  // above 1, is the node's figure. Where the plane's ratio is the largest,
+  // as SKY130's metals' is, they are its own ratio and limit.
+  double ratio = 3;
+  double limit = 4;
+  double figure = 5;
+  // A rectangle of one of the gates that it reached, and one of the
+  // conductors on the plane, the last of each that Magic visited, in nm in
+  // the layout's top cell.
+  Rect gate = 6;
+  Rect antenna = 7;
 }
 
 // Whether the mirror images of nets have the same parasitics after layout,
