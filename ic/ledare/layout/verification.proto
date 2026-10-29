@@ -249,7 +249,7 @@ message MatchingRule {
 // How the current in a layout's wires and cuts compares with the PDK's
 // electromigration limits, at the DC states and over the periods of the
 // activities that the block's spec declares (see
-// ic/ledare/layout/electromigration.py).
+// ic/ledare/layout/electromigration).
 message ElectromigrationReport {
   string cell = 1;
   string pdk = 2;

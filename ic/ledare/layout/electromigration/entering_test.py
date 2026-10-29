@@ -1,0 +1,527 @@
+"""Tests entering.py: where the devices' currents enter their nets, a
+MOSFET's at its fingers, a resistor's at its strips' heads and a
+capacitor's at its plates, in a cell and in the cells that it places; and
+an activity's period."""
+
+from __future__ import annotations
+
+import unittest
+from collections.abc import Sequence
+
+import numpy as np
+
+from ic.ledare import units, units_pb2
+from ic.ledare.layout import passives
+from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.electromigration.entering import (
+    At,
+    Inlets,
+    Waveforms,
+    _draws,
+    _flat_name,
+    _nearest_tap,
+    _strips,
+    entering,
+    inlets,
+)
+from ic.ledare.layout.electromigration.measure import measure
+from ic.ledare.layout.electromigration.network import networks
+from ic.ledare.layout.electromigration.shapes import (
+    ElectromigrationError,
+    Flat,
+    plates,
+    regions,
+)
+from ic.ledare.layout.electromigration.testing import (
+    GF180,
+    MA,
+    TECH,
+    TT,
+    drawn_inverter,
+    through_inverter,
+)
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.parameters_pb2 import NoParameters
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic.schematic import Netlist, generator, ground, inout
+
+
+@generator(parameters=NoParameters, ports=[inout("a"), inout("b")])
+def capacitor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A MIM capacitor between a and b, of two multipliers 10 um square,
+    which share a bottom plate."""
+    mim = pdk.capacitor_class("mim")
+    netlist.add(
+        "C1",
+        mim.capacitor(w=units.um(10), l=units.um(10), multiplier=2),
+        a="a",
+        b="b",
+    )
+
+
+@generator(parameters=NoParameters, ports=[inout("a1"), inout("a2"), inout("b")])
+def two_capacitors(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two MIM capacitors 10 um square, from a1 and from a2 to b."""
+    mim = pdk.capacitor_class("mim")
+    for name, a in (("C1", "a1"), ("C2", "a2")):
+        netlist.add(name, mim.capacitor(w=units.um(10), l=units.um(10)), a=a, b="b")
+
+
+@generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
+def resistor(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A poly resistor of two strips between a and b."""
+    poly = pdk.resistor_class("poly_high")
+    netlist.add(
+        "R1",
+        poly.resistor(l=units.length_nm(p), multiplier=2),
+        a="a",
+        b="b",
+        body="vss",
+    )
+
+
+@generator(parameters=NoParameters, ports=[inout("n"), inout("t"), ground("vss")])
+def passives_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A resistor whose ends it ties to n, and a capacitor from t to vss,
+    each a block of its own."""
+    netlist.add("X1", resistor(units.um(5), pdk), a="n", b="n", vss="vss")
+    netlist.add("X2", capacitor(NoParameters(), pdk), a="t", b="vss")
+
+
+def _drawing(name: str, shapes: Sequence[Shape]) -> Cell:
+    """A finished cell of `shapes`."""
+    cell = Cell(name)
+    for shape in shapes:
+        cell.add(shape.layer, shape.rect, shape.net)
+    cell.freeze()
+    return cell
+
+
+class EnteringTest(unittest.TestCase):
+    """Where the devices' currents enter their nets."""
+
+    def test_a_mosfets_current_enters_at_its_source_and_drain(self) -> None:
+        cell, package = drawn_inverter()
+        found = entering(cell, package, TECH, through_inverter(MA)).amperes
+        region_of = regions(list(cell.shapes))
+        by_net: dict[str, float] = {}
+        for region, amperes in found.items():
+            net = cell.shapes[region].net
+            by_net[net] = by_net.get(net, 0.0) + float(amperes)
+            self.assertEqual(region_of[region], region)
+        self.assertAlmostEqual(by_net["vdd"], -MA)
+        self.assertAlmostEqual(by_net["vss"], MA)
+        self.assertAlmostEqual(by_net["y"], 0.0)
+
+    def test_a_resistors_current_enters_at_its_heads(self) -> None:
+        block = resistor(units.um(5), GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.resistors(TECH, [("R1", device.pdk_resistor)], ())
+        cell = Cell(block.name)
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        currents = {"R1": {"a": MA, "b": -MA, "body": 0.0}}
+        found = entering(cell, block.package, TECH, currents).amperes
+        heads = {cell.shapes[region].net: [] for region in found}
+        for region, amperes in found.items():
+            heads[cell.shapes[region].net].append(amperes / MA)
+        self.assertEqual(sorted(heads["a"]), [-0.5, -0.5])
+        self.assertEqual(sorted(heads["b"]), [0.5, 0.5])
+
+    def test_a_resistor_without_strips(self) -> None:
+        """A resistor that draws current where the cell has none of its
+        strips fails, rather than losing its current; one that draws none
+        doesn't."""
+        block = resistor(units.um(5), GF180)
+        cell = Cell(block.name)
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "R1, a resistor between a and b, draws current, and the cell has "
+            "none of its strips",
+        ):
+            entering(cell, block.package, TECH, {"R1": {"a": MA, "b": -MA}})
+        quiet = entering(cell, block.package, TECH, {"R1": {"a": 0.0, "b": 0.0}})
+        self.assertEqual(quiet.amperes, {})
+
+    def test_a_mosfets_gate_and_bulk(self) -> None:
+        """A gate's current enters the poly over its fingers' channels, and
+        a bulk's the tap of its net nearest each finger: the inverter's
+        PMOS's the n-well's tap, vdd's, and its NMOS's vss's."""
+        cell, package = drawn_inverter()
+        shapes = list(cell.shapes)
+        currents = {
+            "MP": {"d": 0.0, "g": 2 * MA, "s": 0.0, "b": 3 * MA},
+            "MN": {"d": 0.0, "g": 5 * MA, "s": 0.0, "b": 7 * MA},
+        }
+        found = entering(cell, package, TECH, currents).amperes
+        by: dict[tuple[str, str], float] = {}
+        for region, amperes in found.items():
+            key = (shapes[region].net, shapes[region].layer)
+            by[key] = by.get(key, 0.0) + float(amperes) / MA
+        self.assertAlmostEqual(by[("a", "poly")], -7)
+        self.assertAlmostEqual(by[("vdd", "tap")], -3)
+        self.assertAlmostEqual(by[("vss", "tap")], -7)
+
+    def test_a_resistors_body_current_enters_at_the_nearest_tap(self) -> None:
+        """A resistor's body current, over an activity the charge of its
+        capacitance to the well, enters the tap of its body's net nearest
+        each strip, shared by its strips; a farther tap gets none."""
+        block = resistor(units.um(5), GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.resistors(TECH, [("R1", device.pdk_resistor)], ())
+        cell = Cell(block.name)
+        # The strips without the drawing's own taps, so that the two below
+        # are the body's only ones.
+        for shape in drawing.shapes:
+            if shape.layer != "tap":
+                cell.add(shape.layer, shape.rect, shape.net)
+        box = Rect.bounding(shape.rect for shape in drawing.shapes)
+        near = len(cell.shapes)
+        cell.add("tap", Rect(box.x0, box.y1 + 1000, box.x1, box.y1 + 1500), "vss")
+        far = len(cell.shapes)
+        cell.add("tap", Rect(box.x0, box.y1 + 50000, box.x1, box.y1 + 50500), "vss")
+        currents = {"R1": {"a": MA, "b": -3 * MA, "body": 2 * MA}}
+        found = entering(cell, block.package, TECH, currents).amperes
+        region_of = regions(list(cell.shapes))
+        self.assertAlmostEqual(float(found[region_of[near]]) / MA, -2)
+        self.assertNotIn(region_of[far], found)
+
+    def test_a_capacitors_current_enters_where_its_plates_face(self) -> None:
+        """A capacitor's current enters its plates over the area where they
+        face each other, its top plate's and its bottom plate's under it,
+        shared by its top plates' areas: its multipliers', which share one
+        bottom plate, half each."""
+        block = capacitor(NoParameters(), GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.capacitor(TECH, "C1", device.pdk_capacitor)
+        cell = Cell(block.name)
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        currents = {"C1": {"a": MA, "b": -MA}}
+        found = entering(cell, block.package, TECH, currents)
+        # Its two top plates on capm, of a, and the one bottom plate on m4,
+        # of b, under each.
+        tops = [k for k, s in enumerate(cell.shapes) if s.layer == "capm"]
+        self.assertEqual(len(tops), 2)
+        faces = plates(list(cell.shapes), TECH)
+        self.assertEqual([top.key for top, _ in faces], tops)
+        (bottom,) = {cell.shapes[face.plate] for _, face in faces}
+        self.assertEqual((bottom.layer, bottom.net), ("m4", "b"))
+        under = [face.key for _, face in faces]
+        self.assertEqual(under, [len(cell.shapes) + k for k in tops])
+        self.assertEqual(
+            {key: round(float(a) / MA, 9) for key, a in found.amperes.items()},
+            {tops[0]: -0.5, tops[1]: -0.5, under[0]: 0.5, under[1]: 0.5},
+        )
+        # Over a period, it is held where its plates' metal carries it to
+        # their cuts and pins: both plates' nets carry it.
+        for terminal in drawing.terminals:
+            cell.pin(terminal.shape.net, terminal.shape.layer, terminal.shape.rect)
+        times = np.linspace(0, 1e-9, 5)
+        swing = np.array([0.0, 1.0, 0.0, -1.0, 0.0]) * MA
+        report, problems = measure(
+            cell,
+            block.package,
+            TECH,
+            125,
+            {At("charging", TT): Waveforms(times, {"C1": {"a": swing, "b": -swing}})},
+        )
+        self.assertEqual(problems, [])
+        carried = {net.net: net.amperes / MA for net in report.nets}
+        self.assertEqual(set(carried), {"a", "b"})
+        self.assertAlmostEqual(carried["a"], 0.5)
+        layers = {(net.net, m.layer) for net in report.nets for m in net.layers}
+        self.assertIn(("a", "capm_via"), layers)
+        self.assertIn(("b", "m4"), layers)
+
+    def test_two_capacitors_on_one_bottom_plate(self) -> None:
+        """Two capacitors of different top plates' nets that share a bottom
+        plate let each its bottom plate's current in under its own top
+        plate, not under both."""
+        block = two_capacitors(NoParameters(), GF180)
+        cell = Cell(block.name)
+        cell.add("m4", Rect(0, 0, 30000, 14000), "b")
+        first = len(cell.shapes)
+        cell.add("capm", Rect(2000, 2000, 12000, 12000), "a1")
+        second = len(cell.shapes)
+        cell.add("capm", Rect(16000, 2000, 26000, 12000), "a2")
+        found = entering(
+            cell,
+            block.package,
+            TECH,
+            {"C1": {"a": MA, "b": -MA}, "C2": {"a": 2 * MA, "b": -2 * MA}},
+        )
+        n = len(cell.shapes)
+        self.assertEqual(
+            {key: round(float(a) / MA, 9) for key, a in found.amperes.items()},
+            {first: -1.0, second: -2.0, n + first: 1.0, n + second: 2.0},
+        )
+        built = networks(cell, TECH)
+        self.assertEqual(set(built["b"].contacts), {n + first, n + second})
+
+    def test_what_a_capacitors_plates_refuse(self) -> None:
+        """A top plate over bottom plates of two nets, and plates that the
+        module's capacitors on their nets don't have as many of, fail."""
+        block = capacitor(NoParameters(), GF180)
+        cell = Cell(block.name)
+        cell.add("m4", Rect(0, 0, 6000, 14000), "b")
+        cell.add("m4", Rect(6000, 0, 14000, 14000), "c")
+        cell.add("capm", Rect(2000, 2000, 12000, 12000), "a")
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            r"the capacitor's top plate of a at .* is over b and c m4 of a net, "
+            "its bottom plate, not one",
+        ):
+            plates(list(cell.shapes), TECH)
+        # One top plate, where C1 has two multipliers.
+        cell = Cell(block.name)
+        cell.add("m4", Rect(0, 0, 14000, 14000), "b")
+        cell.add("capm", Rect(2000, 2000, 12000, 12000), "a")
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "the cell has 1 capacitor top plates of a over bottom plates of b, "
+            r"where the module's capacitors on them \(C1\) have 2",
+        ):
+            inlets(cell, block.package, TECH)
+
+    def test_a_passive_that_draws_less_than_a_picoampere(self) -> None:
+        """A resistor or a capacitor that draws less than 1 pA at every
+        time draws none, where it has its strips or its plates too: a
+        capacitor at a DC state carries the simulator's rounding, which
+        differs at each capacitor corner. One that draws 1 pA, at a DC state
+        or at any time of a period, draws it, shared by its two top plates,
+        out of the capacitor into a and into it from b."""
+        block = capacitor(NoParameters(), GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.capacitor(TECH, "C1", device.pdk_capacitor)
+        cell = Cell(block.name)
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        tops = [k for k, s in enumerate(cell.shapes) if s.layer == "capm"]
+        bottoms = [len(cell.shapes) + k for k in tops]
+        quiet = entering(cell, block.package, TECH, {"C1": {"a": 3e-13, "b": -3e-13}})
+        self.assertEqual(quiet.amperes, {})
+        times = np.linspace(0, 1e-9, 3)
+        low = np.array([0.0, 5e-13, -5e-13])
+        quiet = entering(
+            cell,
+            block.package,
+            TECH,
+            Waveforms(times, {"C1": {"a": low, "b": -low}}),
+        )
+        self.assertEqual(quiet.amperes, {})
+        steady = entering(cell, block.package, TECH, {"C1": {"a": 1e-12, "b": -1e-12}})
+        self.assertEqual(set(steady.amperes), {*tops, *bottoms})
+        for top, bottom in zip(tops, bottoms):
+            self.assertAlmostEqual(float(steady.amperes[top]), -5e-13, delta=1e-24)
+            self.assertAlmostEqual(float(steady.amperes[bottom]), 5e-13, delta=1e-24)
+        pulse = np.array([0.0, 2e-12, 0.0])
+        drawn = entering(
+            cell,
+            block.package,
+            TECH,
+            Waveforms(times, {"C1": {"a": pulse, "b": -pulse}}),
+        )
+        self.assertEqual(set(drawn.amperes), {*tops, *bottoms})
+        for top, bottom in zip(tops, bottoms):
+            np.testing.assert_allclose(drawn.amperes[top], -pulse / 2)
+            np.testing.assert_allclose(drawn.amperes[bottom], pulse / 2)
+
+    def test_a_capacitor_without_plates(self) -> None:
+        """A capacitor that draws current where the cell has none of its
+        plates fails, rather than losing its current; one that draws none,
+        as at a DC state, doesn't."""
+        block = capacitor(NoParameters(), GF180)
+        cell = Cell(block.name)
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "C1, a capacitor between a and b, draws current, and the cell has "
+            "none of its plates",
+        ):
+            entering(cell, block.package, TECH, {"C1": {"a": MA, "b": -MA}})
+        quiet = entering(cell, block.package, TECH, {"C1": {"a": 0.0, "b": 0.0}})
+        self.assertEqual(quiet.amperes, {})
+
+    def test_another_kind_that_draws_current(self) -> None:
+        """A device of a kind whose current the check doesn't let in, an
+        ideal element, which no module that a layout draws has, fails where
+        it draws current, rather than losing it."""
+        cell, package = drawn_inverter()
+        found = inlets(cell, package, TECH)
+        kinds = dict(found.kinds, R9="ideal_resistor")
+        with self.assertRaisesRegex(
+            ElectromigrationError,
+            "R9, a ideal_resistor, draws current, and the check knows only how "
+            "MOSFETs', resistors' and capacitors' enters their nets",
+        ):
+            Inlets(found.inlets, kinds, found.passives, found.drawn).entering(
+                {"R9": {"a": MA, "b": -MA}}
+            )
+
+    def test_a_resistor_and_a_capacitor_in_a_child(self) -> None:
+        """A child's resistor whose ends its parent ties to one net lets its
+        current in at each end's head, not both at one; a child's
+        capacitor at its plates, on the parent's nets."""
+        block = passives_parent(NoParameters(), GF180)
+        child_r = block.blocks["X1"]
+        (r,) = child_r.module.netlist.devices
+        child_c = block.blocks["X2"]
+        (c,) = child_c.module.netlist.devices
+        parent = Cell(block.name)
+        parent.place(
+            "X1",
+            _drawing(
+                child_r.name,
+                passives.resistors(TECH, [("R1", r.pdk_resistor)], ()).shapes,
+            ),
+        )
+        x2 = parent.place(
+            "X2",
+            _drawing(
+                child_c.name, passives.capacitor(TECH, "C1", c.pdk_capacitor).shapes
+            ),
+        )
+        x2.move(40000, 0)
+        parent.freeze()
+        found = entering(
+            parent,
+            block.package,
+            TECH,
+            {
+                "XX1.R1": {"a": MA, "b": -MA, "body": 0.0},
+                "XX2.C1": {"a": 2 * MA, "b": -2 * MA},
+            },
+        )
+        flat = Flat.of(parent, block.package)
+        shapes = flat.cell.shapes
+        heads = sorted(
+            round(float(a) / MA, 9)
+            for k, a in found.amperes.items()
+            if k < len(shapes) and shapes[k].net == "n"
+        )
+        self.assertEqual(heads, [-0.5, -0.5, 0.5, 0.5])
+        tops = sum(
+            float(a)
+            for k, a in found.amperes.items()
+            if k < len(shapes) and shapes[k].layer == "capm"
+        )
+        self.assertAlmostEqual(tops / MA, -2)
+        self.assertEqual(
+            {
+                shapes[k].net
+                for k in found.amperes
+                if k < len(shapes) and shapes[k].layer == "capm"
+            },
+            {"t"},
+        )
+
+    def test_a_period_outside_the_transient(self) -> None:
+        times = np.array([0.0, 1e-9, 2e-9])
+        currents = {"M1": {"d": np.zeros(3)}}
+        found = Waveforms.over(times, currents, 1e-9, 2e-9)
+        self.assertEqual(found.times.tolist(), [1e-9, 2e-9])
+        for start, stop in ((-1e-9, 2e-9), (1e-9, 3e-9), (2e-9, 2e-9)):
+            with self.subTest(start=start, stop=stop):
+                with self.assertRaisesRegex(
+                    ElectromigrationError,
+                    "isn't within the transient's 0 s to 2e-09 s",
+                ):
+                    Waveforms.over(times, currents, start, stop)
+
+
+class PartsTest(unittest.TestCase):
+    """What the check reads of the currents, and how it finds where they
+    enter."""
+
+    def test_where_the_check_takes_currents(self) -> None:
+        self.assertEqual(At("midway", TT).describe(), f"midway at {TT}")
+        self.assertEqual(At("midway", "").describe(), "midway")
+
+    def test_a_period_interpolated_at_its_start(self) -> None:
+        """The period's currents from its start, each interpolated there,
+        to the transient's last time."""
+        found = Waveforms.over(
+            np.array([0.0, 1.0, 2.0]),
+            {"M1": {"d": np.array([0.0, 2.0, 4.0]), "s": np.array([1.0, 1.0, -1.0])}},
+            0.5,
+            2.0,
+        )
+        self.assertEqual(found.times.tolist(), [0.5, 1.0, 2.0])
+        self.assertEqual(found.currents["M1"]["d"].tolist(), [1.0, 2.0, 4.0])
+        self.assertEqual(found.currents["M1"]["s"].tolist(), [1.0, 1.0, -1.0])
+
+    def test_what_enters_at_a_state_and_over_a_period(self) -> None:
+        """At a DC state, a number for each region, and over a period, one
+        at each of its times, with the sum of the sizes of the devices'
+        currents into each: the inverter's regions each one device's."""
+        cell, package = drawn_inverter()
+        steady = entering(cell, package, TECH, through_inverter(MA))
+        self.assertIsNone(steady.times)
+        self.assertEqual(set(steady.amperes), set(steady.gross))
+        for region, amperes in steady.amperes.items():
+            self.assertAlmostEqual(float(steady.gross[region]), abs(float(amperes)))
+        times = np.array([0.0, 1e-9])
+        pulsed = entering(
+            cell,
+            package,
+            TECH,
+            Waveforms(
+                times,
+                {
+                    device: {k: np.array([0.0, a]) for k, a in terminals.items()}
+                    for device, terminals in through_inverter(MA).items()
+                },
+            ),
+        )
+        self.assertIs(pulsed.times, times)
+        for region, amperes in steady.amperes.items():
+            np.testing.assert_allclose(pulsed.amperes[region], [0.0, amperes])
+
+    def test_what_draws_current(self) -> None:
+        """Any of a device's currents of 1 pA or more, either way, at any
+        time; less is none."""
+        self.assertTrue(_draws([0.0, 1e-12]))
+        self.assertTrue(_draws([np.array([0.0, -1e-12, 0.0])]))
+        self.assertFalse(_draws([9.99e-13, np.array([0.0, -9.99e-13])]))
+        self.assertFalse(_draws([]))
+
+    def test_a_placed_devices_flat_name(self) -> None:
+        self.assertEqual(_flat_name("X1/X3", "M1"), "XX1.XX3.M1")
+        self.assertEqual(_flat_name("", "M1"), "M1")
+
+    def test_the_tap_nearest_a_finger_or_strip(self) -> None:
+        """The nearest of a net's taps, the first of those as near; none
+        without taps."""
+        shapes = [
+            Shape("tap", Rect(0, 0, 100, 100), "vss"),
+            Shape("tap", Rect(1000, 0, 1100, 100), "vss"),
+            Shape("tap", Rect(-1000, 0, -900, 100), "vss"),
+        ]
+        self.assertEqual(_nearest_tap(Rect(400, 0, 500, 100), [0, 1, 2], shapes), 0)
+        self.assertEqual(_nearest_tap(Rect(500, 0, 600, 100), [1, 0], shapes), 0)
+        self.assertEqual(_nearest_tap(Rect(900, 0, 950, 100), [0, 1, 2], shapes), 1)
+        self.assertIsNone(_nearest_tap(Rect(0, 0, 100, 100), [], shapes))
+
+    def test_a_resistors_strips(self) -> None:
+        """Each strip, the body of one of the PDK's resistor cells, with the
+        two heads of its nets that it touches at its ends; a body without
+        two fails."""
+        block = resistor(units.um(5), GF180)
+        (device,) = block.module.netlist.devices
+        shapes = list(
+            passives.resistors(TECH, [("R1", device.pdk_resistor)], ()).shapes
+        )
+        strips = _strips(shapes, TECH)
+        self.assertEqual(len(strips), 2)
+        for first, second, body in strips:
+            self.assertEqual({shapes[first].net, shapes[second].net}, {"a", "b"})
+            self.assertEqual((shapes[body].layer, shapes[body].net), ("resistor", ""))
+        del shapes[strips[0][0]]
+        with self.assertRaisesRegex(
+            ElectromigrationError, r"the resistor body at .* has 1 heads, not two"
+        ):
+            _strips(shapes, TECH)
+
+
+if __name__ == "__main__":
+    unittest.main()

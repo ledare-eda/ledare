@@ -1,0 +1,490 @@
+"""Where a block's currents enter its cell's nets. What the check reads of
+them: each device's at a DC state (`Currents`) and over a period of an
+activity (`Waveforms`), and where it takes them, a state or an activity at
+a condition (`At`). Where each device, at every level of the cell's
+hierarchy, lets its terminals' currents in, found once from the cell's
+shapes (`inlets`, `Inlets`): a MOSFET's by its fingers, at their sources
+and drains, at the poly over their channels and at the tap of its bulk's
+net nearest each; a resistor's by its strips, at their heads, and its
+body's at the tap nearest each; a capacitor's by its plates, where they
+face each other. And what enters each region at a state, or at each time
+of an activity's period (`Entering`)."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import NamedTuple
+
+import numpy as np
+import numpy.typing as npt
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import fingers, names
+from ic.ledare.layout.cell import Cell, Shape
+from ic.ledare.layout.electromigration.shapes import (
+    ElectromigrationError,
+    Face,
+    Flat,
+    Index,
+    cells,
+    plates,
+    regions,
+)
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.tech import Tech
+
+# A current smaller than this, in amperes, 1 pA, is none: far below any
+# that wears a wire, and above the rounding of the simulator's and the
+# solutions' arithmetic, so that leakage neither fails the balance nor
+# fills the report.
+FLOOR = 1e-12
+
+
+# A DC state's currents: into each terminal of each device of the block, by
+# the device's name in its flat netlist and the terminal, in amperes.
+Currents = Mapping[str, Mapping[str, float]]
+
+
+@dataclass(frozen=True)
+class Waveforms:
+    """The currents of a period of an activity: into each terminal of each
+    device of the block, by the device's name in its flat netlist and the
+    terminal, in amperes, at each of `times`, in seconds, which run from
+    the period's start to its end, between which a current is linear."""
+
+    times: npt.NDArray[np.float64]
+    currents: Mapping[str, Mapping[str, npt.NDArray[np.float64]]]
+
+    @staticmethod
+    def over(
+        times: npt.NDArray[np.float64],
+        currents: Mapping[str, Mapping[str, npt.NDArray[np.float64]]],
+        start: float,
+        stop: float,
+    ) -> Waveforms:
+        """`currents` at `times`, a transient's, from `start`, where each is
+        interpolated, to `stop`, the transient's last time."""
+        if not times[0] <= start < stop <= times[-1] * (1 + 1e-9):
+            raise ElectromigrationError(
+                f"the period from {start:g} s to {stop:g} s isn't within the "
+                f"transient's {times[0]:g} s to {times[-1]:g} s"
+            )
+        keep = times > start
+        kept = np.concatenate([[start], times[keep]])
+        return Waveforms(
+            kept,
+            {
+                device: {
+                    terminal: np.concatenate(
+                        [[float(np.interp(start, times, values))], values[keep]]
+                    )
+                    for terminal, values in terminals.items()
+                }
+                for device, terminals in currents.items()
+            },
+        )
+
+
+# What the check reads of a DC state, or of a period of an activity.
+Measured = Currents | Waveforms
+
+
+class At(NamedTuple):
+    """A DC state or an activity, by the name of the spec's method that
+    builds it, at a condition, as `Condition.describe` says it: where the
+    check takes a block's currents."""
+
+    state: str
+    condition: str
+
+    def describe(self) -> str:
+        return f"{self.state} at {self.condition}" if self.condition else self.state
+
+
+_OPPOSITE: dict[fingers.Side, fingers.Side] = {
+    "left": "right",
+    "right": "left",
+    "bottom": "top",
+    "top": "bottom",
+}
+_ENDS: dict[fingers.Direction, tuple[fingers.Side, fingers.Side]] = {
+    "y": ("left", "right"),
+    "x": ("bottom", "top"),
+}
+
+
+def _beside(channel: Rect, side: fingers.Side, shapes: Sequence[Shape]) -> list[int]:
+    """The diffusion shapes with a net that touch `channel` on `side`, as
+    fingers.py finds a finger's source and drain."""
+    c = channel
+    found = []
+    for k, shape in enumerate(shapes):
+        if shape.layer != "diff" or not shape.net:
+            continue
+        r = shape.rect
+        if side in ("left", "right"):
+            along = min(r.y1, c.y1) - max(r.y0, c.y0) > 0
+            touches = r.x0 < c.x0 <= r.x1 if side == "left" else r.x0 <= c.x1 < r.x1
+        else:
+            along = min(r.x1, c.x1) - max(r.x0, c.x0) > 0
+            touches = r.y0 < c.y0 <= r.y1 if side == "bottom" else r.y0 <= c.y1 < r.y1
+        if along and touches:
+            found.append(k)
+    return found
+
+
+# A current, in amperes: a DC state's, or an activity's at each time of its
+# period.
+Amperes = float | npt.NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class Entering:
+    """The current that enters each diffusion, tap and poly region of a
+    cell's nets (`regions`) at a DC state, in amperes, by the region; and
+    the sum of the sizes of the devices' currents that make it up, which
+    the balance of what nothing leads out of is held to (KCL_TOLERANCE).
+    Over a period of an activity, each at each of `times`, its
+    `Waveforms.times`; None at a DC state."""
+
+    amperes: Mapping[int, Amperes]
+    gross: Mapping[int, Amperes]
+    times: npt.NDArray[np.float64] | None = None
+
+
+@dataclass(frozen=True)
+class Inlets:
+    """Where each device of a cell's circuit, at every level of its
+    hierarchy, lets its current into the cell's nets, found once from its
+    shapes, for its currents at every state and condition: each `(device,
+    terminal, region, part, parts)`, a region (`regions`, or a capacitor's
+    plate, `plates`) that `part` of `parts` of the terminal's current
+    enters: a MOSFET's is shared equally by its fingers, at their sources
+    and drains, at the poly over their channels, their gates, and at the
+    tap of its bulk's net nearest each (`_nearest_tap`); a resistor's by
+    its strips, at their heads, and its body's at the tap nearest each
+    strip; and a capacitor's by its plates, by their areas, where they face
+    each other. A device is named as in the flat netlist of the cell's
+    module (`names.inside`), "XX1.M1" for M1 of instance X1."""
+
+    inlets: list[tuple[str, str, int, float, float]]
+    # Each device's kind, by its name in the flat netlist, and the resistors
+    # and capacitors, which draw current only where the cell has their
+    # strips or their plates.
+    kinds: Mapping[str, str | None]
+    passives: Mapping[str, str]
+    drawn: frozenset[str]
+
+    def entering(self, measured: Measured) -> Entering:
+        """The current that enters each region at a DC state whose devices
+        draw `measured`, or at each time of a period of an activity; none of
+        a resistor or a capacitor that draws less than 1 pA at every time.
+        Raises ElectromigrationError for a device of another kind than a
+        MOSFET, a resistor or a capacitor that draws current, and for a
+        resistor or a capacitor that draws current where the cell has none
+        of its strips or its plates."""
+        if isinstance(measured, Waveforms):
+            currents, times = measured.currents, measured.times
+        else:
+            currents, times = measured, None
+        for name, device in currents.items():
+            kind = self.kinds.get(name)
+            if kind in (None, *_PLACED):
+                continue
+            if _draws(device.values()):
+                raise ElectromigrationError(
+                    f"{name}, a {kind}, draws current, and the check knows only how "
+                    "MOSFETs', resistors' and capacitors' enters their nets"
+                )
+        # Each strip is a resistor's and each plate a capacitor's, and each
+        # that draws current has them, or its current would enter nothing.
+        for name, what in sorted(self.passives.items()):
+            if name not in self.drawn and _draws(currents.get(name, {}).values()):
+                raise ElectromigrationError(
+                    f"{name}, {what}, draws current, and the cell has none of its "
+                    f"{_PARTS[self.kinds[name] or '']}"
+                )
+        # A resistor or a capacitor that draws less than 1 pA at every time
+        # draws none, as the check reads "draws current" above, where it
+        # needs no strips or plates: a capacitor at a DC state, whose
+        # current is the simulator's rounding, and a resistor in series
+        # with one.
+        quiet = {
+            name
+            for name in self.passives
+            if not _draws(currents.get(name, {}).values())
+        }
+        found: dict[int, Amperes] = defaultdict(float)
+        gross: dict[int, Amperes] = defaultdict(float)
+        for device, terminal, region, part, parts in self.inlets:
+            if device in quiet:
+                continue
+            amperes = currents.get(device, {}).get(terminal, 0.0) * part / parts
+            # Into the net, out of the device.
+            found[region] = found[region] - amperes
+            gross[region] = gross[region] + abs(amperes)
+        return Entering(dict(found), dict(gross), times)
+
+
+# The kinds of device whose current the check lets into the cell's nets,
+# and, of the passives, what of their drawing it enters at.
+_PLACED = ("mosfet", "pdk_resistor", "pdk_capacitor")
+_PARTS = {
+    "pdk_resistor": "strips, the bodies of the PDK's resistor cells between heads of its nets",
+    "pdk_capacitor": "plates, the PDK's MIM capacitors' top plates over bottom plates of its nets",
+}
+
+
+def _draws(currents: Iterable[Amperes]) -> bool:
+    """Whether any of `currents`, at any time, is 1 pA or more."""
+    return any(bool(np.any(np.abs(amperes) >= FLOOR)) for amperes in currents)
+
+
+def _nearest_tap(
+    rect: Rect, taps: Sequence[int], shapes: Sequence[Shape]
+) -> int | None:
+    """Of `taps`, shapes of a net's taps, the nearest to `rect`, where a
+    bulk's or a body's current from `rect` enters the net's metal: the
+    well or the substrate carries it to the nearest, as it carries it
+    least far, and the check has no network of the well's resistance that
+    would share it; the first of those as near. None if there are none:
+    its current then leaves the cell through the substrate, past its
+    wires."""
+    if not taps:
+        return None
+    return min(taps, key=lambda k: (rect.distance(shapes[k].rect), k))
+
+
+def _flat_name(path: str, name: str) -> str:
+    """Device or net `name` of the cell placed at `path` ("X1/X3"), as the
+    flat netlist of the top module names it (`names.inside`): "XX1.XX3.M1"."""
+    for instance in reversed(path.split("/") if path else []):
+        name = names.inside(instance, name)
+    return name
+
+
+def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
+    """Where each device of `package`'s top module, which `cell` draws, and
+    of the modules that it places, at every level, lets its current into
+    `cell`'s nets, measured flat (`Flat`, `Inlets`). Raises
+    ElectromigrationError for a finger without diffusion beside its channel
+    or poly with a net over it, a resistor body without two heads, and
+    resistor strips or capacitor plates between two nets that the module's
+    resistors or capacitors on them don't have as many of."""
+    return inlets_of(Flat.of(cell, package), package, tech)
+
+
+def inlets_of(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
+    """`inlets` of `flat`'s cell."""
+    shapes = list(flat.cell.shapes)
+    region_of = regions(shapes)
+    modules = {m.name: m for m in package.modules}
+    taps: dict[str, list[int]] = defaultdict(list)
+    polys = Index()
+    for k, shape in enumerate(shapes):
+        if shape.layer == "tap" and shape.net:
+            taps[shape.net].append(k)
+        if shape.layer == "poly" and shape.net:
+            polys.add(k, shape.rect)
+    # Each placed cell's module's devices, by its path, and their kinds by
+    # their flat names.
+    placed = {
+        path: modules[cell.name].netlist.devices
+        for path, cell in cells(flat.hierarchy)
+        if cell.name in modules
+    }
+    kinds = {
+        _flat_name(path, d.name): d.WhichOneof("kind")
+        for path, devices in placed.items()
+        for d in devices
+    }
+    found: list[tuple[str, str, int, float, float]] = []
+    counted: dict[str, int] = defaultdict(int)
+    every = fingers.fingers(flat.hierarchy, package)
+    for finger in every:
+        if not finger.dummy:
+            counted[finger.name] += 1
+    bulks = {
+        (path, d.name): d.mosfet.b
+        for path, devices in placed.items()
+        for d in devices
+        if d.WhichOneof("kind") == "mosfet"
+    }
+    for finger in every:
+        if finger.dummy:
+            continue
+        parts = counted[finger.name]
+        name = _flat_name(finger.path, finger.device)
+        source = finger.source or _ENDS[finger.direction][0]
+        for terminal, side in (("s", source), ("d", _OPPOSITE[source])):
+            beside = _beside(finger.channel, side, shapes)
+            if not beside:
+                raise ElectromigrationError(
+                    f"{finger.name}'s finger at {finger.channel} has no diffusion "
+                    f"on its {side}"
+                )
+            found.append((name, terminal, region_of[beside[0]], 1.0, parts))
+        gate = next(
+            (
+                k
+                for k in sorted(polys.near(finger.channel))
+                if shapes[k].rect.overlaps(finger.channel)
+            ),
+            None,
+        )
+        if gate is None:
+            raise ElectromigrationError(
+                f"{finger.name}'s finger at {finger.channel} has no poly with a "
+                "net over it, its gate"
+            )
+        found.append((name, "g", region_of[gate], 1.0, parts))
+        bulk = flat.nets.net(finger.path, bulks.get((finger.path, finger.device), ""))
+        tap = _nearest_tap(finger.channel, taps.get(bulk, []), shapes)
+        if tap is not None:
+            found.append((name, "b", region_of[tap], 1.0, parts))
+    passives: dict[str, str] = {}
+    drawn: set[str] = set()
+    # Each resistor and capacitor by the path of the cell that draws it,
+    # with its terminals' nets as the top cell names them.
+    resistors: dict[str, list[tuple[str, circuit_pb2.PdkResistor]]] = defaultdict(list)
+    capacitors: dict[str, list[tuple[str, circuit_pb2.PdkCapacitor]]] = defaultdict(
+        list
+    )
+    for path, devices in placed.items():
+        for d in devices:
+            name = _flat_name(path, d.name)
+            if d.WhichOneof("kind") == "pdk_resistor":
+                r = d.pdk_resistor
+                resistors[path].append((name, r))
+                passives[name] = (
+                    f"a resistor between {flat.nets.net(path, r.a)} and "
+                    f"{flat.nets.net(path, r.b)}"
+                )
+            elif d.WhichOneof("kind") == "pdk_capacitor":
+                c = d.pdk_capacitor
+                capacitors[path].append((name, c))
+                passives[name] = (
+                    f"a capacitor between {flat.nets.net(path, c.a)} and "
+                    f"{flat.nets.net(path, c.b)}"
+                )
+    strips = _strips(shapes, tech)
+    by_nets: dict[tuple[str, frozenset[str]], list[tuple[int, int, int]]] = defaultdict(
+        list
+    )
+    for heads in strips:
+        nets = frozenset(shapes[h].net for h in heads[:2])
+        by_nets[(flat.paths[heads[2]], nets)].append(heads)
+    for (path, nets), found_strips in sorted(
+        by_nets.items(), key=lambda item: (item[0][0], sorted(item[0][1]))
+    ):
+        names_ = sorted(
+            (
+                (n, r)
+                for n, r in resistors.get(path, [])
+                if {flat.nets.net(path, r.a), flat.nets.net(path, r.b)} == set(nets)
+            ),
+            key=lambda item: item[0],
+        )
+        drawn.update(n for n, _ in names_)
+        expected = sum(r.multiplier for _, r in names_)
+        if len(found_strips) != expected:
+            raise ElectromigrationError(
+                f"the cell has {len(found_strips)} resistor strips between "
+                f"{' and '.join(sorted(nets))}{_in(path)}, where the module's "
+                f"resistors on them ({', '.join(n for n, _ in names_) or 'none'}) "
+                f"have {expected}"
+            )
+        for first, second, body in found_strips:
+            heads = (first, second)
+            for name, device in names_:
+                for terminal in ("a", "b"):
+                    net = flat.nets.net(path, getattr(device, terminal))
+                    head = next(h for h in heads if shapes[h].net == net)
+                    # A resistor whose ends the cell joins: one end a head.
+                    if len(nets) == 1 and terminal == "b":
+                        head = heads[1]
+                    found.append(
+                        (name, terminal, region_of[head], 1.0, len(found_strips))
+                    )
+                tap = _nearest_tap(
+                    shapes[body].rect,
+                    taps.get(flat.nets.net(path, device.body), []),
+                    shapes,
+                )
+                if tap is not None:
+                    found.append((name, "body", region_of[tap], 1.0, len(found_strips)))
+    # Each top plate and its bottom plate, by the path of the cell that
+    # draws them and their nets as the top cell names them.
+    by_plates: dict[tuple[str, str, str], list[tuple[Face, Face]]] = defaultdict(list)
+    for top, bottom in plates(shapes, tech):
+        key = (flat.paths[top.plate], shapes[top.plate].net, shapes[bottom.plate].net)
+        by_plates[key].append((top, bottom))
+    for (path, a, b), pairs in sorted(by_plates.items()):
+        names_c = sorted(
+            (
+                (n, c)
+                for n, c in capacitors.get(path, [])
+                if (flat.nets.net(path, c.a), flat.nets.net(path, c.b)) == (a, b)
+            ),
+            key=lambda item: item[0],
+        )
+        drawn.update(n for n, _ in names_c)
+        expected = sum(c.multiplier for _, c in names_c)
+        if len(pairs) != expected:
+            raise ElectromigrationError(
+                f"the cell has {len(pairs)} capacitor top plates of {a} over "
+                f"bottom plates of {b}{_in(path)}, where the module's capacitors "
+                f"on them ({', '.join(n for n, _ in names_c) or 'none'}) have "
+                f"{expected}"
+            )
+        area = sum(top.rect.area for top, _ in pairs)
+        for name, _ in names_c:
+            for top, bottom in pairs:
+                found.append((name, "a", top.key, top.rect.area, area))
+                found.append((name, "b", bottom.key, top.rect.area, area))
+    return Inlets(found, kinds, passives, frozenset(drawn))
+
+
+def _in(path: str) -> str:
+    """Where a placed cell is, after what it draws: " in X1/X3"; "" for the
+    cell's own."""
+    return f" in {path}" if path else ""
+
+
+def entering(
+    cell: Cell, package: circuit_pb2.Package, tech: Tech, measured: Measured
+) -> Entering:
+    """The current that enters each diffusion, tap and poly region of
+    `cell`'s nets (`regions`), and each capacitor's plate (`plates`), at a
+    DC state whose devices draw `measured`, or over a period of an activity
+    (`inlets`, `Inlets.entering`)."""
+    return inlets(cell, package, tech).entering(measured)
+
+
+def _strips(shapes: Sequence[Shape], tech: Tech) -> list[tuple[int, int, int]]:
+    """Each resistor strip of `shapes`, the PDK's resistor cells' bodies:
+    the indices of its two heads, the shapes with a net that its body
+    touches at its ends, and of its body."""
+    layouts = tech.rules.resistors
+    bodies = {layout.body for layout in layouts}
+    heads = {layout.head for layout in layouts}
+    found = []
+    for k, shape in enumerate(shapes):
+        if shape.layer not in bodies or shape.net:
+            continue
+        ends = [
+            j
+            for j, other in enumerate(shapes)
+            if other.layer in heads
+            and other.net
+            and shape.rect.touches(other.rect)
+            and not shape.rect.overlaps(other.rect)
+        ]
+        if len(ends) != 2:
+            raise ElectromigrationError(
+                f"the resistor body at {shape.rect} has {len(ends)} heads, not two"
+            )
+        found.append((ends[0], ends[1], k))
+    return found

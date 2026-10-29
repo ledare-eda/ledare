@@ -629,7 +629,7 @@ layout {
 
 # What the electromigration check holds layouts to, and the resistances
 # that split a net's current over its metal (ic/ledare/layout/
-# electromigration.py).
+# electromigration).
 #
 # SkyWater publishes no electromigration rules: its rules' one line on it,
 # periphery rule x.4, "Electrical DR cover layout guidelines for

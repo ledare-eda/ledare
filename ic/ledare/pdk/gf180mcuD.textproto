@@ -649,7 +649,7 @@ layout {
 
 # What the electromigration check holds layouts to, and the resistances
 # that split a net's current over its metal (ic/ledare/layout/
-# electromigration.py).
+# electromigration).
 #
 # The limits are the design manual's section 14.2, "Electro-migration"
 # (google/gf180mcu-pdk, docs/physical_verification/design_manual/

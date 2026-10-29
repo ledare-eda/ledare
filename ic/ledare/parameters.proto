@@ -50,7 +50,7 @@ message NoRequirements {}
 
 // Where a use's chip runs for its lifetime, which the electromigration
 // check holds the block's wires and cuts to (ic/ledare/layout/
-// electromigration.py): a field of a block's requirements message,
+// electromigration): a field of a block's requirements message,
 // `ledare.Electromigration electromigration = 7;`, which the check finds by
 // its type among the message's top-level fields, never by its name. Each use
 // states it in its requirements file, or in a `.bzl` constant that a family

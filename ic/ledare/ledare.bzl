@@ -1223,7 +1223,7 @@ def ledare_block(
       junction temperature that they state, but for the shortfalls
       that `known_overcurrents` lists; or, where its
       target lists `no_electromigration_check`, that it is unchecked (see
-      ic/ledare/layout/electromigration.py). It reads the cells and the
+      ic/ledare/layout/electromigration). It reads the cells and the
       circuit that `name_<pdk>_layout` drew, and writes an
       ElectromigrationReport textproto to the test's undeclared outputs.
       Rules build its simulations (`name_<pdk>_electromigration_simulations`),
@@ -2323,8 +2323,8 @@ def _electromigration_arguments_impl(ctx):
 
 # The electromigration test's arguments, a file of them, one a line, which
 # the test reads (`@` and its path in the runfiles; see
-# ic/ledare/layout/electromigration.py): the cells and the circuit that the
-# layout action drew and its process, from the layout's LedareLayoutInfo;
+# ic/ledare/layout/electromigration/main.py): the cells and the circuit that
+# the layout action drew and its process, from the layout's LedareLayoutInfo;
 # the block's label, generator, spec, parameters and requirements on the
 # process, its target's no_electromigration_check and its
 # known_overcurrents there, and its children, each with what its own
@@ -2454,15 +2454,15 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
     # and over its activities' periods, at every MOSFET corner with every
     # passive corner and its use's supplies, against the PDK's limits at its
     # use's temperature, from the cells that the layout action drew; see
-    # ic/ledare/layout/electromigration.py.
+    # ic/ledare/layout/electromigration.
     # The planner is the test's own program, as the symmetry test's is.
     electromigration = name + "_electromigration"
     planner = electromigration + "_plan_tool"
     py_binary(
         name = planner,
         testonly = True,
-        main_module = "ic.ledare.layout.electromigration",
-        deps = [block, "//ic/ledare/layout:electromigration", "//ic/ledare/pdk:" + pdk],
+        main_module = "ic.ledare.layout.electromigration.main",
+        deps = [block, "//ic/ledare/layout/electromigration:main", "//ic/ledare/pdk:" + pdk],
         tags = ["manual"],
         visibility = private,
     )
@@ -2493,12 +2493,12 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         # their activities' periods, in 4 to 7 s on a quiet machine.
         name = electromigration,
         size = "small",
-        main_module = "ic.ledare.layout.electromigration",
+        main_module = "ic.ledare.layout.electromigration.main",
         args = ["@$(rlocationpath :" + electromigration + "_arguments)"],
         data = [":" + electromigration + "_arguments"],
         deps = [
             block,
-            "//ic/ledare/layout:electromigration",
+            "//ic/ledare/layout/electromigration:main",
             "//ic/ledare/pdk:" + pdk + "_descriptor",
         ],
     )

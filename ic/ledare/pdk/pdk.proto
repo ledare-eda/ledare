@@ -38,7 +38,7 @@ message Pdk {
 
   // What the electromigration check holds a layout's wires and cuts to, and
   // the resistances that split a net's current where its metal has loops
-  // (ic/ledare/layout/electromigration.py). No layout generator reads it.
+  // (ic/ledare/layout/electromigration). No layout generator reads it.
   ElectromigrationRules electromigration = 12;
 }
 

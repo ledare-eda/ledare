@@ -1093,7 +1093,7 @@ order in which they're built is their own: step 8 is built before step
    declares an operating point, at 125 °C and supplies of 0.9, 1.0 and
    1.1 on gf180mcuD, through `SAR_ADC` for the SAR ADC's blocks; the
    network, currents and report
-   (`ic/ledare/layout/electromigration.py`), MOSFETs and resistors, at
+   (`ic/ledare/layout/electromigration`), MOSFETs and resistors, at
    the three sets of resistances; `:<block>_<pdk>_electromigration` with
    its pool, `known_overcurrents` and `no_electromigration_check`, which
    the StrongARM's, the double tail's, the inverter's and the buffer's
@@ -1106,9 +1106,10 @@ order in which they're built is their own: step 8 is built before step
    requirement by its type, beside step 1's rule for hooks; and
    decisions/authored_routing.md's rejection of a width derived from a
    current, whose reason "the pinned PDKs carry none" it makes stale.
-   **Built** (!238): the check is ic/ledare/layout/electromigration.py,
-   the limits and resistances `Pdk.electromigration`, read through
-   `Tech.limit_column`, `current_limit` and `resistance`. The Miller
+   **Built** (!238): the check is ic/ledare/layout/electromigration (one
+   module then, a package of them since), the limits and resistances
+   `Pdk.electromigration`, read through `Tech.limit_column`,
+   `current_limit` and `resistance`. The Miller
    OTA's pictures (!229) fall short as its rows engine's layout did, and
    list their shortfalls, which step 7 fixes with `width`; the voltage
    divider, which the probe didn't measure, falls
@@ -1133,17 +1134,18 @@ order in which they're built is their own: step 8 is built before step
    **Built** (!249): the check simulates each state at the use's
    temperature and each of its `supply_scales`, at every MOSFET corner,
    with resistors and capacitors typical: `corners()`, the typical first
-   (`conditions_of` and `catalog` in ic/ledare/layout/electromigration.py,
-   a bench of the pool a condition, `preparation.Catalog.for_bench` of
-   several benches). It takes, wire by wire, the worst of them all, each
-   figure with its state, condition, set of resistances and exit, the
-   earliest in the order that it takes them where several are alike
-   within rounding: the sets of resistances, the exits, the conditions,
-   the states. A use whose supplies repeat one or state one not above 0
-   fails. One factorization solves every state at every condition for a
-   set of resistances and an exit, and where each device's current enters
-   is found once (`Inlets`), so the test takes 1 to 4 s, as step 2's did.
-   A sweep holds each variant's layout to the limits as the test does, in
+   (`conditions_of` and `catalog`, now in
+   ic/ledare/layout/electromigration/simulation.py, a bench of the pool a
+   condition, `preparation.Catalog.for_bench` of several benches). It
+   takes, wire by wire, the worst of them all, each figure with its
+   state, condition, set of resistances and exit, the earliest in the
+   order that it takes them where several are alike within rounding: the
+   sets of resistances, the exits, the conditions, the states. A use
+   whose supplies repeat one or state one not above 0 fails. One
+   factorization solves every state at every condition for a set of
+   resistances and an exit, and where each device's current enters is
+   found once (`Inlets`), so the test takes 1 to 4 s, as step 2's did. A
+   sweep holds each variant's layout to the limits as the test does, in
    process, and counts in `em` the nets' layers over them, without the
    block's `known_overcurrents` or its target's opt-out
    (decisions/specs.md, "Sweeps run the block's own spec, through
@@ -1151,16 +1153,16 @@ order in which they're built is their own: step 8 is built before step
    today](#what-it-would-find-today)) the Miller OTA's `out` short on
    `m2` and the voltage divider's two-and-two variant's vias, which they
    now list, the Miller OTA's listed figures 1.5 % higher, at ff and 1.1
-   of the supply, and the divider's 10 %, at 1.1 of it, whose bounds
-   rise where the figures passed them; every other block stays within
-   its limits, the folded cascode at 0.92 and the preamplifier at 0.94.
-   Its pool simulates two sessions a state at each condition, 30 a state
-   on gf180mcuD, each a cached action of about 0.2 s run alone and 0.8 s
-   on a busy machine, most of it the solver kernel's start, 0.16 s,
-   rather than ngspice's 0.04 s: 6 to 25 s of action time a state, where
-   [The check](#the-check) estimated 1.5 s; on sky130A, whose sessions
-   take about 7.7 s of CPU (step 4), the start is negligible. Not built:
-   the resistors' and capacitors' corners, which the conditions had no
+   of the supply, and the divider's 10 %, at 1.1 of it, whose bounds rise
+   where the figures passed them; every other block stays within its
+   limits, the folded cascode at 0.92 and the preamplifier at 0.94. Its
+   pool simulates two sessions a state at each condition, 30 a state on
+   gf180mcuD, each a cached action of about 0.2 s run alone and 0.8 s on
+   a busy machine, most of it the solver kernel's start, 0.16 s, rather
+   than ngspice's 0.04 s: 6 to 25 s of action time a state, where [The
+   check](#the-check) estimated 1.5 s; on sky130A, whose sessions take
+   about 7.7 s of CPU (step 4), the start is negligible. Not built: the
+   resistors' and capacitors' corners, which the conditions had no
    dimension for, though both PDKs' models define them (GF180MCU's
    `res_ff` and `res_ss`, SKY130's `ll`, `hh`, `hl` and `lh`), and at
    which a resistor's current moves: the divider's 1.243 times as much at
@@ -1228,7 +1230,7 @@ order in which they're built is their own: step 8 is built before step
    (`operating_point.metered`), and holds each wire's current over the
    period, from one solution per region where current enters, exact for
    currents linear between the transient's times
-   (`electromigration._over_period`). The user decided, on this step,
+   (`figures.over_period`). The user decided, on this step,
    how a current that reverses is held (decision 18): on GF180MCU by the
    average over the direction with the higher peak to the bidirectional
    limit, a current pulsed one way by its time average to the
@@ -1278,9 +1280,9 @@ order in which they're built is their own: step 8 is built before step
    let a capacitor's current in at its plates' contacts, as a resistor's
    enters at its heads.
    **Built** (!256): the check measures a cell that places others
-   with the cells that it places, flat (`Flat` in
-   ic/ledare/layout/electromigration.py): every shape where it is in the
-   cell, on its net as the cell names it (`cell.Nets`, which the matching
+   with the cells that it places, flat (`Flat`, now in
+   ic/ledare/layout/electromigration/shapes.py): every shape where it is in
+   the cell, on its net as the cell names it (`cell.Nets`, which the matching
    test names them by too), a child's other nets by their path, "X1/mid",
    its own pins, and its devices at every level by their flat names,
    "XX1.M1", so that the parent's states and activities drive the whole;

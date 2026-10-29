@@ -251,7 +251,7 @@ visibility(USERS)
 # temperature and the supplies, at which the electromigration check holds
 # the wires and cuts of the blocks that declare a DC state to the PDK's
 # limits (their requirements' `electromigration`, a ledare.Electromigration;
-# ic/ledare/layout/electromigration.py). No product here states its
+# ic/ledare/layout/electromigration). No product here states its
 # lifetime or its supply, so these are, on gf180mcuD, the hottest
 # temperature at which any block's spec checks that it works, 125 C, at
 # which the folded cascode's parameter file reckons its supplies' widths;

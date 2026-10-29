@@ -1,5 +1,5 @@
 // The electromigration check's measurement of a block's DC states, in the
-// stages of its pool (ic/ledare/layout/electromigration.py).
+// stages of its pool (simulation.py).
 syntax = "proto3";
 
 package ledare;

@@ -1,0 +1,179 @@
+"""Tests main.py: the check's command line, on the inverter of Ledare's
+own, from files as a target's are: the block's spec built from its
+generator, parameters and requirements, the test of a target that opts
+out, and its pool's plan."""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import io
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from google.protobuf import text_format
+
+from ic.ledare import units
+from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.electromigration.main import _spec, _spec_class, main
+from ic.ledare.layout.electromigration.testing import (
+    GF180,
+    BiasedSpec,
+    drawn_inverter,
+    inverter,
+    lifetime,
+)
+from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
+from ic.ledare.spec import preparation_pb2
+
+_TESTING = "ic.ledare.layout.electromigration.testing"
+
+
+class _Files:
+    """The inverter's layout, circuit, parameters and requirements, written
+    where a target's arguments would name them."""
+
+    def __init__(self, directory: Path) -> None:
+        cell, package = drawn_inverter()
+        self.cells = directory / "cells.binpb"
+        self.cells.write_bytes(cell.library("gf180mcuD").SerializeToString())
+        self.circuit = directory / "circuit.binpb"
+        self.circuit.write_bytes(package.SerializeToString())
+        self.parameters = directory / "parameters.textproto"
+        self.parameters.write_text(text_format.MessageToString(units.um(2)))
+        self.requirements = directory / "requirements.textproto"
+        self.requirements.write_text(
+            text_format.MessageToString(Lifetime(lifetime=lifetime()))
+        )
+
+    def arguments(self, spec: str) -> list[str]:
+        return [
+            "--pdk=gf180mcuD",
+            f"--circuit={self.circuit}",
+            "--block=//t:inverter",
+            f"--generator={_TESTING}:inverter",
+            f"--spec={_TESTING}:{spec}",
+            f"--parameters-file={self.parameters}",
+            f"--requirements-file={self.requirements}",
+        ]
+
+
+class SpecTest(unittest.TestCase):
+    """The block's spec, from the files that its target names."""
+
+    def setUp(self) -> None:
+        self.files = _Files(Path(tempfile.mkdtemp()))
+
+    def _args(self, generator: str, spec: str) -> argparse.Namespace:
+        return argparse.Namespace(
+            generator=f"{_TESTING}:{generator}",
+            spec=f"{_TESTING}:{spec}",
+            parameters_file=str(self.files.parameters),
+            requirements_file=str(self.files.requirements),
+        )
+
+    def test_the_blocks_spec_from_its_files(self) -> None:
+        package = inverter(units.um(2), GF180).package
+        spec = _spec(self._args("inverter", "BiasedSpec"), GF180, package, Path)
+        self.assertIsInstance(spec, BiasedSpec)
+        self.assertEqual(spec.dut.package, package)
+        self.assertEqual(spec.requirements, Lifetime(lifetime=lifetime()))
+
+    def test_what_it_refuses(self) -> None:
+        """A generator that doesn't build the circuit that was laid out, a
+        generator that isn't one, and a spec that isn't one."""
+        wider = inverter(units.um(3), GF180).package
+        with self.assertRaisesRegex(
+            ValueError, "doesn't build the circuit that was laid out"
+        ):
+            _spec(self._args("inverter", "BiasedSpec"), GF180, wider, Path)
+        package = inverter(units.um(2), GF180).package
+        with self.assertRaisesRegex(TypeError, "is not a schematic generator"):
+            _spec(self._args("BiasedSpec", "BiasedSpec"), GF180, package, Path)
+        with self.assertRaisesRegex(TypeError, f"{_TESTING}:inverter is not a Spec"):
+            _spec_class(f"{_TESTING}:inverter")
+
+
+class CommandTest(unittest.TestCase):
+    """The test and the planner, from their arguments."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+        self.files = _Files(self.directory)
+
+    def _check(
+        self, *extra: str
+    ) -> tuple[int, str, verification_pb2.ElectromigrationReport]:
+        """What the test returns and prints, and the report that it writes."""
+        outputs = self.directory / "outputs"
+        outputs.mkdir(exist_ok=True)
+        printed = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
+            contextlib.redirect_stdout(printed),
+        ):
+            status = main(
+                [
+                    "check",
+                    f"--cells={self.files.cells}",
+                    *self.files.arguments("IdleSpec"),
+                    *extra,
+                ]
+            )
+        report = text_format.Parse(
+            (outputs / "electromigration_report.textproto").read_text(),
+            verification_pb2.ElectromigrationReport(),
+        )
+        return status, printed.getvalue(), report
+
+    def test_a_target_that_opts_out(self) -> None:
+        """The test of a target whose spec declares no DC state and no
+        activity passes where the target opts out, its report unchecked, and
+        fails where it doesn't."""
+        status, printed, report = self._check("--no-electromigration-check=logic")
+        self.assertEqual((status, report.unchecked), (0, "logic"))
+        self.assertIn(": unchecked: logic\n", printed)
+        status, printed, report = self._check()
+        self.assertEqual((status, report.unchecked), (1, ""))
+        self.assertIn(
+            "The electromigration check fails:\n  //t:inverter has a spec", printed
+        )
+
+    def test_the_pools_plan(self) -> None:
+        """The planner plans each DC state's first stage at every condition
+        of the use, every MOSFET corner with every passive corner at each
+        supply, its requests once each: the inverter's circuit, without the
+        PDK's resistors and capacitors, simulates alike at every passive
+        corner. It plans nothing for a spec that declares neither, and
+        fails where its last stage leaves a state unfinished."""
+        plan = self.directory / "plan.binpb"
+        requests = self.directory / "requests"
+
+        def planned(spec: str, *extra: str) -> preparation_pb2.Preparation:
+            for path in requests.glob("*"):
+                path.unlink()
+            arguments = [
+                "plan",
+                *self.files.arguments(spec),
+                f"--simulation-plan-out={plan}",
+                f"--simulation-requests-out={requests}",
+                *extra,
+            ]
+            self.assertEqual(main(arguments), 0)
+            return preparation_pb2.Preparation.FromString(plan.read_bytes())
+
+        found = planned("BiasedSpec")
+        self.assertEqual(len(found.invocations), 75)
+        self.assertFalse(any(i.complete for i in found.invocations))
+        self.assertEqual(len(list(requests.iterdir())), 15)
+        self.assertEqual(list(planned("IdleSpec").invocations), [])
+        self.assertEqual(list(requests.iterdir()), [])
+        with self.assertRaisesRegex(ValueError, "exceeded their allocated stages"):
+            planned("BiasedSpec", "--simulation-final")
+
+
+if __name__ == "__main__":
+    unittest.main()

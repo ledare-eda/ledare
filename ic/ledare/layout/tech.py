@@ -3,7 +3,7 @@
 `Tech` wraps the `layout` section of a PDK's descriptor (`LayoutRules` in
 ic/ledare/pdk/pdk.proto), and its `electromigration` section, the limits on
 the current in wires and cuts and the resistances that the electromigration
-check reads (ic/ledare/layout/electromigration.py), which no layout
+check reads (ic/ledare/layout/electromigration), which no layout
 generator does. A rule the descriptor doesn't have is an error naming it,
 not a zero.
 """

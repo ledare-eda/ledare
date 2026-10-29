@@ -10,7 +10,7 @@ _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.textproto"}
 
 # The wires and vias of the picture that carry more current than SKY130's
 # limits at the use's 90 C allow, at the DC state that the spec declares
-# (ic/ledare/layout/electromigration.py), each with the worst ratio to its
+# (ic/ledare/layout/electromigration), each with the worst ratio to its
 # limit that the electromigration test accepts: the tail's current, which
 # copies eight times the bias current, 0.422 mA at most, at ss with low
 # resistances (passives ll) and 0.9 of the supply, 1.1 % more than the

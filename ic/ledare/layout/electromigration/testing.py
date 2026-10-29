@@ -1,0 +1,349 @@
+"""An inverter of Ledare's own for the electromigration check's tests, in
+this package and ic/ledare/sweep: its schematic and its layout
+(ic/ledare/layout/inverter_case.py), a spec that declares a DC state, its
+input at half the supply so that both MOSFETs conduct, a spec that
+declares an activity, its input cycling into a load, and one that refuses
+both, a use's lifetime (testing.proto), and a layout whose net's current
+has no way out; and a chain of two of them, a block of blocks, with its
+layout. And what the package's tests share: cells of wires and contacted
+diffusion of their own, the inverter's currents, and its check."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+
+import numpy as np
+
+from ic.ledare import units, units_pb2
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import names, verification_pb2
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration.check import check
+from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.electromigration.network import Exit, Network
+from ic.ledare.layout.electromigration.report import Known
+from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
+from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.inverter_case import draw_inverter
+from ic.ledare.layout.layout import Layout, layout
+from ic.ledare.layout.tech import Tech
+from ic.ledare.parameters_pb2 import Electromigration
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.schematic import parts
+from ic.ledare.schematic.schematic import (
+    GROUND,
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inp,
+    out,
+    supply,
+)
+from ic.ledare.sim.simulator import Tran
+from ic.ledare.spec import spec as spec_lib
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import Activity, Spec
+
+# The period of the inverter's input in its activity, and the load that it
+# drives there.
+PERIOD_S = 2e-9
+LOAD_F = 20e-15
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """An inverter whose NMOS is `p` wide and its PMOS twice as wide."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p), core.min_length_nm
+    netlist.add("MP", core.pmos(w=2 * width, l=length), d="y", g="a", s="vdd", b="vdd")
+    netlist.add("MN", core.nmos(w=width, l=length), d="y", g="a", s="vss", b="vss")
+
+
+@layout(schematic=inverter)
+def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
+    draw_inverter(layout)
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two of the inverters, each `p` wide, X1 driving X2 through mid."""
+    netlist.add("X1", inverter(p, pdk), a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@layout(schematic=chain)
+def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """X2 2 um to the right of X1, their pins joined by net with `m4`
+    wires across them, each a port's pin."""
+    x1 = layout.instance("X1", inverter_layout)
+    x2 = layout.instance("X2", inverter_layout)
+    x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
+    for net in ("vss", "a", "mid", "y", "vdd"):
+        layout.connect(net)
+
+
+def midway_bench(dut: Block, condition: Condition) -> Block:
+    """The inverter's input at half the supply, so that both conduct."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    netlist.add("VA", parts.vsource(condition.vdd / 2), p="a", n=GROUND)
+    return netlist.build("testbench", [ground(GROUND)])
+
+
+def toggling(dut: Block, condition: Condition) -> Activity:
+    """The inverter's input cycling, rising a quarter into each period and
+    falling three quarters in, in 20 ps, with the output into `LOAD_F`:
+    two periods, the second measured."""
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.add("DUT", dut, a="a", y="y", vdd="vdd", vss=GROUND)
+    netlist.add("VDD", parts.vsource(condition.vdd), p="vdd", n=GROUND)
+    edge = 20e-12
+    netlist.add(
+        "VA",
+        parts.vsource(
+            0,
+            transient=parts.pulse(
+                0,
+                condition.vdd,
+                delay_s=PERIOD_S / 4,
+                rise_s=edge,
+                fall_s=edge,
+                width_s=PERIOD_S / 2 - edge,
+                period_s=PERIOD_S,
+            ),
+        ),
+        p="a",
+        n=GROUND,
+    )
+    netlist.add("CL", parts.capacitor(LOAD_F), a="y", b=GROUND)
+    return Activity(
+        netlist.build("testbench", [ground(GROUND)]),
+        Tran(1e-12, 2 * PERIOD_S, max_step_s=5e-12),
+        PERIOD_S,
+    )
+
+
+class BiasedSpec(
+    Spec[units_pb2.Length, Lifetime],
+    no_activity="the inverter held midway, biased at DC",
+):
+    """The inverter's spec, which declares one DC state, `midway`."""
+
+    @spec_lib.operating_point(typical=True)
+    def midway(self, condition: Condition) -> Block:
+        return midway_bench(self.dut, condition)
+
+
+class LogicSpec(
+    Spec[units_pb2.Length, Lifetime],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+):
+    """The inverter's spec, which refuses DC states and declares an
+    activity, `cycling`."""
+
+    @spec_lib.activity
+    def cycling(self, condition: Condition) -> Activity:
+        return toggling(self.dut, condition)
+
+
+class IdleSpec(
+    Spec[units_pb2.Length, Lifetime],
+    no_operating_point="CMOS logic: no current at rest but leakage",
+    no_activity="a fixture whose input nothing drives",
+):
+    """The inverter's spec, which refuses DC states and activities."""
+
+
+def lifetime(
+    celsius: float | None = 125, scales: tuple[float, ...] = (0.9, 1.0, 1.1)
+) -> Electromigration:
+    """A use's lifetime: its junction temperature, if any, and supplies."""
+    found = Electromigration(supply_scales=scales)
+    if celsius is not None:
+        found.temperature.celsius = celsius
+    return found
+
+
+def without_pins(cell: Cell, net: str) -> Cell:
+    """A copy of `cell` without `net`'s pins, so that what enters the net's
+    metal has no way out."""
+    copy = Cell(cell.name)
+    for shape in cell.shapes:
+        copy.add(shape.layer, shape.rect, shape.net)
+    for pin in cell.pins:
+        if pin.net != net:
+            copy.pin(pin.net, pin.layer, pin.rect)
+    copy.dummies = list(cell.dummies)
+    return copy
+
+
+# The tests' PDK, and a milliampere, in amperes.
+GF180 = pdk_lib.load("gf180mcuD")
+TECH = Tech(GF180)
+MA = 1e-3
+
+# The typical corner and the nominal supply at 125 °C, as a condition's
+# description names them.
+TT = "tt, 125 °C, vdd 3.3 V"
+
+
+def contacted(cell: Cell, net: str, rect: Rect, implant: str = "nplus") -> None:
+    """Diffusion of `net` over `rect`, in its implant, with one contact at
+    its middle."""
+    cell.add("diff", rect, net)
+    cell.add(implant, rect.grown(200))
+    cell.add("contact", Rect.centered(rect.cx, rect.cy, 220, 220), net)
+
+
+def wired(cell: Cell, rects: list[Rect], pins: list[Rect], net: str = "a") -> None:
+    """m1 shapes of `net` over `rects`, its pins over `pins`, and a contact
+    on diffusion under the first rectangle's middle."""
+    first = rects[0]
+    contacted(cell, net, Rect.centered(first.cx, first.cy, 220, 220).grown(70))
+    for rect in rects:
+        cell.add("m1", rect, net)
+    for rect in pins:
+        cell.pin(net, "m1", rect)
+
+
+def diffusion(cell: Cell, net: str, rect: Rect) -> int:
+    """Diffusion of `net` over `rect`, contacted (`contacted`), by its
+    region, its index among the cell's shapes."""
+    region = len(cell.shapes)
+    contacted(cell, net, rect)
+    return region
+
+
+def loop(cell: Cell, narrow: int, wide: int, wide_layer: str = "m1") -> int:
+    """A loop of net a: two m1 pads 20 um apart, the current entering at a
+    contact in the left one's middle and leaving at a pin over the right
+    one, joined by a path `narrow` wide on m1 along their top and one
+    `wide` wide along their bottom, on `wide_layer`, where a via1 joins it
+    to each pad, if that isn't m1. Its contact's region."""
+    height = wide + 800 + narrow
+    region = diffusion(cell, "a", Rect.centered(1000, height // 2, 360, 360))
+    cell.add("m1", Rect(0, 0, 2000, height), "a")
+    cell.add("m1", Rect(22000, 0, 24000, height), "a")
+    cell.add("m1", Rect(2000, height - narrow, 22000, height), "a")
+    if wide_layer == "m1":
+        cell.add("m1", Rect(2000, 0, 22000, wide), "a")
+    else:
+        cell.add(wide_layer, Rect(0, 0, 24000, wide), "a")
+        for x in (1000, 23000):
+            cell.add("via1", Rect.centered(x, wide // 2, 260, 260), "a")
+    cell.pin("a", "m1", Rect(22000, 0, 24000, height))
+    return region
+
+
+def pin_exit(network: Network, which: str = "middle") -> Exit:
+    """Pin 1's exit at its middle or one of its ends."""
+    (pin,) = network.pins
+    return next(exit for exit in pin if which in exit.name)
+
+
+def cut_currents(network: Network, flow: np.ndarray, layer: str) -> list[float]:
+    """The currents of `layer`'s cuts, in mA, largest first."""
+    return sorted(
+        (
+            abs(float(i)) / MA
+            for cut, i in zip(network.cuts, flow)
+            if cut.layer == layer
+        ),
+        reverse=True,
+    )
+
+
+def layer_of(
+    report: verification_pb2.ElectromigrationReport, net: str, layer: str
+) -> verification_pb2.LayerCurrent:
+    """What `report` gives of `net`'s `layer`."""
+    found = next(n for n in report.nets if n.net == net)
+    return next(m for m in found.layers if m.layer == layer)
+
+
+def drawn_inverter() -> tuple[Cell, circuit_pb2.Package]:
+    """The inverter's layout, 2 um wide, on gf180mcuD, and its circuit."""
+    drawn = inverter_layout.draw(units.um(2), GF180)
+    return drawn.cell, drawn.schematic.package
+
+
+def through_inverter(amperes: float) -> dict[str, dict[str, float]]:
+    """`amperes` from vdd through MP and MN to vss, into each terminal."""
+    return {
+        "MP": {"s": amperes, "d": -amperes, "g": 0.0, "b": 0.0},
+        "MN": {"d": amperes, "s": -amperes, "g": 0.0, "b": 0.0},
+    }
+
+
+def through_chain(first: float, second: float) -> dict[str, dict[str, float]]:
+    """`first` through X1's MOSFETs and `second` through X2's, from vdd to
+    vss, named as the chain's flat netlist names them."""
+    return {
+        names.inside(instance, device): terminals
+        for instance, amperes in (("X1", first), ("X2", second))
+        for device, terminals in through_inverter(amperes).items()
+    }
+
+
+def inverter_spec(
+    celsius: float = 125,
+    cls: type[Spec[units_pb2.Length, Lifetime]] = BiasedSpec,
+    pdk: pdk_lib.Pdk = GF180,
+    scales: tuple[float, ...] = (0.9, 1.0, 1.1),
+) -> Spec[units_pb2.Length, Lifetime]:
+    """The inverter's spec, of `cls`, 2 um wide, at its use's lifetime."""
+    p = units.um(2)
+    return cls(
+        inverter(p, pdk),
+        pdk,
+        p,
+        requirements=Lifetime(lifetime=lifetime(celsius, scales)),
+    )
+
+
+def _alike(
+    spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+) -> dict[At, Measured]:
+    """0.1 mA through the inverter at every condition."""
+    return {
+        At("midway", condition.describe()): through_inverter(0.1 * MA)
+        for condition in conditions
+    }
+
+
+def check_inverter(
+    spec: Spec[units_pb2.Length, Lifetime] | None,
+    no_check: str = "",
+    known: Mapping[tuple[str, str], Known] | None = None,
+    tech: Tech = TECH,
+    simulate: Callable[
+        [Spec[units_pb2.Length, Lifetime], Sequence[Condition]],
+        Mapping[At, Measured],
+    ] = _alike,
+    without: str = "",
+) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+    """The check of the inverter's layout, its currents at each condition
+    those that `simulate` gives; without the pins of the net `without`, if
+    any."""
+    cell, package = drawn_inverter()
+    if without:
+        cell = without_pins(cell, without)
+    return check(
+        cell,
+        package,
+        tech,
+        spec,
+        type(spec) if spec is not None else None,
+        "//t:inverter",
+        no_check,
+        known or {},
+        simulate,
+    )

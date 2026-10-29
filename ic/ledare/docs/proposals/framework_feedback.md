@@ -406,7 +406,7 @@ history.
   read the Miller OTA's `vdd` `m2` track, a strip over two pads, at 0.99
   of its limit where it carries 1.98. `geometry.union_area` gives a
   union's area and nothing of its shape; the electromigration check
-  meshes each net's union itself (`electromigration._mesh`).
+  meshes each net's union itself (`mesh.meshed` in its package).
   *Proposal:* the union of a net's shapes on a layer, as rectangles on
   the shapes' own edges, in geometry.py, for a check that measures
   metal.
@@ -464,9 +464,9 @@ history.
   two periods and fails beyond a tolerance, as `KCL_TOLERANCE` holds the
   balance, at one more period a transient.
 - **A report names its worst wire by its exact figure, so rounding moves
-  which wire it names** (!256). `_layers` names each layer's worst
+  which wire it names** (!256). `layers` (worst.py) names each layer's worst
   cross-section or cut by its figure, ties broken by index, where
-  `_record` names the earliest state, condition, set of resistances and
+  `record` names the earliest state, condition, set of resistances and
   exit within `_ROUNDING`. When the Miller OTA's nulling resistor's DC
   current, femtoamperes in series with its compensation capacitor, came
   to enter nothing, its figures moved by 2e-13 of themselves, and its
@@ -474,9 +474,9 @@ history.
   sky130A `y`'s `m2` at x 3.26 rather than 2.42 µm, and on gf180mcuD
   `y`'s `m1` and `m3`. Comparing reports across a change, to show that
   nothing moved, then finds differences where nothing did. *Proposal:*
-  the earliest within `_ROUNDING`, as `_record` names the rest.
+  the earliest within `_ROUNDING`, as `record` names the rest.
 - **A current below the 1 pA floor can still move a figure past
-  `_ROUNDING`** (!256). `_FLOOR`, 1 pA, says when a device draws
+  `_ROUNDING`** (!256). `FLOOR`, 1 pA, says when a device draws
   current, and `_ROUNDING`, 1e-9 of a figure, when one condition puts
   more through a wire than another; nothing ties them. Rebased onto step
   8's passive corners, the Miller OTA's compensation capacitor's DC
@@ -485,7 +485,7 @@ history.
   named `passives lh` where the typical corner had carried as much: the
   floor now holds for passives' currents too, but a MOSFET's leakage
   under it is still placed. *Proposal:* every device's current under
-  `_FLOOR` let in as none, once the blocks' figures can move by it, or a
+  `FLOOR` let in as none, once the blocks' figures can move by it, or a
   rounding scaled to the net's current rather than to each figure.
 
 ## Usability and ergonomics
@@ -592,13 +592,23 @@ history.
   is on, and `fingers._beside` finds the diffusion on a side but returns
   its nets, so the electromigration check, which puts each finger's
   current into its source's and drain's diffusion, finds the shapes again
-  with a copy of `_beside` (`electromigration._beside`), which must
+  with a copy of `_beside` (`entering._beside`), which must
   recognise them as fingers.py does. *Proposal:* a finger carries its
   source's and drain's diffusion shapes, as it carries its channel and
   its run.
+- **A spatial index and disjoint sets are written twice** (!261).
+  connectivity.py's `_Index` and `_Sets`, with which `Layout.finish`
+  finds shorts and opens, and the electromigration check's `Index` and
+  `Sets` (electromigration/shapes.py) are the same structures,
+  rectangles by the squares of a 2 µm grid and union-find over indices,
+  apart in small ways: `near` gives a set in one and a sorted list in the
+  other, and the sets have a size in one and grow in the other. Splitting
+  the check into modules made its copies public to its own modules,
+  beside the private ones. *Proposal:* one module of them in
+  ic/ledare/layout, which both import.
 - **Each check builds a block's spec from its files its own way**
   (!238). The symmetry test (`check._spec`), the electromigration test
-  (`electromigration._spec`, a copy of it), the spec runner
+  (`electromigration.main._spec`, a copy of it), the spec runner
   (`runner.run_spec`), the sweep and the children test each import the
   generator and the spec class by `module:name` with an `_import` of
   their own, parse the parameters, build the schematic and read the
@@ -634,7 +644,7 @@ history.
   child by its instances' path, `X1/mid` (`cell.Nets`, the cells'
   paths); ngspice, its probes and the devices' currents by the flat
   netlist's, `XX1.mid` and `XX1.M1` (`names.inside`). The check maps a
-  finger's path to its device's flat name (`electromigration._flat_name`),
+  finger's path to its device's flat name (`entering._flat_name`),
   and a report's net to a probe takes the other. *Proposal:* the flat
   netlist's names in the reports too.
 
@@ -867,13 +877,13 @@ history.
   lowering into stages.
 - **`measure_entering` holds two checks in one loop** (!255). The
   electromigration check's DC states and its activities are recorded in
-  one 250-line function, component by component, through `_currents` and
-  `_record`; !254 and !255 changed it at once, and rebasing !255 on !254
+  one 250-line function, component by component, through `solve` and
+  `record`; !254 and !255 changed it at once, and rebasing !255 on !254
   took rewriting both calls by hand. The activity's call solves a unit of
   current into each region, and two regions can enter a component alike
   (none at all, where every contact of each is on the exit), which
   !255's deduplication of repeated vectors would have merged into one
-  column had `_currents` not returned each vector's column. *Proposal:*
+  column had `solve` not returned each vector's column. *Proposal:*
   a function each for a DC state's figures and an activity's, which take
   a component's solutions, so that a change to one leaves the other.
 - **A solver action's start outweighs a session on gf180mcuD** (!249).
@@ -903,10 +913,12 @@ history.
   its own. *Proposal:* the report keeps each figure's worst of each
   layer, beside the layer's worst.
 - **Showing that a change moved no block's figures takes a script**
-  (!256). Step 6 was to leave every leaf block's electromigration
+  (!256, !261). Step 6 was to leave every leaf block's electromigration
   figures as they were; showing it meant copying the 49 targets'
   reports out of `bazel-testlogs` before and after, and comparing them
   in scratch code, as the reports are test outputs, not build outputs.
+  Moving the check into a package of modules (!261) took it again, for
+  the 58 targets of the blocks and of Ledare's own tests, byte for byte.
   *Proposal:* a tool that compares two runs' reports of a check, target
   by target, within a tolerance, and lists what moved; with reports as
   build outputs (above), a rule that compares them with the target
