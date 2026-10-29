@@ -596,7 +596,7 @@ the symmetry test reads them. Where the rules and their tolerances come
 from is in [proposals/done/matching.md](proposals/done/matching.md).
 
 The electromigration test, `:<block>_<pdk>_electromigration`
-(`ic/ledare/layout/electromigration.py`), also reads the cells that the
+(`ic/ledare/layout/electromigration`), also reads the cells that the
 layout action drew: it splits each net's current, at the DC states and
 over the periods of the activities that the spec declares, at the
 junction temperature and each supply that the use states and every

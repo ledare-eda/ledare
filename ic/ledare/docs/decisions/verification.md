@@ -1191,7 +1191,7 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 by a test per block and PDK, at the DC states and over the periods of the
 activities that its spec declares, at every MOSFET corner with every
 passive corner and each supply that its use states.**
-`:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration.py),
+`:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration),
 which `_layout_checks` in ledare.bzl makes beside the symmetry and
 matching tests for every block with a layout, reads the cells and the
 circuit that the layout action drew (LedareLayoutInfo), and each DC
@@ -1434,7 +1434,7 @@ enters, for each set of resistances and exit, gives every cross-section's
 and cut's current at every time as the regions' currents weighted, and
 each of the figures that the next entry holds is exact for currents
 linear between
-the transient's times (`_over_period`); what a net carries is reported
+the transient's times (`over_period`); what a net carries is reported
 as the average over the period of the larger of what its regions let in
 and what they draw, which counts current that flows between its regions,
 as a bulk's back to its tap, beside what its pins carry. An activity's
@@ -1481,7 +1481,7 @@ average is near nothing. Between them it is stricter than the manual's
 rule read literally, by up to the two limits' ratio, 1.5: a strap at
 +1 mA half the period and −0.1 mA the other half is held at 1.68 of the
 unidirectional limit by its time average, where the bidirectional one
-would hold it at 1.25 (electromigration_test.py). GF180MCU gives no RMS
+would hold it at 1.25 (measure_test.py). GF180MCU gives no RMS
 figure, and neither source a peak one. A figure is read through
 `Tech.reversing_limit`, which raises where the descriptor gives none (0),
 and asked of through `Tech.gives`, so that a missing figure can't pass
@@ -1513,7 +1513,7 @@ that draws current where the cell has none of its plates fails, as a
 resistor without strips does. A resistor or a capacitor that draws less
 than 1 pA at every time draws none, where it has its strips or its
 plates too, as the check reads "draws current" for that refusal
-(`_FLOOR`): at a DC state a capacitor carries only the simulator's
+(`FLOOR`): at a DC state a capacitor carries only the simulator's
 rounding, and a resistor in series with one, as the Miller OTA's nulling
 resistor, femtoamperes. Placed, the Miller OTA's compensation
 capacitor's rounding, about 0.1 pA on sky130A, differs at each of its
@@ -1612,6 +1612,25 @@ is off); an opt-out keyed by PDK (one string repeated, or inconsistent);
 the opt-out in the spec (it can't tell one use from another); no test for
 a block without a spec (its BUILD file would say nothing of the check
 that it misses).
+
+**The check is a package of modules, each one part of it, each importing
+only modules before it in the order that its `__init__.py` lists.** A
+part goes in the module whose idea it is, and no module imports one that
+comes after it, so that each is tested on its own, in `<module>_test.py`,
+on fixtures of Ledare's own (testing.py). A name that another module uses
+is public, and one that only its own uses is private. The command line,
+main.py, the tests' and planners' main module, is a library apart, so
+that the check's library needs no runfiles, and `python -m` runs no
+module that `__init__.py` imports. `__init__.py` re-exports what code
+outside the package uses, the sweep's `measure_layout` and `simulated`,
+so that it names the check rather than the module that defines each, and
+the package's own modules and tests import each name from its module.
+*Rejected:* one module (3236 lines, its tests 2120, the end-to-end tests
+the only tests of most parts); a library per module (Ledare's packages,
+as rows' and pictures', are a library each, and no caller takes one
+module without the others); every public name re-exported, as pictures'
+`__init__.py` does for blocks (a list to keep in step, for callers that
+are Ledare's own).
 
 ## Deferred
 

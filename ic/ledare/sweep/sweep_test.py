@@ -14,14 +14,14 @@ from google.protobuf import text_format
 from ic.ledare import parameters, parameters_pb2, units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
-from ic.ledare.layout.electromigration_case import (
+from ic.ledare.layout.electromigration.testing import (
     BiasedSpec,
     IdleSpec,
     inverter_layout,
     lifetime,
     without_pins,
 )
-from ic.ledare.layout.electromigration_case_pb2 import Lifetime
+from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk

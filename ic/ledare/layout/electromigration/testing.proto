@@ -1,8 +1,8 @@
 // The requirements message of Ledare's electromigration fixtures
-// (electromigration_case.py).
+// (testing.py).
 edition = "2023";
 
-package ledare.electromigration_case;
+package ledare.electromigration.testing;
 
 import "ic/ledare/parameters.proto";
 

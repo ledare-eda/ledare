@@ -54,7 +54,7 @@ message OtaRequirements {
   double min_output_high_per_supply = 10 [features.field_presence = LEGACY_REQUIRED];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
-  // and cuts to (ic/ledare/layout/electromigration.py): stated on each
+  // and cuts to (ic/ledare/layout/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Electromigration electromigration = 11;
 }
@@ -94,7 +94,7 @@ message OtaLowOffsetRequirements {
   ledare.Area max_area = 10 [features.field_presence = LEGACY_REQUIRED];
   // Where the use's chip runs for its lifetime, the junction temperature and
   // the supplies, which the electromigration check holds the layout's wires
-  // and cuts to (ic/ledare/layout/electromigration.py): stated on each
+  // and cuts to (ic/ledare/layout/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
   ledare.Electromigration electromigration = 11;
 }

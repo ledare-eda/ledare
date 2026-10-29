@@ -35,13 +35,13 @@ py_library(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:check",
         "//ic/ledare/layout:dummies",
-        "//ic/ledare/layout:electromigration",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:gds",
         "//ic/ledare/layout:matching",
         "//ic/ledare/layout:mirror",
         "//ic/ledare/layout:operating_point",
         "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/layout/electromigration",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
@@ -54,7 +54,7 @@ py_library(
 )
 
 # A variant's electromigration check simulates an inverter of Ledare's own
-# (ic/ledare/layout/electromigration_case.py) at every MOSFET corner with
+# (ic/ledare/layout/electromigration/testing.py) at every MOSFET corner with
 # every passive corner and each supply of its use on gf180mcuD, in process.
 py_test(
     name = "sweep_test",
@@ -71,9 +71,9 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare:units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
-        "//ic/ledare/layout:electromigration_case",
-        "//ic/ledare/layout:electromigration_case_py_pb2",
         "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/layout/electromigration:testing_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A_descriptor",

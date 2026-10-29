@@ -941,7 +941,7 @@ corner, the worst of them, to the PDK's limits there: per µm
 of a wire's drawn width, the current through each cross-section of its
 metal over its length, and per cut of a via or contact, with the current
 leaving at each pin alone, at either end or its middle, and at every pin
-joined (ic/ledare/layout/electromigration.py). An activity's current is
+joined (ic/ledare/layout/electromigration). An activity's current is
 held by its average to the steady limit, and as the PDK's source holds a
 current that reverses: on gf180mcuD, by its average in the direction
 with the higher peak to the bidirectional limit; on sky130A, which gives

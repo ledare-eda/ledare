@@ -327,8 +327,8 @@ symmetry_simulations = rule(
 
 # The electromigration check's stages: at a DC state, the operating point,
 # then each device held at its terminals' voltages (`max_stages` of
-# `_DcCurrents.currents` in ic/ledare/layout/electromigration.py); over an
-# activity's period, its transient alone, in the first.
+# `_DcCurrents.currents` in ic/ledare/layout/electromigration/simulation.py);
+# over an activity's period, its transient alone, in the first.
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2, planning_batches = 1)
 
 def _electromigration_simulations_impl(ctx):
@@ -376,9 +376,9 @@ electromigration_simulations = rule(
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
         # The planner: the electromigration test's own program,
-        # ic/ledare/layout/electromigration.py as a binary that imports the
-        # block's code and its PDK, which the macro makes beside the test,
-        # as `symmetry_simulations`'s.
+        # ic/ledare/layout/electromigration/main.py as a binary that imports
+        # the block's code and its PDK, which the macro makes beside the
+        # test, as `symmetry_simulations`'s.
         "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     }),
 )
