@@ -133,6 +133,28 @@ most of the StrongARM's wiring); starting a new well where the bulk net
 changes (wells on different nets need their space between them, as a row
 outside wells gives them).
 
+**A row's taps are within its devices' tap distance from the PDK's
+catalogue, the least that any step of the class's rules allows, and the
+rows refuse a descriptor that gives no figure.** The latch-up distance
+is a hazard of the descriptor's catalogue (`Pdk.signoff.tap_distance`;
+pdks_and_tools.md, "A PDK's tap distance is per device class, ..."), and
+`Tech.tap_distance` gives the rows, `taps.check_distances` and
+`native._reaches` alike, a transistor row's figure by its devices'
+class. A rule's steps are by the diffusion's space to an n-well, which
+nothing measures yet (proposals/signoff.md, step 5), so the rows take the
+least distance that any step of any of the class's rules allows, which
+holds whatever the space; today every rule is one step. A descriptor that
+leaves the hazard unanswered, answers it by a deck or as unchecked, or
+gives a class no rule is an error that names the hazard, as the rows draw
+their taps by the figure and a deck gives them none. *Rejected:* no limit
+where the descriptor gives no figure, as `max_tap_distance_nm`'s 0 was,
+"a PDK without a latch-up distance allows any", without a word (a
+descriptor without the field, a third PDK's or a fixture's, drew taps
+anywhere); a deck's answer that leaves the rows unchecked (they would
+place taps by nothing, and only the deck would find the shortfall, at
+DRC); refusing a rule of several steps until step 5 measures the space
+(the least is what holds without it).
+
 **Rows only draw core devices.** Thick-oxide devices need markers (GF180's
 Dualgate, SKY130's hvi) and their own rules; they can be added to
 `LayoutRules` when a block needs them.

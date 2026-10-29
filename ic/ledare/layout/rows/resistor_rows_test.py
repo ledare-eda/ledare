@@ -262,7 +262,7 @@ class PlacementTest(unittest.TestCase):
                 # A tap beyond the resistors doesn't reach the second PMOS
                 # row: with its own tap out of the latch-up distance, it
                 # can't be placed, though the first well's tap is nearer.
-                limit = tech.rules.max_tap_distance_nm
+                limit = tech.tap_distance("core")
                 with self.assertRaisesRegex(
                     RowsError, r'the nearest `tap\("vdd"\)` row is'
                 ):

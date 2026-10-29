@@ -36,10 +36,13 @@ message Pdk {
 
   LayoutRules layout = 11;
 
-  // What the electromigration check holds a layout's wires and cuts to, and
-  // the resistances that split a net's current where its metal has loops
-  // (ic/ledare/layout/electromigration). No layout generator reads it.
-  ElectromigrationRules electromigration = 12;
+  // Was `ElectromigrationRules electromigration`, now
+  // `signoff.electromigration`.
+  reserved 12;
+
+  // What sign-off checks that a block can break: a field for each hazard,
+  // every one answered.
+  Signoff signoff = 13;
 }
 
 // MOSFETs that share an oxide and a voltage rating, e.g. "core" (1.8 V on
@@ -321,10 +324,8 @@ message LayoutRules {
   MosRules mos = 4;
   // The metals that blocks route on, bottom up: "m1", "m2", ...
   repeated string metals = 5;
-  // How far any point of a transistor's diffusion may be from the contacts
-  // of the nearest tap of its well or of the substrate, so that it can't
-  // latch up.
-  int64 max_tap_distance_nm = 6;
+  // Was `max_tap_distance_nm`, now `Pdk.signoff.tap_distance`.
+  reserved 6;
   // How the cells of the resistor and capacitor classes are drawn.
   repeated ResistorLayout resistors = 7;
   repeated CapacitorLayout capacitors = 8;
@@ -494,6 +495,165 @@ message CapacitorLayout {
   int64 plate_space_nm = 8;
   // From the bottom plate to other shapes on its metal.
   int64 space_nm = 9;
+}
+
+// What sign-off checks that a block's own layout or circuit can break, a
+// field for each hazard (ic/ledare/docs/proposals/signoff.md, "A
+// catalogue of hazards"). A descriptor answers every hazard in one of
+// three ways, in this order of preference:
+//
+// * by one of its decks and the rules of it that report the hazard
+//   (`DeckRules`);
+// * by what Ledare's own check of the hazard reads, `limits`, with the
+//   document that it comes from (`source`): its figures, each with a
+//   comment that names its rule, or, of a rule that states no figure, the
+//   rule (GF180MCU's well bias, LU.9 and LU.10, from step 8);
+// * as unchecked, with the reason (`Unchecked`): what the PDK doesn't
+//   publish, why the hazard doesn't apply, or that its check isn't built
+//   yet.
+//
+// Ledare never chooses a figure that a PDK doesn't publish.
+// ic/ledare/layout/tech_test.py fails a descriptor that leaves a field
+// unset or an answer empty, finding the fields by reflection, so that a
+// new hazard fails every descriptor until each answers it. A floating gate
+// and a floating conductor aren't hazards here but Ledare's invariants on
+// every PDK, as shorts and opens are, which need no figure.
+message Signoff {
+  // A gate's charge from the conductors on its net while they are etched
+  // (GF180MCU's ANT rules, SkyWater's antenna rules).
+  Hazard antenna = 1;
+  TapDistance tap_distance = 2;
+  // Each n-well on the highest potential and the substrate on the lowest
+  // (GF180MCU's LU.9 and LU.10).
+  Hazard well_bias = 3;
+  // The voltages across each device's terminals, at the use's supplies,
+  // in its DC states and over its activities.
+  Hazard voltages = 4;
+  // A resistor's current per um of its width.
+  Hazard resistor_currents = 5;
+  // An n-well on a net above a voltage, without the marker of
+  // high-voltage wells (SkyWater's hvi).
+  Hazard high_voltage_wells = 6;
+  ElectromigrationHazard electromigration = 7;
+
+  // Guidelines with a figure (signoff.md, "Guidelines with a figure"):
+  // the area of a tap's contacts against the channels that it guards
+  // (GF180MCU's LU.7);
+  Hazard tap_contacts = 8;
+  // diffusion and li that no contact covers within a distance (SKY130's
+  // licon.12 and li.2);
+  Hazard contact_coverage = 9;
+  // a connection by one cut where two fit (SKY130's x.18).
+  Hazard redundant_cuts = 10;
+
+  // What the PDKs don't publish enough to check (signoff.md, "What the
+  // PDKs don't publish enough to check") and no other check covers, each
+  // answered unchecked with what is missing: hot carriers, BTI and TDDB,
+  // with the duty cycle of a gate's excursions above its DC maximum that
+  // TDDB lifetime would allow;
+  Hazard aging = 11;
+  // the voids that stress opens in metal;
+  Hazard stress_migration = 12;
+  // gradients of a layer's density across a block;
+  Hazard density_gradients = 13;
+  // the heating of a device by its own current and its neighbours';
+  Hazard self_heating = 14;
+  // current that a device injects into the substrate.
+  Hazard substrate_injection = 15;
+}
+
+// A hazard that no check of Ledare's reads: one that a deck answers, or
+// that is unchecked, as every hazard is whose check isn't built. The step
+// that builds a check of Ledare's gives its hazard a message of its own,
+// of this shape with what the check reads as `limits` (1) in `answer`, as
+// `TapDistance` has: its figures, or, of a rule that states no figure, a
+// message that names the rule. That keeps the field's wire and text
+// formats.
+message Hazard {
+  oneof answer {
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // As `TapDistance`'s.
+  bool guideline = 4;
+  string source = 5;
+}
+
+// A hazard that one of the descriptor's decks checks, and the rules of it
+// that report the hazard, which only the conformance test reads.
+message DeckRules {
+  enum Deck {
+    DECK_UNSPECIFIED = 0;
+    // `Verification.magic_drc`.
+    MAGIC_DRC = 1;
+    // `Verification.klayout_drc`.
+    KLAYOUT_DRC = 2;
+  }
+  Deck deck = 1;
+  // As the deck names them in its report, e.g. "ANT.1".
+  repeated string rules = 2;
+}
+
+// A hazard that nothing checks on the PDK.
+message Unchecked {
+  // What the PDK doesn't publish, why the hazard doesn't apply, or that
+  // its check isn't built yet, "not built (signoff.md, step N)", which the
+  // sign-off table shows.
+  string reason = 1;
+}
+
+// How far any point of a transistor's diffusion may be from the contacts
+// of the nearest tap of its well or of the substrate, so that it can't
+// latch up. The rows keep to it (ic/ledare/layout/rows/taps.py).
+message TapDistance {
+  oneof answer {
+    TapDistances limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  // Marks an answer whose source states it as a guideline, not a rule.
+  bool guideline = 4;
+  // Where `limits` come from, which the sign-off table quotes
+  // ("GF180MCU design manual, 7.5: DF.13 and DF.14"); required with them.
+  string source = 5;
+}
+
+message TapDistances {
+  // At least one for each device class of the descriptor; where several
+  // name a class, the least distance that any of them allows holds.
+  repeated TapRule rules = 1;
+}
+
+// A rule's bound on the distance for a device class: a table of steps by
+// the diffusion's least space to an n-well. A flat limit is one step.
+message TapRule {
+  // A `DeviceClass`'s name.
+  string device_class = 1;
+  // From the least well space up, the first at 0.
+  repeated TapStep steps = 2;
+}
+
+// The most distance where the diffusion's least space to an n-well is at
+// least `well_space_nm`, and less than the next step's: GF180MCU's y in
+// LU.3 and LU.4, "Minimum NWELL to (NCOMP outside Nwell) space".
+message TapStep {
+  int64 well_space_nm = 1;
+  int64 distance_nm = 2;
+}
+
+// What the electromigration check holds a layout's wires and cuts to, and
+// the resistances that split a net's current where its metal has loops
+// (ic/ledare/layout/electromigration). No layout generator reads it.
+// `ledare.Electromigration` names a use's requirement (parameters.proto)
+// until signoff.md's 2b renames that `Lifetime` and this `Electromigration`.
+message ElectromigrationHazard {
+  oneof answer {
+    ElectromigrationRules limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  bool guideline = 4;
+  string source = 5;
 }
 
 // The limits on the current in a layout's wires and cuts, as the PDK's

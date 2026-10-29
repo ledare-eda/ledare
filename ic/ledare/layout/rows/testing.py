@@ -48,11 +48,12 @@ def varied(
     name: str,
     layers: Mapping[tuple[str, str], int] | None = None,
     grid: int = 0,
-    change: Callable[[pdk_pb2.LayoutRules], None] | None = None,
+    change: Callable[[pdk_pb2.Pdk], None] | None = None,
 ) -> Tech:
     """The rules of PDK `name`, for a test of rules that the PDKs don't
     have: with some of its layers' rules changed, by layer and field, on
-    another grid if `grid` is given, and as `change` changes them."""
+    another grid if `grid` is given, and as `change` changes its
+    descriptor."""
     pdk = tech(name).pdk
     descriptor = copy.deepcopy(pdk.descriptor)
     found = {layer.name: layer for layer in descriptor.layout.layers}
@@ -61,7 +62,7 @@ def varied(
     if grid:
         descriptor.grid_nm = grid
     if change:
-        change(descriptor.layout)
+        change(descriptor)
     return Tech(dataclasses.replace(pdk, descriptor=descriptor))
 
 

@@ -341,7 +341,9 @@ class RoomTest(unittest.TestCase):
         for limit, fits in ((far - pdk.descriptor.grid_nm, False), (far, True)):
             with self.subTest(limit=limit):
                 descriptor = copy.deepcopy(pdk.descriptor)
-                descriptor.layout.max_tap_distance_nm = limit
+                rules = descriptor.signoff.tap_distance.limits.rules
+                del rules[:]
+                rules.add(device_class="core").steps.add(distance_nm=limit)
                 varied = dataclasses.replace(pdk, descriptor=descriptor)
                 error = _refused(self, varied, (0, 0))
                 assert error.room is not None

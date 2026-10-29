@@ -596,8 +596,6 @@ layout {
     implant_gate_poly_nm: 320
   }
   metals: ["m1", "m2", "m3", "m4", "m5"]
-  # DF.13 and DF.14 for 3.3 V devices.
-  max_tap_distance_nm: 20000
   fill_exclusion: "ndmy"
 
   # The HRES rules, as the PDK's Magic generator (ppolyf_u_1k_draw) draws
@@ -647,189 +645,341 @@ layout {
   }
 }
 
-# What the electromigration check holds layouts to, and the resistances
-# that split a net's current over its metal (ic/ledare/layout/
-# electromigration).
-#
-# The limits are the design manual's section 14.2, "Electro-migration"
-# (google/gf180mcu-pdk, docs/physical_verification/design_manual/
-# drm_14_2.rst, its tables in tables_clear/54_Electro-migration1_150.csv
-# and ..._2_151.csv), for "electro-migration life time of T0.1 > 100K Hours"
-# at each junction temperature, T0.1 the time to 0.1 % cumulative failures:
-# Table 14.3, "Maximum Line Current Density per Drawn Width", mA per um, and
-# Table 14.4, "Maximum Contact/Via Current", mA per contact or via, each
-# unidirectional ("the steady value of direct current or the time average
-# value of current always pulsed in the same direction") and bi-directional
-# (averaged over the direction with the higher peak). Both are averages: the
-# manual gives no RMS limit. Its formula of 14.2.2 gives thin metal's
-# columns but not the others (a via's 0.28 mA at 110 C gives 0.188 at
-# 125 C against the table's 0.18), so the tables are the source.
-electromigration {
-  columns {
-    temperature { celsius: 85 }
-    # Table 14.3: Metal 1 to Top Metal - 1 (m1 to m4), and MetalTop 11 kA,
-    # gf180mcuD's Metal5.
-    limits { layer: "m1" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-    limits { layer: "m2" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-    limits { layer: "m3" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-    limits { layer: "m4" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
-    limits { layer: "m5" unidirectional_ma: 4.5 bidirectional_ma: 7 }
-    # Table 14.4: the COMP contact (on diffusion and taps), the POLY2
-    # contact, and Via1 to Via4, 0.26 um, as the table's Via1/2/3/4/5; the
-    # top plate's vias of MIM capacitors are Via4s (41/0).
-    limits {
-      layer: "contact"
-      below: "poly"
-      unidirectional_ma: 0.43
-      bidirectional_ma: 0.65
+# What sign-off checks that a block's own layout or circuit can break, a
+# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/
+# signoff.md, "A catalogue of hazards"). Each is answered by the signoff
+# deck and the rules of it that report the hazard, by the figures that
+# Ledare's check reads, with their source and each with a comment naming
+# its rule, or as unchecked, with the reason. A hazard whose check isn't
+# built yet is unchecked, naming the step of signoff.md that builds it.
+signoff {
+  # The signoff deck's antenna.rb, which `decks=all,-density` keeps: the
+  # design manual's 8.0, ANT.1 to ANT.15, with ANT.16's credit of the
+  # diffusion on a gate's net, in categories of its own, as a gf180mcuD DRC
+  # test's report names them. ANT.1 (Poly2) and ANT.8 (contacts), which
+  # ANT.16 doesn't credit; ANT.2 to ANT.6 (Metal1 to Metal5) and ANT.9 to
+  # ANT.12 (Via1 to Via4), credited for thin gates (ANT.16_i_) and for
+  # thick ones (ANT.16_ii_); and ANT.14 and ANT.15, a MIM top plate's, on
+  # Metal4, Metal5, Via3 and Via4 with MIM option B (ANT.16_iii_). The deck
+  # also credits n-well area as diode area (antenna.rb, line 25), which the
+  # manual doesn't.
+  antenna {
+    deck {
+      deck: KLAYOUT_DRC
+      rules: [
+        "ANT.1",
+        "ANT.8",
+        "ANT.16_i_ANT.2",
+        "ANT.16_i_ANT.3",
+        "ANT.16_i_ANT.4",
+        "ANT.16_i_ANT.5",
+        "ANT.16_i_ANT.6",
+        "ANT.16_i_ANT.9",
+        "ANT.16_i_ANT.10",
+        "ANT.16_i_ANT.11",
+        "ANT.16_i_ANT.12",
+        "ANT.16_ii_ANT.2",
+        "ANT.16_ii_ANT.3",
+        "ANT.16_ii_ANT.4",
+        "ANT.16_ii_ANT.5",
+        "ANT.16_ii_ANT.6",
+        "ANT.16_ii_ANT.9",
+        "ANT.16_ii_ANT.10",
+        "ANT.16_ii_ANT.11",
+        "ANT.16_ii_ANT.12",
+        "ANT.16_iii_ANT.14_M4_MIMB",
+        "ANT.16_iii_ANT.14_M5_MIMB",
+        "ANT.16_iii_ANT.15_V3_MIMB",
+        "ANT.16_iii_ANT.15_V4_MIMB"
+      ]
     }
-    limits { layer: "contact" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-    limits { layer: "via1" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-    limits { layer: "via2" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-    limits { layer: "via3" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-    limits { layer: "via4" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
-    limits { layer: "capm_via" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
   }
-  columns {
-    temperature { celsius: 110 }
-    limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-    limits { layer: "m2" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-    limits { layer: "m3" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-    limits { layer: "m4" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-    limits { layer: "m5" unidirectional_ma: 2.2 bidirectional_ma: 3 }
+  # DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
+  # in its n-well, and from a substrate tap to NCOMP outside n-wells, which
+  # the deck codes as DF.13_LV and DF.14_LV for 3.3 V devices and DF.13_MV
+  # and DF.14_MV for 5/6 V ones. LU.3 and LU.4's steps by the space to an
+  # n-well (14.3.1) are signoff.md's step 5. LU.5's guard ring around
+  # native NMOS is for native devices, which the descriptor has none of.
+  tap_distance {
+    source: "GF180MCU design manual, 7.5: DF.13 and DF.14"
     limits {
-      layer: "contact"
-      below: "poly"
-      unidirectional_ma: 0.21
-      bidirectional_ma: 0.3
+      # DF.13 and DF.14 for 3.3 V devices.
+      rules {
+        device_class: "core"
+        steps { distance_nm: 20000 }
+      }
+      # DF.13 and DF.14 for 5/6 V devices, which no row draws; LU.3 and
+      # LU.4 give them 15 um too, at every space to an n-well.
+      rules {
+        device_class: "thick_oxide"
+        steps { distance_nm: 15000 }
+      }
     }
-    limits { layer: "contact" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-    limits { layer: "via1" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-    limits { layer: "via2" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-    limits { layer: "via3" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-    limits { layer: "via4" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
-    limits { layer: "capm_via" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
   }
-  columns {
-    temperature { celsius: 125 }
-    limits { layer: "m1" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-    limits { layer: "m2" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-    limits { layer: "m3" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-    limits { layer: "m4" unidirectional_ma: 0.67 bidirectional_ma: 1 }
-    limits { layer: "m5" unidirectional_ma: 1.5 bidirectional_ma: 2.2 }
+  # LU.9 and LU.10 (14.3.1), guidelines that the deck doesn't code
+  # (drm_16): n-well taps on the highest potential, the substrate on the
+  # lowest. So it covers the n-well-to-substrate junction too, which is no
+  # device of the circuit, and for which the manual gives no figure: kept
+  # so, the junction is reverse-biased at DC.
+  well_bias {
+    unchecked { reason: "not built (signoff.md, step 8)" }
+  }
+  # The design manual's 14.1 gives the figures: the gate's DC maximum, the
+  # supplies' overshoot and V_DS for hot carriers. It gives none for a
+  # junction's forward or reverse bias (LU.9 and LU.10 say it in words),
+  # which step 6 answers unchecked with that reason. Breakdown is no hazard
+  # of its own: the manual's BVDSS, BVox and n-well-to-substrate figures,
+  # 10 V or more, are characterisation minimums, not limits, far above the
+  # figures that these hold a device to.
+  voltages {
+    unchecked { reason: "not built (signoff.md, step 6)" }
+  }
+  # HRES.11, which the deck doesn't code (drm_16), for poly_high: a DC
+  # current, as the manual doesn't say whether it is an average, an RMS or
+  # a peak, so the check reports a transient's as unchecked (step 6).
+  resistor_currents {
+    unchecked { reason: "not built (signoff.md, step 6)" }
+  }
+  high_voltage_wells {
+    unchecked {
+      reason:
+        "GF180MCU marks 5/6 V wells by their devices, with Dualgate (DV.1 to "
+        "DV.9, which its deck checks), and states no rule by a well's voltage"
+    }
+  }
+  # What the electromigration check holds layouts to, and the resistances
+  # that split a net's current over its metal (ic/ledare/layout/
+  # electromigration).
+  #
+  # The limits are the design manual's section 14.2, "Electro-migration"
+  # (google/gf180mcu-pdk, docs/physical_verification/design_manual/
+  # drm_14_2.rst, its tables in tables_clear/54_Electro-migration1_150.csv
+  # and ..._2_151.csv), for "electro-migration life time of T0.1 > 100K Hours"
+  # at each junction temperature, T0.1 the time to 0.1 % cumulative failures:
+  # Table 14.3, "Maximum Line Current Density per Drawn Width", mA per um, and
+  # Table 14.4, "Maximum Contact/Via Current", mA per contact or via, each
+  # unidirectional ("the steady value of direct current or the time average
+  # value of current always pulsed in the same direction") and bi-directional
+  # (averaged over the direction with the higher peak). Both are averages: the
+  # manual gives no RMS limit. Its formula of 14.2.2 gives thin metal's
+  # columns but not the others (a via's 0.28 mA at 110 C gives 0.188 at
+  # 125 C against the table's 0.18), so the tables are the source.
+  electromigration {
+    source: "GF180MCU design manual, 14.2: Tables 14.3 and 14.4"
     limits {
-      layer: "contact"
-      below: "poly"
-      unidirectional_ma: 0.14
-      bidirectional_ma: 0.21
-    }
-    limits { layer: "contact" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-    limits { layer: "via1" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-    limits { layer: "via2" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-    limits { layer: "via3" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-    limits { layer: "via4" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-    limits { layer: "capm_via" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
-  }
-  # The top plate of MIM capacitors (FuseTop), which the manual's tables
-  # don't name.
-  unlimited: "capm"
+      columns {
+        temperature { celsius: 85 }
+        # Table 14.3: Metal 1 to Top Metal - 1 (m1 to m4), and MetalTop 11 kA,
+        # gf180mcuD's Metal5.
+        limits { layer: "m1" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m2" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m3" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m4" unidirectional_ma: 2.09 bidirectional_ma: 3.14 }
+        limits { layer: "m5" unidirectional_ma: 4.5 bidirectional_ma: 7 }
+        # Table 14.4: the COMP contact (on diffusion and taps), the POLY2
+        # contact, and Via1 to Via4, 0.26 um, as the table's Via1/2/3/4/5; the
+        # top plate's vias of MIM capacitors are Via4s (41/0).
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional_ma: 0.43
+          bidirectional_ma: 0.65
+        }
+        limits { layer: "contact" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via1" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via2" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via3" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "via4" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+        limits { layer: "capm_via" unidirectional_ma: 0.58 bidirectional_ma: 0.87 }
+      }
+      columns {
+        temperature { celsius: 110 }
+        limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m2" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m3" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m4" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "m5" unidirectional_ma: 2.2 bidirectional_ma: 3 }
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional_ma: 0.21
+          bidirectional_ma: 0.3
+        }
+        limits { layer: "contact" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via1" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via2" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via3" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "via4" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+        limits { layer: "capm_via" unidirectional_ma: 0.28 bidirectional_ma: 0.42 }
+      }
+      columns {
+        temperature { celsius: 125 }
+        limits { layer: "m1" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m2" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m3" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m4" unidirectional_ma: 0.67 bidirectional_ma: 1 }
+        limits { layer: "m5" unidirectional_ma: 1.5 bidirectional_ma: 2.2 }
+        limits {
+          layer: "contact"
+          below: "poly"
+          unidirectional_ma: 0.14
+          bidirectional_ma: 0.21
+        }
+        limits { layer: "contact" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via1" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via2" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via3" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "via4" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+        limits { layer: "capm_via" unidirectional_ma: 0.18 bidirectional_ma: 0.28 }
+      }
+      # The top plate of MIM capacitors (FuseTop), which the manual's tables
+      # don't name.
+      unlimited: "capm"
 
-  # The resistances of the pinned PDK's Magic tech file
-  # (gf180mcuD/libs.tech/magic/gf180mcuD.tech, extract style ngspice): its
-  # default variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and
-  # (lrlc) for the low. The low variants give every contact and via 0 ohms,
-  # which reads as no lower bound given, while their metals, 76 mohm a
-  # square against 90, are a corner, so each cut's low is its typical
-  # value.
-  resistances {
-    layer: "m1"
-    typical_ohms: 0.090
-    high_ohms: 0.104
-    low_ohms: 0.076
+      # The resistances of the pinned PDK's Magic tech file
+      # (gf180mcuD/libs.tech/magic/gf180mcuD.tech, extract style ngspice): its
+      # default variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and
+      # (lrlc) for the low. The low variants give every contact and via 0 ohms,
+      # which reads as no lower bound given, while their metals, 76 mohm a
+      # square against 90, are a corner, so each cut's low is its typical
+      # value.
+      resistances {
+        layer: "m1"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m2"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m3"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m4"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      resistances {
+        layer: "m5"
+        typical_ohms: 0.040
+        high_ohms: 0.049
+        low_ohms: 0.031
+      }
+      # The MIM capacitor's top plate is among Metal4's types there (allm4).
+      resistances {
+        layer: "capm"
+        typical_ohms: 0.090
+        high_ohms: 0.104
+        low_ohms: 0.076
+      }
+      # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+      # p-taps (pdc, psc), and on poly (pc).
+      resistances {
+        layer: "contact"
+        implant: "nplus"
+        typical_ohms: 6.3
+        high_ohms: 15
+        low_ohms: 6.3
+      }
+      resistances {
+        layer: "contact"
+        implant: "pplus"
+        typical_ohms: 5.2
+        high_ohms: 15
+        low_ohms: 5.2
+      }
+      resistances {
+        layer: "contact"
+        below: "poly"
+        typical_ohms: 8.0
+        high_ohms: 15
+        low_ohms: 8.0
+      }
+      resistances {
+        layer: "via1"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      resistances {
+        layer: "via2"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      resistances {
+        layer: "via3"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      resistances {
+        layer: "via4"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+      # mimcc.
+      resistances {
+        layer: "capm_via"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 4.5
+      }
+    }
   }
-  resistances {
-    layer: "m2"
-    typical_ohms: 0.090
-    high_ohms: 0.104
-    low_ohms: 0.076
+  # LU.7 (14.3.1), a guideline that the deck doesn't code (drm_16).
+  tap_contacts {
+    unchecked { reason: "not built (signoff.md, step 8)" }
   }
-  resistances {
-    layer: "m3"
-    typical_ohms: 0.090
-    high_ohms: 0.104
-    low_ohms: 0.076
+  contact_coverage {
+    unchecked {
+      reason:
+        "GF180MCU bounds no diffusion that a contact doesn't cover: its "
+        "contact rules, CO.1 to CO.11, have no such rule, and it has no local "
+        "interconnect"
+    }
   }
-  resistances {
-    layer: "m4"
-    typical_ohms: 0.090
-    high_ohms: 0.104
-    low_ohms: 0.076
+  # CO.6iii, Vn.3iii and Vn.4iii, guidelines that the deck doesn't code
+  # (drm_16): metal over contacts and vias on every side, which step 8
+  # checks here or as a hazard of its own.
+  redundant_cuts {
+    unchecked { reason: "not built (signoff.md, step 8)" }
   }
-  resistances {
-    layer: "m5"
-    typical_ohms: 0.040
-    high_ohms: 0.049
-    low_ohms: 0.031
+  aging {
+    unchecked {
+      reason:
+        "GF180MCU gives qualitative advice on hot carriers, BTI and TDDB, "
+        "citing R-QR-MI-008, which isn't published, and allows a gate "
+        "excursions above its DC maximum at a duty cycle that TDDB lifetime "
+        "sets, which it doesn't quantify (14.1), so the voltages hold every "
+        "time point to the DC maximum; its models don't age"
+    }
   }
-  # The MIM capacitor's top plate is among Metal4's types there (allm4).
-  resistances {
-    layer: "capm"
-    typical_ohms: 0.090
-    high_ohms: 0.104
-    low_ohms: 0.076
+  stress_migration {
+    unchecked { reason: "GF180MCU publishes no rules for stress migration" }
   }
-  # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
-  # p-taps (pdc, psc), and on poly (pc).
-  resistances {
-    layer: "contact"
-    implant: "nplus"
-    typical_ohms: 6.3
-    high_ohms: 15
-    low_ohms: 6.3
+  density_gradients {
+    unchecked { reason: "GF180MCU has no rule for density gradients" }
   }
-  resistances {
-    layer: "contact"
-    implant: "pplus"
-    typical_ohms: 5.2
-    high_ohms: 15
-    low_ohms: 5.2
+  self_heating {
+    unchecked {
+      reason:
+        "GF180MCU gives no thermal resistances; it states a design range of "
+        "-40 to 125 C"
+    }
   }
-  resistances {
-    layer: "contact"
-    below: "poly"
-    typical_ohms: 8.0
-    high_ohms: 15
-    low_ohms: 8.0
-  }
-  resistances {
-    layer: "via1"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 4.5
-  }
-  resistances {
-    layer: "via2"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 4.5
-  }
-  resistances {
-    layer: "via3"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 4.5
-  }
-  resistances {
-    layer: "via4"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 4.5
-  }
-  # mimcc.
-  resistances {
-    layer: "capm_via"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 4.5
+  substrate_injection {
+    unchecked {
+      reason: "GF180MCU publishes no data on injection into the substrate"
+    }
   }
 }

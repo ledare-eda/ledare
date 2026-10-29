@@ -11,9 +11,9 @@ where.
 | [schematics.md](decisions/schematics.md) | Circuit format, schematics and their parser, hierarchy and variants, and schematic intents |
 | [netlists_and_simulation.md](decisions/netlists_and_simulation.md) | Netlisting, the simulator and mismatch, declared simulation work, and CPU budgets of actions |
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
-| [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance and hermetic tools |
+| [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, and floating conductors |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, floating conductors, and the sign-off report |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -163,6 +163,13 @@ names none has typical resistors and capacitors, and a circuit without the
 PDK's simulates at the typical ones whichever it names, which holds while
 no MOSFET's model reads their parameters (a conformance case on each PDK).
 [Details](decisions/pdks_and_tools.md#pdks).
+
+**Every PDK answers every hazard of `Pdk.signoff`: by a deck and its
+rules, by the figures that Ledare's generic check reads, each with its
+source, or as unchecked with a reason. Ledare never chooses a figure that
+a PDK doesn't publish.** A descriptor's test finds the hazards by
+reflection, so a new PDK answers each, and a new hazard fails every PDK
+until each answers it. [Details](decisions/pdks_and_tools.md#sign-off).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use
 the same PDK files; host tools and machine-local paths cannot define a

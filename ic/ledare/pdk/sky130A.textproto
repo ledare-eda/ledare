@@ -582,8 +582,6 @@ layout {
     poly_contact_to_diff_nm: 235
   }
   metals: ["m1", "m2", "m3", "m4", "m5"]
-  # LU.2 and LU.3: within 15 um of a tap's contacts, in x and in y.
-  max_tap_distance_nm: 15000
 
   # As the PDK's Magic generator (sky130_fd_pr__res_high_po_0p35_draw) draws
   # it, with RPM 1.27 um wide. Magic makes the body of poly under poly.res,
@@ -627,176 +625,287 @@ layout {
   }
 }
 
-# What the electromigration check holds layouts to, and the resistances
-# that split a net's current over its metal (ic/ledare/layout/
-# electromigration).
-#
-# SkyWater publishes no electromigration rules: its rules' one line on it,
-# periphery rule x.4, "Electrical DR cover layout guidelines for
-# electromigration", is a guideline that DRC doesn't check (NC), with no
-# value (google/skywater-pdk, docs/rules/periphery/p018-x_dotdash.csv). So
-# the limits are those of its standard cells' tech LEF,
-# sky130_fd_sc_hd__nom.tlef (fossi-foundation/
-# skywater-pdk-libs-sky130_fd_sc_hd, tech/, commit 9cb2d7cb, which the
-# pinned PDK's sky130A/.config/nodeinfo.json names), the same in its min
-# and max corners' files and in every library's (hd, hdll, hs, ms, ls, lp,
-# hvl): each layer's DCCURRENTDENSITY AVERAGE, "Iavg_max at Tj = 90oC", and
-# each metal's ACCURRENTDENSITY RMS, "Irms_max at Tj = 90oC". Their origin
-# is undocumented: they first appear in Google's commit "Adding complete
-# technology LEF file" (2020), which doesn't say where they come from. It
-# gives them at 90 C only, so the limits have one column, which covers a
-# use at 90 C or cooler and no hotter one: no source says how they fall
-# with temperature. And it gives a steady current's average
-# (DCCURRENTDENSITY) but not a reversing one's, which a LEF writes as
-# ACCURRENTDENSITY AVERAGE, as GF180MCU's standard cells' tech LEF writes
-# its manual's bi-directional figures; so no limit here has a
-# bidirectional figure (0).
-#
-# The cuts' figures are per cut, as the file's comments say ("mA per
-# via"), though the LEF format gives a cut layer's DCCURRENTDENSITY in mA
-# per um^2 of cut area (LEF/DEF 5.7 Language Reference, "Layer (Cut)"). So
-# read, mcon's 0.36 would be 0.010 mA a 0.17 um cut and via's 0.29 0.0065
-# mA a 0.15 um one, a sixtieth of the 0.39 mA that a least-width met1 may
-# carry by the same file; and GF180MCU's standard cells' tech LEF
-# (fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0,
-# tech/gf180mcu_5LM_1TM_11K_7t_tech.lef, commit 0ef8889a, which the pinned
-# gf180mcuD's nodeinfo.json names) writes its vias' DCCURRENTDENSITY
-# AVERAGE 0.18, its design manual's figure per via at 125 C, not per um^2.
-#
-# The resistances are the pinned PDK's Magic tech file's
-# (sky130A/libs.tech/magic/sky130A.tech, extract style ngspice): its default
-# variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and (lrlc) for
-# the low; but for the MIM capacitor's top plate, which it gives none.
-electromigration {
-  columns {
-    temperature { celsius: 90 }
-    # met1 to met5, per um of drawn width.
-    limits { layer: "m1" unidirectional_ma: 2.8 rms_ma: 6.1 }
-    limits { layer: "m2" unidirectional_ma: 2.8 rms_ma: 6.1 }
-    limits { layer: "m3" unidirectional_ma: 6.8 rms_ma: 14.9 }
-    limits { layer: "m4" unidirectional_ma: 6.8 rms_ma: 14.9 }
-    limits { layer: "m5" unidirectional_ma: 10.17 rms_ma: 22.34 }
-    # mcon, via (via1), via2, via3 and via4, per cut; the top plate's vias
-    # of MIM capacitors are drawn on via3's layer (70/44), with its figure.
-    limits { layer: "mcon" unidirectional_ma: 0.36 }
-    limits { layer: "via1" unidirectional_ma: 0.29 }
-    limits { layer: "via2" unidirectional_ma: 0.48 }
-    limits { layer: "via3" unidirectional_ma: 0.48 }
-    limits { layer: "via4" unidirectional_ma: 2.49 }
-    limits { layer: "capm_via" unidirectional_ma: 0.48 }
+# What sign-off checks that a block's own layout or circuit can break, a
+# hazard a field (`Signoff` in pdk.proto; ic/ledare/docs/proposals/
+# signoff.md, "A catalogue of hazards"). Each is answered by one of the
+# decks above and the rules of it that report the hazard, by the figures
+# that Ledare's check reads, with their source and each with a comment
+# naming its rule, or as unchecked, with the reason. A hazard whose check
+# isn't built yet is unchecked, naming the step of signoff.md that builds
+# it.
+signoff {
+  # SkyWater's antenna rules (rules/antenna.html), which Magic's
+  # antennacheck checks, and neither deck as Ledare runs them.
+  antenna {
+    unchecked { reason: "not built (signoff.md, step 4)" }
   }
-  # Which the LEF doesn't limit: li1 and licon have no current density
-  # there, and the MIM capacitor's top plate isn't one of its layers.
-  unlimited: ["li", "contact", "capm"]
+  # LU.2 and LU.3 as Magic's drc(full) codes them, for every diffusion,
+  # 5 V devices' too: within 15 um of a tap's contacts, around wells.
+  # SkyWater gives 15 um only where the chip marks low tap density
+  # (areaid.ld), and 6 um elsewhere, which signoff.md's step 5 holds blocks
+  # to (its decision 4).
+  tap_distance {
+    source:
+      "Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld "
+      "marks low tap density"
+    limits {
+      # LU.2 (n-diffusion to a p-tap) and LU.3 (p-diffusion to an n-tap),
+      # for 1.8 V devices.
+      rules {
+        device_class: "core"
+        steps { distance_nm: 15000 }
+      }
+      # LU.2 and LU.3, which Magic holds the 5 V devices' diffusion to as
+      # well (mvndiff, mvpdiff).
+      rules {
+        device_class: "thick_oxide"
+        steps { distance_nm: 15000 }
+      }
+    }
+  }
+  # With the n-well-to-substrate junction, which is no device of the
+  # circuit, and for which no model's range gives a figure.
+  well_bias {
+    unchecked {
+      reason:
+        "SkyWater's latch-up rules are under NDA (known_issues, \"Latchup and "
+        "soft design rules\")"
+    }
+  }
+  # SkyWater's device details give each device's operating voltages where
+  # its SPICE models are valid, not limits for its life: V_GS, V_DS and
+  # V_BS, and nothing for V_GB, which step 6 answers unchecked. Breakdown
+  # is no hazard of its own: the high-voltage devices' failure points
+  # (hv.rst) are, as it says, not operating voltages, and lie at or above
+  # those ranges, and it gives none for the 1.8 V and 5 V devices.
+  voltages {
+    unchecked { reason: "not built (signoff.md, step 6)" }
+  }
+  # res_high_po's device details: up to 500 uA per um of width, 100 uA
+  # preferred; a DC current, as they don't say whether it is an average,
+  # an RMS or a peak, so the check reports a transient's as unchecked
+  # (step 6). SkyWater's generic resistors (diffusion, well, li, metal),
+  # which have no figure, don't apply: the descriptor has no class of them.
+  resistor_currents {
+    unchecked { reason: "not built (signoff.md, step 6)" }
+  }
+  # Every n-well on a net above 1.8 V enclosed by hvi (periphery.csv,
+  # lines 1240 to 1246).
+  high_voltage_wells {
+    unchecked { reason: "not built (signoff.md, step 6)" }
+  }
+  # What the electromigration check holds layouts to, and the resistances
+  # that split a net's current over its metal (ic/ledare/layout/
+  # electromigration).
+  #
+  # SkyWater publishes no electromigration rules: its rules' one line on it,
+  # periphery rule x.4, "Electrical DR cover layout guidelines for
+  # electromigration", is a guideline that DRC doesn't check (NC), with no
+  # value (google/skywater-pdk, docs/rules/periphery/p018-x_dotdash.csv). So
+  # the limits are those of its standard cells' tech LEF,
+  # sky130_fd_sc_hd__nom.tlef (fossi-foundation/
+  # skywater-pdk-libs-sky130_fd_sc_hd, tech/, commit 9cb2d7cb, which the
+  # pinned PDK's sky130A/.config/nodeinfo.json names), the same in its min
+  # and max corners' files and in every library's (hd, hdll, hs, ms, ls, lp,
+  # hvl): each layer's DCCURRENTDENSITY AVERAGE, "Iavg_max at Tj = 90oC", and
+  # each metal's ACCURRENTDENSITY RMS, "Irms_max at Tj = 90oC". Their origin
+  # is undocumented: they first appear in Google's commit "Adding complete
+  # technology LEF file" (2020), which doesn't say where they come from. It
+  # gives them at 90 C only, so the limits have one column, which covers a
+  # use at 90 C or cooler and no hotter one: no source says how they fall
+  # with temperature. And it gives a steady current's average
+  # (DCCURRENTDENSITY) but not a reversing one's, which a LEF writes as
+  # ACCURRENTDENSITY AVERAGE, as GF180MCU's standard cells' tech LEF writes
+  # its manual's bi-directional figures; so no limit here has a
+  # bidirectional figure (0).
+  #
+  # The cuts' figures are per cut, as the file's comments say ("mA per
+  # via"), though the LEF format gives a cut layer's DCCURRENTDENSITY in mA
+  # per um^2 of cut area (LEF/DEF 5.7 Language Reference, "Layer (Cut)"). So
+  # read, mcon's 0.36 would be 0.010 mA a 0.17 um cut and via's 0.29 0.0065
+  # mA a 0.15 um one, a sixtieth of the 0.39 mA that a least-width met1 may
+  # carry by the same file; and GF180MCU's standard cells' tech LEF
+  # (fossi-foundation/globalfoundries-pdk-libs-gf180mcu_fd_sc_mcu7t5v0,
+  # tech/gf180mcu_5LM_1TM_11K_7t_tech.lef, commit 0ef8889a, which the pinned
+  # gf180mcuD's nodeinfo.json names) writes its vias' DCCURRENTDENSITY
+  # AVERAGE 0.18, its design manual's figure per via at 125 C, not per um^2.
+  #
+  # The resistances are the pinned PDK's Magic tech file's
+  # (sky130A/libs.tech/magic/sky130A.tech, extract style ngspice): its default
+  # variant, (hrhc) and (hrlc) for the high corner, and (lrhc) and (lrlc) for
+  # the low; but for the MIM capacitor's top plate, which it gives none.
+  electromigration {
+    source:
+      "SKY130's standard cells' tech LEF, sky130_fd_sc_hd__nom.tlef, at 90 C"
+    limits {
+      columns {
+        temperature { celsius: 90 }
+        # met1 to met5, per um of drawn width.
+        limits { layer: "m1" unidirectional_ma: 2.8 rms_ma: 6.1 }
+        limits { layer: "m2" unidirectional_ma: 2.8 rms_ma: 6.1 }
+        limits { layer: "m3" unidirectional_ma: 6.8 rms_ma: 14.9 }
+        limits { layer: "m4" unidirectional_ma: 6.8 rms_ma: 14.9 }
+        limits { layer: "m5" unidirectional_ma: 10.17 rms_ma: 22.34 }
+        # mcon, via (via1), via2, via3 and via4, per cut; the top plate's vias
+        # of MIM capacitors are drawn on via3's layer (70/44), with its figure.
+        limits { layer: "mcon" unidirectional_ma: 0.36 }
+        limits { layer: "via1" unidirectional_ma: 0.29 }
+        limits { layer: "via2" unidirectional_ma: 0.48 }
+        limits { layer: "via3" unidirectional_ma: 0.48 }
+        limits { layer: "via4" unidirectional_ma: 2.49 }
+        limits { layer: "capm_via" unidirectional_ma: 0.48 }
+      }
+      # Which the LEF doesn't limit: li1 and licon have no current density
+      # there, and the MIM capacitor's top plate isn't one of its layers.
+      unlimited: ["li", "contact", "capm"]
 
-  resistances {
-    layer: "li"
-    typical_ohms: 12.8
-    high_ohms: 17.0
-    low_ohms: 10.5
+      resistances {
+        layer: "li"
+        typical_ohms: 12.8
+        high_ohms: 17.0
+        low_ohms: 10.5
+      }
+      resistances {
+        layer: "m1"
+        typical_ohms: 0.125
+        high_ohms: 0.145
+        low_ohms: 0.105
+      }
+      resistances {
+        layer: "m2"
+        typical_ohms: 0.125
+        high_ohms: 0.145
+        low_ohms: 0.105
+      }
+      resistances {
+        layer: "m3"
+        typical_ohms: 0.047
+        high_ohms: 0.056
+        low_ohms: 0.038
+      }
+      resistances {
+        layer: "m4"
+        typical_ohms: 0.047
+        high_ohms: 0.056
+        low_ohms: 0.038
+      }
+      resistances {
+        layer: "m5"
+        typical_ohms: 0.029
+        high_ohms: 0.036
+        low_ohms: 0.021
+      }
+      # The tech file has no resistance of the MIM top plate (mimcap is in none
+      # of its `resist` lines). SkyWater's device details give RSCAPM, "MiM top
+      # plate sheet resistance", 5.8 ohms a square nominal, from 4.8 (LSL) to
+      # 6.8 (USL), in the MiM capacitors' electrical specs
+      # (google/skywater-pdk, docs/rules/device-details/cap_mim/
+      # cap_mim-table0.rst), the typical, low and high here.
+      resistances {
+        layer: "capm"
+        typical_ohms: 5.8
+        high_ohms: 6.8
+        low_ohms: 4.8
+      }
+      # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
+      # p-taps (pdc, psc), and on poly (pc), to li.
+      resistances {
+        layer: "contact"
+        implant: "nplus"
+        typical_ohms: 185
+        high_ohms: 280
+        low_ohms: 95
+      }
+      resistances {
+        layer: "contact"
+        implant: "pplus"
+        typical_ohms: 585
+        high_ohms: 840
+        low_ohms: 345
+      }
+      resistances {
+        layer: "contact"
+        below: "poly"
+        typical_ohms: 152
+        high_ohms: 252
+        low_ohms: 52
+      }
+      resistances {
+        layer: "mcon"
+        typical_ohms: 9.3
+        high_ohms: 23
+        low_ohms: 1.6
+      }
+      # m2c.
+      resistances {
+        layer: "via1"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 2.0
+      }
+      # m3c.
+      resistances {
+        layer: "via2"
+        typical_ohms: 3.41
+        high_ohms: 8.0
+        low_ohms: 0.5
+      }
+      resistances {
+        layer: "via3"
+        typical_ohms: 3.41
+        high_ohms: 8.0
+        low_ohms: 0.5
+      }
+      resistances {
+        layer: "via4"
+        typical_ohms: 0.38
+        high_ohms: 0.891
+        low_ohms: 0.012
+      }
+      # mimcc, the top plate's via3.
+      resistances {
+        layer: "capm_via"
+        typical_ohms: 4.5
+        high_ohms: 15
+        low_ohms: 2.0
+      }
+    }
   }
-  resistances {
-    layer: "m1"
-    typical_ohms: 0.125
-    high_ohms: 0.145
-    low_ohms: 0.105
+  tap_contacts {
+    unchecked {
+      reason:
+        "SkyWater publishes no guideline on a tap's contacts: its latch-up "
+        "rules beyond the tap distance are under NDA (known_issues, "
+        "\"Latchup and soft design rules\")"
+    }
   }
-  resistances {
-    layer: "m2"
-    typical_ohms: 0.125
-    high_ohms: 0.145
-    low_ohms: 0.105
+  # licon.12 and li.2, which DRC doesn't check (NC).
+  contact_coverage {
+    unchecked { reason: "not built (signoff.md, step 8)" }
   }
-  resistances {
-    layer: "m3"
-    typical_ohms: 0.047
-    high_ohms: 0.056
-    low_ohms: 0.038
+  # x.18, recommended at any IP level (RR).
+  redundant_cuts {
+    unchecked { reason: "not built (signoff.md, step 8)" }
   }
-  resistances {
-    layer: "m4"
-    typical_ohms: 0.047
-    high_ohms: 0.056
-    low_ohms: 0.038
+  aging {
+    unchecked {
+      reason:
+        "SkyWater gives no figure for hot carriers, BTI or TDDB, and its "
+        "models don't age"
+    }
   }
-  resistances {
-    layer: "m5"
-    typical_ohms: 0.029
-    high_ohms: 0.036
-    low_ohms: 0.021
+  stress_migration {
+    unchecked { reason: "SkyWater publishes no rules for stress migration" }
   }
-  # The tech file has no resistance of the MIM top plate (mimcap is in none
-  # of its `resist` lines). SkyWater's device details give RSCAPM, "MiM top
-  # plate sheet resistance", 5.8 ohms a square nominal, from 4.8 (LSL) to
-  # 6.8 (USL), in the MiM capacitors' electrical specs
-  # (google/skywater-pdk, docs/rules/device-details/cap_mim/
-  # cap_mim-table0.rst), the typical, low and high here.
-  resistances {
-    layer: "capm"
-    typical_ohms: 5.8
-    high_ohms: 6.8
-    low_ohms: 4.8
+  density_gradients {
+    unchecked { reason: "SkyWater has no rule for density gradients" }
   }
-  # The contacts on n-diffusion and n-taps (ndc, nsc), on p-diffusion and
-  # p-taps (pdc, psc), and on poly (pc), to li.
-  resistances {
-    layer: "contact"
-    implant: "nplus"
-    typical_ohms: 185
-    high_ohms: 280
-    low_ohms: 95
+  self_heating {
+    unchecked { reason: "SkyWater gives no thermal resistances" }
   }
-  resistances {
-    layer: "contact"
-    implant: "pplus"
-    typical_ohms: 585
-    high_ohms: 840
-    low_ohms: 345
-  }
-  resistances {
-    layer: "contact"
-    below: "poly"
-    typical_ohms: 152
-    high_ohms: 252
-    low_ohms: 52
-  }
-  resistances {
-    layer: "mcon"
-    typical_ohms: 9.3
-    high_ohms: 23
-    low_ohms: 1.6
-  }
-  # m2c.
-  resistances {
-    layer: "via1"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 2.0
-  }
-  # m3c.
-  resistances {
-    layer: "via2"
-    typical_ohms: 3.41
-    high_ohms: 8.0
-    low_ohms: 0.5
-  }
-  resistances {
-    layer: "via3"
-    typical_ohms: 3.41
-    high_ohms: 8.0
-    low_ohms: 0.5
-  }
-  resistances {
-    layer: "via4"
-    typical_ohms: 0.38
-    high_ohms: 0.891
-    low_ohms: 0.012
-  }
-  # mimcc, the top plate's via3.
-  resistances {
-    layer: "capm_via"
-    typical_ohms: 4.5
-    high_ohms: 15
-    low_ohms: 2.0
+  substrate_injection {
+    unchecked {
+      reason: "SkyWater publishes no data on injection into the substrate"
+    }
   }
 }

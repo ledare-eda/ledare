@@ -319,6 +319,38 @@ history.
   says so since). *Proposal:* `draw` reports each frame's height against
   the least that its own rows and routing need, and names the
   constraints across frames that widened a gap beyond it.
+- **Ledare's protos share one package, whose names clash only on
+  import** (!275). pdk.proto and parameters.proto are both `package
+  ledare`, and neither imports the other, so protoc built each, and the
+  hazard's message that signoff.md names `Electromigration` met the use's
+  requirement of that name only in a test that imported both: "Couldn't
+  build proto file into descriptor pool: duplicate symbol
+  'ledare.Electromigration'", in every test that loads a PDK. It is
+  `ElectromigrationHazard` until signoff.md's 2b renames the requirement
+  `Lifetime`. *Proposal:* a test that loads every proto of Ledare into
+  one pool, so that a clash fails at the change that makes it; or a
+  package per area (`ledare.pdk`), which every textproto's header would
+  name.
+- **An unset message answers as an empty one does** (!275). A hazard of
+  `Pdk.signoff` that a descriptor leaves out reads as a default message,
+  whose `WhichOneof("answer")` is None, as a deck's or an unchecked
+  answer has no figures either; so `Tech.tap_distance`'s first form,
+  which returned None for any answer but figures, let a descriptor
+  without the field, a third PDK's or a fixture's, draw rows with taps
+  anywhere, the silent default that the catalogue exists to end. Review
+  found it; it raises now. *Proposal:* the readers of a hazard's figures
+  take them through one function of `signoff/catalogue.py` that raises,
+  naming the hazard, on any answer but figures, as `Tech._required` does
+  for a layout rule.
+- **A reserved field name hides a stale field from C++'s text format**
+  (!275). protobuf's C++ `TextFormat` parser skips a field whose name or
+  number is reserved without a word (text_format.cc, "Skips unknown or
+  reserved fields"), where Python's `text_format`, which parses the
+  descriptors, refuses any unknown name. So pdk.proto reserves only the
+  numbers of `max_tap_distance_nm` and `electromigration`: with their
+  names reserved, a descriptor that still set them would parse in a C++
+  tool as though it gave no tap distance and no limits. *Proposal:* a
+  textproto's removed field keeps its number reserved, not its name.
 - **A run between two vias may be drawn at no length, a rail taken on in
   its place** (!268). The Miller OTA's first picture with its frames
   aligned at their bottom rails drew `vdd`'s step on `m3`, then an `m2`
@@ -945,17 +977,30 @@ history.
   `//ic/ledare/pdk:<pdk>_descriptor`) and of the spec runners, and LVS's
   and the extraction's tools depend on both PDKs
   (`//ic/ledare/layout:lvs` and `:extract`), so a change to any field,
-  also `electromigration`, which only the electromigration test reads, or
-  to a comment, draws every block's layout on the PDK again and reruns its
-  spec checks, and every block's LVS and extraction on both PDKs, though
-  nothing drawn changes. !238 changed both descriptors, and then
-  sky130A's comment that cites its MIM plate's resistance; !255 gave
-  each MOSFET corner its passive corners, and so drew every layout and
-  reran every DRC, LVS and extraction on both PDKs again, though no deck
-  at typical passives changed. *Proposal:*
-  the descriptor's sections in files of their own (`layout`,
-  `simulation`, `electromigration`), each tool depending on those that it
-  reads, and LVS's and the extraction's tools on their process's alone.
+  or to a comment, draws every block's layout on the PDK again and reruns
+  its spec checks, and every block's LVS and extraction on both PDKs,
+  though nothing drawn changes. !238 changed both descriptors, and then
+  sky130A's comment that cites its MIM plate's resistance; !255 gave each
+  MOSFET corner its passive corners, and so drew every layout and reran
+  every DRC, LVS and extraction on both PDKs again, though no deck at
+  typical passives changed; !275 moved the tap distance and the
+  electromigration limits into `signoff` and answered its other hazards;
+  and each later step of signoff.md that answers a hazard (4 to 8) edits
+  both descriptors again. *Proposal:* the descriptor's sections in files
+  of their own (`layout`, `simulation`, `signoff`), each tool depending
+  on those that it reads, and LVS's and the extraction's tools on their
+  process's alone. `signoff` alone wouldn't spare the layouts: the rows
+  read its tap distance (`Tech.tap_distance`), so an edit to any hazard
+  in steps 4 to 8 would still draw every layout again, and rerun every
+  check that reads one, unless the tap distance, or each hazard, is a
+  file of its own.
+- **Textprotos have no formatter** (!275). `//:format` formats Python,
+  Starlark and Rust; the descriptors, parameters and requirements are
+  formatted by hand. Moving the electromigration limits into `signoff`
+  indented them by four, which pushed their comments past 80 columns, for
+  a script of the MR's own to rewrap, and a reason longer than a line is
+  written as adjacent literals, which no textproto did before.
+  *Proposal:* a textproto formatter in `//:format`, such as txtpbfmt.
 - **A solver action costs a third of a second beside its session**
   (!267). A profile of the OTA's electromigration pools, their solver
   actions run again (`--modify_execution_info=LedareSimulate=+no-cache`),

@@ -1,11 +1,12 @@
 """A PDK's layout rules, as layout primitives ask for them.
 
 `Tech` wraps the `layout` section of a PDK's descriptor (`LayoutRules` in
-ic/ledare/pdk/pdk.proto), and its `electromigration` section, the limits on
-the current in wires and cuts and the resistances that the electromigration
-check reads (ic/ledare/layout/electromigration), which no layout
-generator does. A rule the descriptor doesn't have is an error naming it,
-not a zero.
+ic/ledare/pdk/pdk.proto), and the figures of two of the hazards that its
+`signoff` answers: the latch-up distance from a transistor's diffusion to
+its tap, which the rows keep to, and the limits on the current in wires
+and cuts and the resistances that the electromigration check reads
+(ic/ledare/layout/electromigration), which no layout generator does. A
+rule the descriptor doesn't have is an error naming it, not a zero.
 """
 
 from __future__ import annotations
@@ -205,16 +206,61 @@ class Tech:
                     found.append(layer)
         return tuple(found)
 
+    def tap_distance(self, device_class: str) -> int:
+        """How far any point of a transistor's diffusion, of `device_class`,
+        may be from the contacts of the nearest tap of its well or of the
+        substrate, so that it can't latch up, in nm, whatever its space to
+        an n-well: the least that any step of the class's rules allows
+        (`Signoff.tap_distance`), as nothing measures that space yet
+        (ic/ledare/docs/proposals/signoff.md, step 5). Raises TechError
+        where the descriptor gives no figure, as the rows draw their taps by
+        it: where it leaves the hazard unanswered, answers it by a deck or
+        as unchecked, or gives the class no rule."""
+        hazard = self.pdk.descriptor.signoff.tap_distance
+        answer = hazard.WhichOneof("answer")
+        if answer is None:
+            raise TechError(
+                f"{self.name}'s descriptor doesn't answer the tap distance "
+                "(signoff.tap_distance), by whose figures the rows draw their "
+                "taps"
+            )
+        if answer != "limits":
+            how = "by a deck" if answer == "deck" else "as unchecked"
+            raise TechError(
+                f"{self.name}'s descriptor answers the tap distance "
+                f"(signoff.tap_distance) {how}, but the rows draw their taps "
+                "by its figures: give them"
+            )
+        distances = [
+            step.distance_nm
+            for rule in hazard.limits.rules
+            if rule.device_class == device_class
+            for step in rule.steps
+        ]
+        if not distances:
+            raise TechError(
+                f"{self.name}'s descriptor gives no tap distance of "
+                f"{device_class} devices"
+            )
+        return min(distances)
+
+    @property
+    def _electromigration(self) -> pdk_pb2.ElectromigrationRules:
+        """The figures of the descriptor's answer to the electromigration
+        hazard (`Signoff.electromigration`), its limits and resistances:
+        empty where it answers by a deck or as unchecked."""
+        return self.pdk.descriptor.signoff.electromigration.limits
+
     @property
     def current_limits(self) -> bool:
         """Whether the descriptor gives electromigration limits."""
-        return bool(self.pdk.descriptor.electromigration.columns)
+        return bool(self._electromigration.columns)
 
     @property
     def unlimited(self) -> frozenset[str]:
         """The wires and cuts that no source limits, which the
         electromigration check reports as unchecked."""
-        return frozenset(self.pdk.descriptor.electromigration.unlimited)
+        return frozenset(self._electromigration.unlimited)
 
     def limit_column(self, temperature_c: float) -> pdk_pb2.CurrentLimits:
         """The limits that hold at a junction temperature of
@@ -223,7 +269,7 @@ class Tech:
         temperature. Raises TechError if the descriptor gives no limits, or
         none at so hot a junction: a limit is never extrapolated."""
         columns = sorted(
-            self.pdk.descriptor.electromigration.columns,
+            self._electromigration.columns,
             key=lambda column: column.temperature.celsius,
         )
         if not columns:
@@ -311,7 +357,7 @@ class Tech:
         found = _entry(
             [
                 entry
-                for entry in self.pdk.descriptor.electromigration.resistances
+                for entry in self._electromigration.resistances
                 if entry.layer == layer
             ],
             below=below,

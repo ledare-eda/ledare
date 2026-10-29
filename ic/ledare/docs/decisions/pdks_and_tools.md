@@ -1,8 +1,8 @@
 # Ledare design decisions: PDKs and tools
 
 Which PDKs, where they come from and how they are checked, what their
-corners mean, how the EDA tools are built and run, and type checking of
-scratch code.
+corners mean, how each answers what sign-off checks, how the EDA tools are
+built and run, and type checking of scratch code.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -111,6 +111,108 @@ simulates, so that a change to the copies reruns no block's DRC, LVS or
 extraction, as it reran every one on both PDKs while `:<pdk>` held them
 (!253). *Rejected:* one target with the copies (every change to them
 reruns every layout's checks).
+
+## Sign-off
+
+**Every PDK answers every hazard of `Pdk.signoff`: by a deck and its
+rules, by the figures that Ledare's generic check reads, each with its
+source, or as unchecked with a reason. Ledare never chooses a figure that
+a PDK doesn't publish.** A hazard is something that sign-off checks and
+that a block's own layout or circuit can break, and `Signoff`
+(pdk.proto) has a field for each. Its message's oneof `answer` is, in
+this order of preference:
+- `deck`: one of the descriptor's decks, which the DRC test runs, and
+  the rules of it that report the hazard, which only the conformance
+  test reads (proposals/signoff.md, step 4);
+- `limits`: what a check of Ledare's reads, with `source`, the document
+  that it comes from: the hazard's figures, each with a comment beside it
+  that names its rule, as the layout rules' comments do, or, of a rule
+  that states no figure, the rule (GF180MCU's well bias, LU.9 and LU.10,
+  from step 8);
+- `unchecked`, with the reason: what the PDK doesn't publish ("SkyWater's
+  latch-up rules are under NDA"), why the hazard doesn't apply, or "not
+  built (signoff.md, step N)" while its check isn't.
+
+`guideline` marks an answer whose source states it as a guideline.
+`DescriptorTest` (tech_test.py) finds the hazards by reflection
+(`signoff/catalogue.py`), as `requirements.lifetime` finds a requirement
+by its type, and fails a descriptor that leaves one unset, its answer
+empty, figures empty or without their source, a deck that it doesn't run
+or without rules, or an unchecked hazard without a reason; so a new PDK
+answers every hazard, and a new hazard fails every PDK until each answers
+it. A floating gate and a floating conductor are no hazards, but Ledare's
+invariants on every PDK, as shorts and opens are. The decision's last
+sentence matches the electromigration check, which fails a use hotter
+than every column of limits rather than extrapolate.
+*Rejected* (proposals/signoff.md, "A catalogue of hazards"): a hazard's
+figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by
+the tap distance, but the check is what it serves, and a hazard's
+figures would be split between `layout` and their own message); in
+`DeviceClass` (it states what generators and netlists ask for, and would
+grow with what none of them reads); an optional field per hazard, unset
+for unchecked (the silent default that `max_tap_distance_nm`'s 0 was:
+"a PDK without a latch-up distance allows any", without a word); a deck
+of Ledare's own per PDK for the rules that the PDK's decks don't code
+(the same rule written once per PDK, and the nets rebuilt from the GDS
+that Ledare's cells and circuits already have).
+
+**A hazard that no check of Ledare's reads answers through one message,
+`Hazard`; a check of Ledare's gives its hazard a message of its own,
+with what it reads as `limits`.** `Hazard`'s answer is a deck or
+unchecked, as every hazard's is until its check is built, and the
+antenna's stays so (a deck, or Magic's in step 4). The step that builds a
+check gives its hazard a message of the same shape, with the same field
+numbers (`limits` 1, `deck` 2, `unchecked` 3, `guideline` 4, `source`
+5, which `DescriptorTest` checks), its figures as `limits`, or, for a
+rule that states no figure, a message that names the rule: so the
+field's type changes and its wire and text formats don't. Two have their
+own today, `TapDistance` and `ElectromigrationHazard`, whose name
+`ledare.Electromigration`, a use's requirement, holds until
+proposals/signoff.md's 2b renames that `Lifetime` and this
+`Electromigration`. *Rejected:* a message per hazard now (15
+near-identical messages); a message of figures for every hazard now
+(each check's figures decided before the check that reads them).
+
+**A row of proposals/signoff.md's "What the PDKs don't publish enough to
+check" is a hazard of its own only where no other check covers it, and
+otherwise part of what it qualifies.** The hazards: aging (hot carriers,
+BTI and TDDB, with the duty cycle of a gate's excursions that TDDB
+lifetime would allow), stress migration, density gradients, self-heating
+and injection into the substrate, each unchecked with what is missing.
+The rest:
+- the voltages' (step 6): SKY130's lack of limits for a device's life
+  is their kind; a junction's missing figure on GF180MCU and SKY130's
+  missing |V_GB| are reasons among their figures; and breakdown, whose
+  figures (GF180MCU's characterisation minimums, SKY130's high-voltage
+  failure points) lie at or above what the voltages hold a device to;
+- the well bias's: the n-well-to-substrate junction, no device of the
+  circuit, which its check keeps reverse-biased at DC; and SKY130's
+  latch-up rules under NDA, its reason;
+- the resistor current's: the transient current, whose figure no source
+  says is an average, an RMS or a peak;
+- the matching test's: the matched-pair guidelines without a threshold;
+- none: SKY130's generic resistors, of which the descriptor has no
+  class; a class of them would come with its figures or reasons.
+
+So the sign-off table doesn't show "unchecked" beside a check that
+covers the row. *Rejected:* a field per row (several are one PDK's, or a
+figure of another hazard); none for them (the table would have nothing
+to show).
+
+**A PDK's tap distance is per device class: rules of steps by the
+diffusion's space to an n-well, each a figure that the PDK publishes for
+the class.** `TapDistance.limits` gives each device class one or more
+rules, each a table of steps, a flat limit one step, the least that any
+of them allows holding, as GF180MCU's LU.3 and LU.4 give 15, 30 or 50 µm
+by that space (proposals/signoff.md, step 5), which DF.13 and DF.14 don't.
+Each class has its own figures: gf180mcuD's `core` DF.13 and DF.14's
+20 µm for 3.3 V devices, its `thick_oxide` their 15 µm for 5/6 V ones;
+sky130A's both 15 µm, as Magic holds every diffusion to LU.2 and LU.3.
+The rows read it (rows.md, "A row's taps are within its devices' tap
+distance ..."). *Rejected:* one figure for every class, as
+`max_tap_distance_nm` was (it held 5/6 V devices to 20 µm, which
+GF180MCU doesn't publish for them); a flat figure per class (no place for
+LU's steps).
 
 ## Tools
 
