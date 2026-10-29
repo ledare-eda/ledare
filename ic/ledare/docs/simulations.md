@@ -11,7 +11,10 @@ inside the spec class; `self` does not exist while decorators are evaluated.
 The outer tuple needs its trailing comma:
 
 ```python
-class OtaSpec(Spec[OtaParameters, OtaRequirements]):
+class OtaSpec(
+    Spec[OtaParameters, OtaRequirements],
+    no_activity="biased at DC: an amplifier whose supply current is its bias",
+):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
             self.dut, condition, self.parameters.bias_current.amperes,
@@ -32,7 +35,9 @@ class OtaSpec(Spec[OtaParameters, OtaRequirements]):
 `OtaBench.follower.call()` is a typed declaration, not an invocation. The
 `@operating_point` method is a hook that checks of the layout read, the
 OTA's DC state, which builds its testbench without simulating it; every
-spec declares its block's DC states or refuses them
+spec declares its block's DC states or refuses them, and its activities,
+`@activity` methods that build a testbench, its transient and the period
+that it ends with, or refuses them, as the OTA, biased at DC, does
 ([writing_a_block.md](writing_a_block.md#spec)). A bench can declare
 several methods or argument combinations in the same tuple:
 

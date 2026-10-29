@@ -76,8 +76,8 @@ None for a block without a layout.""",
 checks nothing, a fact of the use that `ledare_block`'s and
 `ledare_variant`'s `no_electromigration_check` states, or None: a string,
 the same on every process. The test requires it where the block's spec
-declares no DC state, or where the block has no spec, and refuses it
-where its spec declares one; a variant's is its own.""",
+declares no DC state and no activity, or where the block has no spec, and
+refuses it where its spec declares either; a variant's is its own.""",
         "owner": """The label of the block whose code and parameters
 message these are, as `block` is written: a block's own `block`, and a
 variant's block's `owner`, also for a variant of a variant. Whether a

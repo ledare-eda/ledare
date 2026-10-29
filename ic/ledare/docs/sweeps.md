@@ -88,19 +88,19 @@ limit: a decision takes more than its output's load's C V² (54 fJ).
 
 `em` says whether the layout's wires and cuts carry no more current than
 the PDK's electromigration limits allow, as the block's electromigration
-test holds them (see [Checks](layout.md#checks)): at every DC state that
-the spec declares, at the junction temperature and each supply that its
-use states and every MOSFET corner, with resistors and capacitors
-typical. It is `ok`, or how many of the nets' layers
-have a wire or a cut over its limit, with those that
+test holds them (see [Checks](layout.md#checks)): at every DC state and
+over every activity's period that the spec declares, at the junction
+temperature and each supply that its use states and every MOSFET corner,
+with resistors and capacitors typical. It is `ok`, or how many of the
+nets' layers have a wire or a cut over its limit, with those that
 `known_overcurrents` lists (a sweep doesn't read them); `-` if nothing
-was measured: a spec that declares no DC state, as the StrongARM's here,
-or a cell that places others; `error` if the check couldn't measure,
+was measured: a spec that declares no DC state and no activity, as the
+CDAC's, or a cell that places others; `error` if the check couldn't measure,
 which `report.textproto` explains (a use that states no lifetime, say).
 `report.textproto` has each net's worst wire and cut on each layer, with
-their values against their limits and the state and the condition at
-which each is worst, so a sweep of a supply's width shows what each
-width buys.
+their values against their limits and the state or activity, the
+condition and the figure at which each is worst, so a sweep of a supply's
+width shows what each width buys.
 
 A spec that measures its offset under gradients across the die
 (`Gradients`, as the StrongARM's and the other specs of the blocks
@@ -212,13 +212,17 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   simulates, for `sym`, the typical DC state that its spec declares and a
   Monte Carlo of two units for each unit and current per finger of its
   groups: seconds on GF180MCU, and up to about 80 s for the mirrors on
-  SKY130. And a block whose spec declares DC states simulates each, for
-  `em`, at every MOSFET corner and each supply of its use: seconds on
-  GF180MCU, and on SKY130, whose sessions are almost all loading the
-  models, about a minute a state at four workers, 3.3 minutes of CPU,
-  which steps 9 and 10 of
+  SKY130. And a block whose spec declares DC states or activities
+  simulates each, for `em`, at every MOSFET corner and each supply of its
+  use: seconds on GF180MCU, and on SKY130, before !253 when its sessions
+  were almost all loading the models, about a minute a state at four
+  workers, 3.3 minutes of CPU. An activity's transients cost more: a
+  comparator's four activities are 60 sessions a variant, about 12.5
+  minutes of CPU on SKY130 before !253 and about 26 s on GF180MCU; the
+  inverter's one, 15 sessions, about 2 minutes on SKY130 before !253.
+  Steps 9 and 10 of
   [proposals/electromigration.md](proposals/electromigration.md) plan to
-  cut.
+  cut both.
 
 ## Results
 

@@ -1486,6 +1486,36 @@ after layout, in 241 and 155 µm² (see The picture's layout); with every
 pin over the cell's height, as the critique and the findings below
 measure it, it took 715 and 398 ps (see "Pins").
 
+## Electromigration
+
+The electromigration test (`:strongarm_<pdk>_electromigration`) holds the
+layout's wires and cuts to the PDK's limits over the activities that the
+spec declares (`@activity`), at every corner and 0.9, 1.0 and 1.1 of the
+supply, at the SAR ADC's chip's temperature (`SAR_ADC`'s
+`electromigration`: 125 °C on gf180mcuD, 90 °C on sky130A): the
+comparator clocked without pause at its use's clock, deciding the
+smallest input every cycle, positive or negative, at half the supply or
+at 0.8 of it, the ends of its input range. A run of one decision is what
+a conversion near a full scale makes, and the most that a side's nodes
+and output carry, as each decision discharges one side, which the next
+reset charges again from the supply; both signs, as the layout isn't
+symmetric, and both ends of the range, though the supply current is the
+larger at 0.8 of the supply, at tt and the nominal supply 63 against
+47 µA on gf180mcuD and 73 against 48 µA on sky130A. Each activity's
+transient runs two periods: the first from the initial operating point,
+which resets nothing, and the second, which the test measures, periodic,
+a third period's supply current the same within 0.004 % at every
+condition of gf180mcuD and three of sky130A's (a scratch probe).
+
+| Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
+|---|---|---|
+| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.27: the same stub, 0.14 µm, 1.63 mA/µm RMS, at ff and 1.1, negative at 0.8 |
+| Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.21: the tail's `m2`, 1.31 mA/µm RMS; 0.19 its `via2` |
+
+So the layout passes, and lists no `known_overcurrents`. The test's pool
+simulates 60 transients a PDK, 12.5 s of CPU each on sky130A before !253,
+most of it loading the models, and 0.43 s on gf180mcuD.
+
 ## Matching
 
 The schematic's matched groups (`intents=` in `strongarm.py`; see

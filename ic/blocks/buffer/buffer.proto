@@ -3,6 +3,7 @@ edition = "2023";
 package ic.blocks.buffer;
 
 import "ic/blocks/inverter/inverter.proto";
+import "ic/ledare/parameters.proto";
 import "ic/ledare/units.proto";
 
 message BufferParameters {
@@ -12,8 +13,9 @@ message BufferParameters {
   ic.blocks.inverter.InverterParameters second = 2 [features.field_presence = LEGACY_REQUIRED];
 }
 
-// What a use requires of the buffer: the load that it drives, and the
-// limits of its spec, as the inverter's are stated (InverterRequirements).
+// What a use requires of the buffer: the load that it drives, how often its
+// input cycles and where its chip runs for its lifetime, and the limits of
+// its spec, as the inverter's are stated (InverterRequirements).
 message BufferRequirements {
   // The load of the delay test.
   ledare.Capacitance load = 1 [features.field_presence = LEGACY_REQUIRED];
@@ -24,4 +26,13 @@ message BufferRequirements {
   double max_energy_per_load_cv2 = 3 [features.field_presence = LEGACY_REQUIRED];
   // The most area of the cell that the layout generator draws.
   ledare.Area max_area = 4 [features.field_presence = LEGACY_REQUIRED];
+  // The most cycles of the input a second, a rising and a falling edge
+  // each, that the use sustains: the activity at which the
+  // electromigration check holds the layout's wires and cuts, driving
+  // `load`.
+  ledare.Frequency rate = 5 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime: the junction temperature and
+  // the supplies, at which the electromigration check holds the layout's
+  // wires and cuts to the PDK's limits (ic/ledare/layout/electromigration.py).
+  ledare.Electromigration electromigration = 6;
 }

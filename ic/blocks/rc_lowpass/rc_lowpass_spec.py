@@ -21,6 +21,7 @@ from ic.ledare.spec.spec import Spec, expect, spec
 class RcLowpassSpec(
     Spec[RcLowpassParameters, RcLowpassRequirements],
     no_operating_point="a resistor into an unloaded capacitor: no DC current",
+    no_activity="its current is its driver's signal",
 ):
     def _bench(self, condition: Condition) -> RcLowpassBench:
         return RcLowpassBench(self.dut, condition)

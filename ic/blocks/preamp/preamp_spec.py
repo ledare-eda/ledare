@@ -52,7 +52,13 @@ _SAMPLES = 50
 _GRADIENT_SHARE = 0.1
 
 
-class PreampSpec(Spec[PreampParameters, PreampRequirements]):
+class PreampSpec(
+    Spec[PreampParameters, PreampRequirements],
+    no_activity=(
+        "biased at DC: an amplifier whose supply current is its bias, which "
+        "its DC state carries"
+    ),
+):
     def _bench(self, condition: Condition) -> PreampBench:
         """With the inputs at half the supply, the common mode of the
         capacitor DAC's top plates in a SAR ADC."""

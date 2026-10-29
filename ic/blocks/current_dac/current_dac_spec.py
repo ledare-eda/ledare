@@ -71,7 +71,13 @@ _OBSERVATION_PER_SETTLING = 1.2
 _TRANSITIONS = ((0, 7), (7, 0), (3, 4), (4, 3))
 
 
-class CurrentDacSpec(Spec[CurrentDacParameters, CurrentDacRequirements]):
+class CurrentDacSpec(
+    Spec[CurrentDacParameters, CurrentDacRequirements],
+    no_activity=(
+        "steered DC: nothing in it switches between code updates, and its "
+        "DC states carry each code's currents"
+    ),
+):
     def _bench(self, condition: Condition) -> CurrentDacBench:
         return CurrentDacBench(
             self.dut, condition, self.parameters.reference_current.amperes

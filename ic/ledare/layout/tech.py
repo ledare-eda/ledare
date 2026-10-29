@@ -29,6 +29,13 @@ class TechError(ValueError):
 Resistances = Literal["typical", "high", "low"]
 RESISTANCES: tuple[Resistances, ...] = ("typical", "high", "low")
 
+# The figures that a descriptor may give of a current that reverses, beside
+# the unidirectional one of a steady current, which every source gives
+# (`CurrentLimit`): the bidirectional, of the average over the direction
+# with the higher peak, and the RMS.
+Reversing = Literal["bidirectional", "rms"]
+REVERSING: tuple[Reversing, ...] = ("bidirectional", "rms")
+
 # The conductors that the electromigration check's network makes nodes of,
 # not wires: a contact on one is a node of its own, where its share of the
 # shape's current enters, so that the shape joins nothing.
@@ -233,13 +240,50 @@ class Tech:
             "limit is never extrapolated"
         )
 
-    def current_limit(
+    def current_limit(self, layer: str, temperature_c: float, below: str = "") -> float:
+        """The most average current, in mA, of a wire on `layer`, per um of
+        its drawn width, or of a cut on cut layer `layer`, per cut, on
+        `below` for a contact (GF180MCU's POLY2 contact has its own), at a
+        junction temperature of `temperature_c` (`limit_column`): the
+        unidirectional figure, of a steady current or one always pulsed in
+        the same direction, which every source gives."""
+        found: float = self._limit(layer, temperature_c, below).unidirectional_ma
+        return found
+
+    def gives(
+        self, layer: str, temperature_c: float, figure: Reversing, below: str = ""
+    ) -> bool:
+        """Whether the descriptor gives `layer`, on `below`, a `figure` of a
+        current that reverses at `temperature_c`: "bidirectional", the
+        average over the direction with the higher peak (GF180MCU's), or
+        "rms" (SKY130's metals')."""
+        return getattr(self._limit(layer, temperature_c, below), f"{figure}_ma") > 0
+
+    def reversing_limit(
+        self, layer: str, temperature_c: float, figure: Reversing, below: str = ""
+    ) -> float:
+        """The `figure` of a current that reverses on `layer`, on `below`, at
+        `temperature_c`, in mA per um or per cut: "bidirectional", of the
+        average over the direction with the higher peak, or "rms". Raises
+        TechError where the descriptor gives none (0, as sky130A's
+        bidirectional figures are), so that a missing figure can't pass for
+        a limit (`gives`)."""
+        value: float = getattr(self._limit(layer, temperature_c, below), f"{figure}_ma")
+        if not value > 0:
+            column = self.limit_column(temperature_c)
+            on = f" on {below}" if below else ""
+            raise TechError(
+                f"{self.name}'s electromigration limits at "
+                f"{column.temperature.celsius:g} °C give no {figure} figure of "
+                f"{layer}{on}"
+            )
+        return value
+
+    def _limit(
         self, layer: str, temperature_c: float, below: str = ""
     ) -> pdk_pb2.CurrentLimit:
-        """The most average current of a wire on `layer`, per um of its
-        drawn width, or of a cut on cut layer `layer`, per cut, on `below`
-        for a contact (GF180MCU's POLY2 contact has its own), at a junction
-        temperature of `temperature_c` (`limit_column`)."""
+        """The descriptor's entry of `layer`'s limits, on `below`, at
+        `temperature_c`, whose figures only this class reads."""
         column = self.limit_column(temperature_c)
         if layer in self.unlimited:
             raise TechError(

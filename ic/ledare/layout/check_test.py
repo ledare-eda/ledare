@@ -266,7 +266,10 @@ def _mirror_bench(dut: Block, condition: Condition) -> Block:
     return bench.build("bench", [ground("gnd")])
 
 
-class _MirrorSpec(Spec[NoParameters, NoRequirements]):
+class _MirrorSpec(
+    Spec[NoParameters, NoRequirements],
+    no_activity="a fixture of a mirror biased at DC",
+):
     """A spec of `grouped_mirror` without tests, which declares the DC
     state of `_mirror_bench`."""
 
@@ -278,6 +281,7 @@ class _MirrorSpec(Spec[NoParameters, NoRequirements]):
 class _MirrorSpecWithoutPoint(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of a spec that declares no DC state",
+    no_activity="a fixture of a spec that declares no activity",
 ):
     """A spec of `grouped_mirror` that declares no DC state."""
 

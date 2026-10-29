@@ -19,7 +19,15 @@ from ic.ledare.spec.conditions import Condition, corners, pvt, temperatures
 from ic.ledare.spec.spec import Spec, expect, operating_point, spec
 
 
-class PowerSwitchSpec(Spec[PowerSwitchParameters, PowerSwitchRequirements]):
+class PowerSwitchSpec(
+    Spec[PowerSwitchParameters, PowerSwitchRequirements],
+    no_activity=(
+        "a switch whose wires carry its domain's DC current, which its DC "
+        "state carries: a parent turns it on for conversions, and its gate's "
+        "charge, at a cycle a conversion, averages about a hundredth of that "
+        "current (13 uA at 10 MS/s on gf180mcuD)"
+    ),
+):
     def _bench(self, condition: Condition) -> PowerSwitchBench:
         return PowerSwitchBench(self.dut, condition)
 

@@ -139,6 +139,7 @@ class SameDeckBench(ExampleBench):
 class ExampleSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of preparation, whose bench is a source alone",
+    no_activity="a fixture of preparation, whose bench is a source alone",
 ):
     def _bench(self, condition: Condition) -> ExampleBench:
         return ExampleBench(condition)
@@ -267,6 +268,7 @@ class PreparationTest(unittest.TestCase):
         class BadSpec(
             Spec[NoParameters, NoRequirements],
             no_operating_point="a fixture of preparation, whose bench is a source",
+            no_activity="a fixture of preparation, whose bench is a source",
         ):
             def _bench(self, condition: Condition) -> ExampleBench:
                 return ExampleBench(condition)
@@ -285,6 +287,7 @@ class PreparationTest(unittest.TestCase):
         class AtTemperatures(
             Spec[NoParameters, NoRequirements],
             no_operating_point="a fixture of preparation, whose bench is a source",
+            no_activity="a fixture of preparation, whose bench is a source",
         ):
             def _bench(self, condition: Condition) -> ExampleBench:
                 return ExampleBench(condition)

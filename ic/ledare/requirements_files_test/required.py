@@ -54,6 +54,7 @@ class LevelBench(Bench):
 class RequiredSpec(
     Spec[NoParameters, Required],
     no_operating_point="a fixture of requirement files, whose bench is a source alone",
+    no_activity="a fixture of requirement files, whose bench is a source alone",
 ):
     def _level_bench(self, condition: Condition) -> BenchUse[LevelBench]:
         return use(

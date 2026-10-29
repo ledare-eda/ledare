@@ -150,20 +150,20 @@ max_area { square_meters: 30.5e-12 }
   word. So does a unit without its value, `max_area {}`.
 * A sweep varies the parameters only: every variant has the block's
   requirements.
-* A block whose spec declares a DC state (`@operating_point`, see
-  [Spec](#spec)) gives its message a field of type
-  `ledare.Electromigration`, of any name, `ledare.Electromigration
-  electromigration = 7;`, where each use states where its chip runs for
-  its lifetime, the junction temperature and the supplies, as fractions
-  of the nominal supply: the electromigration test holds the layout's
-  wires and cuts to the PDK's limits at that temperature, with the
-  currents of each of those supplies at every MOSFET corner, with
-  resistors and capacitors typical, and finds the field by its type. A
-  use on a PDK whose descriptor gives limits states it (today both:
-  125 °C on gf180mcuD and 90 °C on sky130A, the only temperature that
-  SKY130's limits cover, at supplies of 0.9, 1.0 and 1.1, each value's
-  source in its comment, as `SAR_ADC` states the SAR ADC's blocks'), or
-  the test fails, naming the target, the PDK and the field
+* A block whose spec declares a DC state or an activity
+  (`@operating_point`, `@activity`, see [Spec](#spec)) gives its message
+  a field of type `ledare.Electromigration`, of any name,
+  `ledare.Electromigration electromigration = 7;`, where each use states
+  where its chip runs for its lifetime, the junction temperature and the
+  supplies, as fractions of the nominal supply: the electromigration test
+  holds the layout's wires and cuts to the PDK's limits at that
+  temperature, with the currents of each of those supplies at every
+  MOSFET corner, with resistors and capacitors typical, and finds the
+  field by its type. Every use states it (125 °C on gf180mcuD and 90 °C
+  on sky130A, the only temperature that SKY130's limits cover, at
+  supplies of 0.9, 1.0 and 1.1, each value's source in its comment, as
+  `SAR_ADC` states the SAR ADC's blocks'), or the test fails, naming the
+  target, the PDK and the field
   ([decisions/specs.md](decisions/specs.md#requirements)):
 
   ```text
@@ -172,6 +172,10 @@ max_area { square_meters: 30.5e-12 }
     supply_scales: [0.9, 1.0, 1.1]
   }
   ```
+
+  How often an activity's input cycles is the use's too, a requirement
+  such as the inverter's `rate` or the comparators' `clock_period`, with
+  its source in its comment.
 * Every block with a spec has a message of its own, possibly empty,
   where its use's requirements go. `NoRequirements` is for a spec that
   requires nothing, such as Ledare's fixtures', which need no requirement
@@ -369,6 +373,8 @@ class InverterSpec(
     def _bench(self, condition: Condition) -> InverterBench:
         return InverterBench(self.dut, condition)
 
+    # Its activity, `@activity` on `cycling` (below).
+
     def _load_bench(self, condition: Condition) -> BenchUse[InverterBench]:
         load = self.requirements.load.farads
         return use(
@@ -459,7 +465,35 @@ class InverterSpec(
   group that asks for them in `known_mismatches` with why (see
   [BUILD](#build)); otherwise its symmetry test fails, as it does when the
   typical state leaves a group's members off
-  ([decisions/specs.md](decisions/specs.md#hooks-and-dc-states)).
+  ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities)).
+* Every spec also says whether its block switches, which the
+  electromigration test reads: `@activity` on each method, of any name,
+  that builds a period of its activity, an `Activity` of a testbench of
+  one of its benches driven as its use drives it without pause, the
+  transient that simulates it and its period, the transient's last, or
+  `no_activity="why"` in its class statement, as a block biased at DC
+  does. The inverter cycles its input at its use's rate, two periods, the
+  first from the initial operating point:
+
+  ```python
+  @activity
+  def cycling(self, condition: Condition) -> Activity:
+      period = 1 / self.requirements.rate.hertz
+      bench = self._bench(condition)
+      return Activity(
+          bench.cycling(period, self.requirements.load.farads),
+          bench.cycling_transient(period, 2),
+          period,
+      )
+  ```
+
+  Declare the activities that carry the most current that the use
+  sustains, each wire's, as the comparators declare a run of one decision
+  of either sign at either end of their input range. The test simulates
+  each at its use's conditions with the block's devices placed in the
+  testbench, each terminal through a 0 V source, and holds each wire over
+  the period to the PDK's limits; the children test checks the blocks
+  that every activity's testbench places.
 
 ### Extracted wiring coupling
 
@@ -889,25 +923,30 @@ Without symmetric or mirrored pairs, or matched groups, it passes
 trivially.
 
 The electromigration test holds the current in the layout's wires and
-cuts, at each DC state that the spec declares, simulated at the
-junction temperature and each supply that the use's requirements state
-and every MOSFET corner, with resistors and capacitors typical, the
-worst of them, to the PDK's limits there: per µm
+cuts, at each DC state and over each activity's period that the spec
+declares, simulated at the junction temperature and each supply that the
+use's requirements state and every MOSFET corner, with resistors and
+capacitors typical, the worst of them, to the PDK's limits there: per µm
 of a wire's drawn width, the current through each cross-section of its
 metal over its length, and per cut of a via or contact, with the current
 leaving at each pin alone, at either end or its middle, and at every pin
-joined (ic/ledare/layout/electromigration.py).
+joined (ic/ledare/layout/electromigration.py). An activity's current is
+held by its average to the steady limit, and as the PDK's source holds a
+current that reverses: on gf180mcuD, by its average in the direction
+with the higher peak to the bidirectional limit; on sky130A, which gives
+none, by each direction's average to the steady limit, and by its RMS to
+the RMS limit on the metals.
 It passes if the wires over their limits are exactly on the nets and
 layers that `known_overcurrents` lists, by PDK, each with the worst
 ratio to its limit that it accepts and why:
 `known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
-"..."}}}}`. A target whose block has no DC state to read, as a spec
-that refuses them (`no_operating_point`) or a block without a spec,
-says so, with why, `no_electromigration_check = "why"`, the same on every
-PDK, which the test requires there and refuses where the spec declares a
-state; it then reports the block as unchecked, as it does for a block
-that places others (until step 6 of proposals/electromigration.md). A
-variant
+"..."}}}}`. A target whose block has nothing to read, as a spec that
+refuses DC states and activities (`no_operating_point` and
+`no_activity`) or a block without a spec, says so, with why,
+`no_electromigration_check = "why"`, the same on every PDK, which the
+test requires there and refuses where the spec declares either; it then
+reports the block as unchecked, as it does for a block that places
+others (until step 6 of proposals/electromigration.md). A variant
 states both of its own.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout

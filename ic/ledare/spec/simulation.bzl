@@ -325,9 +325,10 @@ symmetry_simulations = rule(
     }),
 )
 
-# The electromigration check's stages: the operating point, then each
-# device held at its terminals' voltages (`max_stages` of
-# `_DcCurrents.currents` in ic/ledare/layout/electromigration.py).
+# The electromigration check's stages: at a DC state, the operating point,
+# then each device held at its terminals' voltages (`max_stages` of
+# `_DcCurrents.currents` in ic/ledare/layout/electromigration.py); over an
+# activity's period, its transient alone, in the first.
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2, planning_batches = 1)
 
 def _electromigration_simulations_impl(ctx):
@@ -335,8 +336,8 @@ def _electromigration_simulations_impl(ctx):
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
 
-    # A block without a spec declares no DC state and has no requirements:
-    # its pool plans nothing.
+    # A block without a spec declares no DC state or activity and has no
+    # requirements: its pool plans nothing.
     return _pool(
         ctx,
         runner = ctx.attr.runner[DefaultInfo].files_to_run,
@@ -353,14 +354,15 @@ def _electromigration_simulations_impl(ctx):
     )
 
 # The simulations of the electromigration test of `block`'s `layout`: the
-# devices' currents at each DC state that the block's spec declares, at the
-# junction temperature and each supply that its use states and every
-# MOSFET corner, a bench a condition, planned by `runner` on the layout's process
-# from the block's parameters and requirements there, which it reads from
-# the block's LedareBlockInfo, and from the layout's
-# circuit and cells, which it reads from the layout's LedareLayoutInfo. It
-# plans none where the check simulates nothing (a block whose spec declares
-# no DC state, or a cell that places others) or fails before simulating (a
+# devices' currents at each DC state and over each activity's period that
+# the block's spec declares, at the junction temperature and each supply
+# that its use states and every MOSFET corner, a bench of each a
+# condition, planned by `runner` on the layout's process from the block's
+# parameters and requirements there, which it reads from the block's
+# LedareBlockInfo, and from the layout's circuit and cells, which it reads
+# from the layout's LedareLayoutInfo. It plans none where the check
+# simulates nothing (a block whose spec declares no DC state and no
+# activity, or a cell that places others) or fails before simulating (a
 # PDK without limits, a use that states no lifetime).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,

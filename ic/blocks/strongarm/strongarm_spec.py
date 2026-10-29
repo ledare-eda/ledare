@@ -2,9 +2,9 @@
 
 What a use requires, what the SAR ADC states about its comparator (the
 clock, the load, the smallest input, the time to decide it and the
-offset) and the limits on the energy, the area, the clock's coupling and
-the offset without mismatch, are the requirements
-(`requirements/<pdk>.textproto`, and `SAR_ADC` in
+offset) and where its chip runs for its lifetime, and the limits on the
+energy, the area, the clock's coupling and the offset without mismatch,
+are the requirements (`requirements/<pdk>.textproto`, and `SAR_ADC` in
 `ic/blocks/cdac/requirements/sar_adc.bzl`), whose comments say where
 each comes from.
 """
@@ -23,10 +23,12 @@ from ic.ledare import units
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, corners, sweep, temperatures
 from ic.ledare.spec.spec import (
+    Activity,
     BenchSamples,
     Gradients,
     MonteCarlo,
     Spec,
+    activity,
     expect,
     expect_true,
     gradient_sensitivity,
@@ -56,6 +58,20 @@ _OFFSET_COMMON_MODE = 0.5
 # 1 %/mm, the limits are 300 um (a uV of offset per mV/mm) and 3 mV per
 # %/mm, on both PDKs.
 _GRADIENT_SHARE = 0.1
+
+# The input range, as fractions of the supply, from half the supply, where
+# a capacitor DAC's top plates hold the inputs, to 0.8 of it, which a
+# preamplifier's outputs may reach: test_decisions's common modes, and the
+# activities' (see `_activity`).
+_INPUT_RANGE = (0.5, 0.8)
+
+# The periods of the clock that an activity's transient runs: the first
+# from the initial operating point, which resets nothing, and the second,
+# which the electromigration test measures, periodic: a third period's
+# supply current averaged the same within 0.004 %, at both ends of the
+# input range, at every condition of gf180mcuD and at three of sky130A's
+# (README.md, "Electromigration").
+_ACTIVITY_PERIODS = 2
 
 
 class StrongArmSpec(
@@ -90,7 +106,7 @@ class StrongArmSpec(
         )
 
     @spec(
-        corners() * temperatures(-40, 125) * sweep("common_mode", 0.5, 0.8),
+        corners() * temperatures(-40, 125) * sweep("common_mode", *_INPUT_RANGE),
         benches=(_decisions_bench,),
     )
     def test_decisions(self, condition: Condition, bench: StrongArmBench) -> None:
@@ -120,6 +136,42 @@ class StrongArmSpec(
         energies = [c.energy for c in cycles[1:]]
         expect(min(energies), "energy", "J").at_least(bench.load * condition.vdd**2)
         expect(max(energies), "energy_budget", "J").at_most(required.max_energy.joules)
+
+    def _activity(
+        self, condition: Condition, sign: int, common_mode: float
+    ) -> Activity:
+        """Clocked without pause at its use's clock, deciding the smallest
+        input, of `sign`, every cycle, at `common_mode` of the supply: the
+        heaviest activity that its use sustains, a run of the same
+        decision, as a conversion near a full scale makes, in which each
+        decision discharges the same side's nodes and output, which each
+        reset charges again from the supply. Its supply current is the
+        larger at 0.8 of the supply, by a third to a half (README.md,
+        "Electromigration"), but each end of the input range is declared,
+        and each sign, as the layout isn't symmetric."""
+        bench = self._bench(condition)
+        inputs = [sign * self.requirements.smallest_input.volts] * _ACTIVITY_PERIODS
+        return Activity(
+            bench.testbench(inputs, common_mode * condition.vdd),
+            bench.transient(_ACTIVITY_PERIODS),
+            bench.period,
+        )
+
+    @activity
+    def positive_at_half_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, 1, _INPUT_RANGE[0])
+
+    @activity
+    def negative_at_half_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, -1, _INPUT_RANGE[0])
+
+    @activity
+    def positive_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, 1, _INPUT_RANGE[1])
+
+    @activity
+    def negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._activity(condition, -1, _INPUT_RANGE[1])
 
     @spec()
     def test_coupling(self, condition: Condition) -> None:
@@ -156,7 +208,7 @@ class StrongArmSpec(
         )
 
     @spec(
-        corners() * temperatures(-40, 27, 125) * sweep("common_mode", 0.5, 0.8),
+        corners() * temperatures(-40, 27, 125) * sweep("common_mode", *_INPUT_RANGE),
         benches=(_systematic_offset_bench,),
     )
     def test_systematic_offset(

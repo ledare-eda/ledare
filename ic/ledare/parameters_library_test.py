@@ -25,6 +25,7 @@ _GENERATOR = Generator("sized", MosfetSize, _build)
 class _Spec(
     Spec[MosfetSize, NoRequirements],
     no_operating_point="a fixture of the parameters library, which simulates nothing",
+    no_activity="a fixture of the parameters library, which simulates nothing",
 ):
     pass
 

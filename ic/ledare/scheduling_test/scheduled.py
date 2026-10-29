@@ -61,6 +61,7 @@ class ScheduledBench(Bench):
 class ScheduledSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of scheduling, whose bench is a source alone",
+    no_activity="a fixture of scheduling, whose bench is a source alone",
 ):
     def _bench(self, condition: Condition) -> ScheduledBench:
         return ScheduledBench(self.dut, condition)

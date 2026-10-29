@@ -605,8 +605,10 @@ parallel_py_test(
         "//ic/ledare/pdk:sky130A",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
         "//ic/ledare/spec:sampling_error",
+        "@pypi//numpy",
     ],
 )
 
@@ -688,7 +690,8 @@ py_proto_library(
 
 # An inverter of Ledare's own for the electromigration check's tests, here
 # and in ic/ledare/sweep: its layout, a spec that declares a DC state and
-# one that refuses, and a use's lifetime (see electromigration_case.py).
+# one that declares an activity, one that refuses both, and a use's lifetime
+# (see electromigration_case.py).
 py_library(
     name = "electromigration_case",
     testonly = True,
@@ -703,6 +706,8 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
     ],
 )

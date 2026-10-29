@@ -59,7 +59,13 @@ _SAMPLES = 50
 _GRADIENT_SHARE = 0.1
 
 
-class FoldedCascodeSpec(Spec[FoldedCascodeParameters, FoldedCascodeRequirements]):
+class FoldedCascodeSpec(
+    Spec[FoldedCascodeParameters, FoldedCascodeRequirements],
+    no_activity=(
+        "biased at DC: an amplifier whose supply current is its bias, which "
+        "its DC state carries"
+    ),
+):
     def _bench(self, condition: Condition) -> FoldedCascodeBench:
         return FoldedCascodeBench(
             self.dut,

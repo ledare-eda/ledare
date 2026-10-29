@@ -97,8 +97,10 @@ the declaration and preparation APIs.
 A spec also states facts about its circuit that checks of the layout
 read, as hooks that it declares, never as methods found by their names:
 whether its block has DC states, and which is typical, where the symmetry
-test takes its drops. A spec that says neither fails when its class is
-defined, so that a check can't pass for want of what it reads.
+test takes its drops; and whether it switches, and how its use drives it
+at most, over which the electromigration test holds its wires. A spec
+that answers either neither way fails when its class is defined, so that
+a check can't pass for want of what it reads.
 
 Monte Carlo measures random device mismatch, reproducibly. A statistic is
 an estimate, so its confidence bound is checked against the limit.

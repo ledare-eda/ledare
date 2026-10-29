@@ -73,6 +73,31 @@ class BufferBench(Bench):
             gain=float(np.max(np.gradient(vout, vin))),
         )
 
+    def cycling(self, period_s: float, load_farads: float) -> Block:
+        """The testbench with its input cycling without pause, every
+        `period_s`, rising a quarter into each period and falling three
+        quarters in, from 20 ps edges, as the cycle of `energy_per_cycle`,
+        its output into a load of `load_farads`."""
+        edge = 20e-12
+        vin = parts.vsource(
+            0,
+            transient=parts.pulse(
+                0,
+                self.condition.vdd,
+                delay_s=period_s / 4,
+                rise_s=edge,
+                fall_s=edge,
+                width_s=period_s / 2 - edge,
+                period_s=period_s,
+            ),
+        )
+        return self._bench(vin, load_farads)
+
+    def cycling_transient(self, period_s: float, periods: int) -> Tran:
+        """The transient over `periods` periods of `cycling`, at the time
+        steps of `energy_per_cycle`'s."""
+        return Tran(1e-12, periods * period_s, max_step_s=5e-12)
+
     def _prepare_cycle(self, load_farads: float) -> Simulation:
         vdd = self.condition.vdd
         edge = 20e-12

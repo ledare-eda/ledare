@@ -73,4 +73,9 @@ message DoubleTailRequirements {
   // differential signal, each weighted by its swing before the latch
   // commits.
   ledare.Charge max_input_coupling = 14 [features.field_presence = LEGACY_REQUIRED];
+  // Where the use's chip runs for its lifetime: the junction temperature and
+  // the supplies, at which the electromigration check holds the layout's
+  // wires and cuts to the PDK's limits over its activities
+  // (ic/ledare/layout/electromigration.py).
+  ledare.Electromigration electromigration = 15;
 }

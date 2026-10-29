@@ -595,19 +595,22 @@ from is in [proposals/done/matching.md](proposals/done/matching.md).
 
 The electromigration test, `:<block>_<pdk>_electromigration`
 (`ic/ledare/layout/electromigration.py`), also reads the cells that the
-layout action drew: it splits each net's current, at the DC states that
-the spec declares, at the junction temperature and each supply that the
-use states and every MOSFET corner, with resistors and capacitors
-typical, over a mesh of the net's metal on each
-layer, and holds each wire's cross-sections, their current over their
-length, the wire's width, and each cut, to the PDK's limits there, the
-worst of every state and condition. So a width that a picture states
+layout action drew: it splits each net's current, at the DC states and
+over the periods of the activities that the spec declares, at the
+junction temperature and each supply that the use states and every
+MOSFET corner, with resistors and capacitors typical, over a mesh of the
+net's metal on each layer, and holds each wire's cross-sections, their
+current over their length, the wire's width, and each cut, to the PDK's
+limits there, the worst of every state, activity and condition: an
+activity's current by each figure that the PDK limits, its average, its
+average in a direction and its RMS. So a width that a picture states
 (`width`) is what it measures, and a wire at its layer's least width that
 carries a supply's current fails it, as the Miller OTA's do, which its
 block lists in `known_overcurrents` (see
 [writing_a_block.md](writing_a_block.md#build)), with what each carries,
 until it states widths. Each worst cross-section names the drawn shapes
-that it crosses, and the state and the condition at which it is worst,
+that it crosses, and the state or activity and the condition at which it
+is worst, with the figure,
 and a layer over its limit counts its wires, each a straight run of
 metal however its shapes were drawn:
 

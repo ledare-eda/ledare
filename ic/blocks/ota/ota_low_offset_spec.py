@@ -57,7 +57,13 @@ _SAMPLES = 100
 _GRADIENT_SHARE = 0.1
 
 
-class OtaLowOffsetSpec(Spec[OtaParameters, OtaLowOffsetRequirements]):
+class OtaLowOffsetSpec(
+    Spec[OtaParameters, OtaLowOffsetRequirements],
+    no_activity=(
+        "biased at DC: an amplifier whose supply current is its bias, which "
+        "its DC state carries"
+    ),
+):
     def _reference(self, condition: Condition) -> float:
         return condition.vdd / 2
 

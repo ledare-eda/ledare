@@ -20,6 +20,7 @@ def unlaid(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 class UnlaidSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of variants, which simulates nothing",
+    no_activity="a fixture of variants, which simulates nothing",
 ):
     @spec()
     def test_modules(self, condition: Condition) -> None:

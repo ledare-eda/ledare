@@ -33,10 +33,6 @@ ledare_block(
     ],
     generator = "inverter:inverter",
     layout = "inverter_layout:inverter_layout",
-    # Its spec declares no DC state, CMOS logic drawing no current at rest
-    # but leakage, and its activity is unchecked until step 5 of
-    # ic/ledare/docs/proposals/electromigration.md declares it.
-    no_electromigration_check = "CMOS logic, whose spec declares no DC state: unchecked until its activity is declared (step 5 of proposals/electromigration.md)",
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Layout").
     qualification_table = "qualification.md",

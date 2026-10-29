@@ -22,7 +22,10 @@ from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, sigma
 
 
-class BiasedSpec(Spec[NoParameters, NoRequirements]):
+class BiasedSpec(
+    Spec[NoParameters, NoRequirements],
+    no_activity="a fixture of the calibration: biased at DC",
+):
     @spec_lib.operating_point(typical=True)
     def biased(self, condition: Condition) -> Block:
         return self.dut  # The current simulation is replaced with known currents.
@@ -31,6 +34,7 @@ class BiasedSpec(Spec[NoParameters, NoRequirements]):
 class UnbiasedSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of the calibration: its block is never biased",
+    no_activity="a fixture of the calibration: nothing drives its block",
 ):
     pass
 

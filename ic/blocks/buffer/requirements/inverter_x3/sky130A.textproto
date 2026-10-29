@@ -6,8 +6,8 @@
 # buffer's load: the buffer's conditions, and the stage's limits there,
 # where the inverter's own are for 10 fF (ic/blocks/inverter/requirements/).
 #
-# Its load is the buffer's, _LOAD in BUILD.bazel, which merges it over
-# this file. Its limits are its own.
+# Its load, rate and lifetime are the buffer's, _SHARED in BUILD.bazel,
+# which merges them over this file. Its limits are its own.
 
 # The longest delay, the average of the rising and the falling one from a
 # 20 ps input edge. No use gives the stage one, as none gives the buffer:

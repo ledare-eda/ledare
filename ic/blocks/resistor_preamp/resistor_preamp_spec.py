@@ -48,7 +48,13 @@ _SUPPLY_CURRENT_TOLERANCE = 0.1
 _GRADIENT_SHARE = 0.1
 
 
-class ResistorPreampSpec(Spec[ResistorPreampParameters, ResistorPreampRequirements]):
+class ResistorPreampSpec(
+    Spec[ResistorPreampParameters, ResistorPreampRequirements],
+    no_activity=(
+        "biased at DC: an amplifier whose supply current is its bias, which "
+        "its DC state carries"
+    ),
+):
     def _bench(self, condition: Condition) -> ResistorPreampBench:
         return ResistorPreampBench(
             self.dut,

@@ -145,6 +145,7 @@ C5 inp inn 99p
         class CouplingSpec(
             Spec[NoParameters, NoRequirements],
             no_operating_point="a fixture of coupling, which simulates nothing",
+            no_activity="a fixture of coupling, which simulates nothing",
         ):
             @spec()
             def test_coupling(self, condition: Condition) -> None:

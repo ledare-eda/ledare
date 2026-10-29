@@ -104,12 +104,13 @@ share solver actions across callers.
 **The hooks that a check reads are declared, never found by overriding a
 method or by a name.** A spec derives from `Spec` directly and says
 whether its block has DC states, its own `@operating_point` methods with
-one typical, or `no_operating_point="why"` in its class statement; one
-that says neither fails when defined. A block opts out of a check by
+one typical, or `no_operating_point="why"` in its class statement, and
+whether it switches, its own `@activity` methods, or `no_activity="why"`;
+one that answers either neither way fails when defined. A block opts out of a check by
 naming it, with a reason, in its BUILD.bazel. A check finds a
 requirement that it reads, as a use's lifetime (`ledare.Electromigration`),
 by its type, never by a field's name.
-[Details](decisions/specs.md#hooks-and-dc-states);
+[Details](decisions/specs.md#hooks-dc-states-and-activities);
 [requirements](decisions/specs.md#requirements).
 
 **Every Bazel action and test uses one CPU unless it declares more.**
@@ -204,12 +205,13 @@ simulation alone cannot establish that the circuit is the intended one.
 [Details](decisions/verification.md#post-layout-specs).
 
 **A layout's wires and cuts are held to the PDK's electromigration
-limits** at the DC states that its spec declares, at the junction
-temperature and each supply that its use states and every MOSFET corner,
-the worst taken wire by wire, the current split over a mesh of each net's
-drawn metal, and a wire held to its limit at its cross-sections; a wire
-over its limit fails unless the block lists its net and layer, with the
-worst ratio accepted.
+limits** at the DC states and over the periods of the activities that its
+spec declares, at the junction temperature and each supply that its use
+states and every MOSFET corner, the worst taken wire by wire, the current
+split over a mesh of each net's drawn metal, and a wire held to its limit
+at its cross-sections, a current that reverses by the figures that the
+PDK's source gives; a wire over its limit fails unless the block lists
+its net and layer, with the worst ratio accepted.
 [Details](decisions/verification.md#the-electromigration-test).
 
 **The extracted netlist retains schematic net names and wiring

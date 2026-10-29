@@ -19,6 +19,7 @@ from ic.ledare.spec.spec import Spec
 class _RequiringSpec(
     Spec[NoParameters, Requirements],
     no_operating_point="a fixture of requirements, which simulates nothing",
+    no_activity="a fixture of requirements, which simulates nothing",
 ):
     pass
 
@@ -26,6 +27,7 @@ class _RequiringSpec(
 class _NoRequirementsSpec(
     Spec[NoParameters, NoRequirements],
     no_operating_point="a fixture of requirements, which simulates nothing",
+    no_activity="a fixture of requirements, which simulates nothing",
 ):
     pass
 
