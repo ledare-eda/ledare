@@ -8,8 +8,8 @@ today](#what-it-would-find-today) gives what the probe found, and
 rest, of which 2a, the catalogue, is built (!275), 2b, the use's
 requirement renamed `ledare.Lifetime` (!276), 2c, the checks' reports
 as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
-the electromigration check's listing in them (!278), and step 3, the
-invariants (!274).
+the electromigration check's listing in them (!278), step 3, the
+invariants (!274), and step 4, SKY130's antenna rules (!279).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -54,8 +54,8 @@ publish enough to check goes on a list of its own. What it proposes:
   answers it. The checks' code, in `ic/ledare/layout/signoff/`, knows no
   PDK, and Ledare never chooses a figure that a PDK doesn't publish.
 - **SKY130's antenna rules**, by Magic's `antennacheck`, which the
-  pinned PDK has and Ledare doesn't run. GF180MCU's deck already checks
-  antennas.
+  pinned PDK has, a deck of DRC's action since step 4. GF180MCU's deck
+  already checks antennas.
 - **The latch-up tap distance by its context.** GF180MCU's LU.3 and
   LU.4 allow 15 µm, not the 20 µm that Ledare's rows check, wherever an
   NMOS diffusion is within 1 µm of an n-well, and Ledare's rules let
@@ -103,7 +103,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | Sign-off covers | What checks it | GF180MCU | SKY130 |
 |---|---|---|---|
 | Width, space, enclosure, area, notch, wide metal, cuts, wells, implants, off-grid geometry, MIM and resistor rules | The PDK's decks (`:<block>_<pdk>_drc`) | KLayout's signoff deck, `decks=all,-density` | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol`, `offgrid` |
-| Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | No: neither deck as run has antenna rules |
+| Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | Magic's `antennacheck`, a deck of DRC's action since step 4: neither DRC deck as run has antenna rules |
 | Latch-up tap distance | The rows (`rows/taps.py`, against `max_tap_distance_nm`) and the decks | Rows at 20 µm. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | Rows, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
@@ -562,7 +562,7 @@ of checks that aren't built yet in their form, without figures:
 |---|---|---|
 | DRC | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol` and `offgrid` | No violations. Density isn't checked: its rules are a die's |
 | LVS | netgen, against the schematic | Devices, sizes, connections and bodies match |
-| Antenna | Magic's `antennacheck` | …, crediting the diffusion on a gate's net as SkyWater's tables credit a diode |
+| Antenna | Magic's `antennacheck` | No violations, crediting the diffusion on a gate's net as SkyWater's tables credit a diode. A node's pieces that join its gates only through a higher plane are unchecked at the lower ones |
 | Matching | The intents of `M1` and `M2` (precise) and of `R1` and `R2` (moderate) | Every rule met |
 | Symmetry | The mirrored parasitics that `ParasiticSymmetry` asks for, and the matched groups' wiring drops at the typical DC state | Every rule met |
 | Electromigration | SKY130's limits, from the standard cells' tech LEF at 90 °C, at the spec's 3 DC states, every MOSFET and passive corner and the use's supplies | Worst 0.88 of its limit, the straps' `via2`. `li`, `contact` and `capm` unchecked: the LEF doesn't limit them. No activity: "biased at DC: ...", as the spec says |
@@ -571,6 +571,10 @@ of checks that aren't built yet in their form, without figures:
 | Well bias | | Unchecked: SkyWater's latch-up rules are under NDA |
 | Spec | Its requirements, before and after layout, at their conditions | All pass |
 | The chip's | | Pads, ESD, the seal ring, fill and density: no block's check settles them |
+
+The antenna's line gives no worst figure: its deck, as every deck, reports
+what breaks its rules alone (decisions/verification.md, "SKY130's antenna
+rules are Magic's `antennacheck`, ...").
 
 **How it is made.** Every block and variant has one, `<name>_signoff.md`
 beside its BUILD.bazel, not only those with a qualification table
@@ -631,10 +635,10 @@ Magic codes them in its extraction style
 script runs `load`, `select top cell`, `expand`, `extract do local`,
 `extract no all`, `extract all`, `antennacheck`
 (`libs.tech/magic/check_antenna.py`, lines 84 to 93). Neither of
-SKY130's decks, as Ledare runs them, checks antennas (`eda.py` has no
-`antennacheck`). GF180MCU's KLayout deck checks
-antennas already: `antenna.rb`, which `decks=all,-density` keeps, the
-ratios of drm_08 with the diode credit of ANT.16.
+SKY130's DRC decks, as Ledare runs them, checks antennas. GF180MCU's
+KLayout deck checks antennas already: `antenna.rb`, which
+`decks=all,-density` keeps, the ratios of drm_08 with the diode credit of
+ANT.16.
 
 The check: a third deck kind, `Verification.magic_antenna`, which
 `eda.py` runs after extraction in DRC's action, as `pdk_drc` runs the
@@ -664,7 +668,7 @@ today](#what-it-would-find-today)):
   R over L is the gate's figure against its limit.
 - **The feedback entries** are what `antennacheck` alone leaves. They
   are "Antenna error at plane …" for every tile of the gate and of the
-  antenna: 7 for the fixture's one gate. They are mixed with the
+  antenna: 7 for the probe's fixture's one gate. They are mixed with the
   extraction's own warnings: "device missing 1 terminal; connecting
   remainder to node vss" at each of the rows' 12 end dummies in the
   current DAC, the mirror bank and the resistor-load preamplifier, and
@@ -1504,7 +1508,28 @@ order in which they're built, below the list.
    conductor, nor did any block, as the probe found.
 4. **SKY130's antenna rules**: Magic's `antennacheck` in DRC's action,
    whose report the DRC test reads, and the conformance fixture on both
-   PDKs.
+   PDKs. **Built** (!279):
+   - `Verification.magic_antenna`, which DRC's action runs as a third
+     deck, its violations in the report with their figures and places
+     (`AntennaViolation`); sky130A answers `deck { MAGIC_ANTENNA }`,
+     which names no rules, as every violation of that deck is the
+     hazard's, and `DescriptorTest` requires none of a deck of the hazard
+     alone, and refuses an answer by Magic's DRC, whose rules have no
+     names;
+   - the conformance suite, `ic/ledare/layout/signoff/conformance_test.py`,
+     which holds every rule that an answer names to the deck's, and whose
+     antenna fixture both PDKs' answers catch, and nothing else: Magic's
+     check at 8.6 of m1's limit on sky130A, `ANT.16_i_ANT.2` on gf180mcuD.
+
+   No block's DRC falls short on either PDK. It adds about 0.2 s to most
+   sky130A layouts' DRC action, 1.4 s to the current DAC's. Its review
+   found what Magic's check leaves out: it checks each gate's node once,
+   from one of its gates, so that a piece of the node that joins that gate
+   only through a higher plane goes unchecked at the lower ones, which
+   GF180MCU's deck catches (decisions/verification.md). Whether a patch
+   of Magic's that closes it comes before 2e is the user's
+   (framework_feedback.md); 2e's antenna line says what it leaves out,
+   and gives no worst figure, as the deck reports violations alone.
 5. **The tap distance by its context**: GF180MCU's LU.3 and LU.4 table
    (its 5/6 V devices have their 15 µm since 2a), and sky130A's 6 µm
    (decision 4),
@@ -1575,7 +1600,7 @@ it reads, and what else is in flight:
 | 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
-| 4 | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
+| 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |

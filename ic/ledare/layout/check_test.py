@@ -24,6 +24,7 @@ from python.runfiles import runfiles
 from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
+    cell_pb2,
     check,
     connectivity,
     eda,
@@ -40,6 +41,7 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, Native, layout, row, tap
 from ic.ledare.layout.routing.pictures import Symmetry, draw, expand, mirror_x, parse
+from ic.ledare.layout.signoff import fixtures
 from ic.ledare.layout.tech import Tech
 from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
@@ -608,6 +610,12 @@ class CheckTest(unittest.TestCase):
         with self.assertRaisesRegex(eda.ToolError, "no DRC style"):
             eda.drc(self.magic, self.pdk, self.gds, self.directory / "drc", "drc(nope)")
 
+    def test_antenna_style_must_exist(self) -> None:
+        with self.assertRaisesRegex(eda.ToolError, "no extraction style"):
+            eda.antenna(
+                self.magic, self.pdk, self.gds, self.directory / "ant", "nope()"
+            )
+
     def _drc_action(self, gds: Path, name: str) -> tuple[Path, Path]:
         """DRC of `gds` as its build action runs it: the report and the
         directory of KLayout's report that it writes."""
@@ -653,6 +661,7 @@ class CheckTest(unittest.TestCase):
         kinds = (
             (pdk_pb2.DeckRules.MAGIC_DRC, "magic_drc"),
             (pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout_drc"),
+            (pdk_pb2.DeckRules.MAGIC_ANTENNA, "magic_antenna"),
         )
         self.assertEqual(
             [deck.kind for deck in written.decks],
@@ -696,6 +705,45 @@ class CheckTest(unittest.TestCase):
         for deck in written.decks:
             named = deck.kind == pdk_pb2.DeckRules.KLAYOUT_DRC
             self.assertTrue(all(bool(rule.name) == named for rule in deck.rules))
+
+    def test_drc_checks_the_antennas(self) -> None:
+        """Magic's antenna check, where the descriptor names it, finds a
+        least gate on a long m1 wire, with the node's figure against its
+        limit, a rectangle of the gate and one of the antenna, in nm, and
+        the DRC test fails on it, printing it under its plane's rule, in
+        um."""
+        if not self.pdk.descriptor.verification.HasField("magic_antenna"):
+            self.skipTest(f"{PDK}'s KLayout deck checks its antennas")
+        cell = fixtures.antenna(self.pdk)
+        report, files = self._drc_action(self._write(cell, "antenna.gds"), "antenna")
+        written = verification_pb2.DrcReport.FromString(report.read_bytes())
+        (deck,) = [
+            deck
+            for deck in written.decks
+            if deck.kind == pdk_pb2.DeckRules.MAGIC_ANTENNA
+        ]
+        self.assertEqual(
+            (deck.deck, list(deck.options)), ("antennacheck", ["style=ngspice()"])
+        )
+        (violation,) = deck.antennas
+        self.assertEqual((violation.cell, violation.plane), (cell.name, "metal1"))
+        self.assertGreater(violation.figure, 1)
+        self.assertAlmostEqual(violation.figure, violation.ratio / violation.limit)
+
+        def drawn(layer: str, net: str, rect: cell_pb2.Rect) -> bool:
+            nm = Rect(rect.x0, rect.y0, rect.x1, rect.y1)
+            return any(
+                s.layer == layer and s.net == net and s.rect.contains(nm)
+                for s in cell.shapes
+            )
+
+        # A channel is diffusion without a net.
+        self.assertTrue(drawn("diff", "", violation.gate), violation)
+        self.assertTrue(drawn("m1", "g", violation.antenna), violation)
+        code, printed = self._drc_test(report, files)
+        self.assertEqual(code, 1, printed)
+        rule = "1  Antenna violation detected at plane metal1\n"
+        self.assertIn(rule + " " * 12 + reading.describe_antenna(violation), printed)
 
     def test_a_drc_action_that_cant_check_writes_no_report(self) -> None:
         """A layout that the decks can't check, a GDS of two top cells,

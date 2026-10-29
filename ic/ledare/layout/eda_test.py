@@ -1,6 +1,7 @@
-"""Tests reading KLayout DRC reports, on reports as KLayout writes them, of
-the Tcl that Magic is given, of naming the nets of extracted netlists, and
-of finding where their transistors are."""
+"""Tests reading KLayout DRC reports, on reports as KLayout writes them, and
+Magic's antenna check's violations, as it prints them, of the Tcl that
+Magic is given, of naming the nets of extracted netlists, and of finding
+where their transistors are."""
 
 from __future__ import annotations
 
@@ -70,6 +71,12 @@ class ReadKlayoutReportTest(unittest.TestCase):
             },
         )
 
+    def test_names_every_category_violated_or_not(self) -> None:
+        self.assertEqual(
+            eda.read_klayout_categories(self._write(_REPORT)),
+            ["M1.1", "clean", "geom", "geom.W.1 µ", "it's"],
+        )
+
     def test_report_must_be_of_the_cell(self) -> None:
         with self.assertRaisesRegex(eda.ToolError, "not 'OTHER'"):
             eda.read_klayout_report(self._write(_REPORT), "OTHER")
@@ -88,6 +95,48 @@ class ReadKlayoutReportTest(unittest.TestCase):
 """
         with self.assertRaisesRegex(eda.ToolError, "checked nothing"):
             eda.read_klayout_report(self._write(empty), "TOP")
+
+
+# What `antennacheck debug` prints among Magic's errors, between others, for
+# a gate over its limits at two planes, in Magic's units.
+_ANTENNACHECK = """\
+Reading extract file.
+Cell: X1
+Antenna violation detected at plane locali contact
+Effective antenna ratio 61.164 > limit 40
+Gate rect (-15 88) to (15 256)
+Antenna rect (-29 294) to (29 303)
+Warning: something else
+Cell: X1
+Antenna violation detected at plane metal1
+Effective antenna ratio 3432.34 > limit 400
+Gate rect (-15 88) to (15 256)
+Antenna rect (74 208) to (60086 214)
+"""
+
+
+class ReadAntennacheckTest(unittest.TestCase):
+    def test_reads_each_gate_and_plane_the_worst_first(self) -> None:
+        metal1, contact = eda.read_antennacheck(_ANTENNACHECK, 0.005)
+        self.assertEqual(
+            (metal1.cell, metal1.plane, metal1.ratio, metal1.limit),
+            ("X1", "metal1", 3432.34, 400.0),
+        )
+        self.assertAlmostEqual(metal1.figure, 8.58085)
+        self.assertEqual(metal1.gate, (-75, 440, 75, 1280))
+        self.assertEqual(metal1.antenna, (370, 1040, 300430, 1070))
+        self.assertEqual(metal1.rule, "Antenna violation detected at plane metal1")
+        self.assertEqual(contact.plane, "locali contact")
+        self.assertAlmostEqual(contact.figure, 1.5291)
+
+    def test_nothing_printed_is_no_violation(self) -> None:
+        self.assertEqual(eda.read_antennacheck("Reading extract file.\n", 0.005), [])
+
+    def test_a_violation_that_cant_be_read_is_an_error(self) -> None:
+        """A violation that Magic printed otherwise mustn't pass as none."""
+        changed = _ANTENNACHECK.replace("Gate rect", "Gate rectangle", 1)
+        with self.assertRaisesRegex(eda.ToolError, "2 antenna violations, of which 1"):
+            eda.read_antennacheck(changed, 0.005)
 
 
 class MagicScriptTest(unittest.TestCase):

@@ -557,6 +557,7 @@ py_library(
     name = "reading",
     srcs = ["reading.py"],
     deps = [
+        ":cell_py_pb2",
         ":matching_reading",
         ":mirror",
         ":verification_py_pb2",
@@ -585,6 +586,7 @@ py_library(
     srcs = ["check.py"],
     deps = [
         ":calibration",
+        ":cell_py_pb2",
         ":dummies",
         ":eda",
         ":extracted",
@@ -683,6 +685,7 @@ proto_library(
     name = "verification_proto",
     srcs = ["verification.proto"],
     deps = [
+        ":cell_proto",
         ":lvs_report_proto",
         "//ic/ledare/pdk:pdk_proto",
     ],
@@ -930,6 +933,7 @@ py_test(
         main = "check_test.py",
         workers = 2,
         deps = [
+            ":cell_py_pb2",
             ":cells",
             ":check",
             ":eda",
@@ -947,6 +951,7 @@ py_test(
             "//ic/ledare:units_py_pb2",
             "//ic/ledare/circuit:circuit_py_pb2",
             "//ic/ledare/layout/routing/pictures",
+            "//ic/ledare/layout/signoff:fixtures",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/pdk:pdk_py_pb2",

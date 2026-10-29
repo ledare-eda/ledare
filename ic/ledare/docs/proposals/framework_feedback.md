@@ -283,6 +283,30 @@ history.
   (`WireCurrent.child`). *Proposal:* a parent's test that reads its
   children's reports beside its own and credits a shortfall to a child
   that finds it by as much.
+- **The rows can't draw GF180MCU's narrowest transistor** (!279). A
+  finger is at least as wide as a contact and the diffusion's enclosure
+  of it on both ends, 0.36 µm on gf180mcuD (`mos._contact_column`), where
+  the PDK allows 0.22 µm. So the sign-off conformance suite's least gate
+  is the least that Ledare draws, 0.36 by 0.28 µm, and no block can ask
+  for a narrower switch or a smaller gate. *Proposal:* a finger narrower
+  than its contacts, its diffusion widened where they are (a dog bone).
+- **Magic's antenna check reads each gate's node once, from one of its
+  gates** (!279's review). `antennacheck` marks a node visited at the
+  first gate that it meets on it, and at each plane takes what that plane
+  and those below join to that gate. A piece of the node that joins it
+  only through a higher plane goes unchecked at the lower ones: the review
+  drew a second least gate beside the antenna fixture's, joined to it on
+  `m2`, and Magic reported nothing, whichever side it stood, where joined
+  on `m1` it reported 4.45 of `m1`'s limit, and GF180MCU's deck, which
+  joins a node whole, reported the `m2`-joined one (`ANT.16_i_ANT.2`).
+  Until it is closed, SKY130's antenna line in the sign-off table says
+  what the deck leaves out. *Proposal:* a patch of Magic's
+  `antennacheckVisit` (tools/magic carries patches) that, at each plane,
+  starts again from every gate of the node that the search from the
+  first hasn't reached, each piece checked with the gates that it joins
+  there; and a conformance fixture of a split node, two gates joined on
+  `m2`, one on a long `m1` wire, which every PDK's answer must catch.
+  Whether it comes before 2e is the user's.
 
 ## Footguns
 
@@ -586,7 +610,7 @@ history.
   between shapes of one net that its runs join on the layer, through
   bends too, so that `draw` completes no order between them.
 
-- **Magic's extraction warnings reach no check** (!273). SKY130's
+- **Magic's extraction warnings reach no check** (!273, !279). SKY130's
   antenna probe found Magic's `extract all` leaving feedback entries
   that no test prints, as LVS passes:
   - "device missing 1 terminal; connecting remainder to node vss" at
@@ -596,9 +620,14 @@ history.
     `vdd`'s, in the DAC comparator, which `finish` finds connected.
 
   A warning that marks a real open or a device extracted otherwise than
-  drawn would pass the same way. *Proposal:* the extraction reports its
-  feedback entries with their text, and a test fails on any that it
-  doesn't expect, the end dummies' named once by the rows.
+  drawn would pass the same way. Magic prints none of them: the antenna
+  check, which extracts every sky130A layout in DRC's action since !279,
+  sees them only in `feedback count`, the same 12 and 4 before its own
+  check, and keeps them out of DRC's report, as they are about the
+  netlist that LVS compares. *Proposal:* the extraction reports its
+  feedback entries with their text (`feedback find` gives each), and a
+  test fails on any that it doesn't expect, the end dummies' named once
+  by the rows.
 - **Ledare's fixtures built circuits that no block could** (!274).
   Floating gates failed twelve of Ledare's test targets, each on a
   fixture, and no block:
@@ -620,6 +649,17 @@ history.
   testing module of ic/ledare/schematic, that builds a module whose nets
   are all its ports and says why, so that the idiom is written once and
   reads as a fragment's.
+- **`finish` passes a terminal that DRC fails for its area** (!279).
+  The rows draw each source and drain a pad of `m1` that routing extends,
+  and the lowering holds what it routes to each layer's least area
+  (`Tech.area`), but `finish` checks no area. The antenna fixture's lone
+  NMOS, its pads unrouted, finished, and then failed met1.6 and m1.6 in
+  sky130A's decks (0.075 µm² against 0.083) and M1.3 on gf180mcuD. No
+  block meets it, as every block routes its terminals; a fixture, or a
+  net that a picture leaves at a terminal, meets it at DRC, after the
+  layout's action. The fixture ties its source and drain to the tap's
+  rail instead. *Proposal:* `finish` names each piece of a net that is
+  under its layer's least area, as it names an open.
 
 ## Usability and ergonomics
 
@@ -1000,7 +1040,10 @@ history.
   every DRC, LVS and extraction on both PDKs again, though no deck at
   typical passives changed; !275 moved the tap distance and the
   electromigration limits into `signoff` and answered its other hazards;
-  and each later step of signoff.md that answers a hazard (4 to 8) edits
+  step 4 (!279) added Magic's antenna check to sky130A's `verification`
+  and `MagicAntenna` to pdk.proto, and so drew all 49 layouts again and
+  reran every check and pool's planning on both PDKs, though only DRC
+  reads it; and each later step that answers a hazard (5 to 8) edits
   both descriptors again. *Proposal:* the descriptor's sections in files
   of their own (`layout`, `simulation`, `signoff`), each tool depending
   on those that it reads, and LVS's and the extraction's tools on their

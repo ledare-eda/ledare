@@ -94,6 +94,8 @@ descriptor's estimates; each passive corner moves the resistor and the
 capacitor as its letters say, alike at every MOSFET corner, and leaves the
 MOSFETs as they are, to the bit, which a circuit without the PDK's resistors
 and capacitors relies on. Its first run found SKY130's reversed corner names.
+What sign-off checks has a suite of its own, of layouts that break each
+hazard ("A deck's answer is checked on every PDK by a fixture ...").
 
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
 by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
@@ -123,8 +125,10 @@ that a block's own layout or circuit can break, and `Signoff`
 this order of preference:
 - `deck`: one of the descriptor's decks, which DRC's action runs, and
   the rules of it that report the hazard, by the names that the DRC
-  report gives them (`DrcRule.name`), which only the conformance test
-  reads (proposals/signoff.md, step 4);
+  report gives them (`DrcRule.name`), which only the conformance suite
+  reads (below); none of a deck of the hazard alone, Magic's antenna check
+  (`MAGIC_ANTENNA`), every violation of which is the hazard's; and none
+  by Magic's DRC, whose rules have no names in its report;
 - `limits`: what a check of Ledare's reads, with `source`, the document
   that it comes from: the hazard's figures, each with a comment beside it
   that names its rule, as the layout rules' comments do, or, of a rule
@@ -138,13 +142,14 @@ this order of preference:
 `DescriptorTest` (tech_test.py) finds the hazards by reflection
 (`signoff/catalogue.py`), as `requirements.lifetime` finds a requirement
 by its type, and fails a descriptor that leaves one unset, its answer
-empty, figures empty or without their source, a deck that it doesn't run
-or without rules, or an unchecked hazard without a reason; so a new PDK
-answers every hazard, and a new hazard fails every PDK until each answers
-it. A floating gate and a floating conductor are no hazards, but Ledare's
-invariants on every PDK, as shorts and opens are. The decision's last
-sentence matches the electromigration check, which fails a use hotter
-than every column of limits rather than extrapolate.
+empty, figures empty or without their source, a deck that it doesn't run,
+without rules or, a deck of the hazard alone, with them, Magic's DRC, or
+an unchecked hazard without a reason; so a new PDK answers every hazard,
+and a new hazard fails every PDK until each answers it. A floating gate and a
+floating conductor are no hazards, but Ledare's invariants on every PDK,
+as shorts and opens are. The decision's last sentence matches the
+electromigration check, which fails a use hotter than every column of
+limits rather than extrapolate.
 *Rejected* (proposals/signoff.md, "A catalogue of hazards"): a hazard's
 figures in `LayoutRules`, as `max_tap_distance_nm` was (the rows draw by
 the tap distance, but the check is what it serves, and a hazard's
@@ -155,22 +160,62 @@ for unchecked (the silent default that `max_tap_distance_nm`'s 0 was:
 "a PDK without a latch-up distance allows any", without a word); a deck
 of Ledare's own per PDK for the rules that the PDK's decks don't code
 (the same rule written once per PDK, and the nets rebuilt from the GDS
-that Ledare's cells and circuits already have).
+that Ledare's cells and circuits already have); for an answer by Magic's
+DRC, rule names parsed from its descriptions' trailing "(met1.6)" (a
+convention of the tech file's authors that no rule must keep, so that a
+rule without one would fail the conformance suite, or a description that
+changed its wording would rename it; no hazard is answered by Magic's DRC,
+and the step that answers one gives its rules names first).
+
+**A deck's answer is checked on every PDK by a fixture that breaks the
+hazard, drawn with Ledare's API from the PDK's rules: every rule that the
+answer names must be one that the deck checks, and the deck must report one
+of them, or any violation of a deck of the hazard alone, and no other
+rule.** A deck's answer is a claim that nothing else checks: that the rules
+it names catch the hazard. `ic/ledare/layout/signoff/conformance_test.py`, a
+target for each PDK of pdks.bzl (`conformance_<pdk>`) with the tools that
+the layout tests get, runs each fixture of `fixtures.FIXTURES` through DRC's
+code (`check.drc_report`) and the sign-off report, and checks it as the
+descriptor answers its hazard:
+- by a deck: that each rule that the answer names is one of the deck's,
+  among every category of a KLayout deck's `drc.lyrdb`, violated or not;
+  that the deck reports one of them, by its name (`DrcRule.name`), or any
+  violation of a deck of the hazard alone; and no other rule, so that it
+  is the hazard that the rule caught;
+- by Ledare's check: a finding of the hazard that falls short, in the
+  sign-off report, to which the step that builds a check adds its own;
+- as unchecked: the hazard in the report as unchecked, with its reason.
+
+A hazard that a deck answers must have a fixture. So a PDK update that
+renames or drops a rule that an answer names, or a deck option that drops
+it, fails, as does a new PDK's answer that its decks don't back. A
+fixture breaks its hazard one way, so it shows that one of the named rules
+catches it, not each: of GF180MCU's 24 antenna categories, the antenna's
+trips `m1`'s, and the others are held to the deck by their names alone.
+*Rejected:* a fixture per PDK, as GDS or code of its own (each new PDK
+would draw each hazard again, and one drawn by the PDK's rules meets them,
+breaking its hazard alone); a fixture per named rule (24 for GF180MCU's
+antennas, each a layer and a kind of gate, for what a rename or a dropped
+rule fails already); checking the answer's rules against the deck's
+source, as `antenna.rb`'s `.output` names (the deck's own report lists
+what it checked, as it ran); the blocks as fixtures (none breaks a hazard
+on purpose, so a block that passes says nothing of whether a rule would
+catch it).
 
 **A hazard that no check of Ledare's reads answers through one message,
 `Hazard`; a check of Ledare's gives its hazard a message of its own,
 with what it reads as `limits`.** `Hazard`'s answer is a deck or
 unchecked, as every hazard's is until its check is built, and the
-antenna's stays so (a deck, or Magic's in step 4). The step that builds a
-check gives its hazard a message of the same shape, with the same field
-numbers (`limits` 1, `deck` 2, `unchecked` 3, `guideline` 4, `source`
-5, which `DescriptorTest` checks), its figures as `limits`, or, for a
-rule that states no figure, a message that names the rule: so the
-field's type changes and its wire and text formats don't. Two have their
-own today, `TapDistance` and `Electromigration`. *Rejected:* a message
-per hazard now (15 near-identical messages); a message of figures for
-every hazard now (each check's figures decided before the check that
-reads them).
+antenna's stays so (GF180MCU's KLayout deck, SKY130's Magic antenna
+check). The step that builds a check gives its hazard a message of the
+same shape, with the same field numbers (`limits` 1, `deck` 2,
+`unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
+checks), its figures as `limits`, or, for a rule that states no figure, a
+message that names the rule: so the field's type changes and its wire and
+text formats don't. Two have their own today, `TapDistance` and
+`Electromigration`. *Rejected:* a message per hazard now (15
+near-identical messages); a message of figures for every hazard now (each
+check's figures decided before the check that reads them).
 
 **A row of proposals/signoff.md's "What the PDKs don't publish enough to
 check" is a hazard of its own only where no other check covers it, and

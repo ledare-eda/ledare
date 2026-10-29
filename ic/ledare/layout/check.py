@@ -13,9 +13,9 @@ Each check of a layout is a build action that writes its report whether or
 not the layout passes, and a test that reads it, whose program is another
 (ic/ledare/layout/reading.py), so that no action holds the code that
 judges a report. `drc-report` runs the decks that the PDK's descriptor
-names, Magic's, KLayout's or both, with `--klayout`
-//tools/klayout:strmrun, and writes KLayout's report of where each
-violation is into `--files`; LVS's action is ic/ledare/layout/lvs.py.
+names, Magic's, KLayout's or both, and Magic's antenna check, with
+`--klayout` //tools/klayout:strmrun, and writes KLayout's report of where
+each violation is into `--files`; LVS's action is ic/ledare/layout/lvs.py.
 `symmetry-report` compares the parasitics of the extracted netlist's nets
 with those of their mirror images, by the schematic's symmetric and
 mirrored pairs (`--circuit`, a binary Package; see mirror.py), and the
@@ -48,6 +48,7 @@ from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     calibration,
+    cell_pb2,
     eda,
     extracted,
     mirror,
@@ -83,11 +84,29 @@ def _drc_rules(
     ]
 
 
+def _rect(rect: tuple[int, int, int, int]) -> cell_pb2.Rect:
+    x0, y0, x1, y1 = rect
+    return cell_pb2.Rect(x0=x0, y0=y0, x1=x1, y1=y1)
+
+
+def _antenna(violation: eda.Antenna) -> verification_pb2.AntennaViolation:
+    return verification_pb2.AntennaViolation(
+        cell=violation.cell,
+        plane=violation.plane,
+        ratio=violation.ratio,
+        limit=violation.limit,
+        figure=violation.figure,
+        gate=_rect(violation.gate),
+        antenna=_rect(violation.antenna),
+    )
+
+
 def drc_report(
     pdk: pdk_lib.Pdk, gds: Path, workdir: Path, magic: Path, klayout: Path
 ) -> verification_pb2.DrcReport:
     """Runs the DRC decks the PDK's descriptor names on the top cell of
-    `gds`, in `workdir`. `klayout` is //tools/klayout:strmrun."""
+    `gds`, in `workdir`, Magic's antenna check among them. `klayout` is
+    //tools/klayout:strmrun."""
     decks, result = eda.pdk_drc(pdk, gds, workdir, magic, klayout)
     return verification_pb2.DrcReport(
         cell=result.cell,
@@ -102,6 +121,7 @@ def drc_report(
                 options=deck.options,
                 violations=deck.result.violations,
                 rules=_drc_rules(deck.result.named),
+                antennas=[_antenna(a) for a in deck.result.antennas],
             )
             for deck in decks
         ],
@@ -256,11 +276,13 @@ def _member_comparison(
 
 
 # What the DRC decks write in their directory, which their errors name.
-_DRC_LOGS = ("magic.log", "klayout.log")
+_DRC_LOGS = ("magic.log", "klayout.log", "antenna/magic.log")
 
 # Of the decks' files, what DRC's action keeps: KLayout's report of where
 # each violation is, which eda.klayout_drc makes the same wherever it ran.
-# The logs aren't, and print where a deck fails.
+# The logs aren't, and print where a deck fails; nor are the antenna
+# check's, its extraction's .ext files, its script with the GDS's path and
+# its log, in `antenna`.
 _DRC_FILES = ("drc.lyrdb",)
 
 

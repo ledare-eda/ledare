@@ -683,8 +683,19 @@ Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The
 DRC test prints the violations by deck and rule, and its outputs
 (`bazel-testlogs/ic/blocks/<block>/<block>_<pdk>_drc/test.outputs/`) have
 the report and KLayout's `drc/drc.lyrdb`, which has where each violation
-is. A deck that fails fails the build of `:<block>_<pdk>_drc_report`,
-printing its log. The LVS test prints
+is. On sky130A, Magic's antenna check is a deck too, whose rule is a plane
+("Antenna violation detected at plane metal1"); the test prints each
+violation under it, with where a gate of the node is, Magic's ratio and
+limit and the node's figure, their ratio, and a rectangle of a gate and
+one of the antenna (the piece that Magic reached last, which needn't be
+its long wire), in um. GF180MCU's KLayout deck reports antennas among its
+rules (`ANT.1`, `ANT.8`, `ANT.16_i_ANT.2`, ...). To fix an antenna,
+join the gate to its long wire through a higher layer near the gate: a
+plane's pieces count against a gate only once that plane joins them to
+it, so the lower plane's long wire then counts for no gate (Ledare draws
+no antenna diode; see [layout_coverage.md](layout_coverage.md), "Antenna
+protection"). A deck that fails fails the build of
+`:<block>_<pdk>_drc_report`, printing its log. The LVS test prints
 netgen's verdict, with its report, `lvs.report`, in its outputs. To see
 where shapes are, render the layout (below).
 
@@ -823,9 +834,10 @@ diff -r scratch/before scratch/after
    (`LayoutRules`, with the `resistors` and `capacitors` layouts of its
    resistor and capacitor classes) and `source_drain`; and the `signoff`
    section, which answers every hazard that sign-off checks (`Signoff`):
-   by one of its decks and the rules of it that report the hazard, by
-   the figures that Ledare's check reads, with their `source`, or as
-   unchecked with the reason (decisions/pdks_and_tools.md, "Every PDK
+   by one of its decks and the rules of it that report the hazard (none
+   of a deck of the hazard alone, Magic's antenna check), by the figures
+   that Ledare's check reads, with their `source`, or as unchecked with
+   the reason (decisions/pdks_and_tools.md, "Every PDK
    answers every hazard of `Pdk.signoff`: ..."). Its `tap_distance` gives
    each device class's latch-up distance, which the rows keep to: as
    figures, as the rows refuse a descriptor that answers it by a deck or
@@ -855,4 +867,9 @@ diff -r scratch/before scratch/after
 3. Run `//ic/ledare/layout/...`: on the new PDK, the tests place rows of
    every kind, draw via stacks, resistors and capacitors and check them
    with its DRC decks and LVS, and check that DRC, LVS and extraction
-   catch what they should.
+   catch what they should. The sign-off conformance suite
+   (`//ic/ledare/layout/signoff:conformance_<pdk>`, for every PDK of
+   pdks.bzl) draws a layout that breaks each hazard that has a fixture, a
+   least gate on a long `m1` wire for the antenna, and checks that the
+   descriptor's answer catches it: the deck that it names reports one of
+   its rules, Ledare's check finds it, or the report lists it unchecked.
