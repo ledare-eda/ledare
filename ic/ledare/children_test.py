@@ -9,17 +9,20 @@ import io
 import tempfile
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from google.protobuf import text_format
 
+from ic.ledare import child as child_lib
 from ic.ledare import children, units
 from ic.ledare.child import Child, Other
-from ic.ledare.children import benches, misplaced
+from ic.ledare.children import benches, cooler, misplaced
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.requirements_test_pb2 import Lifetime
 from ic.ledare.schematic.schematic import (
     GROUND,
     Block,
@@ -27,6 +30,7 @@ from ic.ledare.schematic.schematic import (
     Netlist,
     ground,
     inout,
+    supply,
 )
 from ic.ledare.sim.simulator import Tran
 from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
@@ -420,16 +424,203 @@ class BenchesTest(unittest.TestCase):
         )
 
 
+def _powered(p: Length, pdk: Pdk) -> Block:
+    """A stage on a supply and a ground."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    nmos = core.nmos(w=core.min_width_nm, l=units.length_nm(p))
+    netlist.add("M1", nmos, d="vdd", g="vdd", s="vss", b="vss")
+    return netlist.build("powered", [supply("vdd"), ground("vss")])
+
+
+# Another block's declared generator of a stage on a supply.
+_POWERED = Generator("powered", Length, _powered, _STAGES)
+
+
+def _switched(p: Length, pdk: Pdk) -> Block:
+    """A parent of two stages: X1 on its supply, vdd, and X2 on vvdd, which
+    a switch of its own, M1, gives from vdd, a domain of its own; and a
+    cell of its own code, Y, which places a third stage on vdd."""
+    core = pdk.device_class("core")
+    netlist = Netlist()
+    netlist.add("X1", _POWERED(p, pdk), vdd="vdd", vss="vss")
+    netlist.add("X2", _POWERED(p, pdk), vdd="vvdd", vss="vss")
+    switch = core.pmos(w=core.min_width_nm, l=core.min_length_nm)
+    netlist.add("M1", switch, d="vvdd", g="vss", s="vdd", b="vdd")
+    netlist.add("Y", _OWN_CELL(p, pdk), top="vdd", bottom="vss")
+    return netlist.build("switched", [supply("vdd"), ground("vss")])
+
+
+def _own_cell(p: Length, pdk: Pdk) -> Block:
+    """A cell of the parent's own code that places a stage on its ports."""
+    netlist = Netlist()
+    netlist.add("Z", _POWERED(p, pdk), vdd="top", vss="bottom")
+    return netlist.build("own", [inout("top"), inout("bottom")])
+
+
+# The parent's own generator of that cell.
+_OWN_CELL = Generator("own", Length, _own_cell, _PARENT)
+
+
+def _lifetime(celsius: float, low: float = 0.9, high: float = 1.1) -> Lifetime:
+    """A use's requirements that state its chip's lifetime at `celsius`,
+    at supplies from `low` to `high` of the nominal."""
+    found = Lifetime()
+    found.lifetime.temperature.celsius = celsius
+    found.lifetime.supply_scales.extend(sorted({low, 1.0, high}))
+    return found
+
+
+def _use(target: str, requirements: Lifetime | None) -> Child:
+    """The stage at the short length as a child, `target`, with its use."""
+    return replace(
+        _child("stage", target, _POWERED, _SHORT),
+        spec=f"{__name__}:_LifetimeSpec",
+        requirements=requirements,
+    )
+
+
+def _parent_of(requirements: Lifetime | None) -> children.Parent:
+    return children.Parent(
+        "//ic/blocks/parent",
+        "sky130A",
+        _PARENT_GENERATOR,
+        _switched(_SHORT, _PDK),
+        requirements,
+    )
+
+
+class CoolerTest(unittest.TestCase):
+    """A child's use runs no cooler than its parent's, and on no less of
+    its supplies' range where it joins them."""
+
+    def test_a_child_as_hot_as_its_parent(self) -> None:
+        for celsius in (125, 150):
+            self.assertEqual(
+                cooler(_parent_of(_lifetime(125)), [_use("//t:x", _lifetime(celsius))]),
+                [],
+            )
+
+    def test_a_cooler_child(self) -> None:
+        (problem,) = cooler(
+            _parent_of(_lifetime(125)), [_use("//ic/blocks/stage", _lifetime(85))]
+        )
+        self.assertEqual(
+            problem,
+            "stage (//ic/blocks/stage) states a junction temperature of 85 °C, "
+            "cooler than //ic/blocks/parent's 125 °C on sky130A: a die has one "
+            "temperature, so the child's target would be qualified for a longer "
+            "life than it gets there; place a variant of it that states the "
+            "parent's",
+        )
+
+    def test_supplies_where_a_child_joins_its_parents(self) -> None:
+        """X1 on the parent's vdd, and Z in a cell of the parent's own
+        code, join its supply; X2, on the switch's vvdd, doesn't, so its
+        range isn't the parent's."""
+        joined = children.supplied(
+            _switched(_SHORT, _PDK), _PARENT_GENERATOR, [_use("//t:x", None)], _OTHERS
+        )
+        self.assertEqual(
+            joined, {"stage": [("X1", "vdd", "vdd"), ("Y/Z", "vdd", "vdd")]}
+        )
+        (problem,) = cooler(
+            _parent_of(_lifetime(125)), [_use("//t:x", _lifetime(125, 0.95, 1.05))]
+        )
+        self.assertEqual(
+            problem,
+            "stage (//t:x) states supplies of 0.95 to 1.05 of the nominal, which "
+            "don't cover //ic/blocks/parent's 0.9 to 1.1 on sky130A, though X1's "
+            "supply port vdd joins the parent's supply vdd (and 1 more "
+            "instance): place a variant of it that states the parent's range",
+        )
+        wider = _use("//t:x", _lifetime(125, 0.8, 1.2))
+        self.assertEqual(cooler(_parent_of(_lifetime(125)), [wider]), [])
+
+    def test_uses_without_an_electromigration_check_are_exempt(self) -> None:
+        """A child without one, or every child of a parent without one,
+        states no lifetime and is exempt."""
+        self.assertEqual(cooler(_parent_of(_lifetime(125)), [_use("//t:x", None)]), [])
+        self.assertEqual(cooler(_parent_of(None), [_use("//t:x", _lifetime(85))]), [])
+
+    def test_a_use_that_states_no_lifetime(self) -> None:
+        (problem,) = cooler(_parent_of(_lifetime(125)), [_use("//t:x", Lifetime())])
+        self.assertIn("//t:x on sky130A: its requirements don't set lifetime", problem)
+        (problem,) = cooler(_parent_of(Lifetime()), [_use("//t:x", _lifetime(125))])
+        self.assertIn(
+            "//ic/blocks/parent on sky130A: its requirements don't set", problem
+        )
+
+    def test_a_child_without_its_use(self) -> None:
+        """cooler needs each child's use, which only the children test's
+        arguments give."""
+        with self.assertRaisesRegex(ValueError, "no --child-use gives its use"):
+            cooler(_parent_of(_lifetime(125)), _CHILDREN)
+
+    def test_each_childs_use_from_its_own_argument(self) -> None:
+        """`--child-use` gives each child's spec and requirements, by its
+        field, an empty path for a child that states no lifetime; a use of
+        no child, two of one, or a child without one is an error."""
+        directory = Path(tempfile.mkdtemp())
+        path = directory / "requirements.textproto"
+        path.write_text(text_format.MessageToString(_lifetime(125)))
+        spec = f"{__name__}:_LifetimeSpec"
+        used = child_lib.with_uses(
+            _CHILDREN, [f"first|{spec}|{path}", f"second|{spec}|"]
+        )
+        self.assertEqual([c.spec for c in used], [spec, spec])
+        self.assertEqual(used[0].requirements, _lifetime(125))
+        self.assertIsNone(used[1].requirements)
+        for uses, error in (
+            (
+                [f"first|{spec}|", f"second|{spec}|", f"third|{spec}|"],
+                "names no child's field: third",
+            ),
+            ([f"first|{spec}|", f"first|{spec}|"], "gives first's use twice"),
+            ([f"first|{spec}|"], "gives no use of second"),
+        ):
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(ValueError, error):
+                    child_lib.with_uses(_CHILDREN, uses)
+
+
+class _LifetimeSpec(
+    Spec[Length, Lifetime],
+    no_operating_point="a fixture of the children test, whose uses it reads",
+    no_activity="a fixture of the children test, whose uses it reads",
+):
+    pass
+
+
 class MainTest(unittest.TestCase):
     """The test's program, as BUILD runs it, on files at absolute paths,
     which the runfiles give as they are."""
 
-    def run_main(self, length: int) -> tuple[int, str]:
+    def run_main(
+        self, length: int, uses: tuple[float, float] | None = None
+    ) -> tuple[int, str]:
+        """The test of a parent that places a stage `length` long, its first
+        child the stage at the short length; with `uses`, the parent's and
+        the child's temperatures, each in its requirements, else neither
+        with an electromigration check."""
         directory = Path(tempfile.mkdtemp())
         parent = directory / "parent.textproto"
         parent.write_text(text_format.MessageToString(units.nm(length)))
         child = directory / "stage.textproto"
         child.write_text(text_format.MessageToString(_SHORT))
+        given: list[str] = ["--no-electromigration-check=it has no layout"]
+        stated = ""
+        if uses is not None:
+            files = []
+            for name, celsius in zip(("parent", "child"), uses):
+                path = directory / f"{name}_requirements.textproto"
+                path.write_text(text_format.MessageToString(_lifetime(celsius)))
+                files.append(path)
+            given = [
+                f"--spec={__name__}:_LifetimeSpec",
+                f"--requirements-file={files[0]}",
+            ]
+            stated = str(files[1])
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
             status = children.main(
@@ -438,11 +629,29 @@ class MainTest(unittest.TestCase):
                     f"--generator={__name__}:_PARENT_GENERATOR",
                     "--pdk=sky130A",
                     f"--parameters-file={parent}",
+                    *given,
                     f"--child=first|//ic/blocks/stage|{__name__}:_STAGE|{child}",
+                    f"--child-use=first|{__name__}:_LifetimeSpec|{stated}",
                     f"--other=//ic/blocks/stage|{__name__}:_STAGE|{_STAGES}",
                 ]
             )
         return status, stdout.getvalue()
+
+    def test_a_child_cooler_than_its_parent_fails(self) -> None:
+        self.assertEqual(self.run_main(150, (125, 125))[0], 0)
+        status, out = self.run_main(150, (125, 85))
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            out,
+            "//ic/blocks/parent on sky130A places children whose uses run cooler "
+            "than its own, or on less of its supplies' range, or state no "
+            "lifetime:\n"
+            "  first (//ic/blocks/stage) states a junction temperature of 85 °C, "
+            "cooler than //ic/blocks/parent's 125 °C on sky130A: a die has one "
+            "temperature, so the child's target would be qualified for a longer "
+            "life than it gets there; place a variant of it that states the "
+            "parent's\n",
+        )
 
     def test_a_parent_that_places_its_child_at_its_parameters_passes(self) -> None:
         status, out = self.run_main(150)

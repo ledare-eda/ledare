@@ -47,8 +47,11 @@ variant's is its own, e.g. "//ic/blocks/buffer:inverter_x3".""",
         "children": """Dict from a field of the block's parameters to
 the child that fills it in, for a parent (`ledare_block`'s `children`): a
 struct of the child's `block`, its label, `generator`, `processes` and
-`parameters_files`, as the child's own LedareBlockInfo has them, from which
-the children test and a variant's parameters are built. Empty for a block
+`parameters_files`, from which the children test and a variant's
+parameters are built; its use, `spec`, `requirements_files`, `layout` and
+`no_electromigration_check`, which the children test reads (`cooler`);
+and its `known_overcurrents`, which the parent's electromigration test
+reads; as the child's own LedareBlockInfo has them. Empty for a block
 that names no children; a variant's are its block's.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.

@@ -108,7 +108,11 @@ inverter's 10 fF, and is the inverter's own target, as at that load it
 meets the inverter's energy budget too, and the inverter's delay rule
 applied there, a quarter over what the stage takes, as the inverter's
 limit is at 10 fF; its second stage is `inverter_x3`, with the buffer's
-load and limits of its own there. *Rejected:* a qualified grid of a block's
+load and limits of its own there. Of what a use requires, the children
+test checks one thing itself: that each child's lifetime is no cooler
+than the parent's, and covers its supplies where it joins them (specs.md,
+"A child's use runs no cooler than its parent's, ..."), as a die has one
+temperature. *Rejected:* a qualified grid of a block's
 parameters, as for a pcell (most points sizes that nobody uses, at a whole
 suite each, and nothing between the points checked); composition with
 unqualified child parameters, as it was (no test of the child draws the

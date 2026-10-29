@@ -254,9 +254,8 @@ message ElectromigrationReport {
   string cell = 1;
   string pdk = 2;
   // Why nothing was measured: the reason that the target gives in
-  // no_electromigration_check, that the spec declares no DC state and no
-  // activity, or that the cell places others. Empty where the check
-  // measured.
+  // no_electromigration_check, or that the spec declares no DC state and
+  // no activity. Empty where the check measured.
   string unchecked = 3;
   // The junction temperature that the use states, and the tabulated one
   // whose limits hold at it, in degrees Celsius.
@@ -359,4 +358,16 @@ message WireCurrent {
   // The drawn shapes of the net that a cross-section crosses, as their
   // rectangles.
   repeated string shapes = 12;
+  // In a cell that places others, measured flat: the instance one level
+  // down whose cell holds every shape that a cross-section crosses, or
+  // draws every cut, and the net as that cell names it; empty where the
+  // cell's own shapes are among them, or another instance's.
+  string instance = 15;
+  string instance_net = 16;
+  // For a wire over its limit, for a reader: the target of the child
+  // placed as `instance`, at its parameters, whose own known_overcurrents
+  // lists `instance_net` and the layer too. The shortfall counts against
+  // this layout all the same, whose known_overcurrents lists it, as this
+  // test has no figure of the child's own to compare with.
+  string inner = 17;
 }

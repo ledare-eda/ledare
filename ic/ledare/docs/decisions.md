@@ -215,8 +215,9 @@ spec declares, at the junction temperature and each supply that its use
 states and every MOSFET corner with every passive corner, the worst taken
 wire by wire, the current split over a mesh of each net's drawn metal, and
 a wire held to its limit at its cross-sections, a current that reverses by
-the figures that the PDK's source gives; a wire over its limit fails unless
-the block lists its net and layer, with the worst ratio accepted.
+the figures that the PDK's source gives, a block of blocks flat; a wire
+over its limit fails unless the block lists its net and layer, with the
+worst ratio accepted, in a child's cell too.
 [Details](decisions/verification.md#the-electromigration-test).
 
 **The extracted netlist retains schematic net names and wiring

@@ -95,7 +95,7 @@ with every passive corner. It is `ok`, or how many of the nets' layers
 have a wire or a cut over its limit, with those that
 `known_overcurrents` lists (a sweep doesn't read them); `-` if nothing
 was measured: a spec that declares no DC state and no activity, as the
-CDAC's, or a cell that places others; `error` if the check couldn't measure,
+CDAC's; `error` if the check couldn't measure,
 which `report.textproto` explains (a use that states no lifetime, say).
 `report.textproto` has each net's worst wire and cut on each layer, with
 their values against their limits and the state or activity, the

@@ -142,7 +142,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.circuit import intents as circuit_intents
 from ic.ledare.layout import cell_pb2, verification_pb2
 from ic.ledare.layout import fingers as fingers_lib
-from ic.ledare.layout.cell import Cell, Shape, from_library
+from ic.ledare.layout.cell import Cell, Nets, Shape, from_library
 from ic.ledare.layout.fingers import Finger
 from ic.ledare.layout.geometry import Rect, union_area
 from ic.ledare.layout.layout import LayoutGenerator
@@ -422,44 +422,13 @@ class _Measured:
         }
         # Each placed cell's nets as this cell names them: a block's ports
         # by the nets they are connected to, its other nets by their path.
-        self._names: dict[str, tuple[dict[str, str], str]] = {}
-        self._name_nets(cell, modules, "", {}, "")
+        self.net = Nets(cell, package).net
         self.metal: dict[str, list[Shape]] = defaultdict(list)
         for path, shape in cell.flat():
             if shape.layer in METALS:
                 self.metal[shape.layer].append(
                     Shape(shape.layer, shape.rect, self.net(path, shape.net))
                 )
-
-    def _name_nets(
-        self,
-        cell: Cell,
-        modules: Mapping[str, circuit_pb2.Module],
-        path: str,
-        outer: dict[str, str],
-        prefix: str,
-    ) -> None:
-        self._names[path] = (outer, prefix)
-        module = modules.get(cell.name)
-        if module is None or not module.HasField("netlist"):
-            return
-        connections = {
-            i.name: {c.port: self.net(path, c.net) for c in i.connections}
-            for i in module.netlist.instances
-        }
-        for instance in cell.instances:
-            self._name_nets(
-                instance.cell,
-                modules,
-                f"{path}/{instance.name}" if path else instance.name,
-                connections.get(instance.name, {}),
-                f"{prefix}{instance.name}/",
-            )
-
-    def net(self, path: str, net: str) -> str:
-        """Net `net` of the cell placed at `path`, as this cell names it."""
-        outer, prefix = self._names.get(path, ({}, f"{path}/" if path else ""))
-        return outer.get(net, prefix + net) if net else ""
 
 
 def _mosfets(module: circuit_pb2.Module) -> dict[str, circuit_pb2.Mosfet]:

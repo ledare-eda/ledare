@@ -1198,11 +1198,13 @@ circuit that the layout action drew (LedareLayoutInfo), and each DC
 state's and each activity's device currents (specs.md, "Hooks, DC states
 and activities") from a pool of its own,
 `name_<pdk>_electromigration_simulations` (`electromigration_simulations`
-in ic/ledare/spec/simulation.bzl), which its program plans, a DC state in
-two stages, the operating point with the schematic under test, then each
-device held at its terminals' voltages (operating_point.py), and an
-activity in one, its transient (below), as cached actions keyed by their
-requests. A rule
+in ic/ledare/spec/simulation.bzl), which its program plans from the
+circuit and the use, not the drawn cells, as the currents are theirs, so
+that a layout that draws the same circuit otherwise simulates nothing
+again: a DC state in two stages, the operating point with the schematic
+under test, then each device held at its terminals' voltages
+(operating_point.py), and an activity in one, its transient (below), as
+cached actions keyed by their requests. A rule
 writes its arguments from LedareBlockInfo and LedareLayoutInfo, as the
 symmetry test's. It isn't a case of the spec: it changes nothing that a
 spec measures, and a block that fails it isn't a known post-layout
@@ -1381,10 +1383,8 @@ cell under the pin, which would short a strap that a pin covers, and a
 pin whose middle or ends aren't over its net's metal fails. A net
 without a pin draws what it is fed. A later state, set or exit names the
 worst only where its current is larger beyond rounding, so that in a
-tree the typical set is named. A cell that places others, whose wires
-carry its children's currents, is reported as unchecked until blocks of
-blocks (step 6), and its target's opt-out stays as strict as any
-other's.
+tree the typical set is named. A cell that places others is measured
+flat (below).
 *Rejected:* each rectangle whole, as a chain of resistors along its
 longer side, as the proposal's probe built them (overlapping shapes
 become parallel wires and halve the current: the Miller OTA's `vdd`
@@ -1403,9 +1403,7 @@ point (at a wire's inside corner it peaks higher the finer the mesh,
 which the limits don't mean); measuring a corner overlap's diagonal (no
 layout draws one, and refusing it costs a block nothing); a wire as the
 shapes that a cross-section crosses (a rail that stubs join read as
-many, the Miller OTA's `vdd` `m1` as 21); refusing a cell that places
-others (a block of blocks with a DC state could never pass: its opt-out
-is refused, and `known_overcurrents` can't list what isn't measured);
+many, the Miller OTA's `vdd` `m1` as 21);
 Kirchhoff's law over a tree alone (the folded cascode's supplies have
 loops); Magic's `extresist` (its resistors have no widths, and it merges
 them); a poly shape as one node joining its contacts, as the probe made
@@ -1430,12 +1428,12 @@ the tap of its bulk's net nearest each finger (`_nearest_tap`), as the
 well carries it least far there and the check has no network of the
 well's resistance; a resistor's body's, the tap nearest each strip; a
 bulk whose net has no tap in the cell leaves through the substrate, past
-the cell's wires. A capacitor that draws current fails the test, as the
-check doesn't know where its current enters; none does at DC. The
-network is linear, so one solution per region where current enters, for
-each set of resistances and exit, gives every cross-section's and cut's
-current at every time as the regions' currents weighted, and each of the
-figures that the next entry holds is exact for currents linear between
+the cell's wires; a capacitor's, its plates where they face each other
+(below). The network is linear, so one solution per region where current
+enters, for each set of resistances and exit, gives every cross-section's
+and cut's current at every time as the regions' currents weighted, and
+each of the figures that the next entry holds is exact for currents
+linear between
 the transient's times (`_over_period`); what a net carries is reported
 as the average over the period of the larger of what its regions let in
 and what they draw, which counts current that flows between its regions,
@@ -1483,10 +1481,11 @@ average is near nothing. Between them it is stricter than the manual's
 rule read literally, by up to the two limits' ratio, 1.5: a strap at
 +1 mA half the period and −0.1 mA the other half is held at 1.68 of the
 unidirectional limit by its time average, where the bidirectional one
-would hold it at 1.25 (electromigration_test.py). GF180MCU gives no RMS figure, and neither
-source a peak one. A figure is read through `Tech.reversing_limit`,
-which raises where the descriptor gives none (0), and asked of through
-`Tech.gives`, so that a missing figure can't pass for a limit, and the
+would hold it at 1.25 (electromigration_test.py). GF180MCU gives no RMS
+figure, and neither source a peak one. A figure is read through
+`Tech.reversing_limit`, which raises where the descriptor gives none (0),
+and asked of through `Tech.gives`, so that a missing figure can't pass
+for a limit, and the
 rule is the descriptor's figures, not a case for a PDK. *Rejected:* a
 bidirectional figure for SKY130 derived from GF180MCU's ratio of its
 bidirectional to its steady figures (another process's ratio, which no
@@ -1495,6 +1494,92 @@ holds a current that reverses rarely, whose RMS is small); a threshold
 that classifies a current as reversing, as the bidirectional check
 alone would need (a constant that no source gives, and every
 transient's current reverses by a little).
+
+**A capacitor's current enters its plates where they face each other,
+shared by their areas.** A MIM capacitor's displacement current crosses
+its dielectric, so the check lets each terminal's current into the cells
+of its plate's mesh over the top plate's area, each by its area there:
+the top plate's (terminal a), a shape of a net on the top plate's layer
+of the PDK's capacitor rules, and the bottom plate's (terminal b), the
+shapes of a net on its layer that the top plate overlaps, under it, a
+face of its own under each top plate, so that two capacitors that share
+a bottom plate let each its current in under its own top plates
+(`plates`, a `Face` each). A device of several multipliers shares its
+current by its top plates' areas, and several on the same nets share
+theirs alike, as resistors share their strips. The plates' metal then
+carries it to their cuts and pins, the bottom plate's held to its metal's
+limit and the top plate's reported, as no source limits it. A capacitor
+that draws current where the cell has none of its plates fails, as a
+resistor without strips does. A resistor or a capacitor that draws less
+than 1 pA at every time draws none, where it has its strips or its
+plates too, as the check reads "draws current" for that refusal
+(`_FLOOR`): at a DC state a capacitor carries only the simulator's
+rounding, and a resistor in series with one, as the Miller OTA's nulling
+resistor, femtoamperes. Placed, the Miller OTA's compensation
+capacitor's rounding, about 0.1 pA on sky130A, differs at each of its
+corners, and moved `out`'s `m3` by 2.7e-9 of itself, past the rounding
+within which the report names the earliest condition, so that it named
+a passive corner rather than the typical one; with the floor, its
+figures are step 8's within 2e-13 of themselves. *Rejected:* its current
+at its plates' cuts, as a resistor's at its heads' contacts (the CDAC's
+units, `passives.capacitor_unit`, reach their bottom plates with a wire
+on the plate's own metal, no cut, and the bottom plate's metal would
+carry nothing); refusing a capacitor that draws current, as step 5 did
+(the DAC comparator and its CDAC would be refused once it has a spec);
+every passive's current placed however small (the rounding above); the
+floor for capacitors alone (a resistor's femtoamperes are as much
+rounding, and the refusal reads both alike); the floor for every device
+(a MOSFET's leakage is placed today, and every block's figures would
+move by it).
+
+**A block of blocks is measured flat, its children's wires carrying its
+currents, and every shortfall that it finds is its own, in a child's
+cell too.** The check takes the cell with the cells placed in it, at
+every level, as one (`Flat`): every shape where it is in the cell
+(`Cell.flat`), on its net as the cell names it, a child's port by the net
+that its instance joins it to and its other nets by their path,
+"X1/mid", as the matching test names them (`cell.Nets`); the cell's own
+pins, where a parent joins it, not its children's; and each device of
+the circuit at every level, named as its flat netlist names it,
+"XX1.M1", where the activity's and the DC states' currents come from
+(operating_point.py meters every level). So the parent's states and
+activities drive the whole, and its children's wires carry the currents
+that it puts through them, which their own tests, at their own uses,
+don't: the buffer's first stage drives the second's input rather than
+the inverter's 10 fF. A cell drawn elsewhere, whose shapes the check
+doesn't know, fails it. Every wire and cut over its limit counts against
+the parent, which lists it in its `known_overcurrents`, wherever it lies,
+as decision 6 holds a listed shortfall to a bound that the block states
+(proposals/electromigration.md): the parent's test has no figure of the
+child's own to compare its own with, so a shortfall excused as the
+child's could grow past what the child's own test finds, unseen. The
+report says whose a wire is, for a reader: the instance one level down
+whose cell holds every shape that a cross-section crosses, or every cut
+of an array (`WireCurrent.instance`, with its net as that cell names it,
+`instance_net`), and, where that instance is a child placed at its
+parameters whose own target lists that net and layer too, the child's
+target (`inner`), from the children and what their targets list, which
+the test gets from the parent's LedareBlockInfo (`--child`,
+`--known-child`); it doesn't check that the cell placed is the one that
+the child's own test measures, which the matching test does. No child
+lists a shortfall today, so the reading changes no verdict. *Rejected:*
+a block of blocks reported as unchecked, as steps 2 to 5 did (its wires,
+which carry its children's currents, would go unchecked, and a block of
+blocks with a DC state could never pass: its opt-out is refused, and
+`known_overcurrents` can't list what isn't measured); a shortfall in a
+child's cell the child's where its own target lists it within its
+`at_most` (a parent could drive a child's listed
+wire past the child's own figure, up to its bound, unseen, the growth
+that decision 6 rejects); a shortfall the child's, as the matching
+test's rule reads it, only where the child's own test finds it by as
+much, its own figure no less than the parent's (it waits for the check's
+report to be a build output, which a parent's test could read: the
+child's currents are its own pool's cached outputs, and measuring its
+cell takes 1 to 4 s, but its report is in its test's undeclared outputs,
+which no other target reads; framework_feedback.md); each child measured
+alone with the currents that the parent puts through its ports (the
+parent's wires over and between its children would go unchecked, and a
+child's cell isn't a cell with pins where the parent joins it).
 
 **Shortfalls are listed by PDK, net and layer, with the worst ratio
 accepted; a target opts out of the check by naming it.**
@@ -1516,8 +1601,8 @@ can't go stale; with it the test reports "unchecked: <why>". A block without a s
 too, as the rule is that an opt-out names the check, with a reason,
 wherever the check has nothing to read. It is the target's, a plain
 string, the same on every PDK, and a variant's own, as each is a use; a
-known shortfall listed where the check measures nothing (an opt-out, a
-block of blocks) fails. The targets that opt out today and the blocks
+known shortfall listed where the check measures nothing (an opt-out)
+fails. The targets that opt out today and the blocks
 that list shortfalls are in the proposal's steps 2 to 4 and 8 and the
 blocks' READMEs. *Rejected:* a report that fails nothing (a wire
 that wears out is a design error, and a report alone rewards no width);
@@ -1530,11 +1615,6 @@ that it misses).
 
 ## Deferred
 
-* **Electromigration of blocks of blocks.** The electromigration test
-  (above) checks no block of blocks, at a DC state or over an activity:
-  the buffer, which declares an activity, is reported as unchecked;
-  [proposals/electromigration.md](../proposals/electromigration.md)'s
-  step 6, decided and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks
   too large to extract flat (see "Post-layout netlists of hierarchical
   layouts are extracted flat").

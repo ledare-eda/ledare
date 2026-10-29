@@ -73,7 +73,11 @@ visibility(USERS)
 # decide on it, and the preamplifiers settle in half of it, while the
 # comparator resets, and recover from a large input within one (their
 # requirements' `clock_period`). Its origin isn't recorded: it has been
-# this since the StrongARM was added, as a constant of its spec.
+# this since the StrongARM was added, as a constant of its spec. The
+# inverter's requirement files and the buffer's BUILD file copy it as the
+# rate at which their activities cycle (`rate`), which a requirement file
+# can't load from here; ic/blocks/buffer:rate_test fails where a copy
+# disagrees.
 #
 # comparator_decision_time: the longest that the comparator may take to
 # decide comparator_smallest_input, from the clock's rising edge until its

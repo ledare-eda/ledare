@@ -184,14 +184,30 @@ gf180mcuD and 500 MHz on sky130A; and so is the lifetime, 125 °C and
 stage, so that the stage states no cooler temperature than the buffer
 (`_RATE`, `_ELECTROMIGRATION` and `_SHARED` in `BUILD.bazel`).
 
-The buffer's own electromigration test reports it as unchecked: its
-cell places its stages' cells, whose wires carry its currents, which
-blocks of blocks are, until step 6 of
-[proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md).
-`inverter_x3`'s test checks the second stage's cell alone, over its
-activity: at worst 0.55 of its limit on gf180mcuD, its sources' `m1`
-straps to the supplies' rails, 0.23 µm, 0.372 mA/µm on average at ss and
-1.1 of the supply, and 0.47 their one `via1` and `via2`, 0.085 mA; and
-0.46 on sky130A, `vdd`'s `m1`, 0.14 µm, 2.80 mA/µm RMS at ff and 1.1 of
-the supply. The first stage is the inverter's own target, at 0.07 and
-0.09 of its limits ([inverter](../inverter#electromigration)).
+The buffer's electromigration test measures its cell with its stages'
+cells, flat, over its activity: its wires and theirs carry what its
+input's cycling puts through them, the first stage driving the second's
+input and the second the 100 fF, at every MOSFET corner with every
+passive corner and 0.9, 1.0 and 1.1 of the supply. Without the PDK's
+resistors and capacitors, it draws the same at every passive corner,
+whose typical one each figure names. Each figure is of its limit, and
+each worst at 1.1 of the supply:
+
+| | gf180mcuD, 125 °C | sky130A, 90 °C |
+|---|---|---|
+| Worst | 0.56: the second stage's sources' `m1` straps to `vdd`'s and `vss`'s rails, 0.23 µm, 0.375 mA/µm on average, at ff | 0.44: the second stage's `vdd` `m1`, 0.14 µm, 2.68 mA/µm RMS, at ff |
+| The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.23: the one `via3` where `vdd` lands, 0.113 mA in one direction, at ss; 0.08 its `m4` supply wires |
+| The second stage alone (`inverter_x3`'s test, 20 ps input edges) | 0.55: the same straps, 0.372 mA/µm, at ss | 0.46: the same `m1`, 2.80 mA/µm RMS, at ff |
+
+So nothing falls short, and the buffer lists no `known_overcurrents`. In
+the buffer, the second stage's wires carry the most, as alone, its input
+driven by the first stage rather than by a 20 ps edge: a little more on
+gf180mcuD (0.375 against 0.372 mA/µm, at ff rather than ss) and a little
+less RMS on sky130A (2.68 against 2.80 mA/µm). No layer's worst wire is
+the first stage's, and `mid`, between them, carries at most 0.09 of its
+limit on gf180mcuD (a `via1`, 0.016 mA) and 0.10 on sky130A (`m2`,
+RMS). The children test
+checks that each stage's lifetime is the buffer's, as `_SHARED` and the
+inverter's requirement files state one chip's; and the buffer's
+`rate_test` that the rate of all three is the SAR ADC's comparator
+clock, which they copy.

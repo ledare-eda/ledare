@@ -11,8 +11,14 @@ from pathlib import Path
 from google.protobuf import text_format
 
 from ic.ledare import requirements
-from ic.ledare.parameters_pb2 import NoParameters, NoRequirements
-from ic.ledare.requirements_test_pb2 import Requirements
+from ic.ledare.parameters_pb2 import Electromigration, NoParameters, NoRequirements
+from ic.ledare.requirements_test_pb2 import (
+    Bare,
+    Lifetime,
+    Nested,
+    Requirements,
+    Twice,
+)
 from ic.ledare.spec.spec import Spec
 
 
@@ -371,6 +377,67 @@ class WriteTest(unittest.TestCase):
         text = (directory / "_NoRequirementsSpec.textproto").read_text()
         self.assertIn("which has no requirement file", text)
         self.assertEqual(text_format.Parse(text, NoRequirements()), NoRequirements())
+
+
+def _lifetime(
+    celsius: float | None = 125, scales: tuple[float, ...] = (0.9, 1.0, 1.1)
+) -> Electromigration:
+    """A use's lifetime: its junction temperature, if any, and supplies."""
+    found = Electromigration(supply_scales=scales)
+    if celsius is not None:
+        found.temperature.celsius = celsius
+    return found
+
+
+class LifetimeTest(unittest.TestCase):
+    """A use's lifetime, found by its type."""
+
+    def test_found_by_its_type(self) -> None:
+        stated = Lifetime(lifetime=_lifetime(), load=1)
+        self.assertEqual(
+            requirements.lifetime(stated, "//t:t", "gf180mcuD"), _lifetime()
+        )
+
+    def test_what_a_use_leaves_out(self) -> None:
+        cases = [
+            (Bare(load=1), "have no field of type ledare.Electromigration"),
+            (Nested(inner=Lifetime(lifetime=_lifetime())), "have no field of type"),
+            (
+                Twice(hot=_lifetime(), cold=_lifetime()),
+                "have 2 fields of type ledare.Electromigration, hot, cold",
+            ),
+            (Lifetime(load=1), "don't set lifetime"),
+            (
+                Lifetime(lifetime=_lifetime(celsius=None)),
+                "lifetime states no temperature",
+            ),
+            (
+                Lifetime(lifetime=_lifetime(scales=())),
+                "lifetime states no supply_scales",
+            ),
+            (
+                Lifetime(lifetime=_lifetime(scales=(1.0, 0.9, 1.0))),
+                "lifetime.supply_scales states 1 twice: each supply once",
+            ),
+            (
+                Lifetime(lifetime=_lifetime(scales=(0.9, 0.0))),
+                "lifetime.supply_scales states 0, which is no supply",
+            ),
+            (
+                Lifetime(lifetime=_lifetime(scales=(-1.1,))),
+                "lifetime.supply_scales states -1.1, which is no supply",
+            ),
+        ]
+        for stated, error in cases:
+            with self.subTest(error=error):
+                with self.assertRaisesRegex(
+                    requirements.RequirementError, f"//t:t on gf180mcuD: .*{error}"
+                ):
+                    requirements.lifetime(stated, "//t:t", "gf180mcuD")
+        # A stated 0 C is a temperature.
+        requirements.lifetime(
+            Lifetime(lifetime=_lifetime(celsius=0)), "//t:t", "gf180mcuD"
+        )
 
 
 if __name__ == "__main__":

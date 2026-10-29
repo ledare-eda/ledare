@@ -171,7 +171,9 @@ py_library(
     srcs = ["child.py"],
     deps = [
         ":parameters",
+        ":requirements",
         "//ic/ledare/schematic",
+        "//ic/ledare/spec",
         "//tools/python:protobuf",
     ],
 )
@@ -214,7 +216,9 @@ py_library(
         ":arguments",
         ":child",
         ":parameters",
+        ":parameters_py_pb2",
         ":requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
@@ -232,6 +236,7 @@ py_test(
         ":child",
         ":children",
         ":parameters_py_pb2",
+        ":requirements_test_py_pb2",
         ":units",
         ":units_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -250,6 +255,8 @@ py_library(
     name = "requirements",
     srcs = ["requirements.py"],
     deps = [
+        ":parameters",
+        ":parameters_py_pb2",
         "//ic/ledare/spec",
         "//tools/python:protobuf",
     ],

@@ -47,7 +47,8 @@ max_area { square_meters: 38.25e-12 }
 # cycles at it, and no logic of the converter's faster
 # (ic/ledare/docs/proposals/electromigration.md, step 5). It is a copy of
 # that clock, which a requirement file can't load: a change of the clock
-# is to be made here too, and in the buffer's `_RATE`, which copies this.
+# is to be made here too, and in the buffer's `_RATE`, which copies this;
+# the buffer's rate_test fails until both are.
 rate { hertz: 200e6 }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
