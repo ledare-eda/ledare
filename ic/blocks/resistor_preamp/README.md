@@ -352,24 +352,25 @@ The electromigration test (`:resistor_preamp_sky130A_electromigration`)
 holds the picture's wires and cuts to SKY130's limits at its use's 90 °C
 (its standard cells' tech LEF, the only temperature that it covers;
 `SAR_ADC`), at the DC state that the spec declares, at every MOSFET
-corner, with resistors typical, and 0.9, 1.0 and 1.1 of the supply. The
-tail's current, 0.417 mA at most, eight times the bias current, reaches
-the loads from `vdd`'s straps at the cell's edges along one `m1` run at
-`m1`'s least width, 0.14 µm, which lands on each strap through one
-`via1`. Where a parent joins `vdd`
-at one strap alone, all of it runs through that end of the run, 2.98 mA
-per µm, 1.06 of the limit, and through that `via1`, 0.417 mA, 1.44 of
-it. A `width` on `vdd` sizes its wires from `m2` up and leaves the `m1`
+corner with every passive corner, and 0.9, 1.0 and 1.1 of the supply.
+The tail's current, eight times the bias current, 0.422 mA at most at ss
+with the loads' low resistances (passives `ll`) and 0.9 of the supply,
+1.1 % more than the typical corners' 0.417 mA, reaches the loads from
+`vdd`'s straps at the cell's edges along one `m1` run at `m1`'s least
+width, 0.14 µm, which lands on each strap through one `via1`. Where a
+parent joins `vdd` at one strap alone, all of it runs through that end
+of the run, 3.01 mA per µm, 1.08 of the limit, and through that `via1`,
+0.422 mA, 1.45 of it. A `width` on `vdd` sizes its wires from `m2` up and leaves the `m1`
 run, and the via where an `m1` run meets a strap, as they are (with
 `vdd`'s straps 0.6 µm wide, both carry what they did), so
 `known_overcurrents` lists them until step 7 of
 [proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md)
 changes the layout. Everything else is within its limit: the `via2` above
-that `via1` at 0.87, each output's `via1` where its load's lower run lands
-on its column at 0.72 (0.209 mA), `vss`'s landings on the base tap's rail
+that `via1` at 0.88, each output's `via1` where its load's lower run lands
+on its column at 0.73 (0.211 mA), `vss`'s landings on the base tap's rail
 at 0.64 and its `m3` straps at 0.23. `li` and the contacts, which the LEF
 doesn't limit, are reported with their worst values, the resistors'
-heads' contacts 0.104 mA a cut.
+heads' contacts 0.105 mA a cut.
 
 ## Reproducing comparisons
 

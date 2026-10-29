@@ -156,7 +156,12 @@ explicit; the build refuses a target that would hide that state.
 PDK for a device class; one that names a PDK-specific cell supports only
 that PDK. Each target is for one PDK, not a global flag, so one build
 checks every supported process. Corners vary MOSFETs only, and mixed
-corners are named NMOS first: "fs" is a fast NMOS with a slow PMOS.
+corners are named NMOS first: "fs" is a fast NMOS with a slow PMOS. The
+resistors' and capacitors' corners are a dimension of their own, the
+resistance's letter first ("hl"), as SKY130 pairs them; a condition that
+names none has typical resistors and capacitors, and a circuit without the
+PDK's simulates at the typical ones whichever it names, which holds while
+no MOSFET's model reads their parameters (a conformance case on each PDK).
 [Details](decisions/pdks_and_tools.md#pdks).
 
 **Tools and PDKs are pinned and hermetic.** Simulation, DRC and LVS use
@@ -207,11 +212,11 @@ simulation alone cannot establish that the circuit is the intended one.
 **A layout's wires and cuts are held to the PDK's electromigration
 limits** at the DC states and over the periods of the activities that its
 spec declares, at the junction temperature and each supply that its use
-states and every MOSFET corner, the worst taken wire by wire, the current
-split over a mesh of each net's drawn metal, and a wire held to its limit
-at its cross-sections, a current that reverses by the figures that the
-PDK's source gives; a wire over its limit fails unless the block lists
-its net and layer, with the worst ratio accepted.
+states and every MOSFET corner with every passive corner, the worst taken
+wire by wire, the current split over a mesh of each net's drawn metal, and
+a wire held to its limit at its cross-sections, a current that reverses by
+the figures that the PDK's source gives; a wire over its limit fails unless
+the block lists its net and layer, with the worst ratio accepted.
 [Details](decisions/verification.md#the-electromigration-test).
 
 **The extracted netlist retains schematic net names and wiring

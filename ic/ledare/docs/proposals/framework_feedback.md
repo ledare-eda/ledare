@@ -238,20 +238,6 @@ history.
   reads no deck; the conformance tests check simulation only.
   *Proposal:* a test per descriptor that compares the rules it states
   with the deck's.
-- **No dimension of conditions for the resistors' and capacitors'
-  corners** (!249). decisions/pdks_and_tools.md, "Corners vary MOSFETs
-  only", says that they "will be a separate dimension of conditions";
-  none exists, so no spec and no check simulates GF180MCU's `res_ff` and
-  `res_ss` sections or SKY130's `ll`, `hh`, `hl` and `lh`, though a
-  resistor's current moves with them. The electromigration check holds
-  the voltage divider to its limits with typical resistors: at `res_ff`,
-  its MOSFETs at tt, it draws 1.243 times as much (306 µA at 125 °C and
-  1.1 of the supply), its worst wire 1.99 of its limit rather than 1.60,
-  and wires and cuts that pass at typical resistors would fall short
-  (electromigration.md, "What it would find today"). *Proposal:* the
-  dimension that the decision names, each descriptor giving its sections,
-  which specs and the electromigration check could then take:
-  electromigration.md's step 8 plans it for the check.
 
 ## Footguns
 
@@ -413,14 +399,16 @@ history.
   *Proposal:* the union of a net's shapes on a layer, as rectangles on
   the shapes' own edges, in geometry.py, for a check that measures
   metal.
-- **`corners()` is a constant, not the PDK's list** (!249).
+- **`corners()` is a constant, not the PDK's list** (!249, !255).
   `conditions.corners()` returns `ALL_CORNERS` and doesn't read the
-  descriptor's `simulation.corners`; pdk_test.py pins every descriptor's
-  list to the same five, so a PDK with another list fails there. But
+  descriptor's `simulation.corners`, nor `passive_corners()` each MOSFET
+  corner's `passive_corners`; pdk_test.py pins every descriptor's lists to
+  the same five each, so a PDK with another list fails there. But
   `Conditions.resolve(pdk)` has the PDK, and electromigration.md said
   "the descriptor's `corners`, which `corners()` reads", until !249's
-  review. *Proposal:* `corners()` resolved against the descriptor, or
-  its docstring naming the test that pins the two together.
+  review. *Proposal:* `corners()` and `passive_corners()` resolved
+  against the descriptor, or their docstrings naming the test that pins
+  them together.
 - **A field of a check's report redraws every block's layout** (!249).
   spec_report.proto imports verification.proto for `LvsReport` alone,
   and every block's code depends on `//ic/ledare/spec:spec`, whose
@@ -568,7 +556,14 @@ history.
   their own, parse the parameters, build the schematic and read the
   requirements (`requirements.read`). *Proposal:* one function that
   builds a block's spec from its references and files, which each calls.
-
+- **The Miller OTA's passive-corner checks are a tool that patches the
+  descriptor** (!255). `sky130_passive_sweep` runs the block's sweep
+  with one of the descriptor's passive corners in place of the typical
+  one, as its spec's tests name none; since step 8 a test can name them
+  (decisions/specs.md, "A test names the passive corners at which it
+  measures, ..."). *Proposal:* the Miller OTA's phase-margin tests name
+  the passive corners, in an MR of the block's own that measures what
+  its results and its simulations become, and the tool goes.
 - **A hook declares one case a method** (!254). The comparators declare
   four activities each, the smallest input of either sign at either end
   of their input range, as four one-line methods calling one helper, and
@@ -765,7 +760,10 @@ history.
   to a comment, draws every block's layout on the PDK again and reruns its
   spec checks, and every block's LVS and extraction on both PDKs, though
   nothing drawn changes. !238 changed both descriptors, and then
-  sky130A's comment that cites its MIM plate's resistance. *Proposal:*
+  sky130A's comment that cites its MIM plate's resistance; !255 gave
+  each MOSFET corner its passive corners, and so drew every layout and
+  reran every DRC, LVS and extraction on both PDKs again, though no deck
+  at typical passives changed. *Proposal:*
   the descriptor's sections in files of their own (`layout`,
   `simulation`, `electromigration`), each tool depending on those that it
   reads, and LVS's and the extraction's tools on their process's alone.
@@ -802,6 +800,17 @@ history.
 - **`lowering.py` is about 2,770 lines**, `_lower` about 1,140 of them
   (!188); a rebase conflicted in five places. *Proposal:* split the
   lowering into stages.
+- **`measure_entering` holds two checks in one loop** (!255). The
+  electromigration check's DC states and its activities are recorded in
+  one 250-line function, component by component, through `_currents` and
+  `_record`; !254 and !255 changed it at once, and rebasing !255 on !254
+  took rewriting both calls by hand. The activity's call solves a unit of
+  current into each region, and two regions can enter a component alike
+  (none at all, where every contact of each is on the exit), which
+  !255's deduplication of repeated vectors would have merged into one
+  column had `_currents` not returned each vector's column. *Proposal:*
+  a function each for a DC state's figures and an activity's, which take
+  a component's solutions, so that a change to one leaves the other.
 - **A solver action's start outweighs a session on gf180mcuD** (!249).
   Each session of a pool is an action of its own (`_solve` in
   ic/ledare/spec/simulation.bzl), most of whose time on gf180mcuD is the

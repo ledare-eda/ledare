@@ -63,12 +63,12 @@ def describe_limit(limit: spec_report_pb2.Limit) -> str:
 
 def describe_condition(condition: spec_report_pb2.Condition) -> str:
     """A condition as a report records it: "ss, 125 °C, vdd 1.62 V, vcm=0.9",
-    with its Monte Carlo sample's number, if any."""
-    parts = [
-        condition.corner,
-        f"{condition.temperature_c:g} °C",
-        f"vdd {condition.supply:.4g} V",
-    ]
+    with its passive corner where it isn't the typical one ("ss, passives
+    hl, ..."), and its Monte Carlo sample's number, if any."""
+    parts = [condition.corner]
+    if condition.passive_corner:
+        parts.append(f"passives {condition.passive_corner}")
+    parts += [f"{condition.temperature_c:g} °C", f"vdd {condition.supply:.4g} V"]
     parts += [f"{value.name}={value.value:g}" for value in condition.values]
     if condition.sample:
         parts.append(f"sample {condition.sample}")

@@ -80,28 +80,139 @@ source_drain {
 simulation {
   mosfet_form: SUBCIRCUIT
   length_unit_m: 1e-6
+  # SKY130's library pairs each MOSFET corner with each corner of its
+  # resistors and capacitors in a section of its own, which includes the
+  # MOSFET corner's files in corners/ and the passive corner's in r+c/,
+  # and has no section of either alone: "ff_hl" is ff's MOSFETs with high
+  # resistance and low capacitance, "ff" ff's with typical ones, "hl" the
+  # typical MOSFETs' with hl's. So each passive corner of a MOSFET corner
+  # is the section of the two, and the MOSFET corner has no section of its
+  # own. Each r+c/ file sets the resistors and the capacitors together,
+  # with the metals' resistances and widths: "hh" takes the metals'
+  # resistances 70 % of the way to their extreme (met1 0.139 ohm a square
+  # in r+c/res_high__cap_high.spice, against 0.125 typical and 0.145 in
+  # "hl"), and "hl" all of the way. The high-resistance poly resistors'
+  # spread is the same in both, but generic poly (53.52 against 55.80 ohm
+  # a square), its contacts and the diffusion and well resistances differ.
+  #
+  # SKY130 names its mixed MOSFET corners PMOS first: its "fs" sections
+  # have a slow NMOS and a fast PMOS (checked by conformance_test).
+  # Ledare's names are NMOS first, as in GF180MCU, so they map to the
+  # opposite sections.
   corners {
     name: "ff"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff" }
+    passive_corners {
+      name: "hh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_hh" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_hl" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_lh" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff_ll" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ff" }
+    }
   }
-  # SKY130 names its mixed corners PMOS first: its "fs" section has a slow
-  # NMOS and a fast PMOS (checked by conformance_test). Ledare's names are
-  # NMOS first, as in GF180MCU, so they map to the opposite sections.
   corners {
     name: "fs"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
+    passive_corners {
+      name: "hh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_hh" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_hl" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_lh" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf_ll" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "sf" }
+    }
   }
   corners {
     name: "sf"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
+    passive_corners {
+      name: "hh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_hh" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_hl" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_lh" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs_ll" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "fs" }
+    }
   }
   corners {
     name: "ss"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss" }
+    passive_corners {
+      name: "hh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_hh" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_hl" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_lh" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss_ll" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ss" }
+    }
   }
   corners {
     name: "tt"
-    libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "tt" }
+    passive_corners {
+      name: "hh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "hh" }
+    }
+    passive_corners {
+      name: "hl"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "hl" }
+    }
+    passive_corners {
+      name: "lh"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "lh" }
+    }
+    passive_corners {
+      name: "ll"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "ll" }
+    }
+    passive_corners {
+      name: "tt"
+      libs { file: "sky130A/libs.tech/ngspice/sky130.lib.spice" section: "tt" }
+    }
   }
   mismatch_params { name: "mc_mm_switch" value: "1" }
   process_params { name: "mc_pr_switch" value: "1" }

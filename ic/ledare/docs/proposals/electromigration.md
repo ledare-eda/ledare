@@ -1,12 +1,12 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); steps 1 to 5 are built (!233, !238, !249,
-!250, !254), their decisions recorded in decisions/specs.md and
-decisions/verification.md, and the rest isn't. A probe in `scratch/`
-built the network that it proposes and measured what the check would
-find, and steps 2 to 5's checks measured it again ([What it would find
-today](#what-it-would-find-today)).
+([Decisions](#decisions)); steps 1 to 5 and 8 are built (!233, !238,
+!249, !250, !254, !255), their decisions recorded in decisions/specs.md,
+decisions/verification.md and decisions/pdks_and_tools.md, and the rest
+isn't. A probe in `scratch/` built the network that it proposes and
+measured what the check would find, and steps 2 to 5's and 8's checks
+measured it again ([What it would find today](#what-it-would-find-today)).
 
 ## Summary
 
@@ -16,12 +16,12 @@ had nothing that rewarded it
 ([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
 a search that narrowed a supply to save area met no check, and the
 folded cascode's supplies were as wide as its parameter file's arithmetic
-said, which nothing verified. Steps 2 to 5 check it on GF180MCU and
-SKY130, at every MOSFET corner, with resistors and capacitors typical,
-and each supply that the use states, at a block's DC states and over its
-activities, the comparators', the inverter's and its variant's; blocks
-of blocks are decided and not built, and the resistors' and capacitors'
-corners aren't simulated until step 8 (decisions/verification.md,
+said, which nothing verified. Steps 2 to 5 and 8 check it on GF180MCU
+and SKY130, at every MOSFET corner with every corner of the resistors and
+capacitors, and each supply that the use states, at a block's DC states
+and over its activities, the comparators', the inverter's and its
+variant's; blocks of blocks are decided and not built
+(decisions/verification.md,
 "Deferred"). This proposal adds:
 
 - **Hooks that a spec declares, first**: a spec states facts about the
@@ -48,8 +48,8 @@ corners aren't simulated until step 8 (decisions/verification.md,
   design manual (14.2), SKY130's from its standard cells' tech LEF, at
   90 °C only.
 - **Each wire's current** in every DC state that the spec declares, at
-  the use's temperature and supplies and every MOSFET corner, with
-  resistors and capacitors typical, split over each
+  the use's temperature and supplies and every MOSFET corner with every
+  corner of the resistors and capacitors (from step 8), split over each
   net's drawn metal by a resistor network that Ledare builds from the
   cell's own shapes, at the descriptor's typical, high and low
   resistances; the current leaves at each pin alone, at either end or
@@ -64,8 +64,9 @@ corners aren't simulated until step 8 (decisions/verification.md,
   blocks of blocks, whose children's uses may state no cooler
   temperature than their parent's.
 - **Then the resistors' corners, and the cost cut**: a dimension of
-  conditions for the resistors' corners, which the check simulates with
-  every MOSFET corner (step 8); one session for a corner's supplies
+  conditions for the resistors' and capacitors' corners, which the check
+  simulates with every MOSFET corner (step 8, built); one session for a
+  corner's supplies
   (step 9), and a sweep's DC currents simulated once for all its
   variants (step 10).
 - **Then every shortfall fixed**: a block that lists one changes its
@@ -276,12 +277,13 @@ quietly. So both are requirements:
   the process and the field. A use whose target lists
   `no_electromigration_check` states neither; every other use must.
 - **The currents are simulated at the temperature and at each supply,
-  at every corner that the PDK's models define**: `corners()`, which
-  returns `ALL_CORNERS` and doesn't read the descriptor, but which
-  pdk_test.py pins equal to every descriptor's list, the MOSFET corners,
-  with resistors and capacitors typical (decisions/pdks_and_tools.md,
-  "Corners vary MOSFETs only"); and the limits are taken at the
-  temperature ([At the use's temperature](#at-the-uses-temperature)).
+  at every corner that the PDK's models define**: the MOSFET corners,
+  `corners()`, each with every corner of the resistors and capacitors,
+  `passive_corners()` (from step 8; decisions/pdks_and_tools.md,
+  "Corners vary MOSFETs only; ..."), which return `ALL_CORNERS` and
+  `ALL_PASSIVE_CORNERS` and don't read the descriptor, but which
+  pdk_test.py pins equal to every descriptor's lists; and the limits are
+  taken at the temperature ([At the use's temperature](#at-the-uses-temperature)).
   The corners are all that the check chooses: a use can't choose its
   die's corner, and their list is the PDK's.
 - **The check finds the requirement by its type.** It looks among the
@@ -557,7 +559,8 @@ test's drops: it simulates it, then holds a copy of each device at its
 terminals' voltages, as ngspice reports currents only of voltage
 sources and both PDKs wrap their MOSFETs in subcircuits. The check runs
 it for every state that the spec declares, at the use's temperature,
-every MOSFET corner and supply, and takes, wire by wire, the worst. On the
+every MOSFET corner with every passive corner, and every supply, and
+takes, wire by wire, the worst. On the
 folded cascode at 125 °C, the worst corner and supply exceed tt and the
 nominal supply by up to 4 % (the tail's 256 to 265 µA and `vss`'s 554
 to 557 µA, at ff and 1.1 of the supply). Each device's current is
@@ -713,11 +716,13 @@ The test prints the shortfalls, and a sweep counts them in a column,
 `em`, as `match` counts the matching test's.
 
 **What it costs.** A DC state at one condition is two ngspice sessions:
-0.1 s on gf180mcuD, about 13 s on sky130A, most of it loading the
-models, so 15 conditions cost about 3 minutes of CPU per state on
-sky130A, in parallel and cached until the block's schematic or bench
-changes. The networks and their solutions: under 20 s a block at the
-three sets of resistances (the folded cascode's, in the probe). A
+0.1 s on gf180mcuD, and on sky130A about 13 s when this was written, most
+of it loading the models, so 15 conditions cost about 3 minutes of CPU per
+state there, in parallel and cached until the block's schematic or bench
+changes; since !253 a sky130A session loads its corner's sections alone, in
+about 1 s (steps 3, 4 and 8 measured what they cost, step 8 at five times
+the conditions). The networks and their solutions: under 20 s a block at
+the three sets of resistances (the folded cascode's, in the probe). A
 switching block's transient costs one simulation per corner and supply
 of a few periods.
 
@@ -881,7 +886,8 @@ its `m1` at 1.99 of its limit rather than 1.60, and wires and cuts that
 pass at typical resistors falling short: the contacts on the resistors'
 heads at 1.09, and the two-and-two variant's `m3` straps at 1.22, 0.98
 at typical resistors; and at `res_ss`, which draws less, the two-and-two
-variant's `m1` still at 1.003. Step 8 adds these corners.
+variant's `m1` still at 1.003. Step 8 added these corners, and its check
+found the same (below).
 
 Step 4's check measured every block on sky130A at 90 °C, at every MOSFET
 corner, with resistors and capacitors typical, and 0.9, 1.0 and 1.1 of
@@ -944,6 +950,37 @@ their transients average 47 to 73 µA (the StrongARM) and 86 to 145 µA
 (the double tail) at the typical corner and the nominal supply, at
 either end of the input range, and the double tail's 222 µA at sf and
 1.1 of the supply on sky130A.
+
+Step 8's check measured every block again on both PDKs, at every MOSFET
+corner with every passive corner, at the same temperatures and supplies,
+75 conditions a DC state or an activity. A transistor's current is the
+same at every passive corner, to the bit, so every block whose currents
+no resistor carries keeps its figures and the conditions that name them,
+the switching blocks' over their activities too (the Miller OTA's
+compensation resistor carries none at DC; only femtoamperes through it
+moved). A resistor's current is the most at the low resistances, `ll`
+and `lh`, whose resistors are alike (GF180MCU's `res_ff`, SKY130's poly
+resistors at the low end of their spread), and `ll`, the first, is named.
+The figures that moved, of their limits:
+
+| Block | Steps 3 and 4: every MOSFET corner, typical passives | Step 8: with every passive corner, and where |
+|---|---|---|
+| Voltage divider, gf180mcuD (0.246 to 0.306 mA, 1.243 times) | `m1` from each head 1.599; `vin`'s and `vss`'s `via1` and `via2` 1.369, their `m3` straps 1.314; the heads' contacts 0.880 | 1.988; 1.702, 1.633; 1.094, now short; at tt, passives ll, 125 °C and 1.1 of the supply |
+| Its two-and-two variant (0.185 to 0.230 mA) | `m1` 1.200; the vias 1.027; the `m3` straps 0.985; the heads' contacts 0.660 | 1.491; 1.276; 1.225, now short; 0.821; there too |
+| Voltage divider, sky130A (0.104 to 0.123 mA, 1.181 times) | `vin`'s and `vss`'s `via1` 0.358 | 0.423, at tt, passives ll, 90 °C and 1.1 of the supply |
+| Its two-and-two variant | 0.268 | 0.317, there too |
+| Resistor-load preamplifier, sky130A (0.417 to 0.422 mA) | `vdd`'s `via1` 1.438, its `m1` run 1.064 | 1.454 and 1.076, at ss, passives ll, 90 °C and 0.9 of the supply |
+
+So the divider's figures are what the probe found at `res_ff`, 1.99 and
+1.09, and the variant's `m3` straps 1.22; its and its variant's bounds
+rise where the figures passed them, and they list the heads' contacts and
+the variant's straps, until step 7 fixes them (decision 17). The
+resistor-load preamplifier's tail current moves 1.1 % with its loads'
+resistance, and its `via1`'s bound rises from 1.45 to 1.5. Every other
+block is where steps 3 and 4 left it: on gf180mcuD the folded cascode at
+0.924, the preamplifier at 0.938, the power switch at 0.797 and the Miller
+OTA's listed figures at 2.778; on sky130A the Miller OTA at 0.605 and the
+power switch at 0.245.
 
 The two blocks whose widths are stated, in detail, the folded cascode
 at typical / high / low resistances where they differ:
@@ -1089,15 +1126,13 @@ order in which they're built is their own: step 8 is built before step
    rather than ngspice's 0.04 s: 6 to 25 s of action time a state, where
    [The check](#the-check) estimated 1.5 s; on sky130A, whose sessions
    take about 7.7 s of CPU (step 4), the start is negligible. Not built:
-   the resistors' and capacitors' corners, which the conditions have no
-   dimension for (decisions/pdks_and_tools.md, "Corners vary MOSFETs
-   only"), though both PDKs' models define them (GF180MCU's `res_ff` and
-   `res_ss`, SKY130's `ll`, `hh`, `hl` and `lh`), and at which a
-   resistor's current moves: the divider's 1.243 times as much at
+   the resistors' and capacitors' corners, which the conditions had no
+   dimension for, though both PDKs' models define them (GF180MCU's
+   `res_ff` and `res_ss`, SKY130's `ll`, `hh`, `hl` and `lh`), and at
+   which a resistor's current moves: the divider's 1.243 times as much at
    `res_ff`, its worst wire at 1.99 of its limit, and new shortfalls, its
    two-and-two variant's `m3` straps at 1.22 ([What it would find
-   today](#what-it-would-find-today); decisions/verification.md,
-   "Deferred"). Step 8 adds them.
+   today](#what-it-would-find-today)). Step 8 added them.
 4. **SKY130's limits**: the LEF's, read per cut, at 90 °C; the sky130A
    uses at 90 °C; and the resistor-load preamplifier measured again on
    its picture, which draws it since !210 and can state a `width`
@@ -1113,8 +1148,8 @@ order in which they're built is their own: step 8 is built before step
    sky130A use states 90 °C and supplies of 0.9, 1.0 and 1.1, the SAR
    ADC's blocks through `SAR_ADC`, so every block with a layout and a DC
    state is checked there, at every MOSFET corner, with resistors and
-   capacitors typical until step 8. Only the resistor-load preamplifier
-   falls short, `vdd`'s `m1` run from the loads to a strap and its
+   capacitors typical, which step 8 then varied. Only the resistor-load
+   preamplifier falls short, `vdd`'s `m1` run from the loads to a strap and its
    `via1`, 1.06 and 1.44 of their limits, which no `width` reaches, and
    lists them until step 7 ([What it would find
    today](#what-it-would-find-today)).
@@ -1244,6 +1279,64 @@ order in which they're built is their own: step 8 is built before step
    against 246.5 µA, its `m1` at 1.99 of its limit rather than 1.60, and
    the contacts on its resistors' heads at 1.09; at `res_ss` its
    two-and-two variant's `m1` is still at 1.003.
+   **Built** (!255): the passive corners are a dimension of conditions,
+   `passive_corners()` and a `Condition`'s `passive_corner`
+   (ic/ledare/spec/conditions.py), "tt", "ll", "hh", "hl" and "lh", the
+   resistance's letter first, as SKY130's library pairs them. Each
+   descriptor gives each MOSFET corner its sections and then each of its
+   passive corners' (`Corner.passive_corners` in pdk.proto), which a deck
+   includes in that order: SKY130's own section of the two ("ff_hl"), as
+   its library has no section of either alone, and GF180MCU's MOSFET
+   corner's section with a resistors' section and a capacitors' ("res_ss"
+   and "mimcap_ff"). The open questions, decided here
+   (decisions/pdks_and_tools.md, "Corners vary MOSFETs only; ...", and
+   decisions/specs.md, "A test names the passive corners at which it
+   measures, ..."): SKY130's coupled sections are the dimension, resistors
+   and capacitors together, as none of its files gives a resistors' corner
+   with typical capacitors; and a test names the passive corners at which
+   it measures, typical where it names none, which no spec does yet. A
+   deck at typical passives is the one that its MOSFET corner alone was,
+   byte for byte, so no spec's or check's result moved and their
+   simulations stayed cached: ten spec reports rebuilt here, before and
+   after layout, are the same, and every pool's sessions at typical
+   passives hit the cache. The check simulates every MOSFET corner with
+   every passive corner at each supply, 75 conditions at three supplies,
+   150 sessions a state, the full product, as which corners count is the
+   PDK's. A circuit without the PDK's resistors and capacitors simulates
+   at the typical passive corner whichever its condition names, as no
+   MOSFET's model reads their parameters, which a conformance case checks
+   on each PDK (decisions/netlists_and_simulation.md, "A circuit without
+   the PDK's resistors and capacitors ..."), so that a block without them,
+   30 of the 37 DC states, simulates 30 sessions a state, as before, and
+   so do the switching blocks' activities (step 5), whose benches load
+   them with ideal elements: their transients at the 25 corner pairs are
+   the 300 sessions that they were at the MOSFET corners; and the check
+   solves a state at a condition whose currents into a net repeat an
+   earlier one's once, so that its test takes what it took (the current
+   DAC's 11 s on sky130A, which timed out at 60 s on a loaded machine
+   without either). It found ([What it would find
+   today](#what-it-would-find-today)) the divider's `m1` at 1.99, the
+   contacts on its resistors' heads at 1.09 and its two-and-two variant's
+   `m3` straps at 1.22, which they now list, their bounds risen where the
+   figures passed them; the resistor-load preamplifier's `via1` at 1.45,
+   its bound 1.5; every other block where steps 3 and 4 left it; and every
+   switching block where step 5 left it, each figure at the condition that
+   named it, as its transients are the same at every passive corner. The
+   Miller OTA's compensation capacitor, whose current step 5 refuses at
+   1 pA, draws less at every corner pair. Its
+   pools, measured from the build's event protocol with each pool's
+   actions run again, 32 at once on the 32 logical CPUs of a machine that
+   others loaded too (load averages of 10 to 38), cost 1,950 sessions
+   rather than 1,110, 47 minutes of CPU rather than 27, where all 5,550 of
+   the full product took 2.0 hours: on gf180mcuD, 19 states, 930 sessions
+   rather than 570, 350 s of CPU rather than 212, 492 s with planning and
+   merging rather than 353; on sky130A, 18 states, 1,020 sessions rather
+   than 540, 2,215 s rather than 1,156, 2,349 s with planning and merging
+   rather than 1,287, about 2.2 s a session on that machine where a quiet
+   one takes 1 s (!253). A state of a block with the PDK's resistors or
+   capacitors costs five times what it did, 150 sessions, 5.4 minutes on
+   sky130A; one without, what it did. sky130A's pools took 79 s of wall
+   time rather than 42. Steps 9 and 10 cut it.
 9. **One session for a corner's supplies**: one simulator session runs a
    DC state at every supply of one corner, reporting each, where each
    condition is a session of its own today. It is general in the pool
@@ -1252,7 +1345,9 @@ order in which they're built is their own: step 8 is built before step
    check's. A sky130A session is almost all loading the models: the
    author of step 4 (!250) measured one session that ran the operating
    point at three supplies, which took as long as one at one supply, so
-   a state would need 10 sessions rather than 30. The trade it makes: a
+   a state would need 10 sessions rather than 30, and with step 8's
+   passive corners, where a block has the PDK's resistors or capacitors,
+   50 rather than 150. The trade it makes: a
    result is cached for a corner rather than for a condition, a step
    away from step 3's one condition a bench, and a change at one supply
    simulates the corner's others again. Its gain is to be measured: since

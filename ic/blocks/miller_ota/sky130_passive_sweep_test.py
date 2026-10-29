@@ -20,7 +20,17 @@ def _pdk() -> pdk_lib.Pdk:
     # The mixed corners deliberately have names unlike their model sections.
     for name, section in (("tt", "tt"), ("fs", "sf"), ("sf", "fs")):
         corner = descriptor.simulation.corners.add(name=name)
-        corner.libs.add(file="sky130.lib.spice", section=section)
+        for passives in ("hh", "hl", "lh", "ll", "tt"):
+            corner.passive_corners.add(name=passives).libs.add(
+                file="sky130.lib.spice",
+                section=(
+                    section
+                    if passives == "tt"
+                    else passives
+                    if section == "tt"
+                    else f"{section}_{passives}"
+                ),
+            )
     return pdk_lib.Pdk(descriptor)
 
 
@@ -75,7 +85,12 @@ class PassiveSweepTest(unittest.TestCase):
                 saved = text_format.Parse(
                     (destination / "pdk.textproto").read_text(), pdk_pb2.Pdk()
                 )
-                sections = {c.name: c.libs[0].section for c in saved.simulation.corners}
+                sections = {
+                    c.name: next(
+                        p.libs[0].section for p in c.passive_corners if p.name == "tt"
+                    )
+                    for c in saved.simulation.corners
+                }
                 self.assertEqual(
                     sections, {"tt": suffix, "fs": f"sf_{suffix}", "sf": f"fs_{suffix}"}
                 )

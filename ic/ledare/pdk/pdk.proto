@@ -151,9 +151,9 @@ message Simulation {
   repeated string includes = 3;
   // Library sections loaded at every corner.
   repeated LibSection always = 4;
-  // Sorted by name. Corner names are the same for every PDK: "tt", "ff",
-  // "ss", "fs" and "sf" (NMOS first). Corners vary the MOSFETs only;
-  // resistors and capacitors are typical in all of them.
+  // The MOSFETs' corners, sorted by name: "ff", "fs", "sf", "ss" and "tt",
+  // the same on every PDK, NMOS first ("fs" is a fast NMOS with a slow
+  // PMOS); each with the corners of the resistors and capacitors.
   repeated Corner corners = 5;
 
   // Parameters that turn on Monte Carlo variation.
@@ -241,8 +241,34 @@ message LibSection {
   string section = 2;
 }
 
+// A MOSFET corner of the models, and the corners of their resistors and
+// capacitors with it: a deck at a MOSFET corner and a passive corner
+// includes the MOSFET corner's sections, then the passive corner's
+// (ic/ledare/sim/simulator.py).
 message Corner {
   string name = 1;
+  // The sections of the MOSFETs' models at this corner, where a library
+  // holds them in a section of their own (GF180MCU's "ff"), which a deck
+  // includes at every passive corner.
+  repeated LibSection libs = 2;
+  // The corners of the resistors and capacitors with this MOSFET corner,
+  // sorted by name: "hh", "hl", "lh", "ll" and "tt", the same on every PDK
+  // and at every MOSFET corner, each two letters, the resistance's and
+  // then the capacitance's, h for high, l for low and t for typical, as
+  // SKY130's library pairs them ("hl": high resistance, low capacitance).
+  // A passive corner varies the resistors and capacitors alone.
+  repeated PassiveCorner passive_corners = 3;
+}
+
+// A corner of the resistors and capacitors with a MOSFET corner.
+message PassiveCorner {
+  string name = 1;
+  // Its sections, which a deck includes after the MOSFET corner's: the
+  // library's section of the two corners together, where it pairs them
+  // (SKY130's "ff_hl", which includes ff's MOSFETs' files and hl's
+  // resistors' and capacitors'), or the sections of the resistors and of
+  // the capacitors at this corner, where it holds each apart (GF180MCU's
+  // "res_ss" and "mimcap_ff").
   repeated LibSection libs = 2;
 }
 

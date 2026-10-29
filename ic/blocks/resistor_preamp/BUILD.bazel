@@ -12,23 +12,25 @@ _PARAMETERS_FILES = {"sky130A": "parameters/sky130A.textproto"}
 # limits at the use's 90 C allow, at the DC state that the spec declares
 # (ic/ledare/layout/electromigration.py), each with the worst ratio to its
 # limit that the electromigration test accepts: the tail's current, which
-# copies eight times the bias current, 0.417 mA at most, reaches the loads
-# from vdd's straps at the cell's edges along one m1 run at m1's least
-# width, 0.14 um, which lands on each strap through one via1, and a parent
-# that joins vdd at one strap alone puts all of it through that end of the
-# run and its via. The picture's width(...) sizes wires from m2 up, and
-# leaves m1, and a via that an m1 run meets, as they are: with vdd's straps
-# 0.6 um wide, both carry what they did. So they stay listed until step 7
-# of proposals/electromigration.md changes the layout or records what
-# Ledare lacks.
+# copies eight times the bias current, 0.422 mA at most, at ss with low
+# resistances (passives ll) and 0.9 of the supply, 1.1 % more than the
+# typical corners' 0.417 mA, reaches the loads from vdd's straps at the
+# cell's edges along one m1 run at m1's least width, 0.14 um, which lands
+# on each strap through one via1, and a parent that joins vdd at one strap
+# alone puts all of it through that end of the run and its via. The
+# picture's width(...) sizes wires from m2 up, and leaves m1, and a via
+# that an m1 run meets, as they are: with vdd's straps 0.6 um wide, both
+# carry what they did. So they stay listed until step 7 of
+# proposals/electromigration.md changes the layout or records what Ledare
+# lacks.
 _OVERCURRENTS = {"vdd": {
     "m1": {
         "at_most": 1.1,
-        "why": "the loads' m1 run, 0.14 um, m1's least width, carries vdd's 0.417 mA to a strap that a parent joins alone, 2.98 mA per um, 1.06 of its limit at 90 C; a width sizes m2 and up only",
+        "why": "the loads' m1 run, 0.14 um, m1's least width, carries vdd's 0.422 mA to a strap that a parent joins alone, 3.01 mA per um, 1.08 of its limit at 90 C, at ss with low resistances (passives ll); a width sizes m2 and up only",
     },
     "via1": {
-        "at_most": 1.45,
-        "why": "one via1 where the loads' m1 run lands on a vdd strap carries vdd's 0.417 mA when a parent joins that strap alone, 1.44 of its limit at 90 C; the m1 run keeps it one cut whatever width the picture states",
+        "at_most": 1.5,
+        "why": "one via1 where the loads' m1 run lands on a vdd strap carries vdd's 0.422 mA when a parent joins that strap alone, 1.45 of its limit at 90 C, at ss with low resistances (passives ll); the m1 run keeps it one cut whatever width the picture states",
     },
 }}
 

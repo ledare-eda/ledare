@@ -446,9 +446,10 @@ not results for the selected SKY130 parameters.
   is at least 66.5° on sky130A and 68.2° on gf180mcuD (66.6° and 66.6°
   after layout), and at most about 92° and 80°. That margin doesn't
   cover much of the resistor's and the capacitor's spread (below), which
-  the spec doesn't vary, as the PDKs' corners vary transistors only
-  (`ic/ledare/docs/decisions/pdks_and_tools.md`, "Corners vary MOSFETs
-  only").
+  the spec doesn't vary, as its tests name no passive corner and so
+  measure with typical resistors and capacitors
+  (`ic/ledare/docs/decisions/specs.md`, "A test names the passive corners
+  at which it measures, ...").
 * **The second stage's current sets the rising slew rate.** As the output
   rises, M7 charges the load and CC, and the stage's feedback network, so
   `source_ratio` sets how fast; as it falls, M6, whose gate the first

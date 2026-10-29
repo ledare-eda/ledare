@@ -150,27 +150,30 @@ pad.
 
 ### Electromigration
 
-Across the supply, where it draws the most, the divider carries 246 µA
-at 125 °C and 1.1 of the supply on gf180mcuD (its 14.7 kΩ is lowest
-there; 224 µA at the nominal supply), the same at every MOSFET corner,
-with its resistors typical, and 185 µA at 2 + 2. The picture draws its
-wires at their least widths: the `m1` from each unit's head, 0.23 µm,
-carries 1.07 mA per µm at 2 + 1, 1.60 of GF180MCU's limit at 125 °C (its
-design manual, section 14.2), and 1.20 at 2 + 2; `vin`'s and `vss`'s
-straps, 0.28 µm on `m3`, 1.31 (0.98 at 2 + 2), and the one `via1` and
-`via2` where each lands, 1.37 (1.03 at 2 + 2). At GF180MCU's fast
-resistors (`res_ff`), which the check doesn't simulate yet
-(decisions/verification.md, "Deferred"), it would carry 306 µA, 1.99 of
-the `m1`'s limit, and the two-and-two straps' `m3` 1.22. The
-electromigration test (`:voltage_divider_gf180mcuD_electromigration`)
-finds the others, and
-`known_overcurrents` lists them until the picture states widths
-(`width`), which a change of its own will. On sky130A it carries less,
-104 µA at its use's 90 °C and 1.1 of the supply, its resistors typical
-(78 µA at 2 + 2), against SKY130's higher limits (its standard cells'
-tech LEF), and passes at the same least widths: at most the one `via1`
-where `vin`'s and `vss`'s straps land, 0.36 of its limit (0.27 at
-2 + 2), and the `m1` from each head, 0.14 µm, 0.27 (0.20).
+Across the supply, where it draws the most, the divider carries 306 µA
+at 125 °C and 1.1 of the supply on gf180mcuD, at the low resistances of
+the passive corners (`ll` and `lh`, GF180MCU's `res_ff`), where its
+14.7 kΩ is lowest, 1.24 times the 246 µA of typical resistors (224 µA at
+the nominal supply), the same at every MOSFET corner, and 230 µA at
+2 + 2. The picture draws its wires at their least widths: the `m1` from
+each unit's head, 0.23 µm, carries 1.33 mA per µm at 2 + 1, 1.99 of
+GF180MCU's limit at 125 °C (its design manual, section 14.2), and 1.49 at
+2 + 2; `vin`'s and `vss`'s straps, 0.28 µm on `m3`, 1.63 (1.22 at 2 + 2);
+the one `via1` and `via2` where each lands, 1.70 (1.28 at 2 + 2); and
+each of the two contacts on a unit's head, which share its current,
+1.09 at 2 + 1 (0.82 at 2 + 2). The electromigration test
+(`:voltage_divider_gf180mcuD_electromigration`), at every MOSFET corner
+with every passive corner, finds them, and `known_overcurrents` lists
+them until the picture states widths (`width`), which a change of its
+own will; the heads' contacts are as many as a strip's width holds, the
+PDK's least, which a parameter of the divider's would widen, not a
+picture's `width`. On
+sky130A it carries less, 123 µA at its use's 90 °C and 1.1 of the supply,
+at its low resistances too (`ll`), 1.18 times the 104 µA of typical
+resistors (92 µA at 2 + 2), against SKY130's higher limits (its standard
+cells' tech LEF), and passes at the same least widths: at most the one
+`via1` where `vin`'s and `vss`'s straps land, 0.42 of its limit (0.32 at
+2 + 2), and the `m1` from each head, 0.14 µm, 0.31 (0.23).
 
 ## Matching
 

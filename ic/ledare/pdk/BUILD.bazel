@@ -105,6 +105,7 @@ py_test(
         ":sky130A",
         "//ic/ledare:units",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/spec",
     ],
 )
 
@@ -127,7 +128,8 @@ py_proto_library(
         # Medium: it runs over a hundred simulations, twelve at a time, as
         # many as the gradients' simulations, which run at once. On sky130A
         # it took 35 s at a load average of 5, and 49 s beside the rest of
-        # //ic/ledare/..., 32 actions at once, at a load average of up to 60.
+        # //ic/ledare/..., 32 actions at once, at a load average of up to 60;
+        # simulating each MOSFET corner with each passive corner, 77 s there.
         size = "medium",
         srcs = ["conformance_test.py"],
         args = [pdk],

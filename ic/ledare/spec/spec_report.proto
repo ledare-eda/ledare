@@ -48,7 +48,11 @@ message SpecReport {
 }
 
 message Condition {
+  // The MOSFETs' corner.
   string corner = 1;
+  // The resistors' and capacitors' corner where it isn't the typical one,
+  // "tt", at which most tests simulate, which leaves it empty.
+  string passive_corner = 6;
   double temperature_c = 2;
   // Supply voltage, in volts.
   double supply = 3;

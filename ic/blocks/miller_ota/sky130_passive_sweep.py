@@ -2,8 +2,9 @@
 
 This exploration tool uses the block's normal sweep and specification,
 `MillerOtaSpec`, whose `test_output_swing` checks the phase margin at the
-output's endpoints. It leaves the PDK's standard MOSFET-only corners and
-the ordinary block spec unchanged.
+output's endpoints, whose conditions name no passive corner: it runs them
+with a passive corner of the descriptor's in place of the typical one. It
+leaves the ordinary block spec unchanged.
 """
 
 from __future__ import annotations
@@ -24,19 +25,19 @@ from ic.ledare.sweep import sweep
 
 
 def passive_corner(pdk: pdk_lib.Pdk, corner: str) -> pdk_lib.Pdk:
-    """Select the model library's passive section, preserving the MOS corners."""
+    """The PDK with passive corner `corner` in place of the typical one at
+    every MOSFET corner, so that the spec's conditions, which name no
+    passive corner, simulate at it: the descriptor's own sections of each
+    MOSFET corner with `corner` (SKY130's "sf_ll" for Ledare's "fs")."""
     if pdk.name != "sky130A":
         raise ValueError("this characterization is for sky130A")
     descriptor = pdk_pb2.Pdk()
     descriptor.CopyFrom(pdk.descriptor)
     for mos_corner in descriptor.simulation.corners:
-        for library in mos_corner.libs:
-            # Use the descriptor's section, not its corner name: SKY130's
-            # fs/sf naming is opposite to Ledare's NMOS-first convention.
-            section = library.section
-            if section not in {"tt", "ff", "ss", "fs", "sf"}:
-                raise ValueError(f"unexpected SKY130 MOS section {section!r}")
-            library.section = corner if section == "tt" else f"{section}_{corner}"
+        chosen = next(p for p in mos_corner.passive_corners if p.name == corner)
+        typical = next(p for p in mos_corner.passive_corners if p.name == "tt")
+        del typical.libs[:]
+        typical.libs.extend(chosen.libs)
     return pdk_lib.Pdk(descriptor)
 
 

@@ -1059,7 +1059,8 @@ a rail runs at most a side's current, about 140 µA, 0.37 mA per µm. The
 width sizes the two tracks that collect sources too, which carry about
 120 µA each way and needed it only for their vias, as a width is stated
 on nets. The electromigration test (`:folded_cascode_gf180mcuD_electromigration`)
-now measures it, at 125 °C, every MOSFET corner and 0.9 to 1.1 of the supply,
+now measures it, at 125 °C, every MOSFET corner with every passive corner
+and 0.9 to 1.1 of the supply,
 with the current split over the drawn metal: at worst, at ff and 1.1 of
 the supply, a `vss` strap joined at one end carries 0.619 mA per µm,
 0.92 of the limit, and a `vdd` strap's landing on the bottom rail

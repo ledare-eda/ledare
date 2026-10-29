@@ -50,9 +50,10 @@ _MISMATCHES = {
 
 # The wires and vias of the pictures that carry more current than
 # GF180MCU's limits at the use's 125 C allow, at the DC state that the
-# spec declares, at every MOSFET corner and supply of the use
-# (ic/ledare/layout/electromigration.py), each with the worst ratio to its
-# limit that the electromigration test accepts: the pictures draw the
+# spec declares, at every MOSFET corner with every passive corner and each
+# supply of the use (ic/ledare/layout/electromigration.py), each with the
+# worst ratio to its limit that the electromigration test accepts: the
+# pictures draw the
 # supplies' and the output's straps, rails and tracks at their layers'
 # least widths, with one via where each lands, and the second stage's
 # 0.377 mA and the supplies' 0.501 to 0.521 mA overload them, the most at
@@ -215,8 +216,9 @@ py_test(
     ],
 )
 
-# Additional characterization with SKY130's independent passive corners.
-# The block's ordinary spec continues to use the PDK's nominal passives.
+# Additional characterization with SKY130's independent passive corners,
+# each in place of the typical one. The block's ordinary spec names no
+# passive corner, so it measures with the typical ones.
 py_binary(
     name = "sky130_passive_sweep",
     testonly = True,

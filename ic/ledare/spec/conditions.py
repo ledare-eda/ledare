@@ -7,7 +7,15 @@ every combination:
     corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)
 
 `nominal` is the single nominal condition. Dimensions that are not given take
-their nominal values: the "tt" corner, 27 °C and the nominal supply.
+their nominal values: the "tt" corner of the MOSFETs, the "tt" corner of the
+resistors and capacitors, 27 °C and the nominal supply.
+
+The corners of the MOSFETs (`corners`) and those of the resistors and
+capacitors (`passive_corners`) are two dimensions, named alike on every PDK,
+so that a condition takes one of each, whose sections the PDK's descriptor
+gives each MOSFET corner and, with it, each passive corner
+(`Corner.passive_corners`). A test that names no passive corner simulates
+with typical resistors and capacitors, at every MOSFET corner that it names.
 """
 
 from __future__ import annotations
@@ -17,16 +25,21 @@ from dataclasses import dataclass, field, replace
 
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.sim.gradient import Gradient
-from ic.ledare.sim.simulator import _Simulator
+from ic.ledare.sim.simulator import TYPICAL_PASSIVE_CORNER, _Simulator
 from ic.ledare.spec import spec_report_pb2
 
+# The MOSFETs' corners, NMOS first: "fs" is a fast NMOS with a slow PMOS.
 ALL_CORNERS = ("tt", "ff", "ss", "fs", "sf")
+# The resistors' and capacitors' corners, the resistance's and then the
+# capacitance's: h for high, l for low, t for typical, as SKY130's library
+# pairs them, in its order ("hl": high resistance, low capacitance).
+ALL_PASSIVE_CORNERS = ("tt", "ll", "hh", "hl", "lh")
 
 
 NOMINAL_TEMPERATURE_C = 27.0
 
-# A partial assignment of dimensions. Keys are "corner", "temperature_c",
-# "supply_scale", "sample" or block-specific names.
+# A partial assignment of dimensions. Keys are "corner", "passive_corner",
+# "temperature_c", "supply_scale", "sample" or block-specific names.
 Assignment = tuple[tuple[str, float | str], ...]
 
 
@@ -35,6 +48,7 @@ class Condition:
     """One point in the space of conditions, as seen by a test."""
 
     pdk: Pdk
+    # The MOSFETs' corner.
     corner: str = "tt"
     temperature_c: float = NOMINAL_TEMPERATURE_C
     # The supply voltage as a fraction of the nominal supply.
@@ -50,6 +64,8 @@ class Condition:
     # A gradient across the block under test, which shifts its fingers in
     # proportion to where they are (see `spec.Gradients`).
     gradient: Gradient | None = None
+    # The resistors' and capacitors' corner.
+    passive_corner: str = TYPICAL_PASSIVE_CORNER
 
     @property
     def vdd(self) -> float:
@@ -60,7 +76,7 @@ class Condition:
 
     @property
     def _simulator(self) -> _Simulator:
-        """A simulator at this condition's corner and temperature, and for
+        """A simulator at this condition's corners and temperature, and for
         Monte Carlo samples, with the sample's random variation."""
         simulation = self.pdk.descriptor.simulation
         params: list[tuple[str, str]] = []
@@ -75,6 +91,7 @@ class Condition:
                 self.temperature_c,
                 tuple(params),
                 gradient=self.gradient,
+                passive_corner=self.passive_corner,
             )
         session, _ = self.monte_carlo_session
         size = self._session_size
@@ -87,6 +104,7 @@ class Condition:
             session_seeds=tuple(range(session * size + 1, (session + 1) * size + 1)),
             gradient=self.gradient,
             mismatch=self.mismatch,
+            passive_corner=self.passive_corner,
         )
 
     @property
@@ -110,11 +128,13 @@ class Condition:
         raise KeyError(f"condition has no dimension {name!r}")
 
     def describe(self) -> str:
-        parts = [
-            self.corner,
-            f"{self.temperature_c:g} °C",
-            f"vdd {self.vdd:.4g} V",
-        ]
+        """The condition for people: "ss, 125 °C, vdd 1.62 V", and its
+        passive corner where it isn't the typical one, as its sample or its
+        gradient where it has one: "ss, passives hl, 125 °C, vdd 1.62 V"."""
+        parts = [self.corner]
+        if self.passive_corner != TYPICAL_PASSIVE_CORNER:
+            parts.append(f"passives {self.passive_corner}")
+        parts += [f"{self.temperature_c:g} °C", f"vdd {self.vdd:.4g} V"]
         parts += [f"{name}={value:g}" for name, value in self.values]
         if self.sample:
             kinds = [
@@ -128,8 +148,15 @@ class Condition:
         return ", ".join(parts)
 
     def proto(self) -> spec_report_pb2.Condition:
+        """The condition as a report records it, its passive corner left
+        empty where it is the typical one, as the field says."""
         return spec_report_pb2.Condition(
             corner=self.corner,
+            passive_corner=(
+                ""
+                if self.passive_corner == TYPICAL_PASSIVE_CORNER
+                else self.passive_corner
+            ),
             temperature_c=self.temperature_c,
             supply=self.vdd,
             values=[
@@ -174,6 +201,7 @@ class Conditions:
         """The conditions of this set for `pdk`."""
         for assignment in self.assignments:
             corner = "tt"
+            passive_corner = TYPICAL_PASSIVE_CORNER
             temperature_c = NOMINAL_TEMPERATURE_C
             supply_scale = 1.0
             sample = 0
@@ -182,6 +210,8 @@ class Conditions:
             for key, value in assignment:
                 if key == "corner":
                     corner = str(value)
+                elif key == "passive_corner":
+                    passive_corner = str(value)
                 elif key == "temperature_c":
                     temperature_c = float(value)
                 elif key == "supply_scale":
@@ -203,6 +233,7 @@ class Conditions:
                 mismatch=mismatch,
                 process=process,
                 values=tuple(sorted(values.items())),
+                passive_corner=passive_corner,
             )
 
 
@@ -210,11 +241,30 @@ nominal = Conditions(((),))
 
 
 def corners(*names: str) -> Conditions:
-    """Process corners; all five ("tt", "ff", "ss", "fs", "sf") if none given."""
+    """The MOSFETs' process corners; all five ("tt", "ff", "ss", "fs", "sf")
+    if none given."""
     for name in names:
         if name not in ALL_CORNERS:
             raise ValueError(f"unknown corner {name!r}; corners are {ALL_CORNERS}")
     return Conditions(tuple((("corner", name),) for name in names or ALL_CORNERS))
+
+
+def passive_corners(*names: str) -> Conditions:
+    """The resistors' and capacitors' process corners; all five ("tt", "ll",
+    "hh", "hl", "lh", the resistance's letter first) if none given. Each
+    moves the resistors and the capacitors together, as SKY130's library
+    pairs them: "hl" raises the resistances and lowers the capacitances. A
+    test that names none simulates at "tt", typical resistors and
+    capacitors."""
+    for name in names:
+        if name not in ALL_PASSIVE_CORNERS:
+            raise ValueError(
+                f"unknown passive corner {name!r}; passive corners are "
+                f"{ALL_PASSIVE_CORNERS}"
+            )
+    return Conditions(
+        tuple((("passive_corner", name),) for name in names or ALL_PASSIVE_CORNERS)
+    )
 
 
 def temperatures(*celsius: float) -> Conditions:
@@ -230,6 +280,7 @@ def sweep(name: str, *values: float) -> Conditions:
     """A block-specific dimension, read in tests as `condition[name]`."""
     reserved = (
         "corner",
+        "passive_corner",
         "temperature_c",
         "supply_scale",
         "sample",

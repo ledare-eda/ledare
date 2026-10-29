@@ -47,6 +47,29 @@ qualification, sweeps and optimization.
 lists of data-only checks (too weak for conditions, statistics and
 functional checks).
 
+**A test names the passive corners at which it measures, as it names its
+MOSFET corners; one that names none measures with typical resistors and
+capacitors.** The resistors' and capacitors' corners are a dimension of
+conditions (pdks_and_tools.md, "Corners vary MOSFETs only; ..."), which a
+test takes as it takes any other, `passive_corners("hh", "ll")` or all
+five, `passive_corners()`, multiplied with the rest of its conditions, so
+that each test chooses where its measurement can vary, as it chooses its
+corners, temperatures and supplies; a test that names none measures at
+"tt", as one that names no corner measures at the typical one. `pvt`
+names none. The electromigration test takes every combination
+(verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ..."). A condition's description and its report
+say its passive corner where it isn't the typical one. When the
+dimension came (proposals/electromigration.md, step 8), no spec named it,
+so that no spec's results moved: the Miller OTA's checks at SKY130's
+passive corners stay a tool of its own (`sky130_passive_sweep`), which
+puts a passive corner in place of the typical one.
+*Rejected:* every test at every passive corner, or `pvt` with them (five
+times every spec's simulations, most for blocks whose figures no resistor
+or capacitor moves, and a test's conditions chosen for it); a default
+chosen by the framework per block (a parameter this important decided
+quietly); the passive corners tied to the MOSFET corners (pdks_and_tools.md).
+
 ## A spec's class
 
 **A spec derives from `Spec` directly, never from another spec.**
@@ -218,8 +241,9 @@ such fields, none on a target that doesn't list
 without a temperature or supplies fail the test, naming the target, the
 PDK and the field. The test takes its limits at that temperature and
 simulates its currents there, at each supply that the use states and
-every MOSFET corner, with resistors and capacitors typical (`corners()`);
-the corners are all that it chooses, as a use can't choose its die's.
+every MOSFET corner with every passive corner (`corners() *
+passive_corners()`); the corners are all that it chooses, as a use can't
+choose its die's.
 Two equal supplies, or one not above 0, fail the test too. Each use
 states both, each value's source in its comment; a family of blocks
 shares them through a `.bzl` constant, as `SAR_ADC` states its blocks'.
@@ -737,8 +761,8 @@ Each state's testbench places the block under test once, at inputs that
 its tests use (a current mirror's 10 µA in); the current DAC declares
 full scale both ways beside midcode, its typical state, for
 electromigration, whose test simulates every state at the use's
-temperature, at each of its supplies and every MOSFET corner, and
-takes, wire by wire, the worst (verification.md). The symmetry test and a sweep's
+temperature, at each of its supplies and every MOSFET corner with every
+passive corner, and takes, wire by wire, the worst (verification.md). The symmetry test and a sweep's
 `sym` simulate the typical
 state at the nominal condition with the schematic under test, and the
 children test checks the blocks that every state's testbench places.

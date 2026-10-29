@@ -3,7 +3,8 @@ shapes and the currents that it splits over them, on cells of its own on
 gf180mcuD; where the devices' currents enter their nets; the report, the
 worst of every state at every condition, and what fails it; how it finds
 a use's lifetime, its supplies and a target's opt-out; and a DC state
-simulated at every MOSFET corner and supply through the pool's benches."""
+simulated at every MOSFET corner with every passive corner and each supply
+through the pool's benches."""
 
 from __future__ import annotations
 
@@ -213,6 +214,35 @@ class MeshTest(unittest.TestCase):
         self.assertAlmostEqual(_worst(network, flow, "m1"), 2.5, places=6)
         middle = next(s for s, _ in across if 9000 < s.at < 11000)
         self.assertEqual(network.crossed(middle), [Rect(0, 0, 20000, 400)])
+
+    def test_each_distinct_injection_is_solved_once(self) -> None:
+        """Vectors of currents into a net that repeat an earlier one are
+        solved once, and each maps to its column; two that differ by one
+        unit in the last place keep a column each."""
+        cell = Cell("wire")
+        _wire(
+            cell,
+            [Rect(0, 0, 400, 400), Rect(0, 0, 20000, 400)],
+            [Rect(19000, 0, 20000, 400)],
+        )
+        network = em.networks(cell, _TECH)["a"]
+        exit = _pin_exit(network)
+        (component,) = em.components(network)
+        into = em._injected(network, {0: _MA})
+        nudged = em._injected(network, {0: np.nextafter(_MA, 1.0)})
+        self.assertNotEqual(into.tobytes(), nudged.tobytes())
+        flows, kept, inverse = em._currents(
+            network,
+            component,
+            exit.nodes,
+            network.conductances(_TECH, "typical"),
+            [into, nudged, into, 2 * into, nudged],
+        )
+        self.assertEqual(kept, [0, 1, 3])
+        self.assertEqual(list(inverse), [0, 1, 0, 2, 1])
+        self.assertEqual(flows.shape[1], 3)
+        self.assertNotEqual(flows[:, 0].tobytes(), flows[:, 1].tobytes())
+        np.testing.assert_allclose(flows[:, 2], 2 * flows[:, 0], rtol=1e-12)
 
     def test_an_l_bend_and_a_t_junction_carry_their_arms_current(self) -> None:
         """An L of a 0.4 um arm and a 0.8 um one carries each arm's current
@@ -1086,7 +1116,9 @@ class CheckTest(unittest.TestCase):
         without its pins, fails the test at each condition, and is the
         report's error, a line each, beside what it measured."""
         report, problems = _check(_spec(), without="vdd")
-        self.assertEqual(len(problems), 15)
+        # Five MOSFET corners, each with five passive corners, at three
+        # supplies.
+        self.assertEqual(len(problems), 75)
         self.assertEqual(report.error.splitlines(), problems)
         self.assertEqual(
             problems[0],
@@ -1118,7 +1150,8 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(
             report.conditions,
-            "tt, ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and 3.63 V",
+            "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, "
+            "vdd 2.97, 3.3 and 3.63 V",
         )
         self.assertEqual(list(report.states), ["midway"])
         (problem,) = _check(_spec(celsius=130))[1]
@@ -1140,22 +1173,37 @@ class CheckTest(unittest.TestCase):
         )
 
     def test_every_corner_at_the_uses_supplies(self) -> None:
-        """The use's supplies and temperature, and every MOSFET corner,
-        the typical first, are the conditions that the check
-        simulates, and nothing else; each figure is named with the one at
-        which it is worst, here the highest supply, through which the most
-        flows."""
+        """The use's supplies and temperature, and every combination of a
+        MOSFET corner and a passive corner, the typical ones first, are the
+        conditions that the check simulates, and nothing else; each figure
+        is named with the one at which it is worst, here the highest supply
+        and the passive corner, of those that put the most through it, that
+        comes first: ll and lh, whose resistors draw alike, put the same,
+        and ll, which comes before lh, is named."""
         spec = _spec(celsius=85, scales=(0.8, 1.2))
         conditions = em.conditions_of(spec, _TECH, "//t:inverter")
         corners = ("tt", "ff", "ss", "fs", "sf")
+        passives = ("tt", "ll", "hh", "hl", "lh")
         self.assertEqual(
-            [(c.corner, c.temperature_c, c.supply_scale) for c in conditions],
-            [(corner, 85, scale) for corner in corners for scale in (0.8, 1.2)],
+            [
+                (c.corner, c.passive_corner, c.temperature_c, c.supply_scale)
+                for c in conditions
+            ],
+            [
+                (corner, passive, 85, scale)
+                for corner in corners
+                for passive in passives
+                for scale in (0.8, 1.2)
+            ],
         )
         self.assertEqual(
             sorted(corners), [c.name for c in _GF180.descriptor.simulation.corners]
         )
+        for corner in _GF180.descriptor.simulation.corners:
+            self.assertEqual(sorted(passives), [p.name for p in corner.passive_corners])
         given: list[Condition] = []
+        # As a resistor's current, which a low resistance raises.
+        drawn = {"tt": 1.0, "ll": 1.2, "hh": 0.8, "hl": 0.8, "lh": 1.2}
 
         def simulate(
             s: Spec[units_pb2.Length, Lifetime], at: Sequence[Condition]
@@ -1163,7 +1211,7 @@ class CheckTest(unittest.TestCase):
             given.extend(at)
             return {
                 em.At("midway", c.describe()): _through_inverter(
-                    0.1 * _MA * c.supply_scale
+                    0.1 * _MA * c.supply_scale * drawn[c.passive_corner]
                 )
                 for c in at
             }
@@ -1172,11 +1220,15 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(given, conditions)
         self.assertEqual(
-            report.conditions, "tt, ff, ss, fs and sf, 85 °C, vdd 2.64 and 3.96 V"
+            report.conditions,
+            "tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 85 °C, "
+            "vdd 2.64 and 3.96 V",
         )
         self.assertEqual(report.limits_c, 85)
         for measured in next(n for n in report.nets if n.net == "vdd").layers:
-            self.assertEqual(measured.worst.condition, "tt, 85 °C, vdd 3.96 V")
+            self.assertEqual(
+                measured.worst.condition, "tt, passives ll, 85 °C, vdd 3.96 V"
+            )
 
 
 def _cycle(times: Sequence[float], into_y: Sequence[float]) -> em.Waveforms:
@@ -1471,14 +1523,16 @@ class SimulationTest(unittest.TestCase):
     """A DC state's currents, simulated."""
 
     def test_the_pools_benches_give_the_devices_currents(self) -> None:
-        """At every MOSFET corner and each of the use's supplies, at its
-        temperature, a bench each, whose two stages give what the
-        operating point does in process; both supplies carry what flows
-        through the inverter, the most at the fast corner and the highest
-        supply, where the report names its wires' worst."""
+        """At every MOSFET corner with every passive corner and each of the
+        use's supplies, at its temperature, a bench each, whose two stages
+        give what the operating point does in process; both supplies carry
+        what flows through the inverter, the most at the fast corner and the
+        highest supply, where the report names its wires' worst, with the
+        typical passives, as the inverter has no resistor, so that every
+        passive corner gives the same."""
         spec = _spec()
         conditions = em.conditions_of(spec, _TECH, "//t:inverter")
-        self.assertEqual(len(conditions), 15)
+        self.assertEqual(len(conditions), 75)
         prepared = em.simulated(spec, conditions)
         self.assertEqual(
             list(prepared), [em.At("midway", c.describe()) for c in conditions]
@@ -1520,8 +1574,10 @@ class SimulationTest(unittest.TestCase):
         )
 
     def test_an_activitys_benches_give_the_devices_currents(self) -> None:
-        """The inverter's input cycling, at every MOSFET corner and each of
-        the use's supplies: the devices placed in the testbench, each
+        """The inverter's input cycling, at every MOSFET corner with every
+        passive corner and each of the use's supplies, which its circuit,
+        without the PDK's resistors and capacitors, simulates once for every
+        passive corner: the devices placed in the testbench, each
         terminal through a 0 V source, give each terminal's current over
         the transient's last period, whose terminals' currents add up to
         nothing, device by device; vdd carries at least the load's charge
@@ -1529,7 +1585,7 @@ class SimulationTest(unittest.TestCase):
         them with nothing left over, the output's current reversing."""
         spec = _spec(cls=LogicSpec)
         conditions = em.conditions_of(spec, _TECH, "//t:inverter")
-        self.assertEqual(len(conditions), 15)
+        self.assertEqual(len(conditions), 75)
         prepared = em.simulated(spec, conditions)
         self.assertEqual(
             list(prepared), [em.At("cycling", c.describe()) for c in conditions]
@@ -1567,7 +1623,8 @@ class SimulationTest(unittest.TestCase):
             em.summary(report).splitlines()[0],
             f"Electromigration of {cell.name} on gf180mcuD, at a junction of "
             "125 °C, held to the limits of 125 °C; the activity cycling at tt, "
-            "ff, ss, fs and sf, 125 °C, vdd 2.97, 3.3 and 3.63 V",
+            "ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 125 °C, vdd 2.97, "
+            "3.3 and 3.63 V",
         )
 
 
