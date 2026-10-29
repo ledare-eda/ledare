@@ -1,8 +1,11 @@
 # Proposal: what a foundry's sign-off would find
 
-Status: a design that the user has decided ([Decisions](#decisions));
-nothing is built. No probe has yet measured what its checks would find
-in today's blocks; step 1 is that probe. Electromigration belongs to
+Status: a design that the user has decided ([Decisions](#decisions)),
+with the four questions that step 1's probe raised, answered in
+decisions 3, 4, 7 and 11. Step 1 is built (!273): [What it would find
+today](#what-it-would-find-today) gives what the probe found, and
+[Steps](#steps) the order and the merge requests that build the
+rest. Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
 the pool that simulates their states, and the use's temperature and
@@ -53,8 +56,8 @@ publish enough to check goes on a list of its own. What it proposes:
   NMOS diffusion is within 1 µm of an n-well, and Ledare's rules let
   its rows draw one 0.43 µm away. SKY130's 15 µm holds only where the
   chip marks the block low tap density; elsewhere SkyWater gives 6 µm,
-  which sky130A holds blocks to if the probe finds them within it or
-  close.
+  which sky130A holds blocks to (decision 4). 7 of today's 20 are
+  beyond it, by up to 1.78, and step 5 adds their taps.
 - **Safe operating voltages**: each device's terminal voltages against
   the PDK's figures. Before any simulation, the use's highest supply is
   checked against every device class that the block uses. Then the
@@ -64,7 +67,10 @@ publish enough to check goes on a list of its own. What it proposes:
   report says so. At 1.1 of the 1.8 V supply, SKY130's core devices see
   1.98 V, beyond the 1.95 V that their models cover. `pvt` simulates
   that supply, and every sky130A use states it for its lifetime; both
-  come down to 1.95 V, or a use lists the shortfall.
+  come down to 1.95 V, or a use lists the shortfall; every supply scale
+  that a spec states is capped as `pvt`'s is. SKY130's transients, which
+  exceed the ranges at 1.95 V too, list their excursions, as GF180MCU's
+  do (decisions 3 and 7).
 - **Resistor current density**, which both PDKs bound per µm of width
   and the electromigration check doesn't cover.
 - **Two of Ledare's invariants**, which need no figure from any PDK:
@@ -92,8 +98,8 @@ publish enough to check goes on a list of its own. What it proposes:
 | Sign-off covers | What checks it | GF180MCU | SKY130 |
 |---|---|---|---|
 | Width, space, enclosure, area, notch, wide metal, cuts, wells, implants, off-grid geometry, MIM and resistor rules | The PDK's decks (`:<block>_<pdk>_drc`) | KLayout's signoff deck, `decks=all,-density` | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol`, `offgrid` |
-| Antenna | The decks | Yes: `antenna.rb`, ANT.1 to ANT.15, with ANT.16's diode credit | No: neither deck as run has antenna rules |
-| Latch-up tap distance | The rows (`rows/taps.py`, against `max_tap_distance_nm`) and the decks | Rows at 20 µm. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V). LU.1 to LU.5 are in no deck | Rows, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm |
+| Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | No: neither deck as run has antenna rules |
+| Latch-up tap distance | The rows (`rows/taps.py`, against `max_tap_distance_nm`) and the decks | Rows at 20 µm. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | Rows, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, and shorts through a well or the substrate | `Layout.finish` | | |
@@ -534,7 +540,7 @@ of checks that aren't built yet in their form, without figures:
 |---|---|---|
 | DRC | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol` and `offgrid` | No violations. Density isn't checked: its rules are a die's |
 | LVS | netgen, against the schematic | Devices, sizes, connections and bodies match |
-| Antenna | Magic's `antennacheck` | …. Magic models no antenna diodes, and the block draws none |
+| Antenna | Magic's `antennacheck` | …, crediting the diffusion on a gate's net as SkyWater's tables credit a diode |
 | Matching | The intents of `M1` and `M2` (precise) and of `R1` and `R2` (moderate) | Every rule met |
 | Symmetry | The mirrored parasitics that `ParasiticSymmetry` asks for, and the matched groups' wiring drops at the typical DC state | Every rule met |
 | Electromigration | SKY130's limits, from the standard cells' tech LEF at 90 °C, at the spec's 3 DC states, every MOSFET and passive corner and the use's supplies | Worst 0.88 of its limit, the straps' `via2`. `li`, `contact` and `capm` unchecked: the LEF doesn't limit them. No activity: "biased at DC: ...", as the spec says |
@@ -608,23 +614,60 @@ ratios of drm_08 with the diode credit of ANT.16.
 
 The check: a third deck kind, `Verification.magic_antenna`, which
 `eda.py` runs after extraction in the DRC test, as `pdk_drc` runs the
-others. It counts Magic's feedback entries by gate, as Magic's DRC is
-counted by error area. Its answers:
+others. It counts the violations that `antennacheck debug` prints, one
+block per gate and plane, not Magic's feedback entries. Its answers:
 - sky130A: `deck { MAGIC_ANTENNA }`;
-- gf180mcuD: `deck { KLAYOUT_DRC, rules: ANT.1 ... ANT.15 }`.
+- gf180mcuD: `deck { KLAYOUT_DRC, rules: ... }`, naming the 24
+  categories that the deck reports, not drm_08's ANT.1 to ANT.15. They
+  are `ANT.1` and `ANT.8`; ANT.16's credited forms of the others,
+  `ANT.16_i_ANT.2` to `.6` and `.9` to `.12`, and the same with
+  `ANT.16_ii_`; and `ANT.16_iii_ANT.14_M4_MIMB`, `_M5_MIMB`,
+  `ANT.16_iii_ANT.15_V3_MIMB` and `_V4_MIMB` (a gf180mcuD DRC test's
+  `drc.lyrdb`).
 
-The probe establishes the report's format.
+The report's format, as the probe found it ([What it would find
+today](#what-it-would-find-today)):
+- **The violations.** `antennacheck debug`, then `antennacheck`, prints
+  for each gate and plane over its limit:
+  - `Cell: <cell>`;
+  - `Antenna violation detected at plane <plane>`, with ` contact` for
+    a plane's cuts;
+  - `Effective antenna ratio <R> > limit <L>`;
+  - `Gate rect (...) to (...)` and `Antenna rect (...) to (...)`, in
+    Magic's internal units, 5 nm on sky130A.
+
+  R over L is the gate's figure against its limit.
+- **The feedback entries** are what `antennacheck` alone leaves. They
+  are "Antenna error at plane …" for every tile of the gate and of the
+  antenna: 7 for the fixture's one gate. They are mixed with the
+  extraction's own warnings: "device missing 1 terminal; connecting
+  remainder to node vss" at each of the rows' 12 end dummies in the
+  current DAC, the mirror bank and the resistor-load preamplifier, and
+  "Label "vss" attached to more than one unconnected node" (and
+  `vdd`'s) in the DAC comparator.
+- **The time.** It takes 0.1 to 1.4 s a layout, and runs as the PDK's
+  script does on Ledare's GDS, read with `eda._load_top_cell`.
 
 What its descriptors' comments record:
 - **Magic's figures are no looser than SkyWater's.** Its `via` ratio is
   3, with K 18, against SkyWater's via.1, 6 with K 36. Its thicknesses
   are its own `height` lines: `m1` 0.36 µm against SkyWater's 0.35,
   `m3` and `m4` 0.845 against 0.8, `m5` 1.26 against 1.2.
-- **Magic models no diodes**: "checks w/diode diffusion are not
-  modeled". Ledare draws no antenna diodes, so this costs nothing today
-  ([layout_coverage.md](../layout_coverage.md), "Antenna protection").
-  Once it does, a gate that a diode protects still fails on SKY130,
-  until the diode is listed.
+- **Magic credits diodes**, though its comment says "checks w/diode
+  diffusion are not modeled":
+  - What it credits: every diffusion that isn't a channel
+    (`tiedown alldiffnonfet`) that the gate's node reaches, through the
+    layers up to the one checked.
+  - How: the limit rises to ratioGate + ratioDiffB + ratioDiffA × the
+    diffusion's area in µm², as SkyWater's tables credit a diode.
+  - The probe's fixture, a least nfet on a 300 µm `m1` wire: with a
+    1 µm² n+ diffusion on its net, `m1`'s limit rose from 400 to 3000,
+    and the gate's figure fell from 8.58 to 1.14.
+
+  So a gate whose net reaches a drain is credited from the layer that
+  joins them. A diode that Ledare draws one day
+  ([layout_coverage.md](../layout_coverage.md), "Antenna protection")
+  will be credited too, not listed.
 - **GF180MCU's deck credits n-well area as diode area** (`antenna.rb`,
   line 25), which drm_08 doesn't. Only a gate whose node reaches an
   n-well tap gains from it.
@@ -637,8 +680,8 @@ reporting each pin's gate and diode area for the chip (as a LEF's
 
 *Rejected:* an antenna check of Ledare's own, from figures in the
 descriptor. It would be a second reading of SkyWater's tables where the
-PDK ships one, and GF180MCU's deck already codes them; it would only
-pay where Magic misses a diode, and Ledare draws none.
+PDK ships one, and GF180MCU's deck already codes them; Magic credits
+diodes as the tables do.
 
 ### Latch-up: the tap distance by its context
 
@@ -661,15 +704,24 @@ space", within 50 µm:
 They are rules, not among drm_16's uncoded guidelines (LU.7 to LU.10),
 yet the pinned deck has no LU output. The deck codes DF.13 and DF.14 (20
 µm for 3.3 V devices, 15 µm for 5/6 V), and Ledare's descriptor states
-their 20 µm for every device class.
+their 20 µm for every device class. As coded, they bound a diffusion's
+nearest point to a tap, not its furthest: the deck keeps a diffusion
+that touches the taps grown by 20 µm (`not_interacting`, `sep`), so a
+long one with one end near a tap passes. The probe found the
+preamplifier's M1/M2 run 11.0 µm from its tap at its nearest and 15.0
+µm at its furthest. LU's "every point of the boundary" is the furthest,
+which the check takes.
 
 But Ledare's descriptor lets its rows draw NCOMP as close as DF.16's
 0.43 µm to an n-well (gf180mcuD.textproto, `nwell` and `diff`). Wherever
 an NMOS row is that close to a PMOS row's well, y < 1 µm, and LU.3 and
 LU.4 allow 15 µm where the rows allow 20. 5/6 V devices would also be
 held to 20 µm rather than 15, though no block uses them yet. The probe
-measures which blocks have a diffusion between 15 and 20 µm from its
-tap.
+found that this costs today's blocks nothing:
+- six gf180mcuD layouts have an NMOS run 0.73 to 0.80 µm from a well,
+  and the furthest of them is 8.14 µm from its tap, 0.54 of 15 µm;
+- the one run between 15 and 20 µm, the preamplifier's M1/M2 at
+  15.02 µm, has y = 1.30 µm, where 20 µm holds.
 
 **SKY130.** The descriptor's 15 µm is what Magic checks: LU.2, LU.2.1
 and LU.3, in `drc(full)`. But Magic draws its LOWTAPDENSITY marker over
@@ -685,9 +737,11 @@ areaid.ld, 81:14:
 So 15 µm holds for a block only where its chip draws areaid.ld over it,
 50 µm or more from the pad frame; elsewhere the limit is 6 µm. The rest
 of SkyWater's latch-up rules are under NDA (known_issues, "Latchup and
-soft design rules"). sky130A holds a block to 6 µm, what SkyWater
-publishes for an area that the chip doesn't mark, if the probe finds
-today's blocks within it or close (decision 4).
+soft design rules"). Decision 4 held sky130A to 6 µm, what SkyWater
+publishes for an area that the chip doesn't mark, if the probe found
+today's blocks within it or close. It found 7 of the 20 sky130A
+layouts with transistors beyond it, by up to 1.78; the choice went back
+to the user, who kept 6 µm, and step 5 adds the taps.
 
 **The check.** `Signoff.tap_distance` gives, for each device class, the
 rules that bound a diffusion's distance to its tap. Each rule is a table
@@ -702,9 +756,24 @@ the rules allows.
 | sky130A | 6 µm, one step, outside areaid.ld (decision 4) |
 
 For each transistor diffusion, the check measures:
-- its distance to the nearest tap contacts of its body, around wells as
-  `rows/taps.py` measures it today;
+- its distance to the nearest tap contacts of its body, from each point
+  of the diffusion, around wells, as Magic grows its taps (`and-not
+  nwell`) and as `rows/taps.py` takes only taps that no well separates;
 - y, from the cell's n-wells and NCOMP within 50 µm.
+
+That is Ledare's conservative reading, the same on every PDK:
+- Euclidean distance from the contacts, where Magic grows its taps by
+  squares (L∞);
+- on GF180MCU, around wells, where DF.14 grows its taps through them,
+  and DF.13 and LU name the tap's space, not its contacts'.
+
+`rows/taps.py` measures a row from one tap row's middle to the row's
+far edge. Where taps stand on both sides that reads more than the
+furthest point's distance to the nearer tap, which LU bounds. Of the
+runs that the probe found beyond 6 µm, the two measures agree within
+0.1 µm, but for the Miller OTA's middle PMOS row, which reads 10.19 µm
+against 8.29. Elsewhere the rows' measure reads up to 0.8 µm more. So
+the module that the rows call measures each point.
 
 The rows call the same module, so a picture's rows get taps by the
 limit that the check holds them to. The check covers the whole cell,
@@ -787,11 +856,28 @@ descriptors, from the documents.
 `kind`: `RELIABILITY` or `MODEL_VALIDITY`. Each figure is a limit or a
 reason:
 - for a device class: the gate (|V_GS|, |V_GD|, |V_GB|), drain to
-  source (|V_DS|), and each body junction's forward bias;
+  source (|V_DS|), and each body junction's forward bias and its
+  reverse bias (|V_SB|, |V_DB|; decision 11);
 - for a capacitor or resistor class: across its terminals.
 
-It holds magnitudes, and the body's forward bias, the one part of a
-range whose sign matters. SKY130's ranges are written for a device in
+Each is a figure that the source states, or unchecked with why:
+- GF180MCU's gate figure is "the gate to any other node", so it holds
+  |V_GB| too.
+- SKY130's ranges give V_GS, V_DS and V_BS. They hold |V_GD| by the
+  swap of drain and source (below), but give nothing for V_GB, which the
+  ranges let reach 3.9 V. So sky130A answers |V_GB| unchecked:
+  "SkyWater's ranges give none", by the first rule.
+
+A figure that a supply meets exactly, as 3.63 V across a gate on
+GF180MCU does, is met within a tolerance of the simulator's rounding.
+At a 1.95 V supply the probe's simulated gates came out just over it,
+below 1.95005 V.
+
+It holds magnitudes, and the body's bias by its direction, forward
+and reverse, the one part of a range whose sign matters: V_BS's
++0.3 to −1.95 V on SKY130's NMOS is a forward bias of at most 0.3 V and
+a reverse bias of at most 1.95 V, each at the source and the drain.
+SKY130's ranges are written for a device in
 its usual polarity, with V_GS from 0. An NMOS switch whose gate is below
 its source, or a MOSFET whose drain and source swap, is outside
 "0 to 1.95", but its models still hold. *Rejected:* holding the signed
@@ -811,13 +897,21 @@ ranges.
    - On gf180mcuD, 1.1 × 3.3 V is 3.63 V, exactly the limit.
    - On sky130A, 1.1 × 1.8 V is 1.98 V, beyond the 1.95 V of every
      1.8 V device's models. Every sky130A use that states its lifetime
-     states `supply_scales: [0.9, 1.0, 1.1]` today, in its requirements
-     file or in the SAR ADC's shared constant
-     (`cdac/requirements/sar_adc.bzl`). So each of them fails, and every
-     sky130A spec that runs `pvt` simulates its core devices outside
-     their models at 1.1. Each use comes down to at most 1.95 / 1.8 =
-     1.083 of nominal, or lists the shortfall, and so does `pvt`
-     (decision 3, step 6).
+     states `supply_scales: [0.9, 1.0, 1.1]` today: 21 targets, in
+     their requirements files, in the buffer's BUILD constant
+     (`_ELECTROMIGRATION`, for the buffer and its inverter_x3), or in
+     the SAR ADC's shared constant (`cdac/requirements/sar_adc.bzl`).
+     So each of them fails, and every sky130A spec that runs `pvt`
+     simulates its core devices outside their models at 1.1. Each use
+     comes down to at most 1.95 / 1.8 = 1.083 of nominal, or lists the
+     shortfall, and so does `pvt` (decision 3, step 6). Four specs
+     state `supplies(…, 1.1)` themselves; every stated scale is capped
+     as `pvt`'s is, so theirs come down too.
+
+   Part 1 is much stricter than part 2. It fails all 21 of those
+   targets. Of the 16 with DC states, the simulated states find 2
+   over, at exactly the supply: a gate, or a drain–body junction,
+   across it.
 
    A target with no DC state or activity to check states no supplies,
    and names `voltages` in `unchecked`, as it does `electromigration`
@@ -827,9 +921,12 @@ ranges.
    simulates at the use's temperature and supplies, at every MOSFET
    corner with every passive corner: the operating point, then each
    device held at its terminals' voltages. Its benches keep only the
-   currents. They would also keep each device's terminal voltages from
-   the operating point, which they already read to hold the devices
-   (`operating_point.held_devices`), so nothing is simulated again.
+   currents, but their simulations already hold every terminal's
+   voltage. The last stage holds each device by a source on a net of
+   its own, `n<k>_<terminal>` (`operating_point.held_devices`), whose
+   voltage its operating point saves. So only the bench's reader
+   changes, no simulation's request, and the pools' results stay
+   cached; the probe read the voltages from them so.
    The states add what part 1 can't bound: the bodies' forward bias, a
    block with two supply classes, and a bench that drives an input
    beyond the supplies. They also give SKY130's figures each device's
@@ -837,14 +934,17 @@ ranges.
 3. **The activities' transients**, which the pool also simulates, with
    each terminal of each device through a 0 V source
    (`operating_point.metered`). Its bench keeps the currents over the
-   period that the transient ends with; it would keep the terminals'
-   voltages there too, at every time point. This is where a node
+   period that the transient ends with. The transient already saves
+   each terminal's net, `metered<k>_<terminal>`, at every time point,
+   so here too only the reader changes. This is where a node
    leaves its supplies: a comparator's kickback, a node coupled through
    a capacitor. On GF180MCU, at 1.1 of the supply, any excursion above
    the rail across a gate exceeds 3.63 V. The manual allows such
    excursions only at a duty cycle that it doesn't quantify, so the
    check holds every time point to the DC figure, and a block that
-   exceeds it lists the excursion with why (decision 7).
+   exceeds it lists the excursion with why (decision 7). On SKY130 the
+   same excursions break the models' ranges, at 1.95 V too, and are
+   held and listed the same way (decision 7).
 
 **The schematic's voltages, not the layout's.** The pool simulates the
 schematic under test (ic/ledare/layout/electromigration/__init__.py):
@@ -917,6 +1017,12 @@ times as much at low resistances (done/electromigration.md, step 8).
 SKY130's preferred 100 µA per µm is a guideline. In transients, neither
 source says whether its figure is an average, an RMS or a peak, so the
 check reports their values as unchecked.
+
+The probe found the resistor-load preamplifier's loads over SKY130's
+500 µA per µm at every supply, at 1.16 of it in its steered states:
+one load carries the tail's 0.41 mA in its 0.70 µm of strips. So step 6
+widens them, or the block lists them. The voltage divider's are at
+0.70, but 3.5 times the preferred 100 µA per µm.
 
 ### Floating conductors
 
@@ -1000,7 +1106,8 @@ figure can answer it once a check exists.
 | A gate's transient excursions (TDDB) | GF180MCU allows periodic excursions above its DC maximum, at a duty cycle set by TDDB lifetime, and gives no figure for it (drm_14_1). SKY130 gives nothing |
 | Hot carriers, BTI, TDDB lifetime, aging | GF180MCU gives qualitative advice and cites R-QR-MI-008, which isn't published. SKY130 gives nothing. Neither PDK's models age |
 | SKY130's limits for a device's life | Only the models' validity ranges, and the high-voltage devices' failure points |
-| A junction's forward bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it |
+| A gate's voltage to the body on SKY130 | Its ranges give V_GS, V_DS and V_BS, and nothing for V_GB |
+| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it |
 | SKY130's latch-up rules beyond the tap distance | Under NDA: "Latchup and soft design rules" (known_issues) |
 | Breakdown of drains and junctions | GF180MCU's BVDSS, BVox and n-well-to-substrate figures (≥ 10 V) are characterisation minimums, not limits, and lie far above any supply |
 | Transient current in resistors | Neither source says whether its figure is an average, an RMS or a peak |
@@ -1033,7 +1140,225 @@ rings"). The manual gives no figure for forward bias, so no check
 bounds it in a transient; the well bias check keeps every body on an
 extreme supply, which rules it out at DC.
 
+## What it would find today
+
+Step 1's probe measured every block, variant and PDK that has a layout:
+49 layouts, 25 on gf180mcuD and 24 on sky130A. It read them from their
+built outputs:
+- each layout's cells, circuit and GDS (`:<block>_<pdk>_layout`);
+- the electromigration test's pool, from the test's runfiles
+  (`:<block>_<pdk>_electromigration`).
+
+It used main's DC states and activities (e600f3c7). !271
+(t3/em-steered) adds steered DC states to the preamplifiers, the
+comparators, the folded cascode, the Miller OTA and the OTAs. Once it is
+on main, 6a's readers measure those blocks again.
+
+It was a scratch probe, outside git, which the checks replace: their
+readers and reports give these figures from then on. Its parts:
+
+| Part | What it measures | How |
+|---|---|---|
+| `antenna` | SKY130's antennas | Magic's `antennacheck`, as the PDK's check_antenna.py runs it, with `debug`. A second run reads a copy of sky130A.tech with every ratio divided by 1000, so that every gate above a thousandth of its limit prints its figure. A positive control comes first: a least nfet on a 300 µm `m1` wire, at 8.58 of its limit |
+| `taps` | Each transistor run's distance to its tap, and its y | A geodesic on a 0.1 µm raster of the flat cell, from the tap contacts of the run's own well, or of the substrate, around wells, to the run's furthest point; Dijkstra with 16 neighbours, which over-reads Euclidean distance by at most 2.75 %. With it, `rows/taps.py`'s measure |
+| `floating` | Floating gates, floating conductors, and well bias in its static form (decision 6) | The flattened circuit and the flat cell, as [Floating conductors](#floating-conductors), [Floating gates](#floating-gates) and [Well bias](#well-bias) define them |
+| `voltages` | Each device's terminal voltages, and each resistor's current per µm, at the uses' supplies | Read from the pools' results, the DC states' held stage (`n<k>_<terminal>`) and the activities' last periods (`metered<k>_<terminal>`): 75 conditions a target |
+| `at-supply` | The same at 1.95 / 1.8 of nominal on sky130A, with the electromigration check's figures | The pool's catalogue at that supply, simulated in process |
+| `em-supply` | The electromigration check's worst figures at each of the use's supplies alone | The pools' results |
+
+`at-supply` took 2 min 45 s for the 21 sky130A targets; the other parts
+took seconds.
+
+**Antenna.** No violations anywhere:
+- On sky130A, the worst figures are:
+  - 0.205 in the DAC comparator, `m4` on a gate of its StrongARM, from
+    the parent's wiring;
+  - 0.050 to 0.053 in the buffer, the current DAC, the inverter, the
+    double tail and the StrongARM;
+  - at most 0.03 elsewhere.
+- On gf180mcuD the deck's `antenna.rb` runs in every DRC test, all 25
+  of which pass.
+
+**Tap distance.** The worst run of each target, against 6 µm on
+sky130A:
+
+| sky130A | Worst | Of 6 µm |
+|---|---|---|
+| Low-offset OTA | 10.69 µm, M1/M2 (four runs over: 10.69, 8.39, 7.69, 7.69) | 1.78 |
+| Miller OTA | 8.29 µm, M5/M8, the middle PMOS row (10.19 by the rows' measure) | 1.38 |
+| DAC comparator | 7.99 µm, its StrongARM's M3/M4 | 1.33 |
+| StrongARM | 7.89 µm, M3/M4 | 1.31 |
+| Power switch | 7.64 µm, MP | 1.27 |
+| Buffer, inverter_x3 | 6.64 µm, the second inverter's MP | 1.11 |
+| OTA, fast OTA | 5.59 µm | 0.93 |
+| Resistor-load preamplifier | 4.89 µm | 0.81 |
+| Double tail | 4.42 µm | 0.74 |
+| Current DAC, mirror bank, current mirror and its variants, inverter | 2.54 to 3.49 µm | 0.42 to 0.58 |
+
+The CDAC, the RC low-pass and the voltage divider have no transistors.
+Every sky130A run is within Magic's 15 µm.
+
+On gf180mcuD every run is within its limit:
+- the worst is the preamplifier's M1/M2, 15.02 µm, with y = 1.30 µm,
+  so 0.75 of 20 µm;
+- the folded cascode's is 13.82 µm;
+- where y < 1 µm (the buffer, inverter_x3, the double tail, the
+  inverter, the OTA and the fast OTA, 0.73 to 0.80 µm), the worst is
+  8.14 µm, 0.54 of 15 µm.
+
+**Floating gates and conductors.** None in any of the 49 circuits and
+cells: every net's shapes are one piece that reaches a terminal or a
+pin. Well bias in its static form finds one target: the folded
+cascode's input pair, M1 and M2, PMOS bodies on `tail`, which it ties to
+their sources on purpose.
+
+**Voltages at DC.** No DC terminal voltage exceeds the highest supply,
+as part 1 takes:
+- **gf180mcuD.** Nothing exceeds 3.63 V. The current DAC's switches
+  (gate to body) and the power switch's gate meet it exactly, as the
+  inverters' inputs do in transients.
+- **sky130A, at the use's 1.98 V.** Of the 16 targets with DC states,
+  two are over, at 1.015, where a device sees the whole supply:
+  - the power switch's MP, its gate;
+  - the resistor-load preamplifier's M1 and M2, drain to body, a
+    reverse bias.
+- **sky130A, at 1.95 V.** Both are at 1.000.
+- **Elsewhere** the worst is 0.65, the Miller OTA's M1 source to body,
+  a reverse bias.
+- **The current DAC.** Its seven steering switches see 1.98 V from gate
+  to body, which no published range bounds (above). Their V_GS is
+  1.01 V, 0.52.
+- **The Miller OTA.** Its M1's 1.78 V from gate to body is unchecked
+  the same way.
+
+**Voltages in transients.** Every switching target exceeds its figures,
+from overshoot above a rail and below the other:
+
+| Target | gf180mcuD, at 3.63 V | sky130A, at 1.98 V | sky130A, at 1.95 V | sky130A, at 1.8 V |
+|---|---|---|---|---|
+| Inverter | V_DS 3.90 V, 1.073 | 2.11 V, 1.081 | 2.08 V, 1.065 | PMOS forward bias only |
+| Buffer | V_GS 3.88 V, 1.069 | 2.12 V, 1.086 | 2.09 V, 1.071 | PMOS forward bias only |
+| Inverter_x3 | V_DS 3.75 V, 1.033 | 2.03 V, 1.041 | 2.00 V, 1.025 | within |
+| StrongARM | V_GB 3.80 V, 1.046 | reverse body 2.24 V, 1.151 | 2.22 V, 1.136 | reverse body 2.05 V, 1.050 |
+| Double tail | V_GS 3.90 V, 1.074 | 2.28 V, 1.170 | 2.25 V, 1.153 | 2.08 V, 1.069 |
+
+On gf180mcuD none exceeds at 3.3 V.
+
+On sky130A, the PMOS forward bias exceeds SKY130's range (V_BS ≥ −0.1 V)
+at every supply, 1.62 V too, in four of the five switching targets:
+- 0.13 V in the inverter, 0.14 V in the buffer;
+- 0.27 V in the StrongARM;
+- 0.33 V in the double tail.
+
+inverter_x3's reaches 0.05 V.
+
+The NMOS forward bias stays below 0.08 V, where 0.3 V is allowed.
+gf180mcuD gives no figure for either. Its PMOS forward bias reaches
+0.29 V (the double tail), and its NMOS 0.19 V (the inverter's MN).
+
+**The excursions depend largely on the activities' stimulus.** The
+inverter's and the buffer's benches drive their input with ideal edges
+of 20 ps, and the comparators' clocks switch in 2 % of a period. The
+buffer's two stages show it:
+
+| Buffer's stage | Driven by | gf180mcuD | sky130A |
+|---|---|---|---|
+| The first (XX1, its output `mid`) | the ideal edge | 0.25 V beyond the rail | 0.138 V |
+| The second (XX2, its output `y`) | the first stage, a real inverter | 0.047 V | 0.035 V |
+
+A use whose driver is a real gate would see much less than these
+figures.
+
+**Resistor current.** The worst DC current per µm of width:
+
+| Target | Worst | Of the figure | At each supply |
+|---|---|---|---|
+| Resistor-load preamplifier, sky130A | 580 µA/µm, R1 and R2, steered, at fs and low resistance | 1.16 of 500 (5.8 of the preferred 100) | 573, 575, 580; 579 at 1.95 V |
+| Voltage divider, sky130A | 350 µA/µm | 0.70 (3.5 of 100) | 286, 318, 350 |
+| Its two-and-two variant, sky130A | 262 µA/µm | 0.53 (2.6 of 100) | 215, 239, 262 |
+| Voltage divider, gf180mcuD | 256 µA/µm | 0.26 of HRES.11's 1000 | 210, 233, 256 |
+
+The Miller OTA's nulling resistor carries none at DC.
+
+**Electromigration at 1.95 V.** Where a sky130A target's worst
+electromigration figure is at 1.98 V, simulated again at 1.95 V:
+
+| Target | At 1.98 V | At 1.95 V |
+|---|---|---|
+| Buffer | 0.440 | 0.430 |
+| inverter_x3 | 0.459 | 0.449 |
+| StrongARM | 0.267 | 0.261 |
+| Voltage divider | 0.423 | 0.417 |
+| Its two-and-two variant | 0.317 | 0.312 |
+| Double tail | 0.600 | 0.597 |
+| Inverter | 0.091 | 0.089 |
+
+The others move by less than 0.002. Their currents are set by bias, or
+are worst at 1.62 V: the resistor-load preamplifier's 0.878 and the
+power switch's 0.245. None crosses 1.
+
+**What decisions 3 and 7 cost.**
+- **Decision 3, the uses.** It lowers all 21 sky130A targets that state
+  a lifetime to 1.083 of nominal. Part 1 fails each of them today. Their
+  lifetimes are stated in:
+  - the requirements files of the current DAC, the current mirror (and
+    its five variants), the inverter, the mirror bank, the OTA (and the
+    fast OTA), the low-offset OTA and the voltage divider (and its
+    variant);
+  - the buffer's BUILD constant (the buffer, inverter_x3);
+  - `SAR_ADC["sky130A"]` (the double tail, the Miller OTA, the power
+    switch, the resistor-load preamplifier and the StrongARM).
+- **Decision 3, the specs.** `pvt` reaches the current DAC, the mirror
+  bank, the Miller OTA, the power switch and the resistor-load
+  preamplifier on sky130A. Four more state `supplies(…, 1.1)`
+  themselves: the inverter, the buffer (and inverter_x3), the double
+  tail and the low-offset OTA. The cap on every stated scale reaches
+  them too, with no spec edit.
+- **Decision 3, the qualification tables.** Their sky130A columns move:
+  - the Miller OTA's qualification.md and the mirror bank's sweep
+    table, through `pvt`;
+  - the inverter's qualification.md and the double tail's sweep table,
+    which state their supplies themselves, through the same cap;
+  - the voltage divider's sweep table, whose electromigration column is
+    at the use's supplies, through the use's 1.083: 0.317 to 0.312 at
+    two and two, and its 2 µm units' 0.95 moves too.
+
+  The StrongARM's doesn't (its spec states no supply), nor does the
+  current mirror's.
+- **Decision 3, the READMEs.** Those that quote a sky130A figure at 1.1
+  of the supply go stale:
+  - the voltage divider's (123 µA, 0.32);
+  - the buffer's (0.44, 0.46) and the inverter's (0.46);
+  - the double tail's, the current DAC's, the mirror bank's, the Miller
+    OTA's and the resistor-load preamplifier's.
+- **Decision 3, electromigration.** Its figures move as above, and none
+  of its listings change, as no block lists an overcurrent.
+- **Decision 7, on sky130A.** At 1.95 V the five switching sky130A
+  targets still list excursions, and the double tail and the StrongARM
+  would at 1.8 V too.
+- **Decision 7, on gf180mcuD.** The five switching gf180mcuD targets
+  list theirs: the inverter, the buffer, inverter_x3, the StrongARM and
+  the double tail, 0.12 to 0.27 V beyond 3.63 V, at 1.1 of the supply
+  only.
+- **Decision 7, the entries.** In decision 1's form, a device and a
+  quantity (`M3: V_GS`), with today's benches:
+
+  | | Inverter | Buffer | inverter_x3 | StrongARM | Double tail | All |
+  |---|---|---|---|---|---|---|
+  | gf180mcuD, at 3.63 V | 2 | 10 | 2 | 14 | 26 | 54 |
+  | sky130A, at 1.95 V | 5 | 13 | 4 | 36 | 35 | 93 |
+
+  sky130A's count leaves out |V_GB|, which it answers unchecked; with
+  it, 105. Most of the entries come from the benches' ideal edges
+  (above), so step 7 first gives the benches realistic edges, then
+  counts what remains.
+- **Resistors.** The resistor-load preamplifier's loads fall short of
+  the resistor current density on sky130A at every supply.
+
 ## Steps
+
+The numbers name the steps, which the docs cite. The probe set the
+order in which they're built, below the list.
 
 1. **A probe**, in `scratch/`, on today's blocks on both PDKs. It
    measures:
@@ -1050,7 +1375,11 @@ extreme supply, which rules it out at DC.
    It measures what decisions 3 and 7 cost today's blocks, decides
    whether decision 4's 6 µm holds (if today's blocks are far beyond
    it, the choice goes back to the user), and decides the order of the
-   steps after the next.
+   steps after the next. **Built** (!273), as a scratch probe outside
+   git, which the checks replace. [What it would find
+   today](#what-it-would-find-today) gives its figures. The user
+   answered the four questions that it raised (decisions 3, 4, 7 and
+   11), and this proposal is corrected where it showed it wrong.
 2. **The catalogue.** `Pdk.signoff`, `DeckRules`, `Unchecked` and
    `SignoffReport`, with every hazard answered on both PDKs. A hazard
    whose check isn't built yet answers "unchecked: not built
@@ -1081,33 +1410,99 @@ extreme supply, which rules it out at DC.
    and the conformance fixture on both PDKs.
 5. **The tap distance by its context**: GF180MCU's LU.3 and LU.4 table,
    15 µm for its 5/6 V devices, and sky130A's 6 µm (decision 4),
-   through the module that the rows call. Blocks whose rows exceed it
-   get taps.
+   through the module that the rows call, with its conformance
+   fixture. Blocks whose rows exceed it get tap rows, a block a merge
+   request: the low-offset OTA, the Miller OTA, the StrongARM (and the
+   DAC comparator with it), the power switch and the buffer (with
+   inverter_x3).
 6. **Voltages at DC**:
-   - both descriptors' figures;
+   - both descriptors' figures, the reverse bias's on sky130A among
+     them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
+     ranges give none";
    - the supplies against each class, then the DC states, whose benches
      in the pool keep the terminals' voltages;
-   - every sky130A use's supplies, and `pvt`'s on sky130A, at most
-     1.95 V (decision 3). `pvt` (ic/ledare/spec/conditions.py), which
-     seven blocks' specs run, scales every PDK's supply by 1.1; its
-     highest becomes the lower of 1.1 and the supply class's figure
-     over its nominal, so 1.1 on gf180mcuD and 1.083 on sky130A. The
-     sky130A qualification tables are refreshed, and the
-     electromigration tests' figures on sky130A move with the supply:
-     a listed shortfall that no longer falls short is removed;
-   - resistor current density;
-   - SKY130's high-voltage wells;
+   - every sky130A use's supplies at most 1.95 V, and every supply
+     scale that a condition states capped (decision 3):
+     - `pvt` (ic/ledare/spec/conditions.py), which seven blocks' specs
+       run, and a spec's own `supplies(…)` scale the supply by up to
+       1.1;
+     - a stated scale's highest becomes the lower of the stated scale
+       and the supply class's figure over its nominal, on any PDK, and
+       the reports state the cap: so 1.1 on gf180mcuD and 1.083 on
+       sky130A;
+     - so the inverter's, the buffer's, inverter_x3's, the double
+       tail's and the low-offset OTA's `supplies(…, 1.1)` come down to
+       1.083 on sky130A with no spec edit.
+
+     The sky130A qualification tables are refreshed: the Miller OTA's
+     and the inverter's, and the mirror bank's, the double tail's and
+     the voltage divider's sweep tables. So are the READMEs that quote
+     sky130A figures at 1.1 of the supply. The electromigration tests'
+     figures on sky130A move with the supply: a listed shortfall that no
+     longer falls short is removed;
+   - resistor current density, with the resistor-load preamplifier's
+     loads widened or listed;
+   - SKY130's high-voltage wells, with their conformance fixture;
    - `:<block>_<pdk>_voltages`.
 7. **Voltages in transients**: the pool's activity benches keep the
    terminals' voltages too.
-8. **Well bias and the guidelines** (decisions 5 and 6).
+   - The benches first get realistic edges: a driver in the bench,
+     where the use has one, as the buffer's second stage shows
+     ([What it would find today](#what-it-would-find-today)).
+   - Then the step counts what remains, today 54 entries on gf180mcuD
+     and 93 on sky130A, and brings the count to the user before the
+     switching blocks list their excursions (decision 7).
+8. **Well bias and the guidelines** (decisions 5 and 6), each hazard
+   with its conformance fixture. Of the guidelines, the probe measured
+   only SKY130's 100 µA per µm. A probe measures the others first, x.18's
+   redundant cuts especially, which could fall short in many layouts.
 9. **The sweep's columns**, `signoff` and `volts`, and what a
    `schematic_only` sweep checks (decision 8).
+
+**The order, and the merge requests.** It follows what each step costs
+the blocks ([What it would find today](#what-it-would-find-today)), what
+it reads, and what else is in flight:
+- !271 (t3/em-steered) rewrites the electromigration test's opt-out
+  check and `_layout_checks`.
+- !272 (t3/miller-m4-lane, the Miller OTA's `m4` lane), stacked on !271,
+  touches the Miller OTA's gf180mcuD picture alone, and no taps.
+
+| MR | Step | What it holds | Waits for |
+|---|---|---|---|
+| 2a | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
+| 2b | 2 | `ledare.Electromigration` renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs | main, beside 2a |
+| 2c | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports | !271 merged |
+| 2d-1 | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
+| 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md) | 2d-1 |
+| 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
+| 2e | 2 | The sign-off table of every block and variant, and its check | 2a, 2d-3 |
+| 3 | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
+| 4 | 4 | Magic's antenna check in the DRC test, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
+| 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states | 2b, 2d-3 |
+| 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
+| 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
+| 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture | 6b-1 |
+| 7 | 7 | Transients: the activity readers keeping the voltages; the benches' realistic edges first, then the count of what remains, to the user, before the switching targets' excursions are listed | 6b-1 |
+| 5a | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
+| 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a; the Miller OTA's, !272 merged |
+| 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
+| 8a | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
+| 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |
+| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7, 8b |
+
+So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
+comes before step 5 because:
+- it reaches every sky130A use and spec, a policy that the later
+  steps' figures assume;
+- step 5's taps change five blocks' layouts, a merge request each, the
+  Miller OTA's after !272 changes its pictures.
 
 ## Decisions
 
 The user decided these on the proposal; each is recorded in decisions/
-when its step is built.
+when its step is built. Decisions 3, 4 and 7 were amended, and 11
+added, when the user answered the questions that step 1's probe raised
+([What it would find today](#what-it-would-find-today)).
 
 1. **One attribute lists what any check finds that a block accepts,
    and one what a check has nothing to read in**:
@@ -1141,19 +1536,39 @@ when its step is built.
    hazards](#a-catalogue-of-hazards)).
 3. **sky130A is held to its models' validity ranges, labelled as
    such**, since a result outside them is outside what the spec can
-   claim. Every sky130A use, each of which states 1.1 today, states at
-   most 1.95 / 1.8 = 1.083 of nominal or lists the shortfall, and
-   `pvt`'s highest supply on sky130A comes down to 1.95 V too (step 6).
-   *Rejected:* leaving sky130A's voltages unchecked, since SkyWater
-   publishes no limit for a device's life ([Safe operating
-   voltages](#safe-operating-voltages)).
+   claim.
+   - **The uses.** Every sky130A use, each of which states 1.1 today,
+     states at most 1.95 / 1.8 = 1.083 of nominal or lists the
+     shortfall.
+   - **The specs.** Every supply scale that a condition states is
+     capped as `pvt`'s is, on any PDK: `pvt`'s, and a spec's own
+     `supplies(…)`. A stated scale's highest is the lower of the stated
+     scale and the supply class's figure over its nominal, and the
+     reports state the cap (step 6). So the inverter's, the buffer's,
+     inverter_x3's, the double tail's and the low-offset OTA's
+     `supplies(…, 1.1)` come down to 1.083 on sky130A with no spec
+     edit, as `pvt`'s 1.1 does.
+
+   *Rejected:*
+   - leaving sky130A's voltages unchecked, since SkyWater publishes no
+     limit for a device's life ([Safe operating
+     voltages](#safe-operating-voltages));
+   - capping `pvt` alone, which left those targets simulating their
+     core devices at 1.98 V;
+   - refusing a stated scale beyond the figure, which would make each
+     of those specs state another PDK's tolerance, or its own cap.
 4. **sky130A's tap distance is 6 µm**, what SkyWater publishes for an
-   area that the chip doesn't mark, if the probe finds today's blocks
-   within it, or close; if they are far beyond it, the choice goes back
-   to the user. *Rejected:* 15 µm, as Magic checks, which holds only if
-   each use states that its chip marks the block low tap density, 50 µm
-   or more from the pad frame ([Latch-up: the tap distance by its
-   context](#latch-up-the-tap-distance-by-its-context)).
+   area that the chip doesn't mark, if the probe found today's blocks
+   within it, or close; if they were far beyond it, the choice went back
+   to the user. The probe found 7 of the 20 sky130A layouts with
+   transistors beyond it, the worst at 1.78 (the low-offset OTA's
+   10.69 µm). The user kept 6 µm: step 5 adds tap rows in the five
+   blocks (the low-offset OTA, the Miller OTA, the StrongARM, the power
+   switch and the buffer, with its inverter_x3), and the DAC comparator
+   follows its StrongARM. *Rejected:* 15 µm, as Magic checks, which
+   holds only if each use states that its chip marks the block low tap
+   density, 50 µm or more from the pad frame ([Latch-up: the tap
+   distance by its context](#latch-up-the-tap-distance-by-its-context)).
 5. **A guideline with a figure fails like a rule**, unless the block
    lists it, and the sign-off table marks it as a guideline. A
    guideline that a block meets costs nothing, and one that it misses is
@@ -1163,11 +1578,33 @@ when its step is built.
    every n-well on a supply port's net and the substrate on a ground
    port's, with source-tied wells listed. *Rejected:* leaving them
    unchecked, as guidelines in words ([Well bias](#well-bias)).
-7. **GF180MCU's transient excursions are held to the DC maximum**, the
-   only figure that the manual gives, with excursions listed and why.
-   *Rejected:* reporting them as unchecked, since the manual allows them
-   at a duty cycle that it doesn't quantify ([Safe operating
-   voltages](#safe-operating-voltages)).
+7. **A transient's excursions are held to the figures that hold DC,
+   with excursions listed and why**:
+   - GF180MCU's to its DC maximum, the only figure that the manual
+     gives;
+   - SKY130's to its models' validity ranges, as decision 3 holds its
+     DC states, since a result outside them is outside what the spec
+     can claim in a transient too.
+
+   The probe found five switching targets on each PDK that list theirs:
+   - gf180mcuD's at 3.63 V only;
+   - sky130A's at 1.95 V too, the double tail and the StrongARM at
+     1.8 V, and four of them for the PMOS's forward bias at every
+     supply.
+
+   The entries are many with today's benches, 54 on gf180mcuD and 93
+   on sky130A, mostly from their ideal edges. So step 7 gives the
+   benches realistic edges first, and brings the count that remains to
+   the user before listing.
+
+   *Rejected:*
+   - reporting them as unchecked: on GF180MCU, since the manual allows
+     them at a duty cycle that it doesn't quantify; on SKY130, since a
+     result outside the models' ranges means nothing, at a time point as
+     at DC ([Safe operating voltages](#safe-operating-voltages));
+   - on SKY130, holding a transient to the gate's and the drain's
+     figures alone, and a junction's forward bias at DC alone, since a
+     model's range bounds what it can claim at every time point.
 8. **A sweep has two sign-off columns, as there are two tests**:
    `signoff` for the checks that read the cell and the circuit, and
    `volts` for those that read simulations, each counting a variant's
@@ -1202,3 +1639,18 @@ when its step is built.
     entries for LVS (its post-layout results would be of a circuit that
     doesn't exist) ([Exceptions and
     opt-outs](#exceptions-and-opt-outs)).
+11. **sky130A holds a body junction's reverse bias to its models'
+    range**: |V_SB| and |V_DB| at most 1.95 V, as V_BS's range, +0.3 to
+    −1.95 V, says. It sits beside V_GS's, V_GD's, V_DS's and the forward
+    bias's figures. |V_GB| stays unchecked, as SkyWater's ranges give
+    none. GF180MCU, which gives no figure for a junction, answers the
+    reverse bias unchecked with that reason.
+    - At DC, the probe found the resistor-load preamplifier's M1 and M2
+      across the whole supply from drain to body: 1.98 V at today's 1.1
+      of it, and 1.95 V, within, once their use comes down to 1.083 of
+      nominal (decision 3).
+    - In transients, the StrongARM's reach 2.05 V at 1.8 V.
+
+    *Rejected:* leaving reverse bias out as bounded by the supplies at
+    DC (part 1), since transients exceed it, and the range states it
+    ([Safe operating voltages](#safe-operating-voltages)).

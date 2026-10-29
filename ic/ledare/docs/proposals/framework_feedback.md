@@ -555,6 +555,20 @@ history.
   between shapes of one net that its runs join on the layer, through
   bends too, so that `draw` completes no order between them.
 
+- **Magic's extraction warnings reach no check** (!273). SKY130's
+  antenna probe found Magic's `extract all` leaving feedback entries
+  that no test prints, as LVS passes:
+  - "device missing 1 terminal; connecting remainder to node vss" at
+    each of the rows' 12 end dummies in the current DAC, the mirror bank
+    and the resistor-load preamplifier, which no other block's warns of;
+  - "Label "vss" attached to more than one unconnected node", and
+    `vdd`'s, in the DAC comparator, which `finish` finds connected.
+
+  A warning that marks a real open or a device extracted otherwise than
+  drawn would pass the same way. *Proposal:* the extraction reports its
+  feedback entries with their text, and a test fails on any that it
+  doesn't expect, the end dummies' named once by the rows.
+
 ## Usability and ergonomics
 
 - **A bench that builds its testbench only inside its preparation has
@@ -1112,6 +1126,22 @@ history.
   beside explain, that gives each routed segment's and via's worst figure
   by its routing name and its picture's cell, at its width and at its
   layer's least, and each via's cuts and what one cut would carry.
+
+- **A pool's results are read only through the check's internals**
+  (!273). Reading the electromigration pools' terminal voltages took
+  the probe a reader of its own:
+  - It parses each test's file of arguments and resolves its runfiles
+    by hand. An empty tree of results has no runfiles, which
+    `Results.from_runfiles` skips and a reader must skip too.
+  - It builds the spec through `main._spec` and binds `catalog`.
+  - It reads each bench's `_prepared` data, and the nets `n<k>_<t>` and
+    `metered<k>_<t>` by `operating_point._flat_devices`' order.
+
+  Every measurement of a pool is there, but nothing outside the check
+  can ask for it by name. *Proposal:* a public reader that gives a
+  target's pool as its benches with their prepared data, from the
+  test's arguments; the voltage check's readers (signoff.md, step 6)
+  are its first users.
 
 ## Deferred
 
