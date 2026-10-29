@@ -1,7 +1,8 @@
 # Ledare design decisions: verification
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
-electromigration tests, and floating conductors.
+electromigration tests, floating conductors, and the report of the
+checks of what sign-off checks.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -1270,10 +1271,13 @@ and the supply as arguments (a bench is at one condition, whose PDK
 `preparation.local` simulates with).
 
 **The limits and the resistances are the PDK descriptor's, as its sources
-give them.** `Pdk.electromigration` (pdk.proto), beside `layout`, as no
-layout generator reads it: a column of limits per temperature that a
-source tabulates, each wire's average current per µm of drawn width and
-each cut's per cut, unidirectional and bidirectional; the wires and cuts
+give them.** They are the figures of its answer to the electromigration
+hazard, `Pdk.signoff.electromigration` (pdk.proto; pdks_and_tools.md,
+"Every PDK answers every hazard of `Pdk.signoff`: ..."), not in
+`layout`, as no layout generator reads them, `ElectromigrationRules`: a
+column of limits per temperature that a source tabulates, each wire's
+average current per µm of drawn width and each cut's per cut,
+unidirectional and bidirectional; the wires and cuts
 that no source limits (`unlimited`, reported with their worst values);
 and every conductor's resistance per square and every cut's per cut,
 typical and at the extraction's high and low corners, a contact's by the
@@ -1688,6 +1692,34 @@ and a child's piece that its parent connects reaches the child's pin);
 the child's own pins as terminals in its parent (a parent's wire to a
 pin that reaches nothing in the child would pass); any shape on a top
 plate's layer as a terminal (a stray one would pass).
+
+## The sign-off report
+
+**A sign-off report's findings are flat, each with its hazard, source and
+guideline; a check that holds a figure reports its worst item even within
+the figure, and a check of a rule reports a value, a limit and a ratio of
+0.** `SignoffReport` (verification.proto) is what the checks of the
+hazards of a descriptor's catalogue write as proposals/signoff.md's steps
+build them (6a, 8a, 8b), and what its sign-off table reads (2e): every
+`SignoffFinding`, and each hazard that the descriptor answers as
+unchecked, with its reason (`UncheckedHazard`, from the descriptor alone:
+`ic/ledare/layout/signoff/report.py`). A finding is what "The generic
+checks" lists: the hazard, the item as a block would list it (`M3:
+V_GS`, `vdd: m3`), its place in the cell where the check reads one, the
+worst value, the figure that holds it and their ratio, the state and the
+condition where simulated, and the figure's source and whether it is a
+guideline. A check that holds a figure reports each item that falls
+short and, where none does, its worst, so that the table can say how near
+the block came ("worst 0.88 of its limit"); a check of a rule that states
+no figure, as the well bias, has value, limit and ratio 0, and its every
+finding falls short. What the table needs beside it (a check of a rule
+that passed, against one that didn't run; what the block lists and why;
+what a check left out and why; the voltages' kind) is added with the step
+that first has it. *Rejected:* findings grouped by hazard, a worst and
+those over, as `ElectromigrationReport`'s layers have them (the same with
+a message more, and each check would fill two places); findings that
+fall short only (the table couldn't say how near a block came); a figure
+of 1 for a rule's check (a ratio that no figure gives).
 
 ## Deferred
 

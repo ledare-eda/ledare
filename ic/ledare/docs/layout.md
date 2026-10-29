@@ -806,14 +806,24 @@ diff -r scratch/before scratch/after
 1. Fill in the PDK's descriptor (`ic/ledare/pdk/pdk.proto`) from its
    signoff rules, with the rule names in comments: the `layout` section
    (`LayoutRules`, with the `resistors` and `capacitors` layouts of its
-   resistor and capacitor classes) and `source_drain`; and the
-   `electromigration` section (`ElectromigrationRules`) from its sources'
-   limits and its extraction's resistances, with each source in a comment:
-   a column of limits for each temperature that a source tabulates, the
-   layers that no source limits (`unlimited`), and each conductor's and
-   cut's resistance, typical, high and low. Every descriptor gives limits
-   (`tech_test`'s `DescriptorTest`), and the electromigration test fails
-   on a PDK without them (see [Checks](#checks)). Its `simulation`
+   resistor and capacitor classes) and `source_drain`; and the `signoff`
+   section, which answers every hazard that sign-off checks (`Signoff`):
+   by one of its decks and the rules of it that report the hazard, by
+   the figures that Ledare's check reads, with their `source`, or as
+   unchecked with the reason (decisions/pdks_and_tools.md, "Every PDK
+   answers every hazard of `Pdk.signoff`: ..."). Its `tap_distance` gives
+   each device class's latch-up distance, which the rows keep to: as
+   figures, as the rows refuse a descriptor that answers it by a deck or
+   as unchecked (decisions/rows.md, "A row's taps are within its devices'
+   tap distance ..."). Its `electromigration` gives the limits
+   (`ElectromigrationRules`) from its sources' limits and its extraction's
+   resistances, with each source in a comment: a column of limits for
+   each temperature that a source tabulates, the layers that no source
+   limits (`unlimited`), and each conductor's and cut's resistance,
+   typical, high and low.
+   `tech_test`'s `DescriptorTest` names each hazard that a descriptor
+   leaves unanswered, and requires electromigration limits, without which
+   the electromigration test fails (see [Checks](#checks)). Its `simulation`
    section gives each MOSFET corner the sections of its models' own
    library, and with each the sections of every corner of the resistors
    and capacitors (`Corner.passive_corners`), which `pdk_test` and the

@@ -243,7 +243,7 @@ class CheckTest(unittest.TestCase):
         out stays unchecked, for its own reason."""
         bare = pdk_pb2.Pdk()
         bare.CopyFrom(GF180.descriptor)
-        bare.electromigration.ClearField("columns")
+        bare.signoff.electromigration.limits.ClearField("columns")
         tech = Tech(pdk_lib.Pdk(bare))
         report, problems = check_inverter(inverter_spec(), tech=tech)
         (problem,) = problems

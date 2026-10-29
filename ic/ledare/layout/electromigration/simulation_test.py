@@ -193,7 +193,7 @@ class ConditionsTest(unittest.TestCase):
     def test_a_pdk_without_limits(self) -> None:
         bare = pdk_pb2.Pdk()
         bare.CopyFrom(GF180.descriptor)
-        bare.electromigration.ClearField("columns")
+        bare.signoff.electromigration.limits.ClearField("columns")
         with self.assertRaisesRegex(
             ElectromigrationError,
             "//t:inverter on gf180mcuD: gf180mcuD's descriptor gives no "

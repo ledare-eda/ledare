@@ -1,0 +1,33 @@
+load("@rules_python//python:py_library.bzl", "py_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# The checks of the hazards that sign-off checks, which the steps of
+# ic/ledare/docs/proposals/signoff.md add, a module each, their report, and
+# the catalogue's hazards as the descriptors answer them.
+py_library(
+    name = "signoff",
+    srcs = [
+        "__init__.py",
+        "catalogue.py",
+        "report.py",
+    ],
+    deps = [
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+py_test(
+    name = "report_test",
+    size = "small",
+    srcs = ["report_test.py"],
+    deps = [
+        ":signoff",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//tools/python:protobuf",
+    ],
+)

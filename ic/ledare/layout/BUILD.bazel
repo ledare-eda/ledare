@@ -137,6 +137,7 @@ py_test(
     srcs = ["tech_test.py"],
     deps = [
         ":cells",
+        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD_descriptor",
         "//ic/ledare/pdk:pdk_py_pb2",

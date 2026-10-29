@@ -85,7 +85,7 @@ class NativeTest(unittest.TestCase):
                 ]
                 self.assertTrue(implants)
                 self.assertEqual(set(result.shapes) - set(result.owners), set(implants))
-                limit = tech.rules.max_tap_distance_nm
+                limit = tech.tap_distance("core")
                 self.assertEqual(
                     result.reaches,
                     (

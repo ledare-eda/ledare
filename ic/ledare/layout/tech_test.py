@@ -4,9 +4,11 @@ descriptor for what the layout code needs."""
 from __future__ import annotations
 
 import unittest
+from collections.abc import Callable
 
 from google.protobuf import text_format
 
+from ic.ledare.layout.signoff import catalogue
 from ic.ledare.layout.tech import (
     NODE_LAYERS,
     RESISTANCES,
@@ -90,23 +92,40 @@ layout {
   rules { layer: "poly" other: "diff" space_nm: 0 }
   metals: ["m1", "m2"]
 }
-electromigration {
-  columns {
-    temperature { celsius: 100 }
-    limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
-    limits { layer: "contact" below: "poly" unidirectional_ma: 0.1 }
-    limits { layer: "contact" unidirectional_ma: 0.2 }
-    limits { layer: "contact" unidirectional_ma: 0.3 }
+signoff {
+  tap_distance {
+    source: "a test's"
+    limits {
+      rules { device_class: "core" steps { distance_nm: 30000 } }
+      rules {
+        device_class: "core"
+        steps { distance_nm: 15000 }
+        steps { well_space_nm: 1000 distance_nm: 20000 }
+      }
+      rules { device_class: "thick_oxide" }
+    }
   }
-  columns {
-    temperature { celsius: 50 }
-    limits { layer: "m1" unidirectional_ma: 2 bidirectional_ma: 3 }
+  electromigration {
+    source: "a test's"
+    limits {
+      columns {
+        temperature { celsius: 100 }
+        limits { layer: "m1" unidirectional_ma: 1 bidirectional_ma: 1.5 }
+        limits { layer: "contact" below: "poly" unidirectional_ma: 0.1 }
+        limits { layer: "contact" unidirectional_ma: 0.2 }
+        limits { layer: "contact" unidirectional_ma: 0.3 }
+      }
+      columns {
+        temperature { celsius: 50 }
+        limits { layer: "m1" unidirectional_ma: 2 bidirectional_ma: 3 }
+      }
+      unlimited: "m2"
+      resistances { layer: "m1" typical_ohms: 0.1 high_ohms: 0.2 low_ohms: 0.05 }
+      resistances { layer: "contact" implant: "nplus" typical_ohms: 5 }
+      resistances { layer: "contact" below: "diff" implant: "nplus" typical_ohms: 6 }
+      resistances { layer: "contact" below: "poly" typical_ohms: 7 }
+    }
   }
-  unlimited: "m2"
-  resistances { layer: "m1" typical_ohms: 0.1 high_ohms: 0.2 low_ohms: 0.05 }
-  resistances { layer: "contact" implant: "nplus" typical_ohms: 5 }
-  resistances { layer: "contact" below: "diff" implant: "nplus" typical_ohms: 6 }
-  resistances { layer: "contact" below: "poly" typical_ohms: 7 }
 }
 """
 
@@ -222,6 +241,14 @@ class PdkTest(unittest.TestCase):
         self.assertEqual(gf180.cut("contact").size_nm, 220)
         self.assertEqual(sky130.area("nwell"), 0)
 
+    def test_tap_distances(self) -> None:
+        """DF.13 and DF.14 on gf180mcuD, 20 um for 3.3 V devices and 15 um
+        for 5/6 V ones; Magic's LU.2 and LU.3 on sky130A, 15 um."""
+        self.assertEqual(self.gf180.tap_distance("core"), 20_000)
+        self.assertEqual(self.gf180.tap_distance("thick_oxide"), 15_000)
+        self.assertEqual(self.sky130.tap_distance("core"), 15_000)
+        self.assertEqual(self.sky130.tap_distance("thick_oxide"), 15_000)
+
     def test_current_limits(self) -> None:
         """The design manual's tables 14.3 and 14.4 at 125 and 110 C: thin
         metal and MetalTop 11 kA (gf180mcuD's m5), per um of drawn width;
@@ -320,7 +347,7 @@ class PdkTest(unittest.TestCase):
     def test_a_descriptor_without_limits(self) -> None:
         bare = pdk_pb2.Pdk()
         bare.CopyFrom(self.sky130.pdk.descriptor)
-        bare.electromigration.ClearField("columns")
+        bare.signoff.electromigration.unchecked.reason = "a test's"
         tech = Tech(pdk_lib.Pdk(bare))
         self.assertFalse(tech.current_limits)
         with self.assertRaisesRegex(
@@ -435,6 +462,41 @@ class ErrorTest(unittest.TestCase):
         self.assertTrue(tech.is_conductor("poly"))
         self.assertFalse(tech.is_conductor("via1"))
 
+    def test_tap_distances_by_device_class(self) -> None:
+        """The least distance that any step of a class's rules allows,
+        whatever the well space; an error for a class that no rule with
+        steps names."""
+        self.assertEqual(self.tech.tap_distance("core"), 15_000)
+        for device_class in ("thick_oxide", "native"):
+            with (
+                self.subTest(device_class),
+                self.assertRaisesRegex(
+                    TechError,
+                    f"toy's descriptor gives no tap distance of {device_class}",
+                ),
+            ):
+                self.tech.tap_distance(device_class)
+
+    def test_a_tap_distance_without_figures_is_refused(self) -> None:
+        """A descriptor that leaves the hazard unanswered, or answers it by
+        a deck or as unchecked, gives the rows no figure to draw their taps
+        by, which is an error that names the hazard, not no limit."""
+        for answer, error in (
+            ("", "doesn't answer the tap distance"),
+            ("deck", "answers the tap distance .* by a deck"),
+            ("unchecked", "answers the tap distance .* as unchecked"),
+        ):
+            descriptor = pdk_pb2.Pdk()
+            descriptor.CopyFrom(self.tech.pdk.descriptor)
+            descriptor.signoff.ClearField("tap_distance")
+            if answer == "deck":
+                descriptor.signoff.tap_distance.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
+            elif answer == "unchecked":
+                descriptor.signoff.tap_distance.unchecked.reason = "a test's"
+            tech = Tech(pdk_lib.Pdk(descriptor))
+            with self.subTest(answer), self.assertRaisesRegex(TechError, error):
+                tech.tap_distance("core")
+
     def test_current_limits_by_temperature_and_conductor(self) -> None:
         tech = self.tech
         self.assertEqual(tech.current_limit("m1", 50), 2)
@@ -486,7 +548,8 @@ class ErrorTest(unittest.TestCase):
 
 
 class DescriptorTest(unittest.TestCase):
-    """Every PDK descriptor's layout rules are complete and consistent."""
+    """Every PDK descriptor's layout rules and its answers to what sign-off
+    checks are complete and consistent."""
 
     def test_layers_are_sorted_and_known(self) -> None:
         for name in _PDKS:
@@ -564,7 +627,105 @@ class DescriptorTest(unittest.TestCase):
             mos = tech.rules.mos
             self.assertGreater(mos.contact_to_gate_nm, 0, name)
             self.assertGreater(mos.poly_contact_to_diff_nm, 0, name)
-            self.assertGreater(tech.rules.max_tap_distance_nm, 0, name)
+
+    def test_every_hazard_is_answered(self) -> None:
+        """Every hazard of `Signoff`, found by reflection: by a deck that
+        the descriptor runs and its rules, by figures with their source, or
+        as unchecked with a reason (`catalogue.unanswered`)."""
+        for name in _PDKS:
+            with self.subTest(pdk=name):
+                descriptor = pdk_lib.load(name).descriptor
+                self.assertEqual(catalogue.unanswered(descriptor), [])
+
+    def test_what_is_unanswered_is_named(self) -> None:
+        """A hazard left out, an empty answer, and each answer without what
+        it needs, on a copy of gf180mcuD's descriptor, whose decks are
+        KLayout's."""
+        loaded = pdk_lib.load("gf180mcuD").descriptor
+
+        def broken(change: Callable[[pdk_pb2.Signoff], object]) -> list[str]:
+            descriptor = pdk_pb2.Pdk()
+            descriptor.CopyFrom(loaded)
+            change(descriptor.signoff)
+            return catalogue.unanswered(descriptor)
+
+        def magic(signoff: pdk_pb2.Signoff) -> None:
+            signoff.antenna.deck.deck = pdk_pb2.DeckRules.MAGIC_DRC
+
+        def empty(signoff: pdk_pb2.Signoff) -> None:
+            signoff.tap_distance.ClearField("limits")
+            signoff.tap_distance.limits.SetInParent()
+
+        for change, problems in (
+            (lambda s: s.ClearField("aging"), ["aging: unanswered"]),
+            (
+                lambda s: s.voltages.ClearField("unchecked"),
+                ["voltages: an empty answer"],
+            ),
+            (
+                lambda s: s.voltages.unchecked.ClearField("reason"),
+                ["voltages: unchecked without a reason"],
+            ),
+            (
+                lambda s: s.tap_distance.ClearField("source"),
+                ["tap_distance: figures without their source"],
+            ),
+            (
+                lambda s: s.antenna.deck.ClearField("rules"),
+                ["antenna: a deck without the rules that report it"],
+            ),
+            (magic, ["antenna: a deck that the descriptor doesn't run"]),
+            (empty, ["tap_distance: empty figures"]),
+        ):
+            with self.subTest(problems[0]):
+                self.assertEqual(broken(change), problems)
+
+    def test_every_hazard_is_answered_alike(self) -> None:
+        """Each field of `Signoff` is a hazard's message, so that a new
+        hazard is answered as the others are, by the same field numbers: a
+        oneof `answer` of the hazard's figures, if any, as `limits` (1), a
+        deck's rules (2) and unchecked (3); and `guideline` (4) and
+        `source` (5)."""
+        signoff = pdk_pb2.Signoff.DESCRIPTOR
+        assert signoff is not None
+        for field in signoff.fields:
+            with self.subTest(hazard=field.name):
+                message = field.message_type
+                assert message is not None
+                members: dict[str, str] = {}
+                for member in message.oneofs_by_name["answer"].fields:
+                    kind = member.message_type
+                    assert kind is not None, member.name
+                    members[member.name] = kind.full_name
+                self.assertEqual(
+                    {k: v for k, v in members.items() if k != "limits"},
+                    {"deck": "ledare.DeckRules", "unchecked": "ledare.Unchecked"},
+                )
+                numbers = {"limits": 1, "deck": 2, "unchecked": 3}
+                self.assertEqual(
+                    {name: f.number for name, f in message.fields_by_name.items()},
+                    {
+                        **{name: numbers[name] for name in members},
+                        "guideline": 4,
+                        "source": 5,
+                    },
+                )
+
+    def test_tap_distances(self) -> None:
+        """A rule for every device class, and only for those; each a table
+        of steps from a well space of 0 up, each a distance."""
+        for name in _PDKS:
+            descriptor = pdk_lib.load(name).descriptor
+            classes = {c.name for c in descriptor.device_classes}
+            rules = descriptor.signoff.tap_distance.limits.rules
+            self.assertEqual({rule.device_class for rule in rules}, classes, name)
+            for rule in rules:
+                with self.subTest(pdk=name, device_class=rule.device_class):
+                    spaces = [step.well_space_nm for step in rule.steps]
+                    self.assertEqual(spaces[:1], [0])
+                    self.assertEqual(spaces, sorted(set(spaces)))
+                    for step in rule.steps:
+                        self.assertGreater(step.distance_nm, 0)
 
     def test_electromigration_limits(self) -> None:
         """Every descriptor gives limits, which the electromigration check
@@ -575,7 +736,7 @@ class DescriptorTest(unittest.TestCase):
         (`_check_limit`); and every unlimited layer is one of those."""
         for name in _PDKS:
             tech = Tech(pdk_lib.load(name))
-            rules = tech.pdk.descriptor.electromigration
+            rules = tech.pdk.descriptor.signoff.electromigration.limits
             self.assertTrue(tech.current_limits, f"{name} gives no limits")
             cuts = [cut.name for cut in tech.rules.cuts]
             self.assertLessEqual(tech.unlimited, {*tech.wires, *cuts}, name)
@@ -605,7 +766,8 @@ class DescriptorTest(unittest.TestCase):
         for name in _PDKS:
             tech = Tech(pdk_lib.load(name))
             cuts = {cut.name for cut in tech.rules.cuts}
-            for column in tech.pdk.descriptor.electromigration.columns:
+            rules = tech.pdk.descriptor.signoff.electromigration.limits
+            for column in rules.columns:
                 for kind, limits in (
                     ("metals", [x for x in column.limits if x.layer not in cuts]),
                     ("cuts", [x for x in column.limits if x.layer in cuts]),

@@ -1537,15 +1537,13 @@ def _reaches(
     ``placed`` and ``offsets`` are, by their ``names``: each transistor row
     and the tap row that reaches it nearest, a well ending at each of
     ``breaks`` (`taps.reaching`), which may move this much further apart
-    before the tap is out of reach. None where the PDK has no latch-up
-    distance."""
-    limit = tech.rules.max_tap_distance_nm
-    if not limit:
-        return ()
+    before the tap is out of reach, by the PDK's latch-up distance for the
+    transistor row's devices (`Tech.tap_distance`)."""
     found: list[Reach] = []
     for i, row in enumerate(planned):
         if not isinstance(row, MosRow):
             continue
+        limit = tech.tap_distance(row.groups[0].mosfet.device_class)
         tap = nearest(planned, placed, i, row.bulk, breaks)
         if tap is None:
             continue

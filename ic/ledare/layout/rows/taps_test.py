@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from ic.ledare.layout import mos
 from ic.ledare.layout.rows import building, taps, testing
 from ic.ledare.layout.rows.declarations import RowsError
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.tech import Tech, TechError
 from ic.ledare.pdk import pdk_pb2
 
 
@@ -34,7 +34,7 @@ def _apart(drawn: Sequence[mos.Row], far: int) -> list[mos.Row]:
 def _too_far(tech: Tech, line: int, far: int) -> str:
     """The error for line `line`'s transistors, `far` from their nearest
     `tap("vss")` row."""
-    limit = tech.rules.max_tap_distance_nm
+    limit = tech.tap_distance("core")
     return re.escape(
         f'line {line}: the nearest `tap("vss")` row is {far / 1000:g} um away; '
         f"{tech.name} allows {limit / 1000:g} um. Add a tap row nearer."
@@ -51,7 +51,7 @@ class DistanceTest(unittest.TestCase):
         whether the tap is below the row or above it."""
         for name in testing.PDKS:
             tech = testing.tech(name)
-            limit = tech.rules.max_tap_distance_nm
+            limit = tech.tap_distance("core")
             devices = testing.inverter(tech.pdk)
             for picture, line in (("MN\ntap vss", 1), ("tap vss\nMN", 2)):
                 with self.subTest(name=name, picture=picture):
@@ -69,7 +69,7 @@ class DistanceTest(unittest.TestCase):
         for name in testing.PDKS:
             with self.subTest(name):
                 tech = testing.tech(name)
-                limit = tech.rules.max_tap_distance_nm
+                limit = tech.tap_distance("core")
                 far = limit + tech.grid
                 devices = testing.inverter(tech.pdk)
                 rows, _ = testing.planned("tap vss\nMP\ntap vdd\nMN\ntap vss", devices)
@@ -98,14 +98,20 @@ class DistanceTest(unittest.TestCase):
                     ]
                     taps.check_distances(tech, rows, placed)
 
-    def test_a_pdk_without_a_latch_up_distance_allows_any(self) -> None:
-        def unlimited(rules: pdk_pb2.LayoutRules) -> None:
-            rules.max_tap_distance_nm = 0
+    def test_a_pdk_that_gives_no_latch_up_distance_is_refused(self) -> None:
+        """Rather than allowing any distance: the rows draw their taps by
+        the figure."""
+
+        def unlimited(descriptor: pdk_pb2.Pdk) -> None:
+            descriptor.signoff.tap_distance.unchecked.reason = "a test's"
 
         tech = testing.varied("sky130A", change=unlimited)
         rows, _ = testing.planned("MN\ntap vss", testing.inverter(tech.pdk))
         tap, mn = building.upright(tech, rows)
-        taps.check_distances(tech, rows, [tap, building.shifted(mn, 0, 1_000_000)])
+        with self.assertRaisesRegex(
+            TechError, "answers the tap distance .* as unchecked"
+        ):
+            taps.check_distances(tech, rows, [tap, building.shifted(mn, 0, 1_000_000)])
 
 
 if __name__ == "__main__":

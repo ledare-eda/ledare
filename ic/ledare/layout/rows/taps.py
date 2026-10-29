@@ -14,11 +14,11 @@ Before the rows are placed, their bulk nets are checked: that they share
 them as the substrate and the wells join them, and that a tap row reaches
 every transistor row (`checking.native_problems`). Once the rows are
 placed, native placement checks that the nearest tap row that reaches
-each transistor row is within the PDK's `max_tap_distance_nm`, if it has
-one, from the middle of the tap's diffusion, where its contacts are, to
-the furthest edge of the row's (`check_distances`). Errors start with the
-row's source: the line of code that declared it, or, in the tests, a
-picture's "line 4".
+each transistor row is within the PDK's latch-up distance for the row's
+devices (`Tech.tap_distance`, which a PDK must give), from the middle of
+the tap's diffusion, where its contacts are, to the furthest edge of the
+row's (`check_distances`). Errors start with the row's source: the line
+of code that declared it, or, in the tests, a picture's "line 4".
 """
 
 from __future__ import annotations
@@ -94,16 +94,14 @@ def check_distances(
     breaks: Collection[int] = (),
 ) -> None:
     """Checks that the nearest tap row that reaches each transistor row of
-    the `placed` rows is within the PDK's latch-up distance, if it has one,
-    a well ending at each of `breaks` (see `reaching`). The rows must have
-    passed the checks of their taps and bulks
+    the `placed` rows is within the PDK's latch-up distance for its
+    devices, a well ending at each of `breaks` (see `reaching`). The rows
+    must have passed the checks of their taps and bulks
     (`checking.native_problems`)."""
-    limit = tech.rules.max_tap_distance_nm
-    if not limit:
-        return
     for i, row in enumerate(rows):
         if not isinstance(row, MosRow):
             continue
+        limit = tech.tap_distance(row.groups[0].mosfet.device_class)
         bulk = row.groups[0].mosfet.b
         reachable = reaching(rows, placed, i, bulk, breaks)
         if reachable and min(reachable) > limit:

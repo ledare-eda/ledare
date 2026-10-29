@@ -5,8 +5,8 @@ with the four questions that step 1's probe raised, answered in
 decisions 3, 4, 7 and 11. Step 1 is built (!273): [What it would find
 today](#what-it-would-find-today) gives what the probe found, and
 [Steps](#steps) the order and the merge requests that build the
-rest. Step 3, the invariants, is built too (!274).
-Electromigration belongs to
+rest, of which 2a, the catalogue, is built (!275), and step 3, the
+invariants (!274). Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
 the pool that simulates their states, and the use's temperature and
@@ -186,14 +186,18 @@ message Pdk {
 }
 
 message Signoff {
-  Antenna antenna = 1;
+  // A deck's, or unchecked: no check of Ledare's reads it (2a).
+  Hazard antenna = 1;
   TapDistance tap_distance = 2;
+  // From step 8, the rule that Ledare's check holds, LU.9 and LU.10, on
+  // GF180MCU; `Hazard` until then (2a).
   WellBias well_bias = 3;
   Voltages voltages = 4;
   ResistorCurrents resistor_currents = 5;
   HighVoltageWells high_voltage_wells = 6;
   // Its figures are `ElectromigrationRules`, as `Pdk.electromigration`
-  // holds them today.
+  // held them. `ElectromigrationHazard` until 2b renames the use's
+  // requirement `ledare.Electromigration` (2a).
   Electromigration electromigration = 7;
   // Guidelines (below): tap contacts, contact coverage, redundant cuts.
   ...
@@ -205,6 +209,7 @@ message DeckRules {
     DECK_UNSPECIFIED = 0;
     MAGIC_DRC = 1;
     KLAYOUT_DRC = 2;
+    // With `Verification.magic_antenna`, in step 4.
     MAGIC_ANTENNA = 3;
   }
   Deck deck = 1;
@@ -217,7 +222,9 @@ message Unchecked {
 }
 
 // Each hazard is a message of this shape: a oneof `answer`, whose
-// figures are the hazard's own.
+// figures are the hazard's own. One that no check of Ledare's reads, as
+// every hazard until its check is built, answers through `Hazard`, of
+// this shape without `limits` (2a).
 message TapDistance {
   oneof answer {
     TapDistances limits = 1;
@@ -710,20 +717,21 @@ space", within 50 µm:
 
 They are rules, not among drm_16's uncoded guidelines (LU.7 to LU.10),
 yet the pinned deck has no LU output. The deck codes DF.13 and DF.14 (20
-µm for 3.3 V devices, 15 µm for 5/6 V), and Ledare's descriptor states
-their 20 µm for every device class. As coded, they bound a diffusion's
-nearest point to a tap, not its furthest: the deck keeps a diffusion
-that touches the taps grown by 20 µm (`not_interacting`, `sep`), so a
-long one with one end near a tap passes. The probe found the
-preamplifier's M1/M2 run 11.0 µm from its tap at its nearest and 15.0
-µm at its furthest. LU's "every point of the boundary" is the furthest,
-which the check takes.
+µm for 3.3 V devices, 15 µm for 5/6 V), and Ledare's descriptor stated
+their 20 µm for every device class, until 2a gave each class its own: 20
+µm for 3.3 V devices and 15 µm for 5/6 V ones. As coded, they bound a
+diffusion's nearest point to a tap, not its furthest: the deck keeps a
+diffusion that touches the taps grown by 20 µm (`not_interacting`,
+`sep`), so a long one with one end near a tap passes. The probe found
+the preamplifier's M1/M2 run 11.0 µm from its tap at its nearest and
+15.0 µm at its furthest. LU's "every point of the boundary" is the
+furthest, which the check takes.
 
 But Ledare's descriptor lets its rows draw NCOMP as close as DF.16's
 0.43 µm to an n-well (gf180mcuD.textproto, `nwell` and `diff`). Wherever
 an NMOS row is that close to a PMOS row's well, y < 1 µm, and LU.3 and
-LU.4 allow 15 µm where the rows allow 20. 5/6 V devices would also be
-held to 20 µm rather than 15, though no block uses them yet. The probe
+LU.4 allow 15 µm where the rows allow 20. 5/6 V devices were held to
+20 µm rather than 15 too, though no block uses them, until 2a. The probe
 found that this costs today's blocks nothing:
 - six gf180mcuD layouts have an NMOS run 0.73 to 0.80 µm from a well,
   and the furthest of them is 8.14 µm from its tap, 0.54 of 15 µm;
@@ -1121,27 +1129,35 @@ guideline (decision 5).
 ## What the PDKs don't publish enough to check
 
 Ledare's checks can't check these, because a PDK's figure or model is
-missing. Each is still a hazard of the catalogue, with no check or
-fixture, which both descriptors answer as unchecked with what is
-missing, so that the sign-off table shows it. A PDK that publishes a
+missing. Each goes where the table's last column says, so that the
+sign-off table shows it with what is missing. A PDK that publishes a
 figure can answer it once a check exists.
 
-| Hazard | What is missing |
-|---|---|
-| A gate's transient excursions (TDDB) | GF180MCU allows periodic excursions above its DC maximum, at a duty cycle set by TDDB lifetime, and gives no figure for it (drm_14_1). SKY130 gives nothing |
-| Hot carriers, BTI, TDDB lifetime, aging | GF180MCU gives qualitative advice and cites R-QR-MI-008, which isn't published. SKY130 gives nothing. Neither PDK's models age |
-| SKY130's limits for a device's life | Only the models' validity ranges, and the high-voltage devices' failure points |
-| A gate's voltage to the body on SKY130 | Its ranges give V_GS, V_DS and V_BS, and nothing for V_GB |
-| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it |
-| SKY130's latch-up rules beyond the tap distance | Under NDA: "Latchup and soft design rules" (known_issues) |
-| Breakdown of drains and junctions | GF180MCU's BVDSS, BVox and n-well-to-substrate figures (≥ 10 V) are characterisation minimums, not limits, and lie far above any supply |
-| Transient current in resistors | Neither source says whether its figure is an average, an RMS or a peak |
-| Stress migration | Neither PDK publishes rules |
-| Density gradients | Neither PDK has a rule |
-| Self-heating and junction temperature | No thermal resistances. GF180MCU states a design range of −40 to 125 °C |
-| Matched-pair guidelines MP.3, MP.6, MP.7, MP.8 | No threshold |
-| SKY130's generic resistors (diffusion, well, li, metal) | No voltage or current |
-| Injection into the substrate | No data in either |
+This changed in 2a (!275). As decided, each row was "still a hazard of
+the catalogue, with no check or fixture, which both descriptors answer
+as unchecked". But several rows are one PDK's, or a figure of a hazard
+that a check covers, so a field each would show "unchecked" in the
+sign-off table beside the check that covers it. So a row is a hazard of
+its own only where no other check covers it, and is otherwise part of
+what it qualifies (decisions/pdks_and_tools.md, "A row of
+proposals/signoff.md's ...").
+
+| Hazard | What is missing | Where it goes |
+|---|---|---|
+| A gate's transient excursions (TDDB) | GF180MCU allows periodic excursions above its DC maximum, at a duty cycle set by TDDB lifetime, and gives no figure for it (drm_14_1). SKY130 gives nothing | `aging`'s reason; the voltages hold every time point to the DC figure (decision 7) |
+| Hot carriers, BTI, TDDB lifetime, aging | GF180MCU gives qualitative advice and cites R-QR-MI-008, which isn't published. SKY130 gives nothing. Neither PDK's models age | `aging`, a hazard, unchecked |
+| SKY130's limits for a device's life | Only the models' validity ranges, and the high-voltage devices' failure points | The voltages' kind, `MODEL_VALIDITY` (step 6) |
+| A gate's voltage to the body on SKY130 | Its ranges give V_GS, V_DS and V_BS, and nothing for V_GB | sky130A's \|V_GB\| figure, unchecked with that reason (step 6) |
+| A junction's forward and reverse bias on GF180MCU, and the n-well-to-substrate junction on both | No figure. GF180MCU's LU.9 and LU.10 say it in words ([Well bias](#well-bias)). The well-to-substrate junction is no device of the circuit, so no model's range covers it | gf180mcuD's junction figures, unchecked with that reason (step 6); the well-to-substrate junction, the well bias's, whose check keeps it reverse-biased at DC (step 8; unchecked on SKY130) |
+| SKY130's latch-up rules beyond the tap distance | Under NDA: "Latchup and soft design rules" (known_issues) | sky130A's well bias's and tap contacts' reason |
+| Breakdown of drains and junctions | GF180MCU's BVDSS, BVox and n-well-to-substrate figures (≥ 10 V) are characterisation minimums, not limits, and lie far above any supply | The voltages, whose figures lie below them; the descriptors' comments say so |
+| Transient current in resistors | Neither source says whether its figure is an average, an RMS or a peak | The resistor current's, which reports a transient's as unchecked (step 6) |
+| Stress migration | Neither PDK publishes rules | `stress_migration`, a hazard, unchecked |
+| Density gradients | Neither PDK has a rule | `density_gradients`, a hazard, unchecked |
+| Self-heating and junction temperature | No thermal resistances. GF180MCU states a design range of −40 to 125 °C | `self_heating`, a hazard, unchecked |
+| Matched-pair guidelines MP.3, MP.6, MP.7, MP.8 | No threshold | The matching test's line of the table, as its rules cover the others |
+| SKY130's generic resistors (diffusion, well, li, metal) | No voltage or current | Nowhere: they don't apply, as the descriptor has no class of them. A class of them would come with its figures or reasons |
+| Injection into the substrate | No data in either | `substrate_injection`, a hazard, unchecked |
 
 ## What is the chip's
 
@@ -1428,6 +1444,37 @@ order in which they're built, below the list.
      tests no longer manual (decision 1);
    - the decisions in pdks_and_tools.md and verification.md, and the
      two rules above in decisions.md.
+
+   2a is **built** (!275): `Pdk.signoff` with its 15 hazards answered
+   on both PDKs, `DescriptorTest`'s completeness, the tap distance and
+   the electromigration limits moved into it, `SignoffReport` with its
+   unchecked hazards (`ic/ledare/layout/signoff/report.py`), which the
+   checks' findings join as they are built, and the decisions in
+   pdks_and_tools.md, rows.md and verification.md, with decisions.md's
+   first rule. It decided what the later steps meet:
+   - The rows of [What the PDKs don't publish enough to
+     check](#what-the-pdks-dont-publish-enough-to-check) that no other
+     check covers are hazards: `aging` (with the duty cycle of a gate's
+     excursions that TDDB would allow), `stress_migration`,
+     `density_gradients`, `self_heating` and `substrate_injection`. The
+     others go where that section's table says.
+   - A hazard that no check of Ledare's reads, as every one whose check
+     isn't built, answers through one message, `Hazard`. The step that
+     builds a check gives its hazard a message of its own, with what the
+     check reads as field 1 of `answer`: its figures, or, of a rule that
+     states no figure (gf180mcuD's well bias), a message that names the
+     rule. The electromigration hazard's is `ElectromigrationHazard`
+     until 2b renames the use's requirement.
+   - The rows refuse a descriptor that gives no figure of the tap
+     distance, whether it leaves the hazard unanswered or answers it by
+     a deck or as unchecked, and hold a row to the least distance that
+     any step of its class's rules allows until step 5 measures the
+     space to a well.
+   - `DeckRules.MAGIC_ANTENNA` comes with step 4's deck, so that every
+     deck that an answer names is one that the descriptor runs.
+   - gf180mcuD's `thick_oxide` has DF.13 and DF.14's 15 µm for 5/6 V
+     devices, which no row draws, and `core` today's 20 µm; sky130A's
+     classes have 15 µm, as Magic checks every diffusion.
 3. **The invariants**: floating gates when the circuit is validated,
    floating conductors in `Layout.finish`, and whatever fixtures of
    Ledare's tests break them, fixed. **Built** (!274). Twelve of
@@ -1437,8 +1484,9 @@ order in which they're built, below the list.
    conductor, nor did any block, as the probe found.
 4. **SKY130's antenna rules**: Magic's `antennacheck` in the DRC test,
    and the conformance fixture on both PDKs.
-5. **The tap distance by its context**: GF180MCU's LU.3 and LU.4 table,
-   15 µm for its 5/6 V devices, and sky130A's 6 µm (decision 4),
+5. **The tap distance by its context**: GF180MCU's LU.3 and LU.4 table
+   (its 5/6 V devices have their 15 µm since 2a), and sky130A's 6 µm
+   (decision 4),
    through the module that the rows call, with its conformance
    fixture. Blocks whose rows exceed it get tap rows, a block a merge
    request: the low-offset OTA, the Miller OTA, the StrongARM (and the
@@ -1498,14 +1546,14 @@ it reads, and what else is in flight:
 
 | MR | Step | What it holds | Waits for |
 |---|---|---|---|
-| 2a | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
-| 2b | 2 | `ledare.Electromigration` renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs | main, beside 2a |
+| 2a (!275, built) | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
+| 2b | 2 | `ledare.Electromigration` renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
 | 2c | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports | !271 merged |
 | 2d-1 | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md) | 2d-1 |
 | 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
-| 2e | 2 | The sign-off table of every block and variant, and its check | 2a, 2d-3 |
-| 3 (!274) | 3 | The invariants. They cost no block anything, and read no catalogue. Built | main, beside step 2 |
+| 2e | 2 | The sign-off table of every block and variant, and its check. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what the block lists, and why; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
+| 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 | 4 | Magic's antenna check in the DRC test, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
