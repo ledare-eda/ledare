@@ -7,7 +7,9 @@ today](#what-it-would-find-today) gives what the probe found, and
 [Steps](#steps) the order and the merge requests that build the
 rest, of which 2a, the catalogue, is built (!275), 2b, the use's
 requirement renamed `ledare.Lifetime` (!276), 2c, the checks' reports
-as build outputs (!277), and step 3, the invariants (!274).
+as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
+the electromigration check's listing in them (!278), and step 3, the
+invariants (!274).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1453,9 +1455,14 @@ order in which they're built, below the list.
      place of the five attributes of today's checks, wherever they move
      ([Exceptions and opt-outs](#exceptions-and-opt-outs)), with the
      symmetry test's drops a check of their own and the post-layout
-     tests no longer manual (decision 1);
+     tests no longer manual (decision 1). **Built** for the
+     electromigration check (!278, 2d-1): the two attributes, their
+     checks when a BUILD file loads (`CHECKS` in ic/ledare/listing.bzl,
+     to which each check that moves adds its key) and the lines that a
+     test reads (ic/ledare/listing.py), with `known_overcurrents` and
+     `no_electromigration_check` moved into them;
    - the decisions in pdks_and_tools.md and verification.md, and the
-     two rules above in decisions.md.
+     two rules above in decisions.md, the second built in 2d-1.
 
    2a is **built** (!275): `Pdk.signoff` with its 15 hazards answered
    on both PDKs, `DescriptorTest`'s completeness, the tap distance and
@@ -1563,8 +1570,8 @@ it reads, and what else is in flight:
 | 2a (!275, built) | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
 | 2b (!276, built) | 2 | The use's requirement, then `ledare.Electromigration`, renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
 | 2c (!277, built) | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports and judging them by what the block lists, which no action reads | !271 merged |
-| 2d-1 | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
-| 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md) | 2d-1 |
+| 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
+| 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the words that 2d-1 left naming `no_electromigration_check`, as they are in nearly every action's program and 2d-2 reruns those programs anyway: spec.py's `activity` docstring, `requirements.lifetime`'s error, child.py's comments and the electromigration package's docstring (its `__init__.py`) | 2d-1 |
 | 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |

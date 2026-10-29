@@ -115,19 +115,18 @@ class ReportsTest(unittest.TestCase):
                 *extra,
             )
 
-        code, printed = test(f"--no-electromigration-check={_NO_ELECTROMIGRATION}")
+        code, printed = test(f"--unchecked=electromigration|{_NO_ELECTROMIGRATION}")
         self.assertEqual(code, 0, printed)
         self.assertIn(f"unchecked: {_NO_ELECTROMIGRATION}", printed)
         code, printed = test()
         self.assertEqual(code, 1, printed)
         self.assertIn("so the electromigration check has nothing to read", printed)
         code, printed = test(
-            f"--no-electromigration-check={_NO_ELECTROMIGRATION}", "--known=s|m1|2|why"
+            f"--unchecked=electromigration|{_NO_ELECTROMIGRATION}",
+            "--known=electromigration|s: m1|2|why",
         )
         self.assertEqual(code, 1, printed)
-        self.assertIn(
-            "known_overcurrents lists m1 of s, which the check doesn't", printed
-        )
+        self.assertIn("known_violations lists s: m1, which the check doesn't", printed)
 
 
 if __name__ == "__main__":

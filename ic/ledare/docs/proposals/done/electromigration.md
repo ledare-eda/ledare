@@ -20,7 +20,13 @@ would find today](#what-it-would-find-today)). The use's requirement,
 then named `ledare.Electromigration`, as it is here, has since been
 renamed `ledare.Lifetime`, and the blocks' fields of it `lifetime`;
 `ledare.Electromigration` now names the PDK's electromigration hazard
-([signoff.md](../signoff.md), decision 2, !276).
+([signoff.md](../signoff.md), decision 2, !276). The opt-out and the
+listed shortfalls, `no_electromigration_check` and `known_overcurrents`
+as they are here, have since become the `electromigration` key of
+`unchecked` and of `known_violations`, in which a block lists for every
+check (`unchecked = {"electromigration": "why"}`; an entry `"vdd: m3":
+{"at_most": 2.8, "why": "..."}`), as decisions 2 and 6 say
+([signoff.md](../signoff.md), decision 1, !278).
 
 ## Summary
 
@@ -1616,6 +1622,9 @@ when its step is built.
    repeated, or inconsistent); the opt-out in the spec,
    `no_electromigration_check` in its class statement (the spec can't
    tell one use from another) ([The opt-out](#the-opt-out)).
+   *Its form replaced* by signoff.md's decision 1 (!278): `unchecked =
+   {"electromigration": "why"}`, a key of the attribute in which a target
+   names every check that has nothing to read; the rest stands.
 3. **SKY130's source: the standard cells' tech LEF, read per cut, at its
    90 °C only**, the only set with vias, recorded as of undocumented
    origin, with the LEF format's per µm² and what the per-cut reading
@@ -1641,13 +1650,16 @@ when its step is built.
    supplies at which the spec tests (chosen per test for what each
    measures, and no operating range)
    ([The temperature and the supplies](#the-temperature-and-the-supplies)).
-6. **A shortfall fails the block**, unless `known_overcurrents` lists it
-   with why and an `at_most`, as the matching test treats its rules: a
-   wire that wears out is a design error, as the folded cascode's README
-   calls its least-width straps, and a report alone rewards no width.
-   Step 2 lists the Miller OTA's. *Rejected:* a report that fails
-   nothing; entries without a bound (a listed shortfall could grow
-   unseen) ([The check](#the-check)).
+6. **A shortfall fails the block**, unless the block lists it with why
+   and an `at_most`, as the matching test treats its rules: a wire that
+   wears out is a design error, as the folded cascode's README calls its
+   least-width straps, and a report alone rewards no width. Step 2 lists
+   the Miller OTA's. *Rejected:* a report that fails nothing; entries
+   without a bound (a listed shortfall could grow unseen) ([The
+   check](#the-check)). *Its form replaced* by signoff.md's decision 1
+   (!278): an entry of `known_violations`, `{"gf180mcuD":
+   {"electromigration": {"vdd: m3": {"at_most": 2.8, "why": "..."}}}}`,
+   where it was `known_overcurrents`, by net, then layer.
 7. **The current leaves at each pin alone, at its ends and middle, and
    at all pins joined**, as a parent may join a strap anywhere and the
    folded cascode's arithmetic assumes one strap (its `vss` straps:
@@ -1674,8 +1686,8 @@ when its step is built.
    [In the descriptor](#in-the-descriptor)).
 10. **The check finds `ledare.Electromigration` by its type**, among the
     top-level fields of the use's requirements message, never by a
-    field's name; two such fields, none on a target that doesn't list
-    `no_electromigration_check`, and one that the use's file doesn't set
+    field's name; two such fields, none on a target that doesn't opt out
+    (decision 2), and one that the use's file doesn't set
     (`HasField`) are errors that name the target, the PDK and the field.
     *Rejected:* a fixed field name (a misspelling would turn the check
     off); an `electromigration` attribute of `ledare_block` and
@@ -1684,14 +1696,13 @@ when its step is built.
     and the supplies](#the-temperature-and-the-supplies)).
 11. **A child's use states at least its parent's temperature**, which
     the parent's children test checks (`cooler`, beside `misplaced`),
-    naming both targets; a child whose target lists
-    `no_electromigration_check` is exempt, and so is every child of a
-    parent whose target lists it; supplies are checked where a child's
-    supply port joins its parent's supply net directly, the child's
-    range covering the parent's. *Rejected:* no check;
-    inheriting the parent's temperature; checking supplies between every
-    child and parent ([The check](#the-check), "A child's temperature,
-    decided").
+    naming both targets; a child whose target opts out (decision 2) is
+    exempt, and so is every child of a parent whose target does; supplies
+    are checked where a child's supply port joins its parent's supply net
+    directly, the child's range covering the parent's. *Rejected:* no
+    check; inheriting the parent's temperature; checking supplies between
+    every child and parent ([The check](#the-check), "A child's
+    temperature, decided").
 12. **Each net's metal is a finite-volume mesh, and a wire is held to its
     limit at its cross-sections** (decided on !238, step 2). The limits
     are average current per µm of drawn width, linear in the width, so
@@ -1725,9 +1736,9 @@ when its step is built.
     is a node of its own, as no DC current flows through a gate.
     *Rejected:* the probe's contacts on a poly shape joined (it could
     short two pieces of metal through a gate at 0 Ω).
-14. **A block without a spec lists `no_electromigration_check`**, as the
-    rule is that an opt-out names the check, with a reason, wherever it
-    has nothing to read (the DAC comparator).
+14. **A block without a spec opts out of the check** (decision 2), as
+    the rule is that an opt-out names the check, with a reason, wherever
+    it has nothing to read (the DAC comparator).
 15. **The currents into what no pin or contact leads out of balance
     within 0.1 % of their sizes**, at each state the sum of the sizes of
     the devices' currents into it at that state, or the test fails: a
@@ -1737,7 +1748,7 @@ when its step is built.
     4.8 to 6.8, of its device details, which its Magic tech file doesn't
     give, cited where the descriptor sets it.
 17. **A listed shortfall is fixed in its block, or recorded as a gap in
-    Ledare** (decided on !238): `known_overcurrents` holds a shortfall
+    Ledare** (decided on !238): the block's listing holds a shortfall
     until step 7 changes the block's layout to fix it, as a wire that
     wears out is a design error (decision 6), and keeps one only where
     nothing the block can state fixes it, which framework_feedback.md

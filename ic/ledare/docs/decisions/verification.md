@@ -42,36 +42,35 @@ reports (LVS's are binary, as programs read them; people read the
 test's).
 
 **A check's action measures, and its test judges by what the block
-lists.** What the block lists (`known_mismatches`, `known_overcurrents`
-and the children's, `no_electromigration_check`) reaches the tests alone,
-as lines of their files of arguments, never an action, so that editing a
-listing reruns only a test that reads a report, and the move to
-`known_violations` and `unchecked` (proposals/signoff.md, step 2d) changes
-no action. A test needs none of the block's code: the electromigration
-test judges the spec's declarations from the report too, which records
-what the spec declares and refuses (`declared`, `no_operating_point`,
-`no_activity`), by which the test holds the opt-out (`opt_out_problem`),
-and what is wrong with its steered states (`steering`, from
-`steering_problem`), as its action finds them, from the spec's class and
-the circuit. The action measures what the spec declares, as the pool has
-simulated it, also where the steered states are wrong, which fails the
-test alone. An action does
-take what isn't a listing but a fact of the build: which cells blocks' own
-tests draw and whose code each module is (the matching action's
-`--tested` and `--other`), and a parent's children (the electromigration
-action's `--child`, by which it names the child whose cell holds a wire
-over its limit, `WireCurrent.child`, which the test marks `inner` where
-that child lists it). It doesn't hold for `known_asymmetries`, which tags
-the symmetry test manual: its report, as every check's, is built through
-what reads it, so it is left unmade too (no block lists one). *Rejected:*
-the listing in the action (each edit would rerun the check, an activity's
-minutes, and step 2d would rerun every check); an action that judges and
-writes its verdict in the report (the report would say what the block
-lists rather than what the layout is; the sign-off table reads the listing
-from the block's LedareBlockInfo beside it); the electromigration test
-importing the block's spec to judge its declarations (a test that reads a
-report would need the block's code, and an edit of it would rerun the
-test).
+lists.** What the block lists, and what its children list
+(`known_mismatches`, `known_violations`, `unchecked`), reaches the tests
+alone, as lines of their files of arguments, never an action, so that
+editing a listing reruns only a test that reads a report, and moving a
+check's listing into `known_violations` and `unchecked` (below) changes no
+action's arguments or inputs. A test needs none of the block's code: the
+electromigration test judges the spec's declarations from the report too,
+which records what the spec declares and refuses (`declared`,
+`no_operating_point`, `no_activity`), by which the test holds the opt-out
+(`opt_out_problem`), and what is wrong with its steered states
+(`steering`, from `steering_problem`), as its action finds them, from the
+spec's class and the circuit. The action measures what the spec declares,
+as the pool has simulated it, also where the steered states are wrong,
+which fails the test alone. An action does take what isn't a listing but a
+fact of the build: which cells blocks' own tests draw and whose code each
+module is (the matching action's `--tested` and `--other`), and a parent's
+children (the electromigration action's `--child`, by which it names the
+child whose cell holds a wire over its limit, `WireCurrent.child`, which
+the test marks `inner` where that child lists it). It doesn't hold for
+`known_asymmetries`, which tags the symmetry test manual: its report, as
+every check's, is built through what reads it, so it is left unmade too
+(no block lists one). *Rejected:* the listing in the action (each edit
+would rerun the check, an activity's minutes, and step 2d would rerun
+every check); an action that judges and writes its verdict in the report
+(the report would say what the block lists rather than what the layout is;
+the sign-off table reads the listing from the block's LedareBlockInfo
+beside it); the electromigration test importing the block's spec to judge
+its declarations (a test that reads a report would need the block's code,
+and an edit of it would rerun the test).
 
 **No action's program contains a test's judging code.** The tests of a
 layout's checks run ic/ledare/layout/reading.py, whose verdicts are
@@ -187,6 +186,75 @@ reader of reports would import five modules, and the checks' programs
 load their own report whatever file holds it); every report in
 verification.proto (each later edit of the sign-off report, which steps
 2e to 8 make, would rerun every layout and spec check).
+
+**A check's accepted shortfalls are entries of `known_violations`, and its
+opt-out a key of `unchecked`; no check adds an attribute of its own
+(decided by the user: proposals/signoff.md, decision 1).** Two attributes
+of `ledare_block` and `ledare_variant` tell every check what the block
+accepts and where the check has nothing to read, each the target's own,
+not a variant's block's:
+`known_violations = {"<pdk>": {"<check>": {"<item>": {"at_most": 1.3,
+"why": "..."}}}}` and `unchecked = {"<check>": "why"}`.
+- A check is named by one key. An item is the shortfall as the check's
+  failure names it, so that an author copies it from the failure: a net
+  and a layer, `vdd: m3`, for `electromigration`. An entry is `why`, and,
+  where the check holds a PDK's figure, `at_most`, the worst ratio to the
+  figure that the block accepts, above 1.
+- `unchecked` names a check that has nothing to read in the block, the
+  same on every PDK: the check requires it there and refuses it where it
+  has something to read, so that it can't go stale, and reports
+  "unchecked: <why>".
+- A check that they serve is strict both ways, and keeps running: it fails
+  on a shortfall that isn't listed, on a listed one beyond its `at_most`
+  or that no longer falls short, and on an entry that names nothing that
+  it measures; a listing tags no test manual, so the block's other items
+  stay checked.
+- The BUILD file fails to load (`check_listing`, ic/ledare/listing.bzl,
+  whose cases the `:listing_bzl` tests test) on a check that takes no
+  entries, a process that lists no check or a check no item, an item not
+  in its check's form, an entry without why, and `at_most` where the
+  check holds no figure or its absence where it does; on an item with a
+  `|`, and an item or a reason with a line break, as each entry is a line
+  of its test's arguments; on a check of a layout in a block without one;
+  and on a check both listed and unchecked, as one that has nothing to
+  read finds no shortfall.
+- One mechanism serves every check: a check that a block can list adds
+  its key to `CHECKS` in listing.bzl, with whether it holds a figure,
+  whether a target may opt out of it (`opt_out`), whether it reads a
+  layout and the function that checks its items' form. Its test reads
+  the lines that listing.bzl writes from the LedareBlockInfo, never an
+  action's (above), each naming its check, so that one test reads
+  several: `--known=<check>|<item>|<at_most>|<why>`
+  (`known_arguments`), `--unchecked=<check>|<why>`
+  (`unchecked_arguments`), and a parent's children's own entries,
+  `--known-child=<target>|<check>|<item>|<at_most>|<why>`
+  (`known_child_arguments`), from the children's structs in its
+  LedareBlockInfo, which carry both attributes whole, so a check that
+  reads its children's widens no struct. ic/ledare/listing.py parses
+  them for the checks that the test names, and refuses a line of
+  another: the electromigration test reads `electromigration`, and the
+  children test the parent's opt-out of it. listing.py is in tests'
+  programs alone, the electromigration package's report.py's and the
+  children test's ("No action's program contains a test's judging
+  code"), so an edit of how a test reads a listing reruns no action.
+- `known_mismatches`, `known_asymmetries` and `known_postlayout_failures`
+  keep their forms until proposals/signoff.md's steps 2d-2 and 2d-3 move
+  their checks into these two attributes.
+
+*Rejected:* an attribute per check, as `known_overcurrents` and
+`no_electromigration_check` were (five forms across the checks, two of
+which silenced a whole test, and each that a parent read widened its
+children's structs); the two attributes for new checks alone, beside the
+old ones (two forms for one thing); an item as a structure of the check's
+own, a dict from a net to its layers as `known_overcurrents` had it (each
+check validates and passes on its own shape, where a string as the
+failure prints it is one form, which an author copies); lines without
+the check's key, `--known=<item>|<at_most>|<why>` and
+`--unchecked=<why>` (a test that reads several checks, as DRC's test
+reads `drc` and the hazards that a deck answers, and the symmetry test
+`symmetry` and `drops`, would need a flag per check); a check that is
+both listed and unchecked left to its test (the BUILD file says it
+alone).
 
 ## DRC and LVS
 
@@ -1750,7 +1818,7 @@ that it puts through them, which their own tests, at their own uses,
 don't: the buffer's first stage drives the second's input rather than
 the inverter's 10 fF. A cell drawn elsewhere, whose shapes the check
 doesn't know, fails it. Every wire and cut over its limit counts against
-the parent, which lists it in its `known_overcurrents`, wherever it lies,
+the parent, which lists it in its `known_violations`, wherever it lies,
 as decision 6 holds a listed shortfall to a bound that the block states
 (proposals/done/electromigration.md): the parent's test has no figure of the
 child's own to compare its own with, so a shortfall excused as the
@@ -1770,7 +1838,7 @@ lists a shortfall today, so the reading changes no verdict. *Rejected:*
 a block of blocks reported as unchecked, as steps 2 to 5 did (its wires,
 which carry its children's currents, would go unchecked, and a block of
 blocks with a DC state could never pass: its opt-out is refused, and
-`known_overcurrents` can't list what isn't measured); a shortfall in a
+`known_violations` can't list what isn't measured); a shortfall in a
 child's cell the child's where its own target lists it within its
 `at_most` (a parent could drive a child's listed
 wire past the child's own figure, up to its bound, unseen, the growth
@@ -1784,47 +1852,51 @@ alone with the currents that the parent puts through its ports (the
 parent's wires over and between its children would go unchecked, and a
 child's cell isn't a cell with pins where the parent joins it).
 
-**Shortfalls are listed by PDK, net and layer, with the worst ratio
-accepted; a target opts out of the check by naming it.**
-`known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
-"..."}}}}` in `ledare_block` and `ledare_variant`, which reach the test,
-never the check's action, as
-`--known=<net>|<layer>|<at_most>|<why>`: the test fails on a wire over
+**Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst
+ratio accepted; a target whose block has nothing to read names the check
+in `unchecked`.** In the form of every check's listing ("A check's
+accepted shortfalls are entries of `known_violations`, ..."):
+`known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3":
+{"at_most": 2.8, "why": "..."}}}}` in `ledare_block` and
+`ledare_variant`, the item a net and a layer as the test's failures name
+them, which reach the test, never the check's action, as
+`--known=electromigration|vdd: m3|2.8|...`: the test fails on a wire over
 its limit on a net and layer that no entry lists, on a listed one whose
 worst exceeds `at_most`, on one that no longer falls short, and on one
 that names no net that carries current or no layer of it, or a layer
 without a limit; it isn't tagged manual, so a block's other nets stay
 checked, and a second wire of a listed layer passes within the bound,
-named in the report. `at_most` is a number above 1 and `why` isn't
-blank, or the BUILD file fails to load. `no_electromigration_check =
-"why"` says that the check has nothing to read: the test requires it
-where nothing declares a DC state or an activity, a spec that refuses
-both or a block without a spec (as the symmetry test's drops are listed
-for one), and refuses it where the spec declares either, so that it
-can't go stale; with it the test reports "unchecked: <why>". A block
-without a spec lists it too, as the rule is that an opt-out names the
-check, with a reason, wherever the check has nothing to read. It is the
-target's, a plain string, the same on every PDK, and a variant's own, as
-each is a use; a known shortfall listed where the check measures nothing
-(an opt-out) fails. Where the target doesn't opt out, the test checks
-too, before what the action measured, that a spec whose block has a
-differential pair at its inputs marks the hooks that hold each input
-above the other, or says why its use holds neither (`steering_problem`,
-which the action runs and records as the report's `steering`; specs.md,
-"A block with a differential pair at its inputs declares its steered
-states, ..."), and fails, saying what to add, otherwise. The test holds
-the opt-out to what the report records of the spec (`declared`,
-`no_operating_point`, `no_activity`), and needs none of the block's
-code. The targets that opt out today and the blocks
-that list shortfalls are in the proposal's steps 2 to 4 and 8 and the
-blocks' READMEs. *Rejected:* a report that fails nothing (a wire
-that wears out is a design error, and a report alone rewards no width);
-entries without a bound (a listed shortfall could grow unseen); the
-spec's refusals alone as the opt-out (nothing there says that the check
-is off); an opt-out keyed by PDK (one string repeated, or inconsistent);
-the opt-out in the spec (it can't tell one use from another); no test for
-a block without a spec (its BUILD file would say nothing of the check
-that it misses).
+named in the report. An item is `<net>: <layer>`, `at_most` a number
+above 1 and `why` isn't blank, or the BUILD file fails to load.
+`unchecked = {"electromigration": "why"}` says that the check has nothing
+to read: the test requires it where nothing declares a DC state or an
+activity, a spec that refuses both or a block without a spec (as the
+symmetry test's drops are listed for one), and refuses it where the spec
+declares either, so that it can't go stale; with it the test reports
+"unchecked: <why>". A block without a spec lists it too, as the rule is
+that an opt-out names the check, with a reason, wherever the check has
+nothing to read. It is the target's, the same on every PDK, and a
+variant's own, as each is a use; a check both listed and unchecked fails
+to load. Where the target doesn't opt out, the test checks too, before
+what the action measured, that a spec whose block has a differential pair
+at its inputs marks the hooks that hold each input above the other, or
+says why its use holds neither (`steering_problem`, which the action runs
+and records as the report's `steering`; specs.md, "A block with a
+differential pair at its inputs declares its steered states, ..."), and
+fails, saying what to add, otherwise. The test holds the opt-out to what
+the report records of the spec (`declared`, `no_operating_point`,
+`no_activity`), and needs none of the block's code. The targets that opt
+out today and the blocks that list shortfalls are in the proposal's steps
+2 to 4 and 8 and the blocks' READMEs. *Rejected:* a report that fails
+nothing (a wire that wears out is a design error, and a report alone
+rewards no width); entries without a bound (a listed shortfall could grow
+unseen); the spec's refusals alone as the opt-out (nothing there says
+that the check is off); an opt-out keyed by PDK (one string repeated, or
+inconsistent); the opt-out in the spec (it can't tell one use from
+another); no test for a block without a spec (its BUILD file would say
+nothing of the check that it misses); attributes of the check's own,
+`known_overcurrents` by net, then layer, and `no_electromigration_check`,
+as they were (a form per check; above).
 
 **The check is a package of modules, each one part of it, each importing
 only modules before it in the order that its `__init__.py` lists.** A

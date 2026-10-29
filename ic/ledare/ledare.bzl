@@ -10,6 +10,7 @@ load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
+load(":listing.bzl", "LINE_BREAKS", "check_listing", "known_arguments", "known_child_arguments", "unchecked_arguments")
 load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
@@ -68,10 +69,10 @@ def _children_of(targets):
       A dict from each field to a struct of the child's `block`, its label,
       `generator`, "module:function", `processes` and `parameters_files`,
       a dict from each process to the File of its built parameters there;
-      its use, `spec`, `requirements_files`, `layout` and
-      `no_electromigration_check`, which the parent's children test reads;
-      and its `known_overcurrents`, which the parent's electromigration
-      test reads; as its own LedareBlockInfo has them.
+      its use, `spec`, `requirements_files`, `layout` and `unchecked`,
+      which the parent's children test reads; and its `known_violations`,
+      which the parent's electromigration test reads; as its own
+      LedareBlockInfo has them.
     """
     children = {}
     for field, target in targets.items():
@@ -79,13 +80,13 @@ def _children_of(targets):
         children[field] = struct(
             block = info.block,
             generator = info.generator,
-            known_overcurrents = info.known_overcurrents,
+            known_violations = info.known_violations,
             layout = info.layout,
-            no_electromigration_check = info.no_electromigration_check,
             parameters_files = info.parameters_files,
             processes = info.processes,
             requirements_files = info.requirements_files,
             spec = info.spec,
+            unchecked = info.unchecked,
         )
     return children
 
@@ -97,7 +98,7 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False):
     `--child-use=<field>|<spec>|<requirements path>`, the child's use,
     which the children test reads (`cooler`), the path empty for a child
     that has no electromigration check, which states no lifetime: whose
-    target lists no_electromigration_check, or that has no layout. It
+    target's `unchecked` names it, or that has no layout. It
     fails if a child has no parameters on `pdk`, naming the processes that
     it has.
 
@@ -124,7 +125,7 @@ def _child_arguments(children, pdk, path, prefix = "", uses = False):
         files.append(file)
         if uses:
             # A child has a spec, as a block without one can't be used.
-            unchecked = child.no_electromigration_check or not child.layout
+            unchecked = child.unchecked.get("electromigration") or not child.layout
             requirements = "" if unchecked else path(child.requirements_files[pdk])
             if requirements:
                 files.append(child.requirements_files[pdk])
@@ -382,8 +383,7 @@ def _block_impl(ctx):
         layout = shared.layout,
         layout_generator = shared.layout_generator,
         known_mismatches = {pdk: json.decode(groups) for pdk, groups in ctx.attr.known_mismatches.items()},
-        known_overcurrents = {pdk: json.decode(nets) for pdk, nets in ctx.attr.known_overcurrents.items()},
-        no_electromigration_check = ctx.attr.no_electromigration_check or None,
+        known_violations = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()},
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         parameters_merger = shared.parameters_merger,
         processes = ctx.attr.processes,
@@ -392,6 +392,7 @@ def _block_impl(ctx):
         simulations = simulations,
         spec = shared.spec,
         symmetry_simulations = symmetry_simulations,
+        unchecked = dict(ctx.attr.unchecked),
     ))
     return providers
 
@@ -420,14 +421,11 @@ _block = rule(
         # gives it: an attribute's encoding of nested dicts, not a file
         # format.
         "known_mismatches": attr.string_dict(),
-        # Dict from process to `known_overcurrents` there, as json.encode
-        # gives it.
-        "known_overcurrents": attr.string_dict(),
+        # Dict from process to `known_violations` there, as json.encode
+        # gives it (a block's or a variant's own, never its block's).
+        "known_violations": attr.string_dict(),
         "layout": attr.string(),
         "layout_generator": attr.label(cfg = "exec", executable = True),
-        # Why the electromigration test checks nothing, or "" (a block's or
-        # a variant's own, never its block's).
-        "no_electromigration_check": attr.string(),
         "parameters_files": attr.string_keyed_label_dict(allow_files = [".textproto"], mandatory = True),
         "parameters_merger": attr.label(cfg = "exec", executable = True),
         "planning_batches": attr.int(),
@@ -440,6 +438,9 @@ _block = rule(
         # The schedule, which a variant that states none takes from its
         # block: 0 for none.
         "stages": attr.int(),
+        # Dict from a check to why it has nothing to read in the block
+        # (`unchecked`; a block's or a variant's own, never its block's).
+        "unchecked": attr.string_dict(),
     },
 )
 
@@ -785,35 +786,19 @@ def _rlocationpath(ctx, file):
         return file.short_path[len("../"):]
     return ctx.workspace_name + "/" + file.short_path
 
-# What Python's `str.splitlines()`, with which argparse reads a file of
-# arguments, breaks a line at, by name. A Starlark string is bytes, so the
-# last three are their UTF-8 encodings.
-_LINE_BREAKS = {
-    "\n": "a line feed",
-    "\013": "a line tabulation",
-    "\014": "a form feed",
-    "\r": "a carriage return",
-    "\034": "a file separator",
-    "\035": "a group separator",
-    "\036": "a record separator",
-    "\302\205": "a next line (U+0085)",
-    "\342\200\250": "a line separator (U+2028)",
-    "\342\200\251": "a paragraph separator (U+2029)",
-}
-
 def _arguments_file(ctx, args):
     """Writes `args` to `<label>.args`, one a line; returns the File.
 
     A runner reads such a file as `@<its path in the runfiles>`, with
     argparse, which splits it with `str.splitlines()`. A line can't carry an
     argument that is empty or has any character that that breaks a line at
-    (`_LINE_BREAKS`), and the runner would read one that starts with `@` as
-    the path of another file of arguments, from its working directory, so
-    each fails the build.
+    (`LINE_BREAKS` in listing.bzl), and the runner would read one that
+    starts with `@` as the path of another file of arguments, from its
+    working directory, so each fails the build.
     """
     for arg in args:
         problem = None
-        breaks = [name for character, name in _LINE_BREAKS.items() if character in arg]
+        breaks = [name for character, name in LINE_BREAKS.items() if character in arg]
         if not arg:
             problem = "is empty"
         elif breaks:
@@ -971,15 +956,14 @@ def _distinct(labels):
             found[key] = label
     return found.values()
 
-def _check_known(name, processes, layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_overcurrents, no_electromigration_check):
+def _check_known(name, processes, layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_violations, unchecked):
     """Fails unless the known failures of a block or a variant hold reasons.
 
     Each is on one of its processes, where it has a layout, with a reason
     that isn't blank: a reason is what a known failure claims, and what
-    `name_<pdk>_gds` and `name` fail to build with. Each of
-    `known_overcurrents` also states the worst ratio to its limit that it
-    accepts, a number above 1; and `no_electromigration_check`, of a block
-    with a layout, is a reason, a string that isn't blank.
+    `name_<pdk>_gds` and `name` fail to build with. `known_violations` and
+    `unchecked` are checked as every check reads them (`check_listing` in
+    ic/ledare/listing.bzl).
     """
     for attribute, known in (
         ("known_postlayout_failures", known_postlayout_failures),
@@ -997,23 +981,7 @@ def _check_known(name, processes, layout, known_postlayout_failures, known_asymm
             for rule, why in rules.items():
                 if not why.strip():
                     fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
-    for pdk, nets in known_overcurrents.items():
-        if not layout or pdk not in processes:
-            fail("known_overcurrents: %s has no layout on %s" % (name, pdk))
-        for net, layers in nets.items():
-            for layer, entry in layers.items():
-                where = "known_overcurrents: %s on %s: %s's %s" % (name, pdk, net, layer)
-                if type(entry) != "dict" or sorted(entry.keys()) != ["at_most", "why"]:
-                    fail("%s is %r, not a dict of at_most, the worst ratio to its limit accepted, and why" % (where, entry))
-                if type(entry["at_most"]) not in ("int", "float") or entry["at_most"] <= 1:
-                    fail("%s: at_most is %r, not a number above 1, the worst ratio to its limit that it accepts" % (where, entry["at_most"]))
-                if type(entry["why"]) != "string" or not entry["why"].strip():
-                    fail("%s: why is empty" % where)
-    if no_electromigration_check != None:
-        if not layout:
-            fail("no_electromigration_check: %s has no layout, which the electromigration test would check" % name)
-        if type(no_electromigration_check) != "string" or not no_electromigration_check.strip():
-            fail("no_electromigration_check: %s's is %r, not why its electromigration test checks nothing" % (name, no_electromigration_check))
+    check_listing(name, processes, layout, known_violations, unchecked)
 
 def _library(name, package, visibility, known_postlayout_failures, spec = True):
     """The target that returns the LedareBlockInfo of a block or a variant.
@@ -1065,8 +1033,8 @@ def ledare_block(
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
-        known_overcurrents = {},
-        no_electromigration_check = None,
+        known_violations = {},
+        unchecked = {},
         children = {},
         deps = [],
         size = "small",
@@ -1203,14 +1171,14 @@ def ledare_block(
     the layout passes, without what the block lists, and a small test that
     reads it (ic/ledare/layout/reading.py, a program that contains no
     action's code and that no action's contains), judges it by what the
-    block lists (`known_mismatches`,
-    `known_overcurrents`, `no_electromigration_check`), prints it and
-    writes it, marked, as textproto to the test's undeclared outputs; so
-    the check runs once, for its test and for anything else that reads its
-    report, and editing what the block lists reruns only the test. The
-    actions run on one CPU, with no deadline of their own: a command's
-    outer timeout stops one that hangs (decisions/verification.md, "Every
-    check of a layout is a build action that writes its report, ...").
+    block lists (`known_mismatches`, `known_violations`, `unchecked`),
+    prints it and writes it, marked, as textproto to the test's undeclared
+    outputs; so the check runs once, for its test and for anything else
+    that reads its report, and editing what the block lists reruns only
+    the test. The actions run on one CPU, with no deadline of their own: a
+    command's outer timeout stops one that hangs (decisions/verification.md,
+    "Every check of a layout is a build action that writes its report,
+    ...").
 
     * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality
       of mirror-related parasitics where ParasiticSymmetry requests it,
@@ -1248,9 +1216,9 @@ def ledare_block(
       corner and each supply that the use's requirements state (a field of
       type `ledare.Lifetime`), is within the PDK's limits at the
       junction temperature that they state, but for the shortfalls
-      that `known_overcurrents` lists; or, where its
-      target lists `no_electromigration_check`, that it is unchecked (see
-      ic/ledare/layout/electromigration). It reads the
+      that `known_violations` lists for `electromigration`; or, where its
+      target's `unchecked` names `electromigration`, that it is unchecked
+      (see ic/ledare/layout/electromigration). It reads the
       ElectromigrationReport of `name_<pdk>_electromigration_report`,
       which measures the cells and the circuit that `name_<pdk>_layout`
       drew and says what the spec declares, which the test judges, needing
@@ -1351,27 +1319,44 @@ def ledare_block(
         line of the test's arguments, which a rule writes from the block's
         LedareBlockInfo, so a reason may hold any character but those at
         which Python's `str.splitlines()` breaks a line (a line feed, a
-        carriage return, U+2028 and others; `_LINE_BREAKS`), which fail
-        the build.
-      known_overcurrents: Dict from PDK name to the nets whose wires or cuts
-        the block's layout lets carry more than the PDK's electromigration
-        limits there, on purpose until fixed: a dict from a net to a dict
-        from a layer ("m3", "via1", "contact") to a dict of `at_most`, the
-        worst ratio of the layer's worst wire to its limit that it accepts,
-        a number above 1, and `why`, which mustn't be blank. Its
-        `name_<pdk>_electromigration` test fails, naming them, on a wire
-        over its limit on a net and layer that isn't listed, on a listed one
-        whose worst exceeds `at_most`, on one that no longer falls short,
-        and on an entry that names no net or layer that carries current.
-        It isn't tagged manual, so the block's other nets stay checked.
-      no_electromigration_check: Why the electromigration test checks
-        nothing, a fact of the use, the same on every PDK: the block's spec
-        declares no DC state and no activity (`no_operating_point` and
-        `no_activity` in its class statement), or the block has no spec, so
-        the check has nothing to read. The test requires it there and
-        refuses it where the spec declares either,
-        so that it can't go stale; and reports the block as unchecked, with
-        the reason, which mustn't be blank. Only of a block with a layout.
+        carriage return, U+2028 and others; `LINE_BREAKS` in
+        ic/ledare/listing.bzl), which fail the build.
+      known_violations: What a check finds that the block accepts, by PDK,
+        check and item: a dict from PDK name to a dict from a check's key
+        to a dict from each shortfall, as the check's failure names it, to
+        its entry, a dict of `why`, which mustn't be blank, and, where the
+        check holds a PDK's figure, `at_most`, the worst ratio to the figure
+        that the block accepts, a number above 1. The checks that take
+        entries, the form of each one's items and whether it holds a
+        figure are `CHECKS` in ic/ledare/listing.bzl. `electromigration`'s
+        item is a net and a layer of its metal or cuts, "vdd: m3", over
+        the PDK's limit there:
+        `{"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 1.3,
+        "why": "..."}}}}`. A check's test fails, naming them, on a shortfall
+        that isn't listed, on a listed one beyond its `at_most`, on one that
+        no longer falls short, and on an entry that names nothing that the
+        check measures; it isn't tagged manual, so the block's other items
+        stay checked. The BUILD file fails to load on a check that
+        `CHECKS` doesn't have, on a process that lists no check or a check
+        no item, on an item that isn't in its check's form, on an entry
+        without why, on `at_most` where the check holds no figure or its
+        absence where it does, on a check of a layout in a block without
+        one, and on a check that `unchecked` names too. Each entry reaches
+        its test as a line of the test's arguments, which names its check
+        (`known_arguments` in listing.bzl), so an item or a reason with a
+        line break, or an item with a `|`, fails to load too.
+      unchecked: Dict from a check's key to why it has nothing to read in
+        the block, a fact of the use, the same on every PDK, which mustn't
+        be blank, as `electromigration`'s where the block's spec declares
+        no DC state and no activity (`no_operating_point` and
+        `no_activity` in its class statement), or the block has no spec.
+        The check's test requires it there and refuses it where it has
+        something to read, so that it can't go stale, and reports the
+        check as unchecked, with the reason. Only of a check that a target
+        may opt out of (`CHECKS`), of a layout's only for a block with one,
+        and not of a check that `known_violations` lists; a reason with a
+        line break fails to load, as each is a line of its test's
+        arguments.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -1463,7 +1448,7 @@ def ledare_block(
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    _check_known(name, processes, bool(layout), known_postlayout_failures, known_asymmetries, known_mismatches, known_overcurrents, no_electromigration_check)
+    _check_known(name, processes, bool(layout), known_postlayout_failures, known_asymmetries, known_mismatches, known_violations, unchecked)
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1526,8 +1511,8 @@ def ledare_block(
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
         known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
-        known_overcurrents = {pdk: json.encode(nets) for pdk, nets in known_overcurrents.items()},
-        no_electromigration_check = no_electromigration_check or "",
+        known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
+        unchecked = unchecked,
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         layout_generator = ":" + name + "_layout_generator" if layout else None,
@@ -1575,8 +1560,8 @@ def ledare_variant(
         known_postlayout_failures = {},
         known_asymmetries = {},
         known_mismatches = {},
-        known_overcurrents = {},
-        no_electromigration_check = None,
+        known_violations = {},
+        unchecked = {},
         size = "small",
         shard_count = 1,
         simulations = None,
@@ -1663,8 +1648,8 @@ def ledare_variant(
         reason is the block's, as each is a claim about its sizes.
       known_asymmetries: As `ledare_block`'s, for the variant.
       known_mismatches: As `ledare_block`'s, for the variant.
-      known_overcurrents: As `ledare_block`'s, for the variant.
-      no_electromigration_check: As `ledare_block`'s, for the variant, a use
+      known_violations: As `ledare_block`'s, for the variant.
+      unchecked: As `ledare_block`'s, for the variant, a use
         of its own: not the block's.
       size: Size of the variant's layout's golden test (default small), as
         `ledare_block`'s `size` says. It isn't inherited from the block: a
@@ -1692,7 +1677,7 @@ def ledare_variant(
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
-    _check_known(name, processes, has_layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_overcurrents, no_electromigration_check)
+    _check_known(name, processes, has_layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_violations, unchecked)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
@@ -1738,8 +1723,8 @@ def ledare_variant(
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
         known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
-        known_overcurrents = {pdk: json.encode(nets) for pdk, nets in known_overcurrents.items()},
-        no_electromigration_check = no_electromigration_check or "",
+        known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
+        unchecked = unchecked,
         stages = schedule.stages,
         planning_batches = schedule.planning_batches,
         visibility = library_visibility,
@@ -2475,8 +2460,8 @@ def _electromigration_report_impl(ctx):
 # the layout's LedareLayoutInfo; with the block's label, generator, spec,
 # parameters and requirements on the process, and its children, from its
 # LedareBlockInfo; and the DC states' and the activities' simulations, from
-# the pool. Not what the block lists, nor its target's opt-out, which its
-# test reads.
+# the pool. Not what the block lists (`known_violations`, `unchecked`), which
+# its test reads.
 _electromigration_report = rule(
     implementation = _electromigration_report_impl,
     attrs = {
@@ -2497,26 +2482,18 @@ def _electromigration_arguments_impl(ctx):
     pdk = layout_process(ctx.label, info, layout)
     report = ctx.file.report
 
-    # What a parent's children's own targets list there, by the child's
-    # target, which tells which of the shortfalls in their cells are theirs
-    # too; a child placed by two fields lists them once.
-    known_children = {
-        "%s|%s|%s|%s|%s" % (child.block, net, layer, entry["at_most"], entry["why"]): None
-        for _, child in sorted(info.children.items())
-        for net, layers in sorted(child.known_overcurrents.get(pdk, {}).items())
-        for layer, entry in sorted(layers.items())
-    }
+    # What the block lists for the check, and what its children's own
+    # targets list there, which tells which of the shortfalls in their
+    # cells are theirs too.
+    checks = ["electromigration"]
+    listed = (unchecked_arguments(info.unchecked, checks) +
+              known_arguments(info.known_violations, pdk, checks) +
+              known_child_arguments(info.children, pdk, checks))
     out = _arguments_file(ctx, [
         "electromigration",
         "--report=" + _rlocationpath(ctx, report),
         "--block=" + info.block,
-    ] + (
-        ["--no-electromigration-check=" + info.no_electromigration_check] if info.no_electromigration_check else []
-    ) + [
-        "--known=%s|%s|%s|%s" % (net, layer, entry["at_most"], entry["why"])
-        for net, layers in sorted(info.known_overcurrents.get(pdk, {}).items())
-        for layer, entry in sorted(layers.items())
-    ] + ["--known-child=" + entry for entry in known_children])
+    ] + listed)
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2525,11 +2502,12 @@ def _electromigration_arguments_impl(ctx):
 # The electromigration test's arguments, a file of them, one a line, which
 # the test reads (`@` and its path in the runfiles; see
 # ic/ledare/layout/reading.py): the check's report, which says
-# what the spec declares; the block's label, its target's
-# no_electromigration_check and its known_overcurrents on the process, and
-# what each of its children's own targets lists there, by the child's
-# target, from its LedareBlockInfo. With the report in its runfiles. The
-# layout (`layout`) gives the process.
+# what the spec declares; the block's label, why its target's `unchecked`
+# says that the check has nothing to read, its entries of
+# `known_violations` for the check on the process, and what each of its
+# children's own targets lists there, by the child's target, from its
+# LedareBlockInfo, as listing.bzl writes them for every check. With the
+# report in its runfiles. The layout (`layout`) gives the process.
 _electromigration_arguments = rule(
     implementation = _electromigration_arguments_impl,
     attrs = {
@@ -3063,12 +3041,11 @@ def _children_arguments_impl(ctx):
             "--requirements-file=" + _rlocationpath(ctx, files[1]),
         ]
 
-    # Why it has no electromigration check, its target's opt-out or that it
-    # has no layout, exempts its children from `cooler`, as each child's
-    # own exempts it.
-    unchecked = info.no_electromigration_check or ("" if info.layout else "it has no layout")
-    if unchecked:
-        args.append("--no-electromigration-check=" + unchecked)
+    # Why it has no electromigration check, its target's `unchecked` or
+    # that it has no layout, exempts its children from `cooler`, as each
+    # child's own exempts it.
+    unchecked = info.unchecked if info.layout else {"electromigration": "it has no layout"}
+    args += unchecked_arguments(unchecked, ["electromigration"])
     passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), uses = True)
     out = _arguments_file(ctx, args + passed.args + _other_arguments(target))
     return [DefaultInfo(

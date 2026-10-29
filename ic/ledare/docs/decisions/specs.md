@@ -236,8 +236,8 @@ electromigration limits ...") and the children test (below) find among
 the message's top-level fields by its type (`message_type.full_name`;
 `requirements.lifetime`), as the layout finds `ledare.EdgePin` fields,
 never by a field's name; a field inside another message isn't found. Two
-such fields, none on a target that doesn't list
-`no_electromigration_check`, one that the use's file doesn't set
+such fields, none on a target whose `unchecked` doesn't name
+`electromigration`, one that the use's file doesn't set
 (`HasField`, so that a stated 0 °C stays apart from none), and one
 without a temperature or supplies fail the test, naming the target, the
 PDK and the field. The test takes its limits at that temperature and
@@ -258,16 +258,16 @@ and on both supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, with
 comments that say so; a hotter use on sky130A fails ("no source covers
 sky130A at 125 °C"). The test, not the message, requires the field, of
 every use that it measures on any PDK, naming the target, the PDK and
-the field, so that one rule holds for every block; a target that lists
-`no_electromigration_check` states none. *Rejected:* a fixed field name
-(a misspelt one would turn the check off without a word); an attribute of
-`ledare_block` and `ledare_variant` (a use's requirements in two places,
-away from the files that comment each value's source); a fixed 125 °C in
-the check (every use held as if its chip ran there for life); `pvt`'s 0.9
-to 1.1 applied by the check (a framework constant that no one names); the
-union of the supplies at which the spec tests (chosen per test for what
-each measures, and no operating range); the temperature in
-`@operating_point` or in the PDK's descriptor (it is the use's); the
+the field, so that one rule holds for every block; a target whose
+`unchecked` names `electromigration` states none. *Rejected:* a fixed
+field name (a misspelt one would turn the check off without a word); an
+attribute of `ledare_block` and `ledare_variant` (a use's requirements in
+two places, away from the files that comment each value's source); a
+fixed 125 °C in the check (every use held as if its chip ran there for
+life); `pvt`'s 0.9 to 1.1 applied by the check (a framework constant that
+no one names); the union of the supplies at which the spec tests (chosen
+per test for what each measures, and no operating range); the temperature
+in `@operating_point` or in the PDK's descriptor (it is the use's); the
 message, or a block's field of it, named for the electromigration check
 (the voltage check reads the same supplies, which would come from a
 requirement named for another check: proposals/signoff.md, decision 2).
@@ -292,30 +292,32 @@ a ground, whose supply no use scales, needn't. The remedy is a variant of
 the child for that use. The test checks and doesn't inherit: each use
 still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has
-none: one whose target lists `no_electromigration_check`, as decided,
-and, decided on step 6 of proposals/done/electromigration.md (!256), one
-without a layout, whose wires nothing holds to the limits and which
-can't list the opt-out. The children test reads each child's use from BUILD
-(`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
-requirements empty for a child without a check), its spec and its
-requirements on the process, which the children's structs of the
+none: one whose target's `unchecked` names `electromigration`, as
+decided, and, decided on step 6 of proposals/done/electromigration.md
+(!256), one without a layout, whose wires nothing holds to the limits and
+which can't list the opt-out. The children test reads each child's use
+from BUILD (`--child-use=<field>|<spec>|<requirements>`, beside its
+`--child`, the requirements empty for a child without a check), its spec
+and its requirements on the process, which the children's structs of the
 parent's LedareBlockInfo carry, and the parent's reason, if it has no
-check (`--no-electromigration-check`); only the children test gets a
-child's requirements, so that a change to them rebuilds no parent's
+check (`--unchecked=electromigration|<why>`, a line that names the check,
+as listing.bzl writes every check's opt-out); only the children test gets
+a child's requirements, so that a change to them rebuilds no parent's
 parameters. ic/framework_tests's `buffer_children_arguments_test` checks
 what BUILD writes of a parent whose children state lifetimes, so that
 wiring that left out a use, or exempted a parent with a check, can't
-leave `cooler` checking nothing unseen. The buffer and its stages state one chip's lifetime
-(`_SHARED` in its BUILD.bazel, the inverter's own files alike), so they
-pass. *Rejected:* no check (a parent at 125 °C could place a child
-target checked for 85 °C); the parent's temperature inherited by its
-children (a child target's requirement would no longer say what its own
-suite checks); the check in the parent's electromigration test (the
-children test already reads every child target, and which targets a
-parent may use is its question); supplies checked between every child
-and parent (a child on another domain needn't share its parent's range);
-a use without a layout required to state a lifetime that nothing reads,
-or allowed the opt-out (it opts out of no check).
+leave `cooler` checking nothing unseen. The buffer and its stages state
+one chip's lifetime (`_SHARED` in its BUILD.bazel, the inverter's own
+files alike), so they pass. *Rejected:* no check (a parent at 125 °C
+could place a child target checked for 85 °C); the parent's temperature
+inherited by its children (a child target's requirement would no longer
+say what its own suite checks); the check in the parent's
+electromigration test (the children test already reads every child
+target, and which targets a parent may use is its question); supplies
+checked between every child and parent (a child on another domain needn't
+share its parent's range); a use without a layout required to state a
+lifetime that nothing reads, or allowed the opt-out (it opts out of no
+check).
 
 ## Qualification tables
 
@@ -379,17 +381,17 @@ every DC state and over every activity's period at every condition
 electromigration limits ..."), and its
 `em` column counts the nets' layers over their limits, as `match` counts
 the rules that the matched groups fall short of: a sweep reads neither
-the block's `known_overcurrents` nor its target's
-`no_electromigration_check`, so it counts the block's listed shortfalls
-too, and a spec that declares no DC state and no activity reads `-`; a
-variant of a comparator simulates its activities' 60 transients, about
-12.5 minutes of CPU on SKY130 before !253, which a variant after it with
-the same schematic reads (next entry). *Rejected:* a sweep
+the block's `known_violations` nor its target's `unchecked`, so it
+counts the block's listed shortfalls too, and a spec that declares no DC
+state and no activity reads `-`; a variant of a comparator simulates its
+activities' 60 transients, about 12.5 minutes of CPU on SKY130 before
+!253, which a variant after it with the same schematic reads (next
+entry). *Rejected:* a sweep
 with its own conditions or figures of merit, which would drift from the
 spec; a Bazel target per variant, which builds one at a time and can't be
 generated from a grid; counting the wires and cuts over their limits (a
 net's layer that falls short would count once for each, where
-`known_overcurrents` lists it once).
+`known_violations` lists it once).
 
 **A sweep's variants share their sessions' results within a run, and its
 spec after layout simulates alone.** A sweep that varies the layout keeps
@@ -839,24 +841,24 @@ reason; a misspelt decorator or keyword fails at import, and ty checks a
 hook's signature and the keywords. A refusal is a fact of the circuit,
 not an excusal: a check that reads the hook fails unless the block lists
 what it leaves unchecked (`known_mismatches`), or its target opts out of
-the check (`no_electromigration_check`, where it refuses both). Both
-refusals stay, so that a block that is biased and also switches hard, as
-a charge pump is, can't skip the activity question. A block with a
-differential pair at its inputs also says which hooks hold each input
-above the other, or why its use holds neither (below, "A block with a
-differential pair at its inputs declares its steered states, ...").
-*Rejected:* `Spec.operating_point`, a method of the base class that
-returned None unless a spec overrode it (a misnamed override defined a
-method that nothing called, and the drops went unchecked); keeping it
+the check (`unchecked`, the electromigration test's where it refuses
+both). Both refusals stay, so that a block that is biased and also
+switches hard, as a charge pump is, can't skip the activity question. A
+block with a differential pair at its inputs also says which hooks hold
+each input above the other, or why its use holds neither (below, "A block
+with a differential pair at its inputs declares its steered states,
+..."). *Rejected:* `Spec.operating_point`, a method of the base class
+that returned None unless a spec overrode it (a misnamed override defined
+a method that nothing called, and the drops went unchecked); keeping it
 with a check that some spec overrides it (a misnamed override is still a
 new method); a default refusal (the omission that the rule is for);
 refusals in `ledare_block` (they describe the circuit; opting out of a
 check is the use's); the refusal as a class decorator (Python calls
 `__init_subclass__` before it applies one, so seeing it needs frame
-inspection); a lone state typical without its mark, or states read from
-a helper base (a default that decides where the drops are taken, or a
-hook that no line of the spec declares); inferring that a block switches
-from its `CLOCK` ports (a charge pump's `UP` and `DN`, and an inverter's
+inspection); a lone state typical without its mark, or states read from a
+helper base (a default that decides where the drops are taken, or a hook
+that no line of the spec declares); inferring that a block switches from
+its `CLOCK` ports (a charge pump's `UP` and `DN`, and an inverter's
 input, are signal ports).
 
 **A spec's typical DC state is where the symmetry test takes the drops.**

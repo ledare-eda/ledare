@@ -17,8 +17,8 @@ from ic.ledare.layout.electromigration.report import (
     Known,
     _describe,
     known_children,
-    known_overcurrents,
     known_problems,
+    known_wires,
     mark_inner,
     summary,
 )
@@ -83,8 +83,16 @@ class ReportTest(unittest.TestCase):
             self.assertGreater(ratio, 1)
         unlisted = known_problems(report, {})
         self.assertEqual(len(unlisted), len(short))
-        self.assertIn(
-            "over its limit, which known_overcurrents doesn't list", unlisted[0]
+        # Each names its net and layer as known_violations lists them.
+        self.assertEqual(
+            sorted(
+                p.partition(
+                    " is over its limit, which known_violations doesn't list on "
+                    "gf180mcuD: "
+                )[0]
+                for p in unlisted
+            ),
+            sorted(f"{net}: {layer}" for net, layer, _ in short),
         )
         known = {
             (net, layer): Known(ratio * 1.01, "why") for net, layer, ratio in short
@@ -98,7 +106,7 @@ class ReportTest(unittest.TestCase):
         tight = dict(known) | {(net, layer): Known(ratio * 0.99, "why")}
         (problem,) = known_problems(report, tight)
         self.assertIn(
-            f"more than the {ratio * 0.99:g} that known_overcurrents accepts", problem
+            f"more than the {ratio * 0.99:g} that known_violations accepts", problem
         )
         # At 0.1 mA, none falls short.
         quiet, _ = measure(
@@ -113,9 +121,9 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             missing,
             [
-                "known_overcurrents lists a, which carries no current in "
+                "known_violations lists a: m1, but a carries no current in "
                 f"{cell.name}'s wires",
-                "known_overcurrents lists m5 of vdd, which has no current on m5",
+                "known_violations lists vdd: m5, but vdd has no current on m5",
             ],
         )
 
@@ -125,15 +133,32 @@ class ReportTest(unittest.TestCase):
         layer.worst.CopyFrom(_wire(limit_ma=0, ratio=0))
         self.assertEqual(
             known_problems(report, {("a", "capm"): Known(2, "why")}),
-            ["known_overcurrents lists capm of a, which no source limits"],
+            ["known_violations lists a: capm, but no source limits capm"],
         )
         self.assertEqual((layer.known, layer.at_most), ("why", 2))
 
-    def test_known_overcurrents_arguments(self) -> None:
+    def test_the_listed_wires(self) -> None:
+        """`--known` gives the check's entries of known_violations, each a
+        net and a layer as the check names them, by the net, which may hold
+        ": ", and the layer; another check's is refused."""
         self.assertEqual(
-            known_overcurrents(["vss|via1|2.2|a reason, with | in it"]),
-            {("vss", "via1"): Known(2.2, "a reason, with | in it")},
+            known_wires(
+                [
+                    "electromigration|vss: via1|2.2|a reason, with | in it",
+                    "electromigration|X1/a: b: m1|3|why",
+                ]
+            ),
+            {
+                ("vss", "via1"): Known(2.2, "a reason, with | in it"),
+                ("X1/a: b", "m1"): Known(3, "why"),
+            },
         )
+        with self.assertRaisesRegex(ValueError, "isn't a net and a layer"):
+            known_wires(["electromigration|vss|2.2|why"])
+        with self.assertRaisesRegex(ValueError, "isn't a net and a layer"):
+            known_wires(["electromigration|vss: via1||why"])
+        with self.assertRaisesRegex(ValueError, "names 'matching'"):
+            known_wires(["matching|M1/M2: dummies||why"])
 
     def test_the_childrens_arguments(self) -> None:
         """`--known-child` gives what each child's own target lists, by the
@@ -141,9 +166,9 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             known_children(
                 [
-                    "//t:inverter|vdd|m1|1.5|why, with | in it",
-                    "//t:inverter|vss|via1|2|why",
-                    "//t:buffer|y|m2|3|its own",
+                    "//t:inverter|electromigration|vdd: m1|1.5|why, with | in it",
+                    "//t:inverter|electromigration|vss: via1|2|why",
+                    "//t:buffer|electromigration|y: m2|3|its own",
                 ]
             ),
             {

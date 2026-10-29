@@ -40,16 +40,16 @@ a junction temperature at least the block's, and where a child's supply
 port joins one of the block's supply ports' nets, supplies that cover the
 block's range, as its requirements' `ledare.Lifetime` states them
 (decisions/specs.md, "A child's use runs no cooler than its parent's, ...").
-A child that has no electromigration check, whose target lists
-no_electromigration_check or that has no layout, states none and is
-exempt, and so is every child of a block that has none.
+A child that has no electromigration check, whose target's `unchecked`
+names it or that has no layout, states none and is exempt, and so is
+every child of a block that has none.
 
 Usage (see `_children_test` in ic/ledare/ledare.bzl):
 
     children --block=<label> --generator=module:function --pdk=<pdk>
              --parameters-file=<rlocation>
              [--spec=module:Class [--requirements-file=<rlocation>]]
-             [--no-electromigration-check=<why>]
+             [--unchecked=electromigration|<why>]
              [--child=<field>|<target>|<module:function>|<rlocation>
               --child-use=<field>|<module:Class>|<rlocation or ""> ...]
              [--other=<target>|<module:function>|<module>,... ...]
@@ -72,7 +72,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import arguments, parameters
+from ic.ledare import arguments, listing, parameters
 from ic.ledare import child as child_lib
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.child import Child, Other
@@ -288,8 +288,8 @@ class Parent:
     """The block whose children the test checks, as `cooler` reads it: its
     target, the process, its generator, its schematic there, and its
     requirements there, None where it has no electromigration check, whose
-    target lists no_electromigration_check or that has no layout, which
-    exempts its children."""
+    target's `unchecked` names it or that has no layout, which exempts its
+    children."""
 
     target: str
     pdk: str
@@ -309,8 +309,8 @@ def cooler(
     child's supply port joins one of the parent's supply ports' nets
     (`supplied`), supplies that don't cover the parent's, from its lowest
     to its highest, as on one supply the child sees what the parent does. A
-    child that has no electromigration check (no requirements), whose target
-    lists no_electromigration_check or that has no layout, is exempt, and so
+    child that has no electromigration check (no requirements), whose
+    target's `unchecked` names it or that has no layout, is exempt, and so
     is every child of a parent that has none. `others` are the other blocks
     that the parent depends on, as `misplaced` takes them, inside whose
     modules it doesn't look. A use that states no lifetime where it must is
@@ -527,13 +527,16 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--spec")
     parser.add_argument("--requirements-file")
-    parser.add_argument("--no-electromigration-check", default="")
+    parser.add_argument("--unchecked", action="append", default=[])
     parser.add_argument("--child", action="append", default=[])
     parser.add_argument("--child-use", action="append", default=[])
     parser.add_argument("--other", action="append", default=[])
     args = arguments.parse(parser, argv)
     if args.requirements_file and not args.spec:
         parser.error("--requirements-file is the spec's, with --spec")
+    # Why the block has no electromigration check, which exempts its
+    # children from `cooler`: the check that the test reads the opt-out of.
+    unchecked = listing.unchecked(args.unchecked, ("electromigration",))
     generator = child_lib.generator(args.generator)
     pdk = pdk_lib.load(args.pdk)
     params = parameters.parse(
@@ -574,7 +577,7 @@ def main(argv: Sequence[str]) -> int:
             pdk.name,
             generator,
             schematic,
-            None if args.no_electromigration_check else requirements,
+            None if "electromigration" in unchecked else requirements,
         ),
         children,
         others,

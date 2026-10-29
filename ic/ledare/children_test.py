@@ -608,7 +608,7 @@ class MainTest(unittest.TestCase):
         parent.write_text(text_format.MessageToString(units.nm(length)))
         child = directory / "stage.textproto"
         child.write_text(text_format.MessageToString(_SHORT))
-        given: list[str] = ["--no-electromigration-check=it has no layout"]
+        given: list[str] = ["--unchecked=electromigration|it has no layout"]
         stated = ""
         if uses is not None:
             files = []

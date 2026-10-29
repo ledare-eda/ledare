@@ -922,7 +922,7 @@ class TableTest(unittest.TestCase):
 
     def test_electromigration_column(self) -> None:
         """`em` counts the nets' layers with a wire or a cut over its limit,
-        as known_overcurrents would list them, not the wires; `ok` if none;
+        as known_violations would list them, not the wires; `ok` if none;
         `-` if nothing was measured; `error` if the check couldn't
         measure."""
 

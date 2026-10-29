@@ -996,21 +996,66 @@ with the higher peak to the bidirectional limit; on sky130A, which gives
 none, by each direction's average to the steady limit, and by its RMS to
 the RMS limit on the metals.
 It passes if the wires over their limits are exactly on the nets and
-layers that `known_overcurrents` lists, by PDK, each with the worst
-ratio to its limit that it accepts and why:
-`known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
-"..."}}}}`. A target whose block has nothing to read, as a spec that
-refuses DC states and activities (`no_operating_point` and
-`no_activity`) or a block without a spec, says so, with why,
-`no_electromigration_check = "why"`, the same on every PDK, which the
-test requires there and refuses where the spec declares either; it then
-reports the block as unchecked. A block that places others is measured
-with its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)).
-A variant states both of its own. The check, which solves every time of
-each activity's period, runs in its report action, with no deadline of
-its own: the comparators' and the switched-capacitor stage's amplifiers'
-take 32 to 77 s at a load near 40 on 32 cores; the test, which reads the
-report, is small.
+layers that `known_violations` lists for `electromigration` (below), by
+PDK, each named as the test's failure names it, a net and a layer, with
+the worst ratio to its limit that it accepts and why:
+`known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3":
+{"at_most": 2.8, "why": "..."}}}}`. A target whose block has nothing to
+read, as a spec that refuses DC states and activities
+(`no_operating_point` and `no_activity`) or a block without a spec, says
+so, with why, `unchecked = {"electromigration": "why"}`, the same on
+every PDK, which the test requires there and refuses where the spec
+declares either; it then reports the block as unchecked. A block that
+places others is measured with its children's cells, flat (see [Blocks
+of blocks](#blocks-of-blocks)). A variant states both of its own. The
+check, which solves every time of each activity's period, runs in its
+report action, with no deadline of its own: the comparators' and the
+switched-capacitor stage's amplifiers' take 32 to 77 s at a load near 40
+on 32 cores; the test, which reads the report, is small.
+
+`known_violations` and `unchecked` are the form in which a block lists,
+for any check that takes them, what the check finds that it accepts and
+whether the check has nothing to read in it
+([decisions/verification.md](decisions/verification.md#reports-and-their-tests),
+"A check's accepted shortfalls are entries of `known_violations`, ..."):
+
+```starlark
+ledare_block(
+    name = "...",
+    ...
+    # What a check finds that the block accepts, by PDK, check and item.
+    known_violations = {
+        "gf180mcuD": {
+            "electromigration": {"vdd: m3": {"at_most": 1.3, "why": "..."}},
+        },
+    },
+)
+
+ledare_block(
+    name = "...",
+    ...
+    # The checks that have nothing to read in the block, on every PDK.
+    unchecked = {"electromigration": "why"},
+)
+```
+
+A check is named by its key, and an item as the check's failure names
+it, so copy it from the failure; an entry is `why`, and `at_most`, the
+worst ratio to the PDK's figure that the block accepts, above 1, where
+the check holds one. The checks that take them, with their items' forms,
+are `CHECKS` in `ic/ledare/listing.bzl`: so far `electromigration`, whose
+item is a net and a layer, and which holds a figure. The BUILD file fails
+to load, saying why, on a check that isn't there, a process or a check
+that lists nothing, an item not in its form, an entry without why,
+`at_most` where the check holds no figure or its absence where it does,
+a line break in an item or a reason, a check of a layout in a block
+without one, and a check both listed and unchecked. Each check's test is
+strict both ways: it fails on a shortfall that isn't listed, and on an
+entry that no longer falls short, exceeds its `at_most` or names nothing
+that it measures, and keeps checking the rest. The matching and symmetry
+tests read `known_mismatches` and `known_asymmetries` (above), and the
+post-layout spec `known_postlayout_failures` (below), until
+[signoff.md](proposals/signoff.md)'s step 2d moves them here.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
@@ -1278,9 +1323,9 @@ sources.
 
 * **Its own facts.** A variant states its own `size`, `shard_count`,
   `known_postlayout_failures`, `known_asymmetries`, `known_mismatches`,
-  `known_overcurrents` and `no_electromigration_check`, with Ledare's
-  defaults: none are its block's, as each reason is a claim
-  about sizes that may not hold at the variant's. A known post-layout
+  `known_violations` and `unchecked`, with Ledare's defaults: none are
+  its block's, as each reason is a claim about sizes, or a use, that may
+  not hold at the variant's. A known post-layout
   failure makes its `name` fail to build, as a block's. Its simulations'
   schedule is its block's, unless it states `simulations`, which then
   replaces the whole schedule, so `simulation_schedule(stages = 2)` takes
@@ -1361,8 +1406,8 @@ the parent's, as a die has one temperature: its requirements'
 parent's, and where its supply port joins one of the parent's supply
 ports' nets, supplies that cover the parent's, from the lowest to the
 highest. A child, or a parent, without an electromigration check, whose
-target lists `no_electromigration_check` or that has no layout, states
-none and is exempt. Each use still states its own, which a family of
+target's `unchecked` names `electromigration` or that has no layout,
+states none and is exempt. Each use still states its own, which a family of
 blocks shares in its BUILD file, as the buffer and its second stage share
 `_SHARED`; a child stated cooler needs a variant for the parent's use.
 
@@ -1372,7 +1417,7 @@ other nets by their path ("X1/mid"), with its own pins, where a parent
 joins it, and its states' and activities' currents through every device
 at every level, so that its children's wires carry what it puts through
 them, which their own tests don't measure. Every wire over its limit is
-the parent's, which lists it in its own `known_overcurrents`, in a
+the parent's, which lists it in its own `known_violations`, in a
 child's cell too: the parent's test has no figure of the child's own to
 compare with. The report names the instance whose cell holds it, and
 the child whose own target lists it too.

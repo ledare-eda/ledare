@@ -619,12 +619,13 @@ the worst of every state, activity and condition: an activity's current
 by each figure that the PDK limits, its average, its average in a
 direction and its RMS. So a width that a picture states
 (`width`) is what it measures, and a wire at its layer's least width that
-carries a supply's current fails it, as the Miller OTA's do, which its
-block lists in `known_overcurrents` (see
-[writing_a_block.md](writing_a_block.md#build)), with what each carries,
-until it states widths. A cell that places others is measured with the
-cells that it places, flat, its children's wires carrying its currents,
-and a shortfall in a child's cell is its own to list too
+carries a supply's current fails it, as the Miller OTA's did until it
+stated widths; a block that accepts one lists its net and layer for the
+check in `known_violations`, `"vdd: m3"`, with the worst ratio to its
+limit that it accepts (see [writing_a_block.md](writing_a_block.md#build)).
+A cell that places others is measured with the cells that it places,
+flat, its children's wires carrying its currents, and a shortfall in a
+child's cell is its own to list too
 ([writing_a_block.md](writing_a_block.md#blocks-of-blocks)).
 Each worst cross-section names the drawn shapes
 that it crosses, and the state or activity and the condition at which it

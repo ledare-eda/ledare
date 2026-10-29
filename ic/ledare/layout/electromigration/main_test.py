@@ -170,7 +170,7 @@ class CommandTest(unittest.TestCase):
         activity passes where the target opts out, its report unchecked for
         the target's reason, and fails where it doesn't, or where it lists
         a shortfall that the check doesn't measure."""
-        status, printed, report = self._check("--no-electromigration-check=logic")
+        status, printed, report = self._check("--unchecked=electromigration|logic")
         self.assertEqual((status, report.unchecked), (0, "logic"))
         self.assertIn(": unchecked: logic\n", printed)
         status, printed, _ = self._check()
@@ -179,11 +179,12 @@ class CommandTest(unittest.TestCase):
             "The electromigration check fails:\n  //t:inverter has a spec", printed
         )
         status, printed, _ = self._check(
-            "--no-electromigration-check=logic", "--known=vdd|m1|2|why"
+            "--unchecked=electromigration|logic",
+            "--known=electromigration|vdd: m1|2|why",
         )
         self.assertEqual(status, 1)
         self.assertIn(
-            "known_overcurrents lists m1 of vdd, which the check doesn't", printed
+            "known_violations lists vdd: m1, which the check doesn't", printed
         )
 
     def test_an_empty_report_fails(self) -> None:

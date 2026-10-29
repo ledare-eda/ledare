@@ -33,9 +33,6 @@ ledare_block(
     ],
     generator = "cdac:cdac",
     layout = "cdac_layout:cdac_layout",
-    # Its spec declares no DC state, and no activity of its own: its plates
-    # switch when its parent drives them.
-    no_electromigration_check = "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked",
     parameters_files = _PARAMETERS_FILES,
     # The budget that the SAR ADC gives the array (requirements/sar_adc.bzl):
     # the column that it gives the blocks on its top edge, and the stage's
@@ -52,6 +49,9 @@ ledare_block(
         "sky130A": "requirements/sky130A.textproto",
     },
     spec = "cdac_spec:CdacSpec",
+    # Its spec declares no DC state, and no activity of its own: its plates
+    # switch when its parent drives them.
+    unchecked = {"electromigration": "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked"},
     deps = [":cdac_py_pb2"],
 )
 

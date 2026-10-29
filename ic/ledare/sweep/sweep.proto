@@ -89,10 +89,10 @@ message VariantReport {
   SymmetryReport symmetry = 10;
   MatchingReport matching = 11;
   // At every DC state that the spec declares, at every condition that the
-  // electromigration test simulates, in process, without the shortfalls
-  // that the block lists (known_overcurrents) or its target's opt-out,
-  // which a sweep doesn't read; what kept it from measuring, an exception
-  // too, in its `error`.
+  // electromigration test simulates, in process, without what the block
+  // lists for the check (known_violations, unchecked), which a sweep
+  // doesn't read; what kept it from measuring, an exception too, in its
+  // `error`.
   ElectromigrationReport electromigration = 14;
 
   // The cells that no target declares that the variant places, in its

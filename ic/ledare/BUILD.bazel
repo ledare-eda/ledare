@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load(":listing_bzl_test.bzl", "listing_bzl_test_suite")
 load(":parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -10,6 +11,7 @@ exports_files([
     "block_info.bzl",
     "single_cpu.bzl",
     "ledare.bzl",
+    "listing.bzl",
     "parallel.bzl",
 ])
 
@@ -165,6 +167,24 @@ py_test(
     ],
 )
 
+# What a block lists for a check, `known_violations` and `unchecked`, as
+# the check's test reads it from its arguments (listing.bzl writes them).
+py_library(
+    name = "listing",
+    srcs = ["listing.py"],
+)
+
+py_test(
+    name = "listing_test",
+    size = "small",
+    srcs = ["listing_test.py"],
+    deps = [":listing"],
+)
+
+# The checks' form of what a block lists, as listing.bzl loads it when a
+# BUILD file does (listing_bzl_test.bzl).
+listing_bzl_test_suite(name = "listing_bzl")
+
 # A parent's child, as BUILD passes it to the merger and the children test.
 py_library(
     name = "child",
@@ -215,6 +235,7 @@ py_library(
     deps = [
         ":arguments",
         ":child",
+        ":listing",
         ":parameters",
         ":parameters_py_pb2",
         ":requirements",

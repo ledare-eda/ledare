@@ -9,9 +9,10 @@ program contains a test's judging code").
     reading symmetry --report=<rlocation> [--known=<group>|<rule>|<why> ...]
     reading matching --report=<rlocation> [--known=<group>|<rule>|<why> ...]
     reading electromigration --report=<rlocation> --block=<label>
-        [--no-electromigration-check=<why>]
-        [--known=<net>|<layer>|<at_most>|<why> ...]
-        [--known-child=<target>|<net>|<layer>|<at_most>|<why> ...]
+        [--unchecked=electromigration|<why>]
+        [--known=electromigration|<net>: <layer>|<at_most>|<why> ...]
+        [--known-child=<target>|electromigration|<net>: <layer>|<at_most>|<why>
+         ...]
 
 `drc` and `lvs` read the reports of DRC (ic/ledare/layout/check.py's
 `drc-report`) and of LVS (ic/ledare/layout/lvs.py). `symmetry` passes if no
@@ -21,7 +22,9 @@ parasitic rules that `--known` lists, each as the group, its members joined
 by "/" in any order, the rule and why (`known_mismatches` in
 `ledare_block`); it leaves the other rules to `matching`
 (ic/ledare/layout/matching_reading.py). `electromigration` judges the
-electromigration check's report (ic/ledare/layout/electromigration/report.py).
+electromigration check's report (ic/ledare/layout/electromigration/report.py)
+by what the target and its children list for the check, in lines that name
+it (`known_violations` and `unchecked`; ic/ledare/listing.py).
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with KLayout's DRC report or netgen's LVS report, and
 fails if the layout doesn't pass.
@@ -386,8 +389,8 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
     problems = electromigration.judge(
         report,
         args.block,
-        args.no_electromigration_check,
-        electromigration.known_overcurrents(args.known),
+        electromigration.opted_out(args.unchecked),
+        electromigration.known_wires(args.known),
         electromigration.known_children(args.known_child),
     )
     _write(report, outputs / "electromigration_report.textproto")
@@ -421,15 +424,20 @@ def main(argv: Sequence[str]) -> int:
         )
     # The target, as errors name it.
     electromigration_.add_argument("--block", required=True)
-    electromigration_.add_argument("--no-electromigration-check", default="")
     electromigration_.add_argument(
-        "--known", action="append", default=[], help="<net>|<layer>|<at_most>|<why>"
+        "--unchecked", action="append", default=[], help="electromigration|<why>"
+    )
+    electromigration_.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        help="electromigration|<net>: <layer>|<at_most>|<why>",
     )
     electromigration_.add_argument(
         "--known-child",
         action="append",
         default=[],
-        help="<target>|<net>|<layer>|<at_most>|<why>",
+        help="<target>|electromigration|<net>: <layer>|<at_most>|<why>",
     )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)

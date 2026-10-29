@@ -199,7 +199,7 @@ each worst at 1.1 of the supply:
 | The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.23: the one `via3` where `vdd` lands, 0.113 mA in one direction, at ss; 0.08 its `m4` supply wires |
 | The second stage alone (`inverter_x3`'s test, 20 ps input edges) | 0.55: the same straps, 0.372 mA/µm, at ss | 0.46: the same `m1`, 2.80 mA/µm RMS, at ff |
 
-So nothing falls short, and the buffer lists no `known_overcurrents`. In
+So nothing falls short, and the buffer's `known_violations` lists none. In
 the buffer, the second stage's wires carry the most, as alone, its input
 driven by the first stage rather than by a 20 ps edge: a little more on
 gf180mcuD (0.375 against 0.372 mA/µm, at ff rather than ss) and a little
