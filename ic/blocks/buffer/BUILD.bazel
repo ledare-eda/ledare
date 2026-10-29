@@ -43,8 +43,8 @@ _RATE = {
 # temperature at which any block's spec checks that it works, 125 C, on
 # sky130A 90 C, the only temperature that SKY130's source of limits
 # covers, and on both the supply's tolerance in `pvt`, 0.9 to 1.1 of the
-# nominal (ic/ledare/docs/proposals/electromigration.md, "The temperature
-# and the supplies").
+# nominal (ic/ledare/docs/proposals/done/electromigration.md, "The
+# temperature and the supplies").
 _ELECTROMIGRATION = {
     "gf180mcuD": {
         "supply_scales": [

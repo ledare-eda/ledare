@@ -261,8 +261,8 @@ visibility(USERS)
 # works; and on both the supply's tolerance in `pvt` (ic/ledare/spec/
 # conditions.py), 0.9 to 1.1 of the nominal, at which the stage's
 # amplifiers' and the preamplifiers' specs check that they work
-# (ic/ledare/docs/proposals/electromigration.md, "The temperature and the
-# supplies").
+# (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
+# the supplies").
 SAR_ADC = {
     "gf180mcuD": {
         "column_width": {"um": 57.58},

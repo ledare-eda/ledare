@@ -378,7 +378,7 @@ output's two runs to its column are `m2` at its least width. Nothing is
 over its limit, and `known_overcurrents` lists nothing. When the picture
 drew those runs on `m1` at its least width, 0.14 µm, with one cut where
 each landed, `known_overcurrents` listed `vdd`'s until step 7 of
-[proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md),
+[proposals/done/electromigration.md](../../ledare/docs/proposals/done/electromigration.md),
 and the outputs' were over their limits in the steered states, which
 the spec didn't yet declare; a `width` sizes wires from `m2` up and
 leaves an `m1` run, and a via that one meets, as they are. The worst

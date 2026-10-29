@@ -3,10 +3,10 @@
 Status: a design that the user has decided ([Decisions](#decisions));
 nothing is built. No probe has yet measured what its checks would find
 in today's blocks; step 1 is that probe. Electromigration belongs to
-[electromigration.md](electromigration.md), whose check is built (its
-steps 2 to 6 and 8). This proposal builds on what that check built: the
-spec's hooks, the pool that simulates their states, and the use's
-temperature and supplies. It doesn't repeat them.
+[electromigration.md](done/electromigration.md), whose steps are all
+built. This proposal builds on what that check built: the spec's hooks,
+the pool that simulates their states, and the use's temperature and
+supplies. It doesn't repeat them.
 
 ## Summary
 
@@ -84,8 +84,8 @@ publish enough to check goes on a list of its own. What it proposes:
   checked has its line too, with the reason.
 - **Columns in a sweep**, so that a search of sizes meets the figures
   as it goes. The voltages cost a sweep nothing more than `em` does:
-  they come from the same simulations, which a sweep would run once for
-  all its variants (electromigration.md, step 10).
+  they come from the same simulations, which a sweep runs once for all
+  its variants since step 10 of done/electromigration.md (!269).
 
 ## What Ledare checks today
 
@@ -100,7 +100,7 @@ publish enough to check goes on a list of its own. What it proposes:
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
 | Matching and symmetry | The matching and symmetry tests, from intents | | |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
-| Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](electromigration.md), steps 2 to 6 and 8 built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
+| Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
 | Voltages across devices, current in resistors, floating gates and conductors | Nothing | | |
 
@@ -338,7 +338,7 @@ simulation to sign-off.
   sweep of them meets the figures as it searches.
   - The voltages come from the electromigration check's benches, whose
     results depend on the schematic and the use alone, not on the
-    layout. So electromigration.md's step 10, once built, shares them
+    layout. So done/electromigration.md's step 10 (!269) shares them
     across a sweep's variants with `em`'s, and they cost a sweep
     nothing more than `em` does.
   - The checks that need no simulation read each variant's cell and
@@ -494,7 +494,7 @@ What moves:
   post-layout failure is a manual test, not a red one" and "A block
   with a known post-layout failure can't be used by other blocks"; the
   entries of specs.md, blocks.md, rows.md and schematics.md that name
-  them; electromigration.md's decisions 2, 6, 10, 11, 14 and 17), and
+  them; done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17), and
   the guides that show them (writing_a_block.md, layout.md, sweeps.md,
   intents.md).
 
@@ -849,17 +849,17 @@ ranges.
 **The schematic's voltages, not the layout's.** The pool simulates the
 schematic under test (ic/ledare/layout/electromigration/__init__.py):
 its results depend on the schematic and the use alone, which is what
-lets a sweep simulate them once for all its variants (electromigration.md,
-step 10). At DC this loses little: part 1's bound holds whatever the
-wiring, whose resistances are passive too, and the wiring moves a node
-only by its drop. In a transient, the schematic has the devices' own
-capacitances and the drawn capacitors, but not the wiring's. So a node
-that the wiring's coupling pushes past a figure passes. Simulating the
-extracted layout's activities would be simulations of its own, at every
-condition and for every variant of a sweep, as their results would
-depend on the layout. They wait for a block whose wiring couples a node
-near a figure, as electromigration.md leaves the current that charges
-the wiring's capacitance for later.
+lets a sweep simulate them once for all its variants
+(done/electromigration.md, step 10). At DC this loses little: part 1's
+bound holds whatever the wiring, whose resistances are passive too, and
+the wiring moves a node only by its drop. In a transient, the schematic
+has the devices' own capacitances and the drawn capacitors, but not the
+wiring's. So a node that the wiring's coupling pushes past a figure
+passes. Simulating the extracted layout's activities would be simulations
+of its own, at every condition and for every variant of a sweep, as their
+results would depend on the layout. They wait for a block whose wiring
+couples a node near a figure, as done/electromigration.md leaves the
+current that charges the wiring's capacitance for later.
 
 **Power-up and power-down.** A ramp of the supplies is a transient
 like an activity, and the figures are the same. A hook for it, declared
@@ -876,8 +876,8 @@ answers unchecked: it marks 5/6 V wells by their devices (DV.1 to DV.9,
 which its deck checks) and states no rule by a well's voltage.
 
 **Cost.** Nothing that the electromigration test's pool doesn't
-simulate already, and in a sweep, nothing that `em` doesn't, once
-electromigration.md's step 10 shares its simulations across variants.
+simulate already, and in a sweep, nothing that `em` doesn't, since
+done/electromigration.md's step 10 shares its simulations across variants.
 Reading the voltages is negligible, and part 1 costs nothing.
 
 *Rejected:*
@@ -913,11 +913,10 @@ network makes poly a node where current enters, not a wire
 `kind`. The check divides each resistor's current at each DC state,
 which the pool's currents give, by its width. The pool simulates every
 passive corner, which matters here: the voltage divider draws 1.24
-times as much at low resistances (electromigration.md, step 8). SKY130's
-preferred
-100 µA per µm is a guideline. In transients, neither source says whether
-its figure is an average, an RMS or a peak, so the check reports their
-values as unchecked.
+times as much at low resistances (done/electromigration.md, step 8).
+SKY130's preferred 100 µA per µm is a guideline. In transients, neither
+source says whether its figure is an average, an RMS or a peak, so the
+check reports their values as unchecked.
 
 ### Floating conductors
 

@@ -860,7 +860,7 @@ PDK's limits at the use's junction temperature, 125 °C on gf180mcuD and
 90 °C on sky130A, at the DC state that the spec declares (`idle`), at
 every MOSFET corner with every passive corner and each supply of the use,
 with the current leaving at each pin alone, at its ends and its middle,
-and at every pin joined ([proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md)),
+and at every pin joined ([proposals/done/electromigration.md](../../ledare/docs/proposals/done/electromigration.md)),
 as a parent may join a supply at one strap. On gf180mcuD the wires carry
 the second stage's 0.377 mA and the supplies' 0.501 to 0.521 mA, the most
 at ff and 1.1 of the supply, against 0.67 mA per µm of `m1` to `m4` and
@@ -868,8 +868,8 @@ at ff and 1.1 of the supply, against 0.67 mA per µm of `m1` to `m4` and
 
 The pictures drew every wire at its layer's least width, with one cut
 where each landed, and `known_overcurrents` listed 13 shortfalls on
-gf180mcuD, until step 7 of electromigration.md (!262). The parameters
-state the widths now (`parameters/gf180mcuD.textproto`):
+gf180mcuD, until step 7 of proposals/done/electromigration.md (!262). The
+parameters state the widths now (`parameters/gf180mcuD.textproto`):
 
 * **`wire_width`, 0.9 µm**: `vdd`'s and `vss`'s wires from `m2` up, and
   `out`'s on `m2` and `m3` (`width(("vdd", "vss"), 900)` and
@@ -1669,7 +1669,7 @@ picture routes by their terminals (finding 6), and the inputs' pins reach
 the top edge only (finding 4). On sky130A the second stage is split
 across the core's axis and `y`'s wire to RZ crosses the core's right half,
 as before; on gf180mcuD the supplies' and the output's wires are 0.9 µm
-wide since step 7 of proposals/electromigration.md (finding 7, and
+wide since step 7 of proposals/done/electromigration.md (finding 7, and
 [Electromigration](#electromigration)); findings 3, 5 and 8 to 10 stand
 as they were measured, and 7 on sky130A.
 

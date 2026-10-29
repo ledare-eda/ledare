@@ -1518,9 +1518,9 @@ nominal RZ (still below 50° at a passive corner);
 reducing second-stage current alone (loses stability or high-capacitance
 bandwidth); treating arbitrary geometry percentages as process bounds;
 adding general passive-corner infrastructure before a second block needs it
-(step 8 of proposals/electromigration.md added it for the electromigration
-test, and the spec's tests could name the passive corners now, which would
-move its results and multiply its simulations).
+(step 8 of proposals/done/electromigration.md added it for the
+electromigration test, and the spec's tests could name the passive corners
+now, which would move its results and multiply its simulations).
 
 **The Miller OTA's layout is a picture per PDK: frames side by side on
 gf180mcuD, a stack and its compensation on sky130A.** It draws
@@ -1557,7 +1557,7 @@ of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its picture's
 techniques), and the tap rows' rails' height (`rail_width`,
 `place_frames(rail_widths=...)`), 0.9 µm on gf180mcuD and unset on
 sky130A, whose least widths pass (decided on !262, step 7 of
-proposals/electromigration.md). A parent may join a supply at one strap,
+proposals/done/electromigration.md). A parent may join a supply at one strap,
 which then carries up to 0.521 mA, and where it lands on a rail 0.43 mA,
 more than two cuts of `via1` or `via2` carry at 0.18 mA a cut: 0.9 µm is
 the least in which the lowering draws a landing between two such wires,
@@ -1780,7 +1780,7 @@ large (the spec's steered states), the whole tail, 0.406 mA, runs through
 one load and its output. On `m1`, which a picture's `width` doesn't
 size, at its least width, 0.14 µm, `vdd`'s run carried 1.08 of SKY130's
 limit and each output's 1.04, and the one `via1` where each landed 1.45
-and 1.40 (proposals/electromigration.md, step 7). So each of the loads'
+and 1.40 (proposals/done/electromigration.md, step 7). So each of the loads'
 terminals is left on `m2` by two vias that land on it, a cut of `via1`
 each, one each side of its label, which cost nothing over one landing
 (the same cell) and halve each cut's current: 0.71 and 0.75 of the limit
@@ -1811,7 +1811,7 @@ area, 38.95 µm²); 0.6 µm (the run at 0.25, the cell 0.5 µm wider, the
 the divider's (a size that the framework would pick, which fails only
 in the electromigration test, far from its cause); listing the
 shortfalls as gaps in Ledare (decision 17 of
-proposals/electromigration.md: the block states the fix); a width that
+proposals/done/electromigration.md: the block states the fix); a width that
 sizes `m1` runs, a framework change that the block doesn't need.
 
 ## Capacitor array
@@ -1940,7 +1940,7 @@ joined over its label by an overlay on `m2`, and its chain's end heads'
 by a second on `m3`.** At 125 °C, across the supply, a head's current
 falls short of GF180MCU's limits in an `m1` run from it at its least
 width, 1.99 of the limit with 5 µm units, and in one cut where it lands,
-1.70 (proposals/electromigration.md, steps 7 and 8); a picture's `width`
+1.70 (proposals/done/electromigration.md, steps 7 and 8); a picture's `width`
 sizes wires from `m2` up, and a via that lands on a terminal is one cut.
 So each head is left by two landings, one each side of its label, a cut
 of `via1` each, and the chain runs on `m2`. The label stands between them,
@@ -1960,7 +1960,7 @@ to join an end head's landings (the lowering keeps a loop's legs a space
 from the other landing, which the head doesn't hold); one overlay, with
 `m3` feeds from the end heads to tees on the straps (68.6 µm² at 2 + 2);
 listing the shortfalls as gaps in Ledare (decision 17 of
-proposals/electromigration.md: the block can state each fix).
+proposals/done/electromigration.md: the block can state each fix).
 
 **The divider's units are 6 µm on GF180MCU, for its heads' contacts.** A
 head holds one row of contacts across its strip, so a wider strip draws
