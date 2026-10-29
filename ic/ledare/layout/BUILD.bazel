@@ -584,6 +584,7 @@ py_library(
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "//ic/ledare/sim:session_cache",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
         "@pypi//numpy",

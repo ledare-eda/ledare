@@ -52,6 +52,7 @@ from ic.ledare.schematic.schematic import (
     SchematicError,
     ground,
 )
+from ic.ledare.sim import session_cache
 from ic.ledare.sim.simulator import Result
 from ic.ledare.spec.conditions import Condition, _monte_carlo_conditions, nominal
 from ic.ledare.spec.spec import (
@@ -296,11 +297,17 @@ def unit_sigma(
     over `samples` Monte Carlo samples of mismatch at `condition`, with its
     confidence bounds (`spec.sigma`)."""
     bench = unit_bench(unit, amperes)
-    differences = map_conditions(
-        lambda sample: unit_difference(sample, bench),
-        _monte_carlo_conditions(condition, samples),
+    conditions = _monte_carlo_conditions(condition, samples)
+    # Simulated in an order of this process's where a sweep's variants
+    # share results (session_cache.spread), and reduced in the samples'.
+    order = session_cache.spread(range(len(conditions)))
+    found = dict(
+        zip(
+            order,
+            map_conditions(lambda k: unit_difference(conditions[k], bench), order),
+        )
     )
-    return sigma(differences)
+    return sigma([found[k] for k in range(len(conditions))])
 
 
 def unit_bench(unit: circuit_pb2.Mosfet, amperes: float) -> Block:

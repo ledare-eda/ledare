@@ -4,10 +4,12 @@ and the table."""
 
 from __future__ import annotations
 
+import fcntl
 import tempfile
 import unittest
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from unittest.mock import patch
 
 from google.protobuf import text_format
 
@@ -25,6 +27,7 @@ from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
     GROUND,
     Block,
@@ -33,9 +36,11 @@ from ic.ledare.schematic.schematic import (
     ground,
     inout,
 )
+from ic.ledare.sim import kernel, session_cache, session_pb2
+from ic.ledare.sim.simulator import Op
 from ic.ledare.spec import spec_report_pb2
 from ic.ledare.spec.bench import Bench, MeasurementData, Simulation, measurement
-from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.conditions import Condition, nominal
 from ic.ledare.spec.spec import Spec, expect, spec
 from ic.ledare.sweep import sweep, sweep_pb2
 from ic.ledare.units_pb2 import Length
@@ -553,6 +558,128 @@ class UndeclaredTest(unittest.TestCase):
         self.assertEqual(len(report.schematic.expectations), 1)
         # Nor does its report have the field, as before.
         self.assertNotIn("undeclared", text_format.MessageToString(report))
+
+
+class _BiasBench(Bench):
+    """The stage biased by a current into its diode, at a condition."""
+
+    def __init__(self, dut: Block, condition: Condition) -> None:
+        self.dut = dut
+        self.condition = condition
+
+    def _prepare(self) -> Simulation:
+        netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        netlist.add("DUT", self.dut, a="a", b=GROUND)
+        netlist.add("IBIAS", parts.isource(1e-6), p=GROUND, n="a")
+        return Simulation(
+            bench=netlist.build("testbench", [ground(GROUND)]),
+            condition=self.condition,
+            analyses=(Op(),),
+        )
+
+    @measurement(prepare=_prepare)
+    def gate(self, data: MeasurementData) -> float:
+        return data.sessions[0][0].scalar_v("a")
+
+
+class _BiasedStageSpec(
+    Spec[Length, NoRequirements],
+    no_operating_point="a fixture of sweeps, which a test simulates",
+    no_activity="a fixture of sweeps, which a test simulates",
+):
+    def _bench(self, condition: Condition) -> _BiasBench:
+        return _BiasBench(self.dut, condition)
+
+    @spec(benches=((_bench, _BiasBench.gate.call()),))
+    def test_gate(self, condition: Condition, bench: _BiasBench) -> None:
+        expect(bench.gate(), "gate", "V").within(0.1, 3.0)
+
+
+# A forked worker's simulations, one line each, which the test reads. The
+# test counts them by patching kernel.execute in its own process, which the
+# sweep's workers inherit as they fork.
+_SIMULATED = Path(tempfile.mkdtemp()) / "simulated.txt"
+_EXECUTE = kernel.execute
+
+
+def _counted(
+    request: session_pb2.SessionRequest,
+    model_root: Path,
+    ngspice: str,
+    environment: Mapping[str, str],
+    *,
+    timeout: int | None,
+) -> session_pb2.SessionResult:
+    with _SIMULATED.open("a") as log:
+        log.write(kernel.digest(request) + "\n")
+    return _EXECUTE(request, model_root, ngspice, environment, timeout=timeout)
+
+
+class SharedSessionsTest(unittest.TestCase):
+    """A sweep's variants share their sessions' results through a directory
+    of its output of the run's own, which no other run's are."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+        stage = self.directory / "stage.textproto"
+        stage.write_text("nm: 500")
+        self.block = sweep.Block(
+            label="//ic/blocks/stage",
+            generator=f"{__name__}:_STAGE",
+            spec=f"{__name__}:_BiasedStageSpec",
+            layout=None,
+            parameters_files={"gf180mcuD": stage},
+            requirements_files={},
+            magic=None,
+            netgen=None,
+            klayout=None,
+        )
+        self.output = self.directory / "out"
+        self.output.mkdir()
+        _SIMULATED.unlink(missing_ok=True)
+
+    def run_alike(self, jobs: int) -> sweep_pb2.SweepReport:
+        with patch.object(kernel, "execute", side_effect=_counted):
+            return sweep.run(
+                self.block,
+                _sweep(
+                    'pdk: "gf180mcuD" variants { name: "a" } variants { name: "b" }'
+                ),
+                self.output,
+                jobs=jobs,
+                workers=1,
+            )
+
+    def test_variants_alike_simulate_once(self) -> None:
+        # What a stopped run left, under the key of the variants' request,
+        # which no other run reads.
+        pdk = pdk_lib.load("gf180mcuD")
+        condition = next(iter(nominal.resolve(pdk)))
+        bench = _BiasBench(_STAGE(Length(nm=500), pdk), condition)
+        request, _ = bench._prepare().shared_request()
+        stale = self.output / ".ledare_sessions-stopped"
+        stale.mkdir()
+        name = session_cache.key(request, pdk_lib.models_root(pdk))
+        (stale / f"{name}.binpb").write_bytes(b"from a stopped sweep")
+        # One at a time, and two at once, each waiting for the other.
+        for jobs in (1, 2):
+            with self.subTest(jobs=jobs):
+                _SIMULATED.unlink(missing_ok=True)
+                first, second = self.run_alike(jobs).variants
+                self.assertEqual((first.error, second.error), ("", ""))
+                self.assertEqual(first.schematic, second.schematic)
+                self.assertTrue(all(e.passed for e in first.schematic.expectations))
+                # One session: the other variant read its result.
+                self.assertEqual(
+                    _SIMULATED.read_text().split(), [kernel.digest(request)]
+                )
+                self.assertEqual(list(self.output.glob(".ledare_sessions-*")), [])
+
+    def test_a_second_run_into_an_output_is_refused(self) -> None:
+        with (self.output / ".ledare_sweep.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(sweep.SweepError, "another sweep is running"):
+                self.run_alike(1)
 
 
 class TableTest(unittest.TestCase):

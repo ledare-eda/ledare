@@ -43,7 +43,7 @@ from ic.ledare.circuit import canonical, circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2, sections
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim import kernel, netlister, rawfile, session_pb2
+from ic.ledare.sim import kernel, netlister, rawfile, session_cache, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
 from ic.ledare.sim.mismatch import Dealer, Unit
 
@@ -680,7 +680,7 @@ class _Simulator:
         self, bench: Block, analyses: Sequence[Analysis], probes: Sequence[str]
     ) -> list[list[rawfile.Plot]]:
         ngspice, environment = _ngspice()
-        result = kernel.execute(
+        result = session_cache.execute(
             self.request(bench, analyses, probes),
             self._root() if self.pdk else Path("."),
             ngspice,

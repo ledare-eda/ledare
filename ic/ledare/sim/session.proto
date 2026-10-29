@@ -11,8 +11,9 @@ package ledare.sim;
 // read it where it is needed, in `merge` or `data_of`. Adding the field
 // reruns planning, not simulations. If it decides what a solver action gets,
 // as `mismatch_models` decides which models, name results and seen requests
-// by it too, as `Results.read` and `seen_mismatch_requests` do, or a result
-// simulated one way will be read for the other.
+// by it too, as `Results.read`, `seen_mismatch_requests` and a sweep's
+// shared results (`session_cache.execute`, by the model root) do, or a
+// result simulated one way will be read for the other.
 //
 // Not here, because every solver action runs the kernel, which imports this
 // file's generated code: a change to these messages, even a field that the

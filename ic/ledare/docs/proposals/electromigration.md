@@ -1,15 +1,15 @@
 # Proposal: an electromigration check
 
-Status: a design that the user has decided
-([Decisions](#decisions)); steps 1 to 6, 8 and 9 are built (!233, !238,
-!249, !250, !254, !256, !255, !267), their decisions recorded in
-decisions/specs.md, decisions/verification.md,
-decisions/pdks_and_tools.md and decisions/netlists_and_simulation.md, and
-step 7 for the voltage divider (!258), the Miller OTA (!262, on !260's
-widths per layer) and the resistor-load preamplifier (!264), recorded in
-decisions/blocks.md; the rest isn't. A probe in `scratch/` built the
-network that it proposes and measured what the check would find, and
-steps 2 to 6's and 8's checks measured it again ([What it would find
+Status: a design that the user has decided ([Decisions](#decisions));
+steps 1 to 6 and 8 to 10 are built (!233, !238, !249, !250, !254, !256,
+!255, !267, !269), their decisions recorded in decisions/specs.md,
+decisions/verification.md, decisions/pdks_and_tools.md and
+decisions/netlists_and_simulation.md, and step 7 for the voltage divider
+(!258), the Miller OTA (!262, on !260's widths per layer) and the
+resistor-load preamplifier (!264), recorded in decisions/blocks.md; the
+rest isn't. A probe in `scratch/` built the network that it proposes and
+measured what the check would find, and steps 2 to 6's and 8's checks
+measured it again ([What it would find
 today](#what-it-would-find-today)).
 
 ## Summary
@@ -71,7 +71,7 @@ buffer's. This proposal adds:
   simulates with every MOSFET corner (step 8, built); one session for a
   corner's supplies, and for any requests that differ only in their
   sources' values (step 9, built), and a sweep's DC currents simulated
-  once for all its variants (step 10).
+  once for all its variants (step 10, built).
 - **Then every shortfall fixed**: a block that lists one changes its
   layout until it passes, and one that Ledare can't fix stays listed,
   with what Ledare would need recorded in framework_feedback.md.
@@ -1210,7 +1210,8 @@ order in which they're built is their own: step 8 is built before step
    alone, and the current mirror's pool's 30 sessions take 29 s of CPU
    rather than 196 s. Step 9 cut it to 10 sessions a state, a session for
    a corner's supplies (!267), and step 10 a sweep's currents, simulated
-   once. The test takes 1 to 4 s, the current DAC's 11 s.
+   once for its variants (!269). The test takes 1 to 4 s, the current
+   DAC's 11 s.
 5. **Blocks that switch**: `@activity` and `no_activity="why"`, a
    keyword of the class statement as `no_operating_point` is, which
    every spec then declares or refuses, the comparators' and the logic
@@ -1466,7 +1467,7 @@ order in which they're built is their own: step 8 is built before step
    capacitors costs five times what it did, 150 sessions, 5.4 minutes on
    sky130A; one without, what it did. sky130A's pools took 79 s of wall
    time rather than 42. Step 9 cut their sessions to a third (!267), and
-   step 10 a sweep's.
+   step 10 a sweep's to those of its first variant (!269).
 9. **One session for a corner's supplies**: one simulator session runs a
    DC state at every supply of one corner, reporting each, where each
    condition is a session of its own today. It is general in the pool
@@ -1530,9 +1531,40 @@ order in which they're built is their own: step 8 is built before step
     narrows a supply, which the check exists for. An activity's currents
     depend only on the schematic and the use too, so the same cache covers
     its transients, a comparator variant's 60, about 12.5 minutes of CPU on
-    sky130A before !253 (step 5). Its gain is to be measured, now that
+    sky130A before !253 (step 5). Its gain was to be measured, now that
     Ledare loads a corner's sections alone (!253) and simulates a corner's
     supplies in one session (step 9).
+    **Built** (!269): a sweep's variants share their sessions' results
+    through a directory of the run's own in its output, each under its
+    request and its models, which `preparation.local` and `_Simulator` read
+    (ic/ledare/sim/session_cache.py, outside the kernel's closure);
+    variants checked at once take their requests from different places and
+    read each other's; and the spec after layout simulates alone
+    (decisions/specs.md, "A sweep's variants share their sessions' results
+    within a run, ..."). Decided on its design: a cache of the sweep's own,
+    not its sessions as Bazel actions, through a nested build (the server
+    lock would serialize the variants, the requests would have to be
+    written into the workspace, and its results still wouldn't reach the
+    suite's pools); one a run, not kept across runs, its directory the
+    run's alone, with a lock on the output that refuses a second run into
+    it; bounded and best-effort, so that it never fails a run, which needs
+    no flag to turn it off as its results are the same bytes; the spec
+    after layout left out, at its call; and turned on by the sweep for each
+    variant, never by an environment variable that could reach an action.
+    On sky130A with step 9, at four workers, against step 9 alone: the
+    power switch's three wire widths, every test, 34 s rather than 43 at
+    the default `--jobs` (3) and 90 s rather than 117 at `--jobs=1`; the
+    current DAC's three `vss` widths, `--tests=test_area`, 23 s rather than
+    37 and 56 s rather than 98, its DC states and its calibration's Monte
+    Carlo read; at `--jobs=1`, the StrongARM's two places of its inputs'
+    pins, `--tests=test_area`, 131 s rather than 140, its 60 transients
+    read but its networks over their periods, which a variant's layout
+    changes, solved again; each report the same bytes. Variants checked at
+    once walked one order of requests at first, which made them wait in
+    lockstep: the DAC's sweep took 5 % less at `--jobs=3`, which taking
+    them from each variant's own place made 38 %. Before step 9, as a
+    prototype measured them at `--jobs=1`, the same sweeps took 257, 168
+    and 139 s, and 189, 81 and 128 s with a shared cache.
 
 Later, if a block needs it: the current that charges each net's wiring
 capacitance in a transient, spread over its metal by area (the

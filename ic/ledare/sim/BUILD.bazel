@@ -103,6 +103,31 @@ py_library(
     deps = ["@pypi//numpy"],
 )
 
+# Solver sessions' results that a sweep's variants share. Not the
+# kernel's, so editing it reruns no solver action; but the simulator and
+# preparation import it, so it reruns every pool's planning and merging,
+# the spec reports, the layouts and their LVS.
+py_library(
+    name = "session_cache",
+    srcs = ["session_cache.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_py_pb2",
+    ],
+)
+
+py_test(
+    name = "session_cache_test",
+    size = "small",
+    srcs = ["session_cache_test.py"],
+    deps = [
+        ":kernel_lib",
+        ":session_cache",
+        ":session_py_pb2",
+        "//ic/ledare:parallel",
+    ],
+)
+
 py_library(
     name = "simulator",
     srcs = ["simulator.py"],
@@ -113,6 +138,7 @@ py_library(
         ":mismatch",
         ":netlister",
         ":rawfile",
+        ":session_cache",
         ":session_py_pb2",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
