@@ -16,9 +16,14 @@ second stage stand at least `stage_gap` apart, which keeps the second
 stage's well from the pair's; the compensation as near the second stage
 as the routing lets it, or `compensation_gap`. The gaps between the frames
 hold their lanes, columns that join the frames' arms: vdd's top rails
-join by one m2 run between landings, as they stand level; ibias (B), y
-(L) and vss (E) between the core and the second stage, and y (J), out
-(K) and vss (M) between the second stage and the compensation.
+join by one m2 run between landings, as they stand level, the core's
+beyond its row's bracket; ibias (B), y (L) and vss (E) between the core
+and the second stage, and y (J), out (K) and vss (M) between the second
+stage and the compensation. The parameters state how wide vdd's and
+vss's wires are from m2 up, and out's on m2 and m3 (`wire_width`,
+`techniques`), and how tall the tap rows' rails (`rail_width`,
+`rail_widths`), which carry the second stage's current: on gf180mcuD
+0.9 um, for GF180MCU's electromigration limits.
 
 On sky130A, the core is one stack, the second stage split across its axis
 in rows of its own, M7 above the tail and M6 below the mirror, as the rows
@@ -58,7 +63,9 @@ from ic.ledare.layout.layout import (
     Gap,
     Layout,
     LayoutError,
+    Native,
     NativeRows,
+    Taps,
     at_least,
     auto,
     capacitors,
@@ -79,6 +86,7 @@ from ic.ledare.layout.routing.pictures import (
     half_turn,
     mirror_x,
     parse,
+    width,
 )
 from ic.ledare.units import length_nm
 
@@ -93,7 +101,7 @@ t2                     ║       ║       ║         •━━━━━━━�
 t1                     ║       ║       ║         •━━━━━━━━━◦  ┏━━║━━━━━━━━━━━━━━━•         ║       ║       ║                             ║           ║           ║       ║
                        ║       ║       ║         ║            ┃  ║               ║         ║       ║       ║                             ║           ║           ║       ║
 t0                     ║       ║       •━━━━━━━━━║━━━━━━━━━━━━┛  ║  ◦━━━━━━━━━━━━║━━━━━━━━━•       ║       ║                             ║           ║           ║       ║
-top, well2, cc         ║   [───•───────║─────────║───────────────║── vdd ────────║─────────║───────•──•]━━━║━━━━━━━━━━━━━━━━━•─[─────────║───────────║───────────║───────•────── vdd ──────────]                   [                                       ]
+top, well2, cc         ║   [───•───────║─────────║───────────────║── vdd ────────║─────────║───────•───]─•━║━━━━━━━━━━━━━━━━━•─[─────────║───────────║───────────║───────•────── vdd ──────────]                   [                                       ]
                        ║       ║       ║tail.sd↑━║━━━◆━━━━━━━━━━━║━━━━━━━━━━━◆━━━║━tail.sd↑║       ║       ║                    out.sd↑ ━║━━━━━━━━━━━║━━━━━━━━━━━◆━━━━━━━║━ out.sd↑                                [                                       ]
 , source_0             ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║                   [         ║           ║           ║       ║     vdd.sd↑         ]                   [                                       ]
 tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║ ibias.sd+g║   ║         ║       ║ ]     ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━• ibias.g↓  ║       ║                               •━━━━━━•┄┄[┄CC.b                                  ]
@@ -187,6 +195,49 @@ SYMMETRY: dict[str, tuple[Symmetry, ...]] = {
 TECHNIQUES: tuple[Stated, ...] = (clear("input"), clear("load"))
 
 
+def _nm(p: MillerOtaParameters, field: str) -> int | None:
+    """A length of the parameters in nm; None where it is unset, for the
+    least (a sweep clears it: `clear` in ic/ledare/sweep/sweep.proto)."""
+    if not p.HasField(field):
+        return None
+    nm = length_nm(getattr(p, field))
+    if nm <= 0:
+        raise LayoutError(f"{field} is {nm} nm; unset, it is the least")
+    return nm
+
+
+# The metals of out's wires that carry the second stage's current, its
+# drains' tracks and its strap. Its run onto CC's bottom plate, terminal b,
+# is on the metal above the plate, m5 on gf180mcuD and m4 on sky130A,
+# within the plate's window, 0.44 um across on gf180mcuD, which a wider
+# wire doesn't fit; it carries no DC current.
+OUT_LAYERS = ("m2", "m3")
+
+
+def techniques(p: MillerOtaParameters) -> tuple[Stated, ...]:
+    """TECHNIQUES, and the width that the parameters state (`wire_width`)
+    of vdd's and vss's wires from m2 up and of out's on OUT_LAYERS, which
+    carry the second stage's current; none, each layer's least, where they
+    don't."""
+    wide = _nm(p, "wire_width")
+    if wide is None:
+        return TECHNIQUES
+    return (
+        *TECHNIQUES,
+        width(("vdd", "vss"), wide),
+        width("out", wide, layers=OUT_LAYERS),
+    )
+
+
+def rail_widths(p: MillerOtaParameters, *rows: Native) -> dict[str, int]:
+    """How tall each of ``rows``' tap rows' rails is drawn: as the
+    parameters state (`rail_width`); none, the least, where they don't."""
+    tall = _nm(p, "rail_width")
+    if tall is None:
+        return {}
+    return {r.name: tall for r in rows if isinstance(r, Taps)}
+
+
 def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
     """The frames that the PDK's picture routes, as near as the rules let
     them: their gaps are auto, but the core's and the second stage's at
@@ -228,7 +279,12 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
             at_least(length_nm(p.stage_gap)) if p.HasField("stage_gap") else auto
         )
         return layout.place_frames(
-            core, second, compensation, gaps=[stage, beside], align="top"
+            core,
+            second,
+            compensation,
+            gaps=[stage, beside],
+            align="top",
+            rail_widths=rail_widths(p, *core.rows, *second.rows),
         )
     core = frame(
         "core",
@@ -251,6 +307,7 @@ def place_miller_ota(p: MillerOtaParameters, layout: Layout) -> NativeRows:
         # RZ's would stand 50 nm higher, as its row's envelope holds its
         # tap's implant.
         align=("ground", "rz"),
+        rail_widths=rail_widths(p, *core.rows),
     )
 
 
@@ -288,7 +345,7 @@ def draw_miller_ota(p: MillerOtaParameters, layout: Layout) -> Drawn:
         native,
         name="miller_ota",
         symmetry=SYMMETRY[pdk],
-        techniques=TECHNIQUES,
+        techniques=techniques(p),
     )
     return draw(layout, expansion, native)
 

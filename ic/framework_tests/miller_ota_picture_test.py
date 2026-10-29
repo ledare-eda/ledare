@@ -24,11 +24,11 @@ from ic.blocks.miller_ota.miller_ota_layout import (
     ROUTING_GF180MCUD,
     ROUTING_SKY130A,
     SYMMETRY,
-    TECHNIQUES,
     draw_miller_ota,
     miller_ota_layout,
     place_miller_ota,
     routing,
+    techniques,
 )
 from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.layout.geometry import Rect
@@ -80,7 +80,7 @@ def expanded(name: str) -> Expansion:
         native,
         name="miller_ota",
         symmetry=SYMMETRY[name],
-        techniques=TECHNIQUES,
+        techniques=techniques(params(name)),
     )
 
 
@@ -129,23 +129,26 @@ ASYMMETRIC = {
 # and their digest, which the failure lists to re-pin: on the frames as
 # near as the rules let them, which the routing doesn't fit, then at the
 # least gaps that its constraints need, from scratch, where the proof
-# lacks what it completes.
+# lacks what it completes. On gf180mcuD the supplies' and out's wires are
+# 0.9 um wide (wire_width) and the rails as tall (rail_width), whose room
+# the gaps grow to in more steps.
 DRAWS = {
-    "gf180mcuD": (5, 5, "d17e977c39d47084"),
+    "gf180mcuD": (17, 9, "5e889c26e3fc0d4b"),
     "sky130A": (3, 1, "d0274ddbdc5612b7"),
 }
 
 # By PDK: the gaps between the frames' envelopes, left to right, and
 # between each frame's rows, frame by frame, top to bottom, where draw()
 # derives them: on gf180mcuD the stages at stage_gap, 5.86 um, which the
-# routing needs less than, and the compensation 2.215 um from the second
+# routing needs less than, and the compensation 3.045 um from the second
 # stage, the room that the three lanes between them need beside the second
-# stage's rows, where the rules need none (composition.md, section 1); on
-# sky130A the compensation at compensation_gap, 5 um.
+# stage's rows, out's and vss's 0.9 um wide, where the rules need none
+# (composition.md, section 1); on sky130A the compensation at
+# compensation_gap, 5 um.
 GAPS = {
     "gf180mcuD": (
-        (5860, 2215),
-        (625, 890, 1945, 460, 1285, 1070, 395, 670, 395, 460, 395, 460, 1200),
+        (5860, 3045),
+        (625, 1410, 1945, 460, 1285, 2500, 915, 670, 915, 460, 915, 230, 2375),
     ),
     "sky130A": ((5000,), (340, 975, 370, 1760, 870, 1135, 370, 500, 1200)),
 }
@@ -157,6 +160,11 @@ TECHNIQUES_STATED = {
         "and their taps' nets",
         'clear("load"): holds: load\'s brackets, L25C37–95, hold the metal of vss, '
         "x and y only, the rows' devices' terminals and bulks and their taps' nets",
+        'width(("vdd", "vss"), 900): holds: vdd and vss\'s wires on each layer from '
+        "m2 up (m2, m3) 0.9 um wide, with arrays of cuts where they meet at a via",
+        'width("out", 900, layers=("m2", "m3")): holds: out\'s wires on m2, m3 '
+        "0.9 um wide, on their other layers at the least, with arrays of cuts "
+        "where two such wires meet at a via",
     ],
     "sky130A": [
         'clear("input"): holds: input\'s brackets, L20C29–115, hold the metal of '
@@ -174,16 +182,20 @@ TECHNIQUES_STATED = {
 # change its image. On gf180mcuD a line inserted within the resistor's row
 # (22) leaves vdd's strap of the second stage, Q, facing the row's bracket
 # across the gap on that line, which adds its order left of the row, as
-# the lanes between them on the row's other lines imply. A swap of two
+# the lanes between them on the row's other lines imply. The tools take a
+# column inserted between the core's top row's bracket and W, vss's strap
+# beside it (104-108), where the top rail goes on beyond the bracket to
+# the landing of vdd's run to the second stage, which moves W against its
+# image, S, and which the mirror declaration refuses. A swap of two
 # lanes beside the compensation, y's J and vss's M (198>206), leaves J's
 # wire nearest the resistor's row and M's nearest the driver's, which the
 # picture says, losing M's order against the one and J's against the other,
 # which the orders after imply only where a column stands at its ends.
 EDITS = """
 ROUTING_GF180MCUD
-  ROUTING_GF180MCUD: 219 same, 66 symmetry, 1 changed
+  ROUTING_GF180MCUD: 219 same, 71 symmetry, 1 changed
     moves and swaps: 101 same, 6 symmetry
-    symmetry: insert_columns 25-40 45-66 73-78 92-103, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
+    symmetry: insert_columns 25-40 45-66 73-78 92-108, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
     changed: insert_lines 22 (orders lost 0, gained 1)
     tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-source_1
     tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.tail+2
@@ -318,7 +330,7 @@ class MillerOtaPictureTest(unittest.TestCase):
                 native,
                 name="miller_ota",
                 symmetry=SYMMETRY[name],
-                techniques=TECHNIQUES,
+                techniques=techniques(params(name)),
             )
             graph = drawn(layout, expansion, native)
             with self.subTest(pdk=name):
@@ -341,7 +353,7 @@ class MillerOtaPictureTest(unittest.TestCase):
                     native,
                     name="miller_ota",
                     symmetry=symmetry,
-                    techniques=TECHNIQUES,
+                    techniques=techniques(params(name)),
                 )
                 draw(layout, expansion, native)
                 return layout.cell.fingerprint()

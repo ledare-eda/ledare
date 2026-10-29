@@ -1196,9 +1196,10 @@ width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wid
   carries current, as the Miller OTA's `out` on gf180mcuD needs: 0.9 µm
   wide on `m2` and `m3`, its strap and the second stage's drain tracks,
   but its run onto the capacitor's bottom-plate terminal is `m5` within
-  the plate's 0.44 µm window, where no wider wire fits. On a layer that
-  it leaves out the net's metal stays narrow, a via's pad included: a via
-  where a wire of a sized layer meets one of a layer that it leaves out
+  the plate's 0.44 µm window, where no wider wire fits
+  (`ic/blocks/miller_ota/miller_ota_layout.py`, `OUT_LAYERS`). On a layer
+  that it leaves out the net's metal stays narrow, a via's pad included: a
+  via where a wire of a sized layer meets one of a layer that it leaves out
   keeps one cut between them, as at a wire of its layer's least width,
   and so does a via through a layer that it leaves out where only the
   via's pad is, which stays one cut's on that layer and between it and

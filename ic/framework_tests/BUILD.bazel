@@ -221,9 +221,10 @@ py_test(
 )
 
 # The Miller OTA's pictures (ic/blocks/miller_ota), a picture per PDK.
-# Large: it draws each layout five times, 1 to 3 s each, and expands each
-# picture again for each edit, move and swap of columns that the edit tools
-# accept, some thousands of tries.
+# Large: it draws each layout five times, 1 to 3 s each on sky130A and 3.7
+# to 5 s on gf180mcuD, whose 0.9 um wires take 17 lowerings, and expands
+# each picture again for each edit, move and swap of columns that the edit
+# tools accept, some thousands of tries.
 py_test(
     name = "miller_ota_picture_test",
     size = "large",

@@ -260,6 +260,18 @@ history.
 
 ## Footguns
 
+- **Rails joined along their line must be as tall, which nothing says**
+  (!262). The Miller OTA's frames align at their top rows' tops on
+  gf180mcuD, and one `m2` run joins the core's top rail to the second
+  stage's. With the core's drawn 0.9 µm tall and the second stage's at
+  its least, the run's landing on the shorter couldn't be at its line:
+  the conflict named only `well2.rail.left.end`'s pin window, 0.26 µm
+  short, not the two rails' heights or their middles, 0.26 µm apart.
+  `rail_widths` per row and `align="top"` make the two disagree silently.
+  *Proposal:* the conflict names the rails' heights where a run along a
+  line lands on two of them, as it names a rail's height for a width, or
+  `place_frames` refuses rails of different heights that the picture
+  joins on one line.
 - **On sky130A, a full-height strap extracts more coupling with resistor
   networks than without** (!230). `check_test`'s `STAGE`, two NMOS over
   their tap with `g`'s pin a strap from the bottom edge to the top
@@ -609,6 +621,17 @@ history.
 
 ## Tooling and iteration time
 
+- **Wide wires widen the gaps in many lowerings** (!262). With its
+  supplies' and output's wires and its rails 0.9 µm wide, the Miller
+  OTA's gf180mcuD layout is drawn in 17 lowerings rather than 5, each a
+  placement of the frames again at the gaps that the failing constraints
+  need, so drawing it takes 3.7 s rather than 2.3, and its layout test,
+  which draws it 14 times (8 on gf180mcuD, two more than before, about
+  6 s of the rise), 51 s rather than 27 at a load average of 7 to 11.
+  Each try widens the gaps by the room that its failing
+  constraints name, and with wide wires more of them fail in turn.
+  *Proposal:* the room of every stated width's wires counted in the first
+  widening, as the orders that `draw` adds are.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap
