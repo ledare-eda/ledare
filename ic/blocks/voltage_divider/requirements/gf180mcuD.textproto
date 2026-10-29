@@ -7,8 +7,9 @@
 # The ratio within 0.1 % of bottom / (top + bottom). Its origin isn't
 # recorded: it has been this since the block was added, as a constant of
 # its spec. The units are alike, so the ratio is the target's before
-# layout, and 0.057 % from it after, the vias of its M3 pins in series
-# with the chain.
+# layout, and 0.012 % from it after, the vias of its M3 pins in series
+# with the chain (0.057 % with 5 um units and one stack of vias at each
+# end, before step 7 of proposals/electromigration.md).
 max_ratio_error: 0.001
 
 # No use gives the divider a budget: it draws its input's voltage over its

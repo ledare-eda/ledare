@@ -1733,8 +1733,10 @@ would cross the other nets' tracks).
 its targets declare; its authored construction stays beside it, the small
 example of authored routing on passive terminals.**
 `voltage_divider_layout.py` places the units in one row of resistors
-(`place_rows`) and routes them from a picture of their chain, `UNITS2_1` for
-the parameter files' 2 + 1 units and `UNITS2_2` for
+(`place_rows`) and routes them from a picture of their chain on each PDK
+("On GF180MCU, each of the divider's heads is left by two landings, ...",
+and the two entries after it),
+`UNITS2_1_*` for the parameter files' 2 + 1 units and `UNITS2_2_*` for
 `voltage_divider_units2_2`'s 2 + 2, which is the other side of the one
 choice of both layouts that depends on the parameters, which units turn over
 (`turned`): the last unit upright for every chain length, the first turned
@@ -1791,9 +1793,10 @@ SKY130, which no `m1` run at a unit's head is, 0.23 and 0.14 µm tall, and
 `width` sizes wires from `m2` up only. So `vin`'s and `vss`'s pins are `m3`
 straps (`↕`) from the bottom edge to the top, beside the row, outside its
 brackets, so that no metal of theirs stands over a unit, as the units'
-moderate match asks the same metal over each; `vin`'s is joined by an `m1`
-run from the first unit's free terminal, and `vss`'s by one from the last
-unit's end, the rail fed on `m2` from a via at its end. `out`'s is an `m3`
+moderate match asks the same metal over each; `vin`'s is joined to the
+first unit's free terminal, and `vss`'s to the last unit's end, on SKY130
+by `m1` runs and on GF180MCU on `m3` from the heads' landings, the rail fed
+on `m2` from a via at its end. `out`'s is an `m3`
 column from a via on the joint between the legs to the nearer edge. `m3`
 is the layer of the supplies' straps, which an abutting neighbour's
 continue, and of the pins that other picture blocks draw to their edges.
@@ -1802,10 +1805,11 @@ the same schematic and keeps its `m1` pins at the units' heads, as the
 example, and `finish` refuses a port whose pins don't reach its declared
 edge. Of those, `connect` joins `vss`'s wire down to the rail on both PDKs
 and `vin`'s head on SKY130, but not GF180MCU's head, nor `out`'s joint on
-either. The straps widen the cell by 0.92 µm on GF180MCU and 0.66 µm on
-SKY130, and the vias between the chain and the `vin` and `vss` pins move
-the ratio after layout, at 2 + 1 by +0.057 % and +0.046 % (the block's
-README, "Layout"); at 2 + 2 the two legs' vias balance.
+either. The straps widen the cell by 0.61 µm on GF180MCU, where they are
+0.46 µm wide, and 0.66 µm on SKY130, and the vias between the chain and
+the `vin` and `vss` pins move the ratio after layout, at 2 + 1 by
++0.012 % and +0.046 % (the block's README, "Layout"); at 2 + 2 the two
+legs' vias balance.
 *Rejected:* `m1` pins at the units' heads, as the pictures first drew them
 (`connect` joins none); keeping them and documenting that a parent can't
 join them (the default layout of a block that no parent could place);
@@ -1817,6 +1821,58 @@ its via, which the lowering puts at the unit's head, places it); the
 tap's rail as `vss`'s pin (its two vias, 9.6 Ω on GF180MCU, stood in the
 lower leg, 0.14 % of the ratio at 2 + 1); edges declared on the ports,
 which the authored construction's pins don't reach.
+
+**On GF180MCU, each of the divider's heads is left by two landings,
+joined over its label by an overlay on `m2`, and its chain's end heads'
+by a second on `m3`.** At 125 °C, across the supply, a head's current
+falls short of GF180MCU's limits in an `m1` run from it at its least
+width, 1.99 of the limit with 5 µm units, and in one cut where it lands,
+1.70 (proposals/electromigration.md, steps 7 and 8); a picture's `width`
+sizes wires from `m2` up, and a via that lands on a terminal is one cut.
+So each head is left by two landings, one each side of its label, a cut
+of `via1` each, and the chain runs on `m2`. The label stands between them,
+so an overlay joins them over it on `m2` (`HEADS2_*_GF180MCUD`); `vin`'s
+and `vss`'s heads' landings rise to the straps' `m3`, and a second overlay
+joins them on `m3` too (`ENDS2_*_GF180MCUD`): joined on one layer only,
+the lowering keeps the stacks' pads apart, and a head's 0.81 µm of `m1`
+doesn't hold them. Every wire and cut is then within its limit, the
+landings' cuts at 0.72. sky130A keeps its `m1` pictures: its heads, 0.35 µm
+wide, hold one landing, and its current is within SKY130's limits, 0.42 of
+them at worst. *Rejected:* longer units with one landing on each head
+(one `via1` at its limit takes 9 µm units, about 69 µm² at 2 + 1, over the
+67 µm² that the requirements allow); a width per net and column, so that
+the strap's `via2` is a 2 × 2 array and one overlay does (0.8 µm straps,
+by their widths about 67.3 µm² at 2 + 2); `m3` loops in the picture below
+to join an end head's landings (the lowering keeps a loop's legs a space
+from the other landing, which the head doesn't hold); one overlay, with
+`m3` feeds from the end heads to tees on the straps (68.6 µm² at 2 + 2);
+listing the shortfalls as gaps in Ledare (decision 17 of
+proposals/electromigration.md: the block can state each fix).
+
+**The divider's units are 6 µm on GF180MCU, for its heads' contacts.** A
+head holds one row of contacts across its strip, so a wider strip draws
+as much more current as it holds contacts, and only a longer chain lowers
+a contact's share: with 6 µm units each contact carries 0.92 of its limit
+at 125 °C, with 5 µm units it carried 1.09. The chain then draws 187 µA
+rather than 224, and its cells, 1 µm taller, stay within the requirements'
+area. sky130A keeps 5 µm units, within its limits. *Rejected:* wider
+strips (as much more current as contacts); 5.8 µm (0.95 of the limit, for
+about 1.1 µm² less area); listing the contacts as a gap in Ledare (the
+block states the length).
+
+**The divider's parameters state its chain's width from `m2` up
+(`wire_width`), 0.46 µm on GF180MCU, where its wires are no nearer their
+limit than its heads' contacts.** A width is a size of a PDK, so a
+parameter (pictures.md, "Techniques"), which `width` gives every net of
+the chain, as each carries its current, on sky130A only the nets that its
+pictures draw from `m2` up. At 0.46 µm the joints and straps carry 0.83 of
+their limit, below the contacts' 0.92, which no width reaches; no use asks
+for more margin. 0.62 µm is the widest with which two landings fit beside
+another net's head. *Rejected:* 0.56 µm, twice the least, which no
+requirement asks for (0.68 of the limit, about 1.8 µm² more area at each
+chain, 2 + 2's margin on its area 5.9 % rather than 8.6 %); a constant in
+the picture (the same on every PDK, and no sweep could vary it); a width
+per net and column (above).
 
 ## Inverter
 

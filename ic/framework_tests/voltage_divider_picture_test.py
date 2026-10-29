@@ -2,9 +2,10 @@
 pictures, its layout (ic/blocks/voltage_divider/voltage_divider_layout.py):
 a row of resistors alone, its terminals joined by runs between their
 labels, landed on and exported, a picture of each chain that its targets
-declare; the orders that draw() completes, that names move nothing, and
-that each picture keeps its routing through every edit that the edit
-tools accept.
+declare on each PDK, gf180mcuD's with two overlays drawn one over the
+other; the orders that draw() completes, that names move nothing, and that
+each picture keeps its routing through every edit that the edit tools
+accept.
 
 The block's own layout tests are in
 ic/blocks/voltage_divider/voltage_divider_layout_test.py.
@@ -21,10 +22,10 @@ from ic.blocks.voltage_divider import (
 )
 from ic.blocks.voltage_divider.voltage_divider import voltage_divider
 from ic.blocks.voltage_divider.voltage_divider_layout import (
-    UNITS2_1,
-    UNITS2_2,
     draw_divider,
     place_divider,
+    routing,
+    techniques,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare.layout.layout import Layout, NativeRows
@@ -35,6 +36,7 @@ from ic.ledare.layout.routing.pictures import (
     Symmetry,
     draw,
     expand,
+    overlay,
     parse,
 )
 from ic.ledare.layout.routing.pictures.testing import (
@@ -50,52 +52,128 @@ from ic.ledare.layout.routing.renaming import (
 )
 from ic.ledare.pdk import pdk as pdks
 
-PDKS = voltage_divider_parameters.PROCESSES
-
-# Each picture, by its constant's name, with the parameters of the target
-# whose chain it draws, from their parameters libraries.
-_TARGETS: dict[str, tuple[str, Callable[[str], VoltageDividerParameters]]] = {
-    "UNITS2_1": (UNITS2_1, voltage_divider_parameters.parameters),
-    "UNITS2_2": (UNITS2_2, voltage_divider_units2_2_parameters.parameters),
+# Each picture, by its constant's name: the PDK that it is drawn for, the
+# parameters of the target whose chain it draws, from their parameters
+# libraries, and the overlays that the layout draws over it, in order.
+_PICTURES: dict[
+    str, tuple[str, Callable[[str], VoltageDividerParameters], tuple[str, ...]]
+] = {
+    "UNITS2_1_SKY130A": ("sky130A", voltage_divider_parameters.parameters, ()),
+    "UNITS2_2_SKY130A": (
+        "sky130A",
+        voltage_divider_units2_2_parameters.parameters,
+        (),
+    ),
+    "UNITS2_1_GF180MCUD": (
+        "gf180mcuD",
+        voltage_divider_parameters.parameters,
+        ("HEADS2_1_GF180MCUD", "ENDS2_1_GF180MCUD"),
+    ),
+    "UNITS2_2_GF180MCUD": (
+        "gf180mcuD",
+        voltage_divider_units2_2_parameters.parameters,
+        ("HEADS2_2_GF180MCUD", "ENDS2_2_GF180MCUD"),
+    ),
 }
 
 # The lowerings that draw() makes and the orders that it completes, with
-# their digest, which the failure lists to re-pin, for each picture on each
-# PDK: one lowering, completing none, as the orders that the picture
-# states keep everything apart.
-DRAWS = (1, 0, "e3b0c44298fc1c14")
+# their digest, which the failure lists to re-pin, for each picture:
+# sky130A's lower once, completing none, as the orders that the picture
+# states keep everything apart; gf180mcuD's twice, as the first proof
+# lacks each head's two landings apart on m1 and the cuts that its
+# overlays don't join them on (via1, and on vin's and vss's heads, via2),
+# which draw() orders left to right, as drawn.
+DRAWS = {
+    "UNITS2_1_SKY130A": (1, 0, "e3b0c44298fc1c14"),
+    "UNITS2_2_SKY130A": (1, 0, "e3b0c44298fc1c14"),
+    "UNITS2_1_GF180MCUD": (2, 6, "f56bbd8a675f903c"),
+    "UNITS2_2_GF180MCUD": (2, 8, "32015d294a871499"),
+}
 
 # How many edits the tools accept on each picture, and what they do: none
-# changes the routing. The spacer between UNITS2_1's row's first line and
-# its lower terminals' line is the only line where nothing stands between
-# the row and the upper wire of vss's strap (S); the row is ordered against
-# it past what stands within its brackets on the other lines too, so that
-# deleting the spacer keeps the order.
+# changes the routing. The spacer between UNITS2_1_SKY130A's row's first
+# line and its lower terminals' line is the only line where nothing stands
+# between the row and the upper wire of vss's strap (S); the row is ordered
+# against it past what stands within its brackets on the other lines too,
+# so that deleting the spacer keeps the order. On gf180mcuD's, most edits
+# of one constant move it against the two others, which draw on its lines
+# (misaligned), and are made in all three alike. Eight moves in each ENDS
+# picture the tool takes, checking ENDS alone, and the composition reads
+# otherwise (unchecked): the outer via moved onto the HEADS picture's m2
+# beside it (16>(19 20) and 46>(43 44) in UNITS2_1's) cuts the m3 run off
+# that landing, so that a strap's whole current passes one via2 again, at
+# about 1.42 of its limit; the inner via moved onto the joint (21>(18 19)
+# and 41>(44 45)) takes the second via2 off its landing. The tool, which
+# checks one picture, takes them, and this test pins them as it pins any
+# move that changes what a composition says, so an author who makes one
+# isn't stopped here: the electromigration test and the golden catch what
+# it draws.
 EDITS = """
-UNITS2_1
-  UNITS2_1: 39 same
+UNITS2_1_SKY130A
+  UNITS2_1_SKY130A: 39 same
     moves and swaps: 7 same
-UNITS2_2
-  UNITS2_2: 52 same
+UNITS2_2_SKY130A
+  UNITS2_2_SKY130A: 52 same
     moves and swaps: 12 same
+UNITS2_1_GF180MCUD under HEADS2_1_GF180MCUD under ENDS2_1_GF180MCUD
+  UNITS2_1_GF180MCUD: 7 same, 49 misaligned
+    moves and swaps: 31 misaligned
+  HEADS2_1_GF180MCUD: 1 same, 86 misaligned
+    moves and swaps: 222 misaligned
+  ENDS2_1_GF180MCUD: 1 same, 89 misaligned
+    moves and swaps: 253 misaligned, 8 unchecked
+    unchecked: move_column 16>(19 20) 46>(43 44) (nodes lost 0, gained 1), move_column 21>(18 19) 41>(44 45) (nodes lost 1, gained 2)
+  all alike: 36 same, 13 misaligned
+    moves and swaps: 31 same
+UNITS2_2_GF180MCUD under HEADS2_2_GF180MCUD under ENDS2_2_GF180MCUD
+  UNITS2_2_GF180MCUD: 7 same, 40 misaligned
+    moves and swaps: 40 misaligned
+  HEADS2_2_GF180MCUD: 1 same, 89 misaligned
+    moves and swaps: 270 misaligned
+  ENDS2_2_GF180MCUD: 1 same, 94 misaligned
+    moves and swaps: 277 misaligned, 8 unchecked
+    unchecked: move_column 16>(19 20) 50>(47 48) (nodes lost 0, gained 1), move_column 21>(18 19) 45>(48 49) (nodes lost 1, gained 2)
+  all alike: 27 same, 13 misaligned
+    moves and swaps: 40 same
 """
 
 
-def placed(name: str, pdk_name: str) -> tuple[Layout, NativeRows]:
+def texts(name: str) -> list[str]:
+    """The constants that the layout composes for the picture ``name``: it
+    and its overlays, in order."""
+    return [getattr(voltage_divider_layout, n) for n in (name, *_PICTURES[name][2])]
+
+
+def composed(*pictures: str) -> Picture:
+    """Pictures drawn one over another, as the layout draws them."""
+    picture = parse(pictures[0])
+    for top in pictures[1:]:
+        picture = overlay(picture, parse(top))
+    return picture
+
+
+def params(name: str) -> tuple[pdks.Pdk, VoltageDividerParameters]:
+    """The PDK that the picture ``name`` is drawn for, and the parameters
+    of the target whose chain it draws."""
+    pdk_name, parameters, _ = _PICTURES[name]
+    return pdks.load(pdk_name), parameters(pdk_name)
+
+
+def placed(name: str) -> tuple[Layout, NativeRows]:
     """The row that the picture ``name`` routes, placed at its target's
-    parameters."""
-    pdk = pdks.load(pdk_name)
-    p = _TARGETS[name][1](pdk_name)
+    parameters on its PDK."""
+    pdk, p = params(name)
     layout = Layout(voltage_divider(p, pdk), pdk)
     return layout, place_divider(p, layout)
 
 
-def chain_of(picture: Picture) -> str:
-    """The picture that draws the chain whose units ``picture`` labels: an
-    edited picture keeps its labels, which the edit tools neither delete
-    nor rename."""
+def picture_of(picture: Picture) -> str:
+    """The picture whose chain and PDK ``picture`` draws: an edited picture
+    keeps its labels, which the edit tools neither delete nor rename, and
+    gf180mcuD's are drawn with overlays."""
     units = {label.device[0] for label in picture.labels if label.kind == "terminal"}
-    return {3: "UNITS2_1", 4: "UNITS2_2"}[len(units)]
+    chain = {3: "UNITS2_1", 4: "UNITS2_2"}[len(units)]
+    return f"{chain}_{'GF180MCUD' if picture.overlays else 'SKY130A'}"
 
 
 class VoltageDividerPictureTest(unittest.TestCase):
@@ -104,107 +182,112 @@ class VoltageDividerPictureTest(unittest.TestCase):
     def test_drawn_on_a_native_row(self) -> None:
         # A row of resistors, placed natively, and authored routing: the
         # native placement draws none of the routing's layers.
-        for name, (_, parameters) in _TARGETS.items():
-            for pdk_name in PDKS:
-                with self.subTest(picture=name, pdk=pdk_name):
-                    p = parameters(pdk_name)
-                    result = voltage_divider_layout.voltage_divider_layout.draw(
-                        p, pdks.load(pdk_name)
-                    )
-                    native = result.native_rows
-                    assert native is not None
-                    units = p.top_units + p.bottom_units
-                    self.assertEqual(native.strips, {f"R{k}": 1 for k in range(units)})
-                    self.assertFalse(
-                        any(s.layer in ("m2", "via1") for s in native.shapes)
-                    )
+        for name in _PICTURES:
+            with self.subTest(picture=name):
+                pdk, p = params(name)
+                result = voltage_divider_layout.voltage_divider_layout.draw(p, pdk)
+                native = result.native_rows
+                assert native is not None
+                units = p.top_units + p.bottom_units
+                self.assertEqual(native.strips, {f"R{k}": 1 for k in range(units)})
+                self.assertFalse(any(s.layer in ("m2", "via1") for s in native.shapes))
+
+    def test_the_layout_composes_each_pdks_picture(self) -> None:
+        for name in _PICTURES:
+            with self.subTest(picture=name):
+                pdk, p = params(name)
+                self.assertEqual(routing(p, pdk.name), composed(*texts(name)))
 
     def test_draws(self) -> None:
-        lowerings, count, digest = DRAWS
-        for name, (_, parameters) in _TARGETS.items():
-            for pdk_name in PDKS:
-                with self.subTest(picture=name, pdk=pdk_name):
-                    pdk = pdks.load(pdk_name)
-                    p = parameters(pdk_name)
-                    layout = Layout(voltage_divider(p, pdk), pdk)
-                    counted = mock.patch(
-                        "ic.ledare.layout.routing.pictures.expansion.lower",
-                        wraps=lowering.lower,
-                    )
-                    with counted as lower:
-                        result = draw_divider(p, layout)
-                    self.assertEqual(lower.call_count, lowerings)
-                    self.assertEqual(len(result.completed), count)
-                    got, listed = completed_digest(result.completed)
-                    self.assertEqual(got, digest, listed)
+        for name, (lowerings, count, digest) in DRAWS.items():
+            with self.subTest(picture=name):
+                pdk, p = params(name)
+                layout = Layout(voltage_divider(p, pdk), pdk)
+                counted = mock.patch(
+                    "ic.ledare.layout.routing.pictures.expansion.lower",
+                    wraps=lowering.lower,
+                )
+                with counted as lower:
+                    result = draw_divider(p, layout)
+                self.assertEqual(lower.call_count, lowerings)
+                self.assertEqual(len(result.completed), count)
+                got, listed = completed_digest(result.completed)
+                self.assertEqual(got, digest, listed)
 
     def test_reversed_names_draw_the_same(self) -> None:
         # The lowering draws each picture's graph the same whatever its
         # objects are called (ic/ledare/layout/routing/renaming.py).
-        for name, (text, _) in _TARGETS.items():
-            for pdk_name in PDKS:
-                with self.subTest(picture=name, pdk=pdk_name):
+        for name in _PICTURES:
+            with self.subTest(picture=name):
 
-                    def again(
-                        name: str = name, pdk_name: str = pdk_name
-                    ) -> tuple[Layout, NativeRows]:
-                        return placed(name, pdk_name)
+                def again(name: str = name) -> tuple[Layout, NativeRows]:
+                    return placed(name)
 
-                    layout, native = again()
-                    expansion = expand(parse(text), native, name="voltage_divider")
-                    first, renamed = fingerprints(
-                        again, drawn(layout, expansion, native)
-                    )
-                    self.assertEqual(renamed, first)
+                pdk, p = params(name)
+                layout, native = again()
+                expansion = expand(
+                    composed(*texts(name)),
+                    native,
+                    name="voltage_divider",
+                    techniques=techniques(p, pdk.name),
+                )
+                first, renamed = fingerprints(again, drawn(layout, expansion, native))
+                self.assertEqual(renamed, first)
 
     def test_relabelled_columns_draw_the_same(self) -> None:
         # Each picture's columns relabelled so that their names sort the
-        # other way round draw the same layout
-        # (ic/ledare/layout/routing/renaming.py); its one line's name is its
-        # row's, which names the placed row.
-        for name, (text, _) in _TARGETS.items():
-            for pdk_name in PDKS:
-                with self.subTest(picture=name, pdk=pdk_name):
+        # other way round, in it and its overlays alike, draw the same
+        # layout (ic/ledare/layout/routing/renaming.py); its one line's
+        # name is its row's, which names the placed row.
+        for name in _PICTURES:
+            with self.subTest(picture=name):
 
-                    def draws(
-                        texts: Sequence[str],
-                        symmetry: Sequence[Symmetry],
-                        name: str = name,
-                        pdk_name: str = pdk_name,
-                    ) -> str:
-                        layout, native = placed(name, pdk_name)
-                        (picture,) = texts
-                        expansion = expand(
-                            parse(picture),
-                            native,
-                            name="voltage_divider",
-                            symmetry=symmetry,
-                        )
-                        draw(layout, expansion, native)
-                        return layout.cell.fingerprint()
-
-                    first, relabelled = relabelled_fingerprints(
-                        draws, [text], (), relabelling(text)
+                def draws(
+                    pictures: Sequence[str],
+                    symmetry: Sequence[Symmetry],
+                    name: str = name,
+                ) -> str:
+                    pdk, p = params(name)
+                    layout, native = placed(name)
+                    expansion = expand(
+                        composed(*pictures),
+                        native,
+                        name="voltage_divider",
+                        symmetry=symmetry,
+                        techniques=techniques(p, pdk.name),
                     )
-                    self.assertEqual(relabelled, first)
+                    draw(layout, expansion, native)
+                    return layout.cell.fingerprint()
+
+                mine = texts(name)
+                first, relabelled = relabelled_fingerprints(
+                    draws, mine, (), relabelling(*mine)
+                )
+                self.assertEqual(relabelled, first)
 
     def test_accepted_edits_keep_the_routing(self) -> None:
-        rows = {name: placed(name, "gf180mcuD")[1] for name in _TARGETS}
+        rows = {name: placed(name)[1] for name in _PICTURES}
 
         def expanded(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+            name = picture_of(picture)
+            pdk, p = params(name)
             return expand(
                 picture,
-                rows[chain_of(picture)],
+                rows[name],
                 name="voltage_divider",
                 symmetry=symmetry,
+                techniques=techniques(p, pdk.name),
             )
 
         assert_edits_keep_routing(
             self,
             voltage_divider_layout,
             [
-                (Composition((name,)), parse(text))
-                for name, (text, _) in _TARGETS.items()
+                (
+                    Composition((name,), overlays or None),
+                    composed(*texts(name)),
+                )
+                for name, (_, _, overlays) in _PICTURES.items()
             ],
             expanded,
             expected=EDITS,

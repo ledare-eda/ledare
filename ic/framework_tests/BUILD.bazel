@@ -331,9 +331,10 @@ py_test(
 )
 
 # The voltage divider's pictures (ic/blocks/voltage_divider), a picture of
-# each chain that its targets declare. Small: each draws in one lowering,
-# in milliseconds, and the edits of two pictures of five lines are a few
-# hundred tries.
+# each chain that its targets declare on each PDK, gf180mcuD's with two
+# overlays. Small: each draws in one lowering, or two on gf180mcuD, in
+# milliseconds, and the edits of its eight pictures, a few thousand tries,
+# take about 7 s.
 py_test(
     name = "voltage_divider_picture_test",
     size = "small",

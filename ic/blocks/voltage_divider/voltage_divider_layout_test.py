@@ -1,8 +1,9 @@
-"""The divider's own rules for its layout, its pictures, at the sizes that
-its targets declare: the parameter files' chain of three units (UNITS2_1),
-and `voltage_divider_units2_2`'s even chain (UNITS2_2), which turns the
-first unit over: its m3 pins, which a parent's connect joins; and the
-chains that it refuses. The tests of Ledare on the pictures are
+"""The divider's own rules for its layout, its pictures on each PDK, at
+the sizes that its targets declare: the parameter files' chain of three
+units (UNITS2_1_*), and `voltage_divider_units2_2`'s even chain
+(UNITS2_2_*), which turns the first unit over: its m3 pins, which a
+parent's connect joins; and the chains that it refuses. The tests of
+Ledare on the pictures are
 //ic/framework_tests:voltage_divider_picture_test."""
 
 import unittest
@@ -14,11 +15,14 @@ from ic.blocks.voltage_divider import (
 from ic.blocks.voltage_divider.voltage_divider import voltage_divider
 from ic.blocks.voltage_divider.voltage_divider_layout import (
     draw_divider,
+    routing,
+    techniques,
     voltage_divider_layout,
 )
 from ic.blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError, NativeRow
+from ic.ledare.layout.routing.pictures import width
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Netlist, generator, ground, inp, out
 
@@ -147,6 +151,48 @@ class DividerLayoutTest(unittest.TestCase):
                         r"voltage_divider_authored_layout after its file$",
                     ):
                         draw_divider(p, layout)
+
+    def test_a_width_sizes_the_nets_that_each_pdks_pictures_draw_above_m1(
+        self,
+    ) -> None:
+        # gf180mcuD's pictures draw every net of the chain on m2 and m3;
+        # sky130A's draw its joints on m1, which a width doesn't size, so
+        # there it sizes the straps, out's column and the rail's feed, and
+        # the straps' pins are as wide.
+        for target in _TARGETS:
+            for pdk_name in _PDKS:
+                with self.subTest(pdk=pdk_name, target=target):
+                    p = params(target, pdk_name)
+                    p.wire_width.um = 0.6
+                    nets = ["out", "vin", "vss"]
+                    if pdk_name == "gf180mcuD":
+                        nets += [f"top{k}" for k in range(1, p.top_units)]
+                        nets += [f"bottom{k}" for k in range(1, p.bottom_units)]
+                    self.assertEqual(
+                        techniques(p, pdk_name), (width(tuple(sorted(nets)), 600),)
+                    )
+                    drawn = voltage_divider_layout.draw(p, pdks.load(pdk_name))
+                    pins = {pin.net: pin.rect for pin in drawn.cell.pins}
+                    self.assertEqual((pins["vin"].width, pins["vss"].width), (600, 600))
+        p = params("voltage_divider", "sky130A")
+        self.assertEqual(techniques(p, "sky130A"), ())
+
+    def test_a_width_that_isnt_positive_is_refused(self) -> None:
+        p = params("voltage_divider", "gf180mcuD")
+        p.wire_width.nm = 0
+        with self.assertRaisesRegex(
+            LayoutError, "^wire_width is 0 nm; unset, it is the least$"
+        ):
+            techniques(p, "gf180mcuD")
+
+    def test_another_pdk_is_refused_by_name(self) -> None:
+        p = params("voltage_divider", "gf180mcuD")
+        with self.assertRaisesRegex(
+            LayoutError,
+            "^the divider's pictures are drawn for gf180mcuD and sky130A, not "
+            "ihp-sg13g2$",
+        ):
+            routing(p, "ihp-sg13g2")
 
 
 if __name__ == "__main__":

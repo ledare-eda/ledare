@@ -4,7 +4,8 @@ Status: a design that the user has decided
 ([Decisions](#decisions)); steps 1 to 6 and 8 are built (!233, !238,
 !249, !250, !254, !256, !255), their decisions recorded in
 decisions/specs.md, decisions/verification.md and
-decisions/pdks_and_tools.md, and the rest isn't. A probe in `scratch/`
+decisions/pdks_and_tools.md, and step 7 for the voltage divider (!258),
+recorded in decisions/blocks.md; the rest isn't. A probe in `scratch/`
 built the network that it proposes and measured what the check would
 find, and steps 2 to 6's and 8's checks measured it again ([What it
 would find today](#what-it-would-find-today)).
@@ -1342,6 +1343,20 @@ order in which they're built is their own: step 8 is built before step
    an entry in framework_feedback.md that names the block, the net and
    layer, its worst ratio, and what Ledare would need to fix it. Then
    `known_overcurrents` lists only those (decision 17).
+   **Built for the voltage divider** (!258): on gf180mcuD each resistor
+   head is left by two landings, a cut of `via1` each, one each side of
+   its label, and the chain runs on `m2`, its wires from `m2` up 0.46 µm
+   wide (`wire_width`); an overlay joins each head's landings over its
+   label on `m2`, and a second the chain's end heads' on `m3`, which took
+   the picture edit check's composing several overlays (!257). Its units
+   are 6 µm rather than 5, as a head's contacts are one row across its
+   strip, and a wider strip draws as much more current as it holds
+   contacts. Its worst wire or cut is 0.92 of its limit (the heads'
+   contacts), from 1.99 (the `m1` from each head), and its two-and-two
+   variant's 0.69, from 1.49; it lists none. Its cells are 48.9 and
+   61.3 µm², from 45.8 and 56.8, within the 67 µm² of its requirements,
+   and it draws 187 µA rather than 224. sky130A keeps its pictures, at
+   0.42 of its limits.
 8. **The resistors' corners**, after step 4 and before step 7's fixes:
    the separate dimension of conditions that decisions/pdks_and_tools.md
    promises ("Corners vary MOSFETs only"), on both PDKs, from their
