@@ -258,6 +258,10 @@ class Expansion:
     # size, and the others' items within theirs, which fails where the
     # first grow past the others (_Expander._held).
     beside_rows: tuple[tuple[Cell, str], ...] = ()
+    # Each port's label, a rail's named as a port too, by where it starts,
+    # with its text and its net: draw notes there a port whose pins reach
+    # one edge only, which the schematic doesn't declare (_noted_edges).
+    ports: Mapping[Cell, tuple[str, str]] = field(default_factory=dict)
 
     def explain(self, pdk: str | None = None) -> str:
         """The picture with a ruler, each overlay's lines under the lines
@@ -506,8 +510,9 @@ def draw(
     First, the picture's statements of techniques are stated to ``layout``
     (``Layout.state``), whose ``finish`` checks them in the drawn cell, and
     its arrows are checked against the schematic's port edges, which raises
-    a PictureError for an exported port whose pin doesn't reach its edge,
-    and its matched groups against the gaps that it derives, which raises
+    a PictureError for an exported port whose pin doesn't reach its edge
+    (and notes, for explain, a port without one whose pins reach one edge
+    only), and its matched groups against the gaps that it derives, which raises
     one for a group whose centroids they could move apart
     (``_check_mirrored_rows``). Then, before each lowering, the picture's
     left-to-right claims are checked against ``native``'s contacts, which
@@ -541,6 +546,7 @@ def draw(
         expansion,
         techniques=tuple(v.measured(layout.tech) for v in expansion.techniques),
     )
+    expansion = _noted_edges(layout, expansion)
     if _explaining.get():
         raise Explained(expansion)
     _check_edges(layout, expansion)
@@ -1351,6 +1357,40 @@ def _check_edges(layout: Layout, expansion: Expansion) -> None:
         )
 
 
+def _noted_edges(layout: Layout, expansion: Expansion) -> Expansion:
+    """``expansion`` with a note, for explain, at each label of a port that
+    the schematic declares no edge for and whose pins the picture's arrows
+    take to one edge of the cell only: a parent can join it at that edge
+    alone, which the schematic doesn't say, so that the block declares the
+    edge once a parent is to join it there (decisions/layout_library.md,
+    "Where a parent joins a port is the schematic's, ...")."""
+    graph = expansion.graph
+    nodes = {n.name: n for n in graph.nodes}
+    segments = {s.name: s for s in graph.segments}
+    edges = layout.schematic.edges
+    notes: list[tuple[Cell, str]] = []
+    for cell, (text, net) in sorted(expansion.ports.items()):
+        if net in edges:
+            continue
+        sides = {
+            node.side
+            for name in _exported(graph, net)
+            for end in (segments[name].start, segments[name].end)
+            if isinstance(node := nodes.get(end), core.Boundary)
+        }
+        if len(sides) == 1:
+            (side,) = sides
+            notes.append(
+                (
+                    cell,
+                    f"{text}: port {net}, reaching only the cell's {side} edge, "
+                    "which the schematic doesn't declare: a parent that is to join "
+                    f'it there needs edge="{side}"',
+                )
+            )
+    return replace(expansion, notes=(*expansion.notes, *notes)) if notes else expansion
+
+
 def _no_column(label: Label, why: str) -> str:
     """Why a port marked ↕ exports nothing: it is on no column."""
     return (
@@ -1746,6 +1786,12 @@ class _Expander:
                 for (cols, side), beside in self.beside_rows.items()
                 if (held := self._held(cols, beside))
             ),
+            {
+                (lb.line, lb.start): (lb.text, net)
+                for lb in self.picture.labels
+                if (lb.kind == "port" or lb.exported)
+                and (net := self.port_nets.get((lb.line, lb.start), lb.net))
+            },
         )
 
     def _spacings(self, techniques: Sequence[Stated]) -> None:

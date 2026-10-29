@@ -50,7 +50,8 @@ class SchematicError(ValueError):
 class PortSpec:
     """A port: its name, direction and role, and where a parent joins it in
     a layout (`edge`): at the cell's top, bottom, left or right edge, or, if
-    None, anywhere. The edge is intent, which the
+    None, where the layout's pins are, at no edge promised. The edge is
+    intent, which the
     block's layout must keep (its pins must reach it) and a parent may rely
     on; it has no effect on simulation."""
 
@@ -67,7 +68,7 @@ class PortSpec:
             if self.edge not in _EDGES:
                 raise SchematicError(
                     f"port {self.name}'s edge is {self.edge!r}; a port's edge is "
-                    '"top", "bottom", "left" or "right", or None for anywhere'
+                    '"top", "bottom", "left" or "right", or None for none'
                 )
             port.edge = _EDGES[self.edge]
         return port
@@ -266,8 +267,8 @@ class Block(Part):
     @property
     def edges(self) -> dict[str, Edge]:
         """The edges that the ports declare, by port: where a parent joins
-        them in a layout (see `PortSpec`). Ports that declare none, which a
-        parent may join anywhere, are left out."""
+        them in a layout (see `PortSpec`). Ports that declare none, which
+        promise a parent no edge, are left out."""
         named = {value: edge for edge, value in _EDGES.items()}
         return {
             port.name: named[port.edge]

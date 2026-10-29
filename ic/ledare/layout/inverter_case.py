@@ -1,7 +1,7 @@
 """An inverter on native rows, routed from a picture, for Ledare's tests
 that need a finished cell of transistors: a schematic's MP and MN (any
 sizes, of one finger each), d on y, g on a, s and b on vdd and vss, whose
-ports a, y, vdd and vss are joined anywhere.
+ports a, y, vdd and vss declare no edge.
 
 `draw_inverter` places the PMOS above the NMOS, each beside the tap of its
 bulk, and routes them from `ROUTING`: a's and y's pins from the gates and

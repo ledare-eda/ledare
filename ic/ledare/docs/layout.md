@@ -186,8 +186,10 @@ state.
 Where a parent joins a port is intent, which the schematic declares on
 the port: `out("outp", edge="top")` says that a parent joins `outp` at
 the cell's top edge, and `edge="bottom"`, `"left"` or `"right"` at its
-bottom, left or right; a port that declares no edge may be joined
-anywhere. The edges are the cell's own, before a parent turns it. A
+bottom, left or right; a port that declares no edge promises none, and
+a parent joins it where its pins are, which may be at one edge only
+(explain notes such a port). The edges are the cell's own, before a
+parent turns it. A
 port's `edge` is part of the circuit, so a block that declares one is
 another module than one that doesn't, with a cell of its own.
 

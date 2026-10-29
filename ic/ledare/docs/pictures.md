@@ -552,9 +552,14 @@ top       ↑@out
   that the schematic says a parent joins at an edge (`out("out",
   edge="top")`, see [layout.md](layout.md#pins-and-the-edges-a-parent-joins))
   and that the picture exports needs an arrow to that edge at the end of
-  its pin's wire, and `draw` says how to draw it otherwise. An arrow on a
-  port without an edge is allowed. A block that draws such a port's pin
-  itself doesn't export the port from its picture.
+  its pin's wire, and `draw` says how to draw it otherwise. A block that
+  draws such a port's pin itself doesn't export the port from its
+  picture. An arrow on a port without an edge is allowed, but the
+  schematic then promises a parent no edge, so explain notes a port whose
+  pins reach one edge only (`L2C34  @vdd: port vdd, reaching only the
+  cell's top edge, which the schematic doesn't declare: a parent that is
+  to join it there needs edge="top"`); a strap from edge to edge, or a
+  rail to the left and right, reaches two.
 - An arrow's image under a symmetry declaration is an arrow to the mirrored
   edge: `↑` and `↓` swap under `mirror_y`, `←` and `→` under `mirror_x`,
   and both under `half_turn`. Explain notes each arrow (`L1C19  ↑:
@@ -1654,7 +1659,10 @@ stacked pictures, lines run on through all of them.
   other PDK in full, or `-- --layout=module:generator` for another picture
   layout of the block. It doesn't lower anything, so it works on a picture
   that doesn't fit yet. In your own code, `expand(...).explain()` gives the
-  same text for any picture, a scratch one included.
+  same text for any picture, a scratch one included, but for what only
+  the layout knows, which `draw` adds under `explaining()`: a spacing's
+  distances, and the notes on ports that the schematic declares no edge
+  for.
 - `bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME...]
   [--over TOP]... [FIRST-LAST]` prints a picture from a Python file with
   line numbers and a column ruler, or only columns `FIRST` to `LAST` of a

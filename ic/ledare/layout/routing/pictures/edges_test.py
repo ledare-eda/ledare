@@ -19,11 +19,14 @@ from ic.ledare.layout.routing.orders import SpatialOrder
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
+    Explained,
     Picture,
     PictureError,
     Symmetry,
+    contacts,
     draw,
     expand,
+    explaining,
     glyphs,
     half_turn,
     mirror_x,
@@ -858,6 +861,52 @@ class ExplainTest(unittest.TestCase):
         self.assertIn(
             "L10C19  ↓: wire.A.pair+2-bot reaches the cell's bottom edge, m3", text
         )
+
+    def test_a_port_without_an_edge_that_reaches_one_is_noted(self) -> None:
+        """A port that the schematic declares no edge for, and whose pin an
+        arrow takes to one edge, is noted where its label is; not one with
+        an edge, nor one whose pins reach none (supplies_test: nor two)."""
+        cases: tuple[tuple[str, dict[str, Edge], dict[str, tuple[str, Edge]]], ...] = (
+            (
+                BOTH,
+                {"ina": "top"},
+                {
+                    "L2C31": ("@inb", "top"),
+                    "L9C20": ("@outa", "bottom"),
+                    "L9C30": ("@outb", "bottom"),
+                },
+            ),
+            (
+                BOTH,
+                {"ina": "top", "inb": "top", "outa": "bottom"},
+                {"L9C30": ("@outb", "bottom")},
+            ),
+            (SIDES, {}, {"L1C10": ("@ina", "left"), "L1C53": ("@inb", "right")}),
+            # No pin reaches an edge.
+            (_plain(BOTH), {}, {}),
+        )
+        for i, (picture, edges, found) in enumerate(cases):
+            with self.subTest(case=i, edges=edges):
+                layout, native, expansion = _expanded("gf180mcuD", picture, edges)
+                with explaining(), self.assertRaises(Explained) as caught:
+                    draw(layout, expansion, native)
+                notes = [
+                    (contacts.at(cell), note)
+                    for cell, note in caught.exception.expansion.notes
+                    if "doesn't declare" in note
+                ]
+                self.assertEqual(
+                    notes,
+                    [
+                        (
+                            at,
+                            f"{text}: port {text[1:]}, reaching only the cell's "
+                            f"{side} edge, which the schematic doesn't declare: a "
+                            f'parent that is to join it there needs edge="{side}"',
+                        )
+                        for at, (text, side) in found.items()
+                    ],
+                )
 
     def test_the_contacts_agree_with_the_arrows_runs(self) -> None:
         """A column to an arrow is in its contact's column; a track to one

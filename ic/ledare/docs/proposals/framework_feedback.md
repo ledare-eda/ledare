@@ -317,19 +317,6 @@ history.
   straps, so its post-layout netlist may count the difference too.
   *Proposal:* find which of Magic's steps adds it, then fix it or record
   it in decisions/verification.md.
-- **A port that declares no edge may be drawn to one edge, without a
-  word** (!210). The rows engine refused a port's pins that reach one
-  edge where the schematic declares none, as a parent may then join the
-  port anywhere along the cell (layout.md, "Pins and the edges a parent
-  joins"); a picture's arrow on such a port is allowed (pictures.md,
-  "Pins at the cell's edge"), and nothing compares the drawn pin with
-  the schematic. The resistor-load preamplifier's picture drew its
-  inputs and `ibias` to the bottom edge with no edge in its schematic
-  until its review asked for `edge="bottom"`, which the current DAC
-  declares on the ports that its picture draws so; declared late, it
-  made another module, whose whole spec ran again. *Proposal:* `draw`
-  refuses an arrow that takes a port without an edge to one edge only,
-  unless the port is a strap, and asks for the edge in the schematic.
 - **Where a pin stands on its net decides what lies in series, which only
   the spec after layout shows** (!213, !215). The voltage divider's draft
   with its tap's rail as `vss`'s pin passed DRC, LVS and the matching and

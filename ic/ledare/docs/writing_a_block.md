@@ -273,9 +273,11 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
   `out("y", edge="top")`, `inp("a", edge="bottom")`, or `"left"` or
   `"right"`, which a picture's arrows reach. That is intent, like the
   pairs: the layout's pins must reach that edge (`finish` checks), and
-  only then may they reach no further than it (see
+  need reach no other (see
   [Pins and the edges a parent joins](layout.md#pins-and-the-edges-a-parent-joins)).
-  A port without an edge may be joined anywhere along the cell's height.
+  A port without an edge promises a parent none: a parent joins it where
+  its pins are, and explain notes one whose pins reach one edge only, the
+  edge to declare once a parent is to join it there.
   The edge is part of the circuit, so declaring one changes the module's
   hash, and so its cell's name: a block declared with other edges is
   another module, with a cell of its own.

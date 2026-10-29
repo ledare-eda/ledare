@@ -70,8 +70,8 @@ message Port {
   // layout must keep and a parent may rely on. Edges are the cell's own,
   // before a parent turns it. Has no effect on simulation.
   enum Edge {
-    // Not declared: a parent may join the port anywhere along the cell's
-    // height, as a pin over the whole height allows.
+    // Not declared: the port promises a parent no edge, and a parent joins
+    // it where the layout's pins are.
     EDGE_UNSPECIFIED = 0;
     // At the cell's top edge.
     TOP = 1;

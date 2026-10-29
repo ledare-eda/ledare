@@ -174,7 +174,7 @@ class SchematicTest(unittest.TestCase):
 
     def test_ports_declare_where_a_parent_joins_them(self) -> None:
         """An edge is part of the port, and so of the circuit and its name;
-        a port without one, which a parent joins anywhere, leaves the
+        a port without one, which promises a parent none, leaves the
         circuit as it was."""
         pdk = pdk_lib.load("sky130A")
         mosfets = {
