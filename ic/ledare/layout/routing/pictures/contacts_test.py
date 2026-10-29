@@ -77,7 +77,8 @@ def placed(order: str, pdk: str = "gf180mcuD") -> tuple[Layout, NativeRows]:
             name, core_class.nmos(w=1000, l=l, fingers=1), d=d, g=g, s=s, b="vss"
         )
     layout = Layout(
-        netlist.build("made_up", [PortSpec("outp"), PortSpec("vss")]), loaded
+        netlist.build("made_up", [PortSpec(net) for net in ("a", "b", "outp", "vss")]),
+        loaded,
     )
     native = layout.place_rows(
         row(order, name="latch", sd="up"), tap("vss", name="vss")

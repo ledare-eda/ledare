@@ -653,11 +653,18 @@ and shows a `LayoutError` with its traceback.
 * Raised by `finish`, it lists every problem: ports without pins, devices
   with the wrong number of fingers, unplaced instances, pins off their
   net's shapes; once those are fixed, shorts (`a and y are shorted: m1
-  (...)-(...) um (a) touches m1 (...)-(...) um (y)`) and opens (`y is in 2
-  unconnected pieces, e.g. at ...`). Coordinates are in um, in the cell's
-  frame (rows are centred on x = 0). After the problems comes the rows'
-  description, as `describe()` prints it, to tell which row is where. A layout that `finish` rejects has no GDS, so it can't be
-  rendered either.
+  (...)-(...) um (a) touches m1 (...)-(...) um (y)`), opens (`y is in 2
+  unconnected pieces, e.g. at ...`) and floating conductors, pieces of a
+  net that reach no gate, diffusion, tap, resistor head, capacitor plate
+  or pin (`a piece of net y floats: m2 (...)-(...) um reaches no gate,
+  ...`). A placed block's pin ends no piece in its parent: where a
+  floating piece holds one (`it holds X1's pin of p, ...`), the block's
+  port reaches none of its devices, so connect the parent's net to a
+  terminal, or delete the pin and what it is on in the block.
+  Coordinates are in um, in the cell's frame (rows are centred on x =
+  0). After the problems comes the rows' description, as `describe()`
+  prints it, to tell which row is where. A layout that `finish` rejects
+  has no GDS, so it can't be rendered either.
 
 Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The
 DRC test prints the violations by rule, and its outputs

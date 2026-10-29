@@ -300,6 +300,12 @@ class Netlist:
         self._nets.add(name)
         return name
 
+    @property
+    def nets(self) -> list[str]:
+        """The nets declared so far, by `net` or by the parts placed on
+        them, sorted."""
+        return sorted(self._nets)
+
     def add(self, name: str, part: Part, **nets: str) -> None:
         """Places `part` as `name`, with each pin connected to a net."""
         self.place(name, part, nets)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from google.protobuf import text_format
@@ -520,6 +520,308 @@ class ValidateTest(unittest.TestCase):
             source.value.pwl.points.add(time_s=0, value=1)
 
         self.assert_problem(mutate, "PWL times must be non-empty and sorted")
+
+
+def _nmos(name: str, d: str, g: str, s: str, b: str = "vss") -> circuit_pb2.Device:
+    """A least NMOS on sky130A."""
+    return circuit_pb2.Device(
+        name=name,
+        mosfet=circuit_pb2.Mosfet(
+            d=d,
+            g=g,
+            s=s,
+            b=b,
+            cell="sky130_fd_pr__nfet_01v8",
+            device_class="core",
+            polarity=circuit_pb2.NMOS,
+            finger_width_nm=420,
+            length_nm=150,
+            fingers=1,
+            multiplier=1,
+        ),
+    )
+
+
+def _capacitor(name: str, a: str, b: str) -> circuit_pb2.Device:
+    return circuit_pb2.Device(
+        name=name,
+        pdk_capacitor=circuit_pb2.PdkCapacitor(
+            a=a,
+            b=b,
+            cell="sky130_fd_pr__cap_mim_m3_1",
+            width_nm=2000,
+            length_nm=2000,
+            multiplier=1,
+        ),
+    )
+
+
+def _resistor(name: str, a: str, b: str) -> circuit_pb2.Device:
+    return circuit_pb2.Device(
+        name=name,
+        pdk_resistor=circuit_pb2.PdkResistor(
+            a=a,
+            b=b,
+            body="vss",
+            cell="sky130_fd_pr__res_high_po_0p35",
+            width_nm=350,
+            length_nm=2000,
+            multiplier=1,
+        ),
+    )
+
+
+def _instance(name: str, module: str, **nets: str) -> circuit_pb2.Instance:
+    """Instance `name` of `module`, each port on the net that `nets` gives."""
+    return circuit_pb2.Instance(
+        name=name,
+        module=module,
+        connections=[
+            circuit_pb2.Connection(port=port, net=net)
+            for port, net in sorted(nets.items())
+        ],
+    )
+
+
+class FloatingGatesTest(unittest.TestCase):
+    """A gate floats where no port reaches its net through MOSFET channels
+    and resistors (decisions/schematics.md, "A gate needs a path to a port
+    through channels and resistors")."""
+
+    def _problems(
+        self,
+        devices: list[circuit_pb2.Device],
+        nets: list[str],
+        instances: Sequence[circuit_pb2.Instance] = (),
+        modules: Sequence[circuit_pb2.Module] = (),
+    ) -> list[str]:
+        """The problems of the inverter's package, with `modules`, and with
+        a manufacturable module "block" of `devices` and `instances` on
+        `nets`, its ports a, y and vss."""
+        package = _load_inverter()
+        package.modules.extend(modules)
+        package.modules.add(
+            name="block",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[
+                circuit_pb2.Port(name=net, role=circuit_pb2.Port.SIGNAL)
+                for net in ("a", "y", "vss")
+            ],
+            netlist=circuit_pb2.Netlist(
+                nets=sorted({"a", "y", "vss", *nets}),
+                devices=devices,
+                instances=instances,
+            ),
+        )
+        return validate.problems(package)
+
+    def test_a_gate_that_only_a_capacitor_feeds_floats(self) -> None:
+        self.assertEqual(
+            self._problems(
+                [_capacitor("C1", "a", "n"), _nmos("M1", "y", "n", "vss")], ["n"]
+            ),
+            [
+                "block: no port reaches net n through MOSFET channels or "
+                "resistors, so the gate of M1 on it floats"
+            ],
+        )
+
+    def test_a_drain_on_the_net_reaches_no_port_by_itself(self) -> None:
+        # M2's drain is on n, but its source only on m, which nothing else
+        # reaches: n and m float together, with the gates on them.
+        self.assertEqual(
+            self._problems(
+                [
+                    _nmos("M1", "y", "n", "vss"),
+                    _nmos("M2", "n", "a", "m"),
+                    _nmos("M3", "y", "m", "vss"),
+                    _nmos("M4", "y", "n", "vss"),
+                ],
+                ["m", "n"],
+            ),
+            [
+                "block: no port reaches nets m and n through MOSFET channels or "
+                "resistors, so the gates of M1, M3 and M4 on them float"
+            ],
+        )
+
+    def test_a_channel_or_a_resistor_drives_a_gate(self) -> None:
+        # A switch drives the node that it samples, as it does while it
+        # conducts; a resistor drives its ends.
+        self.assertEqual(
+            self._problems(
+                [
+                    _nmos("S1", "a", "y", "n"),
+                    _capacitor("C1", "n", "vss"),
+                    _nmos("M1", "y", "n", "vss"),
+                    _resistor("R1", "a", "m"),
+                    _nmos("M2", "y", "m", "vss"),
+                ],
+                ["m", "n"],
+            ),
+            [],
+        )
+
+    def test_a_parent_finds_its_childs_floating_input(self) -> None:
+        # The inverter drives its input from its port a, which the parent
+        # feeds only through a capacitor.
+        inverter = circuit_pb2.Instance(
+            name="X1",
+            module="inverter",
+            connections=[
+                circuit_pb2.Connection(port=port, net=net)
+                for port, net in (("a", "n"), ("vdd", "a"), ("vss", "vss"), ("y", "y"))
+            ],
+        )
+        self.assertEqual(
+            self._problems([_capacitor("C1", "a", "n")], ["n"], [inverter]),
+            [
+                "block: no port reaches net n through MOSFET channels or "
+                "resistors, so the gates of X1/MN and X1/MP on it float"
+            ],
+        )
+
+    def test_a_childs_channels_join_its_ports(self) -> None:
+        # The inverter's MP joins its vdd to y, where the parent's port is,
+        # so the parent's gate on vdd's net has a path.
+        inverter = circuit_pb2.Instance(
+            name="X1",
+            module="inverter",
+            connections=[
+                circuit_pb2.Connection(port=port, net=net)
+                for port, net in (("a", "a"), ("vdd", "n"), ("vss", "vss"), ("y", "y"))
+            ],
+        )
+        self.assertEqual(
+            self._problems([_nmos("M1", "y", "n", "vss")], ["n"], [inverter]), []
+        )
+
+    def test_the_check_cant_see_through_spice_text(self) -> None:
+        """A module of SPICE text joins all of its ports: M1's gate, which
+        only X1's p reaches, passes where X1's q reaches a port, though
+        what X1 holds may join p to nothing; with p alone, it floats."""
+
+        def problems(ports: list[str]) -> list[str]:
+            package = _load_inverter()
+            package.modules.add(
+                name="extracted",
+                kind=circuit_pb2.Module.MANUFACTURABLE,
+                ports=[circuit_pb2.Port(name=port) for port in ports],
+                external_spice=circuit_pb2.ExternalSpice(subckt="extracted"),
+            )
+            package.modules.add(
+                name="block",
+                kind=circuit_pb2.Module.MANUFACTURABLE,
+                ports=[circuit_pb2.Port(name=net) for net in ("y", "vss")],
+                netlist=circuit_pb2.Netlist(
+                    nets=["n", "vss", "y"],
+                    devices=[_nmos("M1", "y", "n", "vss")],
+                    instances=[
+                        circuit_pb2.Instance(
+                            name="X1",
+                            module="extracted",
+                            connections=[
+                                circuit_pb2.Connection(port=port, net=net)
+                                for port, net in zip(ports, ("n", "y"))
+                            ],
+                        )
+                    ],
+                ),
+            )
+            return validate.problems(package)
+
+        self.assertEqual(problems(["p", "q"]), [])
+        self.assertEqual(
+            problems(["p"]),
+            [
+                "block: no port reaches net n through MOSFET channels or "
+                "resistors, so the gate of M1 on it floats"
+            ],
+        )
+
+    def test_a_grandchilds_gates_are_named_by_their_path(self) -> None:
+        # "pair" places the inverter as G1, its input on its port i, which
+        # the block feeds only through a capacitor.
+        package = _load_inverter()
+        package.modules.add(
+            name="pair",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=net) for net in ("i", "o", "vdd", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["i", "o", "vdd", "vss"],
+                instances=[
+                    _instance("G1", "inverter", a="i", y="o", vdd="vdd", vss="vss")
+                ],
+            ),
+        )
+        package.modules.add(
+            name="block",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=net) for net in ("a", "y", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "n", "vss", "y"],
+                devices=[_capacitor("C1", "a", "n")],
+                instances=[_instance("X1", "pair", i="n", o="y", vdd="a", vss="vss")],
+            ),
+        )
+        self.assertEqual(
+            validate.problems(package),
+            [
+                "block: no port reaches net n through MOSFET channels or "
+                "resistors, so the gates of X1/G1/MN and X1/G1/MP on it float"
+            ],
+        )
+
+    def test_a_childs_floating_gate_is_the_childs(self) -> None:
+        """A child's gate that only its own capacitor feeds is reported in
+        the child alone, not again in each parent that places it."""
+        leaky = circuit_pb2.Module(
+            name="leaky",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            ports=[circuit_pb2.Port(name=net) for net in ("a", "y", "vss")],
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "m", "vss", "y"],
+                devices=[_capacitor("C1", "a", "m"), _nmos("M1", "y", "m", "vss")],
+            ),
+        )
+        problems = self._problems(
+            [],
+            ["y1", "y2"],
+            [_instance(f"X{k}", "leaky", a="a", y=f"y{k}", vss="vss") for k in (1, 2)],
+            [leaky],
+        )
+        self.assertEqual(
+            problems,
+            [
+                "leaky: no port reaches net m through MOSFET channels or "
+                "resistors, so the gate of M1 on it floats"
+            ],
+        )
+
+    def test_a_module_without_ports_says_so(self) -> None:
+        package = _load_inverter()
+        package.modules.add(
+            name="portless",
+            kind=circuit_pb2.Module.MANUFACTURABLE,
+            netlist=circuit_pb2.Netlist(
+                nets=["a", "vss", "y"], devices=[_nmos("M1", "y", "a", "vss")]
+            ),
+        )
+        self.assertEqual(
+            validate.problems(package),
+            [
+                "portless: the module has no ports, so no port reaches net a "
+                "through MOSFET channels or resistors, and the gate of M1 on it "
+                "floats"
+            ],
+        )
+
+    def test_a_testbench_isnt_checked(self) -> None:
+        package = _load_inverter()
+        bench = _module(package, "inverter_tb")
+        bench.netlist.nets.append("n")
+        bench.netlist.devices.append(_nmos("M1", "out", "n", "gnd", b="gnd"))
+        self.assertEqual(validate.problems(package), [])
 
 
 if __name__ == "__main__":

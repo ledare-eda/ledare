@@ -5,7 +5,8 @@ with the four questions that step 1's probe raised, answered in
 decisions 3, 4, 7 and 11. Step 1 is built (!273): [What it would find
 today](#what-it-would-find-today) gives what the probe found, and
 [Steps](#steps) the order and the merge requests that build the
-rest. Electromigration belongs to
+rest. Step 3, the invariants, is built too (!274).
+Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
 the pool that simulates their states, and the use's temperature and
@@ -102,13 +103,14 @@ publish enough to check goes on a list of its own. What it proposes:
 | Latch-up tap distance | The rows (`rows/taps.py`, against `max_tap_distance_nm`) and the decks | Rows at 20 µm. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | Rows, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
-| Opens, shorts, and shorts through a well or the substrate | `Layout.finish` | | |
+| Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
+| Floating gates | The circuit's validation | | |
 | The circuit as drawn: devices, sizes, connections, bodies | LVS (Magic and netgen). An untapped well's devices fail it, because their bodies' net differs from the schematic's | | |
 | Matching and symmetry | The matching and symmetry tests, from intents | | |
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
 | Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
-| Voltages across devices, current in resistors, floating gates and conductors | Nothing | | |
+| Voltages across devices and current in resistors | Nothing | | |
 
 ## How the checks are built
 
@@ -264,9 +266,14 @@ Ledare already has:
 
 | It reads | Hazards |
 |---|---|
-| The drawn cell (`Cell.flat`: every shape with its net, layer and rectangle; `fingers.fingers` for the transistors) | Tap distance, guidelines on contacts and cuts, floating conductors |
-| The circuit, with its ports' roles | Well bias, floating gates |
+| The drawn cell (`Cell.flat`: every shape with its net, layer and rectangle; `fingers.fingers` for the transistors) | Tap distance, guidelines on contacts and cuts |
+| The circuit, with its ports' roles | Well bias |
 | Each device's terminal voltages and currents at the spec's DC states and over its activities, from the electromigration test's pool | Voltages, resistor current, high-voltage wells (with the cell) |
+
+Ledare's invariants, which are no hazards of the catalogue, aren't among
+them: floating conductors are `Layout.finish`'s
+(`ic/ledare/layout/connectivity.py`), and floating gates the circuit's
+validation's (`ic/ledare/circuit/floating.py`).
 
 Each check returns findings. A finding gives:
 - the hazard;
@@ -1047,6 +1054,15 @@ the only shapes meant to float are fill, which Ledare doesn't draw.
 judges by vias rather than nets, so a metal joined by a via to another
 floating piece passes.
 
+**Built** in step 3 (!274), as `connectivity.floating`, which `finish`
+runs with the shorts and opens, each cell with what it places, flat. The
+pins that a piece may reach are the cell's own and those of the cells
+drawn elsewhere that it places, which stand for what those cells hold;
+a child's own pin isn't one in its parent, and the problem names it
+where a floating piece holds one. A top plate is a terminal only over
+metal of its bottom plate's layer (decisions/verification.md, "No
+conductor floats").
+
 ### Floating gates
 
 A gate whose net reaches no port of its module through MOSFET channels
@@ -1067,6 +1083,15 @@ A switch that is off is still an edge: a node sampled through it is
 defined when the switch conducts. An intended floating node, such as a
 floating-gate device or a capacitively coupled input with no reset,
 would need an intent, `Floating(net, why)`, once a block has one.
+
+**Built** in step 3 (!274), in ic/ledare/circuit/floating.py, which
+`validate` runs on every manufacturable module of a package once the
+rest of it is valid. It flattens a child as the ports that its channels
+and resistors join, with the gates on each group, so each module is read
+once. It can't see through a module of SPICE text, which joins all of
+its ports, so a gate that only such a child's port reaches passes
+wherever its supplies reach the parent's (decisions/schematics.md, "A
+gate needs a path to a port through channels and resistors").
 
 ### Guidelines with a figure
 
@@ -1405,7 +1430,11 @@ order in which they're built, below the list.
      two rules above in decisions.md.
 3. **The invariants**: floating gates when the circuit is validated,
    floating conductors in `Layout.finish`, and whatever fixtures of
-   Ledare's tests break them, fixed.
+   Ledare's tests break them, fixed. **Built** (!274). Twelve of
+   Ledare's test targets failed on fixtures with floating gates, modules
+   of MOSFETs without ports or a gate on a net that nothing drives, which
+   now have ports (framework_feedback.md); no fixture drew a floating
+   conductor, nor did any block, as the probe found.
 4. **SKY130's antenna rules**: Magic's `antennacheck` in the DRC test,
    and the conformance fixture on both PDKs.
 5. **The tap distance by its context**: GF180MCU's LU.3 and LU.4 table,
@@ -1476,7 +1505,7 @@ it reads, and what else is in flight:
 | 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md) | 2d-1 |
 | 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e | 2 | The sign-off table of every block and variant, and its check | 2a, 2d-3 |
-| 3 | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
+| 3 (!274) | 3 | The invariants. They cost no block anything, and read no catalogue. Built | main, beside step 2 |
 | 4 | 4 | Magic's antenna check in the DRC test, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |

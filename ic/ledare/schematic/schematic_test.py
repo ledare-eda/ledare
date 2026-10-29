@@ -96,6 +96,17 @@ class SchematicTest(unittest.TestCase):
                 )
                 self.assertEqual(sorted(module.netlist.nets), ["a", "vdd", "vss", "y"])
 
+    def test_a_netlist_lists_its_nets(self) -> None:
+        """The nets that its parts are on and that `net` declares, sorted,
+        each once."""
+        core = pdk_lib.load("sky130A").device_class("core")
+        netlist = Netlist()
+        self.assertEqual(netlist.nets, [])
+        netlist.add("MN", core.nmos(w=420, l=150), d="y", g="a", s="vss", b="vss")
+        netlist.net("spare")
+        netlist.net("a")
+        self.assertEqual(netlist.nets, ["a", "spare", "vss", "y"])
+
     def test_different_parameters_give_different_modules(self) -> None:
         sky130 = pdk_lib.load("sky130A")
         short = inverter(units.nm(150), sky130)

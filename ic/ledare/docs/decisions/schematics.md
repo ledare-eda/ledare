@@ -655,6 +655,53 @@ extraction alike, so LVS fails and the extracted netlist doesn't fit the
 schematic. Validation rejects such modules wherever they are made, layout or
 not. (Other names, such as capitalised ones, Magic keeps.)
 
+**A gate needs a path to a port through channels and resistors.**
+Validation rejects a manufacturable module with a floating gate: in a graph
+of its nets, each MOSFET's drain and source and each resistor's ends are
+joined and its ports are driven, and a gate floats on a net in a part of
+the graph that no port is in (ic/ledare/circuit/floating.py). Only
+capacitors, if anything, set such a net: it has no DC potential, and in
+processing it collects charge that nothing drains. Electrical rule checkers
+(Calibre PERC, CVC) report it, GF180MCU's ANT.16 calls a failing antenna
+node with no connection to COMP an error, and neither PDK's decks check
+the circuit (proposals/signoff.md, "Floating gates"). It needs no figure
+from a PDK, so it is an invariant on every PDK, as a short is, and fails
+where the mistake is made, naming the module, the nets and the gates on
+them (`X1/M2` for a child's).
+- **A switch that is off is still a path**: a node sampled through it is
+  defined while it conducts.
+- **A module is checked with what it places**, each child joining its
+  ports as its own channels and resistors do, so a parent finds a child's
+  input that only the parent's capacitor feeds. A child's own floating
+  gate is the child's problem alone, not repeated in each parent.
+- **The check can't see through SPICE text.** A module of SPICE text, as
+  an extracted layout is, joins all of its ports, the most that what it
+  holds could join, as it makes no potential of its own. So a parent's
+  gate that only such a child's port reaches passes wherever another of
+  its ports reaches a parent's port, as its supplies always do. Seeing
+  through it would take the reach of the schematic that it was extracted
+  from, which `extracted.block` holds (`Block.schematic`) and validation,
+  reading the package alone, doesn't; a manufacturable module that
+  places one, which none does yet, would need it.
+  *Rejected:* each of its ports driven (never stricter than joining
+  them, and blind also where none of them reaches a parent's port); none
+  of its ports joined (it would refuse every gate that an extracted
+  child drives, as an extracted inverter drives the next one's).
+- **Testbench modules aren't checked**: their sources drive what a bench
+  means them to.
+- **A node meant to float**, a floating-gate device or a capacitively
+  coupled input with no reset, would need an intent, `Floating(net,
+  why)`, once a block has one.
+
+*Rejected:* a gate's net without a drain, source or resistor's end on it
+(it passes a net that a drain reaches from another floating net);
+checking each module alone, its ports driven (a child's input that its
+parent feeds through a capacitor alone would pass in both); a switch as
+no path (every sampled node would float); a check after layout or a test
+per block (the mistake is the schematic's, and validation finds it when
+the module is built, in every target that builds it); entries in a
+block's lists (an invariant takes none).
+
 **A drawing may be a function of the parameters, for variants that have
 parts that others don't.** The mirror bank's schematic dummy MD was a
 part only when its parameters chose the schematic's dummies over the

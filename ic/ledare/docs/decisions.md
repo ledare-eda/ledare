@@ -13,7 +13,7 @@ where.
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, and the symmetry, matching and electromigration tests |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, and floating conductors |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -173,8 +173,8 @@ build's result. [Details](decisions/pdks_and_tools.md).
 **Layouts are cells of net-labelled shapes, made from the schematic's
 parameters.** Each circuit module has its cell, with placements for
 child modules. Drawing needs only the PDK's descriptor, no PDK files.
-Connectivity is checked as shapes are drawn; `finish` reports shorts and
-opens before physical verification.
+Connectivity is checked as shapes are drawn; `finish` reports shorts,
+opens and floating conductors before physical verification.
 [Details](decisions/layout_library.md#the-layout-library).
 
 **A child's layout never depends on its parent.** The parent places

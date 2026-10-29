@@ -568,6 +568,27 @@ history.
   drawn would pass the same way. *Proposal:* the extraction reports its
   feedback entries with their text, and a test fails on any that it
   doesn't expect, the end dummies' named once by the rows.
+- **Ledare's fixtures built circuits that no block could** (!274).
+  Floating gates failed twelve of Ledare's test targets, each on a
+  fixture, and no block:
+  - the rows', fingers' and matching tests' fixtures built manufacturable
+    modules without ports (`netlist.build("rows", [])`), fragments that
+    the tests read for their MOSFETs or placed by hand;
+  - two put a gate on a net that nothing else is on and no port is:
+    statements_test's M2, whose gate no picture routes, and
+    rows_check_test's MA.
+
+  Each now gives its module its nets as ports (`Netlist.nets`, added for
+  them), or the gate's net a port, pinned on the gates' strap; the block
+  that places matching_test's routed pair exports the pair's pins as its
+  own. Every net a port switches the gate check off for the module,
+  which a fragment wants; but eleven places in three files write it
+  inline, where a reader can't tell a fragment from a fixture that is
+  meant to meet the rule, and the next test may copy it to pass the
+  check. *Proposal:* a named helper for the tests' fragments, in a
+  testing module of ic/ledare/schematic, that builds a module whose nets
+  are all its ports and says why, so that the idiom is written once and
+  reads as a fragment's.
 
 ## Usability and ergonomics
 

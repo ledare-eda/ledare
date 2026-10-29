@@ -354,7 +354,8 @@ def _unalike(t: _Kind) -> _Rows:
     are d, but M7's isn't, so only the right half shares diffusion and a
     head (on gate b) between its groups; and below, MA and MB, mirror
     images, above MC, whose row isn't mirrored. The circuit isn't
-    symmetric, so the pairs are mirrored ones."""
+    symmetric, so the pairs are mirrored ones. o1, MA's gate, is a port, as
+    nothing else drives it, where MC drives o2."""
     devices = {
         "M7": (t(1000, fingers=4), "f", "a", "c", t.bulk),
         "M8": (t(1000, fingers=4), "e", "b", "d", t.bulk),
@@ -365,7 +366,7 @@ def _unalike(t: _Kind) -> _Rows:
     }
     b = t.bulk
     picture = f"tap {b}\nM7 M9 | M9 M8\ntap {b}\nMA | MB\nMC\ntap {b}"
-    internal = ("o1", "o2", "u")
+    internal = ("o2", "u")
     mirrored = (("M7", "M8"), ("MA", "MB"))
     block = _block(f"unalike_{t.name}", devices, internal=internal, mirrored=mirrored)
     return _Rows(block, picture)

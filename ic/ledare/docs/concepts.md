@@ -134,10 +134,11 @@ that construction by the PDK's rules, preserving its topology.
 [Pictures](pictures.md), [authored routing](routing.md) and the
 [layout guide](layout.md) describe the respective APIs.
 
-Every shape has a net. Connection checks catch shorts and opens while a
-layout is made; DRC, LVS, geometric matching, extracted electrical checks
-and the post-layout spec check different properties. Golden hashes make
-changes to what a layout draws visible in review.
+Every shape has a net. Connection checks catch shorts, opens and
+conductors that connect nothing while a layout is made; DRC, LVS,
+geometric matching, extracted electrical checks and the post-layout spec
+check different properties. Golden hashes make changes to what a layout
+draws visible in review.
 
 ## Where layout is going: techniques stated, not drawn
 
