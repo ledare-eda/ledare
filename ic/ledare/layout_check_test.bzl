@@ -5,16 +5,19 @@ LedareLayoutInfo."""
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo")
 
-def _passes(argv, flag, path):
+def _passes(argv, flag, path, joined = False):
     """The arguments of `argv` that pass the file at `path` as `flag`.
 
     `path` is a short path; an argument passes it by its path in the
-    execution root, a source file's or one under bazel-out.
+    execution root, a source file's or one under bazel-out. With `joined`,
+    `flag` is the argument's start before the path, its `=` and any prefix
+    included.
     """
+    lead = flag if joined else flag + "="
     return [
         argument
         for argument in argv
-        if argument == flag + "=" + path or (argument.startswith(flag + "=bazel-out/") and argument.endswith("/" + path))
+        if argument == lead + path or (argument.startswith(lead + "bazel-out/") and argument.endswith("/" + path))
     ]
 
 def _layout_action_test_impl(ctx):
@@ -40,6 +43,13 @@ def _layout_action_test_impl(ctx):
     for flag, path in ctx.attr.inputs.items():
         asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
+    for entry in ctx.attr.files:
+        # "<flag>=<short path>", or "<flag>=<prefix>|<short path>", as
+        # `--tested` passes a layout generator and its parameter file.
+        flag, _, value = entry.partition("=")
+        prefix, bar, path = value.rpartition("|")
+        asserts.true(env, path in inputs, "%s reads %s" % (target.label, path))
+        asserts.equals(env, 1, len(_passes(action.argv, flag + "=" + prefix + bar, path, joined = True)), "%s passes %s" % (target.label, entry))
     for flag, path in ctx.attr.outputs.items():
         asserts.true(env, path in outputs, "%s writes %s" % (target.label, path))
         asserts.equals(env, 1, len(_passes(action.argv, flag, path)), "%s passes %s as %s" % (target.label, path, flag))
@@ -70,12 +80,14 @@ def _layout_action_test_impl(ctx):
     return analysistest.end(env)
 
 # Tests that `target_under_test`, a block's `name_<pdk>_layout`,
-# `_lvs_report` or `_extraction`, or the action that builds parameters or
-# requirements, runs one action of `mnemonic`, of `executable` (the end of
-# its path) with `arguments` and without `absent`, reading `inputs` and
-# writing `outputs`, each a dict from the flag that passes a file to its
-# short path, passing `tools`, a dict from the flag to the end of the tool's
-# path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
+# `_lvs_report` or `_extraction`, a check's report action, or the action
+# that builds parameters or requirements, runs one action of `mnemonic`, of
+# `executable` (the end of its path) with `arguments` and without `absent`,
+# reading `inputs` and writing `outputs`, each a dict from the flag that
+# passes a file to its short path, and reading `files`, each
+# "<flag>=<short path>" or "<flag>=<prefix>|<short path>", for a flag that
+# passes several or one with a prefix, passing `tools`, a dict from the flag
+# to the end of the tool's path, in `environment`. Of a layout, it also tests its LedareLayoutInfo:
 # `block`, `pdk` and the files, as `outputs` names them; of an extraction,
 # its LedareExtractionInfo: the netlist and the layout's GDS, as `outputs`
 # and `inputs` name them.
@@ -90,6 +102,7 @@ layout_action_test = analysistest.make(
         "block": attr.string(),
         "environment": attr.string_dict(mandatory = True),
         "executable": attr.string(mandatory = True),
+        "files": attr.string_list(),
         "inputs": attr.string_dict(mandatory = True),
         "mnemonic": attr.string(mandatory = True),
         "outputs": attr.string_dict(mandatory = True),

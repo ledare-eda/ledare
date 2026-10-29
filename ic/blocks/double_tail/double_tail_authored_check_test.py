@@ -13,11 +13,13 @@ sizes don't reach, are Ledare's tests:
 
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
-The symmetry check is the one that the block's :double_tail_<pdk>_symmetry
-runs on the pictures' layout (`check symmetry` in ic/ledare/layout/check.py),
-on this layout's extraction, with the drops that its BUILD file gives as
-`--known`: the double tail's spec refuses DC states, so the check needs
-no simulation.
+The symmetry check is the one that the block's
+:double_tail_<pdk>_symmetry_report and :double_tail_<pdk>_symmetry run on
+the pictures' layout (`check symmetry-report` in ic/ledare/layout/check.py
+and `reading symmetry` in ic/ledare/layout/reading.py), on this layout's
+extraction: the action's measurement, then the test's judgement by the
+drops that its BUILD file gives as `--known`. The double tail's spec refuses DC states, so the check
+needs no simulation.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
-from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
+from ic.ledare.layout import check, dummies, extracted, gds, reading, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -139,9 +141,12 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
         # parasitic rules but for those that KNOWN lists.
         self.assertIsNotNone(self.netlist, "no extraction: the layout fails LVS")
         assert self.netlist is not None
+        # The action measures, without what the block lists; the test reads
+        # its report and judges it by KNOWN.
+        report = self.directory / "symmetry_report.binarypb"
         status = check.main(
             [
-                "symmetry",
+                "symmetry-report",
                 f"--extracted={self.netlist}",
                 f"--circuit={self.circuit}",
                 f"--pdk={PDK}",
@@ -149,9 +154,11 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
                 "--spec=ic.blocks.double_tail.double_tail_spec:DoubleTailSpec",
                 f"--parameters-file={self.params}",
                 f"--requirements-file={self.requirements}",
-                *KNOWN,
+                f"--report={report}",
             ]
         )
+        self.assertEqual(status, 0)
+        status = reading.main(["symmetry", f"--report={report}", *KNOWN])
         self.assertEqual(status, 0, "see symmetry_report.textproto")
 
 

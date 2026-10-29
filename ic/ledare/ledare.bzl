@@ -5,12 +5,12 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare/layout:layout.bzl", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_extraction", "layout_gds", "layout_lvs", "layout_process")
+load("//ic/ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
 load(":block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
-load(":parallel.bzl", "parallel_py_test")
+load(":single_cpu.bzl", "single_cpu_action")
 
 simulation_schedule = _simulation_schedule
 
@@ -1070,7 +1070,6 @@ def ledare_block(
         children = {},
         deps = [],
         size = "small",
-        electromigration_size = "small",
         shard_count = 1,
         simulations = None,
         visibility = None,
@@ -1180,42 +1179,69 @@ def ledare_block(
     * `name_<pdk>_lvs_report`: LVS of the layout against the schematic, a build
       action: its LvsReport, `name_<pdk>_lvs_report.binarypb`, and netgen's
       report, `name_<pdk>_lvs.report`. It succeeds whether or not they match.
+    * `name_<pdk>_drc_report`: DRC of the layout with the decks that the
+      PDK's descriptor names, a build action: its DrcReport,
+      `name_<pdk>_drc_report.binarypb`, with each deck, its kind and
+      options and what each found, its rules by their names, and
+      KLayout's report of where each violation is,
+      `name_<pdk>_drc_files/drc.lyrdb`. It succeeds whether or not the
+      layout passes, and fails, with the decks' logs, where a deck does.
     * `name_<pdk>_drc` and `name_<pdk>_lvs`: tests that the layout passes DRC
-      and LVS. They write a DrcReport or LvsReport textproto to the test's
-      undeclared outputs. Rules write their arguments
-      (`name_<pdk>_drc_arguments`, `name_<pdk>_lvs_arguments`) from the
-      layout's LedareLayoutInfo and LVS's LedareLvsInfo.
+      and LVS (ic/ledare/layout/reading.py). Each reads its report, prints
+      it, and writes it as a DrcReport
+      or LvsReport textproto to the test's undeclared outputs, with
+      KLayout's `drc/drc.lyrdb` or netgen's report. Rules write their arguments
+      (`name_<pdk>_drc_arguments`, `name_<pdk>_lvs_arguments`) from DRC's
+      LedareDrcInfo and LVS's LedareLvsInfo.
     * `name_<pdk>_extraction`: the netlist extracted from the layout, with
       parasitic capacitances and wire resistance, and with the schematic's
       net names, `name_<pdk>_extracted.spice`. It runs at the same time as
       LVS.
+
+    Each of the checks below is, as DRC is, a build action that writes its
+    report, binary, `name_<pdk>_<check>_report.binarypb`, whether or not
+    the layout passes, without what the block lists, and a small test that
+    reads it (ic/ledare/layout/reading.py, a program that contains no
+    action's code and that no action's contains), judges it by what the
+    block lists (`known_mismatches`,
+    `known_overcurrents`, `no_electromigration_check`), prints it and
+    writes it, marked, as textproto to the test's undeclared outputs; so
+    the check runs once, for its test and for anything else that reads its
+    report, and editing what the block lists reruns only the test. The
+    actions run on one CPU, with no deadline of their own: a command's
+    outer timeout stops one that hangs (decisions/verification.md, "Every
+    check of a layout is a build action that writes its report, ...").
+
     * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality
       of mirror-related parasitics where ParasiticSymmetry requests it,
       and the wiring drops/coupling requested for matched groups,
       the drops at the operating point
       that the spec names (see ic/ledare/layout/mirror.py), but for the
-      rules that `known_mismatches` lists. It writes a SymmetryReport
-      textproto to the test's undeclared outputs. Rules build its
-      simulations (`name_<pdk>_symmetry_simulations`), which its own
-      program plans (`name_<pdk>_symmetry_plan_tool`), and its arguments
-      (`name_<pdk>_symmetry_arguments`) from the LedareBlockInfo of `name`
-      and the layout's LedareLayoutInfo.
+      rules that `known_mismatches` lists. It reads the SymmetryReport of
+      `name_<pdk>_symmetry_report`. Rules build the check's simulations
+      (`name_<pdk>_symmetry_simulations`) and its report, which its own
+      program plans and writes (`name_<pdk>_symmetry_plan_tool`), from the
+      LedareBlockInfo of `name` and the layout's LedareLayoutInfo, and the
+      test's arguments (`name_<pdk>_symmetry_arguments`) from the report
+      and the LedareBlockInfo of `name`.
     * `name_<pdk>_matching`: a test that the layout does what the geometric intents of
       the schematic's matched groups ask of it, and of the blocks it places,
       measured from the transistor fingers of the cells that
       `name_<pdk>_layout` drew (see ic/ledare/layout/matching.py), but for
-      the rules that
-      `known_mismatches` lists. It writes a MatchingReport textproto to the
-      test's undeclared outputs. A placed block's shortfall that the cell
-      its own matching test checks has by itself is that test's; the test
-      knows those cells from the layout and parameters of every block that
-      the block depends on. It fails for a cell placed that another block's
-      code made and that no test of its own checks, which only a module of
-      the block's own code may be, knowing whose code each is from those
-      blocks, as the children test does: it draws those blocks' cells in
-      its process, to compare them with those placed. A rule writes its
-      arguments (`name_<pdk>_matching_arguments`) from the LedareBlockInfo
-      of `name` and of those blocks, and the layout's LedareLayoutInfo.
+      the rules that `known_mismatches` lists. It reads the MatchingReport
+      of `name_<pdk>_matching_report`, which the check's program
+      (`name_<pdk>_matching_tool`) writes. A placed block's shortfall that
+      the cell its own matching test checks has by itself is that test's;
+      the check knows those cells from the layout and parameters of every
+      block that the block depends on. The test fails for a cell placed
+      that another block's code made and that no test of its own checks,
+      which only a module of the block's own code may be, the check knowing
+      whose code each is from those blocks, as the children test does: it
+      draws those blocks' cells in its process, to compare them with those
+      placed. Rules write the report's arguments from the LedareBlockInfo
+      of `name` and of those blocks, and the layout's LedareLayoutInfo, and
+      the test's (`name_<pdk>_matching_arguments`) from the report and the
+      LedareBlockInfo of `name`.
     * `name_<pdk>_electromigration`: a test that the current in the layout's
       wires and cuts, at each DC state and over each activity's period that
       the block's spec declares, at every MOSFET corner with every passive
@@ -1224,13 +1250,17 @@ def ledare_block(
       junction temperature that they state, but for the shortfalls
       that `known_overcurrents` lists; or, where its
       target lists `no_electromigration_check`, that it is unchecked (see
-      ic/ledare/layout/electromigration). It reads the cells and the
-      circuit that `name_<pdk>_layout` drew, and writes an
-      ElectromigrationReport textproto to the test's undeclared outputs.
-      Rules build its simulations (`name_<pdk>_electromigration_simulations`),
-      which its own program plans (`name_<pdk>_electromigration_plan_tool`),
-      and its arguments (`name_<pdk>_electromigration_arguments`) from the
-      LedareBlockInfo of `name` and the layout's LedareLayoutInfo.
+      ic/ledare/layout/electromigration). It reads the
+      ElectromigrationReport of `name_<pdk>_electromigration_report`,
+      which measures the cells and the circuit that `name_<pdk>_layout`
+      drew and says what the spec declares, which the test judges, needing
+      none of the block's code.
+      Rules build the check's simulations
+      (`name_<pdk>_electromigration_simulations`) and its report, which its
+      own program plans and writes (`name_<pdk>_electromigration_plan_tool`),
+      from the LedareBlockInfo of `name` and the layout's LedareLayoutInfo,
+      and the test's arguments (`name_<pdk>_electromigration_arguments`)
+      from the report and the LedareBlockInfo of `name`.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -1392,19 +1422,12 @@ def ledare_block(
         or a map can't be named by one target.
       deps: Further dependencies, e.g. the proto library of the block's
         parameters, and other blocks.
-      size: Size of the layout's golden and matching tests (default
-        small), which read the layout that its layout action drew rather
-        than drawing it, but for the matching test of a parent, which draws
-        its children's cells in its process. The block's other tests, such
-        as its children and purity tests, stay small, and so do its spec
-        tests, which only read their reports. A variant (`ledare_variant`)
-        doesn't inherit it.
-      electromigration_size: Size of each `name_<pdk>_electromigration`
-        test (default small), whose time grows with its spec's activities,
-        as it solves the nets' networks at every time of each period: a
-        block whose test comes near small's 60 s under a suite's load
-        states medium, with the time it took and the load in a comment
-        beside it. A variant doesn't inherit it.
+      size: Size of the layout's golden test (default small), which reads
+        the layout that its layout action drew rather than drawing it. The
+        block's other tests, such as its children and purity tests, stay
+        small, and so do its spec tests and its layout's checks, which only
+        read their reports, whose actions have no deadline of their own. A
+        variant (`ledare_variant`) doesn't inherit it.
       shard_count: Shards of each spec check (default 1), each a build
         action on one CPU, with no deadline of its own (a command's outer
         timeout stops one that hangs; decisions/netlists_and_simulation.md,
@@ -1524,7 +1547,6 @@ def ledare_block(
         spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
-        electromigration_size = electromigration_size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
@@ -1556,7 +1578,6 @@ def ledare_variant(
         known_overcurrents = {},
         no_electromigration_check = None,
         size = "small",
-        electromigration_size = "small",
         shard_count = 1,
         simulations = None,
         visibility = None,
@@ -1645,13 +1666,9 @@ def ledare_variant(
       known_overcurrents: As `ledare_block`'s, for the variant.
       no_electromigration_check: As `ledare_block`'s, for the variant, a use
         of its own: not the block's.
-      size: Size of the variant's layout's golden and matching tests
-        (default small), as `ledare_block`'s `size` says. It isn't
-        inherited from the block: a variant of a block that needs another
-        states it too.
-      electromigration_size: Size of its electromigration tests (default
-        small), as `ledare_block`'s `electromigration_size` says, not
-        inherited from the block either.
+      size: Size of the variant's layout's golden test (default small), as
+        `ledare_block`'s `size` says. It isn't inherited from the block: a
+        variant of a block that needs another states it too.
       shard_count: Shards of each spec check (default 1), as
         `ledare_block`'s `shard_count` says.
       simulations: simulation_schedule(...) options for the spec checks'
@@ -1736,7 +1753,6 @@ def ledare_variant(
         layout = has_layout,
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
-        electromigration_size = electromigration_size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
@@ -1916,36 +1932,26 @@ def _read_by(test, known_mismatches):
     }
 
 def _drc_arguments_impl(ctx):
-    layout = ctx.attr.layout[LedareLayoutInfo]
-    magic = ctx.attr._magic[DefaultInfo]
-    klayout = ctx.attr._klayout[DefaultInfo]
-    tools = [magic.files_to_run.executable, klayout.files_to_run.executable]
+    drc = ctx.attr.drc[LedareDrcInfo]
     out = _arguments_file(ctx, [
         "drc",
-        "--gds=" + _rlocationpath(ctx, layout.gds),
-        "--pdk=" + layout.pdk,
-        "--magic=" + _rlocationpath(ctx, tools[0]),
-        "--klayout=" + _rlocationpath(ctx, tools[1]),
+        "--report=" + _rlocationpath(ctx, drc.report),
+        "--files=" + _rlocationpath(ctx, drc.files),
     ])
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, layout.gds] + tools).merge_all([
-            magic.default_runfiles,
-            klayout.default_runfiles,
-        ]),
+        runfiles = ctx.runfiles(files = [out, drc.report, drc.files]),
     )]
 
 # The DRC test's arguments, a file of them, one a line, which the test reads
-# (`@` and its path in the runfiles; see ic/ledare/layout/check.py): the
-# layout's GDS and process, from its LedareLayoutInfo, and the tools that run
-# the decks that the PDK's descriptor names. With them in its runfiles.
+# (`@` and its path in the runfiles; see ic/ledare/layout/reading.py): DRC's
+# report and the directory of KLayout's report of where each violation is,
+# from its LedareDrcInfo, with them in its runfiles.
 _drc_arguments = rule(
     implementation = _drc_arguments_impl,
     attrs = {
-        # The layout's `name_<pdk>_layout`.
-        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "target"),
-        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "target"),
+        # The layout's `name_<pdk>_drc_report`.
+        "drc": attr.label(mandatory = True, providers = [LedareDrcInfo]),
     },
 )
 
@@ -1977,11 +1983,11 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     The layout's rule reads the layout generator, its binary and the
     parameters on `pdk` from the block's LedareBlockInfo, and the rules that
     check the layout read its files from its LedareLayoutInfo
-    (ic/ledare/layout/layout.bzl). What is chosen when BUILD files load is
+    (ic/ledare/layout/layout.bzl): DRC and LVS are build actions, whose
+    reports their tests read. What is chosen when BUILD files load is
     stated here: the targets' names and their outputs', which other targets
-    name as files, the tests' sizes and dependencies (the DRC test's PDK,
-    whose decks it runs), and whether the block is known to fail
-    post-layout or has a spec. Whether the block has a layout is known then
+    name as files, the tests' sizes and dependencies, and whether the block
+    is known to fail post-layout or has a spec. Whether the block has a layout is known then
     too: call this only for one that has. See `ledare_block` for each
     target.
 
@@ -2060,24 +2066,29 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     )
 
     # DRC runs whichever of Magic and KLayout the PDK's descriptor names,
-    # with the PDK's decks.
+    # with the PDK's decks, as a build action, as LVS does; the DRC test
+    # reads its report.
+    layout_drc(
+        name = name + "_drc_report",
+        layout = layout,
+        report = name + "_drc_report.binarypb",
+        files = name + "_drc_files",
+        visibility = private,
+    )
     _drc_arguments(
         name = name + "_drc_arguments",
         testonly = True,
-        layout = layout,
+        drc = ":" + name + "_drc_report",
         tags = ["manual"],
         visibility = private,
     )
     py_test(
         name = name + "_drc",
         size = "small",
-        main_module = "ic.ledare.layout.check",
+        main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + name + "_drc_arguments)"],
         data = [":" + name + "_drc_arguments"],
-        deps = [
-            "//ic/ledare/layout:check",
-            "//ic/ledare/pdk:" + pdk + "_verification",
-        ],
+        deps = ["//ic/ledare/layout:reading"],
     )
     _lvs_arguments(
         name = name + "_lvs_arguments",
@@ -2089,13 +2100,13 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
     py_test(
         name = name + "_lvs",
         size = "small",
-        main_module = "ic.ledare.layout.check",
+        main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + name + "_lvs_arguments)"],
         data = [":" + name + "_lvs_arguments"],
-        deps = ["//ic/ledare/layout:check"],
+        deps = ["//ic/ledare/layout:reading"],
     )
 
-def _symmetry_arguments_impl(ctx):
+def _symmetry_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
@@ -2105,53 +2116,91 @@ def _symmetry_arguments_impl(ctx):
         layout.circuit,
         info.parameters_files[pdk],
     ] + ([info.requirements_files[pdk]] if info.spec else [])
+    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
 
     # A block without a spec declares no DC state and has no requirements;
-    # the symmetry test, given no --spec, says so of the drops.
-    out = _arguments_file(ctx, [
-        "symmetry",
-        "--extracted=" + _rlocationpath(ctx, files[0]),
-        "--circuit=" + _rlocationpath(ctx, files[1]),
-        "--pdk=" + pdk,
-        "--generator=" + info.generator,
-    ] + (["--spec=" + info.spec] if info.spec else []) + [
-        "--parameters-file=" + _rlocationpath(ctx, files[2]),
-    ] + (["--requirements-file=" + _rlocationpath(ctx, files[3])] if info.spec else []) + [
-        "--simulation-manifest=" + _rlocationpath(ctx, simulations.manifest),
-    ] + [
-        "--simulation-results=" + _rlocationpath(ctx, result)
-        for result in simulations.results
-    ] + [
-        "--simulation-mismatch-results=" + _rlocationpath(ctx, result)
-        for result in simulations.mismatch_results
-    ] + _known_arguments(info, pdk, "symmetry"))
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results + simulations.mismatch_results),
-    )]
+    # the check, given no --spec, says so of the drops.
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "symmetry-report",
+            "--extracted=" + files[0].path,
+            "--circuit=" + files[1].path,
+            "--pdk=" + pdk,
+            "--generator=" + info.generator,
+        ] + (["--spec=" + info.spec] if info.spec else []) + [
+            "--parameters-file=" + files[2].path,
+        ] + (["--requirements-file=" + files[3].path] if info.spec else []) + [
+            "--simulation-manifest=" + simulations.manifest.path,
+        ] + [
+            "--simulation-results=" + result.path
+            for result in simulations.results
+        ] + [
+            "--simulation-mismatch-results=" + result.path
+            for result in simulations.mismatch_results
+        ] + ["--report=" + report.path],
+        inputs = files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        outputs = [report],
+        mnemonic = "LedareSymmetryReport",
+        progress_message = "Comparing the parasitics of %{label}",
+    )
+    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The symmetry test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/check.py):
-# the netlist extracted from the layout, from its extraction's
-# LedareExtractionInfo, which must be of the layout, and the layout's
-# circuit and process, from its LedareLayoutInfo; the block's
-# generator, spec, parameters and
-# requirements on the process, and the parasitic rules of its
-# `known_mismatches` there, from its LedareBlockInfo; and the calibration's
-# simulations, from the pool. With those files in its runfiles.
-_symmetry_arguments = rule(
-    implementation = _symmetry_arguments_impl,
+# The symmetry check's report, `<name>.binarypb`, a build action that writes
+# it whether or not the layout passes (`symmetry-report` of
+# ic/ledare/layout/check.py, its pool's planner): of the netlist extracted
+# from the layout, from its extraction's LedareExtractionInfo, which must be
+# of the layout, and the layout's circuit and process, from its
+# LedareLayoutInfo; with the block's generator, spec, parameters and
+# requirements on the process, from its LedareBlockInfo, and the
+# calibration's simulations, from the pool; not what the block lists, which
+# its test reads.
+_symmetry_report = rule(
+    implementation = _symmetry_report_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The layout's `name_<pdk>_extraction`.
         "extraction": attr.label(mandatory = True, providers = [LedareExtractionInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The check's program, ic/ledare/layout/check.py as a binary that
+        # imports the block's code and its PDK: the one that plans
+        # `simulations`.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
         "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
     },
 )
 
-def _matching_arguments_impl(ctx):
+def _symmetry_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    check_process(info, ctx.attr.pdk)
+    report = ctx.file.report
+    out = _arguments_file(ctx, [
+        "symmetry",
+        "--report=" + _rlocationpath(ctx, report),
+    ] + _known_arguments(info, ctx.attr.pdk, "symmetry"))
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, report]),
+    )]
+
+# The symmetry test's arguments, a file of them, one a line, which the test
+# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# the check's report, and the parasitic rules of the block's
+# `known_mismatches` on the process, from its LedareBlockInfo. With the
+# report in its runfiles.
+_symmetry_arguments = rule(
+    implementation = _symmetry_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "pdk": attr.string(mandatory = True),
+        # The layout's `name_<pdk>_symmetry_report`.
+        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+    },
+)
+
+def _matching_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pdk = ctx.attr.pdk
     if ctx.attr.parameters:
@@ -2165,66 +2214,65 @@ def _matching_arguments_impl(ctx):
     if not ctx.attr.layout:
         check_layout(info)
 
-    # The block's own layout, which its layout action drew: the test reads
+    # The block's own layout, which its layout action drew: the check reads
     # its cells rather than drawing it. Another layout that the block keeps
-    # no action draws, so its test draws it.
+    # no layout action draws, so the check draws it.
     cells = []
     if ctx.attr.drawn:
         if ctx.attr.layout or ctx.attr.parameters:
-            fail("%s: the matching test of the block's layout action (`drawn`) measures the block's own layout at its own parameters, so it takes no `layout` or `parameters`" % ctx.label)
+            fail("%s: the matching check of the block's layout action (`drawn`) measures the block's own layout at its own parameters, so it takes no `layout` or `parameters`" % ctx.label)
         drawn = ctx.attr.drawn[LedareLayoutInfo]
         process = layout_process(ctx.label, info, drawn)
         if process != pdk:
             fail("%s: the layout is %s's on %s, not on %s" % (ctx.label, info.block, process, pdk))
         cells = [drawn.cells]
-    known = json.decode(ctx.attr.known) if ctx.attr.known else info.known_mismatches.get(pdk, {})
     tested = [
         (layout, file)
         for layout, process, file in ctx.attr.block[_DependedOnInfo].blocks.to_list()
         if process == pdk
     ]
-    out = _arguments_file(ctx, [
-        "--layout=" + (ctx.attr.layout or info.layout),
-        "--parameters-file=" + _rlocationpath(ctx, parameters_file),
-        "--pdk=" + pdk,
-    ] + ["--cells=" + _rlocationpath(ctx, file) for file in cells] + [
-        "--tested=%s|%s" % (layout, _rlocationpath(ctx, file))
-        for layout, file in tested
-    ] + _other_arguments(ctx.attr.block) + [
-        "--known=" + entry
-        for entry in _known_entries(_read_by("matching", known))
-    ])
-    return [DefaultInfo(
-        files = depset([out]),
-        runfiles = ctx.runfiles(files = [out, parameters_file] + cells + [file for _, file in tested]),
-    )]
+    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "report",
+            "--layout=" + (ctx.attr.layout or info.layout),
+            "--parameters-file=" + parameters_file.path,
+            "--pdk=" + pdk,
+        ] + ["--cells=" + file.path for file in cells] + [
+            "--tested=%s|%s" % (layout, file.path)
+            for layout, file in tested
+        ] + _other_arguments(ctx.attr.block) + ["--report=" + report.path],
+        inputs = [parameters_file] + cells + [file for _, file in tested],
+        outputs = [report],
+        mnemonic = "LedareMatchingReport",
+        progress_message = "Measuring the matched groups of %{label}",
+    )
+    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
 
-# The matching test's arguments, a file of them, one a line, which the test
-# reads (`@` and its path in the runfiles; see ic/ledare/layout/matching.py):
-# the block's layout generator and parameters on the process, and the
-# rules of its `known_mismatches` there that the test reads, from its
-# LedareBlockInfo; as `--cells`, the cells that the block's layout action
-# drew, from its LedareLayoutInfo, which the test reads rather than drawing
-# the layout; as `--tested`, the layout and parameter file on the
-# process of every block that the block depends on, its own after theirs,
-# which their own tests check; and as `--other`, whose code each other block
-# that it depends on is, as the children test gets them, so that a cell
-# that another block's code made and that no test of its own checks fails
-# it; as the `_depended_on` aspect gathers them. With the parameter files
-# in its runfiles. Or of another layout that the block keeps
-# (`layout_matching_test`), with its own shortfalls, at the block's
-# parameters or at a parameters library's.
-_matching_arguments = rule(
-    implementation = _matching_arguments_impl,
+# The matching check's report, `<name>.binarypb`, a build action that
+# writes it whether or not the layout passes (`report` of
+# ic/ledare/layout/matching.py, run by `runner`): of the block's layout
+# generator and parameters on the process, from its LedareBlockInfo; as
+# `--cells`, the cells that the block's layout action drew, from its
+# LedareLayoutInfo, which the check reads rather than drawing the layout; as
+# `--tested`, the layout and parameter file on the process of every block
+# that the block depends on, its own after theirs, which their own tests
+# check; and as `--other`, whose code each other block that it depends on
+# is, as the children test gets them, so that a cell that another block's
+# code made and that no test of its own checks fails it; as the
+# `_depended_on` aspect gathers them. Or of another layout that the block
+# keeps (`layout_matching_test`), at the block's parameters or at a
+# parameters library's, which the check draws. Not what the block lists,
+# which its test reads.
+_matching_report = rule(
+    implementation = _matching_report_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo], aspects = [_depended_on]),
-        # The block's `name_<pdk>_layout`, whose cells the test reads; None
-        # for another layout that the block keeps, which the test draws.
+        # The block's `name_<pdk>_layout`, whose cells the check reads; None
+        # for another layout that the block keeps, which the check draws.
         "drawn": attr.label(providers = [LedareLayoutInfo]),
-        # The shortfalls on the process, as json.encode gives a dict from
-        # group to rule to why, in place of the block's; "" for the
-        # block's.
-        "known": attr.string(),
         # Another layout generator than the block's, "module:function" with
         # the module's dotted path.
         "layout": attr.string(),
@@ -2232,19 +2280,120 @@ _matching_arguments = rule(
         # in place of the block's.
         "parameters": attr.label(providers = [_ParametersInfo]),
         "pdk": attr.string(mandatory = True),
+        # The check's program, ic/ledare/layout/matching.py as a binary that
+        # imports the block's code and its PDK's descriptor.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
     },
 )
 
-def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parameters = None, size = "small"):
+def _matching_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    known = json.decode(ctx.attr.known) if ctx.attr.known else info.known_mismatches.get(ctx.attr.pdk, {})
+    report = ctx.file.report
+    out = _arguments_file(ctx, [
+        "matching",
+        "--report=" + _rlocationpath(ctx, report),
+    ] + [
+        "--known=" + entry
+        for entry in _known_entries(_read_by("matching", known))
+    ])
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, report]),
+    )]
+
+# The matching test's arguments, a file of them, one a line, which the test
+# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# the check's report, and the rules of the block's `known_mismatches` on the
+# process that the test reads, from its LedareBlockInfo, or of another
+# layout that the block keeps (`layout_matching_test`), its own. With the
+# report in its runfiles.
+_matching_arguments = rule(
+    implementation = _matching_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The shortfalls on the process, as json.encode gives a dict from
+        # group to rule to why, in place of the block's; "" for the
+        # block's.
+        "known": attr.string(),
+        "pdk": attr.string(mandatory = True),
+        # The check's `<name>_report`.
+        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+    },
+)
+
+def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known = None, parameters = None):
+    """A matching check: its program, its report and its test.
+
+    Args:
+      name: The test; its targets are `name_tool`, `name_report` and
+        `name_arguments`.
+      block: The block's `name`.
+      pdk: The process.
+      deps: The program's dependencies beside the check's: the block, its
+        PDK's descriptor, and a parameters library.
+      drawn: The block's `name_<pdk>_layout`, whose cells the check reads,
+        or None for another layout that the block keeps.
+      layout: That layout's generator, "module:function", or None.
+      known: Its shortfalls, as json.encode gives them, or None for the
+        block's own.
+      parameters: A parameters library, or None.
+    """
+    private = ["//visibility:private"]
+
+    # The check's program, which imports the block's code and its PDK's
+    # descriptor, and draws its children's cells, or another layout that
+    # the block keeps, in its process.
+    py_binary(
+        name = name + "_tool",
+        testonly = True,
+        main_module = "ic.ledare.layout.matching",
+        deps = ["//ic/ledare/layout:matching"] + deps,
+        tags = ["manual"],
+        visibility = private,
+    )
+    _matching_report(
+        name = name + "_report",
+        testonly = True,
+        block = block,
+        drawn = drawn,
+        layout = layout,
+        parameters = parameters,
+        pdk = pdk,
+        runner = ":" + name + "_tool",
+        tags = ["manual"],
+        visibility = private,
+    )
+    _matching_arguments(
+        name = name + "_arguments",
+        testonly = True,
+        block = block,
+        known = known,
+        pdk = pdk,
+        report = ":" + name + "_report",
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
+        name = name,
+        size = "small",
+        main_module = "ic.ledare.layout.reading",
+        args = ["@$(rlocationpath :" + name + "_arguments)"],
+        data = [":" + name + "_arguments"],
+        deps = ["//ic/ledare/layout:reading"],
+    )
+
+def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parameters = None):
     """The matching test of another layout that a block keeps, on `pdk`.
 
-    The test that the block's `name_<pdk>_matching` is (ic/ledare/layout/
+    The check that the block's `name_<pdk>_matching` is (ic/ledare/layout/
     matching.py), of `layout` in place of the block's layout generator, with
     the shortfalls that it states, at the block's parameters or at those of
     a parameters library: the StrongARM's four tracks' picture, and the
-    double tail's authored construction at its own sizes. A rule writes its
-    arguments (`name_arguments`) from the block's LedareBlockInfo and the
-    library's files.
+    double tail's authored construction at its own sizes. Its report,
+    `name_report`, is a build action that draws the layout and measures it,
+    and the test reads it, as the block's own check is; rules write their
+    arguments from the block's LedareBlockInfo and the library's files.
 
     Args:
       name: the test.
@@ -2254,39 +2403,27 @@ def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parame
       layout: the layout generator, as "module:function" in the block's
         package.
       known_mismatches: the rules of matching that the layout falls short
-        of on `pdk`, as one PDK's of `ledare_block`'s `known_mismatches`.
+        of on `pdk`, as one PDK's of `ledare_block`'s `known_mismatches`,
+        which the test reads.
       parameters: a parameters library, such as
         ":double_tail_authored_parameters", or None for the block's
         parameters.
-      size: the test's size (default small); it draws the layout in its
-        process.
     """
     block_package = native.package_relative_label(block).package
-    _matching_arguments(
-        name = name + "_arguments",
-        testonly = True,
+    _matching_check(
+        name = name,
         block = block,
         pdk = pdk,
+        deps = [
+            block,
+            "//ic/ledare/pdk:" + pdk + "_descriptor",
+        ] + ([parameters] if parameters else []),
         layout = _layout_reference(block_package, layout),
         known = json.encode(known_mismatches),
         parameters = parameters,
-        tags = ["manual"],
-        visibility = ["//visibility:private"],
-    )
-    py_test(
-        name = name,
-        size = size,
-        main_module = "ic.ledare.layout.matching",
-        args = ["@$(rlocationpath :" + name + "_arguments)"],
-        data = [":" + name + "_arguments"],
-        deps = [
-            block,
-            "//ic/ledare/layout:matching",
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ] + ([parameters] if parameters else []),
     )
 
-def _electromigration_arguments_impl(ctx):
+def _electromigration_report_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     layout = ctx.attr.layout[LedareLayoutInfo]
     pdk = layout_process(ctx.label, info, layout)
@@ -2296,74 +2433,129 @@ def _electromigration_arguments_impl(ctx):
     )
 
     # A block without a spec declares no DC state or activity and has no
-    # requirements; the test, given no --spec, requires its target's
-    # opt-out. A parent's children, with what their own targets list, tell
-    # which of the shortfalls in their cells are theirs.
-    children = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file))
+    # requirements; the check, given no --spec, reports it unchecked. A
+    # parent's children say whose cells hold the wires that fall short.
+    children = _child_arguments(info.children, pdk, _path)
+    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "report",
+            "--cells=" + files[0].path,
+            "--circuit=" + files[1].path,
+            "--pdk=" + pdk,
+            "--block=" + info.block,
+            "--generator=" + info.generator,
+        ] + (["--spec=" + info.spec] if info.spec else []) + [
+            "--parameters-file=" + files[2].path,
+        ] + (["--requirements-file=" + files[3].path] if info.spec else []) + children.args + [
+            "--simulation-manifest=" + simulations.manifest.path,
+        ] + [
+            "--simulation-results=" + result.path
+            for result in simulations.results
+        ] + [
+            "--simulation-mismatch-results=" + result.path
+            for result in simulations.mismatch_results
+        ] + ["--report=" + report.path],
+        inputs = files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        outputs = [report],
+        mnemonic = "LedareElectromigrationReport",
+        progress_message = "Measuring the current in the wires of %{label}",
+        # Its networks of a large layout's nets, the current DAC's on
+        # sky130A, took 553 MB.
+        memory = 1024,
+    )
+    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
+
+# The electromigration check's report, `<name>.binarypb`, a build action
+# that writes it whether or not the layout passes (`report` of
+# ic/ledare/layout/electromigration/main.py, its pool's planner): of the
+# cells and the circuit that the layout action drew and its process, from
+# the layout's LedareLayoutInfo; with the block's label, generator, spec,
+# parameters and requirements on the process, and its children, from its
+# LedareBlockInfo; and the DC states' and the activities' simulations, from
+# the pool. Not what the block lists, nor its target's opt-out, which its
+# test reads.
+_electromigration_report = rule(
+    implementation = _electromigration_report_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The check's program, ic/ledare/layout/electromigration/main.py as
+        # a binary that imports the block's code and its PDK: the one that
+        # plans `simulations`.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+    },
+)
+
+def _electromigration_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    report = ctx.file.report
+
+    # What a parent's children's own targets list there, by the child's
+    # target, which tells which of the shortfalls in their cells are theirs
+    # too; a child placed by two fields lists them once.
+    known_children = {
+        "%s|%s|%s|%s|%s" % (child.block, net, layer, entry["at_most"], entry["why"]): None
+        for _, child in sorted(info.children.items())
+        for net, layers in sorted(child.known_overcurrents.get(pdk, {}).items())
+        for layer, entry in sorted(layers.items())
+    }
     out = _arguments_file(ctx, [
-        "check",
-        "--cells=" + _rlocationpath(ctx, files[0]),
-        "--circuit=" + _rlocationpath(ctx, files[1]),
-        "--pdk=" + pdk,
+        "electromigration",
+        "--report=" + _rlocationpath(ctx, report),
         "--block=" + info.block,
-        "--generator=" + info.generator,
-    ] + (["--spec=" + info.spec] if info.spec else []) + [
-        "--parameters-file=" + _rlocationpath(ctx, files[2]),
-    ] + (["--requirements-file=" + _rlocationpath(ctx, files[3])] if info.spec else []) + (
+    ] + (
         ["--no-electromigration-check=" + info.no_electromigration_check] if info.no_electromigration_check else []
     ) + [
         "--known=%s|%s|%s|%s" % (net, layer, entry["at_most"], entry["why"])
         for net, layers in sorted(info.known_overcurrents.get(pdk, {}).items())
         for layer, entry in sorted(layers.items())
-    ] + children.args + [
-        "--known-child=%s|%s|%s|%s|%s" % (field, net, layer, entry["at_most"], entry["why"])
-        for field, child in sorted(info.children.items())
-        for net, layers in sorted(child.known_overcurrents.get(pdk, {}).items())
-        for layer, entry in sorted(layers.items())
-    ] + [
-        "--simulation-manifest=" + _rlocationpath(ctx, simulations.manifest),
-    ] + [
-        "--simulation-results=" + _rlocationpath(ctx, result)
-        for result in simulations.results
-    ] + [
-        "--simulation-mismatch-results=" + _rlocationpath(ctx, result)
-        for result in simulations.mismatch_results
-    ])
+    ] + ["--known-child=" + entry for entry in known_children])
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results),
+        runfiles = ctx.runfiles(files = [out, report]),
     )]
 
 # The electromigration test's arguments, a file of them, one a line, which
 # the test reads (`@` and its path in the runfiles; see
-# ic/ledare/layout/electromigration/main.py): the cells and the circuit that
-# the layout action drew and its process, from the layout's LedareLayoutInfo;
-# the block's label, generator, spec, parameters and requirements on the
-# process, its target's no_electromigration_check and its
-# known_overcurrents there, and its children, each with what its own
-# target's known_overcurrents lists there, from its LedareBlockInfo; and
-# the DC states' and the activities' simulations, from the pool. With
-# those files in its runfiles.
+# ic/ledare/layout/reading.py): the check's report, which says
+# what the spec declares; the block's label, its target's
+# no_electromigration_check and its known_overcurrents on the process, and
+# what each of its children's own targets lists there, by the child's
+# target, from its LedareBlockInfo. With the report in its runfiles. The
+# layout (`layout`) gives the process.
 _electromigration_arguments = rule(
     implementation = _electromigration_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         # The block's `name_<pdk>_layout`.
         "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
-        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+        # The layout's `name_<pdk>_electromigration_report`.
+        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
     },
 )
 
-def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_size):
-    """The symmetry, matching and electromigration tests of a layout.
+def _layout_checks(name, block, pdk, known_asymmetry):
+    """The symmetry, matching and electromigration checks of a layout.
 
-    The tests of a block's layout on `pdk`. Rules build the symmetry and the electromigration tests' simulations
-    and every test's arguments
-    from the block's LedareBlockInfo and the layout's LedareLayoutInfo, at
-    analysis time; what is chosen when BUILD files load is stated here: the
-    targets' names, the tests' sizes and dependencies (the PDK that each
-    test imports), and whether the layout is known to fail the symmetry
-    test. See `ledare_block` for each test.
+    Each check of a block's layout on `pdk` is a build action that writes
+    its report whether or not the layout passes, and a test that reads it
+    and judges it by what the block lists (decisions/verification.md,
+    "Every check of a layout is a build action that writes its report,
+    ..."). Rules build the symmetry and the electromigration checks'
+    simulations, every check's report and every test's arguments from the
+    block's LedareBlockInfo and the layout's LedareLayoutInfo, at analysis
+    time; what is chosen when BUILD files load is stated here: the targets'
+    names, the programs' dependencies (the PDK that each imports), and
+    whether the layout is known to fail the symmetry test. The tests only
+    read their reports, so they are small. See `ledare_block` for each
+    test.
 
     Args:
       name: The targets' prefix, `<block>_<pdk>`, as `_layout_targets`'s,
@@ -2374,10 +2566,6 @@ def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_siz
       pdk: The process, one of the block's.
       known_asymmetry: Whether the layout is known to fail the symmetry
         test on `pdk` (`known_asymmetries`), which tags it "manual".
-      size: The matching test's size, the block's (`ledare_block`'s
-        `size`), as it draws its children's cells in its process.
-      electromigration_size: The electromigration test's size, the block's
-        (`ledare_block`'s `electromigration_size`).
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -2388,9 +2576,9 @@ def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_siz
 
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see
-    # ic/ledare/layout/mirror.py. The planner is the test's own program, as
+    # ic/ledare/layout/mirror.py. The planner is the check's own program, as
     # a spec check's is, which depends on the block's `name` and which the
-    # pool takes as its runner.
+    # pool and the report take as their runner.
     symmetry = name + "_symmetry"
     planner = symmetry + "_plan_tool"
     py_binary(
@@ -2414,25 +2602,33 @@ def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_siz
         tags = ["manual"],
         visibility = private,
     )
-    _symmetry_arguments(
-        name = symmetry + "_arguments",
+    _symmetry_report(
+        name = symmetry + "_report",
         testonly = True,
         block = block,
         layout = layout,
         extraction = extraction,
+        runner = ":" + planner,
         simulations = ":" + pool,
         tags = ["manual"],
         visibility = private,
     )
-    parallel_py_test(
+    _symmetry_arguments(
+        name = symmetry + "_arguments",
+        testonly = True,
+        block = block,
+        pdk = pdk,
+        report = ":" + symmetry + "_report",
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
         name = symmetry,
-        # Simulations are declared dependencies; this one-CPU test
-        # combines the complete calibration and checks the parasitics.
-        size = "medium",
-        main_module = "ic.ledare.layout.check",
+        size = "small",
+        main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + symmetry + "_arguments)"],
         data = [":" + symmetry + "_arguments"],
-        deps = deps,
+        deps = ["//ic/ledare/layout:reading"],
         tags = ["manual"] if known_asymmetry else [],
     )
 
@@ -2440,37 +2636,22 @@ def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_siz
     # layout action drew, as the golden test reads them; see
     # ic/ledare/layout/matching.py. The blocks that the block depends on,
     # each with the parameters that its own test checks it at, say which
-    # placed cells' shortfalls are their own tests'; the test draws those
+    # placed cells' shortfalls are their own tests'; the check draws those
     # cells in its process, to compare them with those placed.
-    matching = name + "_matching"
-    _matching_arguments(
-        name = matching + "_arguments",
-        testonly = True,
+    _matching_check(
+        name = name + "_matching",
         block = block,
-        drawn = layout,
         pdk = pdk,
-        tags = ["manual"],
-        visibility = private,
-    )
-    py_test(
-        name = matching,
-        size = size,
-        main_module = "ic.ledare.layout.matching",
-        args = ["@$(rlocationpath :" + matching + "_arguments)"],
-        data = [":" + matching + "_arguments"],
-        deps = [
-            block,
-            "//ic/ledare/layout:matching",
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ],
+        deps = [block, "//ic/ledare/pdk:" + pdk + "_descriptor"],
+        drawn = layout,
     )
 
     # The current in the layout's wires and cuts at the block's DC states
     # and over its activities' periods, at every MOSFET corner with every
     # passive corner and its use's supplies, against the PDK's limits at its
     # use's temperature, from the cells that the layout action drew; see
-    # ic/ledare/layout/electromigration.
-    # The planner is the test's own program, as the symmetry test's is.
+    # ic/ledare/layout/electromigration. The planner is the check's own
+    # program, as the symmetry check's is.
     electromigration = name + "_electromigration"
     planner = electromigration + "_plan_tool"
     py_binary(
@@ -2493,31 +2674,32 @@ def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_siz
         tags = ["manual"],
         visibility = private,
     )
+    _electromigration_report(
+        name = electromigration + "_report",
+        testonly = True,
+        block = block,
+        layout = layout,
+        runner = ":" + planner,
+        simulations = ":" + pool,
+        tags = ["manual"],
+        visibility = private,
+    )
     _electromigration_arguments(
         name = electromigration + "_arguments",
         testonly = True,
         block = block,
         layout = layout,
-        simulations = ":" + pool,
+        report = ":" + electromigration + "_report",
         tags = ["manual"],
         visibility = private,
     )
     py_test(
-        # Small unless the block says otherwise: it reads the cells and the
-        # pool's results, and builds and solves the nets' networks in a few
-        # seconds for DC states, but solves every time of each activity's
-        # period, which a block whose activities take long states
-        # (`electromigration_size`).
         name = electromigration,
-        size = electromigration_size,
-        main_module = "ic.ledare.layout.electromigration.main",
+        size = "small",
+        main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + electromigration + "_arguments)"],
         data = [":" + electromigration + "_arguments"],
-        deps = [
-            block,
-            "//ic/ledare/layout/electromigration:main",
-            "//ic/ledare/pdk:" + pdk + "_descriptor",
-        ],
+        deps = ["//ic/ledare/layout:reading"],
     )
 
 def _drawn_golden_arguments(ctx, info):
@@ -2956,7 +3138,6 @@ def _block_checks(
         layout,
         golden,
         size,
-        electromigration_size,
         shard_count,
         known_postlayout_failures,
         known_asymmetries,
@@ -2987,10 +3168,8 @@ def _block_checks(
         its block (`has_layout`), which the variant's parameters and
         requirements check against the block's LedareBlockInfo.
       golden: The golden file's path in the package.
-      size: The size of the layout's golden and matching tests, as
-        `ledare_block`'s `size` says.
-      electromigration_size: The size of the electromigration tests, as
-        `ledare_block`'s `electromigration_size` says.
+      size: The size of the layout's golden test, as `ledare_block`'s
+        `size` says.
       shard_count: The spec checks' shards, each an action.
       known_postlayout_failures: Dict from PDK name to why the block is
         known to fail its spec post-layout there.
@@ -3054,8 +3233,6 @@ def _block_checks(
             block = block,
             pdk = pdk,
             known_asymmetry = pdk in known_asymmetries,
-            size = size,
-            electromigration_size = electromigration_size,
         )
         if spec:
             reports.append(_spec_check(
@@ -3161,13 +3338,15 @@ def _qualification_table(name, table, reports, tags):
     )
 
 # The rules that write the arguments of a golden test, a sweep, the
-# electromigration test and the children test, and that build a parent's
-# or a variant's parameters and a variant's requirements, for Ledare's own
-# analysis tests (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
+# electromigration test and the children test, the electromigration
+# check's report, and that build a parent's or a variant's parameters and
+# a variant's requirements, for Ledare's own analysis tests
+# (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
 # ic/ledare/variant_test, ic/framework_tests), which make them on their
 # own to test how they fail, a variant's parameters from its block's
-# target alone, the electromigration test's arguments from a block's
-# provider with shortfalls that no fixture has, or the children test's of
+# target alone, the electromigration test's arguments and report from a
+# block's provider with shortfalls that no fixture has, or the children
+# test's of
 # a real parent whose children state lifetimes, which no fixture's do:
 # made by the macros, a failing one would break every test that reads it,
 # and a block's are private to its package. Blocks use the macros.
@@ -3177,6 +3356,7 @@ rules_for_tests = struct(
     golden_arguments = _golden_arguments,
     sweep_arguments = _sweep_arguments,
     electromigration_arguments = _electromigration_arguments,
+    electromigration_report = _electromigration_report,
     children_arguments = _children_arguments,
 )
 

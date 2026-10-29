@@ -1,14 +1,26 @@
-// Results of checking a block's layout: DRC, LVS, the symmetry of its
-// parasitics, how well its matched groups match, the current in its wires
-// and what sign-off checks.
+// Results of checking a block's layout: DRC, the symmetry of its
+// parasitics, how well its matched groups match and the current in its
+// wires. LVS's report is in lvs_report.proto, which the spec checks read,
+// and the sign-off report in ic/ledare/layout/signoff/report.proto, so
+// that a change to a check's report reruns only what reads it, no layout
+// or spec check (decisions/verification.md, "A report is in a file that
+// only its readers load").
 //
-// The layout tests of `ledare_block` write these (as textproto) to Bazel's
-// undeclared outputs. LVS runs as a build action, which writes its LvsReport
-// in binary for the LVS test and the post-layout spec test to read.
+// The checks of `ledare_block`'s layouts are build actions, each of which
+// writes its report in binary whether or not the layout passes
+// (`<block>_<pdk>_drc_report`, `_lvs_report`, `_symmetry_report`,
+// `_matching_report` and `_electromigration_report`), and a test that reads
+// it, judges it by what the block lists, and writes it as textproto to
+// Bazel's undeclared outputs, for people (decisions/verification.md, "Every
+// check of a layout is a build action that writes its report, ...").
 
 syntax = "proto3";
 
 package ledare;
+
+// LvsReport, which code that reads every check's report finds here too.
+import public "ic/ledare/layout/lvs_report.proto";
+import "ic/ledare/pdk/pdk.proto";
 
 message DrcReport {
   // The layout's top cell, which is named after the block's schematic module.
@@ -16,34 +28,46 @@ message DrcReport {
   string pdk = 2;
   // The DRC tools and rule decks, e.g. "magic drc(full)" or
   // "klayout gf180mcu.drc variant=D decks=all,-density", joined by "; " if
-  // there are more.
+  // there are more, for people; `decks` has each with all its options.
   string deck = 3;
   // The number of violations; the layout passes if this is zero.
+  int64 violations = 4;
+  // Every deck's, a rule that two decks name and describe alike counted
+  // once with the violations of both.
+  repeated DrcRule rules = 5;
+  // Each deck that the PDK's descriptor names, in the order run, with the
+  // options that it ran with and what it found.
+  repeated DrcDeck decks = 6;
+}
+
+// A DRC deck that ran, and what it found.
+message DrcDeck {
+  // Which of the descriptor's decks it is, as a hazard's answer names a deck
+  // (`DeckRules.deck` in ic/ledare/pdk/pdk.proto), so that a reader matches
+  // an answer to the deck that ran it.
+  DeckRules.Deck kind = 1;
+  // Magic's DRC style, e.g. "drc(full)", or the KLayout deck's file, e.g.
+  // "sky130A_mr.drc".
+  string deck = 2;
+  // What the descriptor runs it with, each "name=value": the KLayout deck's
+  // variables ("feol=true"), Magic's mask hints ("maskhints=RPM"); not
+  // those that Ledare sets for every run (the input, the top cell, the
+  // threads).
+  repeated string options = 3;
   int64 violations = 4;
   repeated DrcRule rules = 5;
 }
 
 // Violations of one rule.
 message DrcRule {
+  // The rule as the deck names it in its report, a KLayout deck's
+  // category, e.g. "ANT.1", as a hazard's answer names its rules
+  // (`DeckRules.rules`); empty for Magic, whose DRC names its rules only by
+  // their descriptions.
+  string name = 3;
   // The rule as the tool describes it.
   string description = 1;
   int64 violations = 2;
-}
-
-message LvsReport {
-  string cell = 1;
-  string pdk = 2;
-  // Whether the extracted layout and the schematic have the same devices,
-  // connections and pins.
-  bool netlists_match = 3;
-  // Whether the matched devices also have the same sizes.
-  bool properties_match = 4;
-  // netgen's final result.
-  string result = 5;
-  // The SHA-256 of the GDS file checked, in hex. An extracted netlist records
-  // the hash of the GDS it was extracted from, so that it can only be
-  // simulated with the LVS report of the same layout.
-  string gds_sha256 = 6;
 }
 
 // Whether the mirror images of nets have the same parasitics after layout,
@@ -128,7 +152,8 @@ message ParasiticRule {
   repeated MemberComparison shortfalls = 5;
   // Why the layout is known to fall short of the rule, or to leave it
   // unchecked, from `known_mismatches` in `ledare_block`; empty if it isn't
-  // listed.
+  // listed. The test marks it, from what the block lists: empty in the
+  // report action's.
   string known = 6;
   // For the drops: the current per unit finger at which the members were
   // compared, in amperes, and the standard deviation of the difference of
@@ -183,7 +208,8 @@ message MatchingReport {
   // Entries of the block's known_mismatches that name nothing measured, or
   // give no reason: a group that the layout doesn't have or doesn't check,
   // a rule that isn't measured for its group, or an empty reason. Each says
-  // which, e.g. "M3/M4: no such group".
+  // which, e.g. "M3/M4: no such group". The test lists them, from what the
+  // block lists: empty in the report action's.
   repeated string unknown = 5;
   // The cells placed in the cell that another block's code made and that
   // no test of its own draws, which fail the test: only a module of the
@@ -243,7 +269,8 @@ message MatchingRule {
   // block placed at sizes that no test of its own draws, is this layout's.
   bool inner = 7;
   // Why the block falls short of the rule on purpose, from its
-  // known_mismatches; empty if they don't list it.
+  // known_mismatches; empty if they don't list it. The test marks it: empty
+  // in the report action's.
   string known = 8;
 }
 
@@ -254,10 +281,28 @@ message MatchingRule {
 message ElectromigrationReport {
   string cell = 1;
   string pdk = 2;
-  // Why nothing was measured: the reason that the target gives in
-  // no_electromigration_check, or that the spec declares no DC state and
-  // no activity. Empty where the check measured.
+  // Why nothing was measured: that the spec declares no DC state and no
+  // activity, with its reasons, or that the target has no spec; in the
+  // test's, the reason that the target gives in no_electromigration_check.
+  // Empty where the check measured.
   string unchecked = 3;
+  // Why the spec declares no DC state, and why no activity, as its class
+  // statement says (`no_operating_point`, `no_activity`): what the check
+  // leaves out, and why. Empty where it declares them, and for a block
+  // without a spec.
+  string no_operating_point = 12;
+  string no_activity = 13;
+  // What the spec declares that the check reads, for people, "the DC state
+  // midway", "the activity cycling": what the test holds the target's
+  // opt-out to. Empty, with the reasons above, only for a block without a
+  // spec, as a spec that neither declares nor refuses a hook fails when its
+  // class is defined.
+  repeated string declared = 14;
+  // Where the spec declares either, what is wrong with what it says of its
+  // steered states, the states that hold an input of a differential pair
+  // above the other, which fails the test unless the target opts out;
+  // empty where nothing is.
+  string steering = 15;
   // The junction temperature that the use states, and the tabulated one
   // whose limits hold at it, in degrees Celsius.
   double temperature_c = 4;
@@ -333,7 +378,8 @@ message LayerCurrent {
   // between them) at its worst, or every cut, worst first.
   repeated WireCurrent over = 3;
   // For a layer that known_overcurrents lists: why, and the worst of its
-  // limit that it accepts.
+  // limit that it accepts. The test marks them, from what the block lists:
+  // empty in the report action's.
   string known = 4;
   double at_most = 5;
 }
@@ -390,68 +436,16 @@ message WireCurrent {
   // cell's own shapes are among them, or another instance's.
   string instance = 15;
   string instance_net = 16;
-  // For a wire over its limit, for a reader: the target of the child
-  // placed as `instance`, at its parameters, whose own known_overcurrents
-  // lists `instance_net` and the layer too. The shortfall counts against
-  // this layout all the same, whose known_overcurrents lists it, as this
-  // test has no figure of the child's own to compare with.
+  // For a wire over its limit: the target of the child that the cell
+  // places as `instance`, at that child's parameters, whose own test
+  // measures that cell; empty where `instance` is, or is no child placed
+  // at its parameters.
+  string child = 18;
+  // For a wire over its limit, for a reader: `child`, where its own
+  // known_overcurrents lists `instance_net` and the layer too. The
+  // shortfall counts against this layout all the same, whose
+  // known_overcurrents lists it, as this test has no figure of the child's
+  // own to compare with. The test marks it, from what the child lists:
+  // empty in the report action's.
   string inner = 17;
-}
-
-// What the checks of the hazards that sign-off checks found in a block's
-// layout and circuit on a PDK (ic/ledare/layout/signoff), the hazards of
-// the descriptor's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), and
-// each hazard that the descriptor answers as unchecked, with its reason;
-// see ic/ledare/docs/proposals/signoff.md, "The generic checks". A hazard
-// that a deck answers is the DRC test's (DrcReport).
-message SignoffReport {
-  string cell = 1;
-  string pdk = 2;
-  // What each check found, hazard by hazard in the catalogue's order: each
-  // item that falls short, worst first, and, of a check that holds a
-  // figure, its worst item where none does, so that a reader sees how near
-  // it came.
-  repeated SignoffFinding findings = 3;
-  // In the catalogue's order.
-  repeated UncheckedHazard unchecked = 4;
-}
-
-// An item that a check measured: where it is, its worst value against the
-// figure that holds it, and where it is that.
-message SignoffFinding {
-  // The hazard, by its field of `Signoff`, e.g. "voltages".
-  string hazard = 1;
-  // What the check measures there, as a block lists it in
-  // known_violations: a device and a quantity ("M3: V_GS"), a device's
-  // diffusion, a net and a layer ("vdd: m3").
-  string item = 2;
-  // Where in the cell, in um; unset for a check that reads the circuit
-  // alone.
-  optional double x_um = 3;
-  optional double y_um = 4;
-  // The worst value, the figure that holds it, in `unit`, and their ratio,
-  // above 1 where the item falls short; all 0 for a check that holds no
-  // figure but a rule, which reports only what breaks it.
-  double value = 5;
-  double limit = 6;
-  double ratio = 7;
-  string unit = 8;
-  // Where simulated: the DC state or the activity, by the name of the
-  // spec's method that builds it, and the condition, as
-  // `Condition.describe` says it. Empty for a check of the drawn cell or
-  // the circuit.
-  string state = 9;
-  string condition = 10;
-  // The figure's source, as the descriptor gives it, and whether the
-  // source states it as a guideline.
-  string source = 11;
-  bool guideline = 12;
-}
-
-// A hazard that the descriptor answers as unchecked.
-message UncheckedHazard {
-  // By its field of `Signoff`, e.g. "well_bias".
-  string hazard = 1;
-  // The descriptor's reason.
-  string reason = 2;
 }

@@ -6,16 +6,16 @@ its parameters on the process, all of which it reads from the block's `name`
 (decisions/verification.md, "A block's layout, LVS and extraction are rules
 that read its LedareBlockInfo, ..."). The rules that check it, LVS and
 extraction, and `name_<pdk>_gds`, which gives its GDS to other packages, read
-the layout's LedareLayoutInfo, as the symmetry test's pool and the spec
-checks' pools and reports do (ic/ledare/spec/simulation.bzl, report.bzl),
-and so do the rules that write the DRC, LVS, symmetry, matching and golden
-tests' arguments (ledare.bzl): the checks that measure the layout read what this drew
-rather than drawing it again. So a block's layout targets can be made in
-any package, from the block's target alone, as `ledare_variant` makes a
-variant's.
+the layout's LedareLayoutInfo, as do DRC, the symmetry, matching and
+electromigration checks' report actions and pools, and the spec checks'
+(ic/ledare/spec/simulation.bzl, report.bzl, ledare.bzl): the checks that
+measure the layout read what this drew rather than drawing it again. So a
+block's layout targets can be made in any package, from the block's target
+alone, as `ledare_variant` makes a variant's.
 """
 
 load("//ic/ledare:block_info.bzl", "LedareBlockInfo", "check_layout", "check_process")
+load("//ic/ledare:single_cpu.bzl", "single_cpu_action")
 
 # Ledare's rules and macros read and make these; blocks use `ledare_block`.
 visibility(["//ic/ledare/..."])
@@ -52,6 +52,18 @@ LedareExtractionInfo = provider(
         "layout": """The LedareLayoutInfo of the layout that it is
 extracted from, against which a check that reads both checks it
 (`extracted_netlist`).""",
+    },
+)
+
+LedareDrcInfo = provider(
+    doc = """DRC of a block's layout, as `layout_drc` runs it: a build action,
+whose report the DRC test reads.""",
+    fields = {
+        "files": """The directory of what DRC's action keeps of the decks'
+files: KLayout's report of where each violation is, `drc.lyrdb`, where a
+KLayout deck ran, the same wherever it ran.""",
+        "report": """The File of the DrcReport, binary, written whether or
+not the layout passes.""",
     },
 )
 
@@ -172,6 +184,61 @@ block_layout = rule(
         "gds": attr.output(mandatory = True),
         "pdk": attr.string(mandatory = True),
         "spice": attr.output(mandatory = True),
+    },
+)
+
+def _layout_drc_impl(ctx):
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    magic = ctx.attr._magic[DefaultInfo].files_to_run
+    klayout = ctx.attr._klayout[DefaultInfo].files_to_run
+    report = ctx.outputs.report
+    files = ctx.actions.declare_directory(ctx.attr.files)
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr._drc[DefaultInfo].files_to_run,
+        tools = [magic, klayout],
+        args = [
+            "drc-report",
+            "--gds=" + layout.gds.path,
+            "--pdk=" + layout.pdk,
+            "--magic=" + magic.executable.path,
+            "--klayout=" + klayout.executable.path,
+            "--report=" + report.path,
+            "--files=" + files.path,
+        ],
+        inputs = [layout.gds],
+        outputs = [report, files],
+        use_default_shell_env = True,
+        mnemonic = "LedareDrc",
+        progress_message = "Checking the layout of %{label} by its PDK's DRC decks",
+    )
+    return [
+        DefaultInfo(
+            files = depset([report, files]),
+            data_runfiles = ctx.runfiles(files = [report, files]),
+        ),
+        LedareDrcInfo(files = files, report = report),
+    ]
+
+# DRC of a layout with the decks that its PDK's descriptor names,
+# `name_<pdk>_drc_report` (`drc-report` of ic/ledare/layout/check.py): a
+# build action, which writes its report whether or not the layout passes,
+# and fails, with the decks' logs, where a deck does; the DRC test reads the
+# report, and so can any other target. On one CPU, as Ledare's actions are,
+# KLayout's deck on one thread. Its tools carry the files of the PDKs that
+# they read, every PDK's, as LVS's do.
+layout_drc = rule(
+    implementation = _layout_drc_impl,
+    attrs = {
+        # The name of the directory of what it keeps of the decks' files, in
+        # the package.
+        "files": attr.string(mandatory = True),
+        # The layout's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "report": attr.output(mandatory = True),
+        "_drc": attr.label(default = "//ic/ledare/layout:drc", executable = True, cfg = "exec"),
+        "_klayout": attr.label(default = "//tools/klayout:strmrun", executable = True, cfg = "exec"),
+        "_magic": attr.label(default = "//tools/magic", executable = True, cfg = "exec"),
     },
 )
 

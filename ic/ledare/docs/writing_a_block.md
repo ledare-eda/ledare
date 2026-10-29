@@ -534,7 +534,7 @@ class InverterSpec(
   def slewing(self, condition: Condition) -> Activity: ...
   ```
 
-  The electromigration test fails, before it measures, where an input of a
+  The electromigration test fails, whatever its check measured, where an input of a
   pair is held high by no marked hook and the spec doesn't refuse, and
   where a mark or a refusal has no pair to answer for; its report says how
   the pair splits its current at each steered DC state
@@ -937,7 +937,18 @@ the schematic's explicit geometric matching requirements ask of it
 [Checks](layout.md#checks)), an electromigration test
 (`:inverter_sky130A_electromigration`, below), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
-[Looking at a layout](#looking-at-a-layout)). `picture_explain`, from the
+[Looking at a layout](#looking-at-a-layout)). Each check of the layout,
+as each spec check, is a build action that writes its report, whether or
+not the layout passes, and a small test that reads it and judges it by
+what the block lists (below): the reports are
+`inverter_sky130A_<check>_report.binarypb` in `bazel-bin`
+(`:inverter_sky130A_drc_report`, `_lvs_report`, `_symmetry_report`,
+`_matching_report` and `_electromigration_report`), and each test writes
+its report, marked with what the block lists, as textproto to its
+outputs, `<check>_report.textproto` in
+`bazel-testlogs/ic/blocks/inverter/inverter_sky130A_<check>/test.outputs/`.
+So a change to what the block lists reruns only its tests, and a check
+runs once for its test and whatever else reads its report. `picture_explain`, from the
 same file, makes `:inverter_picture_explain`, which prints what each
 element of the block's picture became (`ic/blocks/inverter/BUILD.bazel`).
 The test that it explains on every PDK checks Ledare rather than the
@@ -995,11 +1006,11 @@ refuses DC states and activities (`no_operating_point` and
 test requires there and refuses where the spec declares either; it then
 reports the block as unchecked. A block that places others is measured
 with its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)).
-A variant states both of its own. The test is small unless the block
-says otherwise, `electromigration_size = "medium"`, with the time that it
-took and the load in a comment beside it, as it solves every time of
-each activity's period: the comparators' and the switched-capacitor
-stage's amplifiers' take 32 to 77 s at a load near 40 on 32 cores.
+A variant states both of its own. The check, which solves every time of
+each activity's period, runs in its report action, with no deadline of
+its own: the comparators' and the switched-capacitor stage's amplifiers'
+take 32 to 77 s at a load near 40 on 32 cores; the test, which reads the
+report, is small.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in

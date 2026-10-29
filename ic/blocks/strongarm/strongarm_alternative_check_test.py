@@ -6,10 +6,12 @@ layout that `--layout=module:function` names.
 The layout is drawn, checked and extracted once, LVS and the extraction one
 after the other (tests run with one worker, LEDARE_WORKERS=1 in .bazelrc).
 The symmetry check is the one that the default layout's
-:strongarm_<pdk>_symmetry runs (`check symmetry` in
-ic/ledare/layout/check.py), on this layout's extraction, with the block's
-known shortfalls that its BUILD file gives as `--known`. That target also
-passes the simulations of its calibration (`--simulation-manifest` and
+:strongarm_<pdk>_symmetry_report and :strongarm_<pdk>_symmetry run
+(`check symmetry-report` in ic/ledare/layout/check.py and `reading symmetry`
+in ic/ledare/layout/reading.py), on this layout's extraction: the action's
+measurement, then the test's judgement by the block's known shortfalls
+that its BUILD file gives as `--known`. That action also reads the
+simulations of its calibration (`--simulation-manifest` and
 `--simulation-results`), which measure the operating point that a spec
 names for its groups' drops; the StrongARM's spec names none, so without
 them the check is the same, and if it named one, the check would measure
@@ -33,7 +35,7 @@ from ic.blocks.strongarm.strongarm_four_tracks_layout import (
     strongarm_four_tracks_layout,
 )
 from ic.blocks.strongarm.strongarm_pb2 import StrongArmParameters
-from ic.ledare.layout import check, dummies, extracted, gds, verification_pb2
+from ic.ledare.layout import check, dummies, extracted, gds, reading, verification_pb2
 from ic.ledare.layout.layout import LayoutGenerator
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
@@ -105,9 +107,12 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
         # parasitic rules, but for those that KNOWN lists.
         self.assertIsNotNone(self.netlist, "no extraction: the layout fails LVS")
         assert self.netlist is not None
+        # The action measures, without what the block lists; the test reads
+        # its report and judges it by KNOWN.
+        report = self.directory / "symmetry_report.binarypb"
         status = check.main(
             [
-                "symmetry",
+                "symmetry-report",
                 f"--extracted={self.netlist}",
                 f"--circuit={self.circuit}",
                 f"--pdk={PDK}",
@@ -115,9 +120,11 @@ class StrongArmAlternativeCheckTest(unittest.TestCase):
                 "--spec=ic.blocks.strongarm.strongarm_spec:StrongArmSpec",
                 f"--parameters-file={self.params}",
                 f"--requirements-file={self.requirements}",
-                *KNOWN,
+                f"--report={report}",
             ]
         )
+        self.assertEqual(status, 0)
+        status = reading.main(["symmetry", f"--report={report}", *KNOWN])
         self.assertEqual(status, 0, "see symmetry_report.textproto")
 
 

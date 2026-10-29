@@ -16,22 +16,34 @@ fails_to_build_test = analysistest.make(
     attrs = {"message": attr.string(mandatory = True)},
 )
 
+def _fields(value):
+    """A struct's or a provider's fields, by name."""
+    return {field: getattr(value, field) for field in dir(value) if field not in ("to_json", "to_proto")}
+
 def _overcurrents_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    fields = {field: getattr(info, field) for field in dir(info) if field not in ("to_json", "to_proto")}
+    fields = _fields(info)
     fields["known_overcurrents"] = {pdk: json.decode(nets) for pdk, nets in ctx.attr.known_overcurrents.items()}
     fields["no_electromigration_check"] = None
+    children = {}
+    for field, child in info.children.items():
+        listed = json.decode(ctx.attr.children.get(field, "{}"))
+        children[field] = struct(**(_fields(child) | ({"known_overcurrents": listed} if listed else {})))
+    fields["children"] = children
     return [LedareBlockInfo(**fields)]
 
 # `block`'s LedareBlockInfo with `known_overcurrents` (by process, as
-# json.encode gives `ledare_block`'s) in place of its own, and no opt-out:
-# what a block whose wires fall short gives the rules that read it, for a
-# test of the arguments that they write, without a block that falls short,
-# whose test would need simulations of a DC state.
+# json.encode gives `ledare_block`'s) in place of its own, and no opt-out,
+# and with its children's `known_overcurrents` that `children` gives (by the
+# parent's field, each as json.encode gives a dict from process to nets) in
+# place of theirs: what a block whose wires fall short gives the rules that
+# read it, for a test of the arguments that they write, without a block that
+# falls short, whose test would need simulations of a DC state.
 overcurrents = rule(
     implementation = _overcurrents_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        "children": attr.string_dict(),
         "known_overcurrents": attr.string_dict(mandatory = True),
     },
 )

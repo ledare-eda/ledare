@@ -130,13 +130,6 @@ ledare_block(
         "strongarm_layout.py",
         "strongarm_spec.py",
     ],
-    # Medium: its electromigration test solves every time of its six
-    # activities' periods, and took 39 s on gf180mcuD and 57 s on sky130A
-    # (30 s there with the four that it had before the large input's), with
-    # 15 such tests at once at a load of 7 to 14 on 32 cores, and 54 and
-    # 69 s among 447 tests at a load near 40; with eight activities, at a
-    # load near 20, it ran past small's 60 s.
-    electromigration_size = "medium",
     generator = "strongarm:strongarm",
     known_mismatches = _PICTURE_SHORTFALLS,
     layout = "strongarm_layout:strongarm_layout",
@@ -329,6 +322,7 @@ _ALTERNATIVES = {
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:extracted",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:reading",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
@@ -341,12 +335,11 @@ _ALTERNATIVES = {
 
 # How well the four tracks' picture's matched groups match, as the block's
 # own :strongarm_<pdk>_matching measures the three levels', with the same
-# shortfalls: below the crossing the two pictures are the same. Small: it
-# draws the layout in its process, as no layout action draws it, which
-# derives its gaps in 9 and 18 lowerings, 1.3 and 1.7 s on a quiet
-# machine (gap 21 of ic/ledare/docs/proposals/routing_pictures.md), in 8
-# to 10 s in a `bazel test //...` at a load average of 35 to 51 on 32
-# cores.
+# shortfalls: below the crossing the two pictures are the same. Its report
+# action draws the layout in its process, as no layout action draws it,
+# which derives its gaps in 9 and 18 lowerings, 1.3 and 1.7 s on a quiet
+# machine (gap 21 of ic/ledare/docs/proposals/routing_pictures.md); the
+# test reads the report.
 [
     layout_matching_test(
         name = "strongarm_four_tracks_matching_test_" + pdk,

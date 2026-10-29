@@ -6,8 +6,9 @@ decisions 3, 4, 7 and 11. Step 1 is built (!273): [What it would find
 today](#what-it-would-find-today) gives what the probe found, and
 [Steps](#steps) the order and the merge requests that build the
 rest, of which 2a, the catalogue, is built (!275), 2b, the use's
-requirement renamed `ledare.Lifetime` (!276), and step 3, the
-invariants (!274). Electromigration belongs to
+requirement renamed `ledare.Lifetime` (!276), 2c, the checks' reports
+as build outputs (!277), and step 3, the invariants (!274).
+Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
 the pool that simulates their states, and the use's temperature and
@@ -290,13 +291,15 @@ Each check returns findings. A finding gives:
 - the state and condition, where simulated;
 - the source and whether it is a guideline.
 
-A `SignoffReport` (verification.proto) collects them, and lists every
-hazard that is unchecked with the descriptor's reason. The rows' tap
-check (`rows/taps.py`) calls the tap distance's module, so that drawing
-and checking hold to one rule. The tests are built as the
-electromigration test is: a rule in ledare.bzl writes their arguments
-from LedareBlockInfo and LedareLayoutInfo, and the report goes to
-Bazel's undeclared outputs.
+A `SignoffReport` (ic/ledare/layout/signoff/report.proto) collects them,
+and lists every hazard that is unchecked with the descriptor's reason.
+The rows' tap check (`rows/taps.py`) calls the tap distance's module, so
+that drawing and checking hold to one rule. The checks are built as the
+electromigration check is since step 2c: rules in ledare.bzl make a
+report action from LedareBlockInfo and LedareLayoutInfo, which writes
+the report whether or not the block passes, without what the block
+lists, and its test's arguments, the report and the block's entries,
+which the test judges it by.
 
 ### Conformance
 
@@ -331,15 +334,18 @@ simulation to sign-off.
   exceptions: a floating gate when the circuit is validated, a floating
   conductor in `Layout.finish`.
 - **Tests per block and PDK**, which `_layout_checks` makes beside the
-  matching and electromigration tests:
+  matching and electromigration tests, each, as every check's since
+  step 2c, a report action, `<test>_report`, and a test that reads its
+  report:
   - `:<block>_<pdk>_signoff` runs the checks that need no simulation,
     on the cell and the circuit that the layout action wrote
     (`LedareLayoutInfo`), in seconds.
   - `:<block>_<pdk>_voltages` runs the checks that read simulations,
-    from the electromigration test's pool.
-  - A hazard that a deck answers runs in `:<block>_<pdk>_drc`, which
-    runs every deck that the descriptor names; SKY130's antenna check
-    joins it.
+    from the electromigration check's pool.
+  - A hazard that a deck answers runs in DRC's action,
+    `:<block>_<pdk>_drc_report`, which runs every deck that the
+    descriptor names, and whose report `:<block>_<pdk>_drc` reads;
+    SKY130's antenna check joins it.
 - **A shortfall fails the test unless the block's BUILD.bazel lists
   it**, in `known_violations`, and a check with nothing to read fails
   unless `unchecked` names it. These two attributes serve every check,
@@ -363,7 +369,7 @@ simulation to sign-off.
     nothing more than `em` does.
   - The checks that need no simulation read each variant's cell and
     circuit, in seconds.
-  - A hazard that a deck answers counts in `DRC`, as the DRC test runs
+  - A hazard that a deck answers counts in `DRC`, as DRC's action runs
     it.
 
   There are two columns, as there are two tests: `signoff` for the
@@ -404,7 +410,7 @@ ledare_block(
   `electromigration`, `postlayout` (the spec after layout), and each
   hazard of the catalogue by its field (`antenna`, `tap_distance`,
   `voltages`, ...). A hazard that a deck answers has its own key,
-  though the DRC test runs it. LVS and the invariants take no entries
+  though DRC's action runs it. LVS and the invariants take no entries
   (below).
 - **An item is the shortfall as the check's failure names it**, so that
   an author copies it from the failure:
@@ -576,20 +582,22 @@ whose post-layout spec falls short too, since its post-layout tests are
 no longer manual ([Exceptions and opt-outs](#exceptions-and-opt-outs)).
 
 **The reports are build outputs.** DRC, matching, symmetry and
-electromigration are tests today, which write their reports to the
-tests' undeclared outputs, where no build action can read them. Each
-becomes a report action, which writes its report whether or not the
-block passes, and a test that reads it, as LVS
-(`name_<pdk>_lvs_report`) and the spec's checks are already. No check
-runs twice, and no test's verdict changes.
+electromigration were tests, which wrote their reports to the tests'
+undeclared outputs, where no build action can read them. Since step 2c
+(!277), each is a report action, which writes its report whether or not
+the block passes, and a test that reads it, as LVS
+(`name_<pdk>_lvs_report`) and the spec's checks are, so that the table
+reads the reports that the tests read, and no check runs twice.
 
 **Its words are the reports' and the descriptor's**, never the block
 author's: each report says what ran (a deck and its options, figures
-and their source), what it found, what the block lists and why, and
-what it left out and why. So each hazard's figures carry their source
-as a field, which `DescriptorTest` requires. A ratio has two
-significant figures, so that a change that moves one by less than that
-leaves the file as it was.
+and their source), what it found, and what it left out and why; what
+the block lists and why, the table reads from the block's
+LedareBlockInfo beside the reports, as the tests do, since a report
+action measures without it (step 2c). So each hazard's figures carry
+their source as a field, which `DescriptorTest` requires. A ratio has
+two significant figures, so that a change that moves one by less than
+that leaves the file as it was.
 
 ### Adding a PDK, adding a hazard
 
@@ -627,9 +635,10 @@ antennas already: `antenna.rb`, which `decks=all,-density` keeps, the
 ratios of drm_08 with the diode credit of ANT.16.
 
 The check: a third deck kind, `Verification.magic_antenna`, which
-`eda.py` runs after extraction in the DRC test, as `pdk_drc` runs the
-others. It counts the violations that `antennacheck debug` prints, one
-block per gate and plane, not Magic's feedback entries. Its answers:
+`eda.py` runs after extraction in DRC's action, as `pdk_drc` runs the
+others, a deck of the DRC report's (`DrcDeck`, 2c). It counts the
+violations that `antennacheck debug` prints, one block per gate and
+plane, not Magic's feedback entries. Its answers:
 - sky130A: `deck { MAGIC_ANTENNA }`;
 - gf180mcuD: `deck { KLAYOUT_DRC, rules: ... }`, naming the 24
   categories that the deck reports, not drm_08's ANT.1 to ANT.15. They
@@ -1428,7 +1437,7 @@ order in which they're built, below the list.
    includes:
    - `DescriptorTest`'s completeness;
    - DRC's, matching's, symmetry's and electromigration's report
-     actions, with their tests reading them;
+     actions, with their tests reading them. **Built** (!277);
    - the sign-off table of every block and variant, and its check
      (decision 9);
    - `max_tap_distance_nm` moved to `signoff.tap_distance`, as one step
@@ -1486,8 +1495,9 @@ order in which they're built, below the list.
    of MOSFETs without ports or a gate on a net that nothing drives, which
    now have ports (framework_feedback.md); no fixture drew a floating
    conductor, nor did any block, as the probe found.
-4. **SKY130's antenna rules**: Magic's `antennacheck` in the DRC test,
-   and the conformance fixture on both PDKs.
+4. **SKY130's antenna rules**: Magic's `antennacheck` in DRC's action,
+   whose report the DRC test reads, and the conformance fixture on both
+   PDKs.
 5. **The tap distance by its context**: GF180MCU's LU.3 and LU.4 table
    (its 5/6 V devices have their 15 µm since 2a), and sky130A's 6 µm
    (decision 4),
@@ -1552,13 +1562,13 @@ it reads, and what else is in flight:
 |---|---|---|---|
 | 2a (!275, built) | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
 | 2b (!276, built) | 2 | The use's requirement, then `ledare.Electromigration`, renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
-| 2c | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports | !271 merged |
+| 2c (!277, built) | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports and judging them by what the block lists, which no action reads | !271 merged |
 | 2d-1 | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md) | 2d-1 |
 | 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
-| 2e | 2 | The sign-off table of every block and variant, and its check. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what the block lists, and why; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
+| 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
-| 4 | 4 | Magic's antenna check in the DRC test, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
+| 4 | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |

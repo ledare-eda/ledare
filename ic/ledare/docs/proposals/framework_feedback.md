@@ -270,20 +270,19 @@ history.
   reads no deck; the conformance tests check simulation only.
   *Proposal:* a test per descriptor that compares the rules it states
   with the deck's.
-- **A parent's test can't read a child's own electromigration figures**
-  (!256). The electromigration test writes its report to its undeclared
-  outputs, no build output, so a parent's test, which measures its
-  children's cells in it flat, can't compare a wire in a child's cell
-  with the child's own figure, as the matching test's rule compares a
-  placed block's quantities ("by as much"). So every shortfall that it
-  finds is the parent's, which lists it, in a child's cell too, though
-  the child's own test may list it as well: the report only marks it
-  (`inner`). The child's currents are its own pool's cached outputs and
-  measuring its cell takes 1 to 4 s; what is missing is a way for the
-  child's report to reach the parent's test. *Proposal:* the check as an
-  action that writes its report, as a spec check's is, and a test that
-  reads it, so that a parent's test reads its children's reports and
-  credits a shortfall to a child that finds it by as much.
+- **A parent's test doesn't read a child's own electromigration
+  figures** (!256, !277). A parent's check measures its children's cells
+  in it flat, and doesn't compare a wire in a child's cell with the
+  child's own figure, as the matching test's rule compares a placed
+  block's quantities ("by as much"). So every shortfall that it finds is
+  the parent's, which lists it, in a child's cell too, though the
+  child's own test may list it as well: the report only marks it
+  (`inner`). The check is an action that writes its report since !277,
+  `name_<pdk>_electromigration_report`, which another target can read,
+  and its action names the child whose cell holds a wire
+  (`WireCurrent.child`). *Proposal:* a parent's test that reads its
+  children's reports beside its own and credits a shortfall to a child
+  that finds it by as much.
 
 ## Footguns
 
@@ -1157,17 +1156,23 @@ history.
   in scratch code, as the reports are test outputs, not build outputs.
   Moving the check into a package of modules (!261) took it again, for
   the 58 targets of the blocks and of Ledare's own tests, byte for byte.
+  Making the checks report actions (!277) took it once more, the 24
+  reports of three blocks' four checks against the old tests' outputs,
+  with the fields that only a test marks now left out.
   *Proposal:* a tool that compares two runs' reports of a check, target
-  by target, within a tolerance, and lists what moved; with reports as
-  build outputs (above), a rule that compares them with the target
+  by target, within a tolerance, and lists what moved; with the reports
+  build outputs since !277, a rule that compares them with the target
   branch's.
 - **`bazel run` of a test skips the `--test_env` that caps its threads**
   (!271). .bazelrc caps BLAS and OpenMP to one thread for `test` alone, so
   running an electromigration test's binary with `bazel run`, to see a
   check that ran past its test's limit, took up to 31 threads in numpy's
-  BLAS, at a load of 30 on a shared machine. *Proposal:* Ledare's test
-  mains cap their numeric libraries' threads themselves, as `ty` and Ruff
-  are capped, so that a run outside the test runner keeps to one CPU.
+  BLAS, at a load of 30 on a shared machine. The checks run in report
+  actions since !277, which get the caps from their environment
+  (`single_cpu_action`), but a test or a check's program run by hand
+  doesn't. *Proposal:* Ledare's mains cap their numeric libraries'
+  threads themselves, as `ty` and Ruff are capped, so that a run outside
+  Bazel keeps to one CPU.
 - **An activity's electromigration test grows with its period's times**
   (!271). The check takes each cross-section's current at every time of
   the period (`figures.over_period`), so the folded cascode's slewing at
@@ -1175,8 +1180,11 @@ history.
   test's 60 s, its check 7 min alone, where at a 200th of a phase, whose
   figures were within 0.01, its test took 54 s, and 67 to 77 s among 447
   tests at a load near 40; the comparators' six activities take 32 to
-  69 s, and four blocks now state their test medium
-  (`electromigration_size`).
+  69 s, and four blocks stated their test medium
+  (`electromigration_size`). Since !277 the check runs in a report action,
+  which has no deadline, and its test only reads the report, so nothing
+  but Bazel's progress lines says that a check grew: the StrongARM's
+  took 31 and 45 s on a quiet machine.
   *Proposal:* measure where the check's time goes over a period, and cut
   it there, before more blocks declare activities.
 
@@ -1197,8 +1205,9 @@ history.
   (!273). Reading the electromigration pools' terminal voltages took
   the probe a reader of its own:
   - It parses each test's file of arguments and resolves its runfiles
-    by hand. An empty tree of results has no runfiles, which
-    `Results.from_runfiles` skips and a reader must skip too.
+    by hand (since !277, the report action's arguments name the pool's
+    files, by their paths). An empty tree of results has no runfiles,
+    which `Results.from_runfiles` skips and a reader must skip too.
   - It builds the spec through `main._spec` and binds `catalog`.
   - It reads each bench's `_prepared` data, and the nets `n<k>_<t>` and
     `metered<k>_<t>` by `operating_point._flat_devices`' order.
@@ -1206,8 +1215,33 @@ history.
   Every measurement of a pool is there, but nothing outside the check
   can ask for it by name. *Proposal:* a public reader that gives a
   target's pool as its benches with their prepared data, from the
-  test's arguments; the voltage check's readers (signoff.md, step 6)
-  are its first users.
+  report action's arguments; the voltage check's readers (signoff.md,
+  step 6) are its first users.
+
+- **An edit of eda.py reruns every spec check's planning and reports**
+  (!277). The spec checks' runner reads the extracted netlist's marks,
+  `extracted_from`, `naming_error` and `device_points`, from eda.py
+  (through extracted.py and places.py), which also runs DRC, LVS and
+  extraction, so a change to how a deck runs, as step 4's antenna check
+  in `pdk_drc`, reruns every spec check's planning and reports. On three
+  blocks, !277's edits of eda.py and of the reports' proto, either of
+  which would have, reran 336 planning actions (1170 s at a load under
+  20) and 12 reports, none of whose outputs changed, and no simulation.
+  An edit of a check's report no longer does: !277 moved LVS's report,
+  which the runner reads, into a file of its own
+  (decisions/verification.md, "A report is in a file that only its
+  readers load"). *Proposal:* the
+  extracted netlist's marks, which extract.py writes and the runner
+  reads, in a module of their own that eda.py imports.
+- **An action's CPU time is in no log** (!277). Measuring what making the
+  checks report actions cost took `--run_under=/usr/bin/time` for the
+  tests, and for the actions their command lines from `bazel aquery`,
+  rerun by hand under `/usr/bin/time` in the execution root, in scratch
+  code: the execution log gives a spawn's wall time and peak memory, not
+  its CPU, and a cached test's time is its first run's, at that run's
+  load. *Proposal:* a tool that runs a target's actions of the given
+  mnemonics again under `time`, outputs aside, and prints their wall and
+  CPU times.
 
 ## Deferred
 

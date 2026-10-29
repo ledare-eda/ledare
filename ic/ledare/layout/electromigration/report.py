@@ -1,23 +1,32 @@
-"""What fails an electromigration report, and what it says: a wire or cut
+"""The electromigration test's verdict on its check's report, from the
+report alone (`judge`): its target's opt-out, which must say what the spec
+declares (`opt_out_problem`), the spec's steered states, and a wire or cut
 over its limit on a net and layer that the target's `known_overcurrents`
 doesn't list or bound, and an entry that no longer falls short or names
-nothing (`known_problems`, `Known`); the wires in a child's cell whose own
-target lists them too, marked for a reader (`mark_inner`, `Placed`); and
-the report for people (`summary`)."""
+nothing (`known_problems`, `Known`); the wires in a child's cell whose
+child's own target lists them too, marked for a reader (`mark_inner`);
+the report for people (`summary`); and the check as its action measures it
+and its test judges it, in one process (`check`, `Placed`). Apart from the
+action's program, so that an edit of how the test judges reruns no
+action (decisions/verification.md, "No action's program contains a test's
+judging code")."""
 
 from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from typing import Any
 
-from ic.ledare import child as child_lib
 from ic.ledare.child import Child
+from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
-from ic.ledare.layout.electromigration.entering import At
-from ic.ledare.layout.tech import NODE_LAYERS
-from ic.ledare.schematic.schematic import Block
+from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration.check import measure_target
+from ic.ledare.layout.electromigration.entering import At, Measured
+from ic.ledare.layout.tech import NODE_LAYERS, Tech
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import Spec
 
 
 @dataclass(frozen=True)
@@ -40,29 +49,20 @@ def known_overcurrents(entries: Sequence[str]) -> dict[tuple[str, str], Known]:
     return found
 
 
-def placed(
-    children: Sequence[str],
-    known: Sequence[str],
-    locate: Callable[[str], Path] = Path,
-) -> list[Placed]:
-    """The children that `--child` arguments name (`child.parse`, their
-    parameters read from the files that `locate` finds), each with what its
-    own target's known_overcurrents lists, from `--known-child` arguments,
-    "<field>|<net>|<layer>|<at_most>|<why>"."""
-    by_field: dict[str, list[str]] = defaultdict(list)
-    for entry in known:
-        field_, _, rest = entry.partition("|")
-        by_field[field_].append(rest)
-    found = [child_lib.parse(argument, locate) for argument in children]
-    unknown = sorted(set(by_field) - {c.field for c in found})
-    if unknown:
-        raise ValueError(f"--known-child names no child's field: {', '.join(unknown)}")
-    return [Placed(c, known_overcurrents(by_field.get(c.field, []))) for c in found]
+def known_children(entries: Sequence[str]) -> dict[str, dict[tuple[str, str], Known]]:
+    """What each child's own target lists, from `--known-child` arguments,
+    "<target>|<net>|<layer>|<at_most>|<why>", by the child's target, then
+    the net as the child names it and the layer."""
+    by_target: dict[str, list[str]] = defaultdict(list)
+    for entry in entries:
+        target, _, rest = entry.partition("|")
+        by_target[target].append(rest)
+    return {target: known_overcurrents(rest) for target, rest in by_target.items()}
 
 
 @dataclass(frozen=True)
 class Placed:
-    """A child that a parent places, as the parent's test reads it: the
+    """A child that a parent places, as the parent's check reads it: the
     child (ic/ledare/child.py), and what its own target's
     `known_overcurrents` lists on the process, by the net as the child
     names it and the layer."""
@@ -73,43 +73,22 @@ class Placed:
 
 def mark_inner(
     report: verification_pb2.ElectromigrationReport,
-    schematic: Block,
-    children: Sequence[Placed],
+    children: Mapping[str, Mapping[tuple[str, str], Known]],
 ) -> None:
     """Marks, for a reader, each wire and cut over its limit in `report`
-    that a child's own target lists too (`WireCurrent.inner`): one that
-    the cell of an instance one level down holds whole (`instance`), which
-    `schematic`, the parent's, places as one of `children`, by the child's
-    generator at its parameters, whose own `known_overcurrents` lists the
-    net as the child names it (`instance_net`) and the layer. It is
+    whose child (`WireCurrent.child`, `mark_children`) lists, in what its
+    own target lists, `children` by its target, the net as the child names
+    it (`instance_net`) and the layer too (`WireCurrent.inner`). It is
     information only: the shortfall counts against the parent all the
     same, which lists it in its own `known_overcurrents`, as the parent's
     test has no figure of the child's own to compare its own with
-    (decisions/verification.md, "A block of blocks is measured flat, ...").
-    It doesn't check that the cell placed is the one that the child's own
-    test measures, which the matching test checks ("A cell placed that
-    another block's code made is one that a block's own test draws, ...")."""
+    (decisions/verification.md, "A block of blocks is measured flat,
+    ...")."""
     for net in report.nets:
         for measured in net.layers:
             for wire in measured.over:
-                placed = schematic.blocks.get(wire.instance) if wire.instance else None
-                origin = placed.origin if placed is not None else None
-                if origin is None:
-                    continue
-                child = next(
-                    (
-                        c
-                        for c in children
-                        if c.child.generator is origin.generator
-                        and c.child.parameters == origin.parameters
-                    ),
-                    None,
-                )
-                if (
-                    child is not None
-                    and (wire.instance_net, measured.layer) in child.known
-                ):
-                    wire.inner = child.child.target
+                if (wire.instance_net, measured.layer) in children.get(wire.child, {}):
+                    wire.inner = wire.child
 
 
 def known_problems(
@@ -276,3 +255,102 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
         lines.append("  Current with no way out as drawn:")
         lines += [f"    {line}" for line in report.error.splitlines()]
     return "\n".join(lines)
+
+
+def opt_out_problem(
+    report: verification_pb2.ElectromigrationReport, no_check: str, target: str
+) -> str | None:
+    """What is wrong with a target's `no_electromigration_check`, `no_check`
+    ("" for none), given what its block's spec declares, as `report` says
+    (`declare`): the check needs it where nothing declares a DC state or an
+    activity, and refuses it where the spec declares one, so that it can't
+    go stale. A report without declarations and refusals is of a block
+    without a spec, as a spec that neither declares nor refuses a hook fails
+    when its class is defined."""
+    hooks = list(report.declared)
+    if hooks and no_check:
+        return (
+            f"{target} lists no_electromigration_check ({no_check!r}), but its "
+            f"spec declares {', '.join(hooks)}, which the check reads: remove it "
+            "from its BUILD.bazel"
+        )
+    if not hooks and not no_check:
+        why = (
+            "has a spec that declares no DC state and no activity "
+            f"(no_operating_point={report.no_operating_point!r}, "
+            f"no_activity={report.no_activity!r})"
+            if report.no_operating_point or report.no_activity
+            else "has no spec"
+        )
+        return (
+            f"{target} {why}, so the electromigration check has nothing to read: "
+            'its target says so, with why, in its BUILD.bazel: no_electromigration_check = "why"'
+        )
+    return None
+
+
+def judge(
+    report: verification_pb2.ElectromigrationReport,
+    target: str,
+    no_check: str,
+    known: Mapping[tuple[str, str], Known],
+    children: Mapping[str, Mapping[tuple[str, str], Known]] | None = None,
+) -> list[str]:
+    """What fails `report`, which `target`'s check action wrote, from the
+    report alone: its target's opt-out (`no_check`) must say what the spec
+    declares (`opt_out_problem`), and the spec of a block with a
+    differential pair at its inputs must say which of its hooks hold each
+    input above the other, or why its use doesn't (`steering`), either
+    failing it whatever was measured; what kept the check from measuring,
+    and current with no way out (`error`); and a shortfall must be what
+    `known` lists, in a child's cell too, which it marks where the child's
+    own target lists it (`children`, by the child's target; `mark_inner`);
+    a listed one is stale where the check measures nothing. It marks
+    `report` as the target sees it: unchecked for the opt-out's reason, and
+    each listed layer with its entry."""
+    problem = opt_out_problem(report, no_check, target)
+    if problem is None and not no_check and report.steering:
+        problem = report.steering
+    if problem is not None:
+        return [problem]
+    if no_check:
+        report.unchecked = no_check
+    if report.unchecked:
+        return [
+            f"known_overcurrents lists {layer} of {net}, which the check doesn't "
+            f"measure on {report.pdk}: {report.unchecked}"
+            for net, layer in sorted(known)
+        ]
+    if not report.states and not report.activities:
+        # Nothing measured: the use, the layout or the circuit that the
+        # check couldn't take as they are.
+        return [report.error or f"the check measured nothing of {report.cell}"]
+    mark_inner(report, children or {})
+    return report.error.splitlines() + known_problems(report, known)
+
+
+def check(
+    cell: Cell,
+    package: circuit_pb2.Package,
+    tech: Tech,
+    spec: Spec[Any, Any] | None,
+    target: str,
+    no_check: str,
+    known: Mapping[tuple[str, str], Known],
+    simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
+    children: Sequence[Placed] = (),
+) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+    """The electromigration check of `cell`, the layout of `package`, by
+    `target`, whose block's spec is `spec` (None for a block without one),
+    on `tech`'s PDK, as its action measures it
+    (`measure_target`) and its test judges it (`judge`), in one process: its
+    report and what fails it. `simulate` gives each DC state's currents and
+    each activity's at each condition; `children` are the children with
+    what their own targets list."""
+    report = measure_target(
+        cell, package, tech, spec, target, simulate, [p.child for p in children]
+    )
+    problems = judge(
+        report, target, no_check, known, {p.child.target: p.known for p in children}
+    )
+    return report, problems

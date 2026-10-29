@@ -17,15 +17,21 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import names, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.check import (
-    check,
+    declare,
     differential_inputs,
     measure_layout,
-    opt_out_problem,
     steered_splits,
     steering_problem,
 )
 from ic.ledare.layout.electromigration.entering import At, Measured
-from ic.ledare.layout.electromigration.report import Known, Placed, summary
+from ic.ledare.layout.electromigration.report import (
+    Known,
+    Placed,
+    check,
+    judge,
+    opt_out_problem,
+    summary,
+)
 from ic.ledare.layout.electromigration.simulation import conditions_of
 from ic.ledare.layout.electromigration.testing import (
     GF180,
@@ -99,7 +105,6 @@ def _check_chain(
         package,
         TECH,
         spec,
-        BiasedSpec,
         "//t:chain",
         no_check,
         known or {},
@@ -386,22 +391,69 @@ class OptOutTest(unittest.TestCase):
 
     def test_the_opt_out_says_what_the_spec_does(self) -> None:
         """None is needed where the spec declares a DC state or an activity,
-        and one where it declares neither or there is no spec."""
-        self.assertIsNone(opt_out_problem(BiasedSpec, "", "//t:a"))
-        self.assertIsNone(opt_out_problem(LogicSpec, "", "//t:a"))
-        self.assertIsNone(opt_out_problem(IdleSpec, "logic", "//t:a"))
-        self.assertIsNone(opt_out_problem(None, "no spec yet", "//t:a"))
+        and one where it declares neither or there is no spec, as the
+        report says what the spec declares."""
+        _, package = drawn_inverter()
+
+        def declared_by(
+            spec_class: type[Spec[units_pb2.Length, Use]] | None,
+        ) -> verification_pb2.ElectromigrationReport:
+            report = verification_pb2.ElectromigrationReport(cell="a")
+            declare(report, spec_class, package, "//t:a")
+            return report
+
+        self.assertIsNone(opt_out_problem(declared_by(BiasedSpec), "", "//t:a"))
+        self.assertIsNone(opt_out_problem(declared_by(LogicSpec), "", "//t:a"))
+        self.assertIsNone(opt_out_problem(declared_by(IdleSpec), "logic", "//t:a"))
+        self.assertIsNone(opt_out_problem(declared_by(None), "no spec yet", "//t:a"))
         self.assertEqual(
-            opt_out_problem(None, "", "//t:a"),
+            opt_out_problem(declared_by(None), "", "//t:a"),
             "//t:a has no spec, so the electromigration check has nothing to read: "
             'its target says so, with why, in its BUILD.bazel: no_electromigration_check = "why"',
         )
         self.assertEqual(
-            opt_out_problem(BiasedSpec, "logic", "//t:a"),
+            opt_out_problem(declared_by(BiasedSpec), "logic", "//t:a"),
             "//t:a lists no_electromigration_check ('logic'), but its spec declares "
             "the DC state midway, which the check reads: remove it from its "
             "BUILD.bazel",
         )
+
+    def test_the_report_says_what_the_spec_declares_and_refuses(self) -> None:
+        """A spec that declares DC states and refuses activities, and one
+        that declares activities and refuses DC states: the report of what
+        the check measured says what each declares and why it declares none
+        of the other, as does that of a spec that refuses both."""
+        for spec, declared, no_operating_point, no_activity in (
+            (
+                inverter_spec(),
+                ["the DC state midway"],
+                "",
+                "the inverter held midway, biased at DC",
+            ),
+            (
+                inverter_spec(cls=LogicSpec),
+                ["the activity cycling"],
+                "CMOS logic: no current at rest but leakage",
+                "",
+            ),
+            (
+                inverter_spec(cls=IdleSpec),
+                [],
+                "CMOS logic: no current at rest but leakage",
+                "a fixture whose input nothing drives",
+            ),
+        ):
+            with self.subTest(spec=type(spec).__name__):
+                report, _ = check_inverter(spec)
+                self.assertEqual(
+                    (
+                        list(report.declared),
+                        report.no_operating_point,
+                        report.no_activity,
+                    ),
+                    (declared, no_operating_point, no_activity),
+                )
+                self.assertEqual(report.steering, "")
 
     def test_an_unchecked_layout_simulates_nothing(self) -> None:
         """A target that opts out, a block without a spec, and a spec that
@@ -675,27 +727,31 @@ class SteeringTest(unittest.TestCase):
             steering_problem(_Wrong, self.pair, "//t:pair") or "",
         )
 
-    def test_the_check_fails_before_it_measures(self) -> None:
-        """The target's check fails on it, simulating nothing, unless the
-        target opts out, where the check reads nothing."""
-        cell, _ = drawn_inverter()
-        spec = _Balanced(
-            differential_pair(units.um(2), GF180),
-            GF180,
-            units.um(2),
-            requirements=Use(lifetime=lifetime(125, (1.0,))),
+    def test_the_test_fails_on_it_whatever_was_measured(self) -> None:
+        """The target's test fails on it alone, whatever its action
+        measured, unless the target opts out, where the check reads
+        nothing."""
+        measured = verification_pb2.ElectromigrationReport(
+            cell="inv", pdk="gf180mcuD", states=["midway"], error="no way out"
         )
-        report, problems = check(
-            cell, self.inverter, TECH, spec, _Balanced, "//t:inv", "", {}, _unsimulated
+        declare(measured, _Balanced, self.inverter, "//t:inv")
+        self.assertIn("says no_steering='a follower of a DC level'", measured.steering)
+        problems = judge(measured, "//t:inv", "", {})
+        self.assertEqual(problems, [measured.steering])
+        unchecked = verification_pb2.ElectromigrationReport(
+            cell="pair", pdk="gf180mcuD", unchecked="its spec declares neither"
         )
-        self.assertEqual(len(problems), 1)
-        self.assertIn("says no_steering='a follower of a DC level'", problems[0])
-        self.assertEqual(list(report.nets), [])
-        idle = inverter_spec(cls=IdleSpec)
-        report, problems = check(
-            cell, self.pair, TECH, idle, IdleSpec, "//t:pair", "logic", {}, _unsimulated
+        declare(unchecked, IdleSpec, self.pair, "//t:pair")
+        self.assertEqual(unchecked.steering, "")
+        problems = judge(unchecked, "//t:pair", "logic", {})
+        self.assertEqual((unchecked.unchecked, problems), ("logic", []))
+        # Nothing measured and no error: the test fails, saying so.
+        bare = verification_pb2.ElectromigrationReport(
+            cell="inv", pdk="gf180mcuD", declared=["the DC state midway"]
         )
-        self.assertEqual((report.unchecked, problems), ("logic", []))
+        self.assertEqual(
+            judge(bare, "//t:inv", "", {}), ["the check measured nothing of inv"]
+        )
 
     def test_how_the_pair_splits_its_current(self) -> None:
         """At each steered DC state, the share through the drains of the

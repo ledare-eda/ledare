@@ -468,7 +468,9 @@ kernel's and a launcher's; on a loaded machine a session that took about
 build with the cause only in the build's output. In-process simulation
 keeps its deadline: `kernel.execute` takes one from each caller,
 `preparation.local` (sweeps' and standalone tools' specs) and `Simulator`
-(a sweep's operating points and other direct simulations).
+(a sweep's operating points and other direct simulations). The report
+actions of a layout's checks have none either (verification.md, "A report
+action has no deadline of its own, ...").
 *Rejected:* deadlines measured per block (the deadline is in every
 action's key, so changing it reruns the block's simulations, and a heavier
 load still exceeds it); one generous fixed deadline (in every action's key
@@ -573,9 +575,10 @@ with the symmetry test's, which has no report).
 Bazel counts an action or test as one CPU, so a tool that spreads over
 the machine in each of its concurrent actions oversubscribes it. Tests
 get `LEDARE_WORKERS=1` and one BLAS/OpenMP thread (`OMP_NUM_THREADS`,
-`OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`) from .bazelrc; simulation and
-planning actions reserve `cpu: 1` with the same environment
-(single_cpu.bzl, simulation.bzl); ty runs with `TY_MAX_PARALLELISM=1`,
+`OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`) from .bazelrc; simulation,
+planning and report actions reserve `cpu: 1` with the same environment
+(single_cpu.bzl, simulation.bzl, report.bzl, and the layout checks'
+reports in layout.bzl and ledare.bzl); ty runs with `TY_MAX_PARALLELISM=1`,
 the Ruff launchers set `RAYON_NUM_THREADS=1`, rustc gets
 `codegen_units=1`, LLD `--threads=1` in the target and exec
 configurations, and the schematic parser's Rust test `--test-threads=1`.

@@ -87,32 +87,37 @@ that its variants, which may place a child at other sizes, are reported,
 all their shortfalls the parent's.
 
 A block lists the rules that its groups fall short of on purpose
-(`known_mismatches` in its BUILD file), and its test,
-`:<block>_<pdk>_matching` (`main`), passes if the rules that fall short
-are exactly those, and it places no cell of another block's code that no
-test of its own checks. Groups of resistors, capacitors and instances are
-listed as not checked, until they have rules of their own.
+(`known_mismatches` in its BUILD file). Its check is a build action,
+`:<block>_<pdk>_matching_report` (`report`, the command), which measures
+the layout and writes its MatchingReport, binary, whether or not it
+passes, without what the block lists; and a test, `:<block>_<pdk>_matching`
+(ic/ledare/layout/reading.py's `matching`, with matching_reading.py's
+verdict, which this program doesn't contain), which reads that report and
+passes if the rules that fall short are exactly those that the block
+lists, and it places no cell of another block's code that no test of its
+own checks. Groups of resistors, capacitors and instances are listed as
+not checked, until they have rules of their own.
 
-    matching --layout=module:generator --parameters-file=<rlocation>
-             --pdk=<pdk> [--cells=<rlocation>]
-             [--known=<group>|<rule>|<why> ...]
-             [--tested=<module:generator>|<rlocation> ...]
-             [--other=<target>|<module:function>|<module>,... ...]
-             [@<rlocation>]
+    matching report --layout=module:generator --parameters-file=<path>
+                    --pdk=<pdk> [--cells=<path>]
+                    [--tested=<module:generator>|<path> ...]
+                    [--other=<target>|<module:function>|<module>,... ...]
+                    --report=<path>
 
 With `--cells`, the cells that the block's layout action drew (a binary
-Library), the test reads the layout rather than drawing it, and builds only
-the schematic, from the layout generator's schematic generator; a cell of
-another module than the schematic's is an error. Without, as for another
-layout that a block's package keeps, which no action draws, it draws the
-layout in its process. A `--tested` entry is a block's layout generator and
-the parameters that its own matching test checks it at on the PDK; an
-`--other` entry, a block whose code another block's is, as the children
-test reads it (ic/ledare/child.py). `ledare_block` gives the test those of
-every block that its library depends on, in a file of arguments (`@`, its
-path in the runfiles), and `layout_matching_test` alike for another layout
-that a block's package keeps. A test given neither takes every module
-placed as the block's own and every shortfall as the block's.
+Library), the action reads the layout rather than drawing it, and builds
+only the schematic, from the layout generator's schematic generator; a
+cell of another module than the schematic's is an error. Without, as for
+another layout that a block's package keeps, which no layout action draws,
+it draws the layout in its process. A `--tested` entry is a block's layout
+generator and the parameters that its own matching test checks it at on
+the PDK; an `--other` entry, a block whose code another block's is, as the
+children test reads it (ic/ledare/child.py). `ledare_block` gives the
+action those of every block that its library depends on, and
+`layout_matching_test` alike for another layout that a block's package
+keeps. An action given neither takes every module placed as the block's
+own and every shortfall as the block's. The action names its files by
+their paths, as Bazel's actions do.
 """
 
 from __future__ import annotations
@@ -121,18 +126,14 @@ import argparse
 import importlib
 import itertools
 import math
-import os
 import re
 import sys
-import tempfile
-import textwrap
 from collections import defaultdict
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
@@ -471,7 +472,7 @@ def _centroid(fingers: Sequence[Finger]) -> tuple[float, float]:
     )
 
 
-def _num(value: float) -> str:
+def three_digits(value: float) -> str:
     """`value` to three significant digits, without an exponent or
     trailing zeros: 4.6412 -> "4.64", 0.5 -> "0.5", 160.2 -> "160"."""
     if value == 0 or not math.isfinite(value):
@@ -482,7 +483,7 @@ def _num(value: float) -> str:
 
 
 def _um(nm: float) -> str:
-    return f"{_num(nm / 1000)} um"
+    return f"{three_digits(nm / 1000)} um"
 
 
 def _of(counts: Sequence[tuple[int, str, int]]) -> str:
@@ -490,10 +491,10 @@ def _of(counts: Sequence[tuple[int, str, int]]) -> str:
     M1's 6 fingers and 4 of M2's 6"."""
     parts = [f"{n} of {name}'s {total}" for n, name, total in counts]
     parts[0] += " finger" if counts[0][2] == 1 else " fingers"
-    return _and(parts)
+    return in_words(parts)
 
 
-def _and(items: Sequence[str]) -> str:
+def in_words(items: Sequence[str]) -> str:
     """`items` as a list in words: "a", "a and b", "a, b and c"."""
     items = list(items)
     if len(items) <= 1:
@@ -523,7 +524,7 @@ def _unit_devices(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
             sizes[(f.width, f.length)][m.name] += 1
 
     def size(key: tuple[int, int]) -> str:
-        return f"{_num(key[0] / 1000)} x {_num(key[1] / 1000)} um"
+        return f"{three_digits(key[0] / 1000)} x {three_digits(key[1] / 1000)} um"
 
     if len(sizes) == 1:
         (key,) = sizes
@@ -533,7 +534,7 @@ def _unit_devices(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
         for a, b in itertools.combinations(sizes, 2)
     )
     described = [
-        f"{size(key)} ({_and([f'{n} of {name}' for name, n in counts.items()])})"
+        f"{size(key)} ({in_words([f'{n} of {name}' for name, n in counts.items()])})"
         for key, counts in sorted(sizes.items(), reverse=True)
     ]
     detail = f"fingers of {len(sizes)} sizes, W x L: {'; '.join(described)}"
@@ -551,7 +552,7 @@ def _gate_direction(members: Sequence[_Member]) -> verification_pb2.MatchingRule
     # The value is the number of fingers whose gates run the less usual way.
     fewer = min(sum(c.values()) for c in counts.values())
     described = [
-        f"along {d}: {_and([f'{n} of {name}' for name, n in c.items()])}"
+        f"along {d}: {in_words([f'{n} of {name}' for name, n in c.items()])}"
         for d, c in sorted(counts.items(), reverse=True)
     ]
     return _rule("gate direction", fewer, 0, "", False, f"gates {'; '.join(described)}")
@@ -600,7 +601,7 @@ def _current_direction(members: Sequence[_Member]) -> verification_pb2.MatchingR
         counts.append((on_first, m.name, len(conducting)))
     spread = max(fractions.values()) - min(fractions.values()) if fractions else 0.0
     if counts:
-        detail = f"sources {side}: {_of(counts)}, {_num(spread * 100)} % apart"
+        detail = f"sources {side}: {_of(counts)}, {three_digits(spread * 100)} % apart"
     else:
         detail = "every member's source and drain are one net"
     return _rule("current direction", spread * 100, 0, "%", spread < 1e-9, detail)
@@ -700,8 +701,8 @@ def _diffusion_lengths(members: Sequence[_Member]) -> verification_pb2.MatchingR
     spread = (max(values) - min(values)) / (sum(values) / len(values))
     detail = (
         "1/(SA + L/2) + 1/(SB + L/2): "
-        + _and([f"{name} {_num(v)}" for name, v in means.items()])
-        + f" per um, {_num(spread * 100)} % apart"
+        + in_words([f"{name} {three_digits(v)}" for name, v in means.items()])
+        + f" per um, {three_digits(spread * 100)} % apart"
     )
     return _rule(
         "same diffusion lengths",
@@ -761,9 +762,9 @@ def _same_metal(
         rule = _rule("same metal", 0, METAL * 100, "%", True, "no metal over the gates")
         return rule, spreads
     ranked = sorted(fractions.items(), key=lambda item: -item[1])
-    parts = [f"{_num(v * 100)} % of {name}'s" for name, v in ranked]
+    parts = [f"{three_digits(v * 100)} % of {name}'s" for name, v in ranked]
     parts[0] += " gate area"
-    detail = f"{layer_of} over {_and(parts)}"
+    detail = f"{layer_of} over {in_words(parts)}"
     rule = _rule(
         "same metal", spread * 100, METAL * 100, "%", spread <= METAL + 1e-12, detail
     )
@@ -810,9 +811,11 @@ def _dispersion(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
     axis = "xy"[k]
     detail = (
         f"second moments along {axis}: "
-        + _and([f"{name} {_num(v[k] / 1e6)}" for name, v in moments.items()])
-        + f" um^2, {_num(value * 100)} % of the group's mean squared distance "
-        f"from its centroid ({_num(scale / 1e6)} um^2)"
+        + in_words(
+            [f"{name} {three_digits(v[k] / 1e6)}" for name, v in moments.items()]
+        )
+        + f" um^2, {three_digits(value * 100)} % of the group's mean squared distance "
+        f"from its centroid ({three_digits(scale / 1e6)} um^2)"
     )
     return _rule(
         "dispersion", value * 100, DISPERSION * 100, "%", value <= DISPERSION, detail
@@ -866,7 +869,7 @@ def _compactness(
     passed = not others and gap <= GAP_NM
     widest = f"its widest gaps {_um(in_row)} in a row and {_um(between)} between rows"
     if others:
-        what = _and(others)
+        what = in_words(others)
         detail = f"{what}'s fingers in the group's array; {widest}"
     else:
         detail = f"nothing else in the group's array; {widest}"
@@ -903,8 +906,8 @@ def _well_edges(members: Sequence[_Member]) -> verification_pb2.MatchingRule:
     if largest == 0:
         detail = "no n-well edge within 20 um of the gates"
     else:
-        detail = "sums over the n-wells' edges of (1 um / d)^2: " + _and(
-            [f"{name} {_num(v)}" for name, v in sums.items()]
+        detail = "sums over the n-wells' edges of (1 um / d)^2: " + in_words(
+            [f"{name} {three_digits(v)}" for name, v in sums.items()]
         )
     return _rule("same well edges", spread, limit, "", spread <= limit, detail)
 
@@ -935,9 +938,11 @@ def _unrelated_metal(
                         s.rect.overlaps(f.channel) for f in m.fingers
                     ):
                         nets[layer].add(s.net or "no net")
-            under = _and([f"{layer} of {_and(sorted(n))}" for layer, n in nets.items()])
+            under = in_words(
+                [f"{layer} of {in_words(sorted(n))}" for layer, n in nets.items()]
+            )
             area = "" if parts else " gate area"
-            share = _num(fractions[m.name] * 100)
+            share = three_digits(fractions[m.name] * 100)
             parts.append(f"{share} % of {m.name}'s{area} under {under}")
         # The parts have lists of their own, so a comma before the last.
         detail = ", ".join(parts[:-1]) + ", and " + parts[-1] if parts[1:] else parts[0]
@@ -1051,21 +1056,20 @@ def report(
     cell: Cell,
     package: circuit_pb2.Package,
     pdk: str,
-    known: Mapping[str, Mapping[str, str]] | None = None,
     tested: Collection[Cell] = (),
     foreign: Mapping[str, str] | None = None,
 ) -> verification_pb2.MatchingReport:
     """How well finished `cell` meets the levels of its module's matched
     groups and those of the blocks placed in it; `package` has the
-    circuit's modules, which the cells are named after. `known` are the
-    rules that the groups fall short of on purpose, by group name and rule,
-    with why (`known_mismatches`). `tested` are cells that their blocks'
-    own matching tests check: a placed block's group falls short of a rule
-    in its own right (`inner`) only where the parent places it as one of
-    them. `foreign` are the modules that other blocks' code made, by name,
-    with whose code each is (`foreign_modules`): a cell of one that isn't
-    one of `tested` is listed as `untested`, which fails the test. A sweep
-    gives neither `tested` nor `foreign`."""
+    circuit's modules, which the cells are named after: what the check's
+    action measures, without what the block lists, which its test reads
+    (ic/ledare/layout/matching_reading.py). `tested` are cells that their
+    blocks' own matching tests check: a placed block's group falls short of
+    a rule in its own right (`inner`) only where the parent places it as
+    one of them. `foreign` are the modules that other blocks' code made, by
+    name, with whose code each is (`foreign_modules`): a cell of one that
+    isn't one of `tested` is listed as `untested`, which fails the test. A
+    sweep gives neither `tested` nor `foreign`."""
     out = verification_pb2.MatchingReport(cell=cell.name, pdk=pdk)
     every = groups(cell, package)
     checked = [g for g in every if not _unchecked(g)]
@@ -1116,7 +1120,6 @@ def report(
                 )
         entry.rules.extend(results[rule] for rule in rules)
         entry.meets = _meets(entry.rules, group.level)
-    _known(out, known or {})
     return out
 
 
@@ -1131,167 +1134,7 @@ def _adds(here: _Parts, alone: _Parts) -> bool:
     )
 
 
-def _known(
-    out: verification_pb2.MatchingReport, known: Mapping[str, Mapping[str, str]]
-) -> None:
-    """Marks the rules that `known` lists in `out`, and lists the entries
-    that name nothing measured."""
-    entries = {entry.name: entry for entry in out.groups}
-    for name, rules in sorted(known.items()):
-        entry = entries.get(normal_name(name))
-        if entry is None:
-            out.unknown.append(f"{name}: no such group")
-            continue
-        if entry.unchecked:
-            out.unknown.append(f"{name}: not checked, as {entry.unchecked}")
-            continue
-        measured = {r.rule: r for r in entry.rules}
-        for rule, why in sorted(rules.items()):
-            if rule not in RULES:
-                # The symmetry test's rules don't reach this test (see
-                # ledare.bzl), so a rule of neither test's is misspelt.
-                out.unknown.append(
-                    f"{name}: no rule {rule!r} (see matching.RULES, and "
-                    "mirror.RULES for the symmetry test's)"
-                )
-            elif rule not in measured:
-                out.unknown.append(
-                    f"{name}: {rule} is not required by this group's intents"
-                )
-            elif not why.strip():
-                # A rule is listed by its reason, which says why to people.
-                out.unknown.append(f"{name}: no reason for {rule}")
-            else:
-                measured[rule].known = why
-
-
-# --- The report, for people, and the test's verdict --------------------------
-
-
-def shortfalls(
-    group: verification_pb2.MatchingGroup,
-) -> list[verification_pb2.MatchingRule]:
-    """The rules of `group` that the layout measured falls short of: not a
-    placed block's group's that are its cell's own (`inner`), which its
-    block's own test reports."""
-    return [r for r in group.rules if not r.passed and not r.inner]
-
-
-def _holder(group: verification_pb2.MatchingGroup) -> str:
-    """The instance that holds a placed block's group: "X1" for
-    "X1/X3:M1/M2"."""
-    return group.name.partition(":")[0].partition("/")[0]
-
-
-def summary(report: verification_pb2.MatchingReport) -> str:
-    """What `report` says, for people: each group's shortfalls, the
-    groups that weren't checked, and the cells placed that no test of their
-    own draws that another block's code made."""
-    untested = "".join(
-        "\n"
-        + textwrap.fill(
-            f"placed as a cell that no test of its own checks: {entry}",
-            width=79,
-            initial_indent="  ",
-            subsequent_indent="    ",
-            break_on_hyphens=False,
-        )
-        for entry in report.untested
-    )
-    if report.error:
-        return (
-            f"Matching of {report.cell} on {report.pdk}: its fingers couldn't be "
-            f"recognised:\n{report.error}{untested}"
-        )
-    if not report.groups:
-        return (
-            f"{report.cell} has no geometric matching intents, so nothing to "
-            f"measure{untested}"
-        )
-    checked = [g for g in report.groups if not g.unchecked]
-    short = [g for g in checked if shortfalls(g)]
-    if checked:
-        verdict = f"{len(short)} of {len(checked)} groups fall short of their level"
-    else:
-        verdict = "no group is checked"
-    lines = [f"Matching of {report.cell} on {report.pdk}: {verdict}"]
-    for g in report.groups:
-        head = f"{g.name} ({g.level}): "
-        if g.unchecked:
-            text = head + f"not checked: {g.unchecked}"
-        elif all(r.passed for r in g.rules):
-            text = head + (
-                "meets its intents" if g.level == "custom" else "meets its level"
-            )
-        else:
-            parts = []
-            for r in shortfalls(g):
-                part = f"{r.rule}: {r.detail} (limit {_limit(r)})"
-                if r.known:
-                    part += f", known: {r.known}"
-                parts.append(part)
-            inner = [r.rule for r in g.rules if not r.passed and r.inner]
-            if inner:
-                # What they measure, the block's own test prints.
-                parts.append(
-                    f"as in {_holder(g)}'s cell by itself, which its block's own "
-                    f"test checks: {_and(inner)}"
-                )
-            text = head + f"meets {g.meets}; " + "; ".join(parts)
-        # A number keeps its unit on its line.
-        text = re.sub(r"(\d) (um|%)", "\\1\xa0\\2", text)
-        wrapped = textwrap.fill(
-            text,
-            width=79,
-            initial_indent="  ",
-            subsequent_indent="    ",
-            break_on_hyphens=False,
-        )
-        lines.append(wrapped.replace("\xa0", " "))
-    return "\n".join(lines) + untested
-
-
-def _limit(rule: verification_pb2.MatchingRule) -> str:
-    return f"{_num(rule.limit)} {rule.unit}" if rule.unit else _num(rule.limit)
-
-
-def problems(report: verification_pb2.MatchingReport) -> list[str]:
-    """Why the matching test fails: a cell placed that another block's code
-    made and that no test of its own checks, a rule that falls short that
-    `known_mismatches` doesn't list, a listed one that doesn't fall short,
-    an entry that names nothing measured; none if it passes."""
-    found = [
-        f"{entry}, is placed as a cell that no test of its own checks, which only "
-        "a module of this block's own code may be: place it as a child's target "
-        "draws it, at the child's parameters, with its layout (see the children "
-        "test)"
-        for entry in report.untested
-    ]
-    if report.error:
-        return [report.error, *found]
-    for g in report.groups:
-        for r in g.rules:
-            if not r.passed and not r.inner and not r.known:
-                found.append(
-                    f"{g.name} falls short of {r.rule}, which known_mismatches "
-                    "doesn't list"
-                )
-            elif r.known and r.passed:
-                found.append(
-                    f"{g.name} meets {r.rule}, which known_mismatches lists as a "
-                    "shortfall"
-                )
-            elif r.known and r.inner:
-                found.append(
-                    f"{g.name} falls short of {r.rule} as much in {_holder(g)}'s "
-                    "cell by itself, which its block's own test checks: list it "
-                    "there, not in this block's known_mismatches"
-                )
-    found += [f"known_mismatches: {entry}" for entry in report.unknown]
-    return found
-
-
-# --- The test ----------------------------------------------------------------
+# --- The action --------------------------------------------------------------
 
 
 def _runfile(rlocation: str) -> Path:
@@ -1300,20 +1143,6 @@ def _runfile(rlocation: str) -> Path:
     if located is None or not Path(located).exists():
         raise FileNotFoundError(f"{rlocation} is not in the runfiles")
     return Path(located)
-
-
-def _outputs() -> Path:
-    directory = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
-    return Path(directory) if directory else Path(tempfile.mkdtemp())
-
-
-def known_mismatches(entries: Sequence[str]) -> dict[str, dict[str, str]]:
-    """`--known` arguments, "<group>|<rule>|<why>", by group and rule."""
-    known: dict[str, dict[str, str]] = defaultdict(dict)
-    for entry in entries:
-        group, rule, why = entry.split("|", 2)
-        known[group][rule] = why
-    return dict(known)
 
 
 def _generator(spec: str) -> LayoutGenerator[Any]:
@@ -1325,23 +1154,32 @@ def _generator(spec: str) -> LayoutGenerator[Any]:
     return generator
 
 
-def _params(generator: LayoutGenerator[Any], rlocation: str) -> Message:
+def _params(
+    generator: LayoutGenerator[Any],
+    path: str,
+    locate: Callable[[str], Path] = _runfile,
+) -> Message:
     return parameters.parse(
-        _runfile(rlocation).read_text(), generator.schematic.parameters_type, rlocation
+        locate(path).read_text(), generator.schematic.parameters_type, path
     )
 
 
-def tested_cells(entries: Sequence[str], cell: Cell, pdk: Pdk) -> list[Cell]:
+def tested_cells(
+    entries: Sequence[str],
+    cell: Cell,
+    pdk: Pdk,
+    locate: Callable[[str], Path] = _runfile,
+) -> list[Cell]:
     """The cells placed in `cell`, at any depth, that their blocks' own
     matching tests draw, of those that `--tested` entries name: each a
     block's layout generator and the parameter file it is drawn from on
-    `pdk`, "<module:generator>|<rlocation>"."""
+    `pdk`, "<module:generator>|<path>", which `locate` finds."""
     placed = set(cell.cells()) - {cell.name}
     found: list[Cell] = []
     for entry in entries:
-        spec, _, rlocation = entry.partition("|")
+        spec, _, path = entry.partition("|")
         generator = _generator(spec)
-        params = _params(generator, rlocation)
+        params = _params(generator, path, locate)
         # Only a block placed here is drawn: a block's cell is named after
         # its module, which its schematic gives.
         if generator.schematic(params, pdk).name in placed:
@@ -1350,16 +1188,20 @@ def tested_cells(entries: Sequence[str], cell: Cell, pdk: Pdk) -> list[Cell]:
 
 
 def layout_of(
-    generator: LayoutGenerator[Any], params: Message, pdk: Pdk, cells: str = ""
+    generator: LayoutGenerator[Any],
+    params: Message,
+    pdk: Pdk,
+    cells: str = "",
+    locate: Callable[[str], Path] = _runfile,
 ) -> tuple[Cell, Block]:
     """The layout that `generator` draws from `params` on `pdk`, and its
-    schematic: read from `cells`, the rlocation of the cells that the
-    block's layout action drew, if given; otherwise drawn here."""
+    schematic: read from `cells`, the cells that the block's layout action
+    drew, which `locate` finds, if given; otherwise drawn here."""
     if not cells:
         layout = generator.draw(params, pdk)
         return layout.cell, layout.schematic
     schematic = generator.schematic(params, pdk)
-    library = cell_pb2.Library.FromString(_runfile(cells).read_bytes())
+    library = cell_pb2.Library.FromString(locate(cells).read_bytes())
     if library.top != schematic.name:
         raise ValueError(
             f"{cells} has the cells of {library.top}, not of the module that "
@@ -1368,57 +1210,52 @@ def layout_of(
     return from_library(library), schematic
 
 
+def measure(args: argparse.Namespace) -> verification_pb2.MatchingReport:
+    """The report that the check's action writes: the layout measured,
+    without what the block lists, from the files at the arguments' paths."""
+    generator = _generator(args.layout)
+    params = _params(generator, args.parameters_file, Path)
+    pdk = pdk_lib.load(args.pdk)
+    cell, schematic = layout_of(generator, params, pdk, args.cells, Path)
+    return report(
+        cell,
+        schematic.package,
+        pdk.name,
+        tested=tested_cells(args.tested, cell, pdk, Path),
+        foreign=foreign_modules(
+            schematic, [child_lib.other(entry) for entry in args.other]
+        ),
+    )
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Measures a block's layout by its matched groups' rules.",
     )
-    parser.add_argument("--layout", required=True, help="module:generator")
-    parser.add_argument("--parameters-file", required=True, help="rlocation")
-    parser.add_argument("--pdk", required=True)
-    parser.add_argument(
+    commands = parser.add_subparsers(dest="command", required=True)
+    measuring = commands.add_parser("report")
+    measuring.add_argument("--layout", required=True, help="module:generator")
+    measuring.add_argument("--parameters-file", required=True, help="path")
+    measuring.add_argument("--pdk", required=True)
+    measuring.add_argument(
         "--cells",
         default="",
-        help="rlocation of the cells that the layout action drew, a Library",
+        help="path of the cells that the layout action drew, a Library",
     )
-    parser.add_argument(
-        "--known", action="append", default=[], help="<group>|<rule>|<why>"
+    measuring.add_argument(
+        "--tested", action="append", default=[], help="<module:generator>|<path>"
     )
-    parser.add_argument(
-        "--tested", action="append", default=[], help="<module:generator>|<rlocation>"
-    )
-    parser.add_argument(
+    measuring.add_argument(
         "--other",
         action="append",
         default=[],
         help="<target>|<module:function>|<module>,...",
     )
-    # A file of arguments, one a line, is named by its path in the runfiles.
+    measuring.add_argument("--report", required=True, help="path to write")
     args = arguments.parse(parser, argv)
-    generator = _generator(args.layout)
-    params = _params(generator, args.parameters_file)
-    pdk = pdk_lib.load(args.pdk)
-    cell, schematic = layout_of(generator, params, pdk, args.cells)
-    result = report(
-        cell,
-        schematic.package,
-        pdk.name,
-        known_mismatches(args.known),
-        tested_cells(args.tested, cell, pdk),
-        foreign_modules(schematic, [child_lib.other(entry) for entry in args.other]),
-    )
-    path = _outputs() / "matching_report.textproto"
-    path.write_text(text_format.MessageToString(result))
-    print(summary(result))
-    print(f"Report: {path}")
-    found = problems(result)
-    if found:
-        if result.untested:
-            print("\nThe layout fails the matching test:")
-        else:
-            print("\nThe layout's shortfalls aren't those of known_mismatches:")
-        for problem in found:
-            print(f"  {problem}")
-    return 1 if found else 0
+    measured = measure(args)
+    Path(args.report).write_bytes(measured.SerializeToString(deterministic=True))
+    return 0
 
 
 if __name__ == "__main__":

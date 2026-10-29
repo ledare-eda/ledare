@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 import unittest
 
-from ic.ledare.layout import matching
+from ic.ledare.layout import matching_reading
 
 # As in BUILD.bazel: a reason with "$", "|" and "'", which Bazel's make
 # variables, the entries' separator and the shell's quoting use.
@@ -35,7 +35,7 @@ class KnownMismatchesTest(unittest.TestCase):
     def test_reasons_whole(self) -> None:
         self.assertTrue(all(arg.startswith("--known=") for arg in ARGS), ARGS)
         entries = [arg.removeprefix("--known=") for arg in ARGS]
-        self.assertEqual(matching.known_mismatches(entries), EXPECTED)
+        self.assertEqual(matching_reading.known_mismatches(entries), EXPECTED)
 
 
 if __name__ == "__main__":

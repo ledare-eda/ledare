@@ -1,28 +1,25 @@
 """Tests report.py: what fails a report by what a target lists, a
-child's shortfalls that its own target lists, the report in words, and the
-arguments that list shortfalls and a parent's children."""
+child's shortfalls, by its target and by what it lists, the report in
+words, and the arguments that list shortfalls and a parent's
+children's."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
-from pathlib import Path
-
-from google.protobuf import text_format
 
 from ic.ledare import units
 from ic.ledare.child import Child
 from ic.ledare.layout import verification_pb2
+from ic.ledare.layout.electromigration.check import mark_children
 from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.report import (
     Known,
-    Placed,
     _describe,
+    known_children,
     known_overcurrents,
     known_problems,
     mark_inner,
-    placed,
     summary,
 )
 from ic.ledare.layout.electromigration.testing import (
@@ -139,18 +136,24 @@ class ReportTest(unittest.TestCase):
         )
 
     def test_the_childrens_arguments(self) -> None:
-        """`--child` gives each child, `--known-child` what its own target
-        lists, by its field; a field of no child is an error."""
-        path = Path(tempfile.mkdtemp()) / "stage.textproto"
-        path.write_text(text_format.MessageToString(units.um(2)))
-        child = f"stage|//t:inverter|{inverter.module}:{inverter.name}|{path}"
-        (found,) = placed([child], ["stage|vdd|m1|1.5|why, with | in it"])
+        """`--known-child` gives what each child's own target lists, by the
+        child's target."""
         self.assertEqual(
-            (found.child.target, found.child.parameters), ("//t:inverter", units.um(2))
+            known_children(
+                [
+                    "//t:inverter|vdd|m1|1.5|why, with | in it",
+                    "//t:inverter|vss|via1|2|why",
+                    "//t:buffer|y|m2|3|its own",
+                ]
+            ),
+            {
+                "//t:inverter": {
+                    ("vdd", "m1"): Known(1.5, "why, with | in it"),
+                    ("vss", "via1"): Known(2, "why"),
+                },
+                "//t:buffer": {("y", "m2"): Known(3, "its own")},
+            },
         )
-        self.assertEqual(found.known, {("vdd", "m1"): Known(1.5, "why, with | in it")})
-        with self.assertRaisesRegex(ValueError, "names no child's field: other"):
-            placed([child], ["other|vdd|m1|2|why"])
 
 
 class WordsTest(unittest.TestCase):
@@ -297,7 +300,15 @@ class ChildrenTest(unittest.TestCase):
                     stage.path,
                     parameters,
                 )
-                mark_inner(report, chain(units.um(2), GF180), [Placed(child, listed)])
+                # The action names the child whose cell holds a wire, and the
+                # test marks it where the child's target lists it.
+                mark_children(report, chain(units.um(2), GF180), [child])
+                self.assertEqual(
+                    [wire.child for wire in m1.over], [target, "", target, ""]
+                )
+                self.assertEqual([wire.child for wire in m2.over], [target])
+                self.assertEqual([wire.inner for wire in m1.over], [""] * 4)
+                mark_inner(report, {stage.target: listed})
                 self.assertEqual(
                     [wire.inner for wire in m1.over], [target, "", target, ""]
                 )

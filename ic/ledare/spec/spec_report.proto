@@ -8,7 +8,7 @@ syntax = "proto3";
 
 package ledare;
 
-import "ic/ledare/layout/verification.proto";
+import "ic/ledare/layout/lvs_report.proto";
 
 message SpecReport {
   // Bazel label of the block, e.g. "//ic/blocks/inverter:inverter".

@@ -1,24 +1,26 @@
 """The electromigration check's command line, the main module of a
-block's `:<block>_<pdk>_electromigration` test and of its pool's planner
-(ic/ledare/ledare.bzl):
+block's `:<block>_<pdk>_electromigration_report` action and of its pool's
+planner (ic/ledare/ledare.bzl):
 
-    electromigration check --cells=<rlocation> --circuit=<rlocation>
+    electromigration report --cells=<path> --circuit=<path>
         --pdk=gf180mcuD --block=<label> --generator=module:function
-        [--spec=module:Class --parameters-file=<rlocation>
-        --requirements-file=<rlocation>]
-        [--no-electromigration-check=<why>]
-        [--known=<net>|<layer>|<at_most>|<why> ...]
-        [--child=<field>|<target>|<module:function>|<rlocation> ...]
-        [--known-child=<field>|<net>|<layer>|<at_most>|<why> ...]
-        [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
+        [--spec=module:Class --parameters-file=<path>
+        --requirements-file=<path>]
+        [--child=<field>|<target>|<module:function>|<path> ...]
+        [--simulation-manifest=<path> --simulation-results=<path> ...]
+        --report=<path>
     electromigration plan --circuit=<path> ... --simulation-plan-out=<path> ...
 
-`check` is the test, `:<block>_<pdk>_electromigration`, which reads the
-cells and the circuit that the block's layout action drew, and its DC
-states' and activities' currents from its pool of simulations, which
-`plan` plans from the circuit alone; given no pool, it simulates them
-itself. Its report, an ElectromigrationReport textproto, goes to Bazel's
-undeclared outputs.
+`report` is the check's action, which reads the cells and the circuit that
+the block's layout action drew, and its DC states' and activities'
+currents from its pool of simulations, which `plan` plans from the circuit
+alone (given no pool, as tests and scratch code run it, it simulates them
+itself), and writes its ElectromigrationReport, binary, whether or not the
+layout passes, without what the target lists. Its test,
+`:<block>_<pdk>_electromigration`, is ic/ledare/layout/reading.py's
+`electromigration`, with report.py's verdict, which this program doesn't
+contain. The action and the planner name their files by their paths, as
+Bazel's actions do.
 """
 
 from __future__ import annotations
@@ -27,26 +29,18 @@ import argparse
 import importlib
 import os
 import sys
-import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from google.protobuf import text_format
-from python.runfiles import runfiles
-
 from ic.ledare import arguments, parameters
+from ic.ledare import child as child_lib
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import cell_pb2
 from ic.ledare.layout.cell import from_library
-from ic.ledare.layout.electromigration.check import check
+from ic.ledare.layout.electromigration.check import measure_target
 from ic.ledare.layout.electromigration.entering import At, Measured
-from ic.ledare.layout.electromigration.report import (
-    known_overcurrents,
-    placed,
-    summary,
-)
 from ic.ledare.layout.electromigration.simulation import (
     catalog,
     conditions_of,
@@ -59,19 +53,6 @@ from ic.ledare.schematic.schematic import Generator
 from ic.ledare.spec import preparation, preparation_pb2
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
-
-
-def _runfile(rlocation: str) -> Path:
-    files = runfiles.Create()
-    located = files.Rlocation(rlocation) if files is not None else None
-    if located is None or not Path(located).exists():
-        raise FileNotFoundError(f"{rlocation} is not in the runfiles")
-    return Path(located)
-
-
-def _outputs() -> Path:
-    directory = os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR")
-    return Path(directory) if directory else Path(tempfile.mkdtemp())
 
 
 def _import(reference: str) -> object:
@@ -118,18 +99,18 @@ def _spec(
     return spec_class(schematic, pdk, params, requirements=requirements)
 
 
-def run_check(args: argparse.Namespace) -> bool:
+def run_report(args: argparse.Namespace) -> bool:
+    """The check's action: measures the layout and writes its report."""
     pdk = pdk_lib.load(args.pdk)
     tech = Tech(pdk)
-    package = circuit_pb2.Package.FromString(_runfile(args.circuit).read_bytes())
-    library = cell_pb2.Library.FromString(_runfile(args.cells).read_bytes())
+    package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
+    library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
     if library.top != package.top:
         raise ValueError(
             f"{args.cells} has the cells of {library.top}, not of {package.top}"
         )
     cell = from_library(library)
-    spec_class = _spec_class(args.spec) if args.spec else None
-    spec = _spec(args, pdk, package, _runfile) if args.spec else None
+    spec = _spec(args, pdk, package, Path) if args.spec else None
 
     def simulate(
         spec: Spec[Any, Any], conditions: Sequence[Condition]
@@ -138,37 +119,27 @@ def run_check(args: argparse.Namespace) -> bool:
             return simulated(spec, conditions)
         found = catalog(spec, conditions)
         planned = preparation_pb2.Preparation.FromString(
-            _runfile(args.simulation_manifest).read_bytes()
+            Path(args.simulation_manifest).read_bytes()
         )
-        results = preparation.Results.from_runfiles(
-            args.simulation_results,
-            args.simulation_mismatch_results,
+        results = preparation.Results(
+            [Path(path) for path in args.simulation_results],
+            [Path(path) for path in args.simulation_mismatch_results],
             planned.combined,
         )
         found.validate(planned, complete=True)
         return prepared(spec, found.bind(("bench", 0), planned, results))
 
-    report, problems = check(
+    report = measure_target(
         cell,
         package,
         tech,
         spec,
-        spec_class,
         args.block,
-        args.no_electromigration_check,
-        known_overcurrents(args.known),
         simulate,
-        placed(args.child, args.known_child, _runfile),
+        [child_lib.parse(argument) for argument in args.child],
     )
-    path = _outputs() / "electromigration_report.textproto"
-    path.write_text(text_format.MessageToString(report))
-    print(summary(report))
-    print(f"Report: {path}")
-    if problems:
-        print("\nThe electromigration check fails:")
-        for problem in problems:
-            print(f"  {problem}")
-    return not problems
+    Path(args.report).write_bytes(report.SerializeToString(deterministic=True))
+    return True
 
 
 def run_plan(args: argparse.Namespace) -> bool:
@@ -231,39 +202,30 @@ def main(argv: Sequence[str]) -> int:
         description="Checks the current in a block's wires and cuts."
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    checking = commands.add_parser("check")
+    measuring = commands.add_parser("report")
     planning = commands.add_parser("plan")
-    checking.add_argument("--cells", required=True)
-    for command in (checking, planning):
-        command.add_argument("--pdk", required=True)
-        command.add_argument("--circuit", required=True)
+    measuring.add_argument("--cells", required=True)
+    for command in (measuring, planning):
         # The target, as errors name it.
         command.add_argument("--block", required=True)
-        command.add_argument("--generator", required=True)
+        command.add_argument("--circuit", required=True)
         command.add_argument("--spec")
+        command.add_argument("--pdk", required=True)
+        command.add_argument("--generator", required=True)
         command.add_argument("--parameters-file")
         command.add_argument("--requirements-file")
         command.add_argument("--simulation-results", action="append", default=[])
         command.add_argument(
             "--simulation-mismatch-results", action="append", default=[]
         )
-    checking.add_argument("--no-electromigration-check", default="")
-    checking.add_argument(
-        "--known", action="append", default=[], help="<net>|<layer>|<at_most>|<why>"
-    )
-    checking.add_argument(
+    measuring.add_argument(
         "--child",
         action="append",
         default=[],
         help="<field>|<target>|<module:function>|<parameters>",
     )
-    checking.add_argument(
-        "--known-child",
-        action="append",
-        default=[],
-        help="<field>|<net>|<layer>|<at_most>|<why>",
-    )
-    checking.add_argument("--simulation-manifest")
+    measuring.add_argument("--simulation-manifest")
+    measuring.add_argument("--report", required=True)
     planning.add_argument("--input-paths", action="store_true")
     planning.add_argument("--simulation-plan-out", required=True)
     planning.add_argument("--simulation-requests-out", required=True)
@@ -272,9 +234,8 @@ def main(argv: Sequence[str]) -> int:
     planning.add_argument("--simulation-batch-count", type=int, default=1)
     planning.add_argument("--simulation-stages", type=int, default=2)
     planning.add_argument("--simulation-final", action="store_true")
-    # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
-    run = run_check if args.command == "check" else run_plan
+    run = {"report": run_report, "plan": run_plan}[args.command]
     return 0 if run(args) else 1
 
 

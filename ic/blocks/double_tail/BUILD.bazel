@@ -112,12 +112,6 @@ ledare_block(
         "double_tail_layout.py",
         "double_tail_spec.py",
     ],
-    # Medium: its electromigration test solves every time of its six
-    # activities' periods, and took 32 s on gf180mcuD and 45 s on sky130A
-    # (24 s there with the four that it had before the large input's), with
-    # 15 such tests at once at a load of 7 to 14 on 32 cores, and 37 and
-    # 50 s among 447 tests at a load near 40, near small's 60 s.
-    electromigration_size = "medium",
     generator = "double_tail:double_tail",
     known_mismatches = {
         pdk: {group: rules | _CLOCKED for group, rules in groups.items()}
@@ -278,6 +272,7 @@ _AUTHORED_SHORTFALLS = {
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:extracted",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:reading",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk,
@@ -290,7 +285,8 @@ _AUTHORED_SHORTFALLS = {
 
 # How well the authored construction's matched groups match at its own
 # sizes, as the block's own :double_tail_<pdk>_matching measures the
-# pictures'. Small: it took about 4 s.
+# pictures'. Its report action draws the construction, in about 4 s; the
+# test reads the report.
 [
     layout_matching_test(
         name = "double_tail_authored_matching_test_" + pdk,

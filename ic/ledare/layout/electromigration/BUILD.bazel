@@ -28,7 +28,6 @@ py_library(
         "measure.py",
         "mesh.py",
         "network.py",
-        "report.py",
         "shapes.py",
         "simulation.py",
         "solving.py",
@@ -54,20 +53,39 @@ py_library(
     ],
 )
 
+# The test's verdict on the check's report, apart from the action's
+# program, so that an edit of how the test judges reruns no action
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"); the test's command line is ic/ledare/layout/reading.py's.
+py_library(
+    name = "report",
+    srcs = ["report.py"],
+    deps = [
+        ":electromigration",
+        "//ic/ledare:child",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:verification_py_pb2",
+        "//ic/ledare/spec",
+    ],
+)
+
 # The check's command line, the main module of blocks'
-# `<block>_<pdk>_electromigration` tests and of their pools' planners (see
-# `_layout_checks` in ic/ledare/ledare.bzl).
+# `<block>_<pdk>_electromigration_report` actions and of their pools'
+# planners (see `_layout_checks` in ic/ledare/ledare.bzl).
 py_library(
     name = "main",
     srcs = ["main.py"],
     deps = [
         ":electromigration",
         "//ic/ledare:arguments",
+        "//ic/ledare:child",
         "//ic/ledare:parameters",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cell_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
@@ -101,6 +119,7 @@ py_library(
     srcs = ["testing.py"],
     deps = [
         ":electromigration",
+        ":report",
         ":testing_py_pb2",
         "//ic/ledare:parameters_py_pb2",
         "//ic/ledare:units",
@@ -234,6 +253,7 @@ py_test(
     srcs = ["measure_test.py"],
     deps = [
         ":electromigration",
+        ":report",
         ":testing",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
@@ -260,6 +280,7 @@ py_test(
     srcs = ["simulation_test.py"],
     deps = [
         ":electromigration",
+        ":report",
         ":testing",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:operating_point",
@@ -279,6 +300,7 @@ py_test(
     srcs = ["report_test.py"],
     deps = [
         ":electromigration",
+        ":report",
         ":testing",
         "//ic/ledare:child",
         "//ic/ledare:units",
@@ -295,6 +317,7 @@ py_test(
     srcs = ["check_test.py"],
     deps = [
         ":electromigration",
+        ":report",
         ":testing",
         ":testing_py_pb2",
         "//ic/ledare:child",
@@ -324,6 +347,7 @@ py_test(
         ":testing",
         ":testing_py_pb2",
         "//ic/ledare:units",
+        "//ic/ledare/layout:reading",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/spec:preparation_py_pb2",

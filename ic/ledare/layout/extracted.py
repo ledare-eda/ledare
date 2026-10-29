@@ -21,7 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from ic.ledare.circuit import circuit_pb2, validate
-from ic.ledare.layout import eda, verification_pb2
+from ic.ledare.layout import eda, lvs_report_pb2
 from ic.ledare.schematic.schematic import Block
 
 
@@ -32,12 +32,12 @@ class ExtractedError(ValueError):
 class UnverifiedError(ExtractedError):
     """The layout doesn't pass LVS, or the LVS report is of another layout."""
 
-    def __init__(self, message: str, lvs: verification_pb2.LvsReport) -> None:
+    def __init__(self, message: str, lvs: lvs_report_pb2.LvsReport) -> None:
         super().__init__(message)
         self.lvs = lvs
 
 
-def require_lvs(lvs: verification_pb2.LvsReport) -> None:
+def require_lvs(lvs: lvs_report_pb2.LvsReport) -> None:
     """Raises UnverifiedError unless `lvs` passes."""
     if not (lvs.netlists_match and lvs.properties_match):
         raise UnverifiedError(
@@ -47,7 +47,7 @@ def require_lvs(lvs: verification_pb2.LvsReport) -> None:
         )
 
 
-def _verify(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> None:
+def _verify(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> None:
     """Raises UnverifiedError unless `lvs` passes and is of the layout of
     `schematic` that `spice` was extracted from."""
     require_lvs(lvs)
@@ -119,7 +119,7 @@ def _renamed(spice: str, index: int, old: str, new: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def block(schematic: Block, spice: str, lvs: verification_pb2.LvsReport) -> Block:
+def block(schematic: Block, spice: str, lvs: lvs_report_pb2.LvsReport) -> Block:
     """A block of the extracted netlist `spice` of `schematic`'s layout,
     whose LVS report is `lvs`; raises UnverifiedError if `lvs` doesn't pass,
     or isn't of the GDS `spice` was extracted from, and ExtractedError if
@@ -156,7 +156,7 @@ def from_files(
     schematic: Block,
     spice_path: Path,
     gds_path: Path,
-    lvs: verification_pb2.LvsReport,
+    lvs: lvs_report_pb2.LvsReport,
 ) -> Block:
     """Verify a retained extraction against passing LVS and actual GDS bytes."""
     digest = hashlib.sha256(gds_path.read_bytes()).hexdigest()

@@ -1,33 +1,34 @@
-"""The electromigration check of a target (`check`): its opt-out, which
-must say what its spec does (`opt_out_problem`); the steered states of a
-block with a differential pair at its inputs, which its spec must declare
-or refuse (`steering_problem`); its layout measured at every condition of
-its use, or reported as unchecked (`measure_layout`), with how each
-steered DC state's pair splits its current (`steered_splits`); and what
-fails its report."""
+"""The electromigration check of a target, as its report action measures
+it: its layout measured at every condition of its use, or reported as
+unchecked (`measure_layout`), with how each steered DC state's pair splits
+its current (`steered_splits`), what its spec declares and refuses and
+what is wrong with its steered states, where it has a differential pair
+at its inputs (`declare`, `steering_problem`), and the wires in a child's
+cell named by the child's target (`mark_children`), as the action writes
+it (`measure_target`). Its test's verdict is report.py's, which no
+action's program contains."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, NamedTuple
 
+from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2, symmetry
 from ic.ledare.layout import names, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import FLOOR, At, Measured, Waveforms
 from ic.ledare.layout.electromigration.measure import measure
-from ic.ledare.layout.electromigration.report import (
-    Known,
-    Placed,
-    known_problems,
-    mark_inner,
-)
+from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (
     conditions_of,
     declared,
     described,
 )
-from ic.ledare.layout.tech import Tech
+from ic.ledare.layout.fingers import FingerError
+from ic.ledare.layout.tech import Tech, TechError
+from ic.ledare.requirements import RequirementError
+from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import (
     Spec,
@@ -42,44 +43,6 @@ _STEERING_RULE = (
     'decisions/specs.md, "A block with a differential pair at its inputs '
     'declares its steered states, ..."'
 )
-
-
-def _refusals(spec_class: type[Spec[Any, Any]]) -> str:
-    """Why `spec_class`'s block has no DC state and no activity, as its
-    class statement says."""
-    return (
-        f"no_operating_point={no_operating_point_reason(spec_class)!r}, "
-        f"no_activity={no_activity_reason(spec_class)!r}"
-    )
-
-
-def opt_out_problem(
-    spec_class: type[Spec[Any, Any]] | None, no_check: str, target: str
-) -> str | None:
-    """What is wrong with a target's `no_electromigration_check`, `no_check`
-    ("" for none), given its block's spec class (None for a block without a
-    spec): the check needs it where nothing declares a DC state or an
-    activity, and refuses it where the spec declares one, so that it
-    can't go stale."""
-    hooks = declared(spec_class)
-    if hooks and no_check:
-        return (
-            f"{target} lists no_electromigration_check ({no_check!r}), but its "
-            f"spec declares {', '.join(hooks)}, which the check reads: remove it "
-            "from its BUILD.bazel"
-        )
-    if not hooks and not no_check:
-        why = (
-            "has no spec"
-            if spec_class is None
-            else "has a spec that declares no DC state and no activity "
-            f"({_refusals(spec_class)})"
-        )
-        return (
-            f"{target} {why}, so the electromigration check has nothing to read: "
-            'its target says so, with why, in its BUILD.bazel: no_electromigration_check = "why"'
-        )
-    return None
 
 
 class DifferentialInput(NamedTuple):
@@ -323,6 +286,29 @@ def steered_splits(
     return found
 
 
+def declare(
+    report: verification_pb2.ElectromigrationReport,
+    spec_class: type[Spec[Any, Any]] | None,
+    package: circuit_pb2.Package,
+    target: str,
+) -> None:
+    """Records in `report` what `spec_class`, the spec of `target`'s block
+    (None for a block without one), whose circuit is `package`, says of what
+    the check reads, so that its test judges it from the report alone: the
+    DC states and the activities that it declares (`declared`), why it
+    declares none of either (`no_operating_point`, `no_activity`), and,
+    where it declares either, what is wrong with what it says of its
+    steered states (`steering`; `steering_problem`)."""
+    if spec_class is None:
+        return
+    del report.declared[:]
+    report.declared.extend(declared(spec_class))
+    report.no_operating_point = no_operating_point_reason(spec_class) or ""
+    report.no_activity = no_activity_reason(spec_class) or ""
+    if report.declared:
+        report.steering = steering_problem(spec_class, package, target) or ""
+
+
 def measure_layout(
     cell: Cell,
     package: circuit_pb2.Package,
@@ -338,13 +324,15 @@ def measure_layout(
     at every condition (`conditions_of`), whose currents `simulate` gives,
     a cell that places others with the cells that it places, flat (`Flat`),
     their wires carrying its currents; and what the network can't carry as
-    drawn (`measure_entering`), which the report's `error` says too.
-    Reported as unchecked: a target that opts out (`no_check`), and a block
-    without a DC state or an activity. Raises ValueError
-    (ElectromigrationError, RequirementError or TechError) for a PDK without
-    limits, a use that states no lifetime, or that no limits cover, and for
-    a layout or a circuit that the check can't measure."""
+    drawn (`measure_entering`), which the report's `error` says too; and
+    what the spec declares (`declare`). Reported as unchecked: a target that
+    opts out (`no_check`), and a block without a DC state or an activity.
+    Raises ValueError (ElectromigrationError, RequirementError or TechError)
+    for a PDK without limits, a use that states no lifetime, or that no
+    limits cover, and for a layout or a circuit that the check can't
+    measure (FingerError too, for its fingers)."""
     report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
+    spec_class = type(spec) if spec is not None else None
     if no_check:
         report.unchecked = no_check
     elif spec is None:
@@ -355,6 +343,7 @@ def measure_layout(
             f"{no_operating_point_reason(type(spec))}; {no_activity_reason(type(spec))}"
         )
     if report.unchecked:
+        declare(report, spec_class, package, target)
         return report, []
     assert spec is not None
     conditions = conditions_of(spec, tech, target)
@@ -369,57 +358,76 @@ def measure_layout(
     measured.conditions = described(conditions)
     measured.steered.extend(steered_splits(type(spec), package, currents))
     measured.error = "\n".join(problems)
+    declare(measured, spec_class, package, target)
     return measured, problems
 
 
-def check(
+def measure_target(
     cell: Cell,
     package: circuit_pb2.Package,
     tech: Tech,
     spec: Spec[Any, Any] | None,
-    spec_class: type[Spec[Any, Any]] | None,
     target: str,
-    no_check: str,
-    known: Mapping[tuple[str, str], Known],
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
-    children: Sequence[Placed] = (),
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
-    """The electromigration check of `cell`, the layout of `package`, by
-    `target`, whose block's spec is `spec` (of `spec_class`, both None for a
-    block without one), on `tech`'s PDK; its report and what fails it.
-    `simulate` gives each DC state's currents and each activity's at each
-    condition. Its
-    target's opt-out (`no_check`) must say what the spec does
-    (`opt_out_problem`), and the spec of a block with a differential pair
-    at its inputs must say which of its hooks hold each input above the
-    other, or why its use doesn't (`steering_problem`), both before
-    anything is measured; a shortfall must be what `known` lists, in a
-    child's cell too, which the report marks where the child's own target
-    lists it (`children`, `mark_inner`), and a listed one is stale where
-    the check measures nothing (`measure_layout`)."""
-    report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
-    problem = opt_out_problem(spec_class, no_check, target)
-    if problem is None and spec_class is not None and not no_check:
-        problem = steering_problem(spec_class, package, target)
-    if problem is not None:
-        return report, [problem]
+    children: Sequence[Child] = (),
+) -> verification_pb2.ElectromigrationReport:
+    """The report that `target`'s check action writes of `cell`, the layout
+    of `package`, whose block's spec is `spec` (None for a block without
+    one), on `tech`'s PDK: what it measures (`measure_layout`), without what
+    the target lists, which its test reads (`judge`); what kept it from
+    measuring (a PDK without limits, a use that states no lifetime, or that
+    no limits cover, a layout or a circuit that it can't measure) as its
+    `error`, which fails the test; and each wire over its limit in a cell
+    that one of `children` draws named by the child's target
+    (`mark_children`)."""
     try:
-        measured, problems = measure_layout(
-            cell, package, tech, spec, target, simulate, no_check
+        measured, _ = measure_layout(cell, package, tech, spec, target, simulate)
+    except (ElectromigrationError, FingerError, RequirementError, TechError) as error:
+        # What the block's use, layout or circuit, or the PDK's descriptor,
+        # gives the check that it can't take: a PDK without limits, a use
+        # without a lifetime or that no limits cover, a layout or a circuit
+        # that it can't measure. Anything else, as the pool's results that
+        # aren't the plan's, keeps the check from running, and fails the
+        # action.
+        report = verification_pb2.ElectromigrationReport(
+            cell=cell.name, pdk=tech.name, error=str(error)
         )
-    except ValueError as error:
-        # ElectromigrationError (a PDK without limits), RequirementError (a
-        # use without a lifetime), or TechError for a use that no limits
-        # cover.
-        report.error = str(error)
-        return report, [str(error)]
-    if measured.unchecked:
-        stale = [
-            f"known_overcurrents lists {layer} of {net}, which the check doesn't "
-            f"measure on {tech.name}: {measured.unchecked}"
-            for net, layer in sorted(known)
-        ]
-        return measured, stale
-    assert spec is not None
-    mark_inner(measured, spec.dut, children)
-    return measured, problems + known_problems(measured, known)
+        declare(report, type(spec) if spec is not None else None, package, target)
+        return report
+    if spec is not None and not measured.unchecked:
+        mark_children(measured, spec.dut, children)
+    return measured
+
+
+def mark_children(
+    report: verification_pb2.ElectromigrationReport,
+    schematic: Block,
+    children: Sequence[Child],
+) -> None:
+    """Names, in each wire and cut over its limit in `report` that the cell
+    of an instance one level down holds whole (`instance`), the target of
+    the child that `schematic`, the parent's, places there as one of
+    `children`, by the child's generator at its parameters
+    (`WireCurrent.child`): whose own test measures that cell, at its own
+    use. It doesn't check that the cell placed is the one that the child's
+    own test measures, which the matching test checks ("A cell placed that
+    another block's code made is one that a block's own test draws,
+    ...")."""
+    for net in report.nets:
+        for measured in net.layers:
+            for wire in measured.over:
+                placed = schematic.blocks.get(wire.instance) if wire.instance else None
+                origin = placed.origin if placed is not None else None
+                if origin is None:
+                    continue
+                child = next(
+                    (
+                        c
+                        for c in children
+                        if c.generator is origin.generator
+                        and c.parameters == origin.parameters
+                    ),
+                    None,
+                )
+                if child is not None:
+                    wire.child = child.target

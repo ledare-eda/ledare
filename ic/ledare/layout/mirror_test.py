@@ -8,7 +8,7 @@ import numpy as np
 
 from ic.ledare import units
 from ic.ledare.circuit import canonical, circuit_pb2, validate
-from ic.ledare.layout import check, mirror
+from ic.ledare.layout import check, mirror, reading
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.intents import (
@@ -560,7 +560,7 @@ class SymmetryReportTest(unittest.TestCase):
         self.assertAlmostEqual(capacitance.mirror_value, 1.012)
         self.assertAlmostEqual(capacitance.limit, 0.01 + 0.01 * 1.012)
         self.assertEqual(
-            check.symmetry_summary(report).splitlines()[-1],
+            reading.symmetry_summary(report).splitlines()[-1],
             "  The nearest its limit, capacitance between o1 and vss: 1 fF, and "
             "capacitance between o2 and vss: 1.012 fF, 0.012 fF apart (limit "
             "0.0201 fF)",
@@ -577,7 +577,7 @@ class SymmetryReportTest(unittest.TestCase):
         self.assertEqual(list(report.unmirrored), ["out", "x"])
         self.assertEqual((report.compared, len(report.mismatches)), (3, 1))
         self.assertEqual(
-            check.symmetry_summary(report).splitlines(),
+            reading.symmetry_summary(report).splitlines(),
             [
                 f"Symmetry of {ota.name} on gf180mcuD: 1 of 3 parasitics differ "
                 "from their mirror images'",
@@ -1343,8 +1343,10 @@ class GroupReportTest(unittest.TestCase):
             self.spice,
             self.block.package,
             self.operating,
-            {("M2/M1", "same drops"): "the output is far from the pin"},
             without=mirror.NO_SPEC,
+        )
+        reading.mark_known(
+            report, {("M2/M1", "same drops"): "the output is far from the pin"}
         )
         self.assertFalse(report.symmetric)
         (group,) = report.groups
@@ -1359,7 +1361,7 @@ class GroupReportTest(unittest.TestCase):
         self.assertAlmostEqual(rule.unit_sigma, 5e-3)
         name = self.block.name
         self.assertEqual(
-            check.symmetry_summary(report).splitlines(),
+            reading.symmetry_summary(report).splitlines(),
             [
                 f"{name} has no symmetric or mirrored pairs, so no mirror images to "
                 "compare",
@@ -1384,7 +1386,7 @@ class GroupReportTest(unittest.TestCase):
         report = check.symmetry_report(
             self.pdk, spice, bank.package, operating, without=mirror.NO_SPEC
         )
-        lines = check.symmetry_summary(report).splitlines()
+        lines = reading.symmetry_summary(report).splitlines()
         self.assertIn(
             f"Matched groups of {bank.name} on gf180mcuD: 0 of the 2 compared fall "
             "short of their declared electrical intents",
@@ -1419,7 +1421,7 @@ class GroupReportTest(unittest.TestCase):
             without=mirror.NO_SPEC,
         )
         self.assertEqual(
-            check.symmetry_summary(report).splitlines()[-1],
+            reading.symmetry_summary(report).splitlines()[-1],
             "    same coupling: nothing to compare, no net that the members "
             "share has two that it compares",
         )
@@ -1434,7 +1436,7 @@ class GroupReportTest(unittest.TestCase):
             self.operating,
             without=mirror.NO_SPEC,
         )
-        problems = check.known_mismatch_problems
+        problems = reading.known_mismatch_problems
         self.assertEqual(problems(report, {("M2/M1", "same drops"): ""}), [])
         self.assertEqual(
             problems(report, {}),
@@ -1482,14 +1484,11 @@ class GroupReportTest(unittest.TestCase):
         )
         self.assertEqual(problems(unchecked, {("M1/M2", "same drops"): ""}), [])
         listed_unchecked = check.symmetry_report(
-            self.pdk,
-            self.spice,
-            self.block.package,
-            known={("M1/M2", "same drops"): "it is clocked"},
-            without=mirror.NO_SPEC,
+            self.pdk, self.spice, self.block.package, without=mirror.NO_SPEC
         )
+        reading.mark_known(listed_unchecked, {("M1/M2", "same drops"): "it is clocked"})
         self.assertEqual(
-            check.symmetry_summary(listed_unchecked).splitlines()[1:],
+            reading.symmetry_summary(listed_unchecked).splitlines()[1:],
             [
                 f"Matched groups of {self.block.name} on gf180mcuD: none of 1 compared",
                 "  M1/M2 (moderate):",
@@ -1523,7 +1522,7 @@ class GroupReportTest(unittest.TestCase):
         rules only, the others being the matching test's, by group in any
         order of its members, M9 before M10."""
         self.assertEqual(
-            check.known_mismatches(
+            reading.known_mismatches(
                 [
                     "M10/M9|same coupling|the reference is centre units | all",
                     "X1:M2/M1|same drops|it's $ wired",

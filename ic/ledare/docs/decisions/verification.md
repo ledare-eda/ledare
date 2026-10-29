@@ -6,9 +6,187 @@ checks of what sign-off checks.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
-Entries refer to others by title, in this directory or in
+A change to a check of a layout, or one that adds a check, also reads
+[Reports and their tests](#reports-and-their-tests). Entries refer to
+others by title, in this directory or in
 [../decisions.md](../decisions.md), which holds the decisions that apply
 across Ledare. See "Recording decisions" in AGENTS.md before adding one.
+
+## Reports and their tests
+
+**Every check of a layout is a build action that writes its report,
+whether or not the layout passes, and a test that reads it.** DRC
+(`name_<pdk>_drc_report`), the symmetry check (`_symmetry_report`), the
+matching check (`_matching_report`) and the electromigration check
+(`_electromigration_report`) are each an action, as LVS (`_lvs_report`) and
+the spec checks are (netlists_and_simulation.md, "A spec check is a build
+action per shard, ..."), which writes its report, binary,
+`<target>.binarypb` in `bazel-bin`. Its test, `name_<pdk>_<check>`, small,
+reads that report, prints what it says, and writes it, marked with what
+the block lists, as textproto to its undeclared outputs for people, with
+KLayout's DRC report, `drc/drc.lyrdb`, or netgen's report. So a check
+runs once, for its test and for whatever else reads its report: the
+sign-off table (proposals/signoff.md, step 2e), the antenna check, which
+joins DRC's report (step 4), a parent's test that reads its children's
+(framework_feedback.md). A test judges as the check in a test did, so
+making a check an action changes no verdict. As of a spec check,
+`bazel build` of a test runs its check. A sweep, whose variants have no
+targets, calls the functions that the actions call, `check.drc_report`,
+`check.symmetry_report`, `matching.report` and `measure_layout`, without
+what the block lists, as before. *Rejected:* the checks in their tests,
+writing to the undeclared outputs (no other target can read a test's
+outputs, so the table could be checked only by hand, from
+`bazel-testlogs`, which keeps the last report that passed); a test that
+measures again what the action measured (each check twice); textproto
+reports (LVS's are binary, as programs read them; people read the
+test's).
+
+**A check's action measures, and its test judges by what the block
+lists.** What the block lists (`known_mismatches`, `known_overcurrents`
+and the children's, `no_electromigration_check`) reaches the tests alone,
+as lines of their files of arguments, never an action, so that editing a
+listing reruns only a test that reads a report, and the move to
+`known_violations` and `unchecked` (proposals/signoff.md, step 2d) changes
+no action. A test needs none of the block's code: the electromigration
+test judges the spec's declarations from the report too, which records
+what the spec declares and refuses (`declared`, `no_operating_point`,
+`no_activity`), by which the test holds the opt-out (`opt_out_problem`),
+and what is wrong with its steered states (`steering`, from
+`steering_problem`), as its action finds them, from the spec's class and
+the circuit. The action measures what the spec declares, as the pool has
+simulated it, also where the steered states are wrong, which fails the
+test alone. An action does
+take what isn't a listing but a fact of the build: which cells blocks' own
+tests draw and whose code each module is (the matching action's
+`--tested` and `--other`), and a parent's children (the electromigration
+action's `--child`, by which it names the child whose cell holds a wire
+over its limit, `WireCurrent.child`, which the test marks `inner` where
+that child lists it). It doesn't hold for `known_asymmetries`, which tags
+the symmetry test manual: its report, as every check's, is built through
+what reads it, so it is left unmade too (no block lists one). *Rejected:*
+the listing in the action (each edit would rerun the check, an activity's
+minutes, and step 2d would rerun every check); an action that judges and
+writes its verdict in the report (the report would say what the block
+lists rather than what the layout is; the sign-off table reads the listing
+from the block's LedareBlockInfo beside it); the electromigration test
+importing the block's spec to judge its declarations (a test that reads a
+report would need the block's code, and an edit of it would rerun the
+test).
+
+**No action's program contains a test's judging code.** The tests of a
+layout's checks run ic/ledare/layout/reading.py, whose verdicts are
+reading.py's own (DRC's, LVS's and the symmetry check's),
+matching_reading.py's and the electromigration package's report.py
+(`judge`, `opt_out_problem`, `known_problems`, `summary`), libraries that
+no action's program depends on: DRC's and the symmetry check's actions run
+check.py, LVS's lvs.py, the matching check's matching.py, the
+electromigration check's main.py, which hold what measures and none of
+what judges, and the action's report records what a verdict needs of the
+check's code. So an edit of how a test judges, or of how it reads a
+listing, reruns its tests alone, as an edit of what the block lists does
+("A check's action measures, and its test judges by what the block
+lists"), where the steps that move the listings to `known_violations` and
+add hazards (proposals/signoff.md, 2d to 8) would otherwise rerun every
+check's action. A test may depend on what measures, as reading.py on
+mirror.py, whose edit reruns the actions anyway. cquery finds no path from
+`//ic/ledare/layout:drc`, `:lvs`, `:extract`, a block's
+`_symmetry_plan_tool`, `_matching_tool` or `_electromigration_plan_tool`, a
+layout generator or a spec check's planner to `:reading`,
+`:matching_reading` or the electromigration package's `:report`.
+*Rejected:* a test program per check (five programs for one way of
+reading a report); the judges in the actions' programs behind commands of
+their own, as they were (an edit of a judge reran every action of its
+check).
+
+**A report action has no deadline of its own, and keeps to one CPU by its
+environment.** As a pool's actions and a spec check's report actions have
+none (netlists_and_simulation.md, "... have no deadline of their own"),
+nothing replaces the limit of the test that ran the check: a command's
+outer timeout stops one that hangs, and Bazel's progress lines list the
+longest-running. So a test that reads a report is small, and no
+attribute sizes a check's test, however long its check takes. Each action
+runs through `single_cpu_action`, reserving one CPU, with
+`LEDARE_WORKERS`, BLAS and OpenMP at one thread, which the tests got from
+`--test_env` and an action doesn't: numpy's BLAS took up to 31 threads
+outside a test (framework_feedback.md, !271). It reserves 512 MB, and the
+electromigration check's 1024, whose networks of a large layout's nets
+took up to 553 MB (the current DAC's on sky130A). *Rejected:* a deadline in the check's code
+(a loaded machine exceeds one that a quiet one meets, failing a build for
+the load, as "... have no deadline of their own" found of simulations);
+the programs capping their own threads (the environment caps every action
+alike, and a program run outside Bazel is framework_feedback.md's
+proposal).
+
+**A report action fails where its check can't run; what the check finds
+of the block, its errors among them, is in its report, which the test
+fails on.** DRC's action fails, printing the decks' logs, where a deck
+does or the GDS hasn't one top cell; the symmetry action where the
+extracted netlist doesn't name its nets as the schematic does, as its
+planning does; the matching action for cells of another module than the
+schematic's; the electromigration action for pool results that aren't
+its plan's. Outputs of a failed action are dropped, so nothing reads a
+report of a check that didn't run. What the reports said of the block
+stays in them, as a sweep counts it: the electromigration report's
+`error`, for the errors that say so of the use, the layout, the circuit
+or the descriptor alone (`ElectromigrationError`, `FingerError`,
+`RequirementError`, `TechError`: a use that states no lifetime, a PDK
+without limits, a layout that it can't measure, current with no way out
+as drawn), the matching report's fingers that can't be recognised, which
+the test fails on alone, as what the block lists names nothing measured.
+A test refuses a report that names no cell, and one that measured nothing
+and names no error fails, saying so: an action writes its report whole,
+so an empty one is a bug, which mustn't pass. *Rejected:* an empty or partial report where the
+check fails (a test would read it as a pass); failing the action for what
+the reports say today (a test's failure would become the build's, and the
+electromigration report would lose what it measured beside current with
+no way out).
+
+**A report says what ran and what it left out, as a hazard's answer
+names it.** DRC's says each deck that the descriptor names, with the
+options that it runs with and what it found (`DrcDeck`), as the sign-off
+table's line does ("Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with
+`feol`, ..."), and the antenna check will add Magic's `antennacheck`
+there. A deck's kind is `DeckRules.Deck` of pdk.proto, the enum by which a
+hazard's answer names the deck that checks it, and each rule has its name
+in the deck's report (`DrcRule.name`, a KLayout category, "ANT.1"; Magic
+names its rules by description alone), as the answer's `rules` name them,
+so that the sign-off table, the conformance suite and step 2d match a
+hazard to the rules of the deck that ran it exactly. The electromigration
+report says the spec's reasons for declaring no DC state or no activity
+(`no_operating_point`, `no_activity`). The decks' string (`deck`) stays as
+it was, for people. Of the decks' files, the action keeps KLayout's report
+of where each violation is (`<name>_drc_files/drc.lyrdb`), the GDS named
+by its file's name and the deck by its path in the PDK, so that it is the
+same wherever it ran; the logs, which name the run's paths and time, print
+where a deck fails. *Rejected:* a deck's tool as a string ("klayout"),
+which a reader would map to an answer's deck by a table of its own; an
+enum of verification.proto's own, mirroring `DeckRules.Deck` (two lists
+of decks to keep in step, as step 4 adds `MAGIC_ANTENNA`;
+verification.proto imports pdk.proto instead, which every reader of a
+report loads already); rules by description alone (a hazard's rules would
+be found by their descriptions' prefixes); the decks' whole directory
+(its logs and Magic's script differ from run to run).
+
+**A report is in a file that only its readers load.** verification.proto
+holds the reports of DRC and the symmetry, matching and electromigration
+checks, which their programs and tests and the sweep load; LVS's,
+which the spec checks read after layout, is lvs_report.proto's, which
+spec_report.proto imports, and verification.proto imports publicly, so
+that `verification_pb2.LvsReport` stays; the sign-off report is
+ic/ledare/layout/signoff/report.proto's. So no layout generator and no
+spec check's runner loads verification.proto or the sign-off report, and
+an edit of a check's report reruns its checks' actions and tests, and the
+symmetry and electromigration pools' planning, whose planners are the
+checks' programs, but no layout and no spec check: when every report was
+in verification.proto, which spec_report.proto imported for LvsReport,
+the fields that !277 added reran every layout and every spec check's
+planning and reports, 1170 s of planning on three blocks, though none of
+their outputs changed. *Rejected:* each check's report in a file of its
+own (an edit of one check's report would rerun no other check, but every
+reader of reports would import five modules, and the checks' programs
+load their own report whatever file holds it); every report in
+verification.proto (each later edit of the sign-off report, which steps
+2e to 8 make, would rerun every layout and spec check).
 
 ## DRC and LVS
 
@@ -79,36 +257,36 @@ netlists differ, so the report's final result decides, and a property error
 narrow wire, a different device size, a different connection and a different
 pin.
 
-**A block's layout, LVS and extraction are rules that read its
-LedareBlockInfo, and the DRC and LVS tests' arguments rules that read the
-layout's.** `_layout_targets` in ledare.bzl makes a block's layout targets
-on a process. `name_<pdk>_layout` (`block_layout` in
+**A block's layout, DRC, LVS and extraction are rules that read its
+LedareBlockInfo, and the DRC and LVS tests' arguments rules that read
+their reports'.** `_layout_targets` in ledare.bzl makes a block's layout
+targets on a process. `name_<pdk>_layout` (`block_layout` in
 ic/ledare/layout/layout.bzl) draws the layout from the block's `name`: its
 layout generator's entry point and binary (`layout_generator`) and its
 parameter file on the process, all from the provider. It returns the GDS,
 the cells, the golden test's Drawing of the layout, the netlist that LVS
 compares and the circuit as `LedareLayoutInfo`, from which
-`name_<pdk>_lvs_report` (`layout_lvs`), `name_<pdk>_extraction`
-(`layout_extraction`) and `name_<pdk>_gds` (`layout_gds`) read the files
-and the process, and the golden, matching and spec checks and the spec
-checks' pools what they measure, rather than drawing the layout again
-(specs.md, "Area, power and delay"). `name_<pdk>_drc_arguments`
-and `name_<pdk>_lvs_arguments` write the DRC and LVS tests' arguments, one
-a line, from the layout's provider and LVS's (`LedareLvsInfo`), with the
-files that they name in their runfiles; the tests, py_tests of
-ic/ledare/layout/check.py, get `@<its path in the runfiles>`. The tools
-that the actions run (lvs.py, extract.py, Magic, netgen) are the rules'
-own attributes, alike on every process, and carry the files of the PDKs
-that they read, so no PDK's files come with the block
-or reach what depends on it; the DRC test's PDK, whose decks it runs, is a
-dependency that the macro gives the test. What is chosen when BUILD files
-load stays there: whether the block has a layout, which decides whether
-these targets exist; the targets' names and their outputs', which other
-targets name as files (the spec check after layout and the render; the
-symmetry test names the layout and the extraction, below); the tests'
-sizes and dependencies; and a known
-post-layout failure, whose reason, which mustn't be blank, `name_<pdk>_gds`
-fails with and which tags it manual. So a block's layout targets can be made in any package
+`name_<pdk>_drc_report` (`layout_drc`), `name_<pdk>_lvs_report`
+(`layout_lvs`), `name_<pdk>_extraction` (`layout_extraction`) and
+`name_<pdk>_gds` (`layout_gds`) read the files and the process, and the
+golden, matching and spec checks and the spec checks' pools what they
+measure, rather than drawing the layout again (specs.md, "Area, power and
+delay"). `name_<pdk>_drc_arguments` and `name_<pdk>_lvs_arguments` write
+the DRC and LVS tests' arguments, one a line, from DRC's provider
+(`LedareDrcInfo`: its report and KLayout's `drc.lyrdb`) and LVS's
+(`LedareLvsInfo`), with the files that they name in their runfiles; the
+tests, py_tests of ic/ledare/layout/reading.py, get `@<its path in the
+runfiles>`. The tools that the actions run (check.py's `drc-report`,
+lvs.py, extract.py, Magic, KLayout, netgen) are the rules' own attributes,
+alike on every process, and carry the files of the PDKs that they read, so
+no PDK's files come with the block or reach what depends on it. What is
+chosen when BUILD files load stays there: whether the block has a layout,
+which decides whether these targets exist; the targets' names and their
+outputs', which other targets name as files (the spec check after layout
+and the render; the symmetry check names the layout and the extraction,
+below); the tests' sizes and dependencies; and a known post-layout
+failure, whose reason, which mustn't be blank, `name_<pdk>_gds` fails with
+and which tags it manual. So a block's layout targets can be made in any package
 from the block's target alone, as a variant's are (blocks.md, "A variant
 is made from its block's target, ..."), at the cost of a target of
 arguments per test. *Rejected:* genrules whose commands the macro formats, as they were
@@ -126,10 +304,11 @@ arguments in their `args`, from the files' labels (they would name the
 layout's files by the macro's names for them rather than by the layout
 that they check, and a block's checks would get their arguments two ways).
 
-**The symmetry and matching tests' simulations and arguments are rules
-that read the block's LedareBlockInfo and its layout's.** `_layout_checks`
-in ledare.bzl makes both tests of a block's layout on a process. The
-symmetry test's pool, `name_<pdk>_symmetry_simulations`
+**The symmetry, matching and electromigration checks' simulations,
+reports and arguments are rules that read the block's LedareBlockInfo and
+its layout's.** `_layout_checks` in ledare.bzl makes the three checks of a
+block's layout on a process. The
+symmetry check's pool, `name_<pdk>_symmetry_simulations`
 (`symmetry_simulations` in ic/ledare/spec/simulation.bzl), plans the
 calibration from the block's `name`, its generator, spec, parameter and
 requirement files on the process and the symmetry test's schedule
@@ -138,30 +317,38 @@ requirement files on the process and the symmetry test's schedule
 process, and `name_<pdk>_extraction`, whose LedareExtractionInfo gives the
 extracted netlist and the layout that it is of. It fails to build if the
 layout is another block's, or the extraction another layout's. Its
-planner, `name_<pdk>_symmetry_plan_tool`, is check.py as a binary with the
-test's dependencies, which the macro makes beside the test and the pool
-takes as its runner, as a spec check's is (netlists_and_simulation.md, "A
-spec check's simulations and reports are rules that read the block's
-LedareBlockInfo, ...").
-`name_<pdk>_symmetry_arguments` and `name_<pdk>_matching_arguments` write
-the tests' arguments, one a line, from the same providers and the pool,
-with the files that they name in their runfiles; the tests get `@<its path
-in the runfiles>`, as the DRC and LVS tests do. The matching test's
-arguments include, as `--cells`, the cells that the layout action drew,
-from the layout's LedareLayoutInfo, which the test reads; as `--tested`,
-the layout and parameter file on the process of every block that the block
-depends on, its own after theirs, which the `_depended_on` aspect gathers
-from their LedareBlockInfo (see "A placed block's groups are measured in
-the parent"); and, as `--other`, the declared generator and sources'
-modules of each of those but the block's own, as the children test's do
-(see "A cell placed that another block's code made ..."); and each test's
-include the entries of `known_mismatches` that it reads, from the block's
-provider (see "Shortfalls are listed by PDK, group and rule"). What is
-chosen when BUILD files load stays there: the targets' names, the tests'
-sizes and dependencies (the PDK that each imports), and
-`known_asymmetries`, which tags the symmetry test manual and reaches no
-test. So every check of a block's layout can be made in any package from
-the block's target alone (proposals/done/block_instances.md, step 5d).
+planner, `name_<pdk>_symmetry_plan_tool`, is check.py as a binary that
+imports the block's code and its PDK, which the macro makes beside the
+test and the pool and the report, `name_<pdk>_symmetry_report`, take as
+their runner, as a spec check's are (netlists_and_simulation.md, "A spec
+check's simulations and reports are rules that read the block's
+LedareBlockInfo, ..."); the electromigration check's,
+`name_<pdk>_electromigration_plan_tool`, alike; and the matching check's
+program, `name_<pdk>_matching_tool`, matching.py with the block and its
+PDK's descriptor. The report rules (`_symmetry_report`, `_matching_report`,
+`_electromigration_report`) give their actions the files by their paths,
+from the same providers and the pools, and nothing that the block lists
+("A check's action measures, and its test judges by what the block
+lists"). The matching report's arguments include, as `--cells`, the cells
+that the layout action drew, from the layout's LedareLayoutInfo, which the
+action reads; as `--tested`, the layout and parameter file on the process
+of every block that the block depends on, its own after theirs, which the
+`_depended_on` aspect gathers from their LedareBlockInfo (see "A placed
+block's groups are measured in the parent"); and, as `--other`, the
+declared generator and sources' modules of each of those but the block's
+own, as the children test's do (see "A cell placed that another block's
+code made ..."). `name_<pdk>_symmetry_arguments`,
+`name_<pdk>_matching_arguments` and `name_<pdk>_electromigration_arguments`
+write the tests' arguments, one a line: the report, and the entries of
+`known_mismatches` that each test reads (see "Shortfalls are listed by
+PDK, group and rule"), or the electromigration test's, from the block's
+provider, with the files that they name in their runfiles; the tests get
+`@<its path in the runfiles>`, as the DRC and LVS tests do. What is chosen
+when BUILD files load stays there: the targets' names, the programs'
+dependencies (the PDK that each imports), and `known_asymmetries`, which
+tags the symmetry test manual and reaches no test. So every check of a
+block's layout can be made in any package from the block's target alone
+(proposals/done/block_instances.md, step 5d).
 *Rejected:* the pool as a `simulation_pool` whose arguments, files and
 schedule the macro states, as it was (a variant's would name its block's
 generator and spec, which only the block's BUILD file states); the planner
@@ -635,7 +822,7 @@ a device with multipliers make the choice arbitrary).
 ## The symmetry test
 
 **The mirror images of nets must have the same parasitics.**
-`name_<pdk>_symmetry` compares the extracted netlist through the schematic's
+`name_<pdk>_symmetry`'s check compares the extracted netlist through the schematic's
 mirror map (see `mirror.py`), where the module's own `ParasiticSymmetry`
 intents ask for it (capacitances, resistances or both, on the nets that
 they name if they name any, less the capacitances that they exclude;
@@ -796,9 +983,10 @@ at most 0.14 µV, and the low-offset OTA's but its load's sources on SKY130,
 The same coupling finds one of them short where the mirrored pairs give
 a drain's net no image: the folded cascode's load M9, M10, its drains
 0.482 and 0.154 fF per finger to its gates' net `x`. With groups, the
-test takes seconds on GF180MCU and up to about 80 s on SKY130 (2 to 13 s,
+test took seconds on GF180MCU and up to about 80 s on SKY130 (2 to 13 s,
 and 29 to 78 s, for the two mirrors on a shared machine), most of it the
-Monte Carlo, one for each unit and current per finger, so it is medium.
+Monte Carlo, one for each unit and current per finger, which its pool
+simulates now; its report action reads the pool, and its test the report.
 *Rejected:* a limit in ohms, as the pairs' 1 ohm plus 2 % (a pair's mirror
 images can be wired alike, so that a difference beyond the extraction's
 asymmetry is a layout to fix, but a ratioed group's members can't be:
@@ -964,15 +1152,16 @@ rows and draw rows that no test picture has); `--update` failing for
 fingers that aren't the schematic's too (`golden_update` would stop at
 the first such block, and leave the later blocks' files as they were).
 
-**A layout's matched groups are measured by a test per block and PDK, from
-the drawn cell.** `:<block>_<pdk>_matching`
-(`ic/ledare/layout/matching.py`) reads the cells that the block's layout
+**A layout's matched groups are measured by a check per block and PDK,
+from the drawn cell.** Its action, `:<block>_<pdk>_matching_report`
+(`ic/ledare/layout/matching.py`), reads the cells that the block's layout
 action drew (`--cells`), as the golden test reads its Drawing, and builds
 the schematic, checking that the cells are its module's, so it needs
 neither PDK files nor extraction and takes about a second, however long
-the layout takes to draw (specs.md, "Area, power and delay"); a test of
-another layout that a block's package keeps, which no action draws, draws
-it in process (`layout_matching_test`). It recognises the cell's fingers
+the layout takes to draw (specs.md, "Area, power and delay"); the check of
+another layout that a block's package keeps, which no layout action
+draws, draws it in its action (`layout_matching_test`). Its test,
+`:<block>_<pdk>_matching`, reads the report. It recognises the cell's fingers
 (`fingers.py`); and measures each group of transistors of the block's
 module by the geometric properties that it declares, with the tolerances
 of proposals/done/matching.md: unit devices, gate direction and distance
@@ -1160,7 +1349,7 @@ a rule that isn't measured for its group, or no reason (an empty reason
 would list nothing, and `ledare_block` fails on one first). Unlike
 `known_asymmetries`, the test isn't tagged manual, so a listed group's
 other rules stay checked: the low-offset OTA can list its quads'
-dummies, and drawn as a plain pair it still fails, on common centroid. The entries reach the test as lines of its file of
+dummies, and drawn as a plain pair it still fails, on common centroid. The entries reach the test, never the check's action, as lines of its file of
 arguments, `--known=<group>|<rule>|<why>`, which a rule writes from the
 block's LedareBlockInfo, whose `known_mismatches` has them: a line needs
 no quoting, and a reason with a character at which Python's
@@ -1189,12 +1378,13 @@ strings that `|` joins, a trivial encoding, where `ledare_block`'s
 ## The electromigration test
 
 **A layout's wires and cuts are held to the PDK's electromigration limits
-by a test per block and PDK, at the DC states and over the periods of the
+by a check per block and PDK, at the DC states and over the periods of the
 activities that its spec declares, at every MOSFET corner with every
 passive corner and each supply that its use states.**
-`:<block>_<pdk>_electromigration` (ic/ledare/layout/electromigration),
-which `_layout_checks` in ledare.bzl makes beside the symmetry and
-matching tests for every block with a layout, reads the cells and the
+Its action, `:<block>_<pdk>_electromigration_report`
+(ic/ledare/layout/electromigration), which `_layout_checks` in ledare.bzl
+makes beside the symmetry and matching checks for every block with a
+layout, with its test, `:<block>_<pdk>_electromigration`, reads the cells and the
 circuit that the layout action drew (LedareLayoutInfo), and each DC
 state's and each activity's device currents (specs.md, "Hooks, DC states
 and activities") from a pool of its own,
@@ -1205,9 +1395,9 @@ that a layout that draws the same circuit otherwise simulates nothing
 again: a DC state in two stages, the operating point with the schematic
 under test, then each device held at its terminals' voltages
 (operating_point.py), and an activity in one, its transient (below), as
-cached actions keyed by their requests. A rule
-writes its arguments from LedareBlockInfo and LedareLayoutInfo, as the
-symmetry test's. It isn't a case of the spec: it changes nothing that a
+cached actions keyed by their requests. Rules
+write the action's arguments and the test's from LedareBlockInfo and
+LedareLayoutInfo, as the symmetry check's. It isn't a case of the spec: it changes nothing that a
 spec measures, and a block that fails it isn't a known post-layout
 failure. It simulates each state at the use's junction temperature and
 each supply that the use states, at every combination of a MOSFET corner
@@ -1570,9 +1760,11 @@ whose cell holds every shape that a cross-section crosses, or every cut
 of an array (`WireCurrent.instance`, with its net as that cell names it,
 `instance_net`), and, where that instance is a child placed at its
 parameters whose own target lists that net and layer too, the child's
-target (`inner`), from the children and what their targets list, which
-the test gets from the parent's LedareBlockInfo (`--child`,
-`--known-child`); it doesn't check that the cell placed is the one that
+target (`inner`): the action names the child placed at its parameters
+whose cell holds it (`child`, from the parent's children, `--child`), and
+the test marks it where that child's own target lists the net and layer
+(`--known-child`, by the child's target), from the parent's
+LedareBlockInfo; it doesn't check that the cell placed is the one that
 the child's own test measures, which the matching test does. No child
 lists a shortfall today, so the reading changes no verdict. *Rejected:*
 a block of blocks reported as unchecked, as steps 2 to 5 did (its wires,
@@ -1584,11 +1776,10 @@ child's cell the child's where its own target lists it within its
 wire past the child's own figure, up to its bound, unseen, the growth
 that decision 6 rejects); a shortfall the child's, as the matching
 test's rule reads it, only where the child's own test finds it by as
-much, its own figure no less than the parent's (it waits for the check's
-report to be a build output, which a parent's test could read: the
-child's currents are its own pool's cached outputs, and measuring its
-cell takes 1 to 4 s, but its report is in its test's undeclared outputs,
-which no other target reads; framework_feedback.md); each child measured
+much, its own figure no less than the parent's (it waited for the
+check's report to be a build output, which a parent's test could read,
+as it is since signoff.md's step 2c; no step has built the reading yet;
+framework_feedback.md); each child measured
 alone with the currents that the parent puts through its ports (the
 parent's wires over and between its children would go unchecked, and a
 child's cell isn't a cell with pins where the parent joins it).
@@ -1596,7 +1787,8 @@ child's cell isn't a cell with pins where the parent joins it).
 **Shortfalls are listed by PDK, net and layer, with the worst ratio
 accepted; a target opts out of the check by naming it.**
 `known_overcurrents = {"gf180mcuD": {"vdd": {"m3": {"at_most": 2.8, "why":
-"..."}}}}` in `ledare_block` and `ledare_variant`, which reach the test as
+"..."}}}}` in `ledare_block` and `ledare_variant`, which reach the test,
+never the check's action, as
 `--known=<net>|<layer>|<at_most>|<why>`: the test fails on a wire over
 its limit on a net and layer that no entry lists, on a listed one whose
 worst exceeds `at_most`, on one that no longer falls short, and on one
@@ -1615,12 +1807,15 @@ check, with a reason, wherever the check has nothing to read. It is the
 target's, a plain string, the same on every PDK, and a variant's own, as
 each is a use; a known shortfall listed where the check measures nothing
 (an opt-out) fails. Where the target doesn't opt out, the test checks
-too, before it measures and simulating nothing, that a spec whose block
-has a differential pair at its inputs marks the hooks that hold each
-input above the other, or says why its use holds neither
-(`steering_problem`; specs.md, "A block with a differential pair at its
-inputs declares its steered states, ..."), and fails, saying what to
-add, otherwise. The targets that opt out today and the blocks
+too, before what the action measured, that a spec whose block has a
+differential pair at its inputs marks the hooks that hold each input
+above the other, or says why its use holds neither (`steering_problem`,
+which the action runs and records as the report's `steering`; specs.md,
+"A block with a differential pair at its inputs declares its steered
+states, ..."), and fails, saying what to add, otherwise. The test holds
+the opt-out to what the report records of the spec (`declared`,
+`no_operating_point`, `no_activity`), and needs none of the block's
+code. The targets that opt out today and the blocks
 that list shortfalls are in the proposal's steps 2 to 4 and 8 and the
 blocks' READMEs. *Rejected:* a report that fails nothing (a wire
 that wears out is a design error, and a report alone rewards no width);
@@ -1637,9 +1832,12 @@ part goes in the module whose idea it is, and no module imports one that
 comes after it, so that each is tested on its own, in `<module>_test.py`,
 on fixtures of Ledare's own (testing.py). A name that another module uses
 is public, and one that only its own uses is private. The command line,
-main.py, the tests' and planners' main module, is a library apart, so
-that the check's library needs no runfiles, and `python -m` runs no
-module that `__init__.py` imports. `__init__.py` re-exports what code
+main.py, the report action's and the planner's main module, is a library
+apart, so that the check's library needs no runfiles, and `python -m`
+runs no module that `__init__.py` imports; so is the test's verdict,
+report.py, which the test's program, ic/ledare/layout/reading.py, imports
+and no action's does ("No action's program contains a test's judging
+code"). `__init__.py` re-exports what code
 outside the package uses, the sweep's `measure_layout` and `simulated`,
 so that it names the check rather than the module that defines each, and
 the package's own modules and tests import each name from its module.
@@ -1695,31 +1893,33 @@ plate's layer as a terminal (a stray one would pass).
 
 ## The sign-off report
 
-**A sign-off report's findings are flat, each with its hazard, source and
-guideline; a check that holds a figure reports its worst item even within
-the figure, and a check of a rule reports a value, a limit and a ratio of
-0.** `SignoffReport` (verification.proto) is what the checks of the
-hazards of a descriptor's catalogue write as proposals/signoff.md's steps
-build them (6a, 8a, 8b), and what its sign-off table reads (2e): every
-`SignoffFinding`, and each hazard that the descriptor answers as
-unchecked, with its reason (`UncheckedHazard`, from the descriptor alone:
-`ic/ledare/layout/signoff/report.py`). A finding is what "The generic
-checks" lists: the hazard, the item as a block would list it (`M3:
-V_GS`, `vdd: m3`), its place in the cell where the check reads one, the
-worst value, the figure that holds it and their ratio, the state and the
-condition where simulated, and the figure's source and whether it is a
-guideline. A check that holds a figure reports each item that falls
-short and, where none does, its worst, so that the table can say how near
-the block came ("worst 0.88 of its limit"); a check of a rule that states
-no figure, as the well bias, has value, limit and ratio 0, and its every
-finding falls short. What the table needs beside it (a check of a rule
-that passed, against one that didn't run; what the block lists and why;
-what a check left out and why; the voltages' kind) is added with the step
-that first has it. *Rejected:* findings grouped by hazard, a worst and
-those over, as `ElectromigrationReport`'s layers have them (the same with
-a message more, and each check would fill two places); findings that
-fall short only (the table couldn't say how near a block came); a figure
-of 1 for a rule's check (a ratio that no figure gives).
+**A sign-off report's findings are flat, each with its hazard, source
+and guideline; a check that holds a figure reports its worst item even
+within the figure, and a check of a rule reports a value, a limit and a
+ratio of 0.** `SignoffReport` (ic/ledare/layout/signoff/report.proto) is
+what the checks of the hazards of a descriptor's catalogue write as
+proposals/signoff.md's steps build them (6a, 8a, 8b), and what its
+sign-off table reads (2e): every `SignoffFinding`, and each hazard that
+the descriptor answers as unchecked, with its reason (`UncheckedHazard`,
+from the descriptor alone: `ic/ledare/layout/signoff/report.py`). A
+finding is what "The generic checks" lists: the hazard, the item as a
+block would list it (`M3: V_GS`, `vdd: m3`), its place in the cell where
+the check reads one, the worst value, the figure that holds it and their
+ratio, the state and the condition where simulated, and the figure's
+source and whether it is a guideline. A check that holds a figure
+reports each item that falls short and, where none does, its worst, so
+that the table can say how near the block came ("worst 0.88 of its
+limit"); a check of a rule that states no figure, as the well bias, has
+value, limit and ratio 0, and its every finding falls short. What the
+table needs beside it (a check of a rule that passed, against one that
+didn't run; what the block lists and why; what a check left out and why;
+the voltages' kind) is added with the step that first has it.
+*Rejected:* findings grouped by hazard, a worst and those over, as
+`ElectromigrationReport`'s layers have them (the same with a message
+more, and each check would fill two places); findings that fall short
+only (the table couldn't say how near a block came); a figure of 1 for a
+rule's check (a ratio that no figure gives).
+
 
 ## Deferred
 
