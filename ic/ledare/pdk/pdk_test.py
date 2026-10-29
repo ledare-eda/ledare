@@ -6,7 +6,7 @@ import re
 import unittest
 
 from ic.ledare import units
-from ic.ledare.pdk import pdk, pdk_pb2
+from ic.ledare.pdk import pdk, pdk_pb2, sections
 
 _PDKS = ("sky130A", "gf180mcuD")
 
@@ -31,23 +31,20 @@ class DescriptorTest(unittest.TestCase):
             self.assertEqual(corners, ["ff", "fs", "sf", "ss", "tt"])
             loaded.device_class("core")
 
-    def test_library_sections_exist(self) -> None:
+    def test_library_sections_are_files_of_the_copies(self) -> None:
         for name in _PDKS:
             loaded = pdk.load(name)
-            root = pdk.root(loaded)
             simulation = loaded.descriptor.simulation
-            sections: list[pdk_pb2.LibSection] = list(simulation.always)
+            libraries: list[pdk_pb2.LibSection] = list(simulation.always)
             for corner in simulation.corners:
-                sections.extend(corner.libs)
-            for section in sections:
-                with self.subTest(pdk=name, file=section.file, section=section.section):
-                    text = (root / section.file).read_text(errors="replace")
-                    self.assertRegex(
-                        text,
-                        re.compile(rf"^\.lib\s+{section.section}\s*$", re.MULTILINE),
-                    )
-            for include in simulation.includes:
-                self.assertTrue((root / include).is_file(), include)
+                libraries.extend(corner.libs)
+            for root in (pdk.models_root(loaded), pdk.mismatch_root(loaded)):
+                for library in libraries:
+                    own = sections.section_file(library.file, library.section)
+                    with self.subTest(pdk=name, file=own):
+                        self.assertTrue((root / own).is_file())
+                for include in simulation.includes:
+                    self.assertTrue((root / include).is_file(), include)
 
     def test_cells_exist_in_the_models(self) -> None:
         for name in _PDKS:

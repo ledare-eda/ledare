@@ -23,6 +23,9 @@ a descriptor, the netlister or the PDK's models broke once:
   from each instance. A cell that the descriptor doesn't list would draw
   from ngspice's sequence again; the copy must vary as the PDK's models
   do; and a device must vary as its fingers, written one at a time, do.
+* Library sections: a deck includes each section from a file of its own
+  (ic/ledare/pdk/sections.py), as `.lib` made ngspice read the whole
+  library; it must simulate as the PDK's library does.
 
 Run for each PDK: conformance_test.py <pdk name>.
 """
@@ -41,6 +44,7 @@ from ic.ledare import units
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import sections
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.parts import DevicePart, Part
 from ic.ledare.schematic.schematic import Block, Netlist, ground, inout
@@ -724,6 +728,93 @@ class ConformanceTest(unittest.TestCase):
             with self.subTest(device=name):
                 self.assertGreater(statistics.correlation(moved, fingers), 0.99)
                 self.assertLess(apart, spread / 8)
+
+    def test_each_section_from_its_file_simulates_as_its_library(self) -> None:
+        """A deck that includes each library section from its own file in
+        Ledare's copies of the models gives what one that loads it with
+        `.lib` gives, to the bit, for each device class's NMOS and PMOS, a
+        resistor and a capacitor: at every corner and in a Monte Carlo
+        sample whose models draw its process variation and mismatch in the
+        netlist's order, with the copy of the PDK's models against the
+        PDK's own library; and in a sample whose mismatch Ledare deals, with
+        process variation, as pools simulate one, with the copy that deals
+        it against that copy's own library."""
+        pdk = self.pdk
+        vdd = _nominal(pdk).vdd
+        bench = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+        bench.add("VDD", parts.vsource(vdd), p="vdd", n="gnd")
+        bench.add("VG", parts.vsource(vdd / 2), p="g", n="gnd")
+        for device_class in pdk.descriptor.device_classes:
+            cell = pdk.device_class(device_class.name)
+            size = {"w": 4 * cell.min_width_nm, "l": 2 * cell.min_length_nm}
+            for polarity, part, rail in (
+                ("N", cell.nmos(**size), "gnd"),
+                ("P", cell.pmos(**size), "vdd"),
+            ):
+                name = f"{polarity}{device_class.name}"
+                bench.add(f"V{name}", parts.vsource(vdd / 2), p=f"d_{name}", n="gnd")
+                bench.add(name, part, d=f"d_{name}", g="g", s=rail, b=rail)
+        bench.add("VR", parts.vsource(1.0), p="r", n="gnd")
+        bench.add(
+            "R",
+            pdk.resistor_class("poly_high").resistor(l=units.um(10)),
+            a="r",
+            b="gnd",
+            body="gnd",
+        )
+        side = pdk.capacitor_class("mim").descriptor.min_width_nm
+        bench.add("VC", parts.vsource(0, ac=1.0), p="c", n="gnd")
+        bench.add(
+            "C", pdk.capacitor_class("mim").capacitor(w=side, l=side), a="c", b="gnd"
+        )
+        block = bench.build("conformance", [ground("gnd")])
+        analyses: list[Analysis] = [Op(), Ac(1e6, 1e6, 1)]
+        (sample,) = _monte_carlo_conditions(_nominal(pdk), 1, process=True)
+        simulators = [c._simulator for c in corners().resolve(pdk)]
+        # ngspice's draws, and Ledare's dealt mismatch.
+        simulators += [replace(sample._simulator, mismatch=False), sample._simulator]
+        self.assertEqual([s.mismatch_models for s in simulators], [False] * 6 + [True])
+        simulation_ = pdk.descriptor.simulation
+        ngspice, environment = simulation._ngspice()
+        # Each request, and whether it loads its sections from the libraries.
+        cases: list[tuple[session_pb2.SessionRequest, bool]] = []
+        for simulator in simulators:
+            request = simulator.request(block, analyses)
+            corner = next(c for c in simulation_.corners if c.name == simulator.corner)
+            library = session_pb2.SessionRequest()
+            library.CopyFrom(request)
+            for section in [*simulation_.always, *corner.libs]:
+                own = sections.section_file(section.file, section.section)
+                line = f'.include "{kernel.MODELS}/{own}"\n'
+                self.assertEqual(request.deck.count(line), 1, line)
+                library.deck = library.deck.replace(
+                    line, f'.lib "{kernel.MODELS}/{section.file}" {section.section}\n'
+                )
+            self.assertNotIn(".section", library.deck)
+            cases += [(request, False), (library, True)]
+
+        def simulated(
+            case: tuple[int, session_pb2.SessionRequest, bool],
+        ) -> session_pb2.SessionResult:
+            k, request, libraries = case
+            if simulators[k].mismatch_models:
+                root = pdk_lib.mismatch_root(pdk)
+            elif libraries:
+                root = pdk_lib.root(pdk)
+            else:
+                root = pdk_lib.models_root(pdk)
+            return kernel.execute(request, root, ngspice, environment, timeout=300)
+
+        results = map_conditions(
+            simulated, [(k // 2, *case) for k, case in enumerate(cases)]
+        )
+        for k, simulator in enumerate(simulators):
+            with self.subTest(
+                corner=simulator.corner,
+                seed=simulator.seed,
+                dealt=simulator.mismatch_models,
+            ):
+                self.assertEqual(results[2 * k].waveforms, results[2 * k + 1].waveforms)
 
     def test_passive_multipliers_are_parallel_devices(self) -> None:
         resistor_class = self.pdk.resistor_class("poly_high")

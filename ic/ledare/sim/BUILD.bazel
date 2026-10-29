@@ -116,6 +116,7 @@ py_library(
         ":session_py_pb2",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:sections",
         "//ic/ledare/schematic",
         "@pypi//numpy",
         "@rules_python//python/runfiles",

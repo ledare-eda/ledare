@@ -38,23 +38,15 @@ assignment; a listed cell that no file defines, or a parameter that none
 draws; a definition of a cell with an added mismatch that doesn't assign
 its parameter once, its area or its count of units; and a definition of
 any other cell that the descriptor's classes name (`extracted_cell` too)
-that draws a random number.
-
-    mismatch_models --descriptor=<pdk>.textproto --root=<PDK_ROOT's
-        directory> --variant=<pdk> --output=<directory>
+that draws a random number. models.py makes the copy, `--mismatch`, with
+`Dealing`.
 """
 
 from __future__ import annotations
 
-import argparse
 import re
-import shutil
-import sys
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
-from pathlib import Path
-
-from google.protobuf import text_format
+from dataclasses import dataclass, field
 
 from ic.ledare.pdk import pdk_pb2
 
@@ -323,58 +315,6 @@ def transform(
     return "\n".join(out), defined
 
 
-def _models(root: Path, variant: str) -> list[Path]:
-    """The model files of `variant` under `root`: its ngspice setup and its
-    libraries' SPICE files, as the PDK's `<variant>_simulation` has them."""
-    return sorted(
-        path
-        for pattern in (
-            f"{variant}/libs.tech/ngspice/**/*",
-            f"{variant}/libs.ref/*/spice/**/*",
-        )
-        for path in root.glob(pattern)
-        if path.is_file()
-    )
-
-
-def copy(
-    root: Path,
-    variant: str,
-    output: Path,
-    cells: Mapping[str, Sequence[str]],
-    others: Collection[str] = (),
-    added: Mapping[str, Added] = {},
-) -> None:
-    """Copies the PDK's root marker and the model files of `variant` under
-    `root` to `output`, with the definitions of `cells` dealt, those of the
-    cells in `added` (which `cells` lists too) with that mismatch added,
-    and checks that those of `others` draw nothing (see `transform`)."""
-    output.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(root / "PDK_ROOT", output / "PDK_ROOT")
-    drawn: dict[str, set[str]] = {}
-    named = [*cells, *others]
-    for path in _models(root, variant):
-        target = output / path.relative_to(root)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        text = path.read_bytes().decode("utf-8", errors="surrogateescape")
-        if any(re.search(rf"\.subckt\s+{re.escape(c)}\b", text, re.I) for c in named):
-            dealt, found = transform(text, cells, others, added)
-            for cell, parameters in found.items():
-                drawn.setdefault(cell, set()).update(parameters)
-            target.write_bytes(dealt.encode("utf-8", errors="surrogateescape"))
-        else:
-            shutil.copyfile(path, target)
-    for cell, parameters in cells.items():
-        never = sorted({p.lower() for p in parameters} - drawn.get(cell, set()))
-        if cell not in drawn:
-            raise MismatchModelsError(f"no file defines {cell}")
-        if never:
-            raise MismatchModelsError(
-                f"no definition of {cell} draws {', '.join(never)}, which the "
-                "descriptor lists"
-            )
-
-
 def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
     """Every cell that the descriptor's classes name: their MOSFETs',
     resistors' and capacitors', and the cells that Magic extracts
@@ -390,30 +330,63 @@ def class_cells(descriptor: pdk_pb2.Pdk) -> list[str]:
     return found
 
 
-def main(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--descriptor", required=True)
-    parser.add_argument("--root", required=True)
-    parser.add_argument("--variant", required=True)
-    parser.add_argument("--output", required=True)
-    args = parser.parse_args(argv)
-    descriptor = text_format.Parse(Path(args.descriptor).read_text(), pdk_pb2.Pdk())
-    simulation = descriptor.simulation
-    cells = {c.cell: list(c.parameters) for c in simulation.mismatch_cells}
-    added = {
-        c.cell: Added.of(c.cell, c.added, simulation.length_unit_m)
-        for c in simulation.mismatch_cells
-        if c.HasField("added")
-    }
-    # The cell that Magic extracts a capacitor as varies as the capacitor.
-    for capacitor in descriptor.capacitor_classes:
-        if capacitor.extracted_cell and capacitor.cell in added:
-            cells.setdefault(capacitor.extracted_cell, [])
-            added[capacitor.extracted_cell] = added[capacitor.cell]
-    others = sorted(set(class_cells(descriptor)) - set(cells))
-    copy(Path(args.root), args.variant, Path(args.output), cells, others, added)
-    return 0
+@dataclass
+class Dealing:
+    """What the copy of the models deals: the cells that vary, with their
+    random parameters, the other cells of the descriptor's classes, which
+    must draw nothing, and the cells whose mismatch it adds (`transform`);
+    and what their definitions draw, in the files dealt so far."""
 
+    cells: Mapping[str, Sequence[str]]
+    others: Collection[str] = ()
+    added: Mapping[str, Added] = field(default_factory=dict)
+    drawn: dict[str, set[str]] = field(default_factory=dict)
 
-if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    @staticmethod
+    def of(descriptor: pdk_pb2.Pdk) -> Dealing:
+        """What `descriptor` lists as varying (`Simulation.mismatch_cells`),
+        the cells that Magic extracts its capacitors as alike, and the other
+        cells of its classes."""
+        simulation = descriptor.simulation
+        cells = {c.cell: list(c.parameters) for c in simulation.mismatch_cells}
+        added = {
+            c.cell: Added.of(c.cell, c.added, simulation.length_unit_m)
+            for c in simulation.mismatch_cells
+            if c.HasField("added")
+        }
+        # The cell that Magic extracts a capacitor as varies as the capacitor.
+        for capacitor in descriptor.capacitor_classes:
+            if capacitor.extracted_cell and capacitor.cell in added:
+                cells.setdefault(capacitor.extracted_cell, [])
+                added[capacitor.extracted_cell] = added[capacitor.cell]
+        others = sorted(set(class_cells(descriptor)) - set(cells))
+        return Dealing(cells, others, added)
+
+    def deal(self, text: str) -> str | None:
+        """`text`, a model file, with the definitions of the cells dealt
+        (see `transform`), or None if it defines none of the cells that the
+        descriptor names."""
+        named = [*self.cells, *self.others]
+        if not any(
+            re.search(rf"\.subckt\s+{re.escape(c)}\b", text, re.I) for c in named
+        ):
+            return None
+        dealt, found = transform(text, self.cells, self.others, self.added)
+        for cell, parameters in found.items():
+            self.drawn.setdefault(cell, set()).update(parameters)
+        return dealt
+
+    def check(self) -> None:
+        """That the files dealt define each cell that varies, and draw each
+        of its parameters."""
+        for cell, parameters in self.cells.items():
+            never = sorted(
+                {p.lower() for p in parameters} - self.drawn.get(cell, set())
+            )
+            if cell not in self.drawn:
+                raise MismatchModelsError(f"no file defines {cell}")
+            if never:
+                raise MismatchModelsError(
+                    f"no definition of {cell} draws {', '.join(never)}, which the "
+                    "descriptor lists"
+                )

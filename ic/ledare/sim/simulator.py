@@ -41,6 +41,7 @@ from python.runfiles import runfiles
 
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import sections
 from ic.ledare.schematic.schematic import Block
 from ic.ledare.sim import kernel, netlister, rawfile, session_pb2
 from ic.ledare.sim.gradient import Gradient, Place
@@ -301,16 +302,16 @@ class _Simulator:
     def mismatch_models(self) -> bool:
         """Whether this simulator deals each device's mismatch, and so
         simulates with the copy of the PDK's models that takes it from each
-        instance (`pdk.mismatch_root`), not with the PDK's own. Its requests
-        don't say so: the plan that holds them does
-        (`PreparedSession.mismatch_models`)."""
+        instance (`pdk.mismatch_root`), not with the copy of the PDK's own
+        (`pdk.models_root`). Its requests don't say so: the plan that holds
+        them does (`PreparedSession.mismatch_models`)."""
         return self.mismatch and self.seed > 0 and self.pdk is not None
 
     def _root(self) -> Path:
         assert self.pdk is not None
         if self.mismatch_models:
             return pdk_lib.mismatch_root(self.pdk)
-        return pdk_lib.root(self.pdk)
+        return pdk_lib.models_root(self.pdk)
 
     def deck(
         self,
@@ -338,8 +339,14 @@ class _Simulator:
             )
             if corner is None:
                 raise SimulationError(f"{self.pdk.name} has no corner {self.corner!r}")
+            # Each library section from the file of its own that Ledare's
+            # copies of the models hold (ic/ledare/pdk/sections.py): with
+            # `.lib "<file>" <section>`, ngspice reads the whole library,
+            # every section's includes too, which was most of a session on
+            # SKY130 (decisions/netlists_and_simulation.md).
             for section in [*simulation.always, *corner.libs]:
-                lines.append(f'.lib "{root / section.file}" {section.section}')
+                own = sections.section_file(section.file, section.section)
+                lines.append(f'.include "{root / own}"')
         for name, value in self.params:
             lines.append(f".param {name}={value}")
         lines.append(f".temp {_number(self.temperature_c)}")
@@ -439,11 +446,19 @@ class _Simulator:
         if not analyses:
             raise SimulationError("a simulation needs at least one analysis")
         deck = self.deck(bench, analyses, Path(kernel.OUTPUT), probes)
+        spiceinit = self.pdk.descriptor.simulation.spiceinit if self.pdk else ()
         if self.pdk is not None:
             deck = deck.replace(str(self._root()), kernel.MODELS)
+            # With soacheck, ngspice adds `.param SWSOA=1` after each `.lib`
+            # line, and so not where a deck includes a section's file.
+            if any(re.search(r"soacheck", line, re.IGNORECASE) for line in spiceinit):
+                raise SimulationError(
+                    f"{self.pdk.name}'s spiceinit sets soacheck, which a deck that "
+                    "includes its library sections' files doesn't honour"
+                )
         return session_pb2.SessionRequest(
             deck=deck,
-            spiceinit=self.pdk.descriptor.simulation.spiceinit if self.pdk else (),
+            spiceinit=spiceinit,
             outputs=[
                 session_pb2.Output(
                     name=f"{seed}_{index}.raw", plot_prefix=a.plot_prefix

@@ -93,8 +93,16 @@ class PurityTest(unittest.TestCase):
         )
 
     def test_framework_internals(self) -> None:
-        problems = check_source("from ic.ledare.pdk.pdk import root\n", "b.py")
-        self.assertIn("reading PDK files", problems[0])
+        for name in ("root", "models_root", "mismatch_root"):
+            with self.subTest(name=name):
+                problems = check_source(
+                    f"from ic.ledare.pdk.pdk import {name}\n", "b.py"
+                )
+                self.assertIn("reading PDK files", problems[0])
+                problems = check_source(
+                    f"from ic.ledare.pdk import pdk\nr = pdk.{name}(p)\n", "b.py"
+                )
+                self.assertIn("reading PDK files", problems[0])
         problems = check_source("import ic.ledare.sim.netlister\n", "b.py")
         self.assertIn("may not import ic.ledare.sim.netlister", problems[0])
 

@@ -4,7 +4,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
-load(":mismatch_models.bzl", "mismatch_models")
+load(":models.bzl", "pdk_models")
 load(":pdks.bzl", "PDKS")
 
 package(default_visibility = ["//visibility:public"])
@@ -24,13 +24,24 @@ py_library(
     ],
 )
 
-# One target per PDK variant, with its descriptor and files. Blocks and tests
-# depend on the PDKs they use. Code that only needs the descriptor, such as
-# layout generation, depends on <variant>_descriptor instead.
+# One target per PDK variant, with its descriptor and files and Ledare's
+# copies of its models, which simulations include. Blocks and tests depend
+# on the PDKs they use. Code that only needs the descriptor, such as layout
+# generation, depends on <variant>_descriptor instead, and DRC, LVS and the
+# extraction, which read the PDK's files but no models, on
+# <variant>_verification, so that a change to the copies doesn't rerun them.
 py_library(
     name = "sky130A",
     data = [
         ":sky130A_mismatch_models",
+        ":sky130A_models",
+    ],
+    deps = [":sky130A_verification"],
+)
+
+py_library(
+    name = "sky130A_verification",
+    data = [
         "@sky130//:PDK_ROOT",
         "@sky130//:sky130A",
         "@sky130//:sky130A_klayout_drc",
@@ -48,6 +59,14 @@ py_library(
     name = "gf180mcuD",
     data = [
         ":gf180mcuD_mismatch_models",
+        ":gf180mcuD_models",
+    ],
+    deps = [":gf180mcuD_verification"],
+)
+
+py_library(
+    name = "gf180mcuD_verification",
+    data = [
         "@gf180mcu//:PDK_ROOT",
         "@gf180mcu//:gf180mcuD",
         "@gf180mcu//:gf180mcuD_klayout_drc",
@@ -82,6 +101,7 @@ py_test(
     deps = [
         ":gf180mcuD",
         ":pdk",
+        ":sections",
         ":sky130A",
         "//ic/ledare:units",
         "//ic/ledare/pdk:pdk_py_pb2",
@@ -104,17 +124,11 @@ py_proto_library(
 [
     parallel_py_test(
         name = "conformance_" + pdk,
-        # Large: SKY130's models take seconds to load in each simulation,
-        # of which the test runs over a hundred. Its twelve workers are as
-        # many as the gradients' simulations, which run at once. On
-        # sky130A it took 117 s at a load average of 3 to 7, and 112 s once
-        # the parallel devices' test took 64 samples rather than 24. Before it
-        # began its Monte Carlo cases with each session's first sample,
-        # its workers mostly waited on one another, two sessions
-        # simulating at a time, and four of its tests simulated one
-        # condition at a time: 484 s at a load average of 30, and 851 s
-        # in a full run, near large's 900 s.
-        size = "large",
+        # Medium: it runs over a hundred simulations, twelve at a time, as
+        # many as the gradients' simulations, which run at once. On sky130A
+        # it took 35 s at a load average of 5, and 49 s beside the rest of
+        # //ic/ledare/..., 32 actions at once, at a load average of up to 60.
+        size = "medium",
         srcs = ["conformance_test.py"],
         args = [pdk],
         main = "conformance_test.py",
@@ -122,6 +136,7 @@ py_proto_library(
         deps = [
             ":" + pdk,
             ":pdk",
+            ":sections",
             "//ic/ledare:parallel",
             "//ic/ledare:units",
             "//ic/ledare/circuit:circuit_py_pb2",
@@ -138,38 +153,39 @@ py_proto_library(
     for pdk in PDKS
 ]
 
-# Solver inputs deliberately exclude descriptors, Python and layout tools.
-[
-    alias(
-        name = pdk + "_simulation",
-        actual = "@" + family + "//:" + pdk + "_simulation",
-    )
-    for family, pdk in [
-        ("sky130", "sky130A"),
-        ("gf180mcu", "gf180mcuD"),
-    ]
-]
+# Ledare's copies of the PDKs' models, which simulations include (models.py):
+# `<pdk>_models`, the PDK's models with each section of their libraries in a
+# file of its own (sections.py), and `<pdk>_mismatch_models`, which Monte
+# Carlo samples simulate with, in which the cells that vary also take their
+# mismatch from each instance, which Ledare deals (mismatch_models.py).
+# Solver actions take them as their models, without descriptors, Python or
+# layout tools.
+py_library(
+    name = "sections",
+    srcs = ["sections.py"],
+)
 
-[
-    alias(
-        name = pdk + "_root",
-        actual = "@" + family + "//:PDK_ROOT",
-    )
-    for family, pdk in [
-        ("sky130", "sky130A"),
-        ("gf180mcu", "gf180mcuD"),
-    ]
-]
+py_test(
+    name = "sections_test",
+    size = "small",
+    srcs = ["sections_test.py"],
+    deps = [":sections"],
+)
 
-# The models that Monte Carlo samples simulate with: the PDK's, but that the
-# cells that vary take their mismatch from each instance, which Ledare
-# deals (mismatch_models.py).
-py_binary(
-    name = "mismatch_models_tool",
+py_library(
+    name = "mismatch_models",
     srcs = ["mismatch_models.py"],
-    main = "mismatch_models.py",
+    deps = [":pdk_py_pb2"],
+)
+
+py_binary(
+    name = "models_tool",
+    srcs = ["models.py"],
+    main = "models.py",
     deps = [
+        ":mismatch_models",
         ":pdk_py_pb2",
+        ":sections",
         "//tools/python:protobuf",
     ],
 )
@@ -179,15 +195,27 @@ py_test(
     size = "small",
     srcs = ["mismatch_models_test.py"],
     deps = [
-        ":mismatch_models_tool",
+        ":mismatch_models",
+        ":models_tool",
         ":pdk_py_pb2",
     ],
 )
 
+py_test(
+    name = "models_test",
+    size = "small",
+    srcs = ["models_test.py"],
+    deps = [
+        ":models_tool",
+        ":sections",
+    ],
+)
+
 [
-    mismatch_models(
-        name = pdk + "_mismatch_models",
+    pdk_models(
+        name = pdk + suffix,
         descriptor = pdk + ".textproto",
+        mismatch = mismatch,
         models = "@" + family + "//:" + pdk + "_simulation",
         root = "@" + family + "//:PDK_ROOT",
         variant = pdk,
@@ -195,5 +223,9 @@ py_test(
     for family, pdk in [
         ("sky130", "sky130A"),
         ("gf180mcu", "gf180mcuD"),
+    ]
+    for suffix, mismatch in [
+        ("_models", False),
+        ("_mismatch_models", True),
     ]
 ]

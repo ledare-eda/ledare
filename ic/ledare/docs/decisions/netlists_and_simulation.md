@@ -87,6 +87,30 @@ has in its layout: 2.40 against 1.04 um^2 on GF180MCU).
 
 ## The simulator
 
+**A deck includes each library section that its corner names from a file of
+its own, in Ledare's copy of the PDK's models.** With `.lib "<file>"
+<section>`, ngspice reads the whole library, and every file that any of its
+sections includes, before it keeps the one section, and each of SKY130's 51
+sections includes one corner's models. So Ledare's copies of the models
+(`<pdk>_models`, and `<pdk>_mismatch_models` for Monte Carlo samples:
+ic/ledare/pdk/models.py) hold each section in a file of its own beside its
+library, each `.lib` reference an `.include` of one (sections.py, which
+lists what a copy refuses rather than load a whole library), and solver
+actions take a copy as their models. A sky130A session's loading fell from
+6.6 s of CPU to 1.0 s, with results the same to the bit, which a
+conformance case checks (!253). *Rejected:* writing a section's lines into
+the deck (GF180MCU's corners hold their models in the sections that they
+refer to, 168 kB in each of its requests, which would then differ between
+the two copies); a library of each corner's sections alone, which a build
+action extracts (a section's includes are relative to its library, so only
+a directory that holds the models can hold it, and a descriptor that a tool
+changes, as the Miller OTA's passive sweep does, would name sections that
+it lacks); keeping `.lib` for a library whose sections include no files,
+GF180MCU's (a rule per library, under which one that came to include them
+would load slowly without a word); patching ngspice to read a library's
+includes for the section that it keeps alone (ngspice's reading of
+libraries, forked, across its upgrades).
+
 **Simulations save only the testbench's nets and sources.** ngspice saves
 every node by default, and an extracted netlist has a node per piece of
 wire: one StrongARM variant on SKY130, with 30 Monte Carlo samples of 60
@@ -105,7 +129,9 @@ to run. `.option seed` works but is re-applied by every `mc_source`, so all
 samples of a session would be identical. Running `setseed k` and `mc_source`
 for every sample gives reproducible values that do not depend on which
 session a sample runs in; sessions of several samples (`monte_carlo_session`
-in the PDK descriptor) then only save model loading time. The seed still
+in the PDK descriptor, eight on both PDKs) then only save time, loading the
+models and starting a solver action, which on gf180mcuD is most of a
+sample's. The seed still
 draws process variation, which is the die's; mismatch Ledare deals itself
 (next entry).
 

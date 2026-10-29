@@ -854,8 +854,7 @@ def _spec_check(name, block, pdk, shard_count, tags, layout = None, extracted = 
         layout = layout,
         extracted = extracted,
         lvs = lvs,
-        models = "//ic/ledare/pdk:" + pdk + "_simulation",
-        model_root = "//ic/ledare/pdk:" + pdk + "_root",
+        models = "//ic/ledare/pdk:" + pdk + "_models",
         mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
         tags = tags + ["manual"],
     )
@@ -2039,7 +2038,7 @@ def _layout_targets(name, block, pdk, known_failure = None, spec = True):
         data = [":" + name + "_drc_arguments"],
         deps = [
             "//ic/ledare/layout:check",
-            "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/pdk:" + pdk + "_verification",
         ],
     )
     _lvs_arguments(
@@ -2360,8 +2359,7 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         layout = layout,
         extraction = extraction,
         runner = ":" + planner,
-        models = "//ic/ledare/pdk:" + pdk + "_simulation",
-        model_root = "//ic/ledare/pdk:" + pdk + "_root",
+        models = "//ic/ledare/pdk:" + pdk + "_models",
         mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
         tags = ["manual"],
         visibility = private,
@@ -2439,8 +2437,7 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         block = block,
         layout = layout,
         runner = ":" + planner,
-        models = "//ic/ledare/pdk:" + pdk + "_simulation",
-        model_root = "//ic/ledare/pdk:" + pdk + "_root",
+        models = "//ic/ledare/pdk:" + pdk + "_models",
         mismatch_models = "//ic/ledare/pdk:" + pdk + "_mismatch_models",
         tags = ["manual"],
         visibility = private,

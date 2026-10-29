@@ -120,7 +120,7 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
 
     Args:
       ctx: The rule's context, with the attributes that both pools have:
-        `models`, `model_root` and the private tools.
+        `models`, `mismatch_models` and the private tools.
       runner: The planner's FilesToRunProvider.
       args: The planner's first arguments, which say what it plans.
       parameters_file: The File of the parameters that it plans with.
@@ -191,18 +191,17 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         )
         previous = merged
         if stage < schedule.stages:
-            mismatch_models = ctx.file.mismatch_models
-            for requests_of, results_name, models, model_root, into in [
-                (unique, "results_%d", ctx.attr.models[DefaultInfo].files, ctx.file.model_root.dirname, results),
-                (dealt, "mismatch_results_%d", depset([mismatch_models]), mismatch_models.path, mismatch_results),
+            for requests_of, results_name, models, into in [
+                (unique, "results_%d", ctx.file.models, results),
+                (dealt, "mismatch_results_%d", ctx.file.mismatch_models, mismatch_results),
             ]:
                 result = ctx.actions.declare_directory(ctx.label.name + "/" + results_name % stage)
                 ctx.actions.map_directory(
                     input_directories = {"requests": requests_of},
                     output_directories = {"results": result},
                     tools = {"kernel": ctx.attr._kernel[DefaultInfo].files_to_run},
-                    additional_inputs = {"models": models},
-                    additional_params = {"model_root": model_root},
+                    additional_inputs = {"models": depset([models])},
+                    additional_params = {"model_root": models.path},
                     env = {"LEDARE_WORKERS": "1", "MKL_NUM_THREADS": "1", "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
                     resource_set = _resources,
                     mnemonic = "LedareSimulate",
@@ -214,13 +213,13 @@ def _pool(ctx, *, runner, args, parameters_file, requirements_file, files, sched
         SimulationsInfo(manifest = previous, results = results, mismatch_results = mismatch_results),
     ]
 
-# What both pools have: the PDK's models, the copy of them that Monte Carlo
-# samples simulate with (ic/ledare/pdk/mismatch_models.py, a directory laid
-# out as the PDK's root), and the tools that merge plans and simulate.
+# What both pools have: Ledare's copies of the PDK's models, which other
+# sessions and Monte Carlo samples simulate with (ic/ledare/pdk/models.py,
+# each a directory laid out as the PDK's root), and the tools that merge
+# plans and simulate.
 _ATTRS = {
     "mismatch_models": attr.label(allow_single_file = True, mandatory = True),
-    "model_root": attr.label(allow_single_file = True, mandatory = True),
-    "models": attr.label(mandatory = True),
+    "models": attr.label(allow_single_file = True, mandatory = True),
     "_kernel": attr.label(default = "//ic/ledare/sim:kernel", executable = True, cfg = "exec"),
     "_merge": attr.label(default = "//ic/ledare/spec:preparation_merge", executable = True, cfg = "exec"),
 }

@@ -477,8 +477,8 @@ py_binary(
         ":eda",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/pdk:sky130A_verification",
     ],
 )
 
@@ -617,8 +617,8 @@ py_binary(
         ":check",
         ":eda",
         "//ic/ledare/pdk",
-        "//ic/ledare/pdk:gf180mcuD",
-        "//ic/ledare/pdk:sky130A",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/pdk:sky130A_verification",
     ],
 )
 
