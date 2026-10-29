@@ -25,8 +25,8 @@ message Requirements {
 
 // A use that states where its chip runs for its lifetime, in a field of
 // any name.
-message Lifetime {
-  ledare.Electromigration lifetime = 1;
+message Use {
+  ledare.Lifetime lifetime = 1;
   double load = 2;
 }
 
@@ -37,12 +37,12 @@ message Bare {
 
 // A use that states it twice.
 message Twice {
-  ledare.Electromigration hot = 1;
-  ledare.Electromigration cold = 2;
+  ledare.Lifetime hot = 1;
+  ledare.Lifetime cold = 2;
 }
 
 // A use that states it inside another message, where `lifetime` doesn't
 // look.
 message Nested {
-  Lifetime inner = 1;
+  Use inner = 1;
 }

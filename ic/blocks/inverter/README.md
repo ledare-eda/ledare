@@ -19,7 +19,7 @@ that Ledare works on every PDK.
   [Electromigration](#electromigration)).
 * `requirements/`: what a use requires on each PDK, which the spec reads:
   the 10 fF load, how often the input cycles (`rate`), where the chip
-  runs for its lifetime (`electromigration`) and the limits on the delay,
+  runs for its lifetime (`lifetime`) and the limits on the delay,
   the energy and the area (`InverterRequirements`), with where each comes
   from (see [What it costs](#what-it-costs)).
 * `inverter.proto`: the parameters, of which the widths, `wn` and `wp`,

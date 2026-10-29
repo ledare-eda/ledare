@@ -43,7 +43,7 @@ ledare_block(
     # converter's chip runs for its lifetime.
     requirements = {
         process: {
-            "electromigration": SAR_ADC[process]["electromigration"],
+            "lifetime": SAR_ADC[process]["lifetime"],
             "load_current": {
                 "amperes": SAR_ADC[process]["stage_supply_current"]["amperes"] +
                            SAR_ADC[process]["preamplifier_supply_current"]["amperes"],

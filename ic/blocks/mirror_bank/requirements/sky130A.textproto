@@ -97,7 +97,7 @@ max_ibias_coupling { farads: 24.1e-15 }
 # (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
 # (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
 # the supplies").
-electromigration {
+lifetime {
   temperature { celsius: 90 }
   supply_scales: [0.9, 1.0, 1.1]
 }

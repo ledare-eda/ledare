@@ -43,8 +43,8 @@ ledare_block(
         process: {
             "clock_period": SAR_ADC[process]["comparator_clock_period"],
             "comparator_offset_3sigma": SAR_ADC[process]["comparator_offset_3sigma"],
-            "electromigration": SAR_ADC[process]["electromigration"],
             "large_input_per_supply": SAR_ADC[process]["preamplifier_large_input_per_supply"],
+            "lifetime": SAR_ADC[process]["lifetime"],
             "load": SAR_ADC[process]["preamplifier_load"],
             "max_mean_offset": SAR_ADC[process]["preamplifier_mean_offset"],
             "max_offset_3sigma_per_comparator_offset": SAR_ADC[process]["preamplifier_offset_per_comparator_offset"],

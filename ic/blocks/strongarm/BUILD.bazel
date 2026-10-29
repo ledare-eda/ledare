@@ -151,7 +151,7 @@ ledare_block(
     requirements = {
         process: {
             "clock_period": SAR_ADC[process]["comparator_clock_period"],
-            "electromigration": SAR_ADC[process]["electromigration"],
+            "lifetime": SAR_ADC[process]["lifetime"],
             "load": SAR_ADC[process]["comparator_load"],
             "max_decision_time": SAR_ADC[process]["comparator_decision_time"],
             "max_mean_offset": SAR_ADC[process]["comparator_mean_offset"],

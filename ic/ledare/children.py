@@ -38,7 +38,7 @@ The test also checks that each child's use runs no cooler than the
 block's (`cooler`): a die has one temperature, so each child's use states
 a junction temperature at least the block's, and where a child's supply
 port joins one of the block's supply ports' nets, supplies that cover the
-block's range, as its requirements' `ledare.Electromigration` states them
+block's range, as its requirements' `ledare.Lifetime` states them
 (decisions/specs.md, "A child's use runs no cooler than its parent's, ...").
 A child that has no electromigration check, whose target lists
 no_electromigration_check or that has no layout, states none and is
@@ -77,7 +77,7 @@ from ic.ledare import child as child_lib
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.child import Child, Other
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.parameters_pb2 import Electromigration
+from ic.ledare.parameters_pb2 import Lifetime
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator, Origin
 from ic.ledare.spec import preparation
@@ -304,7 +304,7 @@ def cooler(
     """What the uses of `children`, the parent's, which give their uses
     (`Child.spec`), state of where their chips run for their lifetimes
     that a die doesn't allow, against the parent's, as their requirements'
-    `ledare.Electromigration` states them, found by its type: a junction
+    `ledare.Lifetime` states them, found by its type: a junction
     temperature cooler than the parent's, as a die has one; and where the
     child's supply port joins one of the parent's supply ports' nets
     (`supplied`), supplies that don't cover the parent's, from its lowest
@@ -369,7 +369,7 @@ def cooler(
     return problems
 
 
-def _covers(child: Electromigration, parent: Electromigration) -> bool:
+def _covers(child: Lifetime, parent: Lifetime) -> bool:
     """Whether `child`'s supplies reach from at most the parent's lowest
     to at least its highest."""
     return min(child.supply_scales) <= min(parent.supply_scales) and max(
@@ -377,7 +377,7 @@ def _covers(child: Electromigration, parent: Electromigration) -> bool:
     ) >= max(parent.supply_scales)
 
 
-def _scales(use: Electromigration) -> str:
+def _scales(use: Lifetime) -> str:
     """A use's supplies, for people: "0.9 to 1.1"."""
     low, high = min(use.supply_scales), max(use.supply_scales)
     return f"{low:g}" if low == high else f"{low:g} to {high:g}"

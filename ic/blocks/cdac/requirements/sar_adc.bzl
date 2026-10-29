@@ -247,10 +247,10 @@ visibility(USERS)
 #
 # The converter's chip:
 #
-# electromigration: where the chip runs for its lifetime, the junction
+# lifetime: where the chip runs for its lifetime, the junction
 # temperature and the supplies, at which the electromigration check holds
 # the wires and cuts of the blocks that declare a DC state to the PDK's
-# limits (their requirements' `electromigration`, a ledare.Electromigration;
+# limits (their requirements' `lifetime`, a ledare.Lifetime;
 # ic/ledare/layout/electromigration). No product here states its
 # lifetime or its supply, so these are, on gf180mcuD, the hottest
 # temperature at which any block's spec checks that it works, 125 C, at
@@ -274,7 +274,7 @@ SAR_ADC = {
         "comparator_offset_3sigma": {"volts": 30e-3},
         "comparator_smallest_input": {"volts": 5e-3},
         "converter_bits": 8,
-        "electromigration": {
+        "lifetime": {
             "supply_scales": [0.9, 1.0, 1.1],
             "temperature": {"celsius": 125.0},
         },
@@ -308,7 +308,7 @@ SAR_ADC = {
         "comparator_offset_3sigma": {"volts": 30e-3},
         "comparator_smallest_input": {"volts": 5e-3},
         "converter_bits": 8,
-        "electromigration": {
+        "lifetime": {
             "supply_scales": [0.9, 1.0, 1.1],
             "temperature": {"celsius": 90.0},
         },

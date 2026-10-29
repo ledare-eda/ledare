@@ -228,14 +228,14 @@ would become indices).
 **A use states where its chip runs for its lifetime, which a check finds
 by its type.** The junction temperature at which a use's chip runs for
 its lifetime, and the supplies that it runs at, as fractions of the
-nominal supply as `supplies()` takes them, are a `ledare.Electromigration`
+nominal supply as `supplies()` takes them, are a `ledare.Lifetime`
 (ic/ledare/parameters.proto), a field of the block's requirements message,
-of any name, which the electromigration test (verification.md, "A
-layout's wires and cuts are held to the PDK's electromigration limits
-...") and the children test (below) find among the message's top-level
-fields by its type (`message_type.full_name`; `requirements.lifetime`),
-as the layout finds `ledare.EdgePin` fields, never by a field's name; a
-field inside another message isn't found. Two
+which every block names `lifetime`, but which the electromigration test
+(verification.md, "A layout's wires and cuts are held to the PDK's
+electromigration limits ...") and the children test (below) find among
+the message's top-level fields by its type (`message_type.full_name`;
+`requirements.lifetime`), as the layout finds `ledare.EdgePin` fields,
+never by a field's name; a field inside another message isn't found. Two
 such fields, none on a target that doesn't list
 `no_electromigration_check`, one that the use's file doesn't set
 (`HasField`, so that a stated 0 °C stays apart from none), and one
@@ -267,7 +267,10 @@ the check (every use held as if its chip ran there for life); `pvt`'s 0.9
 to 1.1 applied by the check (a framework constant that no one names); the
 union of the supplies at which the spec tests (chosen per test for what
 each measures, and no operating range); the temperature in
-`@operating_point` or in the PDK's descriptor (it is the use's).
+`@operating_point` or in the PDK's descriptor (it is the use's); the
+message, or a block's field of it, named for the electromigration check
+(the voltage check reads the same supplies, which would come from a
+requirement named for another check: proposals/signoff.md, decision 2).
 
 **A child's use runs no cooler than its parent's, and on at least its
 parent's supplies where it joins them, which the parent's children test
@@ -279,7 +282,7 @@ child target that stated a cooler junction would be qualified for a
 longer life than it gets. So the parent's `<name>_<pdk>_children` test
 (`cooler` in ic/ledare/children.py, beside `misplaced`) fails, naming
 both targets and both temperatures, for a child whose
-`ledare.Electromigration` states a cooler temperature than the
+`ledare.Lifetime` states a cooler temperature than the
 parent's, and, where one of the child's `SUPPLY` ports joins one of the
 parent's `SUPPLY` ports' nets, in the parent's schematic or through
 modules of its own code (an array's unit cell), for a child whose

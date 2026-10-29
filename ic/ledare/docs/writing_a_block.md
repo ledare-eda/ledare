@@ -152,8 +152,8 @@ max_area { square_meters: 30.5e-12 }
   requirements.
 * A block whose spec declares a DC state or an activity
   (`@operating_point`, `@activity`, see [Spec](#spec)) gives its message
-  a field of type `ledare.Electromigration`, of any name,
-  `ledare.Electromigration electromigration = 7;`, where each use states
+  a field of type `ledare.Lifetime`, of any name,
+  `ledare.Lifetime lifetime = 7;`, where each use states
   where its chip runs for its lifetime, the junction temperature and the
   supplies, as fractions of the nominal supply: the electromigration test
   holds the layout's wires and cuts to the PDK's limits at that
@@ -168,7 +168,7 @@ max_area { square_meters: 30.5e-12 }
   ([decisions/specs.md](decisions/specs.md#requirements)):
 
   ```text
-  electromigration {
+  lifetime {
     temperature { celsius: 125 }
     supply_scales: [0.9, 1.0, 1.1]
   }
@@ -1346,7 +1346,7 @@ test would fail for, without failing (see "Children" in
 
 The children test also checks that each child's use runs no cooler than
 the parent's, as a die has one temperature: its requirements'
-`ledare.Electromigration` states a junction temperature at least the
+`ledare.Lifetime` states a junction temperature at least the
 parent's, and where its supply port joins one of the parent's supply
 ports' nets, supplies that cover the parent's, from the lowest to the
 highest. A child, or a parent, without an electromigration check, whose

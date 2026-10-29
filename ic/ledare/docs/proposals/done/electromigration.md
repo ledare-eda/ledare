@@ -16,7 +16,11 @@ block that needs it, such as the current that charges a net's wiring
 capacitance ([Steps](#steps)), stays in its text. A probe in `scratch/`
 built the network that it proposes and measured what the check would
 find, and steps 2 to 6's and 8's checks measured it again ([What it
-would find today](#what-it-would-find-today)).
+would find today](#what-it-would-find-today)). The use's requirement,
+then named `ledare.Electromigration`, as it is here, has since been
+renamed `ledare.Lifetime`, and the blocks' fields of it `lifetime`;
+`ledare.Electromigration` now names the PDK's electromigration hazard
+([signoff.md](../signoff.md), decision 2, !276).
 
 ## Summary
 

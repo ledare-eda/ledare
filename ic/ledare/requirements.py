@@ -6,7 +6,7 @@ process holds them, typed by the message that the spec declares
 as `self.requirements`.
 
 A use's requirements state where its chip runs for its lifetime in a
-field of type `ledare.Electromigration`, of any name, which `lifetime`
+field of type `ledare.Lifetime`, of any name, which `lifetime`
 finds by its type for the checks that read it: the electromigration test
 and the children test's `cooler`.
 
@@ -43,7 +43,7 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 
 from ic.ledare import parameters
-from ic.ledare.parameters_pb2 import Electromigration
+from ic.ledare.parameters_pb2 import Lifetime
 from ic.ledare.spec.spec import Spec, requirements_type
 
 
@@ -106,11 +106,11 @@ def _full_name(message: type[Message]) -> str:
 # chip runs for its lifetime, its junction temperature and its supplies,
 # which the electromigration check and the children test find by its type
 # (`lifetime`).
-LIFETIME = _full_name(Electromigration)
+LIFETIME = _full_name(Lifetime)
 
 
-def lifetime(requirements: Message, target: str, pdk: str) -> Electromigration:
-    """The use's `ledare.Electromigration`, found by its type among the
+def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
+    """The use's `ledare.Lifetime`, found by its type among the
     top-level fields of its requirements message, never by a field's
     name. Raises RequirementError, naming the target, the PDK and the
     field, for none, two, one that the use's file doesn't set, or one that
@@ -147,7 +147,7 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Electromigration:
             "supplies that it runs at, which the electromigration check needs"
         )
     use = getattr(requirements, only.name)
-    assert isinstance(use, Electromigration)
+    assert isinstance(use, Lifetime)
     if not use.HasField("temperature") or not use.temperature.HasField("celsius"):
         raise RequirementError(
             f"{where}: its requirements' {only.name} states no temperature"

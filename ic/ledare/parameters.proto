@@ -51,13 +51,13 @@ message NoRequirements {}
 // Where a use's chip runs for its lifetime, which the electromigration
 // check holds the block's wires and cuts to (ic/ledare/layout/
 // electromigration): a field of a block's requirements message,
-// `ledare.Electromigration electromigration = 7;`, which the check finds by
-// its type among the message's top-level fields, never by its name. Each use
-// states it in its requirements file, or in a `.bzl` constant that a family
-// of blocks shares, with comments that give each value's source, and the
-// check fails, naming the target, the process and the field, for a use that
-// leaves it out, unless its target lists `no_electromigration_check`.
-message Electromigration {
+// `ledare.Lifetime lifetime = 7;`, which the check finds by its type among
+// the message's top-level fields, never by its name. Each use states it in
+// its requirements file, or in a `.bzl` constant that a family of blocks
+// shares, with comments that give each value's source, and the check fails,
+// naming the target, the process and the field, for a use that leaves it
+// out, unless its target lists `no_electromigration_check`.
+message Lifetime {
   // The junction temperature at which the use's chip runs for its
   // lifetime, at which the check takes the limits and simulates the
   // currents.

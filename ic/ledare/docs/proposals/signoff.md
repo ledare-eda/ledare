@@ -5,7 +5,8 @@ with the four questions that step 1's probe raised, answered in
 decisions 3, 4, 7 and 11. Step 1 is built (!273): [What it would find
 today](#what-it-would-find-today) gives what the probe found, and
 [Steps](#steps) the order and the merge requests that build the
-rest, of which 2a, the catalogue, is built (!275), and step 3, the
+rest, of which 2a, the catalogue, is built (!275), 2b, the use's
+requirement renamed `ledare.Lifetime` (!276), and step 3, the
 invariants (!274). Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -196,8 +197,7 @@ message Signoff {
   ResistorCurrents resistor_currents = 5;
   HighVoltageWells high_voltage_wells = 6;
   // Its figures are `ElectromigrationRules`, as `Pdk.electromigration`
-  // held them. `ElectromigrationHazard` until 2b renames the use's
-  // requirement `ledare.Electromigration` (2a).
+  // held them.
   Electromigration electromigration = 7;
   // Guidelines (below): tap contacts, contact coverage, redundant cuts.
   ...
@@ -346,8 +346,8 @@ simulation to sign-off.
   the existing ones too, whose own attributes they replace ([Exceptions
   and opt-outs](#exceptions-and-opt-outs), decision 1).
 - **The use's supplies**, which the voltage check reads, are those that
-  the use already states for its lifetime, in `ledare.Lifetime`, as
-  decision 2 renames `ledare.Electromigration`.
+  the use already states for its lifetime, in `ledare.Lifetime`
+  (decision 2, !276).
 - **The sign-off table**, `<name>_signoff.md`, which `bazel run
   :<name>_signoff_table -- --update` writes and the README links to
   ([The sign-off table](#the-sign-off-table)).
@@ -914,7 +914,7 @@ ranges.
      1.8 V device's models. Every sky130A use that states its lifetime
      states `supply_scales: [0.9, 1.0, 1.1]` today: 21 targets, in
      their requirements files, in the buffer's BUILD constant
-     (`_ELECTROMIGRATION`, for the buffer and its inverter_x3), or in
+     (`_LIFETIME`, for the buffer and its inverter_x3), or in
      the SAR ADC's shared constant (`cdac/requirements/sar_adc.bzl`).
      So each of them fails, and every sky130A spec that runs `pvt`
      simulates its core devices outside their models at 1.1. Each use
@@ -1434,9 +1434,12 @@ order in which they're built, below the list.
    - `max_tap_distance_nm` moved to `signoff.tap_distance`, as one step
      per class at today's values, with the rows reading it there;
    - `Pdk.electromigration` moved to `signoff.electromigration`, and
-     `ledare.Electromigration` renamed `ledare.Lifetime`, in the two
-     descriptors, the blocks' requirements messages and files, their
-     readers and the docs that name them (decision 2);
+     the use's requirement, then named `ledare.Electromigration`,
+     renamed `ledare.Lifetime`, in the two descriptors, the blocks'
+     requirements messages and files, their readers and the docs that
+     name them (decision 2). The rename is **built** (!276), the blocks'
+     fields of it named `lifetime` too, and 2a's `ElectromigrationHazard`
+     renamed `Electromigration`;
    - `known_violations` and `unchecked`, which every check reads, in
      place of the five attributes of today's checks, wherever they move
      ([Exceptions and opt-outs](#exceptions-and-opt-outs)), with the
@@ -1463,8 +1466,9 @@ order in which they're built, below the list.
      builds a check gives its hazard a message of its own, with what the
      check reads as field 1 of `answer`: its figures, or, of a rule that
      states no figure (gf180mcuD's well bias), a message that names the
-     rule. The electromigration hazard's is `ElectromigrationHazard`
-     until 2b renames the use's requirement.
+     rule. The electromigration hazard's is `Electromigration`, which
+     2a named `ElectromigrationHazard` until 2b renamed the use's
+     requirement.
    - The rows refuse a descriptor that gives no figure of the tap
      distance, whether it leaves the hazard unanswered or answers it by
      a deck or as unchecked, and hold a row to the least distance that
@@ -1547,7 +1551,7 @@ it reads, and what else is in flight:
 | MR | Step | What it holds | Waits for |
 |---|---|---|---|
 | 2a (!275, built) | 2 | The catalogue: `Pdk.signoff`, `DeckRules`, `Unchecked` and `SignoffReport`; every hazard answered on both PDKs, "not built (step N)" where it isn't; `DescriptorTest`'s completeness; `max_tap_distance_nm` and `Pdk.electromigration` moved into it, the rows reading the first; pdks_and_tools.md's decision and decisions.md's first rule. No block changes | main |
-| 2b | 2 | `ledare.Electromigration` renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
+| 2b (!276, built) | 2 | The use's requirement, then `ledare.Electromigration`, renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
 | 2c | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports | !271 merged |
 | 2d-1 | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md) | 2d-1 |
@@ -1555,7 +1559,7 @@ it reads, and what else is in flight:
 | 2e | 2 | The sign-off table of every block and variant, and its check. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what the block lists, and why; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 | 4 | Magic's antenna check in the DRC test, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
-| 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states | 2b, 2d-3 |
+| 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture | 6b-1 |
@@ -1601,9 +1605,10 @@ added, when the user answered the questions that step 1's probe raised
 2. **Electromigration is a hazard of the catalogue, and its requirement
    is the use's lifetime**: `Pdk.electromigration` moves to
    `Pdk.signoff.electromigration`, answered as the other hazards are,
-   its `ElectromigrationRules` as the figures; and
-   `ledare.Electromigration`, which 14 of the blocks' requirements
-   messages hold, is renamed `ledare.Lifetime`, the name that
+   its `ElectromigrationRules` as the figures; and the use's
+   requirement, then named `ledare.Electromigration`, which 15 of the
+   blocks' requirements messages hold (in 14 protos, the OTA's two), is
+   renamed `ledare.Lifetime`, the name that
    `requirements.lifetime` and its errors already use: the temperature
    and the supplies at which the use's chip runs for its life, which
    both checks read. The electromigration check's decisions otherwise

@@ -325,12 +325,12 @@ history.
   hazard's message that signoff.md names `Electromigration` met the use's
   requirement of that name only in a test that imported both: "Couldn't
   build proto file into descriptor pool: duplicate symbol
-  'ledare.Electromigration'", in every test that loads a PDK. It is
-  `ElectromigrationHazard` until signoff.md's 2b renames the requirement
-  `Lifetime`. *Proposal:* a test that loads every proto of Ledare into
-  one pool, so that a clash fails at the change that makes it; or a
-  package per area (`ledare.pdk`), which every textproto's header would
-  name.
+  'ledare.Electromigration'", in every test that loads a PDK. It was
+  `ElectromigrationHazard` until signoff.md's 2b (!276) renamed the
+  requirement `Lifetime`. *Proposal:* a test that loads every proto of
+  Ledare into one pool, so that a clash fails at the change that makes
+  it; or a package per area (`ledare.pdk`), which every textproto's
+  header would name.
 - **An unset message answers as an empty one does** (!275). A hazard of
   `Pdk.signoff` that a descriptor leaves out reads as a default message,
   whose `WhichOneof("answer")` is None, as a deck's or an unchecked

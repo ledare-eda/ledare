@@ -594,7 +594,7 @@ The electromigration test (`:double_tail_<pdk>_electromigration`) holds
 the layout's wires and cuts to the PDK's limits over the activities that
 the spec declares (`@activity`), at every corner and 0.9, 1.0 and 1.1 of
 the supply, at the SAR ADC's chip's temperature (`SAR_ADC`'s
-`electromigration`: 125 °C on gf180mcuD, 90 °C on sky130A), as the
+`lifetime`: 125 °C on gf180mcuD, 90 °C on sky130A), as the
 StrongARM's: clocked without pause at its use's clock, its inputs on the
 DAC's top plates, deciding the smallest input every cycle, of either
 sign, at half the supply or at 0.8 of it. Both ends of the input range

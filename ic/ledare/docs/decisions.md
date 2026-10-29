@@ -109,7 +109,7 @@ whether it switches, its own `@activity` methods, or `no_activity="why"`;
 one that answers either neither way fails when defined. A block opts
 out of a check by naming it, with a reason, in its BUILD.bazel. A check
 finds a requirement that it reads, as a use's lifetime
-(`ledare.Electromigration`), by its type, never by a field's name.
+(`ledare.Lifetime`), by its type, never by a field's name.
 [Details](decisions/specs.md#hooks-dc-states-and-activities);
 [requirements](decisions/specs.md#requirements).
 
