@@ -284,6 +284,11 @@ def inverter(p: InverterParameters, pdk: Pdk) -> dict[str, Part]:
 * Nets that a drawing doesn't label are named after a device's terminal
   (`M1.d`). Label the ones benches probe or that you will read about in
   reports.
+* Every gate needs a path to a port through MOSFET channels (an off
+  switch counts) and resistors: the circuit is refused when it is built
+  if a gate's net has none, as one that only a capacitor feeds, in the
+  block or in what it places (`no port reaches net n through MOSFET
+  channels or resistors, so the gate of M3 on it floats`).
 
 ## Bench
 

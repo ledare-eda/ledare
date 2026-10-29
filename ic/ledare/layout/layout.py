@@ -34,8 +34,9 @@ at the level that suits the block:
   stand along their edges, as its parameters state.
 
 Sizes come from the schematic, and every shape has the net it belongs to,
-so `finish` checks the connections (shorts and opens, by net name) before
-DRC and LVS run, and the pins (see ic/ledare/layout/pinning.py): that each
+so `finish` checks the connections (shorts, opens and floating
+conductors, by net name; see ic/ledare/layout/connectivity.py) before DRC
+and LVS run, and the pins (see ic/ledare/layout/pinning.py): that each
 reaches the edge where the schematic says that a parent joins its port,
 and stands along it where `pins_at` states; and that each row has the
 dummies at its ends that it states, and the routing the techniques that
@@ -93,6 +94,7 @@ from ic.ledare.layout import (
     techniques,
 )
 from ic.ledare.layout.cell import Cell, CellError, Instance, Pin, Shape
+from ic.ledare.layout.connectivity import PlacedPin
 from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.rows import mirroring as rows_mirroring
 from ic.ledare.layout.rows import native as native_rows
@@ -1697,7 +1699,8 @@ class Layout:
     def finish(self) -> Cell:
         """The finished layout, after checking that it has every device,
         block and port of the schematic, that each module has one layout
-        in its hierarchy, and that its shapes connect as their nets say;
+        in its hierarchy, and that its shapes connect as their nets say,
+        each piece of a net reaching a device's terminal or a pin;
         with the dummies that its rows drew reported in it
         (`Cell.dummies`), each named `dummy1`, `dummy2`, ..., by a
         number that no device or instance of the module has as its
@@ -1851,8 +1854,16 @@ class Layout:
         if widened:
             problems += techniques.narrow_wires(self.tech, self.cell.shapes, widened)
         if not problems:
-            shapes = list(_flat(self.cell, self.schematic, "", {}))
+            flat = list(_flattened(self.cell, self.schematic, "", {}))
+            shapes = [s for s in flat if isinstance(s, Shape)]
+            placed = [p for p in flat if isinstance(p, PlacedPin)]
             problems += [p.message for p in connectivity.check(shapes, self.tech)]
+            problems += [
+                p.message
+                for p in connectivity.floating(
+                    shapes, self.tech, self.cell.pins, placed
+                )
+            ]
         if problems:
             description = self.describe()
             raise LayoutError(
@@ -2038,12 +2049,30 @@ def _flat(
     """The shapes of `cell` and of the cells placed in it, where they are in
     `cell`, with nets named as in the top cell: a block's ports by the nets
     they are connected to, its other nets by their path ("X1/n3")."""
+    for item in _flattened(cell, block, prefix, outer):
+        if isinstance(item, Shape):
+            yield item
+
+
+def _flattened(
+    cell: Cell, block: Block, prefix: str, outer: Mapping[str, str]
+) -> Iterator[Shape | PlacedPin]:
+    """`_flat`'s shapes, and the pins of the cells placed in `cell`, at any
+    depth, where they are in it and named as `_flat` names their nets."""
 
     def name(net: str) -> str:
         return outer.get(net, prefix + net) if net else ""
 
     for shape in cell.shapes:
         yield Shape(shape.layer, shape.rect, name(shape.net))
+    if prefix:
+        for pin in cell.pins:
+            yield PlacedPin(
+                prefix[:-1],
+                pin.net,
+                Pin(name(pin.net), pin.layer, pin.rect),
+                cell.external is not None,
+            )
     if cell.external is not None:
         for pin in cell.pins:
             yield Shape(pin.layer, pin.rect, name(pin.net))
@@ -2053,13 +2082,13 @@ def _flat(
     }
     for instance in cell.instances:
         child = block.instance(instance.name)
-        for shape in _flat(
+        for item in _flattened(
             instance.cell,
             child,
             f"{prefix}{instance.name}/",
             connections[instance.name],
         ):
-            yield shape.transformed(instance.transform)
+            yield item.transformed(instance.transform)
 
 
 def _placed_shapes(instance: Instance) -> list[Shape]:

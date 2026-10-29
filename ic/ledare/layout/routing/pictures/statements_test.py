@@ -196,13 +196,13 @@ ground     [── vss ──]
 
 
 def _block(pdk: pdks.Pdk, *, vdd: bool = False) -> Block:
-    """M1, the pair, and M2, the other row; with `vdd`, M2's source on a
-    supply, for a second net that may shield."""
+    """M1, the pair, and M2, the other row, whose gate is port y; with
+    `vdd`, M2's source on a supply, for a second net that may shield."""
     netlist = Netlist()
     nmos = pdk.device_class("core").nmos(w=units.um(2), l=units.um(1), fingers=2)
     netlist.add("M1", nmos, d="out", g="ina", s="vss", b="vss")
     netlist.add("M2", nmos, d="x", g="y", s="vdd" if vdd else "vss", b="vss")
-    ports = [inp("ina"), out("out"), ground("vss")]
+    ports = [inp("ina"), inp("y"), out("out"), ground("vss")]
     return netlist.build("stated", ports + ([supply("vdd")] if vdd else []))
 
 
@@ -215,6 +215,13 @@ def _placed(pdk_name: str, *, vdd: bool = False) -> tuple[Layout, NativeRows]:
         row("M2", name="other", sd="up"),
         gaps=[3000, 2000],
     )
+    # No picture routes y: its pin is the strap of M2's gates.
+    (strap,) = (
+        s
+        for s in layout.cell.shapes
+        if s.net == "y" and s.layer == layout.tech.conductors[0]
+    )
+    layout.pin("y", strap.layer, strap.rect)
     return layout, native
 
 

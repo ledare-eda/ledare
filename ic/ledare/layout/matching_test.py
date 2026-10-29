@@ -24,6 +24,7 @@ from ic.ledare.layout.fingers import fingers
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import (
     Gap,
+    Instance,
     Layout,
     Native,
     auto,
@@ -623,11 +624,12 @@ def _parent(
 ) -> tuple[Block, Cell]:
     """A block `name` that places `children`, (block, cell) each, as X1,
     X2, ... from left to right, 10 um apart, each X<i>'s a and b on nets a<i>
-    and b<i>; with the parent's `metal`, (layer, rect, net) each."""
+    and b<i>, every net a port; with the parent's `metal`, (layer, rect,
+    net) each."""
     netlist = Netlist()
     for i, (block, _) in enumerate(children, 1):
         netlist.add(f"X{i}", block, a=f"a{i}", b=f"b{i}", g="g", s="s", vss="vss")
-    parent = netlist.build(name, [])
+    parent = netlist.build(name, [inout(net) for net in netlist.nets])
     cell = Cell(parent.name)
     for i, (_, child) in enumerate(children, 1):
         cell.place(f"X{i}", child).move(10000 * (i - 1), 0)
@@ -826,15 +828,15 @@ class PlacedTest(unittest.TestCase):
             "middle", [(self.child, self.cell), (other, other_cell)]
         )
         netlist = Netlist()
-        netlist.add("X1", middle)
-        top = netlist.build("top", [])
+        netlist.add("X1", middle, **{pin: pin for pin in middle.pins})
+        top = netlist.build("top", [inout(net) for net in netlist.nets])
         cell = Cell(top.name)
         cell.place("X1", middle_cell)
         cell.freeze()
         netlist = Netlist()
-        netlist.add("X1", middle)
-        netlist.add("X2", middle)
-        twice = netlist.build("twice", [])
+        netlist.add("X1", middle, **{pin: pin for pin in middle.pins})
+        netlist.add("X2", middle, **{pin: pin for pin in middle.pins})
+        twice = netlist.build("twice", [inout(net) for net in netlist.nets])
         twice_cell = Cell(twice.name)
         twice_cell.place("X1", middle_cell)
         twice_cell.place("X2", middle_cell).move(40000, 0)
@@ -908,7 +910,7 @@ class PlacedTest(unittest.TestCase):
         netlist = Netlist()
         netlist.add("X1", self.child, a="a", b="b", g="g", s="s", vss="vss")
         netlist.add("MP", core.nmos(w=1000, l=500), d="d", g="gp", s="s", b="vss")
-        parent = netlist.build("parent", [])
+        parent = netlist.build("parent", [inout(net) for net in netlist.nets])
 
         def compactness(x: int) -> verification_pb2.MatchingRule:
             """Compactness of X1's group with MP at `x`."""
@@ -937,8 +939,8 @@ class PlacedTest(unittest.TestCase):
         its own test checks its cell, and this cell's where it doesn't."""
         middle, middle_cell = _parent("middle", [(self.child, self.cell)] * 2, OVER_MA)
         netlist = Netlist()
-        netlist.add("X1", middle)
-        top = netlist.build("top", [])
+        netlist.add("X1", middle, **{pin: pin for pin in middle.pins})
+        top = netlist.build("top", [inout(net) for net in netlist.nets])
         cell = Cell(top.name)
         cell.place("X1", middle_cell)
         cell.freeze()
@@ -1001,6 +1003,7 @@ class PlacedTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         layout_ = Layout(biased(NoParameters(), pdk), pdk)
         x1 = layout_.instance("X1", routed_layout)
+        _export(layout_, x1, "inp", "inn", "vss")
         package = routed(NoParameters(), pdk).package
         (own,) = matching.report(x1.cell, package, "gf180mcuD").groups
         self.assertTrue(_rules_of(own)["no unrelated metal"].passed)
@@ -1065,9 +1068,18 @@ def routed_layout(p: NoParameters, layout: Layout) -> None:
     draw(layout, expansion, native)
 
 
-@generator(parameters=NoParameters, ports=[])
+def _export(layout: Layout, placed: Instance, *nets: str) -> None:
+    """`placed`'s pins of `nets` the layout's own, each over the pin's
+    metal: the parent's ports, on the nets of the same names."""
+    for pin in placed.pins():
+        if pin.net in nets:
+            layout.add(pin.layer, pin.rect, pin.net)
+            layout.pin(pin.net, pin.layer, pin.rect)
+
+
+@generator(parameters=NoParameters, ports=_PAIR_PORTS)
 def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
-    """The routed pair, placed, its nets the holder's own."""
+    """The routed pair, placed, its ports the holder's."""
     netlist.add(
         "X1",
         routed(NoParameters(), pdk),
@@ -1077,14 +1089,18 @@ def holder(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
 
 @layout(schematic=holder)
 def holder_layout(p: NoParameters, layout: Layout) -> None:
-    """The routed pair, placed."""
-    layout.instance("X1", routed_layout)
+    """The routed pair, placed, its pins the holder's."""
+    x1 = layout.instance("X1", routed_layout)
+    _export(layout, x1, *(port.name for port in _PAIR_PORTS))
 
 
-@generator(parameters=NoParameters, ports=[bias("bias")])
+@generator(
+    parameters=NoParameters,
+    ports=[bias("bias"), inp("inp"), inp("inn"), ground("vss")],
+)
 def biased(p: NoParameters, pdk: Pdk, netlist: Netlist) -> None:
     """The routed pair, placed, its bias the port of the block that places
-    it."""
+    it, and its inputs and ground the block's ports too, on its pins."""
     netlist.add(
         "X1",
         routed(NoParameters(), pdk),
@@ -1126,7 +1142,7 @@ def _own(p: NoParameters, pdk: Pdk) -> Block:
         netlist.add(
             name, made(NoParameters(), pdk), a="a", b="b", g="g", s="s", vss="vss"
         )
-    return netlist.build("own", [])
+    return netlist.build("own", [inout(net) for net in netlist.nets])
 
 
 _OWN = Generator("own", NoParameters, _own, _PARENT_MODULE)
@@ -1139,7 +1155,7 @@ def _placing(p: NoParameters, pdk: Pdk) -> Block:
     netlist.add(
         "X1", _THEIRS(NoParameters(), pdk), a="a", b="b", g="g", s="s", vss="vss"
     )
-    netlist.add("X2", _OWN(NoParameters(), pdk))
+    netlist.add("X2", _OWN(NoParameters(), pdk), a="a", b="b", g="g", s="s", vss="vss")
     netlist.add(
         "X3",
         _shapes_pair(pdk, gates="gh"),
@@ -1150,7 +1166,7 @@ def _placing(p: NoParameters, pdk: Pdk) -> Block:
         s="s",
         vss="vss",
     )
-    return netlist.build("placing", [])
+    return netlist.build("placing", [inout(net) for net in netlist.nets])
 
 
 _PLACING = Generator("placing", NoParameters, _placing, _PARENT_MODULE)

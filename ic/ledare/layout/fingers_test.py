@@ -36,6 +36,7 @@ from ic.ledare.schematic.schematic import (
     Netlist,
     generator,
     ground,
+    inout,
     inp,
     out,
     supply,
@@ -461,7 +462,8 @@ def _rows_check(pdk: Pdk) -> Iterator[tuple[str, rows_check_test._Rows]]:
 
 def _transistors(pdk: Pdk, *devices: tuple[str, str, str, str, bool]) -> Block:
     """A block of core transistors 1 um wide and 0.5 um long: (name, drain,
-    gate, source, PMOS) each, the PMOS on bulk vdd, the NMOS on vss."""
+    gate, source, PMOS) each, the PMOS on bulk vdd, the NMOS on vss; its
+    every net a port."""
     core = pdk.device_class("core")
     netlist = Netlist()
     for name, d, g, s, pmos in devices:
@@ -469,7 +471,7 @@ def _transistors(pdk: Pdk, *devices: tuple[str, str, str, str, bool]) -> Block:
             netlist.add(name, core.pmos(w=1000, l=500), d=d, g=g, s=s, b="vdd")
         else:
             netlist.add(name, core.nmos(w=1000, l=500), d=d, g=g, s=s, b="vss")
-    return netlist.build("shapes", [])
+    return netlist.build("shapes", [inout(net) for net in netlist.nets])
 
 
 def _along_y(cell: Cell, x: int, left: str, gate: str, right: str) -> None:
@@ -794,7 +796,7 @@ class ErrorTest(unittest.TestCase):
         netlist.add(
             "MA", core.nmos(w=2000, l=500, fingers=2), d="y", g="a", s="vss", b="vss"
         )
-        block = netlist.build("shapes", [])
+        block = netlist.build("shapes", [inout(net) for net in netlist.nets])
         cell = Cell(block.name)
         _along_y(cell, 0, "vss", "a", "y")
         self.assertEqual(
@@ -932,9 +934,9 @@ class PlacedTest(unittest.TestCase):
         pdk = pdk_lib.load("gf180mcuD")
         child = _transistors(pdk, ("MA", "y", "a", "vss", False))
         netlist = Netlist()
-        netlist.add("X1", child)
-        netlist.add("X2", child)
-        block = netlist.build("parent", [])
+        for i in (1, 2):
+            netlist.add(f"X{i}", child, a=f"a{i}", vss="vss", y=f"y{i}")
+        block = netlist.build("parent", [inout(net) for net in netlist.nets])
         drawn = Cell(child.name)
         _along_y(drawn, 0, "vss", "a", "y")
         own = Rect(3000, -1000, 5000, 3000)

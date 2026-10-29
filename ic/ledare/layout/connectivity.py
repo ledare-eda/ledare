@@ -2,12 +2,16 @@
 
 Every shape on a conductor belongs to a net. Shapes on one layer that touch
 are connected, and a cut (contact or via) connects the conductors it
-overlaps. The check finds shorts (connected shapes of different nets) and
+overlaps. `check` finds shorts (connected shapes of different nets) and
 opens (a net in pieces) in milliseconds, with the nets' names and where they
 are, before DRC and LVS run. It knows nothing of devices: on diffusion, a
 shape without a net is a transistor's channel, and connects nothing. Taps
 tie the n-well they are in, or the substrate, to their net, so each n-well
 and the substrate must have taps of one net.
+
+`floating` finds the floating conductors of a cell: the pieces of a net
+that reach no device's terminal and no pin of the cell, which connect
+nothing (decisions/verification.md, "No conductor floats").
 """
 
 from __future__ import annotations
@@ -16,8 +20,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
-from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.geometry import Rect
+from ic.ledare.layout.cell import Pin, Shape
+from ic.ledare.layout.geometry import Rect, Transform
 from ic.ledare.layout.tech import Tech
 
 # The size of the squares the index sorts shapes into, in nm.
@@ -74,9 +78,10 @@ class _Sets:
 
 @dataclass(frozen=True)
 class Problem:
-    """A short, an open or a stray shape, described for a person."""
+    """A short, an open, a stray shape or a floating piece of a net,
+    described for a person."""
 
-    kind: str  # "short", "open" or "shape"
+    kind: str  # "short", "open", "shape" or "floating"
     message: str
 
 
@@ -212,6 +217,171 @@ def _ties(conductors: list[Shape], wells: Mapping[str, list[Rect]]) -> list[Prob
                 )
             )
     return problems
+
+
+@dataclass(frozen=True)
+class PlacedPin:
+    """A pin of a cell placed in the cell that `floating` checks, where it
+    is there: instance `instance`'s ("X1", or "X1/X2" a level down) of its
+    port `port`, its net (`pin.net`) named as the checked cell names it;
+    `elsewhere` if the placed cell was drawn elsewhere (`Cell.external`),
+    which stands for what that cell holds."""
+
+    instance: str
+    port: str
+    pin: Pin
+    elsewhere: bool = False
+
+    def transformed(self, transform: Transform) -> PlacedPin:
+        return PlacedPin(
+            self.instance, self.port, self.pin.transformed(transform), self.elsewhere
+        )
+
+
+def floating(
+    shapes: Iterable[Shape],
+    tech: Tech,
+    pins: Iterable[Pin],
+    placed: Iterable[PlacedPin] = (),
+) -> list[Problem]:
+    """The floating conductors among `shapes`, those of a cell whose pins
+    are `pins`: each piece of a net's shapes, as `check` joins them but
+    within the net, that reaches no device's terminal and no pin. A
+    terminal is a gate (poly over a channel), a source or drain (diffusion
+    with a net), a tap, a resistor's head (its layer touching the
+    resistor's body) or a capacitor's plate (its top plate over metal of
+    its bottom plate's layer, or that metal under it); a pin reaches the
+    shapes of its net on its layer that it overlaps. Such a piece connects
+    nothing, and collects charge in processing with nothing to drain it.
+
+    Of the pins of the cells placed in it, `placed`, those of cells drawn
+    elsewhere end a piece, as they stand for what those cells hold; the
+    others don't, as a child's piece that only its pin ends reaches nothing
+    in the child, but a problem names those that a floating piece holds."""
+    rules = tech.rules
+    heads = {r.head for r in rules.resistors}
+    bodies = {r.body for r in rules.resistors}
+    # Each capacitor's top plate's layer, and its bottom plate's: a top
+    # plate is one over metal of the bottom plate's layer, and that metal
+    # under it is the bottom plate.
+    under: dict[str, set[str]] = defaultdict(set)
+    over: dict[str, set[str]] = defaultdict(set)
+    for c in rules.capacitors:
+        under[c.plate].add(c.bottom)
+        over[c.bottom].add(c.plate)
+    conductors: list[Shape] = []
+    cuts: list[Shape] = []
+    # What makes a terminal of a conductor that touches or overlaps it,
+    # with nets or without: channels, resistors' bodies, and the plates of
+    # capacitors, top and bottom.
+    marks: dict[str, list[Rect]] = defaultdict(list)
+    for shape in shapes:
+        if shape.layer in bodies or (shape.layer in _CHANNEL_LAYERS and not shape.net):
+            marks[shape.layer].append(shape.rect)
+        if not shape.net:
+            continue
+        if tech.is_cut(shape.layer):
+            cuts.append(shape)
+        elif tech.is_conductor(shape.layer):
+            conductors.append(shape)
+            if shape.layer in under or shape.layer in over:
+                marks[shape.layer].append(shape.rect)
+    marked: dict[str, _Index] = defaultdict(_Index)
+    for layer, rects in marks.items():
+        for i, rect in enumerate(rects):
+            marked[layer].add(i, rect)
+    pinned: dict[tuple[str, str], list[Rect]] = defaultdict(list)
+    for pin in pins:
+        pinned[pin.net, pin.layer].append(pin.rect)
+    named: dict[tuple[str, str], list[PlacedPin]] = defaultdict(list)
+    for placed_pin in placed:
+        pin = placed_pin.pin
+        if placed_pin.elsewhere:
+            pinned[pin.net, pin.layer].append(pin.rect)
+        else:
+            named[pin.net, pin.layer].append(placed_pin)
+
+    def near(layers: Iterable[str], rect: Rect) -> Iterator[Rect]:
+        for layer in layers:
+            for i in marked[layer].near(rect):
+                yield marks[layer][i]
+
+    def terminal(shape: Shape) -> bool:
+        layer, rect = shape.layer, shape.rect
+        if layer in ("diff", "tap"):
+            return True
+        if layer == "poly" and any(
+            rect.overlaps(c) for c in near(_CHANNEL_LAYERS, rect)
+        ):
+            return True
+        if layer in heads and any(rect.touches(b) for b in near(bodies, rect)):
+            return True
+        if any(rect.overlaps(b) for b in near(under.get(layer, ()), rect)):
+            return True
+        if any(rect.overlaps(p) for p in near(over.get(layer, ()), rect)):
+            return True
+        return any(rect.overlaps(p) for p in pinned.get((shape.net, layer), ()))
+
+    everything = conductors + cuts
+    sets = _Sets(len(everything))
+    indices: dict[str, _Index] = defaultdict(_Index)
+    for i, shape in enumerate(conductors):
+        indices[shape.layer].add(i, shape.rect)
+    for i, shape in enumerate(conductors):
+        for j in indices[shape.layer].near(shape.rect):
+            other = conductors[j]
+            if j > i and other.net == shape.net and shape.rect.touches(other.rect):
+                sets.union(i, j)
+    for k, cut in enumerate(cuts):
+        for layer in tech.connects(cut.layer):
+            for j in indices[layer].near(cut.rect):
+                other = conductors[j]
+                if other.net == cut.net and cut.rect.overlaps(other.rect):
+                    sets.union(len(conductors) + k, j)
+    pieces: dict[int, list[Shape]] = defaultdict(list)
+    reached: set[int] = set()
+    for i, shape in enumerate(everything):
+        root = sets.find(i)
+        pieces[root].append(shape)
+        if i < len(conductors) and terminal(shape):
+            reached.add(root)
+    problems = []
+    for root, piece in pieces.items():
+        if root in reached:
+            continue
+        net = piece[0].net
+        if len(piece) == 1:
+            where = f"{_where(piece[0])} reaches"
+        else:
+            *others, last = sorted({s.layer for s in piece})
+            layers = f"{', '.join(others)} and {last}" if others else last
+            where = (
+                f"{len(piece)} shapes on {layers} within "
+                f"{Rect.bounding(s.rect for s in piece)}, e.g. "
+                f"{_where(piece[0])}, reach"
+            )
+        children = sorted(
+            {
+                (p.instance, p.port)
+                for s in piece
+                for p in named.get((s.net, s.layer), ())
+                if s.rect.overlaps(p.pin.rect)
+            }
+        )
+        held = "".join(
+            f"; it holds {instance}'s pin of {port}, which reaches nothing in "
+            f"{instance} and so ends no piece here: connect {net} to a "
+            "terminal, or delete the pin"
+            for instance, port in children
+        )
+        problems.append(
+            Problem(
+                "floating",
+                f"a piece of net {net} floats: {where} no gate, diffusion, tap, "
+                f"resistor head, capacitor plate or pin{held}",
+            )
+        )
+    return sorted(problems, key=lambda p: p.message)
 
 
 def _pairs(items: list[str]) -> Iterator[tuple[str, str]]:

@@ -15,6 +15,7 @@ from typing import Any, cast
 from ic.ledare import units, units_pb2
 from ic.ledare.layout import connectivity, inverter_case
 from ic.ledare.layout.layout import (
+    Cell,
     Gap,
     Layout,
     LayoutError,
@@ -170,6 +171,39 @@ def _two_layout(
         _place_two(layout, second)
 
     return layout(schematic=two)(two_layout)
+
+
+@generator(parameters=NoParameters, ports=[*_PORTS, inout("p")])
+def stubbed(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The inverter, 1 um wide, with a port p that reaches none of its
+    devices."""
+    _inverter(units.um(1), pdk, netlist)
+    netlist.net("p")
+
+
+@layout(schematic=stubbed)
+def stubbed_layout(p: NoParameters, layout: Layout) -> None:
+    """The inverter, and p's pin on a stub of m2 of its own, right of it."""
+    inverter_case.draw_inverter(layout)
+    stub = Rect(layout.cell.bbox.x1 + 2000, 0, layout.cell.bbox.x1 + 3000, 1000)
+    layout.add("m2", stub, "p")
+    layout.pin("p", "m2", stub)
+
+
+@generator(parameters=NoParameters, ports=_PORTS)
+def stub_holder(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """The stubbed inverter, its p on n, which nothing else is on."""
+    netlist.add(
+        "X1", stubbed(NoParameters(), pdk), a="a", y="y", vdd="vdd", vss="vss", p="n"
+    )
+
+
+@generator(parameters=NoParameters, ports=_PORTS)
+def chain(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two inverters 1 um wide in a chain, X1 driving X2 through mid."""
+    first = inverter(units.um(1), pdk)
+    netlist.add("X1", first, a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", first, a="mid", y="y", vdd="vdd", vss="vss")
 
 
 @generator(parameters=NoParameters, ports=[inout("d"), inp("g"), ground("s")])
@@ -587,6 +621,71 @@ class FinishTest(unittest.TestCase):
             re.escape("a is in 2 unconnected pieces, e.g. at "),
             re.escape("m1 (100, 0)-(101, 1) um"),
         )
+
+    def test_floating(self) -> None:
+        """A piece of a net that reaches no device's terminal and no pin
+        floats, as open's stray m1 does; the rest of a reaches the gates."""
+        inverter_case.draw_inverter(self.layout)
+        self.layout.add("m1", Rect(100_000, 0, 101_000, 1000), "a")
+        self.layout.add("via1", Rect(100_100, 100, 100_360, 360), "a")
+        self.layout.add("m2", Rect(100_000, 0, 101_000, 3000), "a")
+        text = self._fails(
+            re.escape(
+                "a piece of net a floats: 3 shapes on m1, m2 and via1 within "
+                "(100, 0)-(101, 3) um, e.g. m1 (100, 0)-(101, 1) um, reach no "
+                "gate, diffusion, tap, resistor head, capacitor plate or pin"
+            )
+        )
+        self.assertEqual(text.count("floats"), 1, text)
+
+    def test_a_childs_pin_ends_no_piece_in_its_parent(self) -> None:
+        """X1's p is a stub with its pin, which its own finish passes, as
+        the pin ends its piece; its parent ties p to n, which nothing else
+        is on, so the stub floats there, and the problem names the pin."""
+        layout = Layout(stub_holder(NoParameters(), self.pdk), self.pdk)
+        x1 = layout.instance("X1", stubbed_layout)
+        for pin in x1.pins():
+            if pin.net != "p":
+                layout.add(pin.layer, pin.rect, pin.net)
+                layout.pin(pin.net, pin.layer, pin.rect)
+        (stub,) = x1.pins("p")
+        with self.assertRaises(LayoutError) as caught:
+            layout.finish()
+        self.assertIn(
+            f"a piece of net n floats: m2 {stub.rect} reaches no gate, "
+            "diffusion, tap, resistor head, capacitor plate or pin; it holds "
+            "X1's pin of p, which reaches nothing in X1 and so ends no piece "
+            "here: connect n to a terminal, or delete the pin",
+            str(caught.exception),
+        )
+
+    def test_cells_drawn_elsewhere_stand_for_what_they_hold(self) -> None:
+        """A wire that reaches only pins of cells drawn elsewhere doesn't
+        float: X1 and X2 are an inverter's cell from a GDS, whose pins are
+        all that a parent knows of it, and mid joins X1's y to X2's a."""
+        pins = [
+            Pin(net, "m4", Rect(1000 * i, 0, 1000 * i + 500, 500))
+            for i, net in enumerate(("a", "y", "vdd", "vss"))
+        ]
+        drawn = Cell.from_gds(inverter(units.um(1), self.pdk).name, b"GDS", pins)
+        layout = Layout(chain(NoParameters(), self.pdk), self.pdk)
+        layout.cell.place("X1", drawn)
+        layout.cell.place("X2", drawn).move(0, 2000)
+        for rect in (
+            Rect(1000, 0, 1500, 1500),
+            Rect(0, 1000, 1500, 1500),
+            Rect(0, 1000, 500, 2500),
+        ):
+            layout.add("m4", rect, "mid")
+        for net, rect in (
+            ("a", Rect(0, 0, 500, 500)),
+            ("y", Rect(1000, 2000, 1500, 2500)),
+            ("vdd", Rect(2000, 0, 2500, 2500)),
+            ("vss", Rect(3000, 0, 3500, 2500)),
+        ):
+            layout.add("m4", rect, net)
+            layout.pin(net, "m4", rect)
+        layout.finish()
 
     def test_pins_are_on_shapes_of_their_net(self) -> None:
         inverter_case.draw_inverter(self.layout)

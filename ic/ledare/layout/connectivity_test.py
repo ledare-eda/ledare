@@ -1,11 +1,11 @@
-"""Tests the check of shorts and opens by net."""
+"""Tests the checks of shorts and opens by net, and of floating conductors."""
 
 from __future__ import annotations
 
 import unittest
 
-from ic.ledare.layout.cell import Shape
-from ic.ledare.layout.connectivity import Problem, check
+from ic.ledare.layout.cell import Pin, Shape
+from ic.ledare.layout.connectivity import PlacedPin, Problem, check, floating
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
@@ -219,6 +219,127 @@ class CheckTest(unittest.TestCase):
             _m1("b", -45_000, -29_800, -44_800, 0),
         )
         self.assertEqual([p.kind for p in problems], ["short"], problems)
+
+
+class FloatingTest(unittest.TestCase):
+    """A piece of a net floats where it reaches no device's terminal and no
+    pin (decisions/verification.md, "No conductor floats")."""
+
+    def setUp(self) -> None:
+        self.tech = Tech(pdk_lib.load("sky130A"))
+        # A source's diffusion, and li and m1 over it, joined by cuts.
+        self.source = [
+            Shape("diff", Rect(0, 0, 300, 300), "a"),
+            Shape("contact", Rect(50, 50, 220, 220), "a"),
+            Shape("li", Rect(0, 0, 300, 300), "a"),
+            Shape("mcon", Rect(50, 50, 220, 220), "a"),
+            _m1("a", 0, 0, 2000, 300),
+        ]
+
+    def _floating(
+        self,
+        *shapes: Shape,
+        pins: tuple[Pin, ...] = (),
+        placed: tuple[PlacedPin, ...] = (),
+    ) -> list[str]:
+        return [p.message for p in floating(list(shapes), self.tech, pins, placed)]
+
+    def test_a_piece_that_reaches_a_terminal_or_a_pin(self) -> None:
+        self.assertEqual(self._floating(*self.source), [])
+        pin = Pin("b", "m1", Rect(0, 0, 100, 100))
+        self.assertEqual(self._floating(_m1("b", 0, 0, 500, 100), pins=(pin,)), [])
+
+    def test_a_piece_that_reaches_nothing(self) -> None:
+        self.assertEqual(
+            self._floating(*self.source, _m1("a", 3000, 0, 4000, 300)),
+            [
+                "a piece of net a floats: m1 (3, 0)-(4, 0.3) um reaches no gate, "
+                "diffusion, tap, resistor head, capacitor plate or pin"
+            ],
+        )
+        self.assertEqual(
+            self._floating(
+                _m1("b", 0, 0, 500, 300),
+                Shape("via1", Rect(100, 100, 250, 250), "b"),
+                Shape("m2", Rect(0, 0, 300, 2000), "b"),
+            ),
+            [
+                "a piece of net b floats: 3 shapes on m1, m2 and via1 within "
+                "(0, 0)-(0.5, 2) um, e.g. m1 (0, 0)-(0.5, 0.3) um, reach no "
+                "gate, diffusion, tap, resistor head, capacitor plate or pin"
+            ],
+        )
+
+    def test_only_a_pin_of_its_net_and_layer_reaches_a_piece(self) -> None:
+        wire = _m1("b", 0, 0, 500, 100)
+        for pin in (
+            Pin("c", "m1", Rect(0, 0, 100, 100)),
+            Pin("b", "m2", Rect(0, 0, 100, 100)),
+            Pin("b", "m1", Rect(600, 0, 700, 100)),
+        ):
+            with self.subTest(pin):
+                self.assertEqual(len(self._floating(wire, pins=(pin,))), 1)
+
+    def test_only_a_net_joins_its_own_shapes(self) -> None:
+        # b's wire touches a's, which reaches a source: a short, which
+        # `check` reports, leaves b's piece floating.
+        self.assertEqual(
+            len(self._floating(*self.source, _m1("b", 2000, 0, 2500, 300))), 1
+        )
+
+    def test_poly_is_a_gate_over_a_channel(self) -> None:
+        poly = Shape("poly", Rect(300, -200, 450, 1200), "g")
+        channel = Shape("diff", Rect(300, 0, 450, 1000))
+        self.assertEqual(self._floating(poly, channel), [])
+        self.assertEqual(len(self._floating(poly)), 1)
+        # Beside a channel, it is no gate.
+        beside = Shape("diff", Rect(450, 0, 600, 1000))
+        self.assertEqual(len(self._floating(poly, beside)), 1)
+
+    def test_taps_heads_and_plates_are_terminals(self) -> None:
+        (resistor,) = self.tech.rules.resistors
+        (capacitor,) = self.tech.rules.capacitors
+        body = Shape(resistor.body, Rect(0, 0, 350, 2000))
+        head = Shape(resistor.head, Rect(0, 2000, 350, 4000), "r")
+        plate = Shape(capacitor.plate, Rect(0, 0, 2000, 2000), "t")
+        bottom = Shape(capacitor.bottom, Rect(-500, -500, 2500, 2500), "b")
+        self.assertEqual(
+            self._floating(
+                Shape("tap", Rect(0, 0, 300, 300), "vss"), body, head, plate, bottom
+            ),
+            [],
+        )
+        # A head away from the body, metal under no top plate, or a top
+        # plate over no metal of the bottom plate's layer is no terminal.
+        self.assertEqual(len(self._floating(head)), 1)
+        self.assertEqual(len(self._floating(bottom)), 1)
+        self.assertEqual(
+            self._floating(plate),
+            [
+                f"a piece of net t floats: {capacitor.plate} (0, 0)-(2, 2) um "
+                "reaches no gate, diffusion, tap, resistor head, capacitor plate "
+                "or pin"
+            ],
+        )
+        beside = Shape(capacitor.bottom, Rect(2000, 0, 4000, 2000), "b")
+        self.assertEqual(len(self._floating(plate, beside)), 2)
+
+    def test_a_childs_pin_ends_no_piece_but_one_drawn_elsewhere_does(self) -> None:
+        """A piece that only a placed child's pin ends floats, and the
+        problem names the pin; a pin of a cell drawn elsewhere ends it."""
+        wire = _m1("n", 0, 0, 500, 100)
+        pin = Pin("n", "m1", Rect(0, 0, 100, 100))
+        self.assertEqual(
+            self._floating(wire, placed=(PlacedPin("X1", "p", pin),)),
+            [
+                "a piece of net n floats: m1 (0, 0)-(0.5, 0.1) um reaches no "
+                "gate, diffusion, tap, resistor head, capacitor plate or pin; it "
+                "holds X1's pin of p, which reaches nothing in X1 and so ends no "
+                "piece here: connect n to a terminal, or delete the pin"
+            ],
+        )
+        drawn = PlacedPin("X1", "p", pin, elsewhere=True)
+        self.assertEqual(self._floating(wire, placed=(drawn,)), [])
 
 
 if __name__ == "__main__":

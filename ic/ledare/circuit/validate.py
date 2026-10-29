@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from ic.ledare.circuit import circuit_pb2, devices, electrical, symmetry
+from ic.ledare.circuit import circuit_pb2, devices, electrical, floating, symmetry
 from ic.ledare.circuit import intents as circuit_intents
 
 # Module, instance and device names: identifiers that are also valid in SPICE.
@@ -375,6 +375,7 @@ def problems(package: circuit_pb2.Package) -> list[str]:
 
     _check_cycles(modules, found)
     if not found:
+        found += floating.gates(modules)
         for module in package.modules:
             if any(
                 c.WhichOneof("kind") in ("symmetry", "mirrored")

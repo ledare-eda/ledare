@@ -1,7 +1,7 @@
 # Ledare design decisions: verification
 
-DRC, LVS, extraction, post-layout specs, and the symmetry, matching and
-electromigration tests.
+DRC, LVS, extraction, post-layout specs, the symmetry, matching and
+electromigration tests, and floating conductors.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -1646,12 +1646,55 @@ module without the others); every public name re-exported, as pictures'
 `__init__.py` does for blocks (a list to keep in step, for callers that
 are Ledare's own).
 
+## Floating conductors
+
+**No conductor floats: `finish` rejects a piece of a net that reaches no
+device's terminal and no pin.** A piece is a net's shapes that touch on a
+layer or that its cuts join, within the net (`connectivity.floating`). A
+terminal is a gate (poly over a channel), a source or drain (diffusion
+with a net), a tap, a resistor's head (its layer touching the resistor's
+body) or a capacitor's plate: a top plate over metal of its bottom
+plate's layer, or that metal under it, so that a stray `capm` floats as
+x.22 says. A pin is one of the cell's, or of a cell drawn elsewhere that
+it places, which stands for what that cell holds. Such a piece connects
+nothing, and collects charge in processing that nothing drains, on any
+process: SKY130's x.22 forbids it of IP ("interconnects with no path to
+poly, difftap or metal pins", flagged RC), and the only shapes meant to
+float are fill, which Ledare doesn't draw. So it needs no figure from a
+PDK and takes no entry in a block's lists: it is an invariant on every
+PDK, as a short or an open is, and fails where the mistake is made,
+naming the net, the piece's layers and where it is in µm, in
+milliseconds.
+- **Each cell is checked with what it places, flat**, as its shorts and
+  opens are. A child's own pin ends no piece in its parent: a child's
+  piece that only its pin ends, as a stub of a port that reaches none of
+  its devices, passes in the child and is the parent's to connect, and
+  the parent's problem names the pin that a floating piece holds.
+- **A short joins no piece to another net's terminal**: pieces are
+  within a net, so a wire that touches another net's is reported both as
+  the short and as floating, where it reaches nothing of its own.
+- **It is reported with the shorts and opens**, not after them: a stray
+  piece of a net that reaches the rest of it nowhere is an open and
+  floats, and the second names the piece.
+
+*Rejected:* SKY130's KLayout deck's `floating_met` (it covers met1 to
+met5 only, and judges by vias rather than nets, so a metal joined by a
+via to another floating piece passes; and GF180MCU's deck has none); a
+check after layout, in the sign-off test (DRC and LVS would run on the
+layout first, and a piece that connects nothing is a mistake of drawing
+that `finish` names where it is made); labels that exempt a piece, as
+SKY130's `*_float` and `*_tie` (no block draws a shape meant to float,
+and a child's piece that its parent connects reaches the child's pin);
+the child's own pins as terminals in its parent (a parent's wire to a
+pin that reaches nothing in the child would pass); any shape on a top
+plate's layer as a terminal (a stray one would pass).
+
 ## Deferred
 
-* **What sign-off checks beyond DRC, LVS and electromigration.**
-  Nothing checks the voltages that a block's devices see, floating
-  gates or conductors, SKY130's antenna rules, or GF180MCU's latch-up
-  rules LU.1 to LU.4, which its deck doesn't code.
+* **What sign-off checks beyond DRC, LVS, electromigration and floating
+  gates and conductors.** Nothing checks the voltages that a block's
+  devices see, SKY130's antenna rules, or GF180MCU's latch-up rules LU.1
+  to LU.4, which its deck doesn't code.
   [proposals/signoff.md](../proposals/signoff.md) designs checks, with
   each PDK's figures in its descriptor, decided and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks

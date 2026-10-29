@@ -67,9 +67,11 @@ checks.
 **Every shape has a net, and layouts are checked by net as they are made.**
 `Layout.finish` checks that shapes connect as their nets say (shapes on one
 layer that touch, cuts joining the layers they overlap), and reports shorts
-by the two nets' names and where they touch, and opens by the net's pieces.
-It takes milliseconds and points at the code that drew the shape; DRC and
-LVS, which decide, report Magic's and netgen's view a minute later.
+by the two nets' names and where they touch, opens by the net's pieces, and
+a piece that reaches no device's terminal and no pin as floating
+(verification.md, "No conductor floats"). It takes milliseconds and points
+at the code that drew the shape; DRC and LVS, which decide, report Magic's
+and netgen's view a minute later.
 *Rejected:* only LVS; KLayout's LayoutToNetlist (it reports clusters of
 shapes rather than which nets meet, and needs a KLayout layout).
 
