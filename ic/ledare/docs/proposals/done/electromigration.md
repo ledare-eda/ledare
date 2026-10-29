@@ -1,23 +1,29 @@
 # Proposal: an electromigration check
 
-Status: a design that the user has decided ([Decisions](#decisions));
-steps 1 to 6 and 8 to 10 are built (!233, !238, !249, !250, !254, !256,
-!255, !267, !269), their decisions recorded in decisions/specs.md,
-decisions/verification.md, decisions/pdks_and_tools.md and
-decisions/netlists_and_simulation.md, and step 7 for the voltage divider
-(!258), the Miller OTA (!262, on !260's widths per layer) and the
-resistor-load preamplifier (!264), recorded in decisions/blocks.md; the
-rest isn't. A probe in `scratch/` built the network that it proposes and
-measured what the check would find, and steps 2 to 6's and 8's checks
-measured it again ([What it would find
-today](#what-it-would-find-today)).
+Status: decided by the user ([Decisions](#decisions)) and built: steps
+1 (!233), 2 (!238), 3 (!249), 4 (!250), 5 (!254), 6 (!256), 8 (!255),
+9 (!267) and 10 (!269), their decisions recorded in decisions.md,
+decisions/specs.md, decisions/verification.md,
+decisions/pdks_and_tools.md, decisions/netlists_and_simulation.md and
+decisions/authored_routing.md, and step 7 for each block that listed
+shortfalls, the voltage divider (!258), the Miller OTA (!262, on !260's
+widths per layer) and the resistor-load preamplifier (!264), recorded in
+decisions/blocks.md. Two follow-ups that building it found, crediting a
+child with a shortfall that its own test finds and checking differential
+blocks in their steered states, are in
+[framework_feedback.md](../framework_feedback.md); what it leaves for a
+block that needs it, such as the current that charges a net's wiring
+capacitance ([Steps](#steps)), stays in its text. A probe in `scratch/`
+built the network that it proposes and measured what the check would
+find, and steps 2 to 6's and 8's checks measured it again ([What it
+would find today](#what-it-would-find-today)).
 
 ## Summary
 
 Until step 2, nothing checked the current in a block's wires and vias
 against the foundry's limits, so a width stated with `width(nets, nm)`
 had nothing that rewarded it
-([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
+([concepts.md](../../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
 a search that narrowed a supply to save area met no check, and the
 folded cascode's supplies were as wide as its parameter file's arithmetic
 said, which nothing verified. Steps 2 to 6 and 8 check it on GF180MCU

@@ -95,8 +95,8 @@ max_ibias_coupling { farads: 24.1e-15 }
 # the gf180mcuD uses are held, the hottest at which any block's spec checks
 # that it works, and the supply's tolerance in `pvt`
 # (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
-# (ic/ledare/docs/proposals/electromigration.md, "The temperature and the
-# supplies").
+# (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
+# the supplies").
 electromigration {
   temperature { celsius: 90 }
   supply_scales: [0.9, 1.0, 1.1]

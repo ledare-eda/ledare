@@ -124,7 +124,7 @@ don't count. So its five passive corners' requests are one, which a pool
 simulates once, as it simulates each distinct request once, for every
 caller alike: specs, sweeps, the symmetry test and the electromigration
 check, whose sessions at its 25 corner pairs fell from 5,550 to 1,950
-(proposals/electromigration.md, step 8). It holds as no MOSFET's model
+(proposals/done/electromigration.md, step 8). It holds as no MOSFET's model
 reads a passive corner's parameters: of SKY130's, the 23 that its r+c/
 files set apart and that the files of its MOSFET corners read are read by
 its resistors' and capacitors' models alone (the MIM and VPP capacitors,
@@ -422,9 +422,9 @@ their pulses scale with the supply, and a long sweep (the low-offset OTA's
 extracted DC sweeps, 51 s each on sky130A) would hold up the others. The
 trade: a session is cached for its group, so that a change to one request
 simulates its group's others again, and a group's membership is the
-stage's, not the request's (proposals/electromigration.md, step 9, gives
-the gain). A group has no bound: each request adds 0.1 to 0.35 s to its
-session (the current DAC's after layout on sky130A), so a group of
+stage's, not the request's (proposals/done/electromigration.md, step 9,
+gives the gain). A group has no bound: each request adds 0.1 to 0.35 s to
+its session (the current DAC's after layout on sky130A), so a group of
 hundreds, as a DAC of 256 codes at three supplies would make, would be a
 session of minutes that holds up its pool and simulates whole again on any
 change; no pool has one, the largest the current DAC's 15, and a cap,

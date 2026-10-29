@@ -1219,7 +1219,7 @@ at every condition, as wear follows the largest current that a block
 sustains, which the corners and the supply move, and not alike for every
 net: the MOSFET corners a transistor's, the passive corners a resistor's,
 the voltage divider's 1.24 times as much at low resistances
-(proposals/electromigration.md, steps 3 and 8). A circuit without the
+(proposals/done/electromigration.md, steps 3 and 8). A circuit without the
 PDK's resistors and capacitors is simulated once for its five passive
 corners (netlists_and_simulation.md, "A circuit without the PDK's
 resistors and capacitors ..."), at a DC state or over an activity, and a
@@ -1247,7 +1247,7 @@ again, as the matching test once did (the folded cascode's takes 363 s);
 the symmetry test's nominal operating point at 27 °C (the limits are the
 use's temperature's, and the currents change with it); the typical
 corner and the nominal supply alone, as step 2 simulated them (they miss
-shortfalls that other conditions find; proposals/electromigration.md,
+shortfalls that other conditions find; proposals/done/electromigration.md,
 step 3); the corners that move a block's currents most, as tt, ff and ss
 (which corners count is the PDK's models', not the check's: a use can't
 choose its die's corner); typical resistors and capacitors at every
@@ -1311,8 +1311,8 @@ a sixtieth of what a least-width `met1` may. Its one column, 90 °C,
 covers no hotter use ("no source covers sky130A at 125 °C"); it gives no
 bidirectional figure (0); `li`, its contacts and `capm` are unlimited;
 and the MIM vias have via3's figure, as they are drawn on its layer.
-*Rejected* (proposals/electromigration.md, decision 3): a column derived
-to 125 °C with GF180MCU's activation energy and exponent (another
+*Rejected* (proposals/done/electromigration.md, decision 3): a column
+derived to 125 °C with GF180MCU's activation energy and exponent (another
 process's assumed constants, beyond the range that its manual gives
 them); Tim Edwards' estimates (no cuts and no temperature); the cuts per
 µm² (as above); no limits until SkyWater publishes some (every block
@@ -1374,7 +1374,7 @@ fails: a numerical check that the simulated currents balance
 net's network gives each face's and cut's current at the descriptor's
 typical, high and low resistances, the worst kept, as loops split a
 current by the ratios that the process varies (the folded cascode's
-supplies; proposals/electromigration.md, "What it would find today");
+supplies; proposals/done/electromigration.md, "What it would find today");
 with the current leaving at each pin alone, at its middle and at either
 end of its shape, as far in as half its width, and at every pin joined
 at its middle, as a parent may join a strap anywhere and needn't join
@@ -1446,7 +1446,7 @@ alone, without its charge currents) and `.probe` (devices at the top
 level only), each device's terminal voltages replayed as piecewise
 linear sources, the operating point's way extended (the charge currents
 would follow the interpolation between time points)
-(proposals/electromigration.md, "Over a period of activity"); the
+(proposals/done/electromigration.md, "Over a period of activity"); the
 average over every period but the first, or a start that the activity
 states (the last is the furthest from the initial operating point, and
 the spec states how many come before it by the transient's stop time); a
@@ -1550,7 +1550,7 @@ the inverter's 10 fF. A cell drawn elsewhere, whose shapes the check
 doesn't know, fails it. Every wire and cut over its limit counts against
 the parent, which lists it in its `known_overcurrents`, wherever it lies,
 as decision 6 holds a listed shortfall to a bound that the block states
-(proposals/electromigration.md): the parent's test has no figure of the
+(proposals/done/electromigration.md): the parent's test has no figure of the
 child's own to compare its own with, so a shortfall excused as the
 child's could grow past what the child's own test finds, unseen. The
 report says whose a wire is, for a reader: the instance one level down

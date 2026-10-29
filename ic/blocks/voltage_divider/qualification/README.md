@@ -112,8 +112,8 @@ their ratio after layout is past its 0.1 % limit, at 5 conditions, as the
 vias between the chain and the `vin` and `vss` straps are a larger part of
 units of about 2.2 kOhm, which on GF180, two stacks in parallel at each end,
 they no longer are (+0.153 % with one stack, before step 7 of
-`proposals/electromigration.md`). 20 um units exceed the area limit on both
-PDKs, 67 um² on GF180 and 68.375 um² on SKY130.
+`proposals/done/electromigration.md`). 20 um units exceed the area limit on
+both PDKs, 67 um² on GF180 and 68.375 um² on SKY130.
 
 ### The authored construction, when it was the layout
 

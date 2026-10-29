@@ -498,9 +498,9 @@ message CapacitorLayout {
 
 // The limits on the current in a layout's wires and cuts, as the PDK's
 // sources tabulate them, and the resistances of its conductors and cuts
-// (see ic/ledare/docs/proposals/electromigration.md). Every descriptor
-// gives limits, which ic/ledare/layout/tech_test.py requires: the check
-// fails, naming the PDK, on one without `columns`.
+// (see ic/ledare/docs/proposals/done/electromigration.md). Every
+// descriptor gives limits, which ic/ledare/layout/tech_test.py requires:
+// the check fails, naming the PDK, on one without `columns`.
 message ElectromigrationRules {
   // The limits at each temperature that a source tabulates, coolest first.
   // A use's temperature takes the column of the coolest tabulated

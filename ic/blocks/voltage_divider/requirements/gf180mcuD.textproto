@@ -9,7 +9,7 @@
 # its spec. The units are alike, so the ratio is the target's before
 # layout, and 0.012 % from it after, the vias of its M3 pins in series
 # with the chain (0.057 % with 5 um units and one stack of vias at each
-# end, before step 7 of proposals/electromigration.md).
+# end, before step 7 of proposals/done/electromigration.md).
 max_ratio_error: 0.001
 
 # No use gives the divider a budget: it draws its input's voltage over its
@@ -32,8 +32,8 @@ max_area { square_meters: 67e-12 }
 # its lifetime or its supply, so these are the hottest temperature at which
 # any block's spec checks that it works, 125 C, and the supply's tolerance
 # in `pvt` (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
-# (ic/ledare/docs/proposals/electromigration.md, "The temperature and the
-# supplies").
+# (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
+# the supplies").
 electromigration {
   temperature { celsius: 125 }
   supply_scales: [0.9, 1.0, 1.1]

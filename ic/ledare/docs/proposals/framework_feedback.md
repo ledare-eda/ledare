@@ -468,7 +468,7 @@ history.
   descriptor's `simulation.corners`, nor `passive_corners()` each MOSFET
   corner's `passive_corners`; pdk_test.py pins every descriptor's lists to
   the same five each, so a PDK with another list fails there. But
-  `Conditions.resolve(pdk)` has the PDK, and electromigration.md said
+  `Conditions.resolve(pdk)` has the PDK, and done/electromigration.md said
   "the descriptor's `corners`, which `corners()` reads", until !249's
   review. *Proposal:* `corners()` and `passive_corners()` resolved
   against the descriptor, or their docstrings naming the test that pins
@@ -916,8 +916,25 @@ history.
 - **A change to the simulator lays out every block again** (!267). A
   layout action's tool has the block's code, whose benches import
   ic/ledare/sim/simulator.py, so changing the simulator reran the 47
-  layout actions and their LVS, whose cells and reports were the same.
-  *Proposal:* a layout tool without the block's benches and spec.
+  layout actions, whose cells were the same. It reran their LVS reports
+  too, which came out the same, but through the LVS tool's own
+  dependence on the simulator (the next entry), which a layout tool
+  without the benches wouldn't stop. *Proposal:* a layout tool without
+  the block's benches and spec.
+- **A comment in the symmetry test's code reruns every block's LVS and
+  DRC** (!270). The LVS report's tool, `//ic/ledare/layout:lvs`, and the
+  DRC and LVS tests depend on `:check`, the module that holds the
+  symmetry test too, and through it on `operating_point.py`, the
+  calibration, the simulator and the spec's machinery, which DRC and LVS
+  don't read. So a change to any of them, even a comment, reruns every
+  layout's LVS report, whose action runs Magic's extraction and netgen;
+  every block's DRC test, which runs Magic or KLayout itself; and every
+  test that runs DRC and LVS itself: the pictures' and the routing's
+  `*_check_test`s, and those of the blocks' alternative layouts and of
+  ic/framework_tests. So !270 left `operating_point.py`'s docstring
+  citing the electromigration proposal at its old path. *Proposal:* DRC
+  and LVS in a module of their own, without the symmetry test's
+  dependencies, which the LVS tool and the DRC and LVS tests depend on.
 - **A comparator's sweep is its electromigration solve's** (!269). With
   its sessions shared, a StrongARM variant whose layout alone changes
   still takes 57 s of its 68 on sky130A at four workers: its 60
@@ -1006,9 +1023,9 @@ history.
   ic/ledare/spec/simulation.bzl), most of whose time on gf180mcuD is the
   kernel's start, Python and its imports, not ngspice's, so the
   electromigration check's sessions cost several times the proposal's
-  estimate (electromigration.md, step 3, gives the figures); on sky130A,
-  whose sessions took about 7.7 s of CPU (step 4), it didn't matter, and
-  since a deck loads a corner's sections alone (!253), a sky130A
+  estimate (done/electromigration.md, step 3, gives the figures); on
+  sky130A, whose sessions took about 7.7 s of CPU (step 4), it didn't
+  matter, and since a deck loads a corner's sections alone (!253), a sky130A
   session's loading, about 1 s, is still six times the start, about
   0.15 s. A Monte Carlo sample on gf180mcuD was a session of its own,
   most of whose time was the start, in about 10,000 of a full build's

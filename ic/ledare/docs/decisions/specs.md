@@ -60,8 +60,8 @@ names none. The electromigration test takes every combination
 (verification.md, "A layout's wires and cuts are held to the PDK's
 electromigration limits ..."). A condition's description and its report
 say its passive corner where it isn't the typical one. When the
-dimension came (proposals/electromigration.md, step 8), no spec named it,
-so that no spec's results moved: the Miller OTA's checks at SKY130's
+dimension came (proposals/done/electromigration.md, step 8), no spec named
+it, so that no spec's results moved: the Miller OTA's checks at SKY130's
 passive corners stay a tool of its own (`sky130_passive_sweep`), which
 puts a passive corner in place of the typical one.
 *Rejected:* every test at every passive corner, or `pvt` with them (five
@@ -290,7 +290,7 @@ the child for that use. The test checks and doesn't inherit: each use
 still states its own. A use that has no electromigration check states no
 lifetime and is exempt, and so is every child of a parent that has
 none: one whose target lists `no_electromigration_check`, as decided,
-and, decided on step 6 of proposals/electromigration.md (!256), one
+and, decided on step 6 of proposals/done/electromigration.md (!256), one
 without a layout, whose wires nothing holds to the limits and which
 can't list the opt-out. The children test reads each child's use from BUILD
 (`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
@@ -418,7 +418,7 @@ keep the rule that makes a read result right: a simulation in process goes
 through `session_cache.execute`, whose key holds whatever besides the
 request decides its result (the models' root does, for the copy that deals
 mismatch). It takes a fifth to two fifths off a sweep of widths, at the
-default `--jobs` and at one (proposals/electromigration.md, step 10).
+default `--jobs` and at one (proposals/done/electromigration.md, step 10).
 *Rejected:* the sweep's sessions as Bazel actions, through a nested `bazel
 build` of a rule that maps a directory of requests to solver actions, as a
 pool does (the server runs one command at a time, so it would serialize the
