@@ -583,6 +583,7 @@ py_test(
     srcs = ["widths_test.py"],
     deps = [
         ":crossing_cases",
+        ":edit",
         ":pictures",
         ":width_cases",
         "//ic/ledare:units",

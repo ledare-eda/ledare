@@ -2123,13 +2123,15 @@ table.
 net's wires on the layer, costing every channel room and coupling for
 nets that carry nothing; a designer sizes a path); a mark per run in the
 text (a cell has no room for a number, columns aren't to scale, and an
-image would need it twice; a width over some of a net's lines, `within=`,
-is deferred); a multiple of the least width (`m3`'s least is twice
-`m2`'s on sky130A); a width derived from a current and the PDK's
+image would need it twice); a multiple of the least width (`m3`'s least is
+twice `m2`'s on sky130A); a width derived from a current and the PDK's
 electromigration limits (the lowering would choose, and the pinned PDKs
-carry none); "at least" a width; a width per layer of a net (no block
-needs one yet). Electromigration checking comes after, as its own
-proposal (decisions/verification.md, Deferred).
+carry none); "at least" a width. Since !260 a width may name its layers
+(`layers=`), and a width over a region of the picture, `within=` some of a
+net's columns or lines, or a second width on a net's other layers, is the
+subject of a follow-up (decisions/authored_routing.md, "A picture's width
+names the metals that it sizes, ..."). Electromigration checking comes
+after, as its own proposal (decisions/verification.md, Deferred).
 
 ## Composition (paper)
 

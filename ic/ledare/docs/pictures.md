@@ -1035,6 +1035,7 @@ shield("ibias", by="vss")                  # ibias's columns flanked by vss's, l
 clear("pair")                              # no other net's metal within the pair's brackets
 spacing("clk", ("outp", "outn"), times=2)  # clk's metal twice the least spacing from the outputs'
 width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1.5 um wide
+width("out", 900, layers=("m2", "m3"))     # out's wires on m2 and m3 0.9 um wide
 ```
 
 - **`shield(net, by=...)`.** `net`'s columns are its vertical runs on `m3`
@@ -1188,6 +1189,39 @@ width(("vdd", "vvdd"), 1500)               # vdd's and vvdd's wires from m2 up 1
   draw the rail. The power switch's picture states `width(("vdd",
   "vvdd"), ...)` (ic/blocks/power_switch).
 
+  `layers=` names the metals that it sizes, a metal or a collection of
+  them, each from `m2` up; the nets' wires on the others keep their least,
+  and omitted, it sizes every metal from `m2` up, as above. It is for a
+  net with a wire that must stay narrow on one layer where the rest
+  carries current, as the Miller OTA's `out` on gf180mcuD needs: 0.9 µm
+  wide on `m2` and `m3`, its strap and the second stage's drain tracks,
+  but its run onto the capacitor's bottom-plate terminal is `m5` within
+  the plate's 0.44 µm window, where no wider wire fits. On a layer that
+  it leaves out the net's metal stays narrow, a via's pad included: a via
+  where a wire of a sized layer meets one of a layer that it leaves out
+  keeps one cut between them, as at a wire of its layer's least width,
+  and so does a via through a layer that it leaves out where only the
+  via's pad is, which stays one cut's on that layer and between it and
+  its neighbours, as the stacked via of a column on `m4` over a track on
+  `m2`, its `m3` the pad alone, is under `layers=("m2", "m4")`.
+  `width_cases.py`'s LAYERS sizes `m3` alone, out's column wide over its
+  track on `m2` at its least and vss's landing one cut at each level, and
+  STACKED sizes `m4` alone over pads on `m2` and `m3`;
+  `:widths_check_test_<pdk>` checks both with DRC and LVS.
+
+  `expand` refuses a layer that isn't a metal that a picture draws from
+  `m2` up, one on which a net that it names has no run (`out has no run on
+  m4, which layers= names`: a via's pad there is no wire that it sizes),
+  and an image stated on other layers. The layout and the lowering refuse,
+  naming the statement, its nets and the layer, `m1`, whose wires are the
+  contacts' stubs and straps and whose rails are `rail_widths`', a cut,
+  and a layer that isn't one of the PDK's metals; and `finish` refuses a
+  named layer on which a net has no wire in the whole cell, which another
+  lowering of it may draw. An empty collection, which would read as the
+  default, is refused, as is what isn't a layer's name. The statement
+  names no position in the picture, so the edit tools' edits leave what
+  it sizes as it was.
+
 `expand` refuses a picture that breaks a statement, naming the cells, with
 what the statement asks of the picture:
 
@@ -1225,11 +1259,12 @@ the cell names them:
   one set is the distance from every shape of a net of the other, edge to
   edge along x or along y, as the lowering's proof measures it, and that
   both sets have metal there;
-- for `width`, that on each metal from `m2` up every wire of each net is
-  at least `nm` wide: a rectangle of its metal longer than a lone via's
-  pads on the layer, which neither a wider one of its net covers (the
-  pads under a wide track) nor is an array's pad, no bigger than its cuts
-  and their enclosure; and that each net has metal there.
+- for `width`, that on each metal from `m2` up, or each that `layers=`
+  names, every wire of each net is at least `nm` wide: a rectangle of its
+  metal longer than a lone via's pads on the layer, which neither a wider
+  one of its net covers (the pads under a wide track) nor is an array's
+  pad, no bigger than its cuts and their enclosure; and that each net has
+  metal there, and a wire on each layer that `layers=` names.
 
 So a block that draws more after the picture, such as pins over the cell's
 height across the rows, can't state what the picture keeps. A layout

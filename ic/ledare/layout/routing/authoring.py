@@ -7,7 +7,7 @@ names identify the inspectable graph and determine all lowering inputs.
 from __future__ import annotations
 
 import keyword
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, TypeVar, cast
 
@@ -19,7 +19,7 @@ from ic.ledare.layout.routing.transforms import (
     transformed,
     transformed_side,
 )
-from ic.ledare.layout.techniques import spacing_problem, width_problem
+from ic.ledare.layout.techniques import given_layers, spacing_problem, width_problem
 
 Layer = Literal["m1", "m2", "m3", "m4", "m5", "m6"]
 # The side that a native contact's escape leaves it on.
@@ -218,11 +218,12 @@ class Spacing(Named):
 
 @dataclass(frozen=True, eq=False)
 class Width(Named):
-    """Nets' segments on each metal from m2 up drawn ``nm`` wide
-    (graph.Width)."""
+    """Nets' segments on each metal from m2 up, or on the metals ``layers``
+    names, drawn ``nm`` wide (graph.Width)."""
 
     nets: tuple[str, ...]
     nm: int
+    layers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, eq=False)
@@ -351,7 +352,7 @@ class Routing:
             elif isinstance(n, Spacing):
                 spacings.append(core.Spacing(n.name, n.a, n.b, n.times))
             elif isinstance(n, Width):
-                widths.append(core.Width(n.name, n.nets, n.nm))
+                widths.append(core.Width(n.name, n.nets, n.nm, n.layers))
         return core.Graph(
             tuple(nodes),
             tuple(wires),
@@ -940,18 +941,32 @@ class Design:
             raise LayoutError(f"{self.name}: spacing {name}: {wrong}")
         return self._add(Spacing(name, sides[0], sides[1], times))
 
-    def width(self, name: str, nets: str | Sequence[str], nm: int) -> Width:
+    def width(
+        self,
+        name: str,
+        nets: str | Sequence[str],
+        nm: int,
+        *,
+        layers: str | Iterable[str] | None = None,
+    ) -> Width:
         """Draw the segments of nets ``nets`` (a net, or nets) on each metal
-        from m2 up ``nm`` wide, rather than at their layers' least width:
+        from m2 up, or on the metals ``layers`` names (a metal, or a
+        collection of metals, from m2 up; an empty one is refused, as it would
+        read as the default), ``nm`` wide, rather than at their layers' least
+        width:
         the lowering draws them so, refusing a segment on a layer whose
         least width is more, or that its own ``width=`` sizes otherwise, and
-        where two such segments meet at a via, the via's cuts between their
+        a layer that isn't a metal from m2 up or on which a net has no
+        segment; the nets' segments on other metals keep their least. Where
+        two such segments meet at a via, the via's cuts between their
         layers are arrays that fill them (see routing.md, "Wire widths")."""
         stated = (nets,) if isinstance(nets, str) else tuple(nets)
-        wrong = width_problem(stated, nm)
+        given, wrong = given_layers(layers)
+        on = tuple(sorted(set(given)))
+        wrong = wrong or width_problem(stated, nm, on)
         if wrong:
             raise LayoutError(f"{self.name}: width {name}: {wrong}")
-        return self._add(Width(name, stated, nm))
+        return self._add(Width(name, stated, nm, on))
 
     def finish(self) -> Routing:
         return Routing(self.name, tuple(self._definitions))

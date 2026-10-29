@@ -208,11 +208,6 @@ history.
   `compensation_gap`, 5 µm by a sweep of five values, 96 µm² of the cell
   (!229). *Proposal:* spacing per layer or per channel, or let the
   lowering weigh declared sensitive nets when it places what is free.
-- **A width is per net** (`width(nets, nm)`, !192). Widening the
-  folded cascode's supplies also widened the two `m2` tracks that
-  collect the mirror's and the lower sink row's sources, which needed
-  the width only for their vias. *Proposal:* a width per column or per
-  run.
 - **A width sizes only `m2` and up** (!250), so a supply's current on an
   `m1` run can't be widened: `m1` segments keep their least width, and a
   via that one meets stays one cut at that layer (routing.md, "Wire

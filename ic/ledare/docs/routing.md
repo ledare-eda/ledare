@@ -805,24 +805,29 @@ their layers' least, for a path that carries current:
 
 ```python
 d.width("supplies", ("vdd", "vvdd"), 1500)
+d.width("output", "out", 900, layers=("m2", "m3"))
 ```
 
 It is a stated choice, which the lowering draws and never makes: every
-segment of a named net on `m2` or above is `nm` wide, exactly, and `finish`
-checks the drawn cell (`techniques.narrow_wires`) as it checks a spacing.
-Segments on `m1`, a contact's escapes and straps in its lane, keep their
-least. Where segments of a stated width meet at a via, each cut of the via
-between two layers whose segments there all have stated widths, or whose
-only metal is the via's own pad, is the largest array of cuts whose pads
-fit in the square of the narrowest of them (`primitives.via` with
+segment of a named net on `m2` or above, or on the metals that `layers=`
+names, is `nm` wide, exactly, and `finish` checks the drawn cell
+(`techniques.narrow_wires`) as it checks a spacing. Segments on `m1`, a
+contact's escapes and straps in its lane, keep their least, and so do a
+net's segments on a metal that `layers=` leaves out. Where segments of a
+stated width meet at a via, each cut of the via between two layers whose
+segments there all have stated widths, or whose only metal is the via's
+own pad on a layer that the width sizes, is the largest array of cuts
+whose pads fit in the square of the narrowest of them (`primitives.via` with
 `regions`), less the enclosures; a tap row's rail that the via lands on,
 or the track that a landing stands on, bounds it across. An array as long
 both ways as a cut's `array_cuts` keeps its cuts the cut's
 `array_space_nm` apart (GF180MCU's V*.2b, 0.36 um in a 4 x 4 array or
 more). A via that a segment of its layer's least width meets there, such
 as a contact's escape, stays one cut at that layer: the rows' metal sets
-it. A via that no segment of a stated width meets is one cut throughout,
-as before widths, so a graph without widths draws as it did.
+it. So does a cut to a metal that `layers=` leaves out, the via's own pad
+there included, which stays one cut's, as the net stays narrow there. A
+via that no segment of a stated width meets is one cut throughout, as
+before widths, so a graph without widths draws as it did.
 
 The metric solve is unchanged: a width is a fixed size of its segments'
 footprints, which the orders and the separation proof keep apart as any
@@ -833,11 +838,12 @@ measures the shapes as drawn. Where the wider wires need more room between
 native rows, the lowering places the rows again as far apart as they need,
 at gaps that are `auto` or `at_least`, as it does for any construction;
 where a gap is pinned, or no gaps would do, the constraints contradict, and
-the conflict's lines say what the widths make of their items: a segment's width (`wire.mid.A-B 1.5 um wide by width
-supplies`), a via at the end of one (`at the end of a wire 1.5 um wide by
-...`) or its arrays' pads (`its cuts arrays, its pads up to 1.5 um across
-by ...`), and, where widths are stated, how tall a rail is (`native.mid.rail
-0.33 um tall`, and a landing's pin window `in a rail 0.33 um tall`), as a
+the conflict's lines say what the widths make of their items: a segment's
+width (`wire.mid.A-B 1.5 um wide by width supplies`), a via at the end of
+one (`at the end of a wire 1.5 um wide by ...`) or its arrays' pads (`its
+cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
+stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a
+landing's pin window `in a rail 0.33 um tall`), as a
 rail's height is native placement's.
 
 The lowering refuses a width without a unique name, of no net, of a net
@@ -845,9 +851,17 @@ that nothing in the graph, its pins or what is drawn before it has, of a
 net that another width sizes too, an odd number of grid steps (a segment
 is centred on its points), under a layer's least width where it sizes a
 segment there, against a segment's own `width=`, one that sizes no
-segment, and one of a net that the layout states another width
-(`Layout.state(width(...))`). A routing picture states one as
-`width(nets, nm)` (see [pictures.md](pictures.md#techniques)).
+segment, one of a net that the layout states another width or on other
+layers (`Layout.state(width(...))`), and, naming the statement, its nets
+and the layer, a layer in `layers=` that is `m1` (its wires are the
+contacts', and a rail's height is `rail_widths`'), a cut or no metal of the
+PDK. `Design.width` refuses `layers=` that names no layer, an empty
+collection, which would read as the default, included. A layer that it
+names on which a net has no segment in one lowering may be drawn by
+another lowering of the cell, so `finish` checks that the whole cell has a
+wire of each net on each. A routing picture states one as `width(nets,
+nm)` or `width(nets, nm, layers=...)` (see
+[pictures.md](pictures.md#techniques)).
 
 ## Lowering boundary and limits
 

@@ -13,6 +13,15 @@ gate's, out's right of it.
   (3.005 um on sky130A, 10.005 um on gf180mcuD), which keeps more space
   from the layer's other shapes: the gate's column stands between out's
   and vss's at that space.
+- LAYERS: as ARRAYS, but the width on m3 alone (``layers="m3"``): the
+  columns 2.4 um wide, out's track on m2 at its least, and the via where
+  out's column meets it one cut; vss's column lands on the rail through one
+  cut at each level too, as its only m2, the landing's pad, is on a layer
+  that the width leaves out, which stays one cut's.
+- STACKED: out's and vss's columns on m4 (STACKED_ROUTING), the width on
+  m4 alone: every via that they meet one cut, and its pads on m2 and m3,
+  which the width leaves out, one cut's, though only the vias' pads are
+  there.
 
 The blocks are the tests' own, not a block's, as routing and its tests
 don't depend on blocks.
@@ -54,11 +63,29 @@ vss       [─────────•──── vss ───────�
 """
 
 
+# ROUTING with out's and vss's columns on m4: out's meets its track on m2
+# through a via whose m3 is its pad alone, and vss's lands on the rail
+# through pads on m2 and m3.
+STACKED_ROUTING = """
+                    V           G               O
+top                 ↑           ↑               ↑
+                    ┇@vss       ║@g             ┇@out
+switch    [         ┇           •━━━ g.g↑       ┇   ]  # M0
+          [         ┇ vss.sd↓                   ┇   ]
+                    ┇   out.sd↓ ━━━━━━━━━━━━━━━━•
+vss       [─────────•──── vss ──────────────────────]
+"""
+
+
 @dataclass(frozen=True)
 class Case:
-    """The wires' and the rail's width on a PDK, which the rows' gap holds."""
+    """The wires' and the rail's width on a PDK, which the rows' gap holds,
+    the metals that the width sizes (every one from m2 up where it names
+    none), and the picture."""
 
     wide: Callable[[Tech], int]
+    layers: tuple[str, ...] = ()
+    text: str = ROUTING
 
     def place(self, layout: Layout) -> NativeRows:
         wide = self.wide(layout.tech)
@@ -72,10 +99,10 @@ class Case:
         )
 
     def routing(self) -> Picture:
-        return parse(ROUTING)
+        return parse(self.text)
 
     def techniques(self, tech: Tech) -> tuple[Stated, ...]:
-        return (width(("out", "vss"), self.wide(tech)),)
+        return (width(("out", "vss"), self.wide(tech), layers=self.layers or None),)
 
 
 def _wide_metal(tech: Tech) -> int:
@@ -87,4 +114,6 @@ def _wide_metal(tech: Tech) -> int:
 CASES: dict[str, Case] = {
     "arrays": Case(lambda tech: 2400),
     "wide": Case(_wide_metal),
+    "layers": Case(lambda tech: 2400, layers=("m3",)),
+    "stacked": Case(lambda tech: 2400, layers=("m4",), text=STACKED_ROUTING),
 }

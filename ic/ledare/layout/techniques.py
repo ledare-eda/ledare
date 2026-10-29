@@ -24,7 +24,7 @@ drain beside them, as fingers.py recognises them.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.circuit import circuit_pb2
@@ -86,33 +86,99 @@ class Spaced:
 
 @dataclass(frozen=True)
 class Widened:
-    """Nets whose routed wires, on each metal from "m2" up, are `nm` wide,
-    as a routing picture's `width(nets, nm)` states it (`narrow_wires`).
-    `widened` writes the nets sorted, so that a statement reads one way
-    whatever order it names them in."""
+    """Nets whose routed wires, on each metal from "m2" up, or on the
+    metals `layers` names, are `nm` wide, as a routing picture's
+    `width(nets, nm)` or `width(nets, nm, layers=...)` states it
+    (`narrow_wires`). `widened` writes the nets and the layers sorted, so
+    that a statement reads one way whatever order it names them in."""
 
     nets: tuple[str, ...]
     nm: int
+    layers: tuple[str, ...] = ()
 
     def __str__(self) -> str:
-        return f"width({_side_text(self.nets)}, {self.nm!r})"
+        layers = f", layers={_side_text(self.layers)}" if self.layers else ""
+        return f"width({_side_text(self.nets)}, {self.nm!r}{layers})"
 
 
-def widened(nets: str | Sequence[str], nm: int) -> Widened:
-    """`Widened` with the nets written as a net or a sequence of nets,
-    sorted; `stated_problem` says what is wrong with it."""
-    return Widened(_side(nets), nm)
+def widened(nets: str | Sequence[str], nm: int, layers: Sequence[str] = ()) -> Widened:
+    """`Widened` with the nets written as a net or a sequence of nets, and
+    `layers`, as `given_layers` gives a block's `layers=` (empty for every
+    metal from "m2" up), each sorted; `stated_problem` says what is wrong
+    with it."""
+    return Widened(_side(nets), nm, _side(tuple(layers)) if layers else ())
 
 
-def width_problem(nets: Sequence[str], nm: object) -> str:
-    """What is wrong with drawing nets `nets`' routed wires `nm` wide, as a
-    routing statement (`Widened`, the routing IR's `Width`) writes it; ""
-    if nothing is."""
+def given_layers(layers: object) -> tuple[tuple[str, ...], str]:
+    """A width's `layers=` as a block gives it, a metal or any collection of
+    metals, as a tuple, and what is wrong with it: None, its default, is
+    every metal from "m2" up, (); but an empty collection, which would read
+    as that default, names nothing, and is refused, as is what isn't a
+    string or a collection of strings ("" if nothing is wrong)."""
+    if layers is None:
+        return (), ""
+    if isinstance(layers, str):
+        given: tuple[object, ...] = (layers,)
+    elif isinstance(layers, Iterable):
+        given = tuple(layers)
+    else:
+        return (), f"layers={layers!r}: name a metal, or metals, from m2 up"
+    if not given or any(not isinstance(k, str) or not k or k.isspace() for k in given):
+        written = _side_text(given) if given else "()"
+        return (), f"layers={written}: name a metal, or metals, from m2 up"
+    return tuple(str(k) for k in given), ""
+
+
+def width_problem(
+    nets: Sequence[str], nm: object, layers: Sequence[object] = ()
+) -> str:
+    """What is wrong with drawing nets `nets`' routed wires `nm` wide, on
+    every metal from "m2" up or on `layers`, as a routing statement
+    (`Widened`, the routing IR's `Width`) writes it; "" if nothing is.
+    Which layers are metals that a width can size is the PDK's, which the
+    lowering and the layout check (`layers_problem`)."""
     if not nets or any(not isinstance(n, str) or not n or n.isspace() for n in nets):
         return "name a net, or nets"
     if type(nm) is not int or nm <= 0:
         return f"{nm!r}: a width is a whole number of nm, more than 0"
+    if any(not isinstance(k, str) or not k or k.isspace() for k in layers):
+        return (
+            f"layers={_side_text(tuple(layers))}: name a metal, or metals, from m2 up"
+        )
     return ""
+
+
+def layers_problem(tech: Tech, statement: Widened) -> str:
+    """Why `statement`'s layers aren't metals that a width sizes on `tech`:
+    each from the second metal up, as the first is a contact's stubs and
+    straps in its lane, whose width the rows' contacts set, and a tap row's
+    rail, whose height is native placement's (`rail_widths`); "" if they
+    are, or if it names none, every metal from "m2" up. The message names
+    the statement, its nets and the layer."""
+    for layer in statement.layers:
+        if layer == tech.metals[0]:
+            return (
+                f"{statement}: {layer} is no layer that a width sizes: its "
+                "wires are the contacts' stubs and straps, which keep their "
+                "least, and a rail's height is place_rows's rail_widths"
+            )
+        if layer not in tech.metals:
+            kind = (
+                "a cut, not a metal"
+                if tech.is_cut(layer)
+                else f"no metal of {tech.name}"
+            )
+            return (
+                f"{statement}: {layer} is {kind}; a width sizes "
+                f"{', '.join(tech.metals[1:])}"
+            )
+    return ""
+
+
+def sized_layers(tech: Tech, statement: Widened) -> tuple[str, ...]:
+    """The metals whose wires `statement` sizes on `tech`: those that it
+    names, or every metal from "m2" up."""
+    return statement.layers or tuple(tech.metals[1:])
 
 
 def spaced(a: str | Sequence[str], b: str | Sequence[str], times: int) -> Spaced:
@@ -136,7 +202,9 @@ def _side(nets: str | Sequence[str]) -> tuple[str, ...]:
     return ()
 
 
-def _side_text(nets: tuple[str, ...]) -> str:
+def _side_text(nets: tuple[object, ...]) -> str:
+    """Nets, or a width's layers, as a block writes them: one bare, more as a
+    tuple."""
     quoted = [f'"{n}"' if isinstance(n, str) else repr(n) for n in nets]
     return quoted[0] if len(quoted) == 1 else f"({', '.join(quoted)})"
 
@@ -177,7 +245,7 @@ def stated_problem(statement: Stated) -> str:
         wrong = spacing_problem(statement.a, statement.b, statement.times)
         return f"{statement}: {wrong}" if wrong else ""
     if isinstance(statement, Widened):
-        wrong = width_problem(statement.nets, statement.nm)
+        wrong = width_problem(statement.nets, statement.nm, statement.layers)
         return f"{statement}: {wrong}" if wrong else ""
     if isinstance(statement, Shielded):
         for what, net in (
@@ -551,18 +619,21 @@ def narrow_wires(
     tech: Tech, shapes: Collection[Shape], statements: Sequence[Widened]
 ) -> list[str]:
     """How the cell's `shapes` break `statements`: on each metal from "m2"
-    up, each wire of a stated net is `nm` wide or wider. A wire is a
-    rectangle of the net's metal longer than a via's pads on its layer are
-    alone (`_pad_length`), unless metal of its net at least `nm` wide covers
-    it, as a wide track covers the pads of its contacts' vias; a pad is
-    none, a lone via's or an array's, no bigger than the cuts that it holds
-    and their enclosure, nor are the rows' own metal, "m1" and below. A net
-    without metal from "m2" up is a problem too, as the statement would size
-    nothing. Each layer's narrowest wire is named, with how many others are
-    narrow there."""
+    up, or each that a statement's `layers` names, each wire of a stated net
+    is `nm` wide or wider. A wire is a rectangle of the net's metal longer
+    than a via's pads on its layer are alone (`_pad_length`), unless metal of
+    its net at least `nm` wide covers it, as a wide track covers the pads of
+    its contacts' vias; a pad is none, a lone via's or an array's, no bigger
+    than the cuts that it holds and their enclosure, nor are the rows' own
+    metal, "m1" and below, nor the net's wires on metals that `layers`
+    leaves out. A net without metal from "m2" up is a problem too, as the
+    statement would size nothing, and so is one without a wire on a layer
+    that `layers` names, which a lowering of the net there sizes: this
+    checks the whole cell, whichever lowerings drew it. Each layer's
+    narrowest wire is named, with how many others are narrow there."""
     problems: list[str] = []
-    upper = tech.metals[1:]
     for statement in statements:
+        upper = sized_layers(tech, statement)
         for net in statement.nets:
             on = {
                 layer: [s.rect for s in shapes if s.layer == layer and s.net == net]
@@ -583,6 +654,21 @@ def narrow_wires(
                     f"{statement}: {net} has no metal on {', '.join(upper)} to size"
                 )
                 continue
+            # A layer that it names, on which the net has no wire, only via
+            # pads, which a lowering that draws the net there would size.
+            bare = [
+                layer
+                for layer in statement.layers
+                if not any(
+                    max(r.width, r.height) > _pad_length(tech, layer)
+                    and not _array_pad(tech, layer, r, cuts[layer])
+                    for r in on[layer]
+                )
+            ]
+            if bare:
+                problems.append(
+                    f"{statement}: {net} has no wire on {', '.join(bare)} to size"
+                )
             for layer, rects in on.items():
                 wide = [r for r in rects if min(r.width, r.height) >= statement.nm]
                 longest = _pad_length(tech, layer)
