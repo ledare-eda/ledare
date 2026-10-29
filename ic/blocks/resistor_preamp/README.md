@@ -94,12 +94,12 @@ it, and after the rows engine's layout, which the picture replaced:
 
 | Measure | Schematic | Extracted | The rows engine's, extracted | Limit |
 |---|---:|---:|---:|---:|
-| Differential gain | 13.76 dB | 13.68 dB | 13.73 dB | ≥ 10 dB |
+| Differential gain | 13.76 dB | 13.67 dB | 13.73 dB | ≥ 10 dB |
 | Bandwidth | 996.6 MHz | 792.1 MHz | 797.9 MHz | ≥ 732.1 MHz |
-| Output common mode / supply | 0.704–0.778 | 0.704–0.778 | 0.702–0.775 | 0.5–0.8 |
-| Supply current | 475.54 µA | 464.95 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
+| Output common mode / supply | 0.704–0.778 | 0.706–0.780 | 0.702–0.775 | 0.5–0.8 |
+| Supply current | 475.54 µA | 465.11 µA | 470.08 µA | ≤ 500 µA; within 10% of 450 µA |
 | Random offset, three sigma (its 95 % bound) | 11.56 mV (13.89) | 11.54 mV (13.87) | 11.54 mV (13.87) | ≤ 15 mV |
-| Absolute mean offset (its 95 % bound) | 0.040 mV (0.95) | 0.064 mV (0.96) | 0.067 mV (0.96) | ≤ 3 mV |
+| Absolute mean offset (its 95 % bound) | 0.040 mV (0.95) | 0.063 mV (0.96) | 0.067 mV (0.96) | ≤ 3 mV |
 | Output after the large-input step | 22.32 mV | 14.73 mV | 14.51 mV | ≥ 5 mV |
 | Offset without mismatch, largest | 0 | 0.039 µV | 2.8 µV | ≤ 1 mV |
 | Offset per threshold gradient | 0 | 2.18 nm | 1.48 nm | ≤ 150 µm |
@@ -118,9 +118,9 @@ compares the pairs' parasitics, and the input pair's members by the
 parasitic rules of their level, at the typical DC state that the spec
 declares (the inputs equal, at half the supply): none of the 808
 capacitances and resistances that it compares differs from its mirror
-image's by more than 0.15 of the tolerance (0.01 fF plus 1 %, 1 ohm
-plus 2 %), the largest the outputs' capacitance to `vss`, 3.513 against
-3.506 fF, as the crossings are the only shapes that aren't mirror
+image's by more than 0.12 of the tolerance (0.01 fF plus 1 %, 1 ohm
+plus 2 %), the largest the outputs' capacitance to `vss`, 3.359 against
+3.354 fF, as the crossings are the only shapes that aren't mirror
 images. In
 the rows engine's layout the largest was the outputs' resistance to
 their pins, 0.14 of the tolerance (43.97 against 44.24 ohms). The input
@@ -132,13 +132,13 @@ Each output's capacitance to the other nets, extracted (`outp`'s are
 | `outn` to | Picture | Rows engine |
 |---|---:|---:|
 | `tail` | 6.74 fF | 6.89 fF |
-| `vss` | 3.51 fF | 2.81 fF |
-| `outp` | 1.65 fF | 2.36 fF |
+| `vss` | 3.36 fF | 2.81 fF |
+| `outp` | 1.76 fF | 2.36 fF |
 | `inp` | 1.77 fF | 1.76 fF |
 | `inn` | 1.69 fF | 0.50 fF |
-| `vdd` | 0.88 fF | 0.20 fF |
+| `vdd` | 0.94 fF | 0.20 fF |
 | `ibias` | 0.00 fF | 0.44 fF |
-| all | 16.24 fF | 14.96 fF |
+| all | 16.25 fF | 14.96 fF |
 
 The picture's outputs couple less to each other, a coupling that counts
 twice in their difference, as an input's column stands between their
@@ -146,12 +146,12 @@ columns and the tail's track between their tracks, and less to the tail
 and `ibias`. They couple more to `vss`, whose straps cross their tracks,
 to `vdd`, whose straps stand beside their outer columns and whose run
 over the loads crosses their pins, and to the input whose column stands
-beside each output's pin: 16.24 fF in all, against 14.96 fF.
+beside each output's pin: 16.25 fF in all, against 14.96 fF.
 
 Against the rows engine's layout, the picture is worse in its size and
 its speed: its cell is 6.7 % larger, 1.53 µm wider, its bandwidth after
 layout 0.7 % lower (792.1 against 797.9 MHz at the worst condition) and
-its gain 0.05 dB lower. It is better in its matching, the input pair
+its gain 0.06 dB lower. It is better in its matching, the input pair
 meeting its precise level ("Matching"), and a little in its recovery
 (14.73 against 14.51 mV) and its offset without mismatch.
 
@@ -213,27 +213,33 @@ meets its precise matching ("Matching"); only `vss`'s and the tail's
 columns stand over it. An input's column stands between the two outputs'
 columns on each side, and the tail's track between their tracks, as the
 outputs' coupling to each other counts twice in their difference: drawn
-side by side, they coupled 3.51 fF to each other, against 1.65 fF now and
+side by side, they coupled 3.51 fF to each other, against 1.65 fF then and
 2.36 fF in the rows engine's layout, and the bandwidth after layout was
 775.4 MHz rather than 792.1 MHz.
 
-The loads' upper terminals join each other and `vdd`'s straps at the
-cell's edges by one `m1` run; their lower ones run out on `m1` to the
-outputs' pins, the left column of `outn` and the right one of `outp`,
-which reach the top edge, where the schematic says a parent joins the
-outputs. The loads' rail, their body, has a via at each end, fed on `m2`
-to `vss`'s straps, which stand over the quad and beside the rows
-below it, and land on every tap's rail. The tail's columns land on the
-tracks that collect the quad's sources, above each of its rows, and on the tail
-rows' drains (`◆`, "Landings on a track" in pictures.md). The replica's
-drains collect on a track whose spine is `ibias`'s column on the axis,
-which joins the reference's and the tail rows' gates on its way to the
-bottom edge; the reference's drain joins the track below it that
-collects the replica's sources by an `m1` stub on the axis, under
-`ibias`'s column, which the picture draws over it (`COLUMNS`). The two
-tail rows' gates face each other across the tap between them, so that
-`ibias`'s pin reaches from the lower one's gate, through its row, to the
-bottom edge.
+Each of the loads' terminals is left on `m2` by two vias that land on
+it, a cut of `via1` each, one each side of its label, so that each cut
+carries about one strip's current ("Electromigration"). The loads' upper
+terminals join each other and `vdd`'s straps at the cell's edges by one
+`m2` run through their landings, 0.3 µm wide (`vdd_width`); an overlay
+(`HEADS`) joins each terminal's two landings over its label, so that the
+run goes on unbroken from strap to strap. The loads' lower terminals
+join the outputs' pins, the left column of `outn` and the right one of
+`outp`, each by two `m2` runs, one from each landing, on lines of their
+own, as the label stands between the landings. The outputs' pins reach
+the top edge, where the schematic says a parent joins the outputs. The
+loads' rail, their body, has a via at each end, fed on `m2` to `vss`'s
+straps, which stand over the quad and beside the rows below it, and land
+on every tap's rail. The tail's columns land on the tracks that collect
+the quad's sources, above each of its rows, and on the tail rows' drains
+(`◆`, "Landings on a track" in pictures.md). The replica's drains
+collect on a track whose spine is `ibias`'s column on the axis, which
+joins the reference's and the tail rows' gates on its way to the bottom
+edge; the reference's drain joins the track below it that collects the
+replica's sources by an `m1` stub on the axis, under `ibias`'s column,
+which the picture draws over it (`COLUMNS`). The two tail rows' gates
+face each other across the tap between them, so that `ibias`'s pin
+reaches from the lower one's gate, through its row, to the bottom edge.
 
 Every port's pin is an `m3` column: `vdd`'s and `vss`'s a strap over the
 cell's height on each side; the outputs' from the loads to the top edge;
@@ -271,12 +277,12 @@ place, joined in pairs, as no collector takes one side of a row's bundle
 it stands the tail's columns beside the replica and lands them on the
 tail rows' drains' tracks, which those counts make wider than the
 replica; it joins the reference's one drain to the middle one of the
-replica's three sources by a stub; and two `m1` runs leave each load's
-upper terminal, which one strip's head is too narrow to hold apart. So
-the layout refuses other tail ratios, finger counts and one strip a load
-by name, before placing anything (`drawable`). Before it did, a tail
-ratio of 4, the proto's default, failed in the lowering, the tail's
-columns beside the wider replica unable to land on the tail rows'
+replica's three sources by a stub; and two vias land on each of a
+load's terminals, which one strip's head is too narrow to hold, 0.34 µm
+short. So the layout refuses other tail ratios, finger counts and one
+strip a load by name, before placing anything (`drawable`). Before it
+did, a tail ratio of 4, the proto's default, failed in the lowering, the
+tail's columns beside the wider replica unable to land on the tail rows'
 narrower tracks; 2 at the tap between the tail rows; and 16 at the
 replica's sources, an even number with no middle contact. It draws
 other widths of the pair, 32 and 96 µm, the loads' lengths that the load
@@ -351,26 +357,62 @@ limitation described above.
 The electromigration test (`:resistor_preamp_sky130A_electromigration`)
 holds the picture's wires and cuts to SKY130's limits at its use's 90 °C
 (its standard cells' tech LEF, the only temperature that it covers;
-`SAR_ADC`), at the DC state that the spec declares, at every MOSFET
+`SAR_ADC`), at the DC states that the spec declares, at every MOSFET
 corner with every passive corner, and 0.9, 1.0 and 1.1 of the supply.
-The tail's current, eight times the bias current, 0.422 mA at most at ss
-with the loads' low resistances (passives `ll`) and 0.9 of the supply,
-1.1 % more than the typical corners' 0.417 mA, reaches the loads from
-`vdd`'s straps at the cell's edges along one `m1` run at `m1`'s least
-width, 0.14 µm, which lands on each strap through one `via1`. Where a
-parent joins `vdd` at one strap alone, all of it runs through that end
-of the run, 3.01 mA per µm, 1.08 of the limit, and through that `via1`,
-0.422 mA, 1.45 of it. A `width` on `vdd` sizes its wires from `m2` up and leaves the `m1`
-run, and the via where an `m1` run meets a strap, as they are (with
-`vdd`'s straps 0.6 µm wide, both carry what they did), so
-`known_overcurrents` lists them until step 7 of
-[proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md)
-changes the layout. Everything else is within its limit: the `via2` above
-that `via1` at 0.88, each output's `via1` where its load's lower run lands
-on its column at 0.73 (0.211 mA), `vss`'s landings on the base tap's rail
-at 0.64 and its `m3` straps at 0.23. `li` and the contacts, which the LEF
-doesn't limit, are reported with their worst values, the resistors'
-heads' contacts 0.105 mA a cut.
+The spec declares three: the inputs equal (`inputs_equal`), and the
+large input, half the supply, held either way (`steered_outn`,
+`steered_outp`), as a SAR holds its comparator's inputs off balance
+while its residue is large, which steers the whole tail through one load
+and its output. The tail's current, eight times the bias current, is
+0.422 mA at most, at ss with the loads' low resistances (passives `ll`)
+and 0.9 of the supply, 1.1 % more than the typical corners' 0.417 mA,
+and steered through one load 0.406 mA, at fs, passives `ll` and 1.1 of
+the supply. It reaches the loads from `vdd`'s straps at the cell's
+edges, and where a parent joins `vdd` at one strap alone, all of it
+runs through that end of `vdd`'s run and that strap's `via2`.
+
+Each of the loads' terminals is left on `m2` by two cuts of `via1`
+("Layout"), so that each carries about half of its terminal's current:
+`vdd`'s run over the loads is `m2`, 0.3 µm wide (`vdd_width`), and each
+output's two runs to its column are `m2` at its least width. Nothing is
+over its limit, and `known_overcurrents` lists nothing. When the picture
+drew those runs on `m1` at its least width, 0.14 µm, with one cut where
+each landed, `known_overcurrents` listed `vdd`'s until step 7 of
+[proposals/electromigration.md](../../ledare/docs/proposals/electromigration.md),
+and the outputs' were over their limits in the steered states, which
+the spec didn't yet declare; a `width` sizes wires from `m2` up and
+leaves an `m1` run, and a via that one meets, as they are. The worst
+over the three states, against SKY130's limits at 90 °C:
+
+| | The `m1` runs, 0.14 µm | Now | Limit |
+|---|---:|---:|---:|
+| `vdd`'s run | 3.01 mA per µm, 1.08 | 1.41 mA per µm, 0.50: `m2`, 0.3 µm | 2.8 mA per µm |
+| `vdd`'s `via1` | 0.422 mA, 1.45: one cut at a strap | 0.206 mA, 0.71: two cuts a terminal | 0.29 mA a cut |
+| `vdd`'s `via2` at a strap | 0.422 mA, 0.88 | 0.422 mA, 0.88 | 0.48 mA a cut |
+| Each output's run | 2.90 mA per µm, 1.04 | 1.56 mA per µm, 0.56: two `m2` runs | 2.8 mA per µm |
+| Each output's `via1` | 0.406 mA, 1.40: one cut at its column | 0.219 mA, 0.75: two cuts a terminal | 0.29 mA a cut |
+| Each output's `via2` at its column | 0.406 mA, 0.85 | 0.219 mA, 0.46: one a run | 0.48 mA a cut |
+| The terminals' `m1` | | 0.426 mA per µm, 0.15 | 2.8 mA per µm |
+
+The worst wire or cut is the straps' `via2`, one cut, at 0.88: the run
+and the straps at 0.3 µm, the least that a width of `vdd` takes, as its
+straps are `m3`, hold one, and the cell stays 13.82 × 45.30 µm
+(625.98 µm²). At 0.78 µm, the least that holds an array of four, it
+would carry 0.22 of its limit, but the block's worst would then be the
+outputs' landings at 0.75, and the cell 0.86 µm wider, 664.93 µm²
+(decisions/blocks.md, "The resistor-load preamplifier's loads are left
+on `m2` by two landings on each terminal, ..."). Then come the outputs'
+landings at 0.75, `vdd`'s at 0.71, `vss`'s landings on the base tap's
+rail at 0.64, the outputs' runs at 0.56 and their crossings over the
+axis at 0.52, steered. `li` and the contacts, which the LEF doesn't
+limit, are reported with their worst values, the resistors' heads'
+contacts 0.203 mA a cut, steered. After layout, against the `m1` runs,
+the bandwidth is the same, 792.1 MHz, the gain 13.67 dB rather than
+13.68, the outputs' common mode 0.706–0.780 of the supply rather than
+0.704–0.778, and the supply current 465.11 µA rather than 464.95
+("Verification"); the outputs couple 0.94 fF to `vdd` rather than 0.88,
+1.76 fF to each other rather than 1.65, where their second runs meet
+the axis, and 3.36 fF to `vss` rather than 3.51.
 
 ## Reproducing comparisons
 
@@ -405,12 +447,14 @@ with the rows engine's layout's in brackets:
 
 | Length of each parallel strip | Minimum gain | Minimum bandwidth | Output common mode / supply | Maximum current | Minimum recovery output |
 |---|---:|---:|---:|---:|---:|
-| 3.2 µm | 13.40 dB (13.46) | 825.6 MHz (831.7) | 0.719–0.789 (0.716–0.786) | 466.6 µA (471.8) | 16.09 mV (15.89) |
-| 3.4 µm (selected) | 13.68 dB (13.73) | 792.1 MHz (797.9) | 0.704–0.778 (0.702–0.775) | 464.9 µA (470.1) | 14.73 mV (14.51) |
-| 3.6 µm | 13.93 dB (13.98) | 759.8 MHz (765.6) | 0.690–0.768 (0.687–0.765) | 463.7 µA (468.8) | 12.95 mV (12.71) |
+| 3.2 µm | 13.40 dB (13.46) | 825.7 MHz (831.7) | 0.720–0.790 (0.716–0.786) | 466.7 µA (471.8) | 16.09 mV (15.89) |
+| 3.4 µm (selected) | 13.67 dB (13.73) | 792.1 MHz (797.9) | 0.706–0.780 (0.702–0.775) | 465.1 µA (470.1) | 14.73 mV (14.51) |
+| 3.6 µm | 13.93 dB (13.98) | 759.8 MHz (765.6) | 0.692–0.769 (0.687–0.765) | 463.8 µA (468.8) | 12.95 mV (12.71) |
 
-The picture costs each length about 6 MHz of bandwidth and 0.05 dB of
-gain, and gains it about 0.2 mV of recovery.
+The picture costs each length about 6 MHz of bandwidth and 0.06 dB of
+gain, and gains it about 0.2 mV of recovery. Each length's wires and
+cuts are within their electromigration limits in the spec's three DC
+states, the worst the straps' `via2` at 0.88.
 
 The selected length balances upper common-mode margin against bandwidth
 and recovery. This is geometry sensitivity with typical passive-process
@@ -423,9 +467,12 @@ the selected layout. The ordinary block tests additionally run mismatch and
 MOS gradients. The block's unit tests check the replica's geometry and
 current ratio and its connections, and reject fractional replica fingers
 (`resistor_preamp_test.py`); and that the pictures are kept formatted,
-the pins reach their edges, a parent joins every port, the layout refuses
-other tail ratios, finger counts and one strip a load by name, and draws
-other sizes (`resistor_preamp_layout_test.py`). The layout golden covers the
+the pins reach their edges, a parent joins every port, each of the
+loads' terminals is left on `m2` by two landings, `vdd`'s run spans
+strap to strap as wide as the parameters state, the layout refuses
+other tail ratios, finger counts, one strip a load and parameters
+without a `vdd` width by name, and draws other sizes
+(`resistor_preamp_layout_test.py`). The layout golden covers the
 selected cell.
 
 ## Bias startup characterization

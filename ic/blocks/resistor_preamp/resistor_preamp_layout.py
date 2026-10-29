@@ -1,7 +1,7 @@
 """The resistor-load preamplifier's layout: its rows, placed natively
 (`place_resistor_preamp`), routed from a picture, ROUTING, with ibias's
 column drawn over it from the replica's drains to the reference's gate,
-COLUMNS.
+COLUMNS, and vdd's joints over the loads' upper terminals, HEADS.
 
 The rows, top to bottom, are the ones that the rows engine drew for the
 parameter file's circuit (README.md, "Layout"), with the loads as a row of
@@ -31,21 +31,31 @@ other's tracks from its columns towards the axis, ending at nothing (◦).
 The inputs cross alike, inn from F to I and inp from E to J. The
 replica's gates join E and I.
 
-The loads' upper terminals, on vdd, join each other and the vdd straps
-at the edges (V and W) by one m1 run; their lower ones run out on m1 to
-the outputs' pins, G and M, which go on to the top edge, where the
-schematic joins the outputs. The loads' rail, their body, has a via at
-each end, fed on m2 to vss's straps, S and U, which stand over the
-quad and land on every tap's rail. The tail's columns, A and B,
-land (◆) on the tracks that collect the quad's sources, above each of
-its rows, and the tail rows' drains, above the upper one and below the
-lower one, whose gates face each other across the tap between them. The
-replica's drains collect on a track whose spine is ibias's column on the
-axis, X, which joins the reference's and the tail rows' gates on its way
-to the bottom edge; the replica's sources collect on a track below it,
-which the reference's drain joins by a stub on the axis, under X, which
-COLUMNS draws over them. The inputs' pins, F and J, reach the bottom
-edge.
+Each of the loads' terminals is left on m2 by two vias that land on it,
+one each side of its label, a cut of via1 each, so that each cut carries
+about one strip's current, half of what one would, as a cut of via1 or
+an m1 run would carry more than SKY130's limit where the whole tail runs
+through one load (README.md, "Electromigration"). The loads' upper
+terminals, on vdd, join each other and the vdd straps at the edges (V
+and W) by one m2 run through their landings; HEADS joins each terminal's
+two over its label, so that the run goes on unbroken from strap to
+strap. The parameters state its width (`vdd_width`, `techniques`). The
+loads' lower terminals join the outputs' pins, G and M, which go on to
+the top edge, where the schematic joins the outputs, each by two m2
+runs, one from each landing, on lines of their own, as the label stands
+between the landings: two runs at m2's least width share the current
+that one would carry over its limit. The loads' rail, their
+body, has a via at each end, fed on m2 to vss's straps, S and U, which
+stand over the quad and land on every tap's rail. The tail's columns, A
+and B, land (◆) on the tracks that collect the quad's sources, above
+each of its rows, and the tail rows' drains, above the upper one and
+below the lower one, whose gates face each other across the tap between
+them. The replica's drains collect on a track whose spine is ibias's
+column on the axis, X, which joins the reference's and the tail rows'
+gates on its way to the bottom edge; the replica's sources collect on a
+track below it, which the reference's drain joins by a stub on the axis,
+under X, which COLUMNS draws over them. The inputs' pins, F and J, reach
+the bottom edge.
 
 The picture labels each drain of the quad on its own, as no collector
 takes one side of a row's bundle (gap 20 of
@@ -55,7 +65,7 @@ reference's drain on the middle one of the replica's sources: so it draws
 the parameter file's tail ratio, eight, and finger counts, sixteen of
 each input transistor, four a place, two of the reference's and of each
 replica transistor and sixteen of the tail, and two strips a load or
-more, as two m1 runs leave each load's upper terminal; it refuses others
+more, as two vias land on each of a load's terminals; it refuses others
 by name (`drawable`).
 """
 
@@ -63,6 +73,7 @@ from __future__ import annotations
 
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
+from ic.ledare import units
 from ic.ledare.layout.layout import (
     Layout,
     LayoutError,
@@ -83,15 +94,18 @@ from ic.ledare.layout.routing.pictures import (
     mirror_x,
     overlay,
     parse,
+    width,
 )
 
 ROUTING = """
                 V     H     E     G     F      S                              A                               X                               B                              U      J     M     I     K     W
 top             ↑                 ↑            ↑                                                                                                                             ↑            ↑                 ↑
                 ║@vdd↕            ║@outn       ║@vss↕                                                                                                                   @vss↕║       @outp║            @vdd↕║
-loads           •─────────────────╫────────────╫────────────────────────────────────────────────[────R1.a ───────── R2.a────]────────────────────────────────────────────────╫────────────╫─────────────────•
+loads           •━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[━━━•R1.a•━━━━━━━━━•R2.a•━━━]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━•
                 ║                 ║            ║                                                [                           ]                                                ║            ║                 ║
-                ║                 •────────────╫────────────────────────────────────────────────[────R1.b           R2.b────]────────────────────────────────────────────────╫────────────•                 ║
+                ║                 •━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[━━━━━━━━┓         ┏━━━━━━━━]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━•                 ║
+                ║                 ║            ║                                                [        ┃         ┃        ]                                                ║            ║                 ║
+                ║                 •━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[━━━•R1.b•         •R2.b•━━━]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━•                 ║
                 ║                 ║            •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━[•────────── vss ──────────•]━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•            ║                 ║
 o3              ║     •━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◦     ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━║━━━━━━━━━━━•     ║
                 ║     ║           ║            ║                                                                 ┃                                                           ║            ║           ║     ║
@@ -159,6 +173,16 @@ drains                                                                          
                                                                                                               •
 """
 
+# Over ROUTING and COLUMNS: each load's two landings on its upper
+# terminal joined on m2 over its label, which stands between them, so
+# that vdd's m2 run goes on unbroken from strap to strap, rather than
+# through a landing's cut and the terminal's m1 to the far load. The cell
+# is connected without it, through the terminals' m1, and passes LVS.
+HEADS = """
+                V     H     E     G     F      S                              A                               X                               B                              U      J     M     I     K     W
+loads                                                                                               •━━━━•         •━━━━•
+"""
+
 SYMMETRY = (
     mirror_x(
         outn="outp",
@@ -178,7 +202,8 @@ SYMMETRY = (
 
 # No other net's metal over the quad's rows and the tap between them than
 # theirs (the input pair's precise matching asks for no unrelated metal
-# over its gates).
+# over its gates). `techniques` adds vdd's width, which the parameters
+# state.
 TECHNIQUES: tuple[Stated, ...] = (clear("quad1", "mid", "quad2"),)
 
 
@@ -204,8 +229,9 @@ def place_resistor_preamp(layout: Layout) -> NativeRows:
 
 
 def routing() -> Picture:
-    """ROUTING with COLUMNS over it, as draw_resistor_preamp expands it."""
-    return overlay(parse(ROUTING), parse(COLUMNS))
+    """ROUTING with COLUMNS over it, and HEADS over both, as
+    draw_resistor_preamp expands it."""
+    return overlay(overlay(parse(ROUTING), parse(COLUMNS)), parse(HEADS))
 
 
 def drawable(p: ResistorPreampParameters) -> None:
@@ -216,8 +242,8 @@ def drawable(p: ResistorPreampParameters) -> None:
     give; its tail's columns stand beside the replica and land on the
     tracks of the tail rows' drains, which these counts make wider than the
     replica; it joins the reference's one drain to the middle one of the
-    replica's three sources by a stub; and two m1 runs leave each load's
-    upper terminal, which one strip's head is too narrow to hold apart
+    replica's three sources by a stub; and two vias land on each of a
+    load's terminals, which one strip's head is too narrow to hold
     (README.md, "Layout")."""
     pair = p.input.fingers * p.input.multiplier
     reference = p.bias.fingers * p.bias.multiplier
@@ -251,17 +277,41 @@ def drawable(p: ResistorPreampParameters) -> None:
         )
 
 
+def techniques(p: ResistorPreampParameters) -> tuple[Stated, ...]:
+    """TECHNIQUES, and the width of vdd's wires from m2 up, which the
+    parameters state (`vdd_width`), and without which they are refused,
+    before placement: at each layer's least width the run over the loads
+    carries 1.08 of SKY130's limit (README.md, "Electromigration"). It
+    sizes that run, its joints over the loads' upper terminals (HEADS) and
+    the straps; where the run meets a strap, its via2 is the array of cuts
+    that the narrower holds, one at 0.3 um. The landings on the terminals
+    stay a cut of via1 each."""
+    if not p.HasField("vdd_width"):
+        raise LayoutError(
+            "the resistor-load preamplifier's parameters give no vdd_width, "
+            "the width of vdd's wires from m2 up, which carry the loads' "
+            "current from a strap: each layer's least width is too narrow for "
+            'it (README.md, "Electromigration")'
+        )
+    nm = units.length_nm(p.vdd_width)
+    if nm <= 0:
+        raise LayoutError(f"vdd_width is {nm} nm; a width is more than 0")
+    return (*TECHNIQUES, width("vdd", nm))
+
+
 def draw_resistor_preamp(p: ResistorPreampParameters, layout: Layout) -> Drawn:
     """Place the rows (`place_resistor_preamp`) and route them from the
-    picture, for the finger counts that it is drawn for (`drawable`)."""
+    picture, for the finger counts that it is drawn for (`drawable`), vdd's
+    wires as wide as the parameters state (`techniques`)."""
     drawable(p)
+    stated = techniques(p)
     native = place_resistor_preamp(layout)
     expansion = expand(
         routing(),
         native,
         name="resistor_preamp",
         symmetry=SYMMETRY,
-        techniques=TECHNIQUES,
+        techniques=stated,
     )
     return draw(layout, expansion, native)
 

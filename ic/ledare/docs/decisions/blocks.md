@@ -1734,6 +1734,50 @@ to the bottom edge with no edge in the schematic, as this picture first
 had them, which promised a parent none (layout_library.md, "Where a
 parent joins a port is the schematic's, on the port, ...").
 
+**The resistor-load preamplifier's loads are left on `m2` by two
+landings on each terminal, and its parameters state `vdd`'s width
+(`vdd_width`, 0.3 µm), which its layout requires.** Where a parent joins
+`vdd` at one strap alone, the tail's current, 0.422 mA at most on sky130A
+at 90 °C, reaches the loads through one end of `vdd`'s run; and where
+the inputs are held apart, as a SAR holds them while its residue is
+large (the spec's steered states), the whole tail, 0.406 mA, runs through
+one load and its output. On `m1`, which a picture's `width` doesn't
+size, at its least width, 0.14 µm, `vdd`'s run carried 1.08 of SKY130's
+limit and each output's 1.04, and the one `via1` where each landed 1.45
+and 1.40 (proposals/electromigration.md, step 7). So each of the loads'
+terminals is left on `m2` by two vias that land on it, a cut of `via1`
+each, one each side of its label, which cost nothing over one landing
+(the same cell) and halve each cut's current: 0.71 and 0.75 of the limit
+steered. `vdd`'s run goes from strap to strap through the upper
+terminals' landings, which an overlay joins over each label (`HEADS`),
+as the voltage divider's heads on GF180MCU ("On GF180MCU, each of the
+divider's heads is left by two landings, ..."), so that it is one wire;
+each output takes two runs to its column, one from each landing, on
+lines of their own, each at `m2`'s least width and 0.56 of its limit. A
+width is a size of the PDK, so a parameter (pictures.md, "Techniques"),
+which the layout requires, as the folded cascode's `supply_width`:
+sky130A is the block's only PDK, and at each layer's least width
+`vdd`'s run carries 1.08 of the limit. It is 0.3 µm, the least that a
+width of `vdd` takes, as its straps are `m3`: the run carries 0.50 of
+its limit, the straps and the cell keep their widths, and the worst cut
+is the straps' `via2`, one cut at 0.88. *Rejected:* one landing on each
+terminal (steered, its cut carries its load's whole current, 1.40 of the
+limit, and `vdd`'s run still passes over a label, in an overlay); the
+runs on a channel above or beside the loads, clear of the labels (a
+track of height or width each, where the heads' lines hold them); a
+width on the outputs (it would size their crossings and their tracks
+over the quad's rows too, which carry their current within their limits
+at their least width); 0.78 µm, the least at which the straps' `via2` is
+an array, four cuts at 0.22 (the block's worst would drop only from 0.88
+to 0.75, the outputs' landings, for 0.86 µm of width and 6.2 % more
+area, 38.95 µm²); 0.6 µm (the run at 0.25, the cell 0.5 µm wider, the
+`via2` still one cut); `vdd_width` optional, the least where unset, as
+the divider's (a size that the framework would pick, which fails only
+in the electromigration test, far from its cause); listing the
+shortfalls as gaps in Ledare (decision 17 of
+proposals/electromigration.md: the block states the fix); a width that
+sizes `m1` runs, a framework change that the block doesn't need.
+
 ## Capacitor array
 
 **The capacitor array is a common-centroid grid, with shielded channels.**

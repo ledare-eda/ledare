@@ -1,9 +1,11 @@
 """The resistor-load preamplifier's pictures, its layout
 (resistor_preamp_layout.py), are kept formatted, its pins reach the edges
-that they are drawn to, a parent joins every port, the layout refuses the
-tail ratio, finger counts and loads' strips that the picture isn't drawn
-for, and draws other sizes. The tests of Ledare that use these pictures
-are in ic/framework_tests.
+that they are drawn to, a parent joins every port, each load's terminals
+are left on m2 by two landings, vdd's run spans strap to strap as wide as
+the parameters state, the layout refuses the tail ratio, finger counts
+and loads' strips that the picture isn't drawn for, and parameters
+without a vdd width, and draws other sizes. The tests of Ledare that use these pictures are in
+ic/framework_tests.
 """
 
 import textwrap
@@ -15,14 +17,18 @@ from ic.blocks.resistor_preamp import resistor_preamp_parameters
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_layout import (
     COLUMNS,
+    HEADS,
     ROUTING,
+    TECHNIQUES,
     draw_resistor_preamp,
     resistor_preamp_layout,
+    techniques,
 )
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare import units
+from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, LayoutError
-from ic.ledare.layout.routing.pictures import parse
+from ic.ledare.layout.routing.pictures import parse, width
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import (
     Netlist,
@@ -60,7 +66,7 @@ def parent(p: ResistorPreampParameters, pdk: pdks.Pdk, netlist: Netlist) -> None
 
 class ResistorPreampLayoutTest(unittest.TestCase):
     def test_pictures_are_kept_formatted(self) -> None:
-        for text in (ROUTING, COLUMNS):
+        for text in (ROUTING, COLUMNS, HEADS):
             source = textwrap.dedent(text).strip("\n") + "\n"
             self.assertEqual(parse(text).formatted(), source)
 
@@ -103,6 +109,90 @@ class ResistorPreampLayoutTest(unittest.TestCase):
             enclosing.connect(net)
         enclosing.finish()
 
+    def test_each_load_terminal_is_left_by_two_cuts_on_m2(self) -> None:
+        # Where the whole tail runs through one load, as with the inputs
+        # held apart (the spec's steered states), a cut of via1 would carry
+        # 1.40 of SKY130's limit and an m1 run from the terminal 1.04: so
+        # each load's terminals are left on m2 by two landings, a cut of
+        # via1 each, which share their current (README.md,
+        # "Electromigration"), and the loads' nets have no m1 but their
+        # terminals' and the landings' pads.
+        drawn = resistor_preamp_layout.draw(params(), pdks.load(PDK))
+        native = drawn.native_rows
+        assert native is not None
+        (loads,) = [r.envelope for r in native.rows if r.declaration.name == "loads"]
+        for net, landings in (("vdd", 4), ("outn", 2), ("outp", 2)):
+            with self.subTest(net=net):
+                terminals = Rect.bounding(
+                    s.rect
+                    for s in native.shapes
+                    if s.net == net and s.layer == "m1" and s.rect.overlaps(loads)
+                )
+                near = [
+                    s
+                    for s in drawn.cell.shapes
+                    if s.net == net and s.rect.overlaps(loads)
+                ]
+                m1 = [s.rect for s in near if s.layer == "m1"]
+                self.assertTrue(
+                    all(terminals.contains(r) for r in m1), [str(r) for r in m1]
+                )
+                cuts = [s.rect for s in near if s.layer == "via1"]
+                self.assertEqual(len(cuts), landings)
+                self.assertTrue(all(terminals.contains(r) for r in cuts))
+
+    def test_heads_joins_vdds_run_from_strap_to_strap(self) -> None:
+        # HEADS joins each upper terminal's two landings over its label, so
+        # that vdd's run over the loads is one m2 wire from strap to strap,
+        # as wide as the parameters state, and no strap's current has to
+        # pass a landing's cut and the terminal's m1 to reach the far load.
+        # Without it the cell stays connected, through the terminals' m1,
+        # and passes LVS.
+        cell = resistor_preamp_layout.draw(params(), pdks.load(PDK)).cell
+        straps = sorted(
+            (pin.rect for pin in cell.pins if pin.net == "vdd"), key=lambda r: r.x0
+        )
+        runs = [
+            s.rect
+            for s in cell.shapes
+            if s.net == "vdd"
+            and s.layer == "m2"
+            and s.rect.x0 <= straps[0].x0
+            and s.rect.x1 >= straps[1].x1
+        ]
+        self.assertEqual([r.height for r in runs], [300])
+
+    def test_vdd_width_sizes_its_wires_from_m2_up(self) -> None:
+        # The parameters state vdd's width (`vdd_width`), which sizes the
+        # run over the loads and the straps, vdd's pins.
+        p = params()
+        p.vdd_width.CopyFrom(units.um(0.6))
+        self.assertEqual(techniques(p), (*TECHNIQUES, width("vdd", 600)))
+        cell = resistor_preamp_layout.draw(p, pdks.load(PDK)).cell
+        straps = {pin.rect.width for pin in cell.pins if pin.net == "vdd"}
+        self.assertEqual(straps, {600})
+
+    def test_refuses_parameters_without_a_vdd_width(self) -> None:
+        # Unset, each layer's least width would carry 1.08 of the limit; a
+        # width is more than 0. Both are refused before placement.
+        cases = (
+            (None, "^the resistor-load preamplifier's parameters give no vdd_width"),
+            (0, "^vdd_width is 0 nm; a width is more than 0$"),
+        )
+        for nm, refusal in cases:
+            with self.subTest(nm=nm):
+                p = params()
+                if nm is None:
+                    p.ClearField("vdd_width")
+                else:
+                    p.vdd_width.nm = nm
+                with self.assertRaisesRegex(LayoutError, refusal):
+                    techniques(p)
+                layout = Layout(resistor_preamp(p, pdks.load(PDK)), pdks.load(PDK))
+                with self.assertRaisesRegex(LayoutError, refusal):
+                    draw_resistor_preamp(p, layout)
+                self.assertFalse(layout.cell.shapes)
+
     def test_refuses_what_the_picture_isnt_drawn_for(self) -> None:
         # The picture is drawn for the parameter file's tail ratio and finger
         # counts (the quad's drains labelled place by place, the tail's
@@ -135,10 +225,10 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # the routing on; draw() finishes the cell, checking opens, shorts
         # and every device's terminals.
         pdk = pdks.load(PDK)
-        for width, length in ((32, 2), (96, 3)):
-            with self.subTest(width=width, length=length):
+        for pair, length in ((32, 2), (96, 3)):
+            with self.subTest(width=pair, length=length):
                 p = params()
-                p.input.w.CopyFrom(units.um(width))
+                p.input.w.CopyFrom(units.um(pair))
                 p.load_length.CopyFrom(units.um(length))
                 cell = resistor_preamp_layout.draw(p, pdk).cell
                 self.assertGreater(cell.bbox.width, 0)
