@@ -1507,14 +1507,34 @@ which resets nothing, and the second, which the test measures, periodic,
 a third period's supply current the same within 0.004 % at every
 condition of gf180mcuD and three of sky130A's (a scratch probe).
 
+The smallest input's runs steer the latch, but hardly the input pair,
+whose sides discharge nearly alike until the latch regenerates. The
+inputs are a differential pair (`M1`/`M2`), so the spec says which of its
+hooks hold each input above the other (decisions/specs.md, "A block with
+a differential pair at its inputs declares its steered states, ..."):
+two more activities, a run of a large input of each sign
+(`large_positive_at_0_8_of_supply`, `@activity(steered="inp")`, and
+`large_negative_at_0_8_of_supply`, `steered="inn"`), the inputs 0.4 of
+the supply apart at the top of the input range, 0.6 and 1.0 of it, the
+most that the supply allows there, where a SAR's residue is up to half
+the supply. A large input sends the tail through one side from the
+clock's edge, faster, which raises the RMS of the tail's wires on
+sky130A. That end bounds the other: at half the supply, the inputs half
+of it apart, no wire carried more than at 0.8 or in the smallest input's
+runs (a measurement with both ends declared).
+
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
-| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.27: the same stub, 0.14 µm, 1.63 mA/µm RMS, at ff and 1.1, negative at 0.8 |
-| Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.21: the tail's `m2`, 1.31 mA/µm RMS; 0.19 its `via2` |
+| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.30: the tail's `m2`, 1.83 mA/µm RMS, at ff and 1.1, a large input positive at 0.8 (0.21 with the smallest input alone) |
+| Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.27: the tail's `m1` source stub, 0.14 µm, 1.63 mA/µm RMS, negative at 0.8 |
+| Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15 |
 
 So the layout passes, and lists no `known_overcurrents`. The test's pool
-simulates 60 transients a PDK, 12.5 s of CPU each on sky130A before !253,
-most of it loading the models, and 0.43 s on gf180mcuD.
+simulates 90 transients a PDK, 12.5 s of CPU each on sky130A before !253,
+most of it loading the models, and 0.43 s on gf180mcuD. The test solves
+every time of the six activities' periods: 39 s on gf180mcuD and 57 s on
+sky130A at a load of 7 to 14, 54 and 69 s at a suite's load near 40, so
+its size is medium (BUILD.bazel).
 
 ## Matching
 

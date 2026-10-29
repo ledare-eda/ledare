@@ -54,6 +54,15 @@ _RESET_FRACTION = 0.05
 # tests' common modes, and the activities' (see `_activity`).
 _INPUT_RANGE = (0.5, 0.8)
 
+# The large input of the activities that steer the input stage, as a
+# fraction of the supply (`_large_activity`): the most that the supply
+# allows at the top of the input range, twice the room above it, the
+# DAC's bottom plates at 0.6 and 1.0 of the supply, where a SAR's residue
+# is up to half the supply. Rounded to a micro-volt per volt, so that
+# 0.8's binary fraction leaves 0.4 in the testbench's sources, not
+# 0.39999999999999991.
+_LARGE_INPUT = round(2 * (1 - _INPUT_RANGE[1]), 6)
+
 # The StrongARM's conditions (every corner, -40 and 125 C, common modes of
 # 0.5 and 0.8 of the supply), at 0.9, 1.0 and 1.1 of the nominal supply
 # rather than only at it: the double tail is meant to work at a lower supply.
@@ -229,6 +238,35 @@ class DoubleTailSpec(
     @activity
     def negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
         return self._activity(condition, -1, _INPUT_RANGE[1])
+
+    def _large_activity(self, condition: Condition, sign: int) -> Activity:
+        """Clocked without pause at its use's clock, deciding a large input
+        of `sign` every cycle, as a SAR's first decisions of a conversion
+        near a full scale do: the DAC's bottom plates `_LARGE_INPUT` of the
+        supply apart at the top of the input range, 0.6 and 1.0 of it. The
+        smallest input's runs steer the latch, but hardly the input stage,
+        whose sides discharge nearly alike until the latch regenerates; a
+        large one sends the first tail through one side from the clock's
+        edge, which on gf180mcuD raises the integrating nodes' wires, fp's
+        and fn's, from 0.17 of their limit to 0.22. This end bounds the
+        other: at half the supply, half of it apart, every wire carried no
+        more than at this end or in the smallest input's runs (README.md,
+        "Electromigration")."""
+        bench = self._bench(condition)
+        inputs = [sign * _LARGE_INPUT * condition.vdd] * _ACTIVITY_PERIODS
+        return Activity(
+            bench.testbench(inputs, _INPUT_RANGE[1] * condition.vdd),
+            bench.transient(_ACTIVITY_PERIODS),
+            bench.period,
+        )
+
+    @activity(steered="inp")
+    def large_positive_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._large_activity(condition, 1)
+
+    @activity(steered="inn")
+    def large_negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._large_activity(condition, -1)
 
     @spec()
     def test_area(self, condition: Condition) -> None:

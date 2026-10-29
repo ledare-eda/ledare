@@ -83,14 +83,14 @@ class ResistorPreampSpec(
         holds them while its residue is large: the most current that each
         load and output carries for longer than a decision."""
         large = self.requirements.large_input_per_supply * condition.vdd
-        return self._bench(condition).held_apart(sign * large)
+        return self._bench(condition).testbench(held=sign * large)
 
-    @operating_point()
+    @operating_point(steered="inp")
     def steered_outn(self, condition: Condition) -> Block:
         """inp above inn: the whole tail through outn's load, R1."""
         return self._steered(condition, 1)
 
-    @operating_point()
+    @operating_point(steered="inn")
     def steered_outp(self, condition: Condition) -> Block:
         """inn above inp: the whole tail through outp's load, R2."""
         return self._steered(condition, -1)

@@ -1070,6 +1070,7 @@ def ledare_block(
         children = {},
         deps = [],
         size = "small",
+        electromigration_size = "small",
         shard_count = 1,
         simulations = None,
         visibility = None,
@@ -1398,6 +1399,12 @@ def ledare_block(
         as its children and purity tests, stay small, and so do its spec
         tests, which only read their reports. A variant (`ledare_variant`)
         doesn't inherit it.
+      electromigration_size: Size of each `name_<pdk>_electromigration`
+        test (default small), whose time grows with its spec's activities,
+        as it solves the nets' networks at every time of each period: a
+        block whose test comes near small's 60 s under a suite's load
+        states medium, with the time it took and the load in a comment
+        beside it. A variant doesn't inherit it.
       shard_count: Shards of each spec check (default 1), each a build
         action on one CPU, with no deadline of its own (a command's outer
         timeout stops one that hangs; decisions/netlists_and_simulation.md,
@@ -1517,6 +1524,7 @@ def ledare_block(
         spec = bool(spec),
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
+        electromigration_size = electromigration_size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
@@ -1548,6 +1556,7 @@ def ledare_variant(
         known_overcurrents = {},
         no_electromigration_check = None,
         size = "small",
+        electromigration_size = "small",
         shard_count = 1,
         simulations = None,
         visibility = None,
@@ -1640,6 +1649,9 @@ def ledare_variant(
         (default small), as `ledare_block`'s `size` says. It isn't
         inherited from the block: a variant of a block that needs another
         states it too.
+      electromigration_size: Size of its electromigration tests (default
+        small), as `ledare_block`'s `electromigration_size` says, not
+        inherited from the block either.
       shard_count: Shards of each spec check (default 1), as
         `ledare_block`'s `shard_count` says.
       simulations: simulation_schedule(...) options for the spec checks'
@@ -1724,6 +1736,7 @@ def ledare_variant(
         layout = has_layout,
         golden = layout_golden or name + "_layout_golden.textproto",
         size = size,
+        electromigration_size = electromigration_size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
         known_asymmetries = known_asymmetries,
@@ -2341,7 +2354,7 @@ _electromigration_arguments = rule(
     },
 )
 
-def _layout_checks(name, block, pdk, known_asymmetry, size):
+def _layout_checks(name, block, pdk, known_asymmetry, size, electromigration_size):
     """The symmetry, matching and electromigration tests of a layout.
 
     The tests of a block's layout on `pdk`. Rules build the symmetry and the electromigration tests' simulations
@@ -2363,6 +2376,8 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         test on `pdk` (`known_asymmetries`), which tags it "manual".
       size: The matching test's size, the block's (`ledare_block`'s
         `size`), as it draws its children's cells in its process.
+      electromigration_size: The electromigration test's size, the block's
+        (`ledare_block`'s `electromigration_size`).
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -2488,11 +2503,13 @@ def _layout_checks(name, block, pdk, known_asymmetry, size):
         visibility = private,
     )
     py_test(
-        # Small: it reads the cells and the pool's results, and builds and
-        # solves the nets' networks in a few seconds, the comparators', over
-        # their activities' periods, in 4 to 7 s on a quiet machine.
+        # Small unless the block says otherwise: it reads the cells and the
+        # pool's results, and builds and solves the nets' networks in a few
+        # seconds for DC states, but solves every time of each activity's
+        # period, which a block whose activities take long states
+        # (`electromigration_size`).
         name = electromigration,
-        size = "small",
+        size = electromigration_size,
         main_module = "ic.ledare.layout.electromigration.main",
         args = ["@$(rlocationpath :" + electromigration + "_arguments)"],
         data = [":" + electromigration + "_arguments"],
@@ -2939,6 +2956,7 @@ def _block_checks(
         layout,
         golden,
         size,
+        electromigration_size,
         shard_count,
         known_postlayout_failures,
         known_asymmetries,
@@ -2971,6 +2989,8 @@ def _block_checks(
       golden: The golden file's path in the package.
       size: The size of the layout's golden and matching tests, as
         `ledare_block`'s `size` says.
+      electromigration_size: The size of the electromigration tests, as
+        `ledare_block`'s `electromigration_size` says.
       shard_count: The spec checks' shards, each an action.
       known_postlayout_failures: Dict from PDK name to why the block is
         known to fail its spec post-layout there.
@@ -3035,6 +3055,7 @@ def _block_checks(
             pdk = pdk,
             known_asymmetry = pdk in known_asymmetries,
             size = size,
+            electromigration_size = electromigration_size,
         )
         if spec:
             reports.append(_spec_check(

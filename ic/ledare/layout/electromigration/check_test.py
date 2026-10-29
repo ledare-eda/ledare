@@ -1,22 +1,28 @@
 """Tests check.py: the check of the inverter and of a chain of two, a
 block of blocks, as a target runs it: its opt-out, a PDK without
-limits, the use's lifetime and conditions, and a child's shortfalls; and
-the opt-out and an unchecked target's report on their own."""
+limits, the use's lifetime and conditions, and a child's shortfalls; the
+opt-out and an unchecked target's report on their own; and the steered
+states that a block with a differential pair at its inputs declares, and
+how its pair splits its current at them."""
 
 from __future__ import annotations
 
 import unittest
 from collections.abc import Mapping, Sequence
+from unittest import mock
 
 from ic.ledare import units, units_pb2
 from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import verification_pb2
+from ic.ledare.layout import names, verification_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.check import (
     check,
+    differential_inputs,
     measure_layout,
     opt_out_problem,
+    steered_splits,
+    steering_problem,
 )
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.report import Known, Placed, summary
@@ -43,8 +49,17 @@ from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
+from ic.ledare.schematic.intents import Mirrored, Symmetric
+from ic.ledare.schematic.schematic import (
+    Block,
+    Netlist,
+    generator,
+    ground,
+    inp,
+    out,
+)
 from ic.ledare.spec.conditions import Condition
-from ic.ledare.spec.spec import Spec
+from ic.ledare.spec.spec import Activity, Spec, activity, operating_point
 
 
 def _chained() -> tuple[Cell, circuit_pb2.Package]:
@@ -410,6 +425,379 @@ class OptOutTest(unittest.TestCase):
                 self.assertEqual((report.unchecked, problems), (why, []))
                 self.assertEqual((report.cell, report.pdk), (cell.name, "gf180mcuD"))
                 self.assertEqual(list(report.nets), [])
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[
+        inp("inp"),
+        inp("inn"),
+        out("outp"),
+        out("outn"),
+        inp("tail"),
+        ground("vss"),
+    ],
+)
+def differential_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A differential pair, M1 on inp and M2 on inn, mirror images; `tail`
+    an input too, but its own mirror image."""
+    core = pdk.device_class("core")
+    nmos = core.nmos(w=units.length_nm(p), l=core.min_length_nm)
+    netlist.add("M1", nmos, d="outn", g="inp", s="tail", b="vss")
+    netlist.add("M2", nmos, d="outp", g="inn", s="tail", b="vss")
+    netlist.add_intents(Symmetric(("M1", "M2")))
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("inp"), inp("inn"), out("out"), inp("tail"), ground("vss")],
+)
+def one_sided_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A pair that only mirrored pairs map, as a five-transistor OTA's,
+    whose load's diode is on one side: inp and inn are mirror images, out
+    has none."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p), core.min_length_nm
+    nmos, pmos = core.nmos(w=width, l=length), core.pmos(w=width, l=length)
+    netlist.add("M1", nmos, d="x", g="inp", s="tail", b="vss")
+    netlist.add("M2", nmos, d="out", g="inn", s="tail", b="vss")
+    netlist.add("M3", pmos, d="x", g="x", s="tail", b="tail")
+    netlist.add("M4", pmos, d="out", g="x", s="tail", b="tail")
+    netlist.add_intents(Mirrored(("M1", "M2")), Mirrored(("M3", "M4")))
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[
+        inp("inp"),
+        inp("inn"),
+        out("outp"),
+        out("outn"),
+        inp("tail"),
+        inp("clkp"),
+        inp("clkn"),
+        inp("plp"),
+        inp("pln"),
+        ground("vss"),
+    ],
+)
+def placed_pair(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A block of blocks: `differential_pair` on its axis, X1; two
+    switches, mirror images, from its outputs to vss, their gates on clkp
+    and clkn, as a clock's; two capacitors, mirror images, their bottom
+    plates on plp and pln, as a capacitor DAC's; and a replica of the pair,
+    mirror images whose drains are joined too, on inp and inn."""
+    core = pdk.device_class("core")
+    width, length = units.length_nm(p), core.min_length_nm
+    nmos = core.nmos(w=width, l=length)
+    mim = pdk.capacitor_class("mim")
+    plate = mim.capacitor(w=mim.descriptor.min_width_nm, l=mim.descriptor.min_length_nm)
+    netlist.add(
+        "X1",
+        differential_pair(p, pdk),
+        inp="inp",
+        inn="inn",
+        outp="outp",
+        outn="outn",
+        tail="tail",
+        vss="vss",
+    )
+    netlist.add("MS1", nmos, d="outn", g="clkp", s="vss", b="vss")
+    netlist.add("MS2", nmos, d="outp", g="clkn", s="vss", b="vss")
+    netlist.add("CP", plate, a="outp", b="plp")
+    netlist.add("CN", plate, a="outn", b="pln")
+    netlist.add("M6", nmos, d="tail", g="inp", s="ref", b="vss")
+    netlist.add("M7", nmos, d="tail", g="inn", s="ref", b="vss")
+    netlist.add_intents(
+        Symmetric(("MS1", "MS2")), Symmetric(("CP", "CN")), Symmetric(("M6", "M7"))
+    )
+
+
+def _held(dut: Block) -> Block:
+    netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
+    netlist.net("a")
+    return netlist.build("held", [inp("a")])
+
+
+class _Steered(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
+    """Each input of the pair held above the other in a DC state."""
+
+    @operating_point(typical=True)
+    def balanced(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+    @operating_point(steered="inp")
+    def high_inp(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+    @operating_point(steered="inn")
+    def high_inn(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+
+class _Slewing(Spec[units_pb2.Length, Lifetime]):
+    """Both inputs of the pair held above the other in turn, in one
+    activity."""
+
+    @operating_point(typical=True)
+    def balanced(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+    @activity(steered=("inn", "inp"))
+    def slewing(self, condition: Condition) -> Activity:
+        raise AssertionError("checking the marks builds nothing")
+
+
+class _OneWay(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
+    """inp held above inn, and nothing the other way."""
+
+    @operating_point(typical=True)
+    def balanced(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+    @operating_point(steered="inp")
+    def high_inp(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+
+class _Wrong(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
+    """A mark on a port that no pair maps to another input."""
+
+    @operating_point(typical=True)
+    def balanced(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+    @operating_point(steered="tail")
+    def held_high(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+
+class _Balanced(
+    Spec[units_pb2.Length, Lifetime],
+    no_activity="a fixture",
+    no_steering="a follower of a DC level",
+):
+    """No input held apart, and why."""
+
+    @operating_point(typical=True)
+    def balanced(self, condition: Condition) -> Block:
+        return _held(self.dut)
+
+
+class SteeringTest(unittest.TestCase):
+    """A block whose schematic has a differential pair at its inputs, two
+    input ports that its symmetric or mirrored pairs map to each other,
+    declares a hook that holds each above the other, or says why its use
+    doesn't, strictly both ways (steering_problem)."""
+
+    def setUp(self) -> None:
+        self.pair = differential_pair(units.um(2), GF180).package
+        _, self.inverter = drawn_inverter()
+
+    def test_the_pairs_are_the_schematics(self) -> None:
+        """Two inputs, mirror images, on the gates of a source-coupled
+        pair, which symmetric or mirrored pairs make mirror images."""
+        for package in (self.pair, one_sided_pair(units.um(2), GF180).package):
+            found = differential_inputs(package)
+            self.assertEqual(
+                [(p.input, p.image, p.on_input, p.on_image) for p in found],
+                [("inn", "inp", (("M2", "d"),), (("M1", "d"),))],
+            )
+        self.assertEqual(differential_inputs(self.inverter), [])
+
+    def test_a_pair_on_a_placed_blocks_axis(self) -> None:
+        """A block on its parent's axis lends the parent its pair, named by
+        the flat netlist; mirrored inputs that reach only capacitors' plates,
+        or switches whose sources are on ground, as a clock's, or a replica
+        whose drains are joined, aren't a pair."""
+        found = differential_inputs(placed_pair(units.um(2), GF180).package)
+        self.assertEqual(
+            [(p.input, p.image, p.on_input, p.on_image) for p in found],
+            [("inn", "inp", (("XX1.M2", "d"),), (("XX1.M1", "d"),))],
+        )
+
+    def test_pairs_that_are_no_symmetry(self) -> None:
+        """A schematic whose symmetric pairs are no symmetry says so,
+        rather than which inputs are a pair."""
+        broken = circuit_pb2.Package()
+        broken.CopyFrom(self.pair)
+        top = next(m for m in broken.modules if m.name == broken.top)
+        m2 = next(d for d in top.netlist.devices if d.name == "M2")
+        m2.mosfet.finger_width_nm += 10
+        self.assertIn(
+            "//t:pair's schematic's pairs can't say which inputs are a pair: ",
+            steering_problem(_Steered, broken, "//t:pair") or "",
+        )
+
+    def test_each_input_held_high_or_a_reason(self) -> None:
+        for spec in (_Steered, _Slewing, _Balanced):
+            with self.subTest(spec=spec.__name__):
+                self.assertIsNone(steering_problem(spec, self.pair, "//t:pair"))
+        self.assertEqual(
+            steering_problem(_OneWay, self.pair, "//t:pair"),
+            "//t:pair's schematic has a differential pair at its inputs (inn and "
+            "inp), but its spec declares no DC state or activity that holds inn "
+            "above inp, as wear follows the most current that each side carries: "
+            "mark the hook that does, @operating_point(steered=...) or "
+            "@activity(steered=...) with the input that it holds high, or say why "
+            'its use holds no input apart, no_steering="why" in its class statement '
+            '(decisions/specs.md, "A block with a differential pair at its inputs '
+            'declares its steered states, ...")',
+        )
+        self.assertIn(
+            "holds inn above inp, inp above inn,",
+            steering_problem(BiasedSpec, self.pair, "//t:pair") or "",
+        )
+
+    def test_a_block_without_a_pair_needs_neither(self) -> None:
+        self.assertIsNone(steering_problem(BiasedSpec, self.inverter, "//t:inv"))
+        self.assertEqual(
+            steering_problem(_Balanced, self.inverter, "//t:inv"),
+            "//t:inv's spec says no_steering='a follower of a DC level', but its "
+            "schematic has no differential pair at its inputs, two input ports "
+            "that its symmetric or mirrored pairs map to each other, on the gates "
+            "of a source-coupled pair: remove it from the spec's class statement",
+        )
+        self.assertEqual(
+            steering_problem(_Steered, self.inverter, "//t:inv"),
+            "//t:inv's spec marks high_inn's 'inn', high_inp's 'inp' steered, but "
+            "no differential pair of its schematic has such an input (its pairs "
+            "of inputs: none): a steered hook names an input port that the "
+            "schematic's symmetric or mirrored pairs map to another input, both on "
+            'the gates of a source-coupled pair (decisions/specs.md, "A block with '
+            'a differential pair at its inputs declares its steered states, ...")',
+        )
+
+    def test_a_mark_names_an_input_of_a_pair(self) -> None:
+        self.assertIn(
+            "marks held_high's 'tail' steered, but no differential pair of its "
+            "schematic has such an input (its pairs of inputs: inn and inp)",
+            steering_problem(_Wrong, self.pair, "//t:pair") or "",
+        )
+
+    def test_the_check_fails_before_it_measures(self) -> None:
+        """The target's check fails on it, simulating nothing, unless the
+        target opts out, where the check reads nothing."""
+        cell, _ = drawn_inverter()
+        spec = _Balanced(
+            differential_pair(units.um(2), GF180),
+            GF180,
+            units.um(2),
+            requirements=Lifetime(lifetime=lifetime(125, (1.0,))),
+        )
+        report, problems = check(
+            cell, self.inverter, TECH, spec, _Balanced, "//t:inv", "", {}, _unsimulated
+        )
+        self.assertEqual(len(problems), 1)
+        self.assertIn("says no_steering='a follower of a DC level'", problems[0])
+        self.assertEqual(list(report.nets), [])
+        idle = inverter_spec(cls=IdleSpec)
+        report, problems = check(
+            cell, self.pair, TECH, idle, IdleSpec, "//t:pair", "logic", {}, _unsimulated
+        )
+        self.assertEqual((report.unchecked, problems), ("logic", []))
+
+    def test_how_the_pair_splits_its_current(self) -> None:
+        """At each steered DC state, the share through the drains of the
+        MOSFETs on the input held high, where it is the most even of the
+        conditions, for people."""
+
+        def pair(through_m1: float, through_m2: float) -> dict[str, dict[str, float]]:
+            return {
+                "M1": {"d": through_m1, "g": 0.0, "s": -through_m1, "b": 0.0},
+                "M2": {"d": through_m2, "g": 0.0, "s": -through_m2, "b": 0.0},
+            }
+
+        currents: dict[At, Measured] = {
+            At("high_inp", "tt"): pair(99e-6, 1e-6),
+            At("high_inp", "ss"): pair(95e-6, 5e-6),
+            At("high_inn", "tt"): pair(0.0, 0.1 * MA),
+            At("balanced", "tt"): pair(50e-6, 50e-6),
+        }
+        found = steered_splits(_Steered, self.pair, currents)
+        self.assertEqual(
+            [
+                (
+                    s.state,
+                    s.input,
+                    s.image,
+                    list(s.input_devices),
+                    list(s.image_devices),
+                )
+                for s in found
+            ],
+            [
+                ("high_inn", "inn", "inp", ["M2"], ["M1"]),
+                ("high_inp", "inp", "inn", ["M1"], ["M2"]),
+            ],
+        )
+        self.assertEqual(
+            [(s.input_share, s.condition) for s in found], [(1.0, "tt"), (0.95, "ss")]
+        )
+        self.assertAlmostEqual(found[1].amperes, 100e-6)
+        placed = steered_splits(
+            _Steered,
+            placed_pair(units.um(2), GF180).package,
+            {
+                At("high_inp", "tt"): {
+                    names.inside("X1", device): terminals
+                    for device, terminals in pair(99e-6, 1e-6).items()
+                }
+            },
+        )
+        self.assertEqual(
+            [(list(s.input_devices), list(s.image_devices)) for s in placed],
+            [(["XX1.M1"], ["XX1.M2"])],
+        )
+        report = verification_pb2.ElectromigrationReport(
+            cell="pair", pdk="gf180mcuD", states=["high_inp"], steered=found[1:]
+        )
+        self.assertIn(
+            "  high_inp holds inp above inn: the pair's drains split 95.0 % (M1, "
+            "on inp) to 5.0 % (M2, on inn) at its most even, 0.1 mA in all, at ss",
+            summary(report),
+        )
+
+    def test_the_report_has_the_splits(self) -> None:
+        """`measure_layout` puts each steered state's split in the report
+        that it measures."""
+        spec = _Steered(
+            differential_pair(units.um(2), GF180),
+            GF180,
+            units.um(2),
+            requirements=Lifetime(lifetime=lifetime(125, (1.0,))),
+        )
+
+        def simulate(
+            spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+        ) -> dict[At, Measured]:
+            return {
+                At(state, condition.describe()): {
+                    "M1": {"d": first, "g": 0.0, "s": -first, "b": 0.0},
+                    "M2": {"d": second, "g": 0.0, "s": -second, "b": 0.0},
+                }
+                for condition in conditions
+                for state, first, second in (
+                    ("balanced", 5e-5, 5e-5),
+                    ("high_inp", 1e-4, 0.0),
+                    ("high_inn", 0.0, 1e-4),
+                )
+            }
+
+        cell, _ = drawn_inverter()
+        measured = verification_pb2.ElectromigrationReport(cell="pair", pdk="gf180mcuD")
+        with mock.patch(
+            "ic.ledare.layout.electromigration.check.measure",
+            return_value=(measured, []),
+        ):
+            report, problems = measure_layout(
+                cell, self.pair, TECH, spec, "//t:pair", simulate
+            )
+        self.assertEqual(problems, [])
+        self.assertEqual(
+            [(s.state, s.input, s.input_share) for s in report.steered],
+            [("high_inn", "inn", 1.0), ("high_inp", "inp", 1.0)],
+        )
 
 
 if __name__ == "__main__":

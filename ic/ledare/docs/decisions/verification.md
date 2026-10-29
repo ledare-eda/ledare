@@ -1242,6 +1242,14 @@ order, and the activities and their figures; so a current that the
 MOSFET corners don't vary, as a resistor's, names the typical MOSFET
 corner, and one that the passive corners don't, as a transistor's, the
 typical passive corner, which the condition's description leaves unsaid.
+The report also says, for each DC state that holds an input of a
+differential pair above its mirror image (specs.md, "A block with a
+differential pair at its inputs declares its steered states, ..."), how
+the pair splits its current: of the current through the drains of the
+pair's MOSFETs, in a block on its axis too, the share through those on
+the input held high, at the condition where it is the most even, for
+people, held to no threshold, which would be a framework constant, so
+that a reviewer sees that the state steers.
 *Rejected:* a case of the spec (as above); drawing the layout
 again, as the matching test once did (the folded cascode's takes 363 s);
 the symmetry test's nominal operating point at 27 °C (the limits are the
@@ -1597,12 +1605,18 @@ blank, or the BUILD file fails to load. `no_electromigration_check =
 where nothing declares a DC state or an activity, a spec that refuses
 both or a block without a spec (as the symmetry test's drops are listed
 for one), and refuses it where the spec declares either, so that it
-can't go stale; with it the test reports "unchecked: <why>". A block without a spec lists it
-too, as the rule is that an opt-out names the check, with a reason,
-wherever the check has nothing to read. It is the target's, a plain
-string, the same on every PDK, and a variant's own, as each is a use; a
-known shortfall listed where the check measures nothing (an opt-out)
-fails. The targets that opt out today and the blocks
+can't go stale; with it the test reports "unchecked: <why>". A block
+without a spec lists it too, as the rule is that an opt-out names the
+check, with a reason, wherever the check has nothing to read. It is the
+target's, a plain string, the same on every PDK, and a variant's own, as
+each is a use; a known shortfall listed where the check measures nothing
+(an opt-out) fails. Where the target doesn't opt out, the test checks
+too, before it measures and simulating nothing, that a spec whose block
+has a differential pair at its inputs marks the hooks that hold each
+input above the other, or says why its use holds neither
+(`steering_problem`; specs.md, "A block with a differential pair at its
+inputs declares its steered states, ..."), and fails, saying what to
+add, otherwise. The targets that opt out today and the blocks
 that list shortfalls are in the proposal's steps 2 to 4 and 8 and the
 blocks' READMEs. *Rejected:* a report that fails nothing (a wire
 that wears out is a design error, and a report alone rewards no width);

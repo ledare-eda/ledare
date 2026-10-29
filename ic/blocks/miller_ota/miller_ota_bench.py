@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ic.blocks import switched_capacitor
 from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
@@ -253,6 +254,33 @@ class MillerOtaBench(Bench):
             time=time,
             output=output,
         )
+
+    def stepping(
+        self,
+        low: float,
+        high: float,
+        sampling_farads: float,
+        feedback_farads: float,
+        phase_s: float,
+    ) -> Block:
+        """The stage stepping without pause (`switched_capacitor.stepping`),
+        its output from `low` to about `high` in one phase, of `phase_s`,
+        and back in the next, as the slewing test's step, every phase."""
+        netlist = self._netlist(low)
+        netlist.add("RF", parts.resistor(_DC_FEEDBACK_OHMS), a="fb", b="inn")
+        return switched_capacitor.stepping(
+            netlist,
+            low,
+            high,
+            sampling_farads,
+            feedback_farads,
+            phase_s,
+            phase_s * _EDGE_FRACTION,
+        )
+
+    def stepping_transient(self, phase_s: float, periods: int) -> Tran:
+        """`stepping`'s transient (`switched_capacitor.stepping_transient`)."""
+        return switched_capacitor.stepping_transient(phase_s, periods)
 
     def _netlist(self, output_level: float) -> Netlist:
         """The supply, the bias sink, the inputs' level, the load, and the

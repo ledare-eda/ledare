@@ -1060,13 +1060,36 @@ width sizes the two tracks that collect sources too, which carry about
 120 µA each way and needed it only for their vias, as a width is stated
 on nets. The electromigration test (`:folded_cascode_gf180mcuD_electromigration`)
 now measures it, at 125 °C, every MOSFET corner with every passive corner
-and 0.9 to 1.1 of the supply,
+and 0.9 to 1.1 of the supply, at the DC state that the spec declares
+(`idle`) and over its slewing (below),
 with the current split over the drawn metal: at worst, at ff and 1.1 of
-the supply, a `vss` strap joined at one end carries 0.619 mA per µm,
-0.92 of the limit, and a `vdd` strap's landing on the bottom rail
-0.165 mA a cut on its two `via1`s, 0.91; the tail's `m3` column, at its
-least width, 0.71, its 265 µA 3.9 % more than at tt and the nominal
-supply.
+the supply, a `vss` strap joined at one end carries 0.622 mA per µm on
+average over the slewing, 0.93 of the limit (0.619, 0.92, at `idle`),
+and a `vdd` strap's landing on the bottom rail 0.165 mA a cut on its two
+`via1`s, 0.92; the tail's `m3` column, at its least width, 0.71, its
+265 µA 3.9 % more than at tt and the nominal supply.
+
+Its inputs are a differential pair (`M1`/`M2` mirrored), so the spec says
+which of its hooks hold each input above the other (decisions/specs.md,
+"A block with a differential pair at its inputs declares its steered
+states, ..."): `slewing`, the stage stepping across the output's range
+every phase, 50 ns, up and down in turn, as the settling test steps it,
+without pause, which holds each input above the other in turn
+(`@activity(steered=("inp", "inn"))`), in steps of a 200th of a phase,
+whose figures were within 0.01 of a 1000th's. While it slews, the
+240 µA tail runs through one side of the pair, each in turn, and the
+output's branch charges the load; over the period, by whose average the
+limits hold a current, each side carries its balanced current: the
+folding nodes', the mirror's and the output's `via2`s stay at 0.62 and
+their `m3` at 0.59 to 0.63. Held apart, open loop, a loop saturated for
+good, which the stage's input range keeps it from, the mirror's diode
+side, f1, p1 and x, carries the whole 240 µA for good: their one-cut
+`via2`s at 1.30 of the limit and their 0.28 µm `m2` and `m3` at 1.24,
+which would need wider wires for a state that its use doesn't hold, so
+the spec declares the slewing. Its 15 transients take 5.2 s of action
+time; the test solves every time of the period, 54 s at a load of 7 to
+14 and 67 to 77 s at a suite's load near 40, so its size is medium
+(BUILD.bazel).
 
 The widths cut the supplies' drops to a third: MB1's source stands 1.23 mV
 above `vss`'s pin, 3.61 mV in the rows engine's layout, at the operating

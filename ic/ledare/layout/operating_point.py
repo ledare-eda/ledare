@@ -28,8 +28,8 @@ the device itself can't be held, as its terminals' currents include what
 charges its capacitances, so the check simulates a copy of the activity's
 testbench with the block's devices placed in it instead, each terminal
 through a 0 V source, whose current ngspice saves, as it does every
-source of a testbench (proposals/electromigration.md, "Over a period of
-activity").
+source of a testbench (proposals/done/electromigration.md, "Over a period
+of activity").
 """
 
 from __future__ import annotations

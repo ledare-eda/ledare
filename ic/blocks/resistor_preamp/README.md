@@ -363,7 +363,20 @@ The spec declares three: the inputs equal (`inputs_equal`), and the
 large input, half the supply, held either way (`steered_outn`,
 `steered_outp`), as a SAR holds its comparator's inputs off balance
 while its residue is large, which steers the whole tail through one load
-and its output. The tail's current, eight times the bias current, is
+and its output. Its inputs are a differential pair (`M1`/`M2`), so the
+spec says which of its states hold each input above the other
+(`@operating_point(steered="inp")` and `steered="inn"`;
+decisions/specs.md, "A block with a differential pair at its inputs
+declares its steered states, ..."): held apart, 100.0 % of the pair's
+current, 0.398 mA, runs through one side at its most even (the replica,
+`M6`/`M7`, whose gates are on the inputs too but whose drains are
+joined, isn't a pair). They are the
+typical state's testbench with its inputs' DC values moved
+(`PreampBench.testbench(held=...)`), so they share its simulator
+sessions: 50 for the three states, where a testbench of their own took
+25 more. Balanced, the outputs' landings carry 0.39 of their limit, their
+runs 0.29 and `vdd`'s landings 0.38; steered, 0.75, 0.56 and 0.71, below.
+The tail's current, eight times the bias current, is
 0.422 mA at most, at ss with the loads' low resistances (passives `ll`)
 and 0.9 of the supply, 1.1 % more than the typical corners' 0.417 mA,
 and steered through one load 0.406 mA, at fs, passives `ll` and 1.1 of

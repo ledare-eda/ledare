@@ -1664,10 +1664,11 @@ two cuts at each level at 0.18 mA a cut; the width's arrays hold two from
 0.90 µm. The width is the block's to state, with its arithmetic in the
 parameter file, and the electromigration test checks it (verification.md,
 "A layout's wires and cuts are held to the PDK's electromigration
-limits ..."): at worst a strap joined at one end carries 0.619 mA per µm
-and a landing's `via1` 0.165 mA a cut, 0.92 and 0.91 of their limits at
-125 °C, at ff and 1.1 of the supply, the most of every MOSFET corner,
-passive corner and supply of its use. The width sizes the tracks that collect the mirror's sources
+limits ..."): at worst a strap joined at one end carries 0.622 mA per µm
+on average over the spec's slewing, and a landing's `via1` 0.165 mA a
+cut, 0.93 and 0.92 of their limits at 125 °C, at ff and 1.1 of the
+supply, the most of every MOSFET corner, passive corner and supply of its
+use. The width sizes the tracks that collect the mirror's sources
 and the lower sink row's too, which a statement on nets can't leave
 narrower. *Rejected:* 0.84 µm, the strap's own need (each via where
 the supplies meet one cut at each level, up to 1.6 times the limit); 0.42

@@ -38,6 +38,7 @@ py_library(
         ":simulation_py_pb2",
         "//ic/ledare:child",
         "//ic/ledare:requirements",
+        "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:fingers",
@@ -289,7 +290,7 @@ py_test(
 # The check as a target runs it, with currents given.
 py_test(
     name = "check_test",
-    # Small: 1.9 s on a quiet machine.
+    # Small: 2 s on a quiet machine, 6 s at a load near 40.
     size = "small",
     srcs = ["check_test.py"],
     deps = [
@@ -300,10 +301,12 @@ py_test(
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:names",
         "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/schematic",
         "//ic/ledare/spec",
     ],
 )

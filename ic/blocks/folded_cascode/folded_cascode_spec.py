@@ -26,10 +26,12 @@ from ic.ledare.schematic.schematic import Block
 from ic.ledare.spec.bench import BenchUse, use
 from ic.ledare.spec.conditions import Condition, pvt
 from ic.ledare.spec.spec import (
+    Activity,
     BenchSamples,
     Gradients,
     MonteCarlo,
     Spec,
+    activity,
     expect,
     gradient_sensitivity,
     mean,
@@ -61,10 +63,6 @@ _GRADIENT_SHARE = 0.1
 
 class FoldedCascodeSpec(
     Spec[FoldedCascodeParameters, FoldedCascodeRequirements],
-    no_activity=(
-        "biased at DC: an amplifier whose supply current is its bias, which "
-        "its DC state carries"
-    ),
 ):
     def _bench(self, condition: Condition) -> FoldedCascodeBench:
         return FoldedCascodeBench(
@@ -141,6 +139,29 @@ class FoldedCascodeSpec(
         test_offset simulate the stage: where the symmetry test compares
         the drops in the wiring of its matched groups."""
         return self._bench(condition).follower_testbench(self._output_idle(condition))
+
+    @activity(steered=("inp", "inn"))
+    def slewing(self, condition: Condition) -> Activity:
+        """The stage stepping across its output's range every phase, up and
+        down in turn, as the settling test steps it, without pause: two
+        periods of two phases, the first from the initial operating point.
+        While it slews, the tail runs through one side of the input pair,
+        each side in turn, and the output's branch carries what charges the
+        load, which no DC state has. The PDK's limits hold a current by its
+        average over the period, which each side's slewing both ways in
+        turn keeps at its balanced current, so this, not a state with the
+        inputs held apart, is what the use wears: held apart, open loop, a
+        loop saturated for good, which the stage's input range keeps it
+        from, puts 1.30 of the limit through the mirror's side's `via2`
+        cuts (f1, p1 and x), which carry 0.62 of it over this period
+        (README.md, "Electromigration")."""
+        low, high, sampling, feedback, phase, _ = self._settling_step(condition)
+        bench = self._bench(condition)
+        return Activity(
+            bench.stepping(low, high, sampling, feedback, phase),
+            bench.stepping_transient(phase, 2),
+            2 * phase,
+        )
 
     def _full_scale(self, condition: Condition) -> float:
         """The output's full scale at `condition`, in volts."""

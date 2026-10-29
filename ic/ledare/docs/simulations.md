@@ -14,6 +14,7 @@ The outer tuple needs its trailing comma:
 class OtaSpec(
     Spec[OtaParameters, OtaRequirements],
     no_activity="biased at DC: an amplifier whose supply current is its bias",
+    no_steering="a follower of a DC level: its inputs stay balanced",
 ):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(
@@ -37,9 +38,11 @@ class OtaSpec(
 OTA's DC state, which builds its testbench without simulating it; every
 spec declares its block's DC states or refuses them, and its activities,
 `@activity` methods that build a testbench, its transient and the period
-that it ends with, or refuses them, as the OTA, biased at DC, does
-([writing_a_block.md](writing_a_block.md#spec)). A bench can declare
-several methods or argument combinations in the same tuple:
+that it ends with, or refuses them, as the OTA, biased at DC, does; and
+a block with a differential pair at its inputs marks the hooks that hold
+each input above the other, `steered=`, or refuses, as the OTA, a
+follower, does ([writing_a_block.md](writing_a_block.md#spec)). A bench
+can declare several methods or argument combinations in the same tuple:
 
 ```python
 benches=((_bench, OtaBench.follower.call(), OtaBench.loop.call()),)

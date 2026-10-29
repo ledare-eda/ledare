@@ -205,6 +205,18 @@ def _describe(wire: verification_pb2.WireCurrent, layer: str) -> str:
     return text + f"; {at}, {wire.resistances} resistances, {wire.exit}"
 
 
+def _split(split: verification_pb2.SteeredSplit) -> str:
+    """How a steered DC state's pair splits its current, for people."""
+    return (
+        f"{split.state} holds {split.input} above {split.image}: the pair's "
+        f"drains split {100 * split.input_share:.1f} % "
+        f"({', '.join(split.input_devices)}, on {split.input}) to "
+        f"{100 * (1 - split.input_share):.1f} % "
+        f"({', '.join(split.image_devices)}, on {split.image}) at its most even, "
+        f"{split.amperes * 1e3:.3g} mA in all, at {split.condition}"
+    )
+
+
 def summary(report: verification_pb2.ElectromigrationReport) -> str:
     """What `report` says, for people."""
     if report.unchecked:
@@ -223,6 +235,7 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
         f"{report.temperature_c:g} °C, held to the limits of {report.limits_c:g} °C; "
         f"{', '.join(measured)}{at}"
     ]
+    lines += [f"  {_split(split)}" for split in report.steered]
     wires = cuts = 0
     for net in report.nets:
         lines.append(f"  {net.net}: {net.amperes * 1e3:.3g} mA at most")

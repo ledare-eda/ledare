@@ -300,29 +300,6 @@ history.
   line lands on two of them, as it names a rail's height for a width, or
   `place_frames` refuses rails of different heights that the picture
   joins on one line.
-- **A differential block's balanced state hides its steered currents**
-  (!264). The electromigration test holds a layout at the DC states and
-  activities that the spec declares, and wear follows the largest current
-  that a block sustains (writing_a_block.md: declare the states that
-  carry it, as the current DAC declares full scale both ways); but a
-  differential block's natural state is the balanced one, whose total
-  current is its bias while each branch carries half of it. The
-  resistor-load preamplifier declared only its inputs equal, and its
-  outputs' landings passed at 0.73 of SKY130's limit; a SAR holds its
-  comparator's inputs apart while its residue is large, which steers the
-  whole tail through one load, and there the same cut carried 1.40 and
-  its `m1` run 1.04, which nothing reported until its spec declared the
-  steered states. Its declared states must cover its steered states
-  where its use sustains them: a comparator's preamplifier is steered
-  while an input is held off balance; an OTA in feedback is balanced but
-  while it slews. Not yet checked steered: the gf180mcuD preamplifier
-  (ic/blocks/preamp), whose spec declares its inputs equal alone, and the
-  folded cascode, whose spec declares its idle state alone. *Proposal:*
-  a block whose schematic declares a differential pair (a mirror pair of
-  its inputs) declares its steered states as DC states or activities, or
-  says why its use doesn't sustain them, as `no_activity` says why it
-  doesn't switch, so that the balanced state alone is a choice that a
-  reviewer reads, not an omission.
 - **Aligned frames stretch the shorter without a word** (!268). Aligned
   at their tops, the Miller OTA's core stood as tall as its second stage
   on gf180mcuD: the lowering widened its gap above its ground rail to
@@ -540,6 +517,16 @@ history.
   under it is still placed. *Proposal:* every device's current under
   `FLOOR` let in as none, once the blocks' figures can move by it, or a
   rounding scaled to the net's current rather than to each figure.
+- **A steered state built as a testbench of its own pays sessions of its
+  own** (!271). Since !267 a pool combines the requests whose testbenches
+  differ only in their sources' DC values, so a DC state that holds the
+  inputs apart on the typical state's own testbench, as
+  `PreampBench.testbench(held=...)` does, costs no session; the
+  resistor-load preamplifier's `held_apart`, the same circuit without the
+  typical testbench's AC values, took 25 sessions of its own in its pool's
+  first stage, and nothing said so: the figures are the same either way.
+  *Proposal:* the pool's plan says, for each DC state, how many sessions
+  it shares with the typical one, which a spec's author reads in its log.
 
 ## Usability and ergonomics
 
@@ -1055,6 +1042,24 @@ history.
   by target, within a tolerance, and lists what moved; with reports as
   build outputs (above), a rule that compares them with the target
   branch's.
+- **`bazel run` of a test skips the `--test_env` that caps its threads**
+  (!271). .bazelrc caps BLAS and OpenMP to one thread for `test` alone, so
+  running an electromigration test's binary with `bazel run`, to see a
+  check that ran past its test's limit, took up to 31 threads in numpy's
+  BLAS, at a load of 30 on a shared machine. *Proposal:* Ledare's test
+  mains cap their numeric libraries' threads themselves, as `ty` and Ruff
+  are capped, so that a run outside the test runner keeps to one CPU.
+- **An activity's electromigration test grows with its period's times**
+  (!271). The check takes each cross-section's current at every time of
+  the period (`figures.over_period`), so the folded cascode's slewing at
+  the settling test's resolution, 2,000 times a period, ran past its
+  test's 60 s, its check 7 min alone, where at a 200th of a phase, whose
+  figures were within 0.01, its test took 54 s, and 67 to 77 s among 447
+  tests at a load near 40; the comparators' six activities take 32 to
+  69 s, and four blocks now state their test medium
+  (`electromigration_size`).
+  *Proposal:* measure where the check's time goes over a period, and cut
+  it there, before more blocks declare activities.
 
 ## Deferred
 
