@@ -770,8 +770,12 @@ history.
   requirements, layout and opt-out for the children test's `cooler`, and
   its `known_overcurrents` for the parent's electromigration test, and
   `_child_arguments` a `uses` flag, so that only the children test gets
-  a child's requirements. *Proposal:* the struct keeps the child's
-  LedareBlockInfo whole, and each rule reads what it needs of it.
+  a child's requirements. Since !278 the struct carries the child's
+  `known_violations` and `unchecked` whole, which hold every check's
+  listing, so a check that reads its children's listings no longer
+  widens it; its use and its files still do. *Proposal:* the struct
+  keeps the child's LedareBlockInfo whole, and each rule reads what it
+  needs of it.
 - **A placed block's nets and devices have two names** (!256). The
   matching test and the electromigration report name a net inside a
   child by its instances' path, `X1/mid` (`cell.Nets`, the cells'
@@ -792,6 +796,18 @@ history.
   `layers=` statement sized there that it no longer sizes, or the
   reverse, as no other edit changes what a width sizes (pictures.md,
   "Techniques").
+- **Three things are named `unchecked`** (!278). A block's `unchecked`
+  says that one of its checks has nothing to read in it (the
+  electromigration test where its spec declares no DC state and no
+  activity); a PDK's `Unchecked` answer to a hazard of `Pdk.signoff`
+  says that the PDK publishes nothing to check it by; and
+  `ElectromigrationReport.unchecked` says why the check measured
+  nothing, which the test fills in from the block's. A reader of
+  "unchecked: <why>" can't tell from the words whose decision it was,
+  the block's or the PDK's, though the remedy differs: a spec's hook, or
+  a figure from the foundry. *Proposal:* the sign-off table (signoff.md,
+  step 2e) and the tests name whose it is, "unchecked by the block" or
+  "unchecked: the PDK publishes ...".
 
 ## Tooling and iteration time
 
@@ -1101,8 +1117,8 @@ history.
   `_pool` (spec/simulation.bzl) makes a planning action for each stage
   and one more, each importing the block's code and its PDK, and a
   merge after each, whatever the planner finds: the electromigration
-  test's pool plans three times for a target that lists
-  `no_electromigration_check`, which `ledare_block` knows when its BUILD
+  test's pool plans three times for a target whose `unchecked` names
+  `electromigration`, which `ledare_block` knows when its BUILD
   file loads, as the symmetry test's does for a block without matched
   groups. *Proposal:* no pool, and no manifest in the test's arguments,
   for a target whose opt-out says that its check simulates nothing.
@@ -1242,6 +1258,28 @@ history.
   load. *Proposal:* a tool that runs a target's actions of the given
   mnemonics again under `time`, outputs aside, and prints their wall and
   CPU times.
+- **A macro's checks when a BUILD file loads have no tests** (!278).
+  `ledare_block` and `ledare_variant` `fail()` while the BUILD file
+  loads on a malformed attribute (`_processes`, `_check_children`,
+  `_check_known`'s reasons), and an analysis test, which
+  `fails_to_build_test` is, can't expect a loading failure, so no test
+  held their cases or their messages. listing.bzl's `listing_problems`
+  returns its problems, which `check_listing` fails on, so skylib's
+  `unittest` tests each case of `known_violations` and `unchecked`
+  (`//ic/ledare:listing_bzl`), with a table of checks of its own for a
+  form that no check has yet (a check without a figure). *Proposal:*
+  the macros' other loading checks return their problems too, each
+  tested so.
+- **The electromigration package's docstring, in its action's program,
+  says how its test judges** (!278). `__init__.py`, which every
+  `<block>_<pdk>_electromigration_plan_tool` loads, says what fails the
+  test and how a target opts out, naming `known_overcurrents` and
+  `no_electromigration_check`, so renaming them there would rerun every
+  block's electromigration plans and reports for a docstring; !278 left
+  them to step 2d-2, which reruns those programs anyway, as it did
+  spec.py's, requirements.py's and child.py's mentions. *Proposal:* that
+  paragraph in report.py's docstring, the test's, with `__init__.py`
+  naming it.
 
 ## Deferred
 

@@ -1,0 +1,203 @@
+"""Unit tests of listing.bzl: what loading a BUILD file fails on, of what a
+block lists, and the lines that a check's test reads."""
+
+load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
+load(":listing.bzl", "CHECKS", "known_arguments", "known_child_arguments", "listing_problems", "unchecked_arguments")
+
+_WHY = "a test of the listing"
+
+def _problems(known_violations = {}, unchecked = {}, layout = True, checks = CHECKS):
+    return listing_problems("t", ["gf180mcuD", "sky130A"], layout, known_violations, unchecked, checks)
+
+def _one(env, problems, *parts):
+    """Asserts that `problems` is one, holding each of `parts`."""
+    asserts.equals(env, 1, len(problems), "%r is one problem" % (problems,))
+    for part in parts:
+        asserts.true(env, part in problems[0], "%r says %r" % (problems, part))
+
+def _well_formed_impl(ctx):
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], _problems())
+    asserts.equals(env, [], _problems(
+        known_violations = {"gf180mcuD": {"electromigration": {
+            "X1/mid: via1": {"at_most": 2, "why": _WHY},
+            "vdd: m3": {"at_most": 1.3, "why": _WHY},
+        }}},
+    ))
+    asserts.equals(env, [], _problems(unchecked = {"electromigration": _WHY}))
+    return unittest.end(env)
+
+_well_formed_test = unittest.make(_well_formed_impl)
+
+def _checks_impl(ctx):
+    """A check that blocks don't list fails, naming those that they do."""
+    env = unittest.begin(ctx)
+    _one(env, _problems(known_violations = {"sky130A": {"matching": {"M1/M2: dummies": {"why": _WHY}}}}), "known_violations: t on sky130A: matching is no check", "those are electromigration")
+    _one(env, _problems(unchecked = {"drops": _WHY}), "unchecked: t's drops is no check")
+    _one(env, _problems(unchecked = {"sky130A": {"electromigration": _WHY}}), "unchecked: t's sky130A is no check")
+    return unittest.end(env)
+
+_checks_test = unittest.make(_checks_impl)
+
+def _entry_problems(entry):
+    """The problems of `entry`, of a wire over its limit."""
+    return _problems(known_violations = {"gf180mcuD": {"electromigration": {"vdd: m3": entry}}})
+
+def _item_problems(item):
+    """The problems of `item`, with a well-formed entry."""
+    return _problems(known_violations = {"gf180mcuD": {"electromigration": {item: {"at_most": 1.3, "why": _WHY}}}})
+
+def _entries_impl(ctx):
+    """An entry has why, and at_most above 1 where its check holds a figure."""
+    env = unittest.begin(ctx)
+    _one(env, _entry_problems({"at_most": 1.3}), "electromigration's \"vdd: m3\" has no why")
+    _one(env, _entry_problems({"at_most": 1.3, "why": " "}), "has a why that is blank")
+    _one(env, _entry_problems({"at_most": 1.3, "why": 3}), "has a why that isn't a string")
+    _one(env, _entry_problems({"why": _WHY}), "has no at_most", "which electromigration holds")
+    _one(env, _entry_problems({"at_most": 1, "why": _WHY}), "has at_most 1, not a number above 1")
+    _one(env, _entry_problems({"at_most": "1.3", "why": _WHY}), "not a number above 1")
+    _one(env, _entry_problems({"at_most": True, "why": _WHY}), "not a number above 1")
+    _one(env, _entry_problems({"at_most": 1.3, "until": "step 7", "why": _WHY}), "has until, which no entry takes")
+    _one(env, _entry_problems(_WHY), "is a string, not a dict of why, and at_most")
+    return unittest.end(env)
+
+_entries_test = unittest.make(_entries_impl)
+
+# Two checks of a fixture's own, in the form that a check adds to
+# `CHECKS`: one that holds no figure, as the matching test's rules will,
+# and one that reads no layout, as a check of the circuit may.
+_RULES = {
+    "circuit": struct(
+        figure = False,
+        item = lambda item: None,
+        layout = False,
+        opt_out = True,
+    ),
+    "rules": struct(
+        figure = False,
+        item = lambda item: None if ": " in item else "isn't a group and a rule",
+        layout = True,
+        opt_out = False,
+    ),
+}
+
+def _figures_impl(ctx):
+    """`at_most` only where a check holds a figure; an opt-out where it can."""
+    env = unittest.begin(ctx)
+    asserts.equals(env, [], _problems(known_violations = {"gf180mcuD": {"rules": {"M1/M2: dummies": {"why": _WHY}}}}, checks = _RULES))
+    _one(env, _problems(known_violations = {"gf180mcuD": {"rules": {"M1/M2: dummies": {"at_most": 1.3, "why": _WHY}}}}, checks = _RULES), "has at_most, but rules holds no PDK's figure")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"rules": {"M1/M2": {"why": _WHY}}}}, checks = _RULES), "\"M1/M2\" isn't a group and a rule")
+    _one(env, _problems(unchecked = {"rules": _WHY}, checks = _RULES), "unchecked: t's rules can't be unchecked: the check always has something to read")
+    return unittest.end(env)
+
+_figures_test = unittest.make(_figures_impl)
+
+def _items_impl(ctx):
+    """Items in their check's form, without `|` or line breaks, never none."""
+    env = unittest.begin(ctx)
+    for item in ("vdd", "vdd m3", "vdd:m3", ": m3", "vdd: ", "vdd : m3", "vdd:  m3", "vdd: m 3"):
+        _one(env, _item_problems(item), "isn't a net and a layer", "\"vdd: m3\"")
+    _one(env, _item_problems("v|dd: m3"), "has a |")
+    _one(env, _item_problems("vdd: m3\n"), "has a line feed, which would end its line")
+    _one(env, _item_problems("vdd\342\200\250: m3"), "has a line separator (U+2028)")
+    _one(env, _problems(known_violations = {"gf180mcuD": {"electromigration": {}}}), "not a dict from each item that falls short")
+    _one(env, _problems(known_violations = {"gf180mcuD": {}}), "known_violations: t on gf180mcuD is {}, not a dict from each check that falls short")
+    return unittest.end(env)
+
+_items_test = unittest.make(_items_impl)
+
+def _where_impl(ctx):
+    """Where a block lists: its processes, its layout, and not a check twice."""
+    env = unittest.begin(ctx)
+    listed = {"electromigration": {"vdd: m3": {"at_most": 1.3, "why": _WHY}}}
+    _one(env, _problems(known_violations = {"ihp-sg13g2": listed}), "it has no parameters on ihp-sg13g2, only on gf180mcuD, sky130A")
+    _one(env, _problems(known_violations = {"gf180mcuD": listed}, layout = False), "t has no layout, which electromigration would read")
+    _one(env, _problems(unchecked = {"electromigration": _WHY}, layout = False), "unchecked: t's electromigration can't be unchecked: t has no layout")
+    _one(env, _problems(known_violations = {"gf180mcuD": listed}, unchecked = {"electromigration": _WHY}), "unchecked says that electromigration has nothing to read")
+    _one(env, _problems(known_violations = ["gf180mcuD"]), "known_violations: t's is a list")
+    _one(env, _problems(unchecked = "why"), "unchecked: t's is a string")
+
+    # A check that reads no layout is listed by a block without one.
+    circuit = {"gf180mcuD": {"circuit": {"M1: V_GS": {"why": _WHY}}}}
+    asserts.equals(env, [], _problems(known_violations = circuit, layout = False, checks = _RULES))
+    asserts.equals(env, [], _problems(unchecked = {"circuit": _WHY}, layout = False, checks = _RULES))
+    return unittest.end(env)
+
+_where_test = unittest.make(_where_impl)
+
+def _reasons_impl(ctx):
+    """An opt-out's reason isn't blank, and has no line break."""
+    env = unittest.begin(ctx)
+    _one(env, _problems(unchecked = {"electromigration": ""}), "unchecked: t's electromigration has a why that is blank")
+    _one(env, _problems(unchecked = {"electromigration": "a\rb"}), "has a why that has a carriage return")
+    _one(env, _entry_problems({"at_most": 1.3, "why": "a\nb"}), "has a why that has a line feed")
+    return unittest.end(env)
+
+_reasons_test = unittest.make(_reasons_impl)
+
+def _lines_impl(ctx):
+    """The test's lines, each naming its check, in the test's order, as written."""
+    env = unittest.begin(ctx)
+    listed = {"gf180mcuD": {
+        "electromigration": {
+            "s: m1": {"at_most": 2, "why": "an int"},
+            "vss: via1": {"at_most": 1.25, "why": "with $ and | and ' in it"},
+        },
+        "rules": {"M1/M2: dummies": {"why": _WHY}},
+    }}
+    asserts.equals(env, [
+        "--known=electromigration|s: m1|2|an int",
+        "--known=electromigration|vss: via1|1.25|with $ and | and ' in it",
+    ], known_arguments(listed, "gf180mcuD", ["electromigration"]))
+    asserts.equals(env, [
+        "--known=rules|M1/M2: dummies||" + _WHY,
+        "--known=electromigration|s: m1|2|an int",
+        "--known=electromigration|vss: via1|1.25|with $ and | and ' in it",
+    ], known_arguments(listed, "gf180mcuD", ["rules", "electromigration"]))
+    asserts.equals(env, [], known_arguments(listed, "sky130A", ["electromigration"]))
+
+    # A parent's children's, by field, a child that two fields place once.
+    children = {
+        "a": struct(block = "//t:b", known_violations = listed),
+        "b": struct(block = "//t:a", known_violations = {}),
+        "c": struct(block = "//t:b", known_violations = listed),
+    }
+    asserts.equals(env, [
+        "--known-child=//t:b|rules|M1/M2: dummies||" + _WHY,
+    ], known_child_arguments(children, "gf180mcuD", ["rules"]))
+
+    # The opt-outs that the test reads, in its order.
+    unchecked = {"circuit": "why, with | in it", "electromigration": "another"}
+    asserts.equals(env, [
+        "--unchecked=electromigration|another",
+        "--unchecked=circuit|why, with | in it",
+    ], unchecked_arguments(unchecked, ["electromigration", "drops", "circuit"]))
+    asserts.equals(env, [], unchecked_arguments(unchecked, ["drops"]))
+    return unittest.end(env)
+
+_lines_test = unittest.make(_lines_impl)
+
+def listing_bzl_test_suite(name):
+    """The tests of listing.bzl, `<name>_<case>` each, and `name`, a suite.
+
+    Each target is named for its case, so that a failure says which.
+
+    Args:
+      name: The suite's name, which each test's starts with.
+    """
+    tests = {
+        "checks": _checks_test,
+        "entries": _entries_test,
+        "figures": _figures_test,
+        "items": _items_test,
+        "lines": _lines_test,
+        "reasons": _reasons_test,
+        "well_formed": _well_formed_test,
+        "where": _where_test,
+    }
+    for case, test in tests.items():
+        test(name = "%s_%s" % (name, case))
+    native.test_suite(
+        name = name,
+        tests = [":%s_%s" % (name, case) for case in tests],
+    )

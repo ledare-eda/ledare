@@ -145,7 +145,7 @@ class CheckTest(unittest.TestCase):
             "no_activity='a fixture whose input nothing drives')",
             problem,
         )
-        self.assertIn('no_electromigration_check = "why"', problem)
+        self.assertIn('unchecked = {"electromigration": "why"}', problem)
         report, problems = check_inverter(inverter_spec(cls=IdleSpec), no_check="logic")
         self.assertEqual((report.unchecked, problems), ("logic", []))
         self.assertEqual(
@@ -154,13 +154,13 @@ class CheckTest(unittest.TestCase):
         )
         (problem,) = check_inverter(inverter_spec(), no_check="logic")[1]
         self.assertIn(
-            "lists no_electromigration_check ('logic'), but its spec declares "
-            "the DC state midway, which the check reads",
+            "//t:inverter's unchecked names electromigration ('logic'), but its "
+            "spec declares the DC state midway, which the check reads",
             problem,
         )
         (problem,) = check_inverter(inverter_spec(cls=LogicSpec), no_check="logic")[1]
         self.assertIn(
-            "lists no_electromigration_check ('logic'), but its spec declares "
+            "unchecked names electromigration ('logic'), but its spec declares "
             "the activity cycling, which the check reads",
             problem,
         )
@@ -171,7 +171,8 @@ class CheckTest(unittest.TestCase):
             inverter_spec(cls=IdleSpec), "logic", {("vdd", "m1"): Known(2, "why")}
         )[1]
         self.assertIn(
-            "lists m1 of vdd, which the check doesn't measure on gf180mcuD: logic",
+            "known_violations lists vdd: m1, which the check doesn't measure on "
+            "gf180mcuD: logic",
             problem,
         )
 
@@ -192,11 +193,11 @@ class CheckTest(unittest.TestCase):
         wire = layer_of(report, "vdd", "m4").worst
         self.assertEqual((wire.instance, wire.instance_net), ("", ""))
         (problem,) = _check_chain(0.05 * MA, 0.1 * MA, no_check="logic")[1]
-        self.assertIn("lists no_electromigration_check ('logic')", problem)
+        self.assertIn("unchecked names electromigration ('logic')", problem)
         (problem,) = _check_chain(
             0.05 * MA, 0.1 * MA, known={("vdd", "m1"): Known(2, "why")}
         )[1]
-        self.assertIn("known_overcurrents lists m1 of vdd, whose worst wire", problem)
+        self.assertIn("known_violations lists vdd: m1, whose worst wire", problem)
 
     def test_a_shortfall_in_a_childs_cell_is_the_parents(self) -> None:
         """Every wire and cut over its limit counts against the parent,
@@ -210,7 +211,7 @@ class CheckTest(unittest.TestCase):
         worst = m1.over[0]
         self.assertIn(worst.instance, ("X1", "X2"))
         self.assertEqual((worst.instance_net, worst.inner), ("vdd", ""))
-        self.assertTrue(any("vdd's m1 is over its limit" in p for p in problems))
+        self.assertTrue(any("vdd: m1 is over its limit" in p for p in problems))
         # A cut array that a stage's cell draws is the stage's; the
         # chain's own via3 where its m4 lands, the chain's.
         via1 = layer_of(report, "vdd", "via1").over[0]
@@ -221,7 +222,7 @@ class CheckTest(unittest.TestCase):
         report, problems = _check_chain(20 * MA, 20 * MA, children=_stages(listed))
         m1 = layer_of(report, "vdd", "m1")
         self.assertEqual({wire.inner for wire in m1.over}, {"//t:inverter"})
-        self.assertTrue(any("vdd's m1 is over its limit" in p for p in problems))
+        self.assertTrue(any("vdd: m1 is over its limit" in p for p in problems))
         self.assertIn(
             "some in children's cells whose targets list them too: //t:inverter",
             summary(report),
@@ -233,7 +234,7 @@ class CheckTest(unittest.TestCase):
             known={("vdd", "m1"): Known(ratio * 1.01, "why")},
             children=_stages(listed),
         )
-        self.assertFalse([p for p in problems if "m1 of vdd" in p or "vdd's m1" in p])
+        self.assertFalse([p for p in problems if "vdd: m1" in p])
         # At other parameters, the instance is no child of the chain's.
         report, _ = _check_chain(
             20 * MA, 20 * MA, children=_stages(listed, units.um(3))
@@ -409,13 +410,14 @@ class OptOutTest(unittest.TestCase):
         self.assertEqual(
             opt_out_problem(declared_by(None), "", "//t:a"),
             "//t:a has no spec, so the electromigration check has nothing to read: "
-            'its target says so, with why, in its BUILD.bazel: no_electromigration_check = "why"',
+            "its target says so, with why, in its BUILD.bazel: "
+            'unchecked = {"electromigration": "why"}',
         )
         self.assertEqual(
             opt_out_problem(declared_by(BiasedSpec), "logic", "//t:a"),
-            "//t:a lists no_electromigration_check ('logic'), but its spec declares "
-            "the DC state midway, which the check reads: remove it from its "
-            "BUILD.bazel",
+            "//t:a's unchecked names electromigration ('logic'), but its spec "
+            "declares the DC state midway, which the check reads: remove it from "
+            "its BUILD.bazel",
         )
 
     def test_the_report_says_what_the_spec_declares_and_refuses(self) -> None:

@@ -48,10 +48,10 @@ ledare_block(
     },
     generator = "dac_comparator:dac_comparator",
     layout = "dac_comparator_layout:dac_comparator_layout",
-    # Nothing declares its DC states or its activity until it has a spec.
-    no_electromigration_check = "no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches",
     # No values of its own: its children's are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
+    # Nothing declares its DC states or its activity until it has a spec.
+    unchecked = {"electromigration": "no spec yet, so nothing declares its DC states or its activity: a comparator and the capacitor arrays that it switches"},
     deps = [
         ":dac_comparator_py_pb2",
         "//ic/blocks/cdac:cdac_py_pb2",

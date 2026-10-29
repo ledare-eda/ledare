@@ -39,13 +39,13 @@ ledare_block(
     ],
     generator = "sized:sized",
     layout = "sized:sized_layout",
-    no_electromigration_check = NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
     simulations = simulation_schedule(planning_batches = 2),
     spec = "sized_spec:SizedSpec",
+    unchecked = {"electromigration": NOTHING_TO_READ},
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
     deps = [
         ":sized_py_pb2",
@@ -59,9 +59,9 @@ ledare_block(
 ledare_variant(
     name = "sized_long",
     block = ":sized",
-    no_electromigration_check = NOTHING_TO_READ,
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
     simulations = simulation_schedule(stages = 2),
+    unchecked = {"electromigration": NOTHING_TO_READ},
     visibility = ["//ic/ledare/variant_test:__subpackages__"],
 )
 
@@ -77,7 +77,6 @@ block_info_test(
     block = "//ic/ledare/variant_test:sized_long",
     generator = "ic.ledare.variant_test.sized:sized",
     layout = "ic.ledare.variant_test.sized:sized_layout",
-    no_electromigration_check = NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/sized_long_gf180mcuD_requirements.textproto"},
@@ -89,6 +88,7 @@ block_info_test(
     spec = "ic.ledare.variant_test.sized_spec:SizedSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_long",
+    unchecked = {"electromigration": NOTHING_TO_READ},
 )
 
 # Its parameters: the block's built parameters, with its values merged

@@ -63,6 +63,7 @@ py_library(
     deps = [
         ":electromigration",
         "//ic/ledare:child",
+        "//ic/ledare:listing",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:verification_py_pb2",

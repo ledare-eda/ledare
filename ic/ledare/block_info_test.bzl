@@ -22,8 +22,8 @@ def _block_info_test_impl(ctx):
     asserts.equals(env, ctx.attr.parameters_files, _short_paths(info.parameters_files))
     asserts.equals(env, ctx.attr.requirements_files, _short_paths(info.requirements_files))
     asserts.equals(env, json.decode(ctx.attr.known_mismatches), info.known_mismatches)
-    asserts.equals(env, json.decode(ctx.attr.known_overcurrents), info.known_overcurrents)
-    asserts.equals(env, ctx.attr.no_electromigration_check or None, info.no_electromigration_check)
+    asserts.equals(env, json.decode(ctx.attr.known_violations), info.known_violations)
+    asserts.equals(env, ctx.attr.unchecked, info.unchecked)
     asserts.equals(env, json.decode(ctx.attr.simulations), json.decode(json.encode(info.simulations)))
     asserts.equals(env, json.decode(ctx.attr.symmetry_simulations), json.decode(json.encode(info.symmetry_simulations)))
     asserts.equals(env, bool(ctx.attr.layout), info.layout_generator != None, "a block has a layout generator if it has a layout")
@@ -71,13 +71,11 @@ block_info_test = analysistest.make(
         # A dict from process to group to rule to why, as json.encode
         # gives it.
         "known_mismatches": attr.string(default = "{}"),
-        # A dict from process to net to layer to the worst ratio accepted
-        # and why, as json.encode gives it.
-        "known_overcurrents": attr.string(default = "{}"),
+        # A dict from process to check to item to its entry, as
+        # json.encode gives it.
+        "known_violations": attr.string(default = "{}"),
         # The layout generator, "module:function", or none.
         "layout": attr.string(),
-        # Why the electromigration test checks nothing, or "" for none.
-        "no_electromigration_check": attr.string(),
         "parameters_files": attr.string_dict(mandatory = True),
         "processes": attr.string_list(mandatory = True),
         "requirements_files": attr.string_dict(mandatory = True),
@@ -89,5 +87,7 @@ block_info_test = analysistest.make(
         "spec": attr.string(mandatory = True),
         # The symmetry test's schedule, as `simulations`.
         "symmetry_simulations": attr.string(mandatory = True),
+        # Dict from a check to why it has nothing to read in the block.
+        "unchecked": attr.string_dict(),
     },
 )

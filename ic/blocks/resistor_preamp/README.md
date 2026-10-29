@@ -388,7 +388,7 @@ Each of the loads' terminals is left on `m2` by two cuts of `via1`
 ("Layout"), so that each carries about half of its terminal's current:
 `vdd`'s run over the loads is `m2`, 0.3 µm wide (`vdd_width`), and each
 output's two runs to its column are `m2` at its least width. Nothing is
-over its limit, and `known_overcurrents` lists nothing. When the picture
+over its limit, and `known_violations` lists nothing. When the picture
 drew those runs on `m1` at its least width, 0.14 µm, with one cut where
 each landed, `known_overcurrents` listed `vdd`'s until step 7 of
 [proposals/done/electromigration.md](../../ledare/docs/proposals/done/electromigration.md),

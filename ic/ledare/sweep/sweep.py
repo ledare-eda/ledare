@@ -392,10 +392,10 @@ def electromigration_report(
     over every activity's period that the spec declares at every condition
     that the block's electromigration test simulates
     (`electromigration.measure_layout`), simulated in process, as many at
-    once as the variant's workers. Without the target's
-    `no_electromigration_check` and `known_overcurrents`, which a sweep
-    doesn't read: a spec that declares no DC state and no activity is
-    reported as unchecked, and every shortfall counts. What kept it from measuring, an
+    once as the variant's workers. Without what the target lists for the
+    check, its `unchecked` and its `known_violations`, which a sweep doesn't
+    read: a spec that declares no DC state and no activity is reported as
+    unchecked, and every shortfall counts. What kept it from measuring, an
     exception too, is its `error`, not the variant's: its other checks
     stand."""
     try:
@@ -697,10 +697,10 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
 def _electromigration(report: verification_pb2.ElectromigrationReport) -> str:
     """How many of the layout's nets' layers have a wire or a cut over its
     electromigration limit, at any state or activity and condition, as
-    `known_overcurrents` would list them, the block's known shortfalls
-    too: "ok" if none; "-" if nothing was measured (a spec without a DC
-    state or an activity); "error" if the check couldn't measure
-    (`report.error` says why: a PDK without limits, say)."""
+    `known_violations` would list them, "vdd: m3", the block's known
+    shortfalls too: "ok" if none; "-" if nothing was measured (a spec
+    without a DC state or an activity); "error" if the check couldn't
+    measure (`report.error` says why: a PDK without limits, say)."""
     if report.error:
         return "error"
     if report.unchecked:

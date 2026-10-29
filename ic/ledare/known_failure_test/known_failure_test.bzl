@@ -17,33 +17,35 @@ fails_to_build_test = analysistest.make(
 )
 
 def _fields(value):
-    """A struct's or a provider's fields, by name."""
+    """The fields of a struct or a provider, as a dict."""
     return {field: getattr(value, field) for field in dir(value) if field not in ("to_json", "to_proto")}
 
-def _overcurrents_impl(ctx):
+def _violations_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     fields = _fields(info)
-    fields["known_overcurrents"] = {pdk: json.decode(nets) for pdk, nets in ctx.attr.known_overcurrents.items()}
-    fields["no_electromigration_check"] = None
-    children = {}
-    for field, child in info.children.items():
-        listed = json.decode(ctx.attr.children.get(field, "{}"))
-        children[field] = struct(**(_fields(child) | ({"known_overcurrents": listed} if listed else {})))
+    fields["known_violations"] = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()}
+    fields["unchecked"] = {}
+    children = dict(info.children)
+    for field, listed in ctx.attr.children.items():
+        child = _fields(children[field])
+        child["known_violations"] = json.decode(listed)
+        children[field] = struct(**child)
     fields["children"] = children
     return [LedareBlockInfo(**fields)]
 
-# `block`'s LedareBlockInfo with `known_overcurrents` (by process, as
-# json.encode gives `ledare_block`'s) in place of its own, and no opt-out,
-# and with its children's `known_overcurrents` that `children` gives (by the
-# parent's field, each as json.encode gives a dict from process to nets) in
-# place of theirs: what a block whose wires fall short gives the rules that
-# read it, for a test of the arguments that they write, without a block that
-# falls short, whose test would need simulations of a DC state.
-overcurrents = rule(
-    implementation = _overcurrents_impl,
+# `block`'s LedareBlockInfo with `known_violations` (by process, as
+# json.encode gives `ledare_block`'s) in place of its own, and nothing
+# unchecked, and its children's with theirs: what a block whose wires fall
+# short gives the rules that read it, for a test of the arguments that they
+# write, without a block that falls short, whose test would need
+# simulations of a DC state.
+violations = rule(
+    implementation = _violations_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # Dict from a field of the block's children to that child's
+        # `known_violations`, as json.encode gives it, in place of its own.
         "children": attr.string_dict(),
-        "known_overcurrents": attr.string_dict(mandatory = True),
+        "known_violations": attr.string_dict(mandatory = True),
     },
 )

@@ -8,7 +8,7 @@ load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "ledare_
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
-load(":known_failure_test.bzl", "fails_to_build_test", "overcurrents")
+load(":known_failure_test.bzl", "fails_to_build_test", "violations")
 
 # What holds a Ledare action to one CPU (ic/ledare/single_cpu.bzl).
 _ONE_CPU = {
@@ -33,9 +33,9 @@ ledare_block(
     generator = "unfinished:unfinished",
     known_postlayout_failures = {"gf180mcuD": "a test of known failures"},
     layout = "unfinished:unfinished_layout",
-    no_electromigration_check = _NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "unfinished_spec:UnfinishedSpec",
+    unchecked = {"electromigration": _NOTHING_TO_READ},
     deps = ["//ic/ledare/layout/routing/pictures"],
 )
 
@@ -78,11 +78,11 @@ ledare_block(
     generator = "mismatched:mismatched",
     known_mismatches = {"gf180mcuD": _MISMATCHES},
     layout = "mismatched:mismatched_layout",
-    # Its electromigration test reports it as unchecked, with this reason
-    # as written (mismatched_electromigration_arguments_test).
-    no_electromigration_check = _NO_ELECTROMIGRATION,
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
+    # Its electromigration test reports it as unchecked, with this reason
+    # as written (mismatched_electromigration_arguments_test).
+    unchecked = {"electromigration": _NO_ELECTROMIGRATION},
     deps = ["//ic/ledare/layout/routing/pictures"],
 )
 
@@ -155,10 +155,10 @@ ledare_block(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}},
     layout = "mismatched_parent:mismatched_parent_layout",
-    no_electromigration_check = _NOTHING_TO_READ,
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = "mismatched_parent_spec:MismatchedParentSpec",
+    unchecked = {"electromigration": _NOTHING_TO_READ},
     deps = [":mismatched_parent_py_pb2"],
 )
 
@@ -175,7 +175,6 @@ block_info_test(
         "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
     }}}),
     layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
-    no_electromigration_check = _NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto"},
@@ -188,6 +187,7 @@ block_info_test(
     spec = "ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent",
+    unchecked = {"electromigration": _NOTHING_TO_READ},
 )
 
 block_info_test(
@@ -195,7 +195,6 @@ block_info_test(
     block = "//ic/ledare/known_failure_test:unfinished",
     generator = "ic.ledare.known_failure_test.unfinished:unfinished",
     layout = "ic.ledare.known_failure_test.unfinished:unfinished_layout",
-    no_electromigration_check = _NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/known_failure_test/unfinished_gf180mcuD_requirements.textproto"},
@@ -207,6 +206,7 @@ block_info_test(
     spec = "ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_library",
+    unchecked = {"electromigration": _NOTHING_TO_READ},
 )
 
 fails_to_build_test(
@@ -616,8 +616,9 @@ check_arguments_test(
 # The electromigration test's pool, planned by the test's own program
 # from the block's spec and the layout's circuit, not its cells, as the
 # currents are the circuit's and the use's (it plans nothing, as the spec
-# declares no DC state and no activity); and its arguments, with the
-# target's no_electromigration_check as written, `$`, `|` and `'` included.
+# declares no DC state and no activity); and its arguments, with why its
+# target's `unchecked` says that the check has nothing to read, as written,
+# `$`, `|` and `'` included.
 spec_simulations_test(
     name = "mismatched_electromigration_simulations_test",
     arguments = [
@@ -644,7 +645,7 @@ layout_action_test(
     absent = [
         "--known",
         "--known-child",
-        "--no-electromigration-check",
+        "--unchecked",
     ],
     arguments = [
         "report",
@@ -679,36 +680,45 @@ check_arguments_test(
         "electromigration",
         "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binarypb",
         "--block=//ic/ledare/known_failure_test:mismatched",
-        "--no-electromigration-check=" + _NO_ELECTROMIGRATION,
+        "--unchecked=electromigration|" + _NO_ELECTROMIGRATION,
     ],
     files = ["--report"],
     target_under_test = ":mismatched_gf180mcuD_electromigration_arguments",
 )
 
 # The electromigration test's arguments of a block that lists shortfalls:
-# the mismatched block's, as if it listed these and didn't opt out, each
-# `--known=<net>|<layer>|<at_most>|<why>`, by net and layer, its bound as
-# written and its reason whole, `$`, `|` and `'` included.
-overcurrents(
+# the mismatched block's, as if it listed these and didn't opt out, each of
+# the check's entries `--known=electromigration|<net>:
+# <layer>|<at_most>|<why>`, by item, its bound as written and its reason
+# whole, `$`, `|` and `'` included; another check's entries, and another
+# process's, aren't the test's.
+violations(
     name = "mismatched_overcurrents",
     testonly = True,
     block = ":mismatched",
-    known_overcurrents = {"gf180mcuD": json.encode({
-        "a": {"m2": {
-            "at_most": 1.5,
-            "why": "a test of the arguments",
-        }},
-        "s": {
-            "m1": {
-                "at_most": 2,
-                "why": "a bound that is an int",
+    known_violations = {
+        "gf180mcuD": json.encode({
+            "electromigration": {
+                "a: m2": {
+                    "at_most": 1.5,
+                    "why": "a test of the arguments",
+                },
+                "s: m1": {
+                    "at_most": 2,
+                    "why": "a bound that is an int",
+                },
+                "s: via1": {
+                    "at_most": 1.25,
+                    "why": "a test of the arguments, with $ and | and ' in its reason",
+                },
             },
-            "via1": {
-                "at_most": 1.25,
-                "why": "a test of the arguments, with $ and | and ' in its reason",
-            },
-        },
-    })},
+            "matching": {"M2/M1: dummies": {"why": "another check's, which the electromigration test doesn't read"}},
+        }),
+        "sky130A": json.encode({"electromigration": {"a: m1": {
+            "at_most": 3,
+            "why": "another process's",
+        }}}),
+    },
 )
 
 rules_for_tests.electromigration_arguments(
@@ -726,9 +736,9 @@ check_arguments_test(
         "electromigration",
         "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_report.binarypb",
         "--block=//ic/ledare/known_failure_test:mismatched",
-        "--known=a|m2|1.5|a test of the arguments",
-        "--known=s|m1|2|a bound that is an int",
-        "--known=s|via1|1.25|a test of the arguments, with $ and | and ' in its reason",
+        "--known=electromigration|a: m2|1.5|a test of the arguments",
+        "--known=electromigration|s: m1|2|a bound that is an int",
+        "--known=electromigration|s: via1|1.25|a test of the arguments, with $ and | and ' in its reason",
     ],
     files = ["--report"],
     target_under_test = ":mismatched_overcurrents_arguments",
@@ -751,7 +761,7 @@ layout_action_test(
     absent = [
         "--known",
         "--known-child",
-        "--no-electromigration-check",
+        "--unchecked",
     ],
     arguments = [
         "report",
@@ -780,50 +790,97 @@ layout_action_test(
     target_under_test = ":mismatched_overcurrents_report",
 )
 
-# The parent's matching test knows the placed block as drawn by its own
-# test, from the parameters that the block's LedareBlockInfo names, as it
-# knows itself; and whose code the placed block is, as its children test
-# knows it, so that a cell of the block's that no test of its own checks
-# fails it.
-# The electromigration test's arguments of a parent whose child's own
-# target lists shortfalls: the mismatched parent's, as if its child listed
-# these, each `--known-child=<target>|<net>|<layer>|<at_most>|<why>`, by
-# the child's target, as the report names the child whose cell holds a
-# wire (`WireCurrent.child`).
-overcurrents(
-    name = "mismatched_parent_child_overcurrents",
+# A parent's electromigration test gets what its children's own targets
+# list for the check on the process, each
+# `--known-child=<target>|electromigration|<net>: <layer>|<at_most>|<why>`,
+# by which it marks the shortfalls in their cells that their own tests
+# find too, beside its own entries: the mismatched parent's, as if it and
+# its child listed these and it didn't opt out.
+violations(
+    name = "mismatched_parent_overcurrents",
     testonly = True,
     block = ":mismatched_parent",
     children = {"mismatched": json.encode({"gf180mcuD": {
-        "a": {"m1": {
+        "electromigration": {"s: m1": {
             "at_most": 1.5,
-            "why": "the child's own, with | in its reason",
+            "why": "the child's own, with | in it",
         }},
+        "matching": {"M2/M1: dummies": {"why": "another check's"}},
     }})},
-    known_overcurrents = {},
+    known_violations = {"gf180mcuD": json.encode({"electromigration": {"X1/s: m1": {
+        "at_most": 1.6,
+        "why": "the parent's, in its child's cell",
+    }}})},
 )
 
 rules_for_tests.electromigration_arguments(
-    name = "mismatched_parent_child_overcurrents_arguments",
+    name = "mismatched_parent_overcurrents_arguments",
     testonly = True,
-    block = ":mismatched_parent_child_overcurrents",
+    block = ":mismatched_parent_overcurrents",
     layout = ":mismatched_parent_gf180mcuD_layout",
     report = ":mismatched_parent_gf180mcuD_electromigration_report",
     tags = ["manual"],
 )
 
 check_arguments_test(
-    name = "known_child_arguments_test",
+    name = "parent_overcurrents_arguments_test",
     arguments = [
         "electromigration",
         "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_report.binarypb",
         "--block=//ic/ledare/known_failure_test:mismatched_parent",
-        "--known-child=//ic/ledare/known_failure_test:mismatched|a|m1|1.5|the child's own, with | in its reason",
+        "--known=electromigration|X1/s: m1|1.6|the parent's, in its child's cell",
+        "--known-child=//ic/ledare/known_failure_test:mismatched|electromigration|s: m1|1.5|the child's own, with | in it",
     ],
     files = ["--report"],
-    target_under_test = ":mismatched_parent_child_overcurrents_arguments",
+    target_under_test = ":mismatched_parent_overcurrents_arguments",
 )
 
+# And the parent's report, which neither its listing nor its children's
+# reach: its action is the parent's own, the same arguments and files.
+rules_for_tests.electromigration_report(
+    name = "mismatched_parent_overcurrents_report",
+    testonly = True,
+    block = ":mismatched_parent_overcurrents",
+    layout = ":mismatched_parent_gf180mcuD_layout",
+    runner = ":mismatched_parent_gf180mcuD_electromigration_plan_tool",
+    simulations = ":mismatched_parent_gf180mcuD_electromigration_simulations",
+    tags = ["manual"],
+)
+
+layout_action_test(
+    name = "parent_overcurrents_report_test",
+    absent = [
+        "--known",
+        "--known-child",
+        "--unchecked",
+    ],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched_parent",
+        "--generator=ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
+        "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
+        "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+    ],
+    environment = _ONE_CPU,
+    executable = "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_plan_tool",
+    inputs = {
+        "--cells": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_cells.binpb",
+        "--circuit": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_circuit.binpb",
+        "--parameters-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
+        "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_electromigration_simulations/stage_2.binpb",
+    },
+    mnemonic = "LedareElectromigrationReport",
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_parent_overcurrents_report.binarypb"},
+    target_under_test = ":mismatched_parent_overcurrents_report",
+)
+
+# The parent's matching test knows the placed block as drawn by its own
+# test, from the parameters that the block's LedareBlockInfo names, as it
+# knows itself; and whose code the placed block is, as its children test
+# knows it, so that a cell of the block's that no test of its own checks
+# fails it.
 layout_action_test(
     name = "mismatched_parent_matching_report_test",
     absent = ["--known"],
@@ -1110,7 +1167,7 @@ check_arguments_test(
         "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
         "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
-        "--no-electromigration-check=" + _NOTHING_TO_READ,
+        "--unchecked=electromigration|" + _NOTHING_TO_READ,
         "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--child-use=mismatched|ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec|",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
@@ -1163,8 +1220,8 @@ ledare_variant(
     known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
         "no unrelated metal": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}},
-    no_electromigration_check = _NOTHING_TO_READ,
     parameters = {"gf180mcuD": {}},
+    unchecked = {"electromigration": _NOTHING_TO_READ},
 )
 
 layout_action_test(
@@ -1194,7 +1251,7 @@ check_arguments_test(
         "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.textproto",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
         "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.textproto",
-        "--no-electromigration-check=" + _NOTHING_TO_READ,
+        "--unchecked=electromigration|" + _NOTHING_TO_READ,
         "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--child-use=mismatched|ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec|",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",

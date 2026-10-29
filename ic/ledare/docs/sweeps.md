@@ -92,8 +92,8 @@ test holds them (see [Checks](layout.md#checks)): at every DC state and
 over every activity's period that the spec declares, at the junction
 temperature and each supply that its use states and every MOSFET corner
 with every passive corner. It is `ok`, or how many of the nets' layers
-have a wire or a cut over its limit, with those that
-`known_overcurrents` lists (a sweep doesn't read them); `-` if nothing
+have a wire or a cut over its limit, with those that the block's
+`known_violations` lists (a sweep doesn't read them); `-` if nothing
 was measured: a spec that declares no DC state and no activity, as the
 CDAC's; `error` if the check couldn't measure,
 which `report.textproto` explains (a use that states no lifetime, say).

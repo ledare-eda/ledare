@@ -1,9 +1,11 @@
 """The electromigration test's verdict on its check's report, from the
 report alone (`judge`): its target's opt-out, which must say what the spec
 declares (`opt_out_problem`), the spec's steered states, and a wire or cut
-over its limit on a net and layer that the target's `known_overcurrents`
-doesn't list or bound, and an entry that no longer falls short or names
-nothing (`known_problems`, `Known`); the wires in a child's cell whose
+over its limit on a net and layer that the target's `known_violations`
+doesn't list or bound for the check, each named as an item there, "vdd:
+m3" (`item`), and an entry that no longer falls short or names nothing
+(`known_problems`, `Known`, `known_wires`, by the check's key, `CHECK`;
+ic/ledare/listing.py); the wires in a child's cell whose
 child's own target lists them too, marked for a reader (`mark_inner`);
 the report for people (`summary`); and the check as its action measures it
 and its test judges it, in one process (`check`, `Placed`). Apart from the
@@ -13,11 +15,11 @@ judging code")."""
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ic.ledare import listing
 from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import verification_pb2
@@ -28,44 +30,72 @@ from ic.ledare.layout.tech import NODE_LAYERS, Tech
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec
 
+# The key that names the check in `known_violations` and `unchecked`
+# (ic/ledare/listing.bzl, `CHECKS`).
+CHECK = "electromigration"
+
 
 @dataclass(frozen=True)
 class Known:
-    """A net's layer whose wires the block knows to fall short, from
-    `known_overcurrents` in its BUILD.bazel: the worst of its limit that it
-    accepts, and why."""
+    """A net's layer whose wires the block knows to fall short, an entry of
+    `known_violations` for the check in its BUILD.bazel: the worst of its
+    limit that it accepts, and why."""
 
     at_most: float
     why: str
 
 
-def known_overcurrents(entries: Sequence[str]) -> dict[tuple[str, str], Known]:
-    """`--known` arguments, "<net>|<layer>|<at_most>|<why>", by net and
-    layer."""
+def item(net: str, layer: str) -> str:
+    """How `known_violations` names a net's layer, as a failure of the
+    check names it, so that an author copies it: "vdd: m3"."""
+    return f"{net}: {layer}"
+
+
+def _wires(entries: Mapping[str, listing.Entry]) -> dict[tuple[str, str], Known]:
+    """The check's entries, by item, by net and layer."""
     found: dict[tuple[str, str], Known] = {}
-    for entry in entries:
-        net, layer, at_most, why = entry.split("|", 3)
-        found[(net, layer)] = Known(float(at_most), why)
+    for listed, entry in entries.items():
+        net, separator, layer = listed.rpartition(": ")
+        if not separator or entry.at_most is None:
+            raise ValueError(
+                f"{CHECK} lists {listed}, which isn't a net and a layer with the "
+                "worst ratio to its limit that it accepts"
+            )
+        found[(net, layer)] = Known(entry.at_most, entry.why)
     return found
 
 
-def known_children(entries: Sequence[str]) -> dict[str, dict[tuple[str, str], Known]]:
-    """What each child's own target lists, from `--known-child` arguments,
-    "<target>|<net>|<layer>|<at_most>|<why>", by the child's target, then
-    the net as the child names it and the layer."""
-    by_target: dict[str, list[str]] = defaultdict(list)
-    for entry in entries:
-        target, _, rest = entry.partition("|")
-        by_target[target].append(rest)
-    return {target: known_overcurrents(rest) for target, rest in by_target.items()}
+def known_wires(arguments: Sequence[str]) -> dict[tuple[str, str], Known]:
+    """`--known` arguments, the target's entries of `known_violations` for
+    the check, "electromigration|<net>: <layer>|<at_most>|<why>"
+    (ic/ledare/listing.py), by net and layer."""
+    return _wires(listing.known(arguments, (CHECK,))[CHECK])
+
+
+def known_children(arguments: Sequence[str]) -> dict[str, dict[tuple[str, str], Known]]:
+    """What each child's own target lists for the check, from `--known-child`
+    arguments, "<target>|electromigration|<net>: <layer>|<at_most>|<why>",
+    by the child's target, then the net as the child names it and the
+    layer."""
+    return {
+        target: _wires(checks[CHECK])
+        for target, checks in listing.known_children(arguments, (CHECK,)).items()
+    }
+
+
+def opted_out(arguments: Sequence[str]) -> str:
+    """Why the target's `unchecked` says that the check has nothing to read,
+    from `--unchecked` arguments, "electromigration|<why>"; "" where it
+    doesn't name the check."""
+    return listing.unchecked(arguments, (CHECK,)).get(CHECK, "")
 
 
 @dataclass(frozen=True)
 class Placed:
     """A child that a parent places, as the parent's check reads it: the
     child (ic/ledare/child.py), and what its own target's
-    `known_overcurrents` lists on the process, by the net as the child
-    names it and the layer."""
+    `known_violations` lists for the check on the process, by the net as
+    the child names it and the layer."""
 
     child: Child
     known: Mapping[tuple[str, str], Known]
@@ -80,7 +110,7 @@ def mark_inner(
     own target lists, `children` by its target, the net as the child names
     it (`instance_net`) and the layer too (`WireCurrent.inner`). It is
     information only: the shortfall counts against the parent all the
-    same, which lists it in its own `known_overcurrents`, as the parent's
+    same, which lists it in its own `known_violations`, as the parent's
     test has no figure of the child's own to compare its own with
     (decisions/verification.md, "A block of blocks is measured flat,
     ...")."""
@@ -111,41 +141,42 @@ def known_problems(
             if found is not None
             else None
         )
+        listed = item(net, layer)
         if found is None:
             problems.append(
-                f"known_overcurrents lists {net}, which carries no current in "
-                f"{report.cell}'s wires"
+                f"known_violations lists {listed}, but {net} carries no current "
+                f"in {report.cell}'s wires"
             )
             continue
         if measured is None:
             problems.append(
-                f"known_overcurrents lists {layer} of {net}, which has no current "
-                f"on {layer}"
+                f"known_violations lists {listed}, but {net} has no current on {layer}"
             )
             continue
         measured.known = entry.why
         measured.at_most = entry.at_most
         if not measured.worst.limit_ma:
             problems.append(
-                f"known_overcurrents lists {layer} of {net}, which no source limits"
+                f"known_violations lists {listed}, but no source limits {layer}"
             )
         elif not measured.over:
             problems.append(
-                f"known_overcurrents lists {layer} of {net}, whose worst wire is "
+                f"known_violations lists {listed}, whose worst wire is "
                 f"{measured.worst.ratio:.3g} of its limit: remove it from the list"
             )
         elif measured.worst.ratio > entry.at_most:
             problems.append(
-                f"{net}'s {layer} is {measured.worst.ratio:.3g} of its limit, more "
-                f"than the {entry.at_most:g} that known_overcurrents accepts: "
+                f"{listed} is {measured.worst.ratio:.3g} of its limit, more than "
+                f"the {entry.at_most:g} that known_violations accepts: "
                 f"{_describe(measured.worst, layer)}"
             )
     for net in report.nets:
         for measured in net.layers:
             if measured.over and (net.net, measured.layer) not in known:
                 problems.append(
-                    f"{net.net}'s {measured.layer} is over its limit, which "
-                    f"known_overcurrents doesn't list: {_describe(measured.worst, measured.layer)}"
+                    f"{item(net.net, measured.layer)} is over its limit, which "
+                    f"known_violations doesn't list on {report.pdk}: "
+                    f"{_describe(measured.worst, measured.layer)}"
                 )
     return problems
 
@@ -260,8 +291,9 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
 def opt_out_problem(
     report: verification_pb2.ElectromigrationReport, no_check: str, target: str
 ) -> str | None:
-    """What is wrong with a target's `no_electromigration_check`, `no_check`
-    ("" for none), given what its block's spec declares, as `report` says
+    """What is wrong with why a target's `unchecked` says that the check has
+    nothing to read, `no_check` ("" where it doesn't name the check), given
+    what its block's spec declares, as `report` says
     (`declare`): the check needs it where nothing declares a DC state or an
     activity, and refuses it where the spec declares one, so that it can't
     go stale. A report without declarations and refusals is of a block
@@ -270,9 +302,9 @@ def opt_out_problem(
     hooks = list(report.declared)
     if hooks and no_check:
         return (
-            f"{target} lists no_electromigration_check ({no_check!r}), but its "
-            f"spec declares {', '.join(hooks)}, which the check reads: remove it "
-            "from its BUILD.bazel"
+            f"{target}'s unchecked names electromigration ({no_check!r}), but "
+            f"its spec declares {', '.join(hooks)}, which the check reads: remove "
+            "it from its BUILD.bazel"
         )
     if not hooks and not no_check:
         why = (
@@ -284,7 +316,8 @@ def opt_out_problem(
         )
         return (
             f"{target} {why}, so the electromigration check has nothing to read: "
-            'its target says so, with why, in its BUILD.bazel: no_electromigration_check = "why"'
+            "its target says so, with why, in its BUILD.bazel: "
+            'unchecked = {"electromigration": "why"}'
         )
     return None
 
@@ -297,13 +330,15 @@ def judge(
     children: Mapping[str, Mapping[tuple[str, str], Known]] | None = None,
 ) -> list[str]:
     """What fails `report`, which `target`'s check action wrote, from the
-    report alone: its target's opt-out (`no_check`) must say what the spec
-    declares (`opt_out_problem`), and the spec of a block with a
-    differential pair at its inputs must say which of its hooks hold each
-    input above the other, or why its use doesn't (`steering`), either
-    failing it whatever was measured; what kept the check from measuring,
+    report alone: its target's opt-out (`no_check`, why its `unchecked`
+    names the check) must say what the spec declares (`opt_out_problem`),
+    and the spec of a block with a differential pair at its inputs must
+    say which of its hooks hold each input above the other, or why its use
+    doesn't (`steering`), either failing it whatever was measured, the
+    second unless the target opts out; what kept the check from measuring,
     and current with no way out (`error`); and a shortfall must be what
-    `known` lists, in a child's cell too, which it marks where the child's
+    `known` lists, the target's entries of `known_violations` for the
+    check, in a child's cell too, which it marks where the child's
     own target lists it (`children`, by the child's target; `mark_inner`);
     a listed one is stale where the check measures nothing. It marks
     `report` as the target sees it: unchecked for the opt-out's reason, and
@@ -317,7 +352,7 @@ def judge(
         report.unchecked = no_check
     if report.unchecked:
         return [
-            f"known_overcurrents lists {layer} of {net}, which the check doesn't "
+            f"known_violations lists {item(net, layer)}, which the check doesn't "
             f"measure on {report.pdk}: {report.unchecked}"
             for net, layer in sorted(known)
         ]

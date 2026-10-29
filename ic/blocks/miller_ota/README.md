@@ -912,7 +912,7 @@ on one line](#the-bottom-rails-on-one-line) gives what moved since):
 | `vss` | `via1`, `via2`, where a strap lands on a rail | 2.10, 2.10 (one cut) | 0.52, 0.53 (2 x 2) |
 
 The worst is now a `vdd` strap that a parent joins alone at one end,
-0.579 mA per µm, 0.86 of the limit; `known_overcurrents` lists nothing.
+0.579 mA per µm, 0.86 of the limit; `known_violations` lists nothing.
 The rest of the nets' wires, at the least widths, carry at most 0.41 of
 the limit (`out`'s `m1` escapes), and the bias's, tail's and first
 stage's cuts 0.34. On sky130A, whose limits are higher, the least widths

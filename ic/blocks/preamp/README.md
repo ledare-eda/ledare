@@ -451,4 +451,4 @@ its limit, at ff and 1.1 of the supply:
 | Each output's `via2` | 0.30 | 0.61 |
 | Each output's `m3` column | 0.19 | 0.39 |
 
-So nothing is over its limit, and `known_overcurrents` lists nothing.
+So nothing is over its limit, and `known_violations` lists nothing.

@@ -283,7 +283,7 @@ message ElectromigrationReport {
   string pdk = 2;
   // Why nothing was measured: that the spec declares no DC state and no
   // activity, with its reasons, or that the target has no spec; in the
-  // test's, the reason that the target gives in no_electromigration_check.
+  // test's, the reason that the target's `unchecked` gives for the check.
   // Empty where the check measured.
   string unchecked = 3;
   // Why the spec declares no DC state, and why no activity, as its class
@@ -377,9 +377,9 @@ message LayerCurrent {
   // cross-sections on one axis whose spans overlap with unbroken metal
   // between them) at its worst, or every cut, worst first.
   repeated WireCurrent over = 3;
-  // For a layer that known_overcurrents lists: why, and the worst of its
-  // limit that it accepts. The test marks them, from what the block lists:
-  // empty in the report action's.
+  // For a layer that the target's known_violations lists for the check:
+  // why, and the worst of its limit that it accepts. The test marks them,
+  // from what the block lists: empty in the report action's.
   string known = 4;
   double at_most = 5;
 }
@@ -442,9 +442,9 @@ message WireCurrent {
   // at its parameters.
   string child = 18;
   // For a wire over its limit, for a reader: `child`, where its own
-  // known_overcurrents lists `instance_net` and the layer too. The
+  // known_violations lists `instance_net` and the layer too. The
   // shortfall counts against this layout all the same, whose
-  // known_overcurrents lists it, as this test has no figure of the child's
+  // known_violations lists it, as this test has no figure of the child's
   // own to compare with. The test marks it, from what the child lists:
   // empty in the report action's.
   string inner = 17;

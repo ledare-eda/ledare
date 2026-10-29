@@ -15,11 +15,11 @@ load("//ic/ledare/variant_test:sized.bzl", "NOTHING_TO_READ")
 ledare_variant(
     name = "sized_wide",
     block = "//ic/ledare/variant_test:sized",
-    no_electromigration_check = NOTHING_TO_READ,
     parameters = {"gf180mcuD": {"w": {"um": 3}}},
     parameters_files = {"gf180mcuD": "wide.textproto"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
     requirements_files = {"gf180mcuD": "wide_requirements.textproto"},
+    unchecked = {"electromigration": NOTHING_TO_READ},
 )
 
 py_test(
@@ -88,7 +88,6 @@ block_info_test(
     block = "//ic/ledare/variant_test/elsewhere:sized_wide",
     generator = "ic.ledare.variant_test.sized:sized",
     layout = "ic.ledare.variant_test.sized:sized_layout",
-    no_electromigration_check = NOTHING_TO_READ,
     parameters_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
     requirements_files = {"gf180mcuD": "ic/ledare/variant_test/elsewhere/sized_wide_gf180mcuD_requirements.textproto"},
@@ -100,6 +99,7 @@ block_info_test(
     spec = "ic.ledare.variant_test.sized_spec:SizedSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
+    unchecked = {"electromigration": NOTHING_TO_READ},
 )
 
 # A variant that is known to fail post-layout: no reason is its block's,
@@ -108,8 +108,8 @@ ledare_variant(
     name = "sized_unfinished",
     block = "//ic/ledare/variant_test:sized",
     known_postlayout_failures = {"gf180mcuD": "a test of a variant's known failure"},
-    no_electromigration_check = NOTHING_TO_READ,
     parameters = {"gf180mcuD": {}},
+    unchecked = {"electromigration": NOTHING_TO_READ},
 )
 
 # A block that would use it.
