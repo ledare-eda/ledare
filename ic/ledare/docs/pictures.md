@@ -824,6 +824,16 @@ half_turn(outp="outn", G="H", N="P", center="T", within=("high", "low"))
   would land. An overlay may redraw a column of `base` to show where its
   vias land; the redrawn run is the same conductor, if it is drawn in the
   same layer.
+- **Overlays over overlays.** `overlay(overlay(base, first), second)` draws
+  `second` over `base` and `first` together, on `base`'s lines, as `first`
+  is drawn over `base`: where runs of more than one layer stand over the
+  same cells, which one picture can't draw, as a cell holds one glyph, all
+  but one of them are drawn in overlays, one over another. `second` meets
+  `base` and `first` as an overlay meets the picture below it: its vias
+  stack on their vias or join their runs, its runs pass over what they
+  don't join, and a run of its that retraces one of theirs in its layer is
+  the same conductor. A block's picture test composes them in the same
+  order (see [Reading and editing](#reading-and-editing)).
 - **A run over what it doesn't join.** A cell holds one glyph, so where a
   run passes over a via, a run or a label without joining it, as another
   net's column passes over a via in its contact's lane, draw the run that
@@ -1641,11 +1651,12 @@ stacked pictures, lines run on through all of them.
   that doesn't fit yet. In your own code, `expand(...).explain()` gives the
   same text for any picture, a scratch one included.
 - `bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME...]
-  [--over TOP] [FIRST-LAST]` prints a picture from a Python file with line
-  numbers and a column ruler, or only columns `FIRST` to `LAST` of a wide
-  one. Several names are stacked, and `--over` draws the constant `TOP` over
-  them, each with its call's layer defaults, as explain shows an overlay,
-  with where it covers them: `ruler
+  [--over TOP]... [FIRST-LAST]` prints a picture from a Python file with
+  line numbers and a column ruler, or only columns `FIRST` to `LAST` of a
+  wide one. Several names are stacked, and `--over` draws the constant
+  `TOP` over them, each with its call's layer defaults, as explain shows an
+  overlay, with where it covers them; each further `--over` draws another
+  over those before it, in order: `ruler
   ic/blocks/double_tail/double_tail_layout.py LATCH INPUT --over FEEDBACK`
   counts lines as explain does.
 - `... :edit -- check FILE...` reads every picture in the files and reports
@@ -1745,7 +1756,11 @@ Ledare that use real blocks, checks the tools on its pictures with
 `assert_edits_keep_routing` (`pictures/testing.py`). It makes every edit of
 one line or column that they accept, at every position, and expands the
 block's composed picture with its symmetry declarations (each composition's
-own, where two layouts in one module declare different ones). It checks
+own, where two layouts in one module declare different ones). A
+composition names the constants as the block composes them,
+`Composition(("BASE",), "TOP")` for one overlay, or a tuple of overlays in
+the order drawn, `Composition(("BASE",), ("FIRST", "SECOND"))`, each over
+those before it. The test checks
 the pictures of one module, every one of them, so each layout file with
 pictures has a call of its own; a layout in a file of its own that draws
 over another file's picture names that file's module as `imported`, as the
@@ -1771,10 +1786,10 @@ along with a moved column and what it passed. A move in one picture that
 the composition takes but that changes what it says, as the tool, which
 checks one picture, doesn't see, is pinned as unchecked. In a composition,
 it also makes every edit of one line or column in each picture where it
-falls, alike, as an author edits a picture and the one overlaid on it: a
+falls, alike, as an author edits a picture and each overlaid on it: a
 column in every picture that reaches it, and a line in the picture
-stacked there and in an overlay whose lines go on across it. Made in one
-picture, such an edit moves it against the other, which composing or
+stacked there and in each overlay whose lines go on across it. Made in
+one picture, such an edit moves it against the others, which composing or
 expanding them refuses (misaligned); made alike, it is checked as any
 other. A check too long for one shard splits between two test classes,
 each trying one kind of edit and pinning its summary, `only="lines and

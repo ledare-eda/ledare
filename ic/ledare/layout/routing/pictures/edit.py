@@ -2,7 +2,7 @@
 
 Usage, from the workspace (paths are relative to it):
     bazel run //ic/ledare/layout/routing/pictures:edit -- check FILE...
-    bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME...] [--over TOP] [FIRST-LAST]
+    bazel run //ic/ledare/layout/routing/pictures:edit -- ruler FILE [NAME...] [--over TOP]... [FIRST-LAST]
     bazel run //ic/ledare/layout/routing/pictures:edit -- COMMAND FILE NAME AT [COUNT]
     bazel run //ic/ledare/layout/routing/pictures:edit -- move-column FILE NAME COLUMN BEFORE
     bazel run //ic/ledare/layout/routing/pictures:edit -- swap-columns FILE NAME A B
@@ -26,7 +26,9 @@ overlay, make the same edit in each, then run check and the block's tests.
 
 ruler stacks several NAMEs, and with --over draws the picture TOP over them,
 as overlay() does: TOP's lines stand under the lines they draw on, marked by
-its layer, and what it covers without connecting follows the picture.
+its layer, and what it covers without connecting follows the picture. Each
+--over draws another TOP over those before it, in the order given, as
+overlay(overlay(below, first), second) does.
 """
 
 from __future__ import annotations
@@ -85,8 +87,9 @@ def _column(at: str) -> int | str:
 
 
 def _ruler(found: Sequence[Source], file: str, rest: Sequence[str]) -> int:
-    """Print the pictures that ``rest`` names, stacked, with ``--over TOP``
-    drawn over them, with a ruler; then, with an overlay, what it covers."""
+    """Print the pictures that ``rest`` names, stacked, with each ``--over
+    TOP`` drawn over them in order, with a ruler; then, with an overlay,
+    what it covers."""
     names: list[str] = []
     window: list[str] = []
     tops: list[str] = []
@@ -98,10 +101,10 @@ def _ruler(found: Sequence[Source], file: str, rest: Sequence[str]) -> int:
             window.append(arg)
         else:
             names.append(arg)
-    if len(tops) > 1 or len(window) > 1 or any(a.startswith("-") for a in tops + names):
+    if len(window) > 1 or any(a.startswith("-") for a in tops + names):
         print(__doc__, file=sys.stderr)
         return 2
-    top = _picture(found, tops[0], file) if tops else None
+    over = [_picture(found, top, file) for top in tops]
     below = [_picture(found, name, file) for name in names] or [
         _picture(found, None, file)
     ]
@@ -120,7 +123,7 @@ def _ruler(found: Sequence[Source], file: str, rest: Sequence[str]) -> int:
             vertical=below[0].vertical,
         )
     )
-    if top is not None:
+    for top in over:
         picture = overlay(picture, top.parsed())
     columns = None
     if window:

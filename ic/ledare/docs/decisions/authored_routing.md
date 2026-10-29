@@ -1477,16 +1477,26 @@ order which only a wire standing at its ends implies, and so is each
 verdict's count. An edit that fails to expand fails the test. A check too
 long for one shard is split by kind of edit (`only`): the edits of lines and
 columns in one test class, the moves and swaps in another, each pinning its
-own summary, so that the two still try every edit. *Rejected:*
-checking edits against the declarations in the tools, which would have to run
-the block's layout code; expanding without the declarations (a line inserted
-in the bank's crossing moves its axis, drops correspondences without a new
-entry in the asymmetric report, and changes what the bank draws); lowering
-every edit in the test, which takes minutes per block; failing every edit that
-changes the routing (a swap that changes which column faces a row is the
-picture's meaning); judging an order implied through steps on other layers
-(an order lost on m2 would pass for one on m3); splitting a check by ranges
-of positions (a constant's counts would add up only across the shards'
+own summary, so that the two still try every edit. A composition draws as many
+overlays as the block does, each over those before it (`Composition`'s `top`,
+a constant or a tuple of them in order), and the test sees every one: an edit
+of one constant moves it against what each other draws on its lines, which
+only the whole composition shows, and expanded without an overlay, the picture
+isn't the one the block draws. Where a block joins two vias over a label on
+two layers, each join, a run on its layer, takes an overlay of its own, as a
+cell holds one glyph; without either overlay, the lowering keeps the two vias
+apart on that layer. *Rejected:* checking edits against the declarations in
+the tools, which would have to run the block's layout code; checking each
+overlay over the stack in a composition of its own (each would expand a
+picture that the block doesn't draw, and an edit's misalignment against the
+other overlay would go unseen); expanding without the declarations (a line
+inserted in the bank's crossing moves its axis, drops correspondences without
+a new entry in the asymmetric report, and changes what the bank draws);
+lowering every edit in the test, which takes minutes per block; failing every
+edit that changes the routing (a swap that changes which column faces a row is
+the picture's meaning); judging an order implied through steps on other layers
+(an order lost on m2 would pass for one on m3); splitting a check by ranges of
+positions (a constant's counts would add up only across the shards'
 summaries).
 
 **A move or a swap of columns changes only the moved columns' order against
