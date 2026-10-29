@@ -1198,11 +1198,12 @@ where part of the proposal is built.
    changed the crossing cases' pins and failed the latch's symmetry check
    on sky130A (decisions/authored_routing.md, "A port marked `↕`
    exports its whole column, end to end; ..."). A port that isn't a strap and that the
-   schematic gives no edge may still be drawn to one edge, which the rows
-   engine refused and nothing checks now: the resistor-load
-   preamplifier's picture drew its inputs and `ibias` to the bottom edge
-   with no edge in its schematic until its review declared
-   `edge="bottom"` (!210; framework_feedback.md, "Footguns"). A port
+   schematic gives no edge may be drawn to one edge, which the rows
+   engine refused: explain notes it, and `draw` doesn't refuse it
+   (decisions/layout_library.md, "Where a parent joins a port is the
+   schematic's, ..."), as the resistor-load preamplifier's picture drew
+   its inputs and `ibias` to the bottom edge with no edge in its schematic
+   until its review declared `edge="bottom"` (!210). A port
    exports a wire, never a terminal, as `Design.export` may, and a run
    that ends at a port alone has nothing to hold its end, so a draft of
    the voltage divider's pictures drew its input's pin as an `m1` run from

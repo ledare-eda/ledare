@@ -421,15 +421,19 @@ data (a new kind of shape, where the rules already say it from the shapes).
 **Where a parent joins a port is the schematic's, on the port, and a
 layout's pins must keep it.** A port declares the edge where a parent
 joins it, `out("outp", edge="top")` (`Port.edge` in circuit.proto, `TOP`,
-`BOTTOM`, `LEFT` or `RIGHT`); a port that declares none may be joined
-anywhere along the cell's height. The edges are the cell's own, before a
-parent turns it.
+`BOTTOM`, `LEFT` or `RIGHT`); a port that declares none promises a parent
+no edge, and a parent joins it where its pins are, which its layout
+chooses, at one edge or none, as explain notes (`@out: port out, reaching
+only the cell's top edge, which the schematic doesn't declare: ...`). The
+edges are the cell's own, before a parent turns it.
 That is intent, which the layout's technique must keep, so it is in the
 schematic, as symmetric and mirrored pairs are (the schematic declares
 what must hold and the layout chooses techniques that satisfy it; see
 [concepts.md](../concepts.md#symmetry-and-matching)): a search
 varies how far pins reach within the edges that the schematic declares,
-and can't settle on pins that serve no parent. A parent reads it from
+and can't settle on pins that serve no parent; a port without an edge has
+the pins that its layout draws, which a sweep changes only by choosing
+another layout. A parent reads it from
 the module of the block it places (`Block.edges`), as it reads the
 ports. It is part of the circuit and its hash, so a block that declares
 other edges is another module, with a cell of its own: two parents that
@@ -454,11 +458,20 @@ intent that is to bound it); the parent saying where it joins each
 instance (a block's cell is drawn once, from its own module, for every
 instance); an `Intent` in the circuit, as pairs are (a port has one edge, and on the
 port nothing needs checking: no second declaration, no port that
-doesn't exist); a port without a declared edge as one whose pins a
-layout may shorten to either edge (a search would then cut every block's pins
-toward edges that no parent asked for, and pins that reach opposite
-edges may leave a parent no height where `connect` can join them; a
-block whose parent is known declares the edge in one word).
+doesn't exist); refusing a pin that reaches one edge only of a port that
+declares none, as the rows engine did, which
+proposals/framework_feedback.md proposed of a picture's arrow in `draw`
+once the resistor preamplifier's review had asked for its edges (!210):
+it would only move earlier, to blocks that no parent places, what
+`connect` refuses once a parent places one, pins that don't overlap,
+saying where each runs, while `hierarchy_test`'s chain joins two of
+Ledare's stages whose ports declare none and whose pins reach one edge
+each; the blocks that draw one, the power switch's `sleep`, `vdd` and
+`vvdd` and the divider's `out`, no parent places, and the divider's two
+pictures take `out` to opposite edges from where its legs meet, while its
+authored construction, of the same schematic, reaches none; and the edge
+is a parent's intent, which a block without a parent would make up, where
+a block whose parent is known declares it in one word.
 
 **`finish` checks the pins from the drawn cell.** `pinning.unreached`
 checks that each port with an edge has a pin that reaches that edge of

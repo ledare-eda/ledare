@@ -503,13 +503,13 @@ tracks, for `vdd`'s metal over 2.67 % of the pair's gates, a quiet net
 on the axis over the pair's tail, can't stand inside the pair's
 diffusion, so it stands as two, one beside each end of the pair.
 `vdd`'s metal over the pair, all of it on gf180mcuD and most of the
-12.5 % on sky130A, is its pin's, which spans the cell as the schematic
-lets a parent join the supplies anywhere: a scratch layout of the same
-rows with `vdd`'s pin reaching the top edge only, where its tap row and
-the PMOS are, has none of other nets' metal over the pair on gf180mcuD
-and the clock's 1.04 % on sky130A, in the same cells; that needs the
-schematic to say where a parent joins `vdd`, which the StrongARM's
-README weighs. The 3-sigma
+12.5 % on sky130A, is its pin's, which spans the cell, so that a parent
+joins the supplies at any height: a scratch layout of the same rows with
+`vdd`'s pin reaching the top edge only, where its tap row and the PMOS
+are, has none of other nets' metal over the pair on gf180mcuD and the
+clock's 1.04 % on sky130A, in the same cells; but a parent could then
+join `vdd` at the top edge only, which the schematic would declare, as
+the StrongARM's README weighs. The 3-sigma
 offsets of the specs' 30 to 100 Monte Carlo samples don't rank the
 layouts: clear changes no device, and the samples deal each device's
 values by its identity (netlists_and_simulation.md, "Mismatch is dealt by
@@ -1138,10 +1138,9 @@ with its sweep.
 **The OTA's pins are where its picture exports them, for now.** Its pins
 are pieces of the picture's routing: `out`'s m3 trunk between the load
 and the pair, the inputs' m2 stubs, and the diode's and the supplies' m1
-straps. The ports declare no edge, and these pins fall short of what
-that promises, that a parent may join them anywhere along the cell's
-height (layout_library.md, "Where a parent joins a port is the
-schematic's"): placed in a parent, `connect` finds no room for `ibias`'s
+straps. The ports declare no edge, so they promise a parent none, and
+these pins serve few (layout_library.md, "Where a parent joins a port is
+the schematic's"): placed in a parent, `connect` finds no room for `ibias`'s
 wire on either PDK, can't run one wire across the inputs' stubs, 0.14 µm
 tall, on SKY130, and in a follower can't join `inn` to `out` on either,
 as their pins don't overlap in height. `vdd`'s pin, the strap on
@@ -1697,9 +1696,8 @@ keep apart from the via of the collector that takes that source
 it, which left `ibias`'s pin 0.99 µm tall, too short for `Layout.connect`
 to find a height for a parent's wire on it; the inputs and `ibias` drawn
 to the bottom edge with no edge in the schematic, as this picture first
-had them, which a parent's author would read as joined anywhere
-(layout_library.md, "Where a parent joins a port is the schematic's, on
-the port, ...").
+had them, which promised a parent none (layout_library.md, "Where a
+parent joins a port is the schematic's, on the port, ...").
 
 ## Capacitor array
 

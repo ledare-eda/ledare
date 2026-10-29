@@ -27,11 +27,14 @@ from ic.ledare.layout.routing.metric import ConstraintError
 from ic.ledare.layout.routing.pictures import (
     Drawn,
     Expansion,
+    Explained,
     Picture,
     PictureError,
     Symmetry,
+    contacts,
     draw,
     expand,
+    explaining,
     mirror_x,
     parse,
     supplies_test_pb2,
@@ -431,6 +434,45 @@ class StrapTest(unittest.TestCase):
             r"@vss: port vss, exporting the whole column through \S+, from "
             r"ground\.landing to the cell's top edge",
         )
+
+    def test_a_pin_that_reaches_one_edge_only_is_noted(self) -> None:
+        """vss, which the schematic declares no edge for, is noted where
+        its pin reaches one edge only: as a column or the strap's wire that
+        its port stands beside, to the top edge, or as the rail with one
+        arrow, to the right; but not as the strap from edge to edge, nor as
+        the rail to the left and the right edges."""
+
+        def noted(side: str) -> str:
+            return (
+                f"@vss: port vss, reaching only the cell's {side} edge, which the "
+                "schematic doesn't declare: a parent that is to join it there "
+                f'needs edge="{side}"'
+            )
+
+        for label, picture, found in (
+            ("strap", STRAP, []),
+            ("rail", RAILS, []),
+            ("column", _without_bottom_arrow(STRAP), [("L3C29", noted("top"))]),
+            ("wire", STRAP.replace("@vss↕", "@vss "), [("L3C29", noted("top"))]),
+            (
+                "rail to the right",
+                RAILS.replace("←[", " ["),
+                [("L8C28", noted("right"))],
+            ),
+        ):
+            with self.subTest(picture=label):
+                layout, native = _placed("gf180mcuD")
+                expansion = _expanded(layout, native, picture)
+                with explaining(), self.assertRaises(Explained) as caught:
+                    draw(layout, expansion, native)
+                self.assertEqual(
+                    [
+                        (contacts.at(cell), note)
+                        for cell, note in caught.exception.expansion.notes
+                        if "doesn't declare" in note
+                    ],
+                    found,
+                )
 
 
 def _without_bottom_arrow(picture: str) -> str:

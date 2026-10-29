@@ -389,8 +389,8 @@ class Layout:
                 )
             if pin.port not in edges:
                 raise LayoutError(
-                    f"the schematic declares no edge for {pin.port}, so a parent may "
-                    "join it anywhere: where its pin stands along an edge means "
+                    f"the schematic declares no edge for {pin.port}, so it promises a "
+                    "parent none: where its pin stands along an edge means "
                     f"nothing; declare edge= on the port, or don't state {pin.port}"
                 )
             if pin.port in positions:
