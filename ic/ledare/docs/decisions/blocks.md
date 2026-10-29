@@ -1550,6 +1550,41 @@ spacing, or a track's height); `stage_gap` at the rows engine's value
 between envelopes (the wells nearer); `compensation_extra_gap` kept as an
 addition (the lowering derives the room).
 
+**On gf180mcuD the Miller OTA's supplies and output are 0.9 µm wide, and
+its rails as tall, as electromigration asks of a landing's cuts.** Its
+parameters state the width of `vdd`'s and `vss`'s wires from `m2` up and
+of `out`'s on `m2` and `m3` (`wire_width`, `width(...)` in its picture's
+techniques), and the tap rows' rails' height (`rail_width`,
+`place_frames(rail_widths=...)`), 0.9 µm on gf180mcuD and unset on
+sky130A, whose least widths pass (decided on !262, step 7 of
+proposals/electromigration.md). A parent may join a supply at one strap,
+which then carries up to 0.521 mA, and where it lands on a rail 0.43 mA,
+more than two cuts of `via1` or `via2` carry at 0.18 mA a cut: 0.9 µm is
+the least in which the lowering draws a landing between two such wires,
+or on a rail as tall, as 2 x 2 cuts, and its strap then carries 0.58 mA
+per µm, 0.86 of the limit. `out`'s strap and its drains' tracks carry
+the second stage's 0.377 mA, whose landings need 2 x 2 cuts too, but its
+run onto CC's bottom plate is `m5`, within the plate's 0.44 µm window,
+which carries no DC current: so its width names its layers (`layers=`,
+!260). The frames' top rails, which one `m2` run joins, stand as tall
+alike, and that run lands on the core's rail beyond its bracket, where
+the two landings' wide pads within it didn't fit beside `inp`'s column.
+The cell is 15.1 % larger, 2226 µm² against 3500 µm²; the README's
+"Electromigration" gives the figures. A width over the second stage's
+columns alone would leave `out`'s lane and feeds at their least and save
+28 µm², which no statement draws yet: !260 builds widths per layer, and a
+follow-up weighs widths per region (authored_routing.md, "A picture's
+width names the metals that it sizes, ..."). *Rejected:* 0.88 µm or less
+(each landing one cut, 2.38 of the limit); 0.9 µm wires on 0.38 µm rails
+(a landing 1 x 2 cuts, about 0.21 mA a cut); a width of `out`'s whole net
+(the lowering refuses its `m5` in the plate's window); `out` at its least
+width, its current split over several columns (the tracks' labels leave
+no room for them, and each one-cut landing's share would be the solve's);
+taller rails only where the current is most (the frames' top rails must
+stand as tall alike, and the core's well rail, which carries least, drawn
+at its least leaves the cell as tall); one parameter per net (each of the
+three needs 0.9 µm for its arrays).
+
 ## Folded cascode
 
 **The folded cascode's pairs cross the axis each in the channel of its

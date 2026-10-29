@@ -48,3 +48,25 @@ bias_current { amperes: 20e-6 }
 # kept it, the pair's well-edge sums within the precise level's tolerance
 # (README.md, "Layout").
 stage_gap { um: 5.86 }
+
+# vdd's and vss's wires from m2 up, and out's on m2 and m3, 0.9 um wide,
+# for GF180MCU's electromigration limits at the use's 125 C (README.md,
+# "Electromigration"): 0.67 mA per um of m2 and m3, and 0.18 mA a cut of
+# via1 and via2. A parent may join a supply at one strap, which then
+# carries vdd's 0.521 mA at ff and 1.1 of the supply, 0.58 mA per um, 0.86
+# of the limit (0.78 um would reach it), and where a strap lands on a rail
+# up to 0.43 mA, which needs three cuts at each level: two 0.26 um cuts
+# 0.26 um apart, in pads 0.06 um beyond them, need 0.90 um, and where two
+# wires of this width meet, or one meets a rail as tall (rail_width), the
+# lowering fills the square with 2 x 2 cuts, 0.11 mA each at most, 0.61;
+# at 0.88 um each such via would be one cut, 2.38 of the limit. out's
+# strap carries the second stage's 0.377 mA between its drains' tracks,
+# whose landings take 2 x 2 cuts of via2 too (0.52); its run onto CC's
+# bottom plate is m5, which the plate's 0.44 um window holds at its least.
+wire_width { um: 0.9 }
+# Each tap row's m1 rail 0.9 um tall, from 0.38: a strap that lands on it
+# takes two rows of cuts, as wire_width says, and the core's top rail
+# carries up to 0.41 mA along it where vdd's strap is joined alone, 0.68 of
+# the limit (0.62 um would reach it), and the second stage's ground rail
+# 0.38 mA, 0.63. The frames' top rails, joined by one m2 run, are as tall.
+rail_width { um: 0.9 }

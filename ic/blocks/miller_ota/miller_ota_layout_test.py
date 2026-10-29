@@ -24,6 +24,7 @@ from ic.blocks.miller_ota.miller_ota_pb2 import MillerOtaParameters
 from ic.ledare.layout.layout import Layout, LayoutError
 from ic.ledare.layout.routing.pictures import parse
 from ic.ledare.pdk import pdk as pdks
+from ic.ledare.units import length_nm
 
 PDKS = miller_ota_parameters.PROCESSES
 
@@ -107,6 +108,53 @@ class MillerOtaLayoutTest(unittest.TestCase):
                     frames["compensation"].envelope.x0 - frames[before].envelope.x1,
                     9000,
                 )
+
+    def test_the_second_stages_current_runs_on_wires_as_wide_as_stated(
+        self,
+    ) -> None:
+        # On gf180mcuD the supplies' and out's straps as wide as wire_width
+        # states, and every tap row's rail as tall as rail_width states;
+        # out's run onto CC's bottom plate at m5's least, which the plate's
+        # window holds, as the width leaves m5 out. sky130A states neither.
+        for pdk_name in PDKS:
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name)
+                wide = length_nm(p.wire_width) if p.HasField("wire_width") else None
+                tall = length_nm(p.rail_width) if p.HasField("rail_width") else None
+                self.assertEqual(
+                    (wide is not None, tall is not None),
+                    (pdk_name == "gf180mcuD",) * 2,
+                )
+                layout = Layout(miller_ota(p, pdk), pdk)
+                native = draw_miller_ota(p, layout).native
+                cell = layout.finish()
+                tech = layout.tech
+                straps = {
+                    pin.rect.width
+                    for pin in cell.pins
+                    if pin.net in ("out", "vdd", "vss")
+                }
+                self.assertEqual(straps, {wide or tech.width("m3")})
+                rails = {
+                    r.declaration.name: r.rail.shape.rect.height
+                    for r in native.rows
+                    if r.rail is not None and r.declaration.name != "rz"
+                }
+                if tall is None:
+                    self.assertEqual(dict(native.rail_widths), {})
+                else:
+                    self.assertEqual(set(rails.values()), {tall})
+                    self.assertEqual(dict(native.rail_widths), rails)
+                    m5 = [
+                        s.rect
+                        for s in cell.shapes
+                        if s.layer == "m5" and s.net == "out"
+                    ]
+                    self.assertTrue(m5)
+                    self.assertEqual(
+                        min(min(r.width, r.height) for r in m5), tech.width("m5")
+                    )
 
     def test_sky130a_rails_stand_level(self) -> None:
         # vss runs from the core's ground rail to the resistor's tap's along

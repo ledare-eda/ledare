@@ -4,8 +4,9 @@ Status: a design that the user has decided
 ([Decisions](#decisions)); steps 1 to 6 and 8 are built (!233, !238,
 !249, !250, !254, !256, !255), their decisions recorded in
 decisions/specs.md, decisions/verification.md and
-decisions/pdks_and_tools.md, and step 7 for the voltage divider (!258),
-recorded in decisions/blocks.md; the rest isn't. A probe in `scratch/`
+decisions/pdks_and_tools.md, and step 7 for the voltage divider (!258)
+and the Miller OTA (!262, on !260's widths per layer), recorded in
+decisions/blocks.md; the rest isn't. A probe in `scratch/`
 built the network that it proposes and measured what the check would
 find, and steps 2 to 6's and 8's checks measured it again ([What it
 would find today](#what-it-would-find-today)).
@@ -1359,6 +1360,17 @@ order in which they're built is their own: step 8 is built before step
    61.3 µm², from 45.8 and 56.8, within the 67 µm² of its requirements,
    and it draws 187 µA rather than 224. sky130A keeps its pictures, at
    0.42 of its limits.
+   **Built for the Miller OTA** (!262): on gf180mcuD its supplies' wires
+   from `m2` up, and `out`'s on `m2` and `m3`, are 0.9 µm wide
+   (`wire_width`), and its tap rows' rails as tall (`rail_width`), so
+   that each landing is 2 x 2 cuts. `out`'s run onto CC's bottom plate is
+   `m5` within the plate's 0.44 µm window, which a whole-net width would
+   widen past, so its width names its layers, which !260 added
+   (`width(nets, nm, layers=...)`). Its worst wire is 0.86 of its limit,
+   a `vdd` strap joined at one end, from 2.78; it lists none. Its cell is
+   2226 µm², from 1934, within the 3500 µm² of its requirements, and every
+   requirement passes, the figures after layout a little nearer the
+   schematic's. sky130A is unchanged, at 0.60 of its limits.
 8. **The resistors' corners**, after step 4 and before step 7's fixes:
    the separate dimension of conditions that decisions/pdks_and_tools.md
    promises ("Corners vary MOSFETs only"), on both PDKs, from their

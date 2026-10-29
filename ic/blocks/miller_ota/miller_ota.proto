@@ -48,6 +48,19 @@ message MillerOtaParameters {
   // as the rules and the routing let them be. It keeps CC's bottom plate,
   // on out, from the inputs' wiring (README.md, "Layout").
   ledare.Length compensation_gap = 22;
+  // How wide the layout draws vdd's and vss's wires from m2 up, and out's
+  // on m2 and m3 (OUT_LAYERS), which carry the second stage's current
+  // (width(...) in its pictures): the supplies' and out's straps, the lanes
+  // and runs that join the frames' supplies, and the tracks that collect
+  // the second stage's drains. out's run onto CC's bottom plate, on the
+  // metal above it, keeps its least. Unset, each layer's least width; set,
+  // more than 0.
+  ledare.Length wire_width = 23;
+  // How tall the layout draws the tap rows' m1 rails, which the rows'
+  // sources strap to and the supplies' straps land on (place_frames's
+  // rail_widths). Unset, the least that holds a via's pad; set, more than
+  // 0.
+  ledare.Length rail_width = 24;
 }
 
 // What a use requires of the Miller OTA, as the amplifier of the

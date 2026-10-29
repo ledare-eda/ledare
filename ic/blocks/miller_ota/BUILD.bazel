@@ -30,7 +30,7 @@ _DUMMIES = "each interdigitated row's end fingers, one of each member, end its d
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.316 against 0.279 fF on gf180mcuD)"
+_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.315 against 0.275 fF on gf180mcuD)"
 
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
 # each kept clear of other nets' metal, without dummies or a common
@@ -48,83 +48,6 @@ _MISMATCHES = {
     },
 }
 
-# The wires and vias of the pictures that carry more current than
-# GF180MCU's limits at the use's 125 C allow, at the DC state that the
-# spec declares, at every MOSFET corner with every passive corner and each
-# supply of the use (ic/ledare/layout/electromigration), each with the
-# worst ratio to its limit that the electromigration test accepts: the
-# pictures draw the
-# supplies' and the output's straps, rails and tracks at their layers'
-# least widths, with one via where each lands, and the second stage's
-# 0.377 mA and the supplies' 0.501 to 0.521 mA overload them, the most at
-# ff and 1.1 of the supply, 1.5 % more than at tt and the nominal supply.
-# The pictures can state widths (`width`), which step 7 of
-# proposals/electromigration.md does in a change of its own.
-_AT = " at ff and 1.1 of the supply"
-
-_FIX = "; the pictures state no width yet"
-
-_OVERCURRENTS = {
-    "out": {
-        "m2": {
-            "at_most": 1.05,
-            "why": "a track, 0.28 um, m2's least width, carries half the second stage's current to its strap, 0.674 mA per um, 1.01 of its limit" + _AT + _FIX,
-        },
-        "m3": {
-            "at_most": 2.05,
-            "why": "its strap, 0.28 um, m3's least width, carries the second stage's 0.377 mA, 1.35 mA per um, 2.01 of its limit" + _AT + _FIX,
-        },
-        "via2": {
-            "at_most": 2.1,
-            "why": "one via2 where the second stage's drains reach its strap carries 0.377 mA, 2.10 of its limit" + _AT + _FIX,
-        },
-    },
-    "vdd": {
-        "m1": {
-            "at_most": 1.65,
-            "why": "its top rail, 0.38 um, carries 1.09 mA per um toward a strap, 1.63 of its limit" + _AT + _FIX,
-        },
-        "m2": {
-            "at_most": 2.05,
-            "why": "a track, 0.28 um, m2's least width, carries 1.35 mA per um where it meets the top rail, 2.01 of its limit" + _AT + _FIX,
-        },
-        "m3": {
-            "at_most": 2.8,
-            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.521 mA where it is joined at one end, 1.86 mA per um, 2.78 of its limit" + _AT + _FIX,
-        },
-        "via1": {
-            "at_most": 2.4,
-            "why": "one via1 where a strap lands on the top rail carries 0.429 mA, 2.38 of its limit" + _AT + _FIX,
-        },
-        "via2": {
-            "at_most": 2.4,
-            "why": "one via2 where a strap lands on the top rail carries 0.429 mA, 2.38 of its limit" + _AT + _FIX,
-        },
-    },
-    "vss": {
-        "m1": {
-            "at_most": 1.5,
-            "why": "a rail, 0.38 um, carries 0.993 mA per um toward a strap, 1.48 of its limit" + _AT + _FIX,
-        },
-        "m2": {
-            "at_most": 2.05,
-            "why": "a track, 0.28 um, m2's least width, carries 1.35 mA per um, 2.01 of its limit" + _AT + _FIX,
-        },
-        "m3": {
-            "at_most": 2.7,
-            "why": "a strap, 0.28 um, m3's least width, carries the supply's 0.501 mA where it is joined at its middle, 1.79 mA per um, 2.67 of its limit" + _AT + _FIX,
-        },
-        "via1": {
-            "at_most": 2.1,
-            "why": "one via1 where a strap lands on a rail carries 0.377 mA, 2.10 of its limit" + _AT + _FIX,
-        },
-        "via2": {
-            "at_most": 2.1,
-            "why": "one via2 where a strap lands on a rail carries 0.377 mA, 2.10 of its limit" + _AT + _FIX,
-        },
-    },
-}
-
 ledare_block(
     name = "miller_ota",
     srcs = [
@@ -139,7 +62,6 @@ ledare_block(
         "gf180mcuD": _MISMATCHES,
         "sky130A": _MISMATCHES,
     },
-    known_overcurrents = {"gf180mcuD": _OVERCURRENTS},
     layout = "miller_ota_layout:miller_ota_layout",
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Before and after").
@@ -198,15 +120,20 @@ picture_explain(
 # //ic/framework_tests:miller_ota_picture_test.
 py_test(
     name = "miller_ota_layout_test",
-    # It draws the layout twelve times, in 27 s at a load average below 10
-    # on 32 cores; as small, it timed out at 60 s at a load average of 65 to
-    # 80.
+    # It draws the layout 14 times, 8 of them on gf180mcuD, in 51 s at a
+    # load average of 7 to 11 on 32 cores. Before gf180mcuD's wires and
+    # rails were 0.9 um wide it drew it 12 times in 27 s; the two draws
+    # that check the widths took about 6 s of the rise, and gf180mcuD's
+    # gaps, which grow to the wide wires' room in 17 lowerings rather than
+    # 5, the rest. As small, it timed out at 60 s at a load average of 65
+    # to 80.
     size = "medium",
     srcs = ["miller_ota_layout_test.py"],
     deps = [
         ":miller_ota",
         ":miller_ota_parameters",
         ":miller_ota_py_pb2",
+        "//ic/ledare:units",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing/pictures",
         "//ic/ledare/pdk",
