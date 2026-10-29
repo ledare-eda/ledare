@@ -281,6 +281,31 @@ message ElectromigrationReport {
   // to metal, beside what it measured. Empty where neither. The test fails
   // on it, and a sweep's `em` column says "error".
   string error = 9;
+  // How the pair splits its current at each DC state that holds an input
+  // of a differential pair above its mirror image (`steered=`), for
+  // people: informational, which nothing is held to.
+  repeated SteeredSplit steered = 11;
+}
+
+// How a differential pair splits its current at a DC state that its spec
+// marks steered: through the MOSFETs of the block's own netlist whose gates
+// are on the input that the state holds high, and on its mirror image, at
+// the condition where the split is the most even.
+message SteeredSplit {
+  // The DC state, by the name of the spec's method that builds it.
+  string state = 1;
+  // The input that it holds above its mirror image, and the image.
+  string input = 2;
+  string image = 3;
+  // The MOSFETs whose gates are on each.
+  repeated string input_devices = 4;
+  repeated string image_devices = 5;
+  // Of the current through all of their drains, the share through the
+  // input's, and that current, in amperes, at `condition`, as
+  // `Condition.describe` says it.
+  double input_share = 6;
+  double amperes = 7;
+  string condition = 8;
 }
 
 message NetCurrent {

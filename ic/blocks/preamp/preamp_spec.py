@@ -56,7 +56,7 @@ class PreampSpec(
     Spec[PreampParameters, PreampRequirements],
     no_activity=(
         "biased at DC: an amplifier whose supply current is its bias, which "
-        "its DC state carries"
+        "its DC states carry, balanced and steered either way"
     ),
 ):
     def _bench(self, condition: Condition) -> PreampBench:
@@ -86,6 +86,26 @@ class PreampSpec(
         simulates the preamplifier: where the symmetry test compares the
         drops in the wiring of its pair and loads."""
         return self._bench(condition).testbench()
+
+    def _steered(self, condition: Condition, sign: int) -> Block:
+        """The inputs held apart by the large input, half the supply
+        (`large_input_per_supply`), of `sign`, as a SAR holds them while
+        its residue is large, a decision period at least and the same sign
+        through a run near full scale: the whole tail through one load and
+        its output, the most current that each carries for longer than a
+        decision (README.md, "Electromigration")."""
+        large = self.requirements.large_input_per_supply * condition.vdd
+        return self._bench(condition).testbench(held=sign * large)
+
+    @operating_point(steered="inp")
+    def steered_outn(self, condition: Condition) -> Block:
+        """inp above inn: the whole tail through outn's load, M3."""
+        return self._steered(condition, 1)
+
+    @operating_point(steered="inn")
+    def steered_outp(self, condition: Condition) -> Block:
+        """inn above inp: the whole tail through outp's load, M4."""
+        return self._steered(condition, -1)
 
     @spec(pvt, benches=((_bench, PreampBench.measure.call()),))
     def test_frequency_response(self, condition: Condition, bench: PreampBench) -> None:

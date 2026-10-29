@@ -39,7 +39,12 @@ on each method that builds a period of its activity, as the inverter's
 input cycling at its use's rate, or `no_activity="why"`, as a current
 mirror, biased at DC, has none. A spec that answers either question
 neither way fails when its class is defined (decisions/specs.md, "The
-hooks that a check reads are declared, ...").
+hooks that a check reads are declared, ..."). A block whose schematic has
+a differential pair at its inputs also says which of its states and
+activities hold an input above its mirror image (`steered="inp"`), or why
+its use doesn't (`no_steering="why"`), which the electromigration test
+checks (decisions/specs.md, "A block with a differential pair at its
+inputs declares its steered states, ...").
 """
 
 from __future__ import annotations
@@ -125,6 +130,7 @@ class Spec(Generic[P, R]):
         *,
         no_operating_point: str | None = None,
         no_activity: str | None = None,
+        no_steering: str | None = None,
     ) -> None:
         """Checks that the class derives from Spec directly and says
         whether its block has DC states, `@operating_point` on the methods
@@ -132,10 +138,13 @@ class Spec(Generic[P, R]):
         whether it switches, `@activity` on the methods that build its
         periods of activity, or `no_activity`, why it has none, each a
         keyword of its class statement (see `operating_point` and
-        `activity`)."""
+        `activity`); and that it doesn't both mark hooks `steered` and say
+        why its use holds no input above its mirror image, `no_steering`,
+        which the electromigration test asks of a block with a differential
+        pair at its inputs (see `operating_point`)."""
         super().__init_subclass__()
         _check_direct(cls)
-        _answer(cls, no_operating_point, no_activity)
+        _answer(cls, no_operating_point, no_activity, no_steering)
 
     def __init__(
         self,
@@ -345,18 +354,50 @@ _OPERATING_POINT_ATTRIBUTE = "_ledare_operating_point"
 _ACTIVITY_ATTRIBUTE = "_ledare_activity"
 _REFUSAL_ATTRIBUTE = "_ledare_no_operating_point"
 _NO_ACTIVITY_ATTRIBUTE = "_ledare_no_activity"
+_NO_STEERING_ATTRIBUTE = "_ledare_no_steering"
 _STATES_ATTRIBUTE = "_ledare_dc_states"
 _ACTIVITIES_ATTRIBUTE = "_ledare_activities"
 
 S = TypeVar("S", bound="Spec[Any, Any]")
 
 
+def _inputs(steered: str | Sequence[str], hook: str) -> tuple[str, ...]:
+    """The inputs that a hook's `steered` names, each once; raises
+    ValueError for a blank one or one named twice."""
+    names = (steered,) if isinstance(steered, str) else tuple(steered)
+    for input_name in names:
+        if not isinstance(input_name, str) or not input_name.strip():
+            raise ValueError(
+                f"{hook}(steered=...) names an input port, not {input_name!r}"
+            )
+    if len(set(names)) < len(names):
+        raise ValueError(f"{hook}(steered={steered!r}) names an input twice")
+    return names
+
+
 class _Declaration:
     """What `operating_point` marks a method with: whether it builds the
-    typical state."""
+    typical state, and the input that it holds above its mirror image, if
+    any."""
 
-    def __init__(self, typical: bool) -> None:
+    def __init__(self, typical: bool, steered: str | None) -> None:
+        if typical and steered is not None:
+            raise ValueError(
+                f"@operating_point(typical=True, steered={steered!r}): the "
+                "typical state is where the block typically runs, where the "
+                "symmetry test takes the drops, and steered, its pair's tail runs "
+                "through one side; declare the steered state beside it"
+            )
+        if steered is not None and not isinstance(steered, str):
+            raise ValueError(
+                f"@operating_point(steered={steered!r}): a DC state holds one "
+                "input above its mirror image; an activity may hold each in "
+                "turn, @activity(steered=(...))"
+            )
         self.typical = typical
+        self.steered = (
+            None if steered is None else _inputs(steered, "@operating_point")[0]
+        )
 
     def __call__(
         self, method: Callable[[S, Condition], Block]
@@ -365,7 +406,9 @@ class _Declaration:
         return method
 
 
-def operating_point(*, typical: bool = False) -> _Declaration:
+def operating_point(
+    *, typical: bool = False, steered: str | None = None
+) -> _Declaration:
     """Declares a method of a Spec that builds its block at a DC state: a
     testbench that places `dut` once, with what holds it there, as a bench
     of the spec's tests does at the inputs that they use, at `condition`:
@@ -399,19 +442,43 @@ def operating_point(*, typical: bool = False) -> _Declaration:
     A refusal is a fact of the circuit, not an excusal: the symmetry test
     then has no currents for the drops of the block's matched groups, and
     fails for those that ask for them unless the block's
-    `known_mismatches` lists them."""
-    return _Declaration(typical)
+    `known_mismatches` lists them.
+
+    `steered` names the input port that the state holds above its mirror
+    image, by an input that steers the pair's whole tail through one side,
+    as a comparator's preamplifier is held while a SAR's residue is large:
+
+        @operating_point(steered="inp")
+        def steered_outn(self, condition: Condition) -> Block:
+            # inp half the supply above inn: the whole tail through outn's load.
+            large = self.requirements.large_input_per_supply * condition.vdd
+            return self._bench(condition).testbench(held=large)
+
+    A block whose schematic has a differential pair at its inputs, two
+    input ports that its symmetric or mirrored pairs map to each other, on
+    the gates of a source-coupled pair, holds each of them above the other
+    in a state or an activity that its spec marks so, or its spec says why
+    its use holds neither, in its class statement, `no_steering="why"`, as
+    a follower of a DC level's does; the electromigration test checks it,
+    and fails otherwise (decisions/specs.md, "A block with a differential
+    pair at its inputs declares its steered states, ..."). A spec can't
+    both mark a hook steered and refuse, and its typical state isn't
+    steered, as the symmetry test takes the drops at it."""
+    return _Declaration(typical, steered)
 
 
 @dataclass(frozen=True)
 class DcState:
     """A DC state of a block, which its spec declares (`operating_point`):
     the name of the method that builds its testbench, whether it is the
-    typical state, and the method."""
+    typical state, the method, and the input that it holds above its
+    mirror image, if it is steered."""
 
     name: str
     typical: bool
     method: Callable[[Any, Condition], Block]
+    # The input port that it holds above its mirror image, or None.
+    steered: str | None = None
 
     def testbench(self, instance: Spec[Any, Any], condition: Condition) -> Block:
         """The testbench of `instance`'s block at this state, at
@@ -449,9 +516,33 @@ class Activity:
         return self.transient.stop_s - self.period_s
 
 
+class _Switching:
+    """What `activity` marks a method with: the inputs that its period
+    holds above their mirror images, in turn, if any."""
+
+    def __init__(self, steered: tuple[str, ...]) -> None:
+        self.steered = steered
+
+
+_ActivityMethod = Callable[[S, Condition], Activity]
+
+
+@overload
+def activity(method: _ActivityMethod[S], /) -> _ActivityMethod[S]: ...
+
+
+@overload
 def activity(
-    method: Callable[[S, Condition], Activity],
-) -> Callable[[S, Condition], Activity]:
+    *, steered: str | Sequence[str]
+) -> Callable[[_ActivityMethod[S]], _ActivityMethod[S]]: ...
+
+
+def activity(
+    method: _ActivityMethod[S] | None = None,
+    /,
+    *,
+    steered: str | Sequence[str] = (),
+) -> _ActivityMethod[S] | Callable[[_ActivityMethod[S]], _ActivityMethod[S]]:
     """Declares a method of a Spec that builds a period of its block's
     activity (`Activity`) at `condition`: a testbench that places `dut`
     once, driven as its use drives it without pause, as a bench of the
@@ -485,18 +576,34 @@ def activity(
     A refusal is a fact of the circuit, not an excusal: a block whose spec
     refuses DC states and activities has nothing that the electromigration
     test reads, which fails unless its target says so,
-    `no_electromigration_check = "why"`."""
-    setattr(method, _ACTIVITY_ATTRIBUTE, True)
-    return method
+    `no_electromigration_check = "why"`.
+
+    `@activity(steered=...)` names the inputs that the period holds above
+    their mirror images, as `operating_point`'s `steered` does for a
+    state: one, as a comparator's run of a large input of one sign, or
+    both of a pair, in turn, as a switched-capacitor stage's amplifier
+    slews up and down:
+
+        @activity(steered=("inp", "inn"))
+        def slewing(self, condition: Condition) -> Activity: ..."""
+    names = _inputs(steered, "@activity")
+
+    def mark(method: _ActivityMethod[S]) -> _ActivityMethod[S]:
+        setattr(method, _ACTIVITY_ATTRIBUTE, _Switching(names))
+        return method
+
+    return mark if method is None else mark(method)
 
 
 @dataclass(frozen=True)
 class DeclaredActivity:
     """An activity of a block, which its spec declares (`activity`): the
-    name of the method that builds it, and the method."""
+    name of the method that builds it, the method, and the inputs that its
+    period holds above their mirror images, if any."""
 
     name: str
     method: Callable[[Any, Condition], Activity]
+    steered: tuple[str, ...] = ()
 
     def activity(self, instance: Spec[Any, Any], condition: Condition) -> Activity:
         """`instance`'s block's period of this activity at `condition`."""
@@ -514,8 +621,13 @@ def _declaration(value: object) -> _Declaration | None:
     return found if isinstance(found, _Declaration) else None
 
 
+def _switching(value: object) -> _Switching | None:
+    found = getattr(value, _ACTIVITY_ATTRIBUTE, None)
+    return found if isinstance(found, _Switching) else None
+
+
 def _is_activity(value: object) -> bool:
-    return getattr(value, _ACTIVITY_ATTRIBUTE, None) is True
+    return _switching(value) is not None
 
 
 def _check_direct(cls: type) -> None:
@@ -538,22 +650,34 @@ def _check_direct(cls: type) -> None:
         )
 
 
-def _reason(name: str, keyword: str, reason: str | None, what: str) -> None:
+def _reason(name: str, keyword: str, reason: str | None, why: str) -> None:
     """Raises ValueError for a refusal, `keyword`, without a reason."""
     if reason is not None and (not isinstance(reason, str) or not reason.strip()):
-        raise ValueError(f"{name}: {keyword} needs a reason, why the block has {what}")
+        raise ValueError(f"{name}: {keyword} needs a reason, {why}")
 
 
-def _answer(cls: type, reason: str | None, no_activity: str | None) -> None:
+def _answer(
+    cls: type,
+    reason: str | None,
+    no_activity: str | None,
+    no_steering: str | None,
+) -> None:
     """Finds the DC states and the activities that `cls` declares and keeps
-    them on it, with the reasons of its refusals, `reason` of DC states and
-    `no_activity` of activities; raises, saying what to change, if one of
-    its bases declares a hook, or it answers a question neither way
-    (hooks or a refusal) or both, or doesn't mark exactly one state
-    typical, or refuses without a reason."""
+    them on it, with the reasons of its refusals, `reason` of DC states,
+    `no_activity` of activities and `no_steering` of steered ones; raises,
+    saying what to change, if one of its bases declares a hook, or it
+    answers a question neither way (hooks or a refusal) or both, or marks
+    hooks steered and says that its use holds no input apart, or doesn't
+    mark exactly one state typical, or refuses without a reason."""
     name = cls.__qualname__
-    _reason(name, "no_operating_point", reason, "no DC state")
-    _reason(name, "no_activity", no_activity, "no activity")
+    _reason(name, "no_operating_point", reason, "why the block has no DC state")
+    _reason(name, "no_activity", no_activity, "why the block has no activity")
+    _reason(
+        name,
+        "no_steering",
+        no_steering,
+        "why the block's use holds no input above its mirror image",
+    )
     for base in cls.__mro__[1:]:
         for attribute, value in vars(base).items():
             if _declaration(value) is not None:
@@ -616,6 +740,20 @@ def _answer(cls: type, reason: str | None, no_activity: str | None) -> None:
             f"{name} declares activities ({', '.join(switching)}) and refuses "
             f"them, no_activity={no_activity!r}: a block switches or it doesn't"
         )
+    steered = sorted(
+        [attribute for attribute, (_, d) in declared.items() if d.steered]
+        + [
+            attribute
+            for attribute, value in switching.items()
+            if (mark := _switching(value)) is not None and mark.steered
+        ]
+    )
+    if steered and no_steering is not None:
+        raise TypeError(
+            f"{name} marks hooks steered ({', '.join(steered)}) and says that "
+            f"its use holds no input apart, no_steering={no_steering!r}: its use "
+            "holds an input above its mirror image or it doesn't"
+        )
     typical = [attribute for attribute, (_, d) in declared.items() if d.typical]
     if len(typical) > 1:
         raise TypeError(
@@ -633,6 +771,7 @@ def _answer(cls: type, reason: str | None, no_activity: str | None) -> None:
         )
     setattr(cls, _REFUSAL_ATTRIBUTE, reason)
     setattr(cls, _NO_ACTIVITY_ATTRIBUTE, no_activity)
+    setattr(cls, _NO_STEERING_ATTRIBUTE, no_steering)
     setattr(
         cls,
         _STATES_ATTRIBUTE,
@@ -641,6 +780,7 @@ def _answer(cls: type, reason: str | None, no_activity: str | None) -> None:
                 attribute,
                 declaration.typical,
                 cast("Callable[[Any, Condition], Block]", value),
+                declaration.steered,
             )
             for attribute, (value, declaration) in declared.items()
         ),
@@ -650,7 +790,9 @@ def _answer(cls: type, reason: str | None, no_activity: str | None) -> None:
         _ACTIVITIES_ATTRIBUTE,
         tuple(
             DeclaredActivity(
-                attribute, cast("Callable[[Any, Condition], Activity]", value)
+                attribute,
+                cast("Callable[[Any, Condition], Activity]", value),
+                mark.steered if (mark := _switching(value)) is not None else (),
             )
             for attribute, value in switching.items()
         ),
@@ -699,6 +841,13 @@ def no_activity_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
     """Why `spec_class` says that its block doesn't switch (`no_activity`
     in its class statement); None if it declares activities."""
     return _answered(spec_class)[_NO_ACTIVITY_ATTRIBUTE]
+
+
+def no_steering_reason(spec_class: type[Spec[Any, Any]]) -> str | None:
+    """Why `spec_class` says that its block's use holds no input above its
+    mirror image (`no_steering` in its class statement); None if it says
+    nothing of it."""
+    return _answered(spec_class)[_NO_STEERING_ATTRIBUTE]
 
 
 B = TypeVar("B", bound=Bench)

@@ -156,9 +156,20 @@ class PreampBench(Bench):
             for k in (2, len(differences) - 1)
         )
 
-    def testbench(self, differences: Sequence[tuple[float, float]] = ()) -> Block:
+    def testbench(
+        self, differences: Sequence[tuple[float, float]] = (), held: float = 0.0
+    ) -> Block:
         """The testbench, with the inputs' difference stepping through
-        `differences`, (time, inp - inn) points, if any."""
+        `differences`, (time, inp - inn) points, if any, or held `held`
+        apart at DC, inp - inn, about the common mode, as a SAR holds them
+        off balance while its residue is large: the same testbench but for
+        its sources' DC values. Not both: a transient's steps start where
+        `differences` does, not where `held` holds the inputs."""
+        if differences and held:
+            raise ValueError(
+                "testbench: the inputs step through differences or are held "
+                f"{held:g} V apart at DC, not both"
+            )
         cm = self.common_mode
         positive = [(t, cm + d / 2) for t, d in differences] or None
         negative = [(t, cm - d / 2) for t, d in differences] or None
@@ -178,11 +189,16 @@ class PreampBench(Bench):
         netlist.add("IBIAS", parts.isource(self.bias_current), p="vdd", n="ibias")
         # A differential AC input of 1 V, half on each input.
         netlist.add(
-            "VINP", parts.vsource(cm, ac=0.5, transient=positive), p="inp", n=GROUND
+            "VINP",
+            parts.vsource(cm + held / 2, ac=0.5, transient=positive),
+            p="inp",
+            n=GROUND,
         )
         netlist.add(
             "VINN",
-            parts.vsource(cm, ac=0.5, ac_phase_degrees=180, transient=negative),
+            parts.vsource(
+                cm - held / 2, ac=0.5, ac_phase_degrees=180, transient=negative
+            ),
             p="inn",
             n=GROUND,
         )

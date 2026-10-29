@@ -65,6 +65,14 @@ _GRADIENT_SHARE = 0.1
 # activities' (see `_activity`).
 _INPUT_RANGE = (0.5, 0.8)
 
+# The large input of the activities that steer the input pair, as a
+# fraction of the supply (`_large_activity`): the most that the supply
+# allows at the top of the input range, twice the room above it, the inputs
+# at 0.6 and 1.0 of the supply, where a SAR's residue is up to half the
+# supply. Rounded to a micro-volt per volt, so that 0.8's binary fraction
+# leaves 0.4 in the testbench's sources, not 0.39999999999999991.
+_LARGE_INPUT = round(2 * (1 - _INPUT_RANGE[1]), 6)
+
 # The periods of the clock that an activity's transient runs: the first
 # from the initial operating point, which resets nothing, and the second,
 # which the electromigration test measures, periodic: a third period's
@@ -172,6 +180,35 @@ class StrongArmSpec(
     @activity
     def negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
         return self._activity(condition, -1, _INPUT_RANGE[1])
+
+    def _large_activity(self, condition: Condition, sign: int) -> Activity:
+        """Clocked without pause at its use's clock, deciding a large input
+        of `sign` every cycle, as a SAR's first decisions of a conversion
+        near a full scale do: the inputs `_LARGE_INPUT` of the supply apart
+        at the top of the input range, 0.6 and 1.0 of it. The smallest
+        input's runs steer the latch, but hardly the input pair, whose
+        sides discharge nearly alike until the latch regenerates; a large
+        one sends the tail through one side from the clock's edge, faster,
+        which on sky130A raises the RMS of the tail's wires, from 0.21 of
+        their limit to 0.30. This end bounds the other: at half the supply,
+        the inputs half of it apart, every wire carried no more than at
+        this end or in the smallest input's runs (README.md,
+        "Electromigration")."""
+        bench = self._bench(condition)
+        inputs = [sign * _LARGE_INPUT * condition.vdd] * _ACTIVITY_PERIODS
+        return Activity(
+            bench.testbench(inputs, _INPUT_RANGE[1] * condition.vdd),
+            bench.transient(_ACTIVITY_PERIODS),
+            bench.period,
+        )
+
+    @activity(steered="inp")
+    def large_positive_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._large_activity(condition, 1)
+
+    @activity(steered="inn")
+    def large_negative_at_0_8_of_supply(self, condition: Condition) -> Activity:
+        return self._large_activity(condition, -1)
 
     @spec()
     def test_coupling(self, condition: Condition) -> None:

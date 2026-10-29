@@ -1,9 +1,11 @@
 """The hooks that a spec declares: its block's DC states, `@operating_point`
 on the methods that build them, or `no_operating_point="why"` in its class
-statement, and its activities, `@activity`, or `no_activity="why"`; and
-the errors of a spec that answers a question neither way or both, or
-with several states and not one typical, or that derives from another
-spec, when its class is defined."""
+statement, and its activities, `@activity`, or `no_activity="why"`, and
+which of them hold an input above its mirror image (`steered=`), or why
+its use doesn't (`no_steering="why"`); and the errors of a spec that
+answers a question neither way or both, or with several states and not
+one typical, or that derives from another spec, when its class is
+defined."""
 
 from __future__ import annotations
 
@@ -22,6 +24,7 @@ from ic.ledare.spec.spec import (
     dc_states,
     no_activity_reason,
     no_operating_point_reason,
+    no_steering_reason,
     operating_point,
     typical_state,
 )
@@ -336,6 +339,121 @@ class ErrorTest(unittest.TestCase):
                 no_activities="why",  # ty: ignore[unknown-argument]
             ):
                 pass
+
+
+class SteeredTest(unittest.TestCase):
+    """The marks of the hooks that hold an input above its mirror image,
+    and the refusal of a spec whose use holds none (the electromigration
+    test checks them against the schematic's pairs; check_test.py)."""
+
+    def test_steered_hooks_keep_the_inputs_that_they_hold_high(self) -> None:
+        class Stage(Spec[NoParameters, NoRequirements]):
+            @operating_point(typical=True)
+            def idle(self, condition: Condition) -> Block:
+                return _bench("idle")
+
+            @operating_point(steered="inp")
+            def held_high(self, condition: Condition) -> Block:
+                return _bench("held")
+
+            @activity(steered=("inp", "inn"))
+            def slewing(self, condition: Condition) -> Activity:
+                return _activity("slewing")
+
+            @activity
+            def idling(self, condition: Condition) -> Activity:
+                return _activity("idling")
+
+        self.assertEqual(
+            [(state.name, state.steered) for state in dc_states(Stage)],
+            [("held_high", "inp"), ("idle", None)],
+        )
+        self.assertEqual(
+            [(found.name, found.steered) for found in activities(Stage)],
+            [("idling", ()), ("slewing", ("inp", "inn"))],
+        )
+        self.assertIsNone(no_steering_reason(Stage))
+        self.assertIsNone(no_steering_reason(_Dac))
+
+    def test_an_activity_marked_with_one_input_holds_it_alone(self) -> None:
+        class Run(
+            Spec[NoParameters, NoRequirements],
+            no_operating_point="a fixture: clocked",
+        ):
+            @activity(steered="inp")
+            def large(self, condition: Condition) -> Activity:
+                return _activity("large")
+
+        self.assertEqual([found.steered for found in activities(Run)], [("inp",)])
+
+    def test_a_refusal_keeps_its_reason(self) -> None:
+        class Follower(
+            Spec[NoParameters, NoRequirements],
+            no_activity=_STEADY,
+            no_steering="a follower of a DC level: balanced",
+        ):
+            @operating_point(typical=True)
+            def follower(self, condition: Condition) -> Block:
+                return _bench("follower")
+
+        self.assertEqual(
+            no_steering_reason(Follower), "a follower of a DC level: balanced"
+        )
+
+    def test_marking_and_refusing_fails(self) -> None:
+        with self.assertRaisesRegex(
+            TypeError,
+            r"Both marks hooks steered \(held, slewing\) and says that its use "
+            r"holds no input apart, no_steering='balanced': its use holds an "
+            "input above its mirror image or it doesn't",
+        ):
+
+            class Both(Spec[NoParameters, NoRequirements], no_steering="balanced"):
+                @operating_point(typical=True)
+                def balanced(self, condition: Condition) -> Block:
+                    return _bench("balanced")
+
+                @operating_point(steered="inp")
+                def held(self, condition: Condition) -> Block:
+                    return _bench("held")
+
+                @activity(steered="inn")
+                def slewing(self, condition: Condition) -> Activity:
+                    return _activity("slewing")
+
+    def test_a_refusal_needs_a_reason(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError,
+            "Blank: no_steering needs a reason, why the block's use holds no "
+            "input above its mirror image",
+        ):
+
+            class Blank(
+                Spec[NoParameters, NoRequirements],
+                no_activity=_STEADY,
+                no_steering=" ",
+            ):
+                @operating_point(typical=True)
+                def idle(self, condition: Condition) -> Block:
+                    return _bench("idle")
+
+    def test_a_mark_names_each_input_once(self) -> None:
+        with self.assertRaisesRegex(
+            ValueError, "@operating_point\\(steered=...\\) names an input port, not ''"
+        ):
+            operating_point(steered="")
+        with self.assertRaisesRegex(
+            ValueError, "@activity\\(steered=\\('inp', 'inp'\\)\\) names an input twice"
+        ):
+            activity(steered=("inp", "inp"))
+        with self.assertRaisesRegex(
+            ValueError, "the typical state is where the block typically runs"
+        ):
+            operating_point(typical=True, steered="inp")
+        with self.assertRaisesRegex(
+            ValueError, "a DC state holds one input above its mirror image"
+        ):
+            operating_point(steered=("inp", "inn"))  # ty: ignore[invalid-argument-type]
 
 
 class DirectTest(unittest.TestCase):

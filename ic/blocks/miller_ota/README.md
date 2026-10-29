@@ -857,8 +857,9 @@ cell, and its measurements, each within 0.05 % of the first layout's.
 
 `:miller_ota_<pdk>_electromigration` holds every wire and cut to the
 PDK's limits at the use's junction temperature, 125 °C on gf180mcuD and
-90 °C on sky130A, at the DC state that the spec declares (`idle`), at
-every MOSFET corner with every passive corner and each supply of the use,
+90 °C on sky130A, at the DC state that the spec declares (`idle`) and
+over its activity (`slewing`, below), at every MOSFET corner with every
+passive corner and each supply of the use,
 with the current leaving at each pin alone, at its ends and its middle,
 and at every pin joined ([proposals/done/electromigration.md](../../ledare/docs/proposals/done/electromigration.md)),
 as a parent may join a supply at one strap. On gf180mcuD the wires carry
@@ -914,6 +915,29 @@ pass as before (finding 7): one `via1` where a `vss` strap lands on the
 bottom rail, at sf and 1.1 of the supply and the low resistances, at
 0.60, the most; the parameters state no width there, and its layout is
 unchanged.
+
+Its inputs are a differential pair (`M1`/`M2` mirrored), so the spec says
+which of its hooks hold each input above the other (decisions/specs.md,
+"A block with a differential pair at its inputs declares its steered
+states, ..."): `slewing`, the stage stepping across the output's range
+every phase, the settling time, up and down in turn, as the slewing test
+steps it, without pause, which holds each input above the other in turn
+(`@activity(steered=("inp", "inn"))`), in steps of a 200th of a phase.
+While it slews the tail runs through one side of the pair, each side in
+turn, which over the period, by whose average the limits hold a current,
+keeps each side near its balanced current: on gf180mcuD the mirror's
+diode side's `via2` (`x`) carries 0.36 of its limit rather than 0.34 at
+`idle`, and `vdd`'s `m1` 0.67 rather than 0.66; on sky130A `out`'s `m2`
+0.25 rather than 0.23, averaged in one direction; the worst stays 0.86
+and 0.60 (on the layout of !268, whose frames align at their bottom
+rails). The inputs held apart, open loop, a loop saturated for good,
+which the stage's input range keeps it from, put twice its current
+through the diode side for good (`x`'s `via2` at 0.69 on the layout
+before !268), which is why the spec declares the slewing rather than a
+state held apart. Its 75 transients a PDK take 37 s of action time on
+gf180mcuD and 180 s on sky130A; the test solves every time of the
+period, 49 s on gf180mcuD and 34 s on sky130A at a load of 7 to 14, 58
+and 39 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
 15.1 % more, against 3500 µm²; 2021 µm² since the frames align at their

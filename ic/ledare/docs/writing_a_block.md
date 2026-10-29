@@ -505,6 +505,38 @@ class InverterSpec(
   testbench, each terminal through a 0 V source, and holds each wire over
   the period to the PDK's limits; the children test checks the blocks
   that every activity's testbench places.
+* A block whose schematic has a differential pair at its inputs, two
+  input ports that its symmetric or mirrored pairs map to each other, on
+  the gates of a source-coupled pair (in a block on its axis too), says
+  which of its states and activities hold each input above the
+  other, which puts the pair's whole tail through one side, or why its
+  use holds neither: `steered="inp"` on the hook, with the input that it
+  holds high, or `no_steering="why"` in the class statement. The
+  preamplifiers' DC states hold their inputs half the supply apart, as a
+  SAR holds them while its residue is large; the comparators' activities
+  run a large input of each sign; the switched-capacitor stage's
+  amplifiers' activity slews up and down in turn, as their use does,
+  marking both inputs; a follower whose use states no rate refuses:
+
+  ```python
+  @operating_point(steered="inp")
+  def steered_outn(self, condition: Condition) -> Block:
+      # inp half the supply above inn: the whole tail through outn's load.
+      large = self.requirements.large_input_per_supply * condition.vdd
+      return self._bench(condition).testbench(held=large)
+
+  @activity(steered=("inp", "inn"))
+  def slewing(self, condition: Condition) -> Activity: ...
+  ```
+
+  The electromigration test fails, before it measures, where an input of a
+  pair is held high by no marked hook and the spec doesn't refuse, and
+  where a mark or a refusal has no pair to answer for; its report says how
+  the pair splits its current at each steered DC state
+  ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities),
+  "A block with a differential pair at its inputs declares its steered
+  states, ..."). A steered state that is the typical state's testbench
+  with its inputs' DC values moved shares its simulator sessions.
 
 ### Extracted wiring coupling
 
@@ -958,7 +990,11 @@ refuses DC states and activities (`no_operating_point` and
 test requires there and refuses where the spec declares either; it then
 reports the block as unchecked. A block that places others is measured
 with its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)).
-A variant states both of its own.
+A variant states both of its own. The test is small unless the block
+says otherwise, `electromigration_size = "medium"`, with the time that it
+took and the load in a comment beside it, as it solves every time of
+each activity's period: the comparators' and the switched-capacitor
+stage's amplifiers' take 32 to 77 s at a load near 40 on 32 cores.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in

@@ -604,16 +604,36 @@ of it on sky130A, 145 against 119 µA. Each transient runs two periods,
 the second measured, periodic within 0.004 % but at ss and 0.9 of the
 supply on sky130A, at half of it, within 0.14 % (a scratch probe).
 
+The smallest input's runs steer the latch, but hardly the input stage,
+whose sides discharge nearly alike until the latch regenerates. The
+inputs are a differential pair (`M1`/`M2`), so the spec says which of its
+hooks hold each input above the other (decisions/specs.md, "A block with
+a differential pair at its inputs declares its steered states, ..."):
+two more activities, a run of a large input of each sign
+(`large_positive_at_0_8_of_supply`, `@activity(steered="inp")`, and
+`large_negative_at_0_8_of_supply`, `steered="inn"`), the DAC's bottom
+plates 0.4 of the supply apart at the top of the input range, 0.6 and
+1.0 of it, the most that the supply allows there, where a SAR's residue
+is up to half the supply. On gf180mcuD it raises the integrating nodes'
+wires, `fp`'s and `fn`'s vias from 0.17 to 0.22 and their `m2` and `m3`
+from 0.16 to 0.21, the first tail's `m2` from 0.16 to 0.21 and `vdd`'s
+`m1` stub from 0.39 to 0.41; on sky130A no wire at 0.2 of its limit or
+more moves. That end bounds the other: at half the supply, half of it
+apart, no wire carried more than at 0.8 or in the smallest input's runs
+(a measurement with both ends declared).
+
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
 | The block | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm on average, at sf and 1.1 of the supply, deciding negative at half of it | 0.60: `vdd`'s `via1` where its `m2` track lands on its strap, 0.174 mA in one direction, at sf and 1.1, negative at half the supply, low resistances |
-| Next | 0.39: an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.262 mA/µm, at ff, at 0.8 of the supply; 0.37 `vdd`'s `via1` and `via2`, 0.066 mA | 0.58: that `m2` track, 0.14 µm, 3.53 mA/µm RMS; 0.57 `vss`'s `m1` strap, 3.48 mA/µm RMS |
+| Next | 0.41: an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.274 mA/µm, at ff, a large input negative at 0.8 of the supply (0.39 with the smallest input alone); 0.37 `vdd`'s `via1` and `via2`, 0.066 mA | 0.58: that `m2` track, 0.14 µm, 3.53 mA/µm RMS; 0.57 `vss`'s `m1` strap, 3.48 mA/µm RMS |
 
 So the layout passes, and lists no `known_overcurrents`; its supplies'
 least-width wires on sky130A are the nearest their limits, which a
-`width` on `vdd` and `vss` would widen. The test's pool simulates 60
+`width` on `vdd` and `vss` would widen. The test's pool simulates 90
 transients a PDK, 12.8 s of CPU each on sky130A before !253 and 0.44 s
-on gf180mcuD.
+on gf180mcuD. The test solves every time of the six activities' periods:
+32 s on gf180mcuD and 45 s on sky130A at a load of 7 to 14, 37 and 50 s
+at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 ## Matching
 

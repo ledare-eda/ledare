@@ -20,6 +20,18 @@ py_library(
     srcs = ["process.py"],
 )
 
+# The switched-capacitor stage in front of the SAR ADC stepping without
+# pause, which its amplifiers' specs (the folded cascode's, the Miller
+# OTA's) declare as their activity.
+py_library(
+    name = "switched_capacitor",
+    srcs = ["switched_capacitor.py"],
+    deps = [
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:simulator",
+    ],
+)
+
 # The layouts whose measured areas the Area and power table publishes.
 # These are source goldens: checking the table needs no drawing or simulation.
 _AREA_GOLDENS = [

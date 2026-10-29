@@ -418,3 +418,37 @@ worst before / after layout; along y every part is under 0.0001 µm and
 * The test takes sixteen DC sweeps: under a second before layout, and
   about 3 s on the extracted netlist at a load average of 20, a sixth of
   what they took in steps of 0.5 mV.
+
+## Electromigration
+
+The electromigration test (`:preamp_gf180mcuD_electromigration`) holds
+the layout's wires and cuts to GF180MCU's limits at its use's 125 °C
+(`SAR_ADC`), at every MOSFET corner and 0.9, 1.0 and 1.1 of the supply,
+at the three DC states that the spec declares: the inputs equal
+(`inputs_equal`), and the large input, half the supply, held either way
+(`steered_outn`, `steered_outp`), as a SAR holds its comparator's inputs
+off balance while its residue is large, a decision period at least and
+the same sign through a run near full scale. The inputs are a
+differential pair (`M1`/`M2`), so the spec says which of its states hold
+each input above the other (`@operating_point(steered="inp")` and
+`steered="inn"`; decisions/specs.md, "A block with a differential pair
+at its inputs declares its steered states, ..."): held apart, the whole
+tail runs through one load and its output, 100.0 % of the pair's
+0.146 mA through one side at its most even, which doubles the outputs'
+figures. The steered states are the typical state's testbench with its
+inputs' DC values moved (`PreampBench.testbench(held=...)`), so they share
+its simulator sessions: 10 for the three states. The worst of each, of
+its limit, at ff and 1.1 of the supply:
+
+| | Inputs equal | Steered |
+|---|---:|---:|
+| `vss`'s `via1` and `via2` where its strap lands, one cut each | 0.94 | 0.95 |
+| `vss`'s `m3` strap | 0.90 | 0.91 |
+| `vdd`'s `via1` and `via2` where its strap lands | 0.80 | 0.82 |
+| Each output's `m1` | 0.42 | 0.84 |
+| Each output's `via1` | 0.40 | 0.82 |
+| Each output's `m2` | 0.39 | 0.78 |
+| Each output's `via2` | 0.30 | 0.61 |
+| Each output's `m3` column | 0.19 | 0.39 |
+
+So nothing is over its limit, and `known_overcurrents` lists nothing.

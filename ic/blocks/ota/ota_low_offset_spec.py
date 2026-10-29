@@ -63,6 +63,10 @@ class OtaLowOffsetSpec(
         "biased at DC: an amplifier whose supply current is its bias, which "
         "its DC state carries"
     ),
+    no_steering=(
+        "the buffer of a DC reference: its inputs stay balanced, but for the "
+        "array's brief kicks"
+    ),
 ):
     def _reference(self, condition: Condition) -> float:
         return condition.vdd / 2

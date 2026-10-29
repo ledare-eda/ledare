@@ -32,6 +32,11 @@ class OtaSpec(
         "biased at DC: an amplifier whose supply current is its bias, which "
         "its DC state carries"
     ),
+    no_steering=(
+        "a follower: its inputs are balanced but while it slews, both ways in "
+        "turn, which on average puts its balanced current through each side, "
+        "and no use states how often it slews"
+    ),
 ):
     def _bench(self, condition: Condition) -> OtaBench:
         return OtaBench(

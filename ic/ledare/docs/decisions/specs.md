@@ -838,7 +838,10 @@ not an excusal: a check that reads the hook fails unless the block lists
 what it leaves unchecked (`known_mismatches`), or its target opts out of
 the check (`no_electromigration_check`, where it refuses both). Both
 refusals stay, so that a block that is biased and also switches hard, as
-a charge pump is, can't skip the activity question.
+a charge pump is, can't skip the activity question. A block with a
+differential pair at its inputs also says which hooks hold each input
+above the other, or why its use holds neither (below, "A block with a
+differential pair at its inputs declares its steered states, ...").
 *Rejected:* `Spec.operating_point`, a method of the base class that
 returned None unless a spec overrode it (a misnamed override defined a
 method that nothing called, and the drops went unchecked); keeping it
@@ -906,6 +909,56 @@ quietly); the check's own testbench for a block that switches (the
 spec's bench drives it as its use does); one activity of alternating
 decisions (each side's nodes discharge every other period, half of what a
 run of one decision puts through them).
+
+**A block with a differential pair at its inputs declares its steered
+states, the hooks that hold each input above the other, or says why its
+use holds neither; the electromigration test checks it against the
+schematic's pairs.** A differential block's balanced state puts half its
+tail through each side, but wear follows the most current that each wire
+sustains, and held apart the whole tail runs through one side: the
+resistor-load preamplifier's landings carried 1.40 of their limit there
+and 0.73 balanced (proposals/done/electromigration.md, step 7). So a spec
+marks the hooks that hold an input above its mirror image, with the
+input: `@operating_point(steered="inp")` on a DC state, which holds one
+and isn't the typical state, and `@activity(steered="inn")` or
+`@activity(steered=("inp", "inn"))` on an activity, which may hold each
+in turn; or it says why its use holds neither, `no_steering="why"` in its
+class statement, as `no_activity` says why a block doesn't switch. The
+pair is the schematic's: two input ports, mirror images of each other
+(`symmetry.partial`), whose nets reach the gates of a source-coupled
+pair, two MOSFETs that its pairs make mirror images, sharing a source
+that isn't a rail, their drains apart, in the block or in a block on its
+axis. The electromigration test, before it measures, as it checks the
+opt-out, fails where a pair's input is held high by no marked hook and
+the spec doesn't refuse, where a mark names no pair's input, and where
+the spec refuses but the schematic has no pair; a target that opts out
+is exempt. What holds the inputs apart, and how far, is the spec's, from
+its requirements or the most that its input range allows, never the
+framework's: a DC state where the use holds them apart for a period or
+more, an activity where the block switches, and where it is steered only
+while it slews in a loop, an activity of its use's slewing, not a state
+held apart, as a loop that its input range keeps from saturating never
+holds its inputs apart, the limits hold a current by its average over a
+period, and its RMS on sky130A, which slewing both ways keeps near each
+side's balanced current, and at DC no current flows into the load. The
+blocks' READMEs give what each declares and what it measures
+("Electromigration"). The report says how the pair splits its current at
+each steered DC state, held to no threshold (verification.md).
+*Rejected:* the refusal in the target's BUILD.bazel, as the opt-out is
+(it answers for the spec's hooks, which a variant shares with its block,
+and a variant whose use holds its inputs apart needs hooks that hold
+them, a spec of its own, or a requirement that states the rate at which
+its spec's activity slews it); the pair from the input ports alone, which
+would count mirrored clocks, biases and capacitor plates (a DAC
+comparator's array inputs), by their names (hooks are never found by a
+name), or from matched groups (a ratioed group isn't a pair); the
+framework holding the typical state's inputs apart itself (it would
+choose the input quietly, and a follower's loop can't be held apart);
+detecting steering from a testbench's sources' values (an inference);
+one direction only (each side's wires have their own worst); a marker
+decorator stacked on a hook (two decorators whose order matters); a
+threshold on the pair's split (a framework constant); a state held apart
+for an amplifier in a loop (above).
 
 ## Gradients
 
