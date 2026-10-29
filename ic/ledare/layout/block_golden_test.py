@@ -189,6 +189,8 @@ class _Drawn:
             self.cell.add("diff", Rect(0, 0, 100, 100))
         self.cell.freeze()
         self.drawn = {"M1": params.input.fingers}
+        # As if a picture's draw had completed an order (Layout.completed).
+        self.completed = ("a left of b",)
 
     def describe(self) -> str:
         return f"M1 {self.drawn['M1']}"
@@ -284,6 +286,8 @@ class EntriesTest(unittest.TestCase):
         assert drawing is not None
         self.assertEqual(drawing.bbox.x1, 1000)
         self.assertEqual(drawing.description, "M1 2")
+        # With the orders that the layout's pictures' draw completed.
+        self.assertEqual(list(drawing.completed), ["a left of b"])
 
     def test_variants_in_place_of_the_parameters(self) -> None:
         generator = cast(LayoutGenerator[Message], _Generator())
@@ -381,7 +385,9 @@ def _write(directory: Path, pdk: str, drawn: _Drawn) -> block_golden.Drawn:
     """What a layout action would write of the stand-in's `drawn` on `pdk`,
     written into `directory`."""
     directory.mkdir(parents=True, exist_ok=True)
-    drawing = golden.cell_drawing(drawn.cell, drawn.drawn, drawn.describe())
+    drawing = golden.cell_drawing(
+        drawn.cell, drawn.drawn, drawn.describe(), drawn.completed
+    )
     files = block_golden.Drawn(
         pdk,
         directory / f"{pdk}_drawing.binpb",
@@ -416,6 +422,7 @@ class ReadTest(unittest.TestCase):
         assert drawing is not None
         self.assertEqual(drawing.bbox.x1, 2000)
         self.assertEqual(drawing.description, "M1 1")
+        self.assertEqual(list(drawing.completed), ["a left of b"])
         # The second draws a channel under no gate, which the stand-in's
         # schematic hasn't: it is pinned all the same, and reported.
         self.assertEqual(

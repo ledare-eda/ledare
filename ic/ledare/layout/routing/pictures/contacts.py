@@ -25,7 +25,7 @@ another PDK.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ic.ledare.layout.routing import graph as core
@@ -146,6 +146,13 @@ def listing(
     return out
 
 
+def _listed(names: Sequence[str]) -> str:
+    """``names`` as a sentence lists them: "a", "a and b", "a, b and c"."""
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 @dataclass(frozen=True)
 class _Anchor:
     """Where the contacts put something: between ``lo`` and ``hi``."""
@@ -185,6 +192,20 @@ def contradictions(
     if points is not None:
         found += claims.misdrawn(points, extents or {}, pdk)
     return tuple(text for _, text in sorted(found))
+
+
+def free(
+    graph: core.Graph,
+    native: NativeRows,
+    elements: Mapping[str, tuple[Cell, str]],
+) -> list[tuple[Cell, str]]:
+    """Each column or point of the picture whose x no contact fixes, where
+    its first element is drawn: that element, how far the contacts bound it, the
+    column whose image under a symmetry it is, and the nearest that the
+    orders keep left and right of it. The lowering places it between them
+    by its wires' length, so that a change of what is beside it, or of the
+    rows' gaps, may move it without a change of the picture."""
+    return _Claims(graph, native, elements).free(graph)
 
 
 class _Claims:
@@ -407,6 +428,150 @@ class _Claims:
                 )
                 found.append(((cell_l, cell_r), text))
         return found
+
+    def free(self, graph: core.Graph) -> list[tuple[Cell, str]]:
+        """``free``'s columns: the classes with a drawn element that no
+        contact fixes at one x, nor splits (``contradicted`` reports those),
+        that no symmetry holds on its axis, and that hold no end of a run at
+        the cell's left or right edge, which is where the cell ends. Of the
+        classes that the orders keep left of one, those that the orders keep
+        left of another of them are left out, as not the nearest, and of the
+        contacts and rows' ends among them all but the rightmost; likewise
+        on the right, all but the leftmost."""
+        right: dict[str, set[str]] = {}
+        left: dict[str, set[str]] = {}
+        for u, edges in self.after.items():
+            for v, _ in edges:
+                right.setdefault(u, set()).add(v)
+                left.setdefault(v, set()).add(u)
+        # Under mirror_x and half_turn a pair's x are each other's image
+        # about the centre, which holds a node paired with itself unless the
+        # centre is free; under mirror_y a pair shares its x.
+        images: dict[str, set[str]] = {}
+        held: set[str] = set()
+        for c in graph.correspondences:
+            for a, b in c.pairs:
+                u, v = self.find(a), self.find(b)
+                if u == v:
+                    if c.transform != "mirror_y" and "x" not in c.free:
+                        held.add(u)
+                    continue
+                images.setdefault(u, set()).add(v)
+                images.setdefault(v, set()).add(u)
+        edged = {
+            self.find(n.name)
+            for n in graph.nodes
+            if isinstance(n, core.Boundary) and n.side in ("left", "right")
+        }
+        found: list[tuple[Cell, str]] = []
+        for root in self.members:
+            anchor = self.fixed.get(root)
+            if (
+                root in held | edged | self.split.keys()
+                or anchor is not None
+                and anchor.exact
+            ):
+                continue
+            first = self._first(root)
+            if first is None:
+                continue
+            said = [self.located(first)]
+            if anchor is not None:
+                said.append(
+                    f"which {anchor.text} keeps from x {um(anchor.lo)} to "
+                    f"{um(anchor.hi)}"
+                )
+            mirrored = sorted(self._name(i, held) for i in images.get(root, ()))
+            if mirrored:
+                said.append(f"the image of {_listed(mirrored)}")
+            sides = (
+                ("right of", self._nearest(root, left, right, rightmost=True)),
+                ("left of", self._nearest(root, right, left, rightmost=False)),
+            )
+            bounds = "; ".join(
+                f"{word} {_listed([self._name(n, held) for n in near]) or 'nothing'}"
+                for word, near in sides
+            )
+            found.append((self.cell(first), f"{', '.join(said)}: {bounds}"))
+        return sorted(found)
+
+    def _nearest(
+        self,
+        root: str,
+        toward: Mapping[str, set[str]],
+        away: Mapping[str, set[str]],
+        *,
+        rightmost: bool,
+    ) -> list[str]:
+        """The classes that the orders keep on one side of ``root``
+        (``toward`` it from each, ``away`` the other way), but for those
+        beyond another of them on that side, and of those that the contacts
+        or the rows fix at one x, the nearest only (the ``rightmost``, on
+        the left), sorted by where they're drawn."""
+        near = toward.get(root, set())
+
+        def beyond(start: str) -> set[str]:
+            seen: set[str] = set()
+            queue = deque([start])
+            while queue:
+                for there in away.get(queue.popleft(), ()):
+                    if there not in seen:
+                        seen.add(there)
+                        queue.append(there)
+            return seen
+
+        # One from which another of them is reached going toward root has
+        # that one between it and root, and is left out; two that each
+        # reach the other, in a cycle, stay.
+        reached = {n: beyond(n) & near for n in near}
+        kept = [
+            n
+            for n in near
+            if not any(m in reached[n] and n not in reached[m] for m in near if m != n)
+        ]
+        exact = [n for n in kept if (a := self.fixed.get(n)) is not None and a.exact]
+        if exact:
+            nearest = (max if rightmost else min)(
+                exact, key=lambda n: (self.fixed[n].lo, n)
+            )
+            kept = [n for n in kept if n not in exact or n == nearest]
+        return sorted(kept, key=lambda n: (self._where(n), n))
+
+    def _first(self, root: str) -> str | None:
+        """The class's run that the picture draws first, by line and column,
+        else its first element; None where it draws none."""
+        runs = set(self.vertical)
+        drawn = sorted(
+            (name not in runs, self.elements[name][0], name)
+            for name in self.members.get(root, [])
+            if name in self.elements
+        )
+        return drawn[0][2] if drawn else None
+
+    def _where(self, root: str) -> Cell:
+        first = self._first(root)
+        return self.cell(first) if first is not None else (0, 0)
+
+    def _name(self, root: str, held: Collection[str]) -> str:
+        """A class as ``free`` names it: by the contact or row end that fixes
+        it, else by its first drawn element, else by the window that bounds
+        it; on the axis if it is among ``held``."""
+        anchor = self.fixed.get(root)
+        if anchor is not None and anchor.exact:
+            return f"{anchor.text} (x {um(anchor.lo)})"
+        first = self._first(root)
+        if first is not None:
+            named = self.located(first)
+        elif anchor is not None:
+            named = f"{anchor.text} (x {um(anchor.lo)} to {um(anchor.hi)})"
+        else:
+            named = root
+        return f"{named} on the axis" if root in held else named
+
+    def located(self, obj: str) -> str:
+        """A routing object's name, with where the picture draws it."""
+        drawn = self.drawn(obj)
+        return f"{obj} ({at(drawn[1])})" if drawn else obj
 
     def _text(self, name: str) -> str:
         drawn = self.drawn(name)

@@ -265,42 +265,6 @@ history.
 
 ## Footguns
 
-- **Columns that move without a word under `auto`** (!189, !193, !206).
-  A change of gaps moves the columns that no constraint fixes, and
-  `draw` may complete an order that the picture leaves open the other
-  way round (which of two shapes stands left). With `auto` gaps the
-  StrongARM's clock columns moved from ±0.56 to ±1.12 µm on gf180mcuD
-  and from ±0.63 to ±1.86 µm on sky130A (its README, "The rows' gaps").
-  Explain lowers nothing (`explain.py`), so it shows no free ranges; a
-  golden shows that a drawing changed, not what moved, and only the
-  framework tests' pins say that. !193 fixed one case, a point that is
-  its own image, which nothing held on its axis, and a later change
-  another, a column drawn beyond a row's bracket, which nothing ordered
-  against the row where something stood within the bracket or crossed it
-  (decisions/authored_routing.md, "A row is ordered against the nearest
-  item beyond each of its brackets, ..."); `finish`, which checks the rows
-  kept clear, passed that case's draft, its columns over the rows being of
-  their own nets (!206). The resistor-load preamplifier's `vss` straps,
-  drawn left of the quad's tracks' ends, stand over the tracks, 1.3 µm in
-  from their ends (!210): `m3` and `m2` share no layer, so nothing orders
-  them. The
-  Miller OTA's `x` column (!229), whose spines may stand anywhere in their
-  collectors' gaps between `x`'s middle contacts, crossed the mirror's row
-  over one of M3's gates on sky130A, 7.62 % of its gate area under `m3`
-  against M4's 0.375 %, which only the matching test's same metal found
-  (the picture now ends `x`'s column above the row, and stands `y`'s,
-  which crosses it, on the axis, where it is held). And a column in a gap
-  is ordered against only the rows whose lines it passes: the Miller OTA's
-  sky130A lane for `y` (!229), drawn beside RZ's lines only, wasn't
-  ordered against CC above them, which is wider, so with a short RZ under
-  a taller driver row (the 1 pF sweep's original sizing) `y`'s run along
-  RZ's line stood within reach of CC's terminals, and the proof refused
-  it at those sizes only; the lane now passes CC's lines too.
-  *Proposal:* explain lists the points that no constraint fixes, and the
-  layout golden records the orders that `draw` completes, so that a
-  changed golden says which order changed. The tools under
-  [Tooling](#tooling-and-iteration-time) that describe a layout would
-  show the rest.
 - **On sky130A, a full-height strap extracts more coupling with resistor
   networks than without** (!230). `check_test`'s `STAGE`, two NMOS over
   their tap with `g`'s pin a strap from the bottom edge to the top

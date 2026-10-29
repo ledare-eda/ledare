@@ -2,9 +2,11 @@
 picture with a ruler, each overlay's lines under the lines they draw on and
 where it covers them, then each element by line and column, the rows'
 contacts with their x and the elements that take them, the left-to-right
-claims that the contacts contradict, each column beside rows that have
-none of its layers and within others' brackets, each symmetry declaration
-with its number of pairs and of points on its axis, the symmetry check's
+claims that the contacts contradict, each column or point whose x no
+contact fixes, with the nearest that the orders keep left and right of it,
+each column beside rows that have none of its layers and within others'
+brackets, each symmetry declaration with its number of pairs and of points
+on its axis, the symmetry check's
 report, each statement of a technique and whether it holds, and the orders
 generated; then, where the target has parameters for more than one PDK,
 what the picture means differently on each.

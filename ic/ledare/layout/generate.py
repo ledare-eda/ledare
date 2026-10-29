@@ -86,7 +86,9 @@ def main(argv: Sequence[str]) -> int:
     gds.write(cell, Tech(pdk), args.gds)
     library = cell.library(pdk.name)
     Path(args.cells).write_bytes(library.SerializeToString(deterministic=True))
-    drawing = golden.cell_drawing(cell, layout.drawn, layout.describe())
+    drawing = golden.cell_drawing(
+        cell, layout.drawn, layout.describe(), layout.completed
+    )
     Path(args.drawing).write_bytes(drawing.SerializeToString(deterministic=True))
     Path(args.spice).write_text(
         dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)

@@ -88,10 +88,13 @@ def _top(
 
 
 def _hashed(
-    cell: Cell, devices: Mapping[str, int] = DEVICES, description: str = "plan"
+    cell: Cell,
+    devices: Mapping[str, int] = DEVICES,
+    description: str = "plan",
+    completed: Sequence[str] = (),
 ) -> golden_pb2.Golden:
     return golden.golden(
-        golden.drawn("x", golden.cell_drawing(cell, devices, description))
+        golden.drawn("x", golden.cell_drawing(cell, devices, description, completed))
     )
 
 
@@ -274,6 +277,30 @@ class CanonicalFormTest(unittest.TestCase):
             ["x: only the description differs, not the drawing"],
         )
 
+    def test_the_orders_that_draw_completed_are_hashed_apart(self) -> None:
+        """They are counted and hashed apart from what was drawn, sorted, so
+        that the order in which draw added them doesn't matter; an entry
+        whose draw completed none has neither."""
+        base = _hashed(_top())
+        orders = ["a left of b (on m2)", "c below d"]
+        completed = _hashed(_top(), completed=orders)
+        self.assertEqual(completed.drawn.sha256, base.drawn.sha256)
+        self.assertEqual(completed.drawn.completed, 2)
+        self.assertNotEqual(completed.drawn.completed_sha256, "")
+        self.assertEqual(
+            _hashed(_top(), completed=orders[::-1]).drawn.completed_sha256,
+            completed.drawn.completed_sha256,
+        )
+        self.assertFalse(base.drawn.HasField("completed"))
+        self.assertEqual(base.drawn.completed_sha256, "")
+        drawing = golden.cell_drawing(_top(), DEVICES, "plan", orders[::-1])
+        self.assertEqual(list(drawing.completed), orders)
+        self.assertIn('completed: "a left of b (on m2)"\n', golden.dumped(drawing))
+        self.assertEqual(
+            golden.differences([base], [completed]),
+            ["x: only the orders that draw completed differ (0 -> 2), not the drawing"],
+        )
+
     def test_facts(self) -> None:
         drawn = _hashed(_top()).drawn
         # The child is counted once, though placed three times.
@@ -309,6 +336,7 @@ def _drawn(
     shapes: int = 3,
     x1: float = 1.0,
     description: str = "dd",
+    completed: tuple[int, str] = (2, "cc"),
 ) -> golden_pb2.Golden:
     return golden_pb2.Golden(
         name=name,
@@ -319,6 +347,8 @@ def _drawn(
             cells=1,
             bbox=golden_pb2.BoxUm(x0=0, y0=0, x1=x1, y1=2),
             description_sha256=description,
+            completed=completed[0],
+            completed_sha256=completed[1],
         ),
     )
 
@@ -393,6 +423,33 @@ class DifferencesTest(unittest.TestCase):
             golden.differences([_drawn("a")], [_drawn("a", description="ee")]),
             ["a: only the description differs, not the drawing"],
         )
+
+    def test_orders_that_draw_completed_otherwise(self) -> None:
+        """Their number, where it changed, beside what else did."""
+        for new, said in (
+            (
+                _drawn("a", completed=(3, "ee")),
+                "only the orders that draw completed differ (2 -> 3), not the drawing",
+            ),
+            (
+                _drawn("a", completed=(2, "ee")),
+                "only the orders that draw completed differ, not the drawing",
+            ),
+            (
+                _drawn("a", "bb", completed=(3, "ee")),
+                "the drawing differs, its facts don't; the orders that draw "
+                "completed differ too (2 -> 3)",
+            ),
+            (
+                _drawn("a", description="ee", completed=(3, "ee")),
+                "only the description and the orders that draw completed "
+                "differ (2 -> 3), not the drawing",
+            ),
+        ):
+            with self.subTest(said):
+                self.assertEqual(
+                    golden.differences([_drawn("a")], [new]), [f"a: {said}"]
+                )
 
     def test_drawn_and_failing(self) -> None:
         self.assertEqual(

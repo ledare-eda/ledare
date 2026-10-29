@@ -2,9 +2,10 @@
 
 A golden test draws its entries, puts each in its canonical form (a
 `Drawing`: the cells with their shapes, placements and pins sorted, what
-was drawn of each device, the bounding box and the rows' description),
-hashes what it draws and its description apart, and compares the hashes
-and a few facts with its golden file. An entry that can't be drawn records
+was drawn of each device, the bounding box, the rows' description and
+the orders that the layout's pictures' draw completed), hashes what it
+draws, its description and those orders apart, and compares the hashes and
+a few facts with its golden file. An entry that can't be drawn records
 its error instead, word for word, so that errors are pinned too. `main`
 runs a test: it reports each entry that changed and how, and writes the
 golden file it would have written into the test's outputs; or, run with
@@ -99,17 +100,21 @@ def failed(name: str, error: Exception) -> Entry:
 
 
 def cell_drawing(
-    cell: Cell, devices: Mapping[str, int], description: str
+    cell: Cell,
+    devices: Mapping[str, int],
+    description: str,
+    completed: Iterable[str] = (),
 ) -> golden_pb2.Drawing:
     """The canonical form of a finished layout: `cell` and the cells below
-    it, what was drawn of each device of `cell`, and its rows'
-    description."""
+    it, what was drawn of each device of `cell`, its rows' description, and
+    the orders that its pictures' draw `completed` (Layout.completed)."""
     cells = cell.cells()
     return golden_pb2.Drawing(
         cells=canonical_cells(cells[name].proto() for name in cells),
         devices=_devices(devices),
         bbox=cell.bbox.proto(),
         description=description,
+        completed=sorted(completed),
     )
 
 
@@ -202,19 +207,21 @@ def _sha256(content: bytes) -> str:
 
 def golden(entry: Entry) -> golden_pb2.Golden:
     """`entry` as its golden file has it: the hashes of what its Drawing
-    draws and of its description, and facts about what it draws; or its
-    error."""
+    draws, of its description and of the orders that draw completed, and
+    facts about what it draws; or its error."""
     if entry.drawing is None:
         return golden_pb2.Golden(name=entry.name, error=entry.error)
     drawing = entry.drawing
     drawn = golden_pb2.Drawing()
     drawn.CopyFrom(drawing)
     drawn.ClearField("description")
+    drawn.ClearField("completed")
     description = drawing.description
+    completed = "".join(f"{order}\n" for order in drawing.completed)
     geometries = [c.geometry for c in drawing.cells if c.HasField("geometry")]
     pins = sum(len(c.external_gds.pins) for c in drawing.cells)
     box = drawing.bbox
-    return golden_pb2.Golden(
+    facts = golden_pb2.Golden(
         name=entry.name,
         drawn=golden_pb2.Drawn(
             sha256=_sha256(drawn.SerializeToString(deterministic=True)),
@@ -225,8 +232,12 @@ def golden(entry: Entry) -> golden_pb2.Golden:
                 x0=box.x0 / 1000, y0=box.y0 / 1000, x1=box.x1 / 1000, y1=box.y1 / 1000
             ),
             description_sha256=_sha256(description.encode()) if description else "",
+            completed_sha256=_sha256(completed.encode()) if completed else "",
         ),
     )
+    if drawing.completed:
+        facts.drawn.completed = len(drawing.completed)
+    return facts
 
 
 def text(entries: Sequence[golden_pb2.Golden], target: str) -> str:
@@ -307,7 +318,8 @@ def _summary(entry: golden_pb2.Golden) -> str:
 def _change(old: golden_pb2.Golden, new: golden_pb2.Golden) -> str:
     """How `new` differs from `old`, for people: which facts about what it
     draws changed, or that it draws something else with the same facts, and
-    whether its description changed."""
+    whether its description, or the orders that its pictures' draw
+    completed, changed."""
     if old.HasField("drawn") and new.HasField("drawn"):
         a, b = old.drawn, new.drawn
         changes = [
@@ -320,12 +332,29 @@ def _change(old: golden_pb2.Golden, new: golden_pb2.Golden) -> str:
         drawing = a.sha256 != b.sha256
         if drawing and not changes:
             changes.append("the drawing differs, its facts don't")
-        if a.description_sha256 != b.description_sha256:
-            changes.append(
-                "the description differs too"
-                if drawing
-                else "only the description differs, not the drawing"
+        described = a.description_sha256 != b.description_sha256
+        completed = a.completed_sha256 != b.completed_sha256
+        counts = (
+            f" ({a.completed} -> {b.completed})"
+            if completed and a.completed != b.completed
+            else ""
+        )
+        if drawing:
+            if described:
+                changes.append("the description differs too")
+            if completed:
+                changes.append(f"the orders that draw completed differ too{counts}")
+        elif described or completed:
+            apart = " and ".join(
+                what
+                for what, differs in (
+                    ("the description", described),
+                    ("the orders that draw completed", completed),
+                )
+                if differs
             )
+            verb = "differ" if completed else "differs"
+            changes.append(f"only {apart} {verb}{counts}, not the drawing")
         return "; ".join(changes)
     if old.HasField("drawn"):
         return f"drawn before ({_summary(old)}), now {_summary(new)}"

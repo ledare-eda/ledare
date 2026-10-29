@@ -1333,6 +1333,25 @@ nm between them, where it draws, in six lowerings rather than two.
 `Drawn.lowerings` counts them, on every placement, and `Drawn.seconds`
 says how long `draw` took.
 
+A column or point whose x no contact fixes stands where the lowering
+places it, between what the orders keep either side of it, by its wires'
+length and the picture's symmetry, so a change of the rows' gaps, or of
+what stands beside it, may move it with no change of the picture: with
+`auto` gaps, the StrongARM's clock columns stood ±1.12 µm from its axis on
+gf180mcuD rather than ±0.56. Explain lists each ("Free left to right"),
+with how far the contacts bound it, the column whose image it is, and the
+nearest that the orders keep left and right of it, or nothing; what it is
+drawn beside but nothing orders it against, such as an `m2` track's end
+beside an `m3` strap, which share no layer, is among neither:
+
+```text
+  L22C29  wire.C.jog-clock (L22C29), the image of wire.D.jog-clock (L22C113): right of pair's M1.d sd contact 1 of 3 (x -5.10); left of wire.T.top-pmos+2 (L1C71) on the axis and pair's tail sd contact 4 of 7 (x 0.00)
+```
+
+A layout's golden entry counts and hashes the orders that `draw` completed
+(`completed`, `completed_sha256`), apart from what was drawn, so that a
+changed entry says whether they changed, and `--dump` lists them.
+
 ## How elements are named
 
 The expansion names each routing object that it makes, and errors, explain
@@ -1646,9 +1665,12 @@ stacked pictures, lines run on through all of them.
   each of its elements became, by line and
   column (a collector's contacts, which contact a `•` is, where an access
   lands and whether it may stand inside its row over narrower fingers,
-  what a port exports), the rows' contacts with their x, each column
-  beside rows that have none of its layers and within others' brackets
-  (see [What the expansion adds](#what-the-expansion-adds)), each
+  what a port exports), the rows' contacts with their x, each column or
+  point whose x no contact fixes, with the nearest that the orders keep
+  left and right of it (see [What the expansion adds](#what-the-expansion-adds)),
+  each column beside rows that have none of its layers and
+  within others' brackets (see
+  [What the expansion adds](#what-the-expansion-adds)), each
   symmetry declaration with the number of pairs of points that it maps onto
   each other and of points that it holds on its axis, the symmetry check's
   report, each statement of a technique and

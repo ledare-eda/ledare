@@ -163,10 +163,11 @@ class LayoutTest(unittest.TestCase):
 
     def test_only_ibias_has_m3_over_the_sources(self) -> None:
         # vss's columns and the bits' (xa to xd) stand beside the source
-        # rows, but nothing orders those right of them against the rows
-        # (proposals/framework_feedback.md, "Columns that move without a
-        # word under auto"): a lowering that moved them over the rows' ends
-        # would pass finish's clear, as their nets are the rows' own.
+        # rows, but nothing orders those right of them against the rows,
+        # as explain's "Free left to right" shows (decisions/authored_routing.md,
+        # "Explain lists each column or point whose x no contact fixes, ..."):
+        # a lowering that moved them over the rows' ends would pass finish's
+        # clear, as their nets are the rows' own.
         for name in _PDKS:
             with self.subTest(pdk=name):
                 drawn = current_dac_layout.draw(_params(name), pdk_lib.load(name))

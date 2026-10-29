@@ -296,6 +296,9 @@ class Layout:
         # Fingers drawn of each device; 1 for a drawn passive device.
         self._drawn: dict[str, int] = {}
         self._descriptions: list[str] = []
+        # The orders that the pictures' draw completed, as explain prints an
+        # order (completed).
+        self._completed: list[str] = []
         self._native_rows: NativeRows | None = None
         # Where place_rows drew the native rows among the cell's shapes, and
         # their description among the descriptions, for placing them again
@@ -1096,6 +1099,14 @@ class Layout:
         """What has been drawn, for people: the native rows, from the top
         down, with their gaps."""
         return "\n\n".join(self._descriptions)
+
+    @property
+    def completed(self) -> tuple[str, ...]:
+        """The orders that each routing picture's ``draw`` completed from
+        the lowering's proof (``Drawn.completed``), as explain prints an
+        order, in the order that it added them; the golden tests pin them
+        (``Drawing.completed`` in golden.proto)."""
+        return tuple(self._completed)
 
     @property
     def drawn(self) -> dict[str, int]:

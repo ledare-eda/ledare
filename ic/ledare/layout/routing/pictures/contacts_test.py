@@ -31,6 +31,7 @@ from ic.ledare.layout.routing.pictures import (
     parse,
 )
 from ic.ledare.layout.routing.pictures.crossing_cases import CASES
+from ic.ledare.layout.routing.pictures.expansion import _said
 from ic.ledare.layout.routing.pictures.explain import between
 from ic.ledare.layout.rows.native import NativeRows
 from ic.ledare.pdk import pdk as pdks
@@ -203,6 +204,9 @@ class CompletionTest(unittest.TestCase):
         )
         with lowered as lower:
             completed = list(draw(layout, expansion, native).completed)
+        # The layout keeps them, as explain prints an order, for the golden
+        # tests (Layout.completed).
+        self.assertEqual(layout.completed, tuple(_said(order) for order in completed))
         return completed, lower.call_count
 
     def test_an_order_is_on_the_layer_of_the_two_shapes(self) -> None:
@@ -391,6 +395,140 @@ class GraphTest(unittest.TestCase):
             "column, along the m3 run at L2C1, but on gf180mcuD latch's vss sd "
             f"contact 1 of 1 is at x {x(self.native, 'vss')} and latch's outp sd "
             f"contact 1 of 1 at x {x(self.native, 'outp')}",
+        )
+
+
+class FreeTest(unittest.TestCase):
+    """The columns that no contact fixes, of hand-built graphs over the
+    made-up rows placed "MA MB": outp's contact left of vss's, each with an
+    access to a via, a via on the vss rail, and junctions j and k."""
+
+    def setUp(self) -> None:
+        _, self.native = placed("MA MB")
+        row_ = self.native.rows[0]
+        (self.outp,) = row_.sources("outp", kind="sd")
+        (self.vss,) = row_.sources("vss", kind="sd")
+        self.elements = {
+            "o": ((0, 0), "outp's access"),
+            "v": ((0, 20), "vss's access"),
+            "r": ((0, 30), "the landing on vss's rail"),
+            "j": ((1, 5), "a junction"),
+            "k": ((1, 10), "another junction"),
+            "e": ((1, 0), "an arrow"),
+        }
+
+    def free(
+        self,
+        orders: tuple[SpatialOrder, ...] = (),
+        correspondences: tuple[core.Correspondence, ...] = (),
+    ) -> list[str]:
+        graph = core.Graph(
+            nodes=(
+                core.Pin("po", self.outp),
+                core.Pin("pv", self.vss),
+                core.Pin("pr", "vss.rail"),
+                core.Via("o", "m1", "m2", at="po"),
+                core.Via("v", "m1", "m2", at="pv"),
+                core.Via("r", "m1", "m2", at="pr"),
+                core.Junction("j", "m2"),
+                core.Junction("k", "m2"),
+                core.Boundary("e", "m2", "left"),
+            ),
+            segments=(),
+            orders=orders,
+            correspondences=correspondences,
+        )
+        return [
+            f"{contacts.at(cell)}  {text}"
+            for cell, text in contacts.free(graph, self.native, self.elements)
+        ]
+
+    def contact(self, net: str) -> str:
+        return f"latch's {net} sd contact 1 of 1 (x {x(self.native, net)})"
+
+    def rail(self) -> str:
+        rect = self.native.pins["vss.rail"].rect
+        return (
+            f"which vss's rail keeps from x {contacts.um(rect.x0)} to "
+            f"{contacts.um(rect.x1)}"
+        )
+
+    def test_a_point_between_two_contacts(self) -> None:
+        """j, ordered between outp's access and vss's, is free between their
+        contacts; k and the landing on the rail are free with nothing either
+        side, the landing within the rail; the arrow at the left edge is
+        where the cell ends, which isn't listed."""
+        order = SpatialOrder("left_to_right", ("o", "j", "v"))
+        self.assertEqual(
+            self.free((order,)),
+            [
+                "L1C31  r (L1C31), " + self.rail() + ": right of nothing; left of "
+                "nothing",
+                f"L2C6  j (L2C6): right of {self.contact('outp')}; left of "
+                f"{self.contact('vss')}",
+                "L2C11  k (L2C11): right of nothing; left of nothing",
+            ],
+        )
+
+    def test_only_the_nearest_on_each_side(self) -> None:
+        """outp's access, j, k and vss's access left to right: j's nearest on
+        the right is k, not vss's access beyond it, and k's on the left j.
+        Of two contacts that the orders keep on one side of the landing on
+        the rail, with no order between them, only the nearer."""
+        orders = (
+            SpatialOrder("left_to_right", ("o", "j", "k", "v")),
+            SpatialOrder("left_to_right", ("j", "v")),
+            SpatialOrder("left_to_right", ("o", "k")),
+            SpatialOrder("left_to_right", ("r", "o")),
+        )
+        found = self.free(orders)
+        self.assertIn(
+            f"L2C6  j (L2C6): right of {self.contact('outp')}; left of k (L2C11)",
+            found,
+        )
+        self.assertIn(
+            f"L2C11  k (L2C11): right of j (L2C6); left of {self.contact('vss')}",
+            found,
+        )
+        self.assertIn(
+            "L1C31  r (L1C31), " + self.rail() + ": right of nothing; left of "
+            f"{self.contact('outp')}",
+            found,
+        )
+        # Kept left of both contacts, with nothing between them, the landing
+        # is bounded by the nearer, outp's.
+        apart = (
+            SpatialOrder("left_to_right", ("r", "o")),
+            SpatialOrder("left_to_right", ("r", "v")),
+        )
+        self.assertIn(
+            "L1C31  r (L1C31), " + self.rail() + ": right of nothing; left of "
+            f"{self.contact('outp')}",
+            self.free(apart),
+        )
+
+    def test_a_symmetrys_images_and_its_axis(self) -> None:
+        """j and k mirrored about the contacts' midpoint: each is the other's
+        image. One paired with itself is held on the axis, which isn't
+        listed, and is named so beside another, unless the axis is free."""
+        paired = core.Correspondence(
+            "s", (("j", "k"),), (self.outp, self.vss), "mirror_x"
+        )
+        self.assertIn(
+            "L2C6  j (L2C6), the image of k (L2C11): right of nothing; left of nothing",
+            self.free(correspondences=(paired,)),
+        )
+        held = core.Correspondence("s", (("j", "j"),), (self.outp, self.vss))
+        order = SpatialOrder("left_to_right", ("j", "k"))
+        found = self.free((order,), (held,))
+        self.assertFalse([f for f in found if f.startswith("L2C6 ")], found)
+        self.assertIn(
+            "L2C11  k (L2C11): right of j (L2C6) on the axis; left of nothing", found
+        )
+        free = replace(held, free=("x",))
+        self.assertIn(
+            "L2C6  j (L2C6): right of nothing; left of k (L2C11)",
+            self.free((order,), (free,)),
         )
 
 
