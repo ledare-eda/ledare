@@ -15,6 +15,7 @@ from ic.ledare.layout.routing.pictures import (
     Picture,
     PictureError,
     Symmetry,
+    overlay,
     parse,
 )
 from ic.ledare.layout.routing.pictures import (
@@ -75,6 +76,55 @@ CROSSING = """
 x      |
        |
 y      |
+"""
+
+# A second column drawn over BASE with BESIDE, right beside BESIDE's, with
+# vias at its ends: a block may draw one overlay over another, on the
+# lines of the pictures below, where runs of two layers stand over the same
+# cells, which one picture can't draw.
+FAR = """
+x          *
+           |
+y          *
+"""
+
+# A column right of BASE's B, from via to via, which a test draws twice,
+# the second over the first on another layer, its vias stacked on the
+# first's: over nothing of BASE, where `overlay` makes them one node that
+# isn't an overlay's.
+COLUMN = """
+x            *
+             |
+y            *
+"""
+
+# A track along BASE's x line, on another layer, its vias stacked on A's
+# and B's, which draws on line x alone.
+TOPLINE = """
+x  *-----*
+"""
+
+# BASE on five lines, its second named m; a column right of B from x to y;
+# and a track from a via on that column, which splits it, to a via right of
+# it, on the line below m, which the track's picture names, blank.
+BASE5 = """
+   A     B
+x  *-----*
+m  |     |
+   |     |
+   |     |
+y  *-----*
+"""
+COLUMN5 = """
+x            *
+             |
+             |
+             |
+y            *
+"""
+TRACK = """
+m
+             *-----*
 """
 
 # Two pictures stacked, with an unnamed column at 18 across the boundary.
@@ -435,6 +485,168 @@ def reported(picture: Picture, *, drop: bool = False, row: bool = False) -> Expa
     return replace(found, asymmetric=report[drop:], extents=extents)
 
 
+class OverlaysTest(unittest.TestCase):
+    """A composition may draw several overlays, each over the composition
+    of those before it, in order: BASE, BESIDE over it, and FAR over both."""
+
+    composition = Composition(("BASE",), ("BESIDE", "FAR"))
+    sources = (Source("BASE", BASE), Source("BESIDE", BESIDE), Source("FAR", FAR))
+
+    def test_it_composes_each_overlay_over_those_before(self) -> None:
+        self.assertEqual(self.composition.names, ("BASE", "BESIDE", "FAR"))
+        self.assertEqual(self.composition.overlays, ("BESIDE", "FAR"))
+        self.assertEqual(str(self.composition), "BASE under BESIDE under FAR")
+        self.assertEqual(
+            self.composition.picture({s.name: s for s in self.sources}),
+            overlay(overlay(parse(BASE), parse(BESIDE)), parse(FAR)),
+        )
+        # One overlay, named alone, as before.
+        one = Composition(("BASE",), "BESIDE")
+        self.assertEqual((one.overlays, str(one)), (("BESIDE",), "BASE under BESIDE"))
+
+    def test_an_edit_in_one_overlay_is_misaligned_past_another(self) -> None:
+        # An overlay's edit that moves its column onto the other overlay's,
+        # on the same lines, moved them against each other; one that moves
+        # nothing of either past the other kept them aligned. An edit made
+        # alike goes into each overlay whose lines go on across it.
+        found = verdicts(list(self.sources), self.composition)
+        for edit, verdict in (
+            # FAR's column comes onto BESIDE's, or BESIDE's onto FAR's.
+            (("FAR", "delete_columns", 10), "misaligned"),
+            (("BESIDE", "insert_columns", 10), "misaligned"),
+            # FAR's column moves right, away from BESIDE's; BESIDE's edit,
+            # right of its own column, moves nothing.
+            (("FAR", "insert_columns", 12), "error"),
+            (("BESIDE", "insert_columns", 12), "error"),
+            # A line below x, in BASE and in both overlays alike.
+            ((ALIKE, "insert_lines", 2), "error"),
+            (("BASE", "insert_lines", 2), "misaligned"),
+        ):
+            with self.subTest(edit=edit):
+                self.assertEqual(found.get(edit), verdict)
+
+    def test_an_overlays_element_is_renamed_through_its_own_edit(self) -> None:
+        # The names fall back to offsets from B (via.B+2.x), so an edit
+        # that moves FAR's column renames its vias and its wire, which the
+        # report names: through FAR's edit, not BESIDE's, which draws on the
+        # same lines, the report is the same.
+        found = edit_outcomes(list(self.sources), self.composition, everything)
+        mine = [
+            o
+            for o in found
+            if o.picture == "FAR" and o.to is None and o.verdict != "misaligned"
+        ]
+        self.assertIn(("insert_columns", 11), [(o.operation, o.at) for o in mine])
+        for outcome in mine:
+            with self.subTest(edit=(outcome.operation, outcome.at)):
+                self.assertEqual(outcome.verdict, "same", outcome.detail)
+
+    def test_an_edit_misaligns_the_second_overlay_alone(self) -> None:
+        # TOPLINE draws on line x alone, so a line inserted below x in BASE
+        # leaves it where it was, and moves FAR's column off the lines it
+        # stands on: misaligned by the second overlay alone.
+        sources = [Source("BASE", BASE), Source("TOPLINE", TOPLINE, horizontal="m4")]
+        sources.append(Source("FAR", FAR))
+        found = verdicts(sources, Composition(("BASE",), ("TOPLINE", "FAR")))
+        self.assertEqual(found.get(("BASE", "insert_lines", 2)), "misaligned")
+        self.assertEqual(found.get((ALIKE, "insert_lines", 2)), "error")
+
+    def test_a_via_stacked_on_another_overlays_is_moved_by_their_edits(
+        self,
+    ) -> None:
+        # COLUMN twice, its vias stacked: `overlay` makes each one node that
+        # isn't an overlay's, though BASE draws nothing there, so an edit of
+        # BASE alone mustn't move it. Every edit of BASE's lines and columns
+        # that keeps the pictures aligned, and every edit made alike, keeps
+        # the report, which names every via and wire.
+        sources = [
+            Source("BASE", BASE),
+            Source("FIRST", COLUMN),
+            Source("SECOND", COLUMN, vertical="m4"),
+        ]
+        composition = Composition(("BASE",), ("FIRST", "SECOND"))
+        found = [
+            o
+            for o in edit_outcomes(sources, composition, everything)
+            if o.picture in ("BASE", ALIKE) and o.to is None
+        ]
+        edits = {(o.picture, o.operation, o.at) for o in found}
+        self.assertIn(("BASE", "insert_columns", 4), edits)
+        self.assertIn((ALIKE, "insert_columns", 11), edits)
+        for o in found:
+            with self.subTest(edit=(o.picture, o.operation, o.at)):
+                self.assertIn(o.verdict, ("same", "misaligned"), o.detail)
+
+    def test_a_via_stacked_on_another_overlays_is_the_lower_ones(self) -> None:
+        # SECOND's vias stack on FIRST's: moved with FIRST's column, the via
+        # went along, and may lose its order with A's via, which the move
+        # passes; FIRST's via stays where SECOND's moves away from it, and
+        # losing the order is a change, which the tool doesn't check.
+        sources = [
+            Source("BASE", BASE),
+            Source("FIRST", COLUMN),
+            Source("SECOND", COLUMN, vertical="m4"),
+        ]
+        composition = Composition(("BASE",), ("FIRST", "SECOND"))
+        found = {
+            (o.picture, o.operation, o.at, o.to): o.verdict
+            for o in edit_outcomes(sources, composition, losing("via.A.x", "via.B+4.x"))
+        }
+        self.assertEqual(found.get(("FIRST", "move_column", 14, 10)), "same")
+        self.assertEqual(found.get(("SECOND", "move_column", 14, 10)), "unchecked")
+
+    def test_a_move_carries_only_its_own_overlays_nodes(self) -> None:
+        # TRACK's via splits COLUMN5's column, and is the first via of its
+        # track, which the expansion orders in its track's place. Moved
+        # alone, COLUMN5's column leaves the via where it was: the order
+        # between it and A's via, which the move passes, is lost, unchecked.
+        # Moved with it, or the track's own via moved, it went along, and
+        # may lose that order.
+        sources = [
+            Source("BASE", BASE5),
+            Source("FIRST", COLUMN5),
+            Source("SECOND", TRACK, horizontal="m4"),
+        ]
+        composition = Composition(("BASE",), ("FIRST", "SECOND"))
+        found = {
+            (o.picture, o.operation, o.at, o.to): o.verdict
+            for o in edit_outcomes(
+                sources, composition, losing_vias("via.A.x", "via.B+4.m+1")
+            )
+        }
+        for edit, verdict in (
+            (("FIRST", "move_column", 14, 6), "unchecked"),
+            (("SECOND", "move_column", 14, 6), "same"),
+            ((ALIKE, "move_column", 14, 6), "same"),
+        ):
+            with self.subTest(edit=edit):
+                self.assertEqual(found.get(edit), verdict)
+
+    def test_a_named_line_is_deleted_nowhere(self) -> None:
+        # TRACK names m, which BASE5 names too, as an overlay names only
+        # lines below it that have names: the tools refuse to delete it, in
+        # BASE5 alone or in every picture alike, as a line's name is part
+        # of what a picture says; an unnamed line is deleted in each.
+        sources = [
+            Source("BASE", BASE5),
+            Source("FIRST", COLUMN5),
+            Source("SECOND", TRACK, horizontal="m4"),
+        ]
+        found = verdicts(sources, Composition(("BASE",), ("FIRST", "SECOND")))
+        self.assertNotIn(("BASE", "delete_lines", 2), found)
+        self.assertNotIn((ALIKE, "delete_lines", 2), found)
+        self.assertIn(("BASE", "delete_lines", 3), found)
+        self.assertIn(("FIRST", "delete_lines", 3), found)
+
+    def test_compositions_that_print_alike_are_equal(self) -> None:
+        # A mapping of declarations by composition is looked up by them.
+        self.assertEqual(Composition(("B",), "T"), Composition(("B",), ("T",)))
+        self.assertEqual(
+            hash(Composition(("B",), "T")), hash(Composition(("B",), ("T",)))
+        )
+        self.assertEqual(Composition(("B",)), Composition(("B",), ()))
+
+
 class ComparedTest(unittest.TestCase):
     def test_the_report_is_compared_through_the_edit(self) -> None:
         # Its names follow the edit, so it's the same after each, though the
@@ -556,6 +768,29 @@ def landings(picture: Picture, symmetry: Sequence[Symmetry] = ()) -> Expansion:
         nodes += [Pin(f"{name}.pin", "rail"), Via(name, "m1", "m2", f"{name}.pin")]
     routing = Design("nothing").finish()
     return Expansion(routing, Graph(tuple(nodes), ()), (), names)
+
+
+def everything(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+    """An empty routing whose report names every via and wire of
+    ``picture``, as ``named`` names them, so that a name that an edit moves
+    wrongly changes it."""
+    found = named(picture)
+    names = [*found.points.values(), *found.wires.values()]
+    return replace(found, asymmetric=tuple(f"{n} has no image" for n in names))
+
+
+def losing_vias(*items: str) -> Expand:
+    """``losing``'s expansion, with every via of the picture a via from m2
+    to m3 in its graph, which the edit check orders in place of its track
+    where it is the track's first (``_first_columns``)."""
+    lose = losing(*items)
+
+    def expand(picture: Picture, symmetry: Sequence[Symmetry]) -> Expansion:
+        found = lose(picture, symmetry)
+        vias = tuple(Via(name, "m2", "m3") for name in found.points.values())
+        return replace(found, graph=replace(found.graph, nodes=vias))
+
+    return expand
 
 
 class RenamedTest(unittest.TestCase):

@@ -134,7 +134,9 @@ def between(explained: Mapping[str, Expansion | str]) -> str:
             out.append(f"  {at}  {_merged(texts)}{mark}")
     for pdk, expansion in expansions.items():
         out += [f"  {text}" for text in expansion.contradictions(pdk)]
-    # A spacing's distances, which each PDK's rules give, where they differ.
+    # A spacing's distances, which each PDK's rules give, where they differ,
+    # and a statement that the layout makes on some PDKs only, as a width
+    # that a PDK's parameters give.
     stated = {str(v.statement) for e in expansions.values() for v in e.techniques}
     for text in sorted(stated):
         verdicts = {
@@ -145,7 +147,9 @@ def between(explained: Mapping[str, Expansion | str]) -> str:
             out.append(
                 f"  {text}: "
                 + "; ".join(
-                    (v.distance_text() if v else "") or f"none ({pdk})"
+                    (v.distance_text() or f"stated ({pdk})")
+                    if v
+                    else f"not stated ({pdk})"
                     for pdk, v in verdicts.items()
                 )
             )

@@ -651,6 +651,31 @@ class ExplainTest(unittest.TestCase):
         same = {"one": explained["gf180mcuD"], "other": explained["gf180mcuD"]}
         self.assertNotIn("spacing(", explain.between(same))
 
+    def test_explain_says_on_which_pdks_a_statement_is_made(self) -> None:
+        # A layout may state a technique on one PDK only, as a width that a
+        # PDK's parameters give: explain says where it isn't stated, and
+        # where a statement without distances is.
+        explained: dict[str, Expansion | str] = {}
+        for pdk_name in _PDKS:
+            layout, native = _placed(pdk_name)
+            with explaining():
+                stated: list[Stated] = []
+                if pdk_name == "gf180mcuD":
+                    stated = [spacing("ina", "vss", times=2), clear("pair")]
+                expansion = _expanded(SHIELDED, stated, native)
+                with self.assertRaises(Explained) as caught:
+                    draw(layout, expansion, native)
+            explained[pdk_name] = caught.exception.expansion
+        between = explain.between(explained)
+        self.assertIn(
+            '\n  spacing("ina", "vss", times=2): 0.56 um on m2, 0.56 um on m3 '
+            "(gf180mcuD); not stated (sky130A)\n",
+            between,
+        )
+        self.assertIn(
+            '\n  clear("pair"): stated (gf180mcuD); not stated (sky130A)\n', between
+        )
+
     def test_draw_refuses_what_the_layout_cant_hold_even_while_explaining(
         self,
     ) -> None:

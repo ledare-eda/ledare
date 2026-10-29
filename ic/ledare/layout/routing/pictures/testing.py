@@ -66,6 +66,7 @@ from ic.ledare.layout.routing.pictures.picture import (
     Cell,
     Picture,
     PictureError,
+    Run,
     overlay,
     parse,
     stack,
@@ -94,22 +95,36 @@ Kind = Literal["lines and columns", "moves and swaps"]
 class Composition:
     """How a block puts its routing picture together from its constants:
     ``stacked`` one above the other (``stack``; one constant is parsed as
-    it is), and ``top``, if any, drawn over them (``overlay``), each with
-    the layer defaults that its ``parse`` call gives."""
+    it is), and ``top``, if any, drawn over them (``overlay``): a constant,
+    or several, each drawn over the composition of those before it, as
+    ``overlay(overlay(below, first), second)`` draws them; each with the
+    layer defaults that its ``parse`` call gives."""
 
     stacked: tuple[str, ...]
-    top: str | None = None
+    top: str | tuple[str, ...] | None = None
+
+    def __post_init__(self) -> None:
+        # One form for one composition, a tuple, so that compositions that
+        # print alike are equal and hash alike, as declarations by
+        # composition are looked up.
+        top = self.top
+        overlays = () if top is None else (top,) if isinstance(top, str) else top
+        object.__setattr__(self, "top", tuple(overlays))
+
+    @property
+    def overlays(self) -> tuple[str, ...]:
+        """The constants drawn over the stacked ones, in the order drawn."""
+        return self.top if isinstance(self.top, tuple) else ()
 
     @property
     def names(self) -> tuple[str, ...]:
-        return self.stacked + ((self.top,) if self.top is not None else ())
+        return self.stacked + self.overlays
 
     def picture(self, sources: Mapping[str, Source]) -> Picture:
         return _Parsed.of(self, sources).whole()
 
     def __str__(self) -> str:
-        stacked = " + ".join(self.stacked)
-        return stacked if self.top is None else f"{stacked} under {self.top}"
+        return " under ".join((" + ".join(self.stacked), *self.overlays))
 
 
 @dataclass(frozen=True)
@@ -153,13 +168,11 @@ class _Parsed:
             vertical=first.vertical,
         )
 
-    @property
-    def top(self) -> Picture | None:
-        top = self.composition.top
-        return self.own[top] if top is not None else None
-
     def whole(self) -> Picture:
-        return self.below if self.top is None else overlay(self.below, self.top)
+        picture = self.below
+        for name in self.composition.overlays:
+            picture = overlay(picture, self.own[name])
+        return picture
 
 
 Verdict = Literal["same", "symmetry", "misaligned", "unchecked", "changed", "error"]
@@ -403,12 +416,14 @@ def _alike(composition: Composition, before: _Parsed) -> list[_Try]:
     each constant where it falls, as a block's author edits a composition
     without moving its pictures against each other: a column in every
     constant that reaches it, as they share columns; a line in the stacked
-    constant that holds it, and in the overlay where its lines go on across
-    it. A line inserted goes in before the overlay's first line that it
-    moves, unless that is the overlay's first or comes after a gap, where
-    a named line follows its name; a line deleted, with the overlay's line
-    drawn on it, unless that is named. An edit that falls in one constant
-    only is that constant's own, tried already."""
+    constant that holds it, and in each overlay where its lines go on
+    across it. A line inserted goes in before an overlay's first line that
+    it moves, unless that is the overlay's first or comes after a gap,
+    where a named line follows its name; a line deleted, with each
+    overlay's line drawn on it. An overlay names only lines that the
+    stacked pictures name, and the tools refuse to delete a named line, so
+    no such deletion is taken. An edit that falls in one constant only is
+    that constant's own, tried already."""
     own = before.own
     tries: list[_Try] = []
     width = max(picture.width for picture in own.values())
@@ -424,22 +439,24 @@ def _alike(composition: Composition, before: _Parsed) -> list[_Try]:
     for name in composition.stacked:
         starts.append((name, lines))
         lines += len(own[name].lines)
-    top = composition.top
-    over = _over(before.below, before.top) or {}
+    # Each overlay's lines are drawn on the stacked pictures' lines, an
+    # overlay drawn over another's included, whose lines are theirs.
+    overs = {top: _over(before.below, own[top]) or {} for top in composition.overlays}
     for operation in ("insert_lines", "delete_lines"):
         for line in range(lines):
             name, start = next(s for s in reversed(starts) if s[1] <= line)
             positions = {name: line - start + 1}
-            if top is not None and operation == "insert_lines":
-                moved = sorted(mine for mine, below in over.items() if below >= line)
-                if moved and moved[0] > 0 and over.get(moved[0] - 1) == line - 1:
-                    positions[top] = moved[0] + 1
-            elif top is not None:
-                on = [mine for mine, below in over.items() if below == line]
-                if on and own[top].line_names.get(on[0]) is not None:
-                    continue
-                if on:
-                    positions[top] = on[0] + 1
+            for top, over in overs.items():
+                if operation == "insert_lines":
+                    moved = sorted(
+                        mine for mine, below in over.items() if below >= line
+                    )
+                    if moved and moved[0] > 0 and over.get(moved[0] - 1) == line - 1:
+                        positions[top] = moved[0] + 1
+                else:
+                    on = [mine for mine, below in over.items() if below == line]
+                    if on:
+                        positions[top] = on[0] + 1
             if len(positions) > 1:
                 tries.append((tuple(positions), operation, line + 1, None, positions))
     return tries
@@ -653,6 +670,20 @@ class _Lift:
             self.starts.append((stacked, old, new))
             old += len(before.own[stacked].lines)
             new += len(after.own[stacked].lines)
+        # Each overlay's lines before the edit, by the stacked line each
+        # stands over, and the overlay's line on each stacked line.
+        self.lines: dict[str, dict[int, int]] = {}
+        self.under: dict[str, dict[int, int]] = {}
+        for top in composition.overlays:
+            lines = _over(before.below, before.own[top])
+            assert lines is not None
+            self.lines[top] = lines
+            self.under[top] = {below: line for line, below in lines.items()}
+        # The cells where the stacked pictures draw a node or a run.
+        below = before.below
+        self.drawn_below = frozenset(below.nodes) | {
+            cell for run in below.runs for cell in run.cells
+        }
 
     def own(self, name: str, cell: Cell) -> Cell | None:
         edit = self.edits.get(name)
@@ -671,12 +702,53 @@ class _Lift:
         moved = self.own(name, (cell[0] - old, cell[1]))
         return None if moved is None else (moved[0] + new, moved[1])
 
-    def overlaid(self) -> tuple[dict[int, int], dict[int, int] | None]:
-        """The overlay's lines, by the stacked line each stands over, before
-        the edit and, if it can still be composed, after."""
-        before = _over(self.before.below, self.before.top)
-        assert before is not None
-        return before, _over(self.after.below, self.after.top)
+    @cached_property
+    def lines_after(self) -> dict[str, dict[int, int] | None]:
+        """Each overlay's lines after the edit, by the stacked line each
+        stands over, where it can still be composed: None where the stacked
+        pictures or the overlay can't be."""
+        try:
+            below = self.after.below
+        except PictureError:
+            return dict.fromkeys(self.composition.overlays)
+        return {
+            top: _over(below, self.after.own[top]) for top in self.composition.overlays
+        }
+
+    def in_overlay(self, cell: Cell, overlaid: bool) -> bool:
+        """Whether a node at a cell of the composed picture before the edit,
+        ``overlaid`` or not, is an overlay's: one that ``overlay`` stacks on
+        another overlay's via, or that splits another overlay's run, is not
+        ``overlaid``, but where the stacked pictures draw nothing, no edit of
+        theirs moves it."""
+        return overlaid or cell not in self.drawn_below
+
+    def drawing(self, cell: Cell, run: Run | None = None) -> list[str]:
+        """The overlays that draw what stands at a cell of the composed
+        picture before the edit: a node there, or, given, a run of its
+        direction and layer through that cell. The composed picture says
+        only whether a node or a run is an overlay's (``overlaid``), not
+        which overlay's, and a via that one overlay stacks on another's
+        isn't even that; so each overlay's own picture is searched. Runs of
+        two overlays may stand on the same cells, on different layers."""
+        found: list[str] = []
+        for top in self.composition.overlays:
+            mine = self.under[top]
+            if cell[0] not in mine:
+                continue
+            at = (mine[cell[0]], cell[1])
+            own = self.before.own[top]
+            if run is None:
+                if at in own.nodes:
+                    found.append(top)
+            elif any(
+                r.horizontal == run.horizontal
+                and r.layer == run.layer
+                and at in r.cells
+                for r in own.runs
+            ):
+                found.append(top)
+        return found
 
     def aligned(self) -> bool:
         """Whether the edit kept its pictures where they meet: each header
@@ -695,22 +767,20 @@ class _Lift:
                 columns.setdefault(name, set()).add(col)
         if any(len(cols) > 1 for cols in columns.values()):
             return False
-        if self.composition.top is not None:
-            lines, now = self.overlaid()
+        for top in self.composition.overlays:
+            lines, now = self.lines[top], self.lines_after[top]
             if now is None:
                 return False
             # Column -1 is left of the picture: no edit deletes it.
             for line, below in lines.items():
-                moved = self.own(self.composition.top, (line, -1))
+                moved = self.own(top, (line, -1))
                 under = self.stacked((below, -1))
                 if moved is None or under is None or now.get(moved[0]) != under[0]:
                     return False
             # A line that came in below between two lines that a column of
             # the overlay stands on, or one of the overlay's own that comes
             # to stand on a line with the next, which overlay() refuses.
-            top = self.after.top
-            assert top is not None
-            for run in top.runs:
+            for run in self.after.own[top].runs:
                 if not run.horizontal:
                     ends = [
                         c for c in (run.start, *run.cells, run.end) if c is not None
@@ -750,22 +820,32 @@ class _Lift:
 
     def _others_on_lines_of(self, name: str) -> list[tuple[int, str]]:
         """The lines of the composition's other pictures drawn on the lines
-        of constant ``name``, an overlay's or those below an overlay, each
-        with the line of ``name`` it is drawn on."""
-        top = self.composition.top
-        if top is None:
+        of constant ``name``, each with the line of ``name`` it is drawn on:
+        for an overlay, the stacked pictures' lines under it and the other
+        overlays' on them; for a stacked picture, every overlay's over it."""
+        overlays = self.composition.overlays
+        if not overlays:
             return []
-        lines, _ = self.overlaid()
-        if name == top:
+        # Each overlay's lines on each stacked line.
+        on: dict[int, list[str]] = {}
+        for top in overlays:
+            if top != name:
+                for line, under in self.lines[top].items():
+                    on.setdefault(under, []).append(self.before.own[top].lines[line])
+        if name in overlays:
             below = self.before.below.lines
-            return [(line, below[under]) for line, under in lines.items()]
+            return [
+                (line, text)
+                for line, under in self.lines[name].items()
+                for text in (below[under], *on.get(under, ()))
+            ]
         first = next(old for stacked, old, _ in self.starts if stacked == name)
         mine = range(first, first + len(self.before.own[name].lines))
-        over = self.before.own[top].lines
         return [
-            (under - first, over[line])
-            for line, under in lines.items()
+            (under - first, text)
+            for under, texts in sorted(on.items())
             if under in mine
+            for text in texts
         ]
 
     def exempt(
@@ -779,35 +859,39 @@ class _Lift:
         edit, it may lose or add, between the expansions of the composed
         pictures ``drawn`` before and after it."""
         picture = drawn[0]
-        top = self.composition.top
-        over = {below: line for line, below in self.overlaid()[0].items()}
+        overs = self.under
 
-        def mine(cell: Cell, overlaid: bool) -> tuple[Edited, Cell] | None:
+        def mine(
+            cell: Cell, overlaid: bool, tops: Sequence[str] | None = None
+        ) -> tuple[Edited, Cell] | None:
             """The edit of the constant that a cell of the composed picture
-            is drawn in, if it was edited, with the cell there."""
+            is drawn in, if it was edited, with the cell there: for an
+            overlay's, the first of ``tops``, or of the overlays, that was
+            edited and draws on the cell's line."""
             if overlaid:
-                edit = self.edits.get(top) if top is not None else None
-                if edit is None or cell[0] not in over:
-                    return None
-                return edit, (over[cell[0]], cell[1])
+                for top in self.composition.overlays if tops is None else tops:
+                    edit = self.edits.get(top)
+                    if edit is not None and cell[0] in overs[top]:
+                        return edit, (overs[top][cell[0]], cell[1])
+                return None
             name, old, _ = self.start(cell[0])
             edit = self.edits.get(name)
             return None if edit is None else (edit, (cell[0] - old, cell[1]))
 
         def went(cell: Cell) -> bool:
             """Whether the node at a cell of the composed picture went along
-            with a moved column."""
+            with a moved column: in the picture below, or in an overlay that
+            draws it, one stacked on a via below included."""
             node = picture.nodes[cell]
-            sides = (
-                [True] if node.overlaid else [False, True] if node.stacked else [False]
+            over = self.in_overlay(cell, node.overlaid)
+            found: list[tuple[Edited, Cell] | None] = []
+            if not over:
+                found.append(mine(cell, False))
+            if over or node.stacked:
+                found += [mine(cell, True, [top]) for top in self.drawing(cell)]
+            return any(
+                f is not None and f[0].move(f[1]) != f[0].shifted(f[1]) for f in found
             )
-            for side in sides:
-                found = mine(cell, side)
-                if found is not None and found[0].move(found[1]) != found[0].shifted(
-                    found[1]
-                ):
-                    return True
-            return False
 
         def shift(line: int | None, col: int) -> int:
             """Where a column went on a line of the composed picture, or on
@@ -842,17 +926,28 @@ class _Lift:
         rail), and an order by what it orders. Most names stay the same; one
         that falls back to positions may not (see naming.py). An object that
         the edit loses keeps a name that nothing has."""
-        lines, over = self.overlaid()
-        top_line = {below: line for line, below in lines.items()}
 
-        def lift(cell: Cell, overlaid: bool) -> Cell | None:
+        def lift(cell: Cell, overlaid: bool, top: str | None = None) -> Cell | None:
+            """Where the edit moved a cell of the composed picture: one of the
+            picture below, or of overlay ``top``, which draws it (the first
+            overlay that draws on its line, if not given)."""
             if not overlaid:
                 return self.stacked(cell)
-            assert self.composition.top is not None and over is not None
-            moved = self.own(self.composition.top, (top_line[cell[0]], cell[1]))
+            if top is None:
+                top = next(t for t in self.under if cell[0] in self.under[t])
+            over = self.lines_after[top]
+            assert over is not None
+            moved = self.own(top, (self.under[top][cell[0]], cell[1]))
             if moved is None or moved[0] not in over:
                 return None
             return (over[moved[0]], moved[1])
+
+        def drawn_by(cell: Cell, run: Run | None = None) -> str | None:
+            """The overlay that draws an overlay's node at a cell, or its
+            run through it: the first that does, so that a via that a later
+            overlay stacks on an earlier one's moves with the earlier's
+            edit, as the via that the later one stacks on."""
+            return next(iter(self.drawing(cell, run)), None)
 
         names: dict[str, str] = {}
 
@@ -861,12 +956,15 @@ class _Lift:
 
         for cell, node in whole.nodes.items():
             if cell in before.points:
-                to = lift(cell, node.overlaid)
+                over = self.in_overlay(cell, node.overlaid)
+                top = drawn_by(cell) if over else None
+                to = lift(cell, over, top)
                 put(before.points[cell], now.points.get(to) if to is not None else None)
         # Runs of an overlay and below it may share cells, on other layers.
         runs = {(r.horizontal, r.layer, c): r for r in after.runs for c in r.cells}
         for run in whole.runs:
-            cells = (lift(cell, run.overlaid) for cell in run.cells)
+            top = drawn_by(run.first, run) if run.overlaid else None
+            cells = (lift(cell, run.overlaid, top) for cell in run.cells)
             # A run that a move of a column shortens leaves some of its cells,
             # which a run that it lengthens may take: the run is the one that
             # ends where its ends went.
@@ -877,8 +975,8 @@ class _Lift:
                 and (found := runs.get((run.horizontal, run.layer, cell))) is not None
             }
             if len(became) > 1:
-                start = run.start and lift(run.start, run.overlaid)
-                end = run.end and lift(run.end, run.overlaid)
+                start = run.start and lift(run.start, run.overlaid, top)
+                end = run.end and lift(run.end, run.overlaid, top)
                 became = {
                     r
                     for r in became
