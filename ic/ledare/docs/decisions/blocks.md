@@ -1570,11 +1570,19 @@ which carries no DC current: so its width names its layers (`layers=`,
 on the core's rail beyond its bracket, where the two landings' wide pads
 within it didn't fit beside `inp`'s column. The cell was 15.1 % larger,
 2226 µm² against 3500 µm²; the README's "Electromigration" gives the
-figures. A width over the second stage's
-columns alone would leave `out`'s lane and feeds at their least and save
-28 µm², which no statement draws yet: !260 builds widths per layer, and a
-follow-up weighs widths per region (authored_routing.md, "A picture's
-width names the metals that it sizes, ..."). *Rejected:* 0.88 µm or less
+figures. `out`'s lane to CC (its feed from M6's drains' track and its
+column K) is `m4`, which the width leaves at its least, as it carries
+only what charges CC, 0.06 of its limit while the stage slews, and its
+via up to CC's terminal on `m5` stands on K: at 0.9 µm on `m2` and `m3`
+the cell was 1.415 µm wider, 2021 rather than 1977 µm² (!272; the
+README's "`out`'s lane on m4"). *Rejected:* the hop from K on `m4` to a
+via of its own (1993 µm²: a completed order keeps its via from K); the
+whole lane on `m5` (1977 µm² too, with a `via4` more at the track); a
+width per column or row, which would leave the lane at its least on `m2`
+and `m3` (1995 µm²), and M7's drain tracks too, a further 11 µm² less,
+only with arrays over a wide column's overlap with a narrower track
+(authored_routing.md, "A picture's width names the metals that it sizes,
+..."); 0.88 µm or less
 (each landing one cut, 2.38 of the limit); 0.9 µm wires on 0.38 µm rails
 (a landing 1 x 2 cuts, about 0.21 mA a cut); a width of `out`'s whole net
 (the lowering refuses its `m5` in the plate's window); `out` at its least
@@ -1593,9 +1601,10 @@ level, which one `vss` run along their line joins, and each frame as
 tall as its own routing needs: the second stage, the tallest, sets the
 cell's height, its top rail 2.4 µm above the core's, and `vdd` steps
 between them on a lane of its own (G, `m3`), from a landing beyond the
-core's top bracket to the second stage's top rail taken on to it. The
-cell is 2021 µm², 9.2 % less than aligned at their tops (2226 µm²), at
-the same widths, without an electromigration shortfall, with the
+core's top bracket to the second stage's top rail taken on to it.
+Aligned so, the cell was 2021 µm² (1977 µm² since `out`'s lane to CC is
+`m4`, !272), 9.2 % less than aligned at their tops (2226 µm²), at the
+same widths, without an electromigration shortfall, with the
 matching and symmetry checks as before and every requirement met
 (decided on !268; the README's "The bottom rails on one line" gives the
 figures). *Rejected:* aligned at their tops with the bottom rails on one

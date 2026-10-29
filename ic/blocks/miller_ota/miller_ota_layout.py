@@ -23,9 +23,11 @@ from a landing beyond the core's top bracket to the second stage's top
 rail, taken on to it (G). The gaps between the frames hold their lanes,
 columns that join the frames' arms: vdd (G), ibias (B) and y (L) between
 the core and the second stage, and out (K) between the second stage and
-the compensation; y runs on below the driver into RZ. The parameters
-state how wide vdd's and vss's wires are from m2 up, and out's on m2 and
-m3 (`wire_width`, `techniques`), and how tall the tap rows' rails
+the compensation, on gf180mcuD on m4, from a via stacked on the end
+contact of M6's drains' track to its via up to CC's terminal on m5, at
+K's top; y runs on below the driver into RZ. The parameters state how
+wide vdd's and vss's wires are from m2 up, and out's on m2 and m3
+(`wire_width`, `techniques`), and how tall the tap rows' rails
 (`rail_width`, `rail_widths`), which carry the second stage's current: on
 gf180mcuD 0.9 um, for GF180MCU's electromigration limits.
 
@@ -110,15 +112,15 @@ t0                     ║       ║       •━━━━━━━━━║━�
 top                    ║   [───•───────║─────────║───────────────║── vdd ────────║─────────║───────•───]─• ║                             ║           ║           ║       ║                                         [                                       ]
                        ║       ║       ║tail.sd↑━║━━━◆━━━━━━━━━━━║━━━━━━━━━━━◆━━━║━tail.sd↑║       ║       ║                    out.sd↑ ━║━━━━━━━━━━━║━━━━━━━━━━━◆━━━━━━━║━ out.sd↑                                [                                       ]
 , source_0             ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║                   [         ║           ║           ║       ║     vdd.sd↑         ]                   [                                       ]
-tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║ ibias.sd+g║   ║         ║       ║ ]     ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━• ibias.g↓  ║       ║                               •━━━━━━•┄┄[┄CC.b                                  ]
-                       ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║     ║                       ║           ║           ║       ║                               ║         [                                       ]
-                       ║       ║       ║         ║   ║  ibias.g↓ •━━━━━━━━━━━║━━━║━━━━━━━━━║━━━━━━━║━━━━━━━║━━━━━•                       ║  ibias.g↑ •           ║       ║                               ║         [                                       ]
-, source_1             ║       ║inn.g↑ •  inp.g↑ •   ║                       ║   • inn.g↑  • inp.g↑║       ║                   [         ║                       ║       ║     vdd.sd↓         ]         ║         [                                       ]
-input                  ║   [   ║                     ║                       ║                     ║   ]   ║                    out.sd↓ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↓                      ║         [                 CC.a                  ]
-, well_bottom          ║       ║         y.sd↓ ━━━━━━║━━━━━•━━━━━━━━━━━━━━━━━║━y.sd↓               ║       ║                   [─────────║───────────────────────║───────•────── vdd ──────────]         ║                            ┆
-                       ║       ║         x.sd↓ ━━━━━━║━━━━━║━━━━━━━━━━━•━━━━━║━x.sd↓               ║       ║                             ║                       ║       ║                               ║                            ┆
-, substrate2           ║       ║         tail.sd↓━━━━◆━━━━━║━━━━━━━━━━━║━━━━━◆━━━━━tail.sd↓        ║       ║                   [─────────•───────────────────────║───────║────── vss ──────────]         ║                            ┆
-well                   ║   [───•───────────────────────────║───────────║──────────── vdd ──────────•───]   ║                    out.sd↑ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↑ •━━━━━━━━━━━━━━━━━━━━•                            ┆
+tail                   ║     [ ║       ║         ║   ║ vdd.sd↑   ║ ibias.sd+g║   ║         ║       ║ ]     ║     •━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━• ibias.g↓  ║       ║                               •┄┄┄┄┄┄┄┄┄[┄CC.b                                  ]
+                       ║       ║       ║         ║   ║           ║           ║   ║         ║       ║       ║     ║                       ║           ║           ║       ║                               ┇         [                                       ]
+                       ║       ║       ║         ║   ║  ibias.g↓ •━━━━━━━━━━━║━━━║━━━━━━━━━║━━━━━━━║━━━━━━━║━━━━━•                       ║  ibias.g↑ •           ║       ║                               ┇         [                                       ]
+, source_1             ║       ║inn.g↑ •  inp.g↑ •   ║                       ║   • inn.g↑  • inp.g↑║       ║                   [         ║                       ║       ║     vdd.sd↓         ]         ┇         [                                       ]
+input                  ║   [   ║                     ║                       ║                     ║   ]   ║                    out.sd↓ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↓                      ┇         [                 CC.a                  ]
+, well_bottom          ║       ║         y.sd↓ ━━━━━━║━━━━━•━━━━━━━━━━━━━━━━━║━y.sd↓               ║       ║                   [─────────║───────────────────────║───────•────── vdd ──────────]         ┇                            ┆
+                       ║       ║         x.sd↓ ━━━━━━║━━━━━║━━━━━━━━━━━•━━━━━║━x.sd↓               ║       ║                             ║                       ║       ║                               ┇                            ┆
+, substrate2           ║       ║         tail.sd↓━━━━◆━━━━━║━━━━━━━━━━━║━━━━━◆━━━━━tail.sd↓        ║       ║                   [─────────•───────────────────────║───────║────── vss ──────────]         ┇                            ┆
+well                   ║   [───•───────────────────────────║───────────║──────────── vdd ──────────•───]   ║                    out.sd↑ ━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━║━ out.sd↑ •━•┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅┛                            ┆
 substrate, driver_0    •───[───║───────────────────────────║───────────║──────────── vss ──────────║───]───•                           [ ║                       ║       ║  vss.sd↑    ]                                              ┆
 , , rz                 ║       ║         y.sd↑ ━━━━━━━━━━━━•━━━━━━━━━━━║━y.sd↑ •━━━━━━━━━━━━━━━━━━━║━━━━━━━║━━━━━━━━━•                 [ ║          y.g          ║       ║             ]                                       [  RZ.b•      ]
                        ║       ║         x.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━•━x.sd↑                     ║       ║         ║                   ║           │           ║       ║                                                     [             ]
@@ -215,7 +217,11 @@ def _nm(p: MillerOtaParameters, field: str) -> int | None:
 # drains' tracks and its strap. Its run onto CC's bottom plate, terminal b,
 # is on the metal above the plate, m5 on gf180mcuD and m4 on sky130A,
 # within the plate's window, 0.44 um across on gf180mcuD, which a wider
-# wire doesn't fit; it carries no DC current.
+# wire doesn't fit; it carries no DC current. On gf180mcuD its lane to CC
+# (K) is m4, which this leaves at its least too: it carries only what
+# charges CC, 0.06 of its limit while the stage slews, and 0.9 um wide on
+# m2 and m3 it made the cell 1.415 um wider (README.md, "`out`'s lane on
+# m4"). Redrawn on m2 or m3, it would be 0.9 um wide again.
 OUT_LAYERS = ("m2", "m3")
 
 

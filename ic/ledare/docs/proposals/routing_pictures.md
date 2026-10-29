@@ -2127,10 +2127,11 @@ image would need it twice); a multiple of the least width (`m3`'s least is
 twice `m2`'s on sky130A); a width derived from a current and the PDK's
 electromigration limits (the lowering would choose, and the pinned PDKs
 carry none); "at least" a width. Since !260 a width may name its layers
-(`layers=`), and a width over a region of the picture, `within=` some of a
-net's columns or lines, or a second width on a net's other layers, is the
-subject of a follow-up (decisions/authored_routing.md, "A picture's width
-names the metals that it sizes, ..."). Electromigration checking comes
+(`layers=`); a width over a region of the picture, some of a net's
+columns or rows, and a second width on a net's other layers were weighed
+on !272 and aren't built, as no block would gain from them but by 11 µm²
+on one (decisions/authored_routing.md, "A picture's width names the
+metals that it sizes, ..."). Electromigration checking comes
 after, as its own proposal (decisions/verification.md, Deferred).
 
 ## Composition (paper)

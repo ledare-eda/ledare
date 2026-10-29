@@ -528,6 +528,33 @@ history.
   *Proposal:* the pool's plan says, for each DC state, how many sessions
   it shares with the typical one, which a spec's author reads in its log.
 
+- **A feed from a collector's end contact on another layer fails in the
+  lowering, in the routing IR's words** (!272). Drawing the Miller OTA's
+  lane to CC on `m4` straight from M6's drains' track's end contact
+  (`out.sd↑ •┅┅┅`) expands, and the lowering refuses it:
+  "wire.well.Q+11-K: driver_0.out.sd.collect.via5 is not an endpoint on
+  m4; declare a Via for a layer change". A contact's via reaches its
+  track's layer alone; the picture's fix is a one-cell run on the track's
+  layer to a via of its own (`•━•┅┅┅`), which the message doesn't say.
+  *Proposal:* `expand` refuses a run of another layer than the track's at
+  a collector's contact via, naming its cell and saying to draw a via a
+  cell along.
+
+- **A completion spaces a column from the via at the end of its own
+  hop** (!272). With the Miller OTA's lane to CC on `m4`, `draw` completes
+  `via.Q+13.well left of wire.K.tail-well (on m4)`, the via up from M6's
+  drains' track and K's column, which the lane's `m4` feed and its bend at
+  K join, so the two are one conductor; with a hop from K to a via of its
+  own, as the lane was first drawn, it completed `wire.K.tail-well left of
+  via.K+7.tail (on m4)` too, which kept that via's pad an `m4` spacing
+  from K and took two more lowerings. The completion skips the layer of a
+  run that joins two objects, but not of runs joined through a bend. The
+  first costs nothing, as the via stands 4.15 µm left of K; the second,
+  with its hop, cost 0.515 µm of the gap to the compensation, 15.9 µm²,
+  until the via stood on K. *Proposal:* the proof needs no separation
+  between shapes of one net that its runs join on the layer, through
+  bends too, so that `draw` completes no order between them.
+
 ## Usability and ergonomics
 
 - **A bench that builds its testbench only inside its preparation has
@@ -687,6 +714,18 @@ history.
   finger's path to its device's flat name (`entering._flat_name`),
   and a report's net to a probe takes the other. *Proposal:* the flat
   netlist's names in the reports too.
+
+- **The edit tool can't redraw a run on another layer** (!272). Moving
+  the Miller OTA's lane to CC onto `m4` changed nine lines' glyphs in
+  their cells by hand: the tool's edits refuse any change to what the
+  picture says, and `check` only says that the picture reads and is in
+  its kept form, not that nothing but the runs' layers changed, which a
+  diff of explain's output showed. *Proposal:* an edit that redraws a
+  run, or a column's runs between two lines, in another layer's style,
+  refusing anything else that would change, and reporting what a
+  `layers=` statement sized there that it no longer sizes, or the
+  reverse, as no other edit changes what a width sizes (pictures.md,
+  "Techniques").
 
 ## Tooling and iteration time
 
@@ -1060,6 +1099,19 @@ history.
   (`electromigration_size`).
   *Proposal:* measure where the check's time goes over a period, and cut
   it there, before more blocks declare activities.
+
+- **No report gives each wire's figure by what drew it** (!272). An
+  electromigration report keeps each layer's worst wire, and those over
+  their limit, by where they are, so weighing a width per column or row
+  took a scratch probe on every block that states a width: it read every
+  cross-section's worst figure from the check (patching
+  `measure.layers`), matched them onto the lowering's drawn segments by
+  their rectangles, and narrowed named segments by patching
+  `lowering._widths`, to find which stated wires carry much less than
+  their width is for and what narrowing them saves. *Proposal:* a tool,
+  beside explain, that gives each routed segment's and via's worst figure
+  by its routing name and its picture's cell, at its width and at its
+  layer's least, and each via's cuts and what one cut would carry.
 
 ## Deferred
 

@@ -128,26 +128,35 @@ ASYMMETRIC = {
 # near as the rules let them, which the routing doesn't fit, then at the
 # least gaps that its constraints need, from scratch, where the proof
 # lacks what it completes. On gf180mcuD, its supplies' and out's wires
-# 0.9 um wide (wire_width) and its rails as tall (rail_width), in as many
-# as at the least widths: 17 while the frames aligned at their tops, the
-# core's gaps growing to the second stage's height step by step.
+# 0.9 um wide (wire_width) and its rails as tall (rail_width), and out's
+# lane to CC (K) on m4: 5, completing 5, as with the lane 0.9 um wide on m2
+# and m3. One of them keeps two pieces of one conductor apart:
+# via.Q+13.well left of wire.K.tail-well (on m4), the via up to the lane
+# from M6's drains' track and K's column, which the lane's m4 feed and its
+# bend at K join (ic/ledare/docs/proposals/framework_feedback.md, "A
+# completion spaces a column from the via at the end of its own hop"). 17
+# while the frames aligned at their tops, the core's gaps growing to the
+# second stage's height step by step.
 DRAWS = {
-    "gf180mcuD": (5, 5, "9ef653c7cfe3d16e"),
+    "gf180mcuD": (5, 5, "40c341fc37f4ca91"),
     "sky130A": (3, 1, "d0274ddbdc5612b7"),
 }
 
 # By PDK: the gaps between the frames' envelopes, left to right, and
 # between each frame's rows, frame by frame, top to bottom, where draw()
 # derives them: on gf180mcuD the stages at stage_gap, 5.86 um, which the
-# routing needs less than, and the compensation 3.045 um from the second
-# stage, the room that out's lane between them (K), 0.9 um wide, and its
-# via up to CC's bottom plate need beside the second stage's rows, where
-# the rules need none (composition.md, section 1); each frame's rows as
-# near as the routing lets them, the frames aligned at their bottom rails;
-# on sky130A the compensation at compensation_gap, 5 um.
+# routing needs less than, and the compensation 1.63 um from the second
+# stage, the room that out's lane between them (K), on m4 at its least,
+# its via up to CC's terminal on m5 standing on it, and that via's space
+# from CC's bottom plate need beside the second stage's rows, where the
+# rules need none (composition.md, section 1): the order that keeps the
+# lane's via up from M6's drains' track from K costs none of it, as the
+# via stands 4.15 um left of K; each frame's rows as near as the routing
+# lets them, the frames aligned at their bottom rails; on sky130A the
+# compensation at compensation_gap, 5 um.
 GAPS = {
     "gf180mcuD": (
-        (5860, 3045),
+        (5860, 1630),
         (625, 260, 1945, 460, 1285, 180, 915, 670, 915, 460, 915, 345, 1200),
     ),
     "sky130A": ((5000,), (340, 975, 370, 1760, 870, 1135, 370, 500, 1200)),
@@ -195,7 +204,7 @@ TECHNIQUES_STATED = {
 EDITS = """
 ROUTING_GF180MCUD
   ROUTING_GF180MCUD: 225 same, 71 symmetry, 1 changed
-    moves and swaps: 71 same, 6 symmetry, 1 changed
+    moves and swaps: 76 same, 6 symmetry, 1 changed
     symmetry: insert_columns 25-40 45-66 73-78 92-108, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
     changed: delete_lines 28 (orders lost 1, gained 0), swap_columns 162>170 (orders lost 1, gained 1)
     tolerated: insert_lines 24: wire.S.L1-substrate left of wire.D.well-ground+2
