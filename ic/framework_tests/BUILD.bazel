@@ -311,8 +311,10 @@ py_test(
 # The resistor-load preamplifier's picture (ic/blocks/resistor_preamp).
 # Large: it draws the layout five times, about 1.5 s each, and expands the
 # picture again for each edit, move and swap of columns that the edit tools
-# accept, some 3,500 tries: 115 s at a load average of 2 to 5 on 32 cores,
-# which a medium test's 300 s wouldn't leave room for under a heavy load.
+# accept, in it and its two overlays, some 6,800 tries, most of them an
+# overlay's, which composing refuses at once: 108 to 168 s at a load
+# average of 5 to 40 on 32 cores, which a medium test's 300 s wouldn't
+# leave room for under a heavy load.
 py_test(
     name = "resistor_preamp_picture_test",
     size = "large",

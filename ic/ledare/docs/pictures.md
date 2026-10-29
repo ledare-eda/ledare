@@ -333,12 +333,15 @@ its lower ones run out of the row to the outputs' columns.
 resistor-load preamplifier's loads are such a row above its quad
 (`ic/blocks/resistor_preamp/resistor_preamp_layout.py`): their upper
 terminals joined to each other and to `vdd`'s straps at the cell's edges
-by one `m1` run, their lower ones run out to the outputs' pins, and their
-rail landed at its ends and fed on `m2` to `vss`'s straps. The voltage
-divider's units are such a row alone
-(`ic/blocks/voltage_divider/voltage_divider_layout.py`), a chain like the
-one above but with its last unit upright, and its pins `m3`, which a
-parent's `connect` joins, where it joins no `m1` run at a resistor's head:
+by one `m2` run, which a width sizes, landing on each terminal by two
+vias, one each side of its label, which an overlay joins over the label,
+as the divider's below on gf180mcuD; their lower ones, each landed on by
+two vias too, run out to the outputs' pins on two `m2` runs, one from
+each landing, on lines of their own; and their rail landed at its ends
+and fed on `m2` to `vss`'s straps. The voltage divider's units are such a
+row alone (`ic/blocks/voltage_divider/voltage_divider_layout.py`), a chain
+like the one above but with its last unit upright, and its pins `m3`, which
+a parent's `connect` joins, where it joins no `m1` run at a resistor's head:
 on sky130A, the first unit's free terminal and the last unit's end run on
 `m1` out of the row to straps beside it; on gf180mcuD, whose
 electromigration limits neither an `m1` run from a head nor one cut meets,

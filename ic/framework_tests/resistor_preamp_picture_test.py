@@ -2,7 +2,7 @@
 preamplifier's picture, its layout
 (ic/blocks/resistor_preamp/resistor_preamp_layout.py): its rows, a row of
 resistors among them, its symmetry check's report, what explain shows of
-the overlay, the gaps that draw() derives and the orders that it
+the overlays, the gaps that draw() derives and the orders that it
 completes, the quad kept clear, which expand and finish check, that names
 move nothing, and that it keeps its routing through every edit that the
 edit tools accept.
@@ -23,12 +23,13 @@ from ic.blocks.resistor_preamp import (
 from ic.blocks.resistor_preamp.resistor_preamp import resistor_preamp
 from ic.blocks.resistor_preamp.resistor_preamp_layout import (
     COLUMNS,
+    HEADS,
     ROUTING,
     SYMMETRY,
-    TECHNIQUES,
     draw_resistor_preamp,
     place_resistor_preamp,
     routing,
+    techniques,
 )
 from ic.blocks.resistor_preamp.resistor_preamp_pb2 import ResistorPreampParameters
 from ic.ledare.layout.geometry import Rect
@@ -76,27 +77,29 @@ def expanded() -> Expansion:
         native,
         name="resistor_preamp",
         symmetry=SYMMETRY,
-        techniques=TECHNIQUES,
+        techniques=techniques(params()),
     )
 
 
 # What explain lists of where COLUMNS covers ROUTING: ibias's column on the
 # axis over the via of the track that collects the replica's sources, the
 # track of the reference's sources, the stub that joins the reference's
-# drain to that via, and the drain's label.
+# drain to that via, and the drain's label; and of where HEADS covers both:
+# vdd's m2 joints over the labels of the loads' upper terminals, which
+# stand between their landings.
 COVERED = (
-    "  L44–47C111  an m3 run passes over a via, an m2 run, an m1 run and ref.sd, "
+    "  L46–49C111  an m3 run passes over a via, an m2 run, an m1 run and ref.sd, "
     "without connecting\n"
+    "  L3C102–105  an m2 run passes over R1.a, without connecting\n"
+    "  L3C117–120  an m2 run passes over R2.a, without connecting\n"
 )
 
 # The lowerings that draw() makes, how many orders it completes, and their
-# digest, which the failure lists to re-pin: three lowerings, on the rows
-# as near as the rules let them, which the routing doesn't fit, at the
-# least gaps that its constraints need, where the proof wants one order,
-# and from scratch at the gaps that it needs, where it wants that order
-# again: on m1, the run from vdd's strap to R1's upper terminal left of the
-# run from it to R2's, both of which leave the terminal on its line.
-DRAWS = (3, 1, "a599cddb7681acdf")
+# digest, which the failure lists to re-pin: two lowerings, on the rows as
+# near as the rules let them, which the routing doesn't fit, and at the
+# least gaps that its constraints need, which it fits, where the proof
+# wants no order.
+DRAWS = (2, 0, "e3b0c44298fc1c14")
 
 # The gaps between the rows' envelopes, top to bottom, where draw() derives
 # them: between the loads and the top tap, the outputs' and the inputs'
@@ -108,29 +111,32 @@ DRAWS = (3, 1, "a599cddb7681acdf")
 # access.
 GAPS = (3410, 1760, 690, 1760, 690, 270, 1000, 500, 500, 500, 500, 500)
 
-TECHNIQUE = (
+STATED = [
     'clear("quad1", "mid", "quad2"): holds: the brackets of quad1, mid and '
-    "quad2 and the lines between them, L26–36C46–176, hold the metal of inn, inp, "
+    "quad2 and the lines between them, L28–38C46–176, hold the metal of inn, inp, "
     "outn, outp, tail and vss only, the rows' devices' terminals and bulks and "
-    "their taps' nets"
-)
+    "their taps' nets",
+    'width("vdd", 300): holds: vdd\'s wires on each layer from m2 up (m2, m3) '
+    "0.3 um wide, with arrays of cuts where they meet at a via",
+]
 
 # How many edits the tools accept on each picture, and what they do.
 EDITS = """
-ROUTING under COLUMNS
-  ROUTING: 45 same, 8 symmetry, 171 misaligned, 1 changed
-    moves and swaps: 8 symmetry, 91 misaligned
-    symmetry: insert_lines 8 9 12 13 15 16 19 20, swap_columns 67>93 67>101 93>101 99>101 121>123 121>129 121>155 129>155
-    changed: delete_lines 4 (orders lost 1, gained 0)
-    tolerated: insert_lines 6: wire.U.top-loads+4 left of wire.M.loads+2-o2
-    tolerated: insert_lines 30: wire.U.upper-mid left of wire.J.quad1+3-quad2+2
-    tolerated: insert_lines 38: wire.E.quad1+2-quad2+4 left of wire.F.quad2+2-bottom
-    tolerated: insert_lines 50: wire.B.mid+2-bias+2 left of wire.U.bias-tails
+ROUTING under COLUMNS under HEADS
+  ROUTING: 47 same, 8 symmetry, 171 misaligned
+    moves and swaps: 2 symmetry, 91 misaligned
+    symmetry: insert_lines 10 11 14 15 17 18 21 22, swap_columns 67>93 129>155
+    tolerated: insert_lines 8: wire.U.top-loads+6 left of wire.M.loads+4-o2
+    tolerated: insert_lines 32: wire.U.upper-mid left of wire.J.quad1+3-quad2+2
+    tolerated: insert_lines 40: wire.E.quad1+2-quad2+4 left of wire.F.quad2+2-bottom
+    tolerated: insert_lines 52: wire.B.mid+2-bias+2 left of wire.U.bias-tails
   COLUMNS: 1 same, 392 misaligned
     moves and swaps: 2625 misaligned
+  HEADS: 1 same, 379 misaligned
+    moves and swaps: 2861 misaligned
   all alike: 18 same, 153 symmetry
-    moves and swaps: 97 symmetry, 2 changed
-    symmetry: insert_columns 18-61 75-87 124 139-151 162-205, delete_columns 24-28 30-34 47 75-78 80-83 139-142 144-147 175 188-192 194-198, move_column 17>(12-16 19-22) 23>(12-16 25-28) 29>(25-28 31-34) 35>(31-34 37-40) 41>(43 44) 48>(47 50) 79>(75-78 81-84) 143>(139-142 145-148) 174>(173 176) 181>(180) 187>(183-186 189-192) 193>(189-192 195-198) 199>(195-198) 205>(201-204), swap_columns 17>23 23>29 29>35 67>93 67>101 93>101 99>101 108>111 111>114 121>123 121>129 121>155 129>155 187>193 193>199 199>205
+    moves and swaps: 91 symmetry, 2 changed
+    symmetry: insert_columns 18-61 75-87 124 139-151 162-205, delete_columns 24-28 30-34 47 75-78 80-83 139-142 144-147 175 188-192 194-198, move_column 17>(12-16 19-22) 23>(12-16 25-28) 29>(25-28 31-34) 35>(31-34 37-40) 41>(43 44) 48>(47 50) 79>(75-78 81-84) 143>(139-142 145-148) 174>(173 176) 181>(180) 187>(183-186 189-192) 193>(189-192 195-198) 199>(195-198) 205>(201-204), swap_columns 17>23 23>29 29>35 67>93 108>111 111>114 129>155 187>193 193>199 199>205
     changed: swap_columns 35>41 181>187 (orders lost 3, gained 3)
 """
 
@@ -157,7 +163,7 @@ class ResistorPreampPictureTest(unittest.TestCase):
         # half turns pair, and everything else mirrors.
         self.assertEqual(expanded().asymmetric, ())
 
-    def test_explain_shows_the_overlay_over_the_picture(self) -> None:
+    def test_explain_shows_the_overlays_over_the_picture(self) -> None:
         text = expanded().explain()
         covered = text.split("Where an overlay covers the picture below:\n")[1]
         covered = covered.split("Elements, by line and column:")[0]
@@ -189,10 +195,12 @@ class ResistorPreampPictureTest(unittest.TestCase):
             GAPS,
         )
 
-    def test_states_its_technique(self) -> None:
-        # expand checks it against the picture: the outputs' and the inputs'
-        # columns stand beside the quad, and only vss's and the tail's over it.
-        self.assertEqual([str(v) for v in expanded().techniques], [TECHNIQUE])
+    def test_states_its_techniques(self) -> None:
+        # expand checks them against the picture: the outputs' and the
+        # inputs' columns stand beside the quad, and only vss's and the
+        # tail's over it; and vdd is drawn from m2 up, its run over the
+        # loads and its straps, as wide as the parameters state.
+        self.assertEqual([str(v) for v in expanded().techniques], STATED)
 
     def test_finish_checks_the_quad_kept_clear(self) -> None:
         # Metal of ibias drawn over the quad after the picture.
@@ -220,30 +228,30 @@ class ResistorPreampPictureTest(unittest.TestCase):
             native,
             name="resistor_preamp",
             symmetry=SYMMETRY,
-            techniques=TECHNIQUES,
+            techniques=techniques(params()),
         )
         first, renamed = fingerprints(placed, drawn(layout, expansion, native))
         self.assertEqual(renamed, first)
 
     def test_relabelled_columns_and_lines_draw_the_same(self) -> None:
         # The pictures' columns and lines relabelled so that their names
-        # sort the other way round, in ROUTING and COLUMNS alike, the
+        # sort the other way round, in ROUTING, COLUMNS and HEADS alike, the
         # declarations' with them, draw the same layout
         # (ic/ledare/layout/routing/renaming.py).
         def draws(texts: Sequence[str], symmetry: Sequence[Symmetry]) -> str:
             layout, native = placed()
-            below, top = texts
+            below, columns, heads = texts
             expansion = expand(
-                overlay(parse(below), parse(top)),
+                overlay(overlay(parse(below), parse(columns)), parse(heads)),
                 native,
                 name="resistor_preamp",
                 symmetry=symmetry,
-                techniques=TECHNIQUES,
+                techniques=techniques(params()),
             )
             draw(layout, expansion, native)
             return layout.cell.fingerprint()
 
-        texts = [ROUTING, COLUMNS]
+        texts = [ROUTING, COLUMNS, HEADS]
         first, relabelled = relabelled_fingerprints(
             draws, texts, SYMMETRY, relabelling(*texts)
         )
@@ -258,7 +266,7 @@ class ResistorPreampPictureTest(unittest.TestCase):
         assert_edits_keep_routing(
             self,
             resistor_preamp_layout,
-            [(Composition(("ROUTING",), "COLUMNS"), routing())],
+            [(Composition(("ROUTING",), ("COLUMNS", "HEADS")), routing())],
             expanded,
             symmetry=SYMMETRY,
             expected=EDITS,

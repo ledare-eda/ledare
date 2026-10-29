@@ -208,30 +208,38 @@ history.
   `compensation_gap`, 5 µm by a sweep of five values, 96 µm² of the cell
   (!229). *Proposal:* spacing per layer or per channel, or let the
   lowering weigh declared sensitive nets when it places what is free.
-- **A width sizes only `m2` and up** (!250), so a supply's current on an
-  `m1` run can't be widened: `m1` segments keep their least width, and a
-  via that one meets stays one cut at that layer (routing.md, "Wire
-  widths"). The resistor-load preamplifier's picture draws `vdd` from
-  its loads' heads to its straps on one `m1` run, 0.14 µm, which a
-  parent joining one strap alone fills with the tail's 0.417 mA: 1.06 of
-  SKY130's `m1` limit at 90 °C, and 1.44 of the one `via1` where it
-  lands. `width("vdd", 600)` widens the straps to 0.6 µm and leaves both
-  as they were, so the block lists them (`known_overcurrents`), which
-  step 7 of [electromigration.md](electromigration.md) must fix or
-  record here. *Proposal:* the picture draws such a run on `m2`, from a
-  via at each head, which a width sizes, each head's `via1` carrying one
-  strip's share (about 0.1 mA, 0.36 of its limit); or a width that sizes
-  a named net's `m1` runs where they aren't a row's contacts' lanes. The
-  voltage divider (!258) took the first, but its resistors are one strip
-  each, and a via that lands on a terminal is one cut, which its 0.256 mA
-  on gf180mcuD puts at 1.42 of its limit: each head took two landings, one
-  each side of its label, which then stands between them, so an overlay
-  joins them over it, and where they rise to `m3`, a second overlay, as a
-  cell holds one glyph (the edit check composed one overlay until !257).
-  *Proposal:* a landing on a passive terminal is the array of cuts that
-  its window holds, as a landing on a rail is as tall as the rail, two
-  cuts on GF180MCU's heads, 0.81 µm of `m1`, so that one landing and no
-  overlay would do.
+- **A width sizes only `m2` and up** (!250, !258, !264), so a current on
+  an `m1` run can't be widened: `m1` segments keep their least width, and
+  a via that one meets stays one cut at that layer (routing.md, "Wire
+  widths"). Two blocks' resistors fell short so, and their pictures drew
+  the runs again on `m2`, from landings on the heads: the voltage
+  divider's chain on gf180mcuD (!258), its `m1` at 1.99 of its limit, and
+  the resistor-load preamplifier's loads on sky130A (!264), whose `vdd`
+  run, 0.14 µm, carried 1.08 and the one `via1` where it landed 1.45, and,
+  with the inputs held apart, each output's run 1.04 and its `via1` 1.40.
+  A via that lands on a terminal is one cut, so each took two landings on
+  each head, one each side of its label, which then stands between them:
+  the divider's cuts carry 0.72 of their limit, where one would carry
+  1.42, and the preamplifier's 0.71 and 0.75, where one would carry 1.40.
+  A cell holds one glyph, so a run through a terminal's line can't pass
+  over its label: the divider's chain and the preamplifier's `vdd` join
+  each head's two landings by an overlay (the divider a second where they
+  rise to `m3`; the edit check composed one overlay until !257), and the
+  preamplifier's outputs, which a width can't size without sizing their
+  crossings and their tracks over the quad too, as it names nets and
+  layers, take two runs at `m2`'s least width, one from each landing, on
+  two more lines of the loads' row, the second a line clear of the upper
+  terminals' landings, as the parser refuses a bend beside a via ("two
+  vias touch"). Neither block lists a shortfall now. *Proposal:* a run of
+  `m2` or above in the base picture passes a passive terminal's label
+  between two landings, joining them, as a run passes a crossing: `•R1.a•`
+  on a run is one wire over the terminal, landed on at both ends, and no
+  overlay is needed; a landing on a passive terminal is the array of cuts
+  that its window holds, as a landing on a rail is as tall as the rail,
+  two cuts on GF180MCU's heads, 0.81 µm of `m1`, so that one landing would
+  do where the divider takes two; and a width that sizes a named net's
+  `m1` runs where they aren't a row's contacts' lanes, for a run that
+  can't move to `m2`.
 - **A spec fixes its Monte Carlo sample count** (`MonteCarlo(bench,
   samples)` in `@spec`, !192). No sweep or command line can scale it,
   so an 800-sample comparison took scratch code. *Proposal:* a sweep
@@ -272,6 +280,29 @@ history.
   line lands on two of them, as it names a rail's height for a width, or
   `place_frames` refuses rails of different heights that the picture
   joins on one line.
+- **A differential block's balanced state hides its steered currents**
+  (!264). The electromigration test holds a layout at the DC states and
+  activities that the spec declares, and wear follows the largest current
+  that a block sustains (writing_a_block.md: declare the states that
+  carry it, as the current DAC declares full scale both ways); but a
+  differential block's natural state is the balanced one, whose total
+  current is its bias while each branch carries half of it. The
+  resistor-load preamplifier declared only its inputs equal, and its
+  outputs' landings passed at 0.73 of SKY130's limit; a SAR holds its
+  comparator's inputs apart while its residue is large, which steers the
+  whole tail through one load, and there the same cut carried 1.40 and
+  its `m1` run 1.04, which nothing reported until its spec declared the
+  steered states. Its declared states must cover its steered states
+  where its use sustains them: a comparator's preamplifier is steered
+  while an input is held off balance; an OTA in feedback is balanced but
+  while it slews. Not yet checked steered: the gf180mcuD preamplifier
+  (ic/blocks/preamp), whose spec declares its inputs equal alone, and the
+  folded cascode, whose spec declares its idle state alone. *Proposal:*
+  a block whose schematic declares a differential pair (a mirror pair of
+  its inputs) declares its steered states as DC states or activities, or
+  says why its use doesn't sustain them, as `no_activity` says why it
+  doesn't switch, so that the balanced state alone is a choice that a
+  reviewer reads, not an omission.
 - **On sky130A, a full-height strap extracts more coupling with resistor
   networks than without** (!230). `check_test`'s `STAGE`, two NMOS over
   their tap with `g`'s pin a strap from the bottom edge to the top

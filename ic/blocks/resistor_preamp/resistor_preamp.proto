@@ -11,6 +11,14 @@ message ResistorPreampParameters {
   ledare.Length load_length = 5 [features.field_presence = LEGACY_REQUIRED];
   // Equal parallel strips in each physical load.
   int32 load_multiplier = 9 [default = 1];
+  // How wide the layout draws vdd's wires from m2 up, which carry the
+  // loads' current from vdd's straps to their upper terminals (width(...)
+  // in its picture): the run over the loads, its joints over their
+  // terminals and the straps. The layout refuses parameters without it,
+  // as each layer's least width is too narrow for the current, and the
+  // lowering a width under m3's least, the straps' (0.3 um on sky130A), or
+  // of an odd number of grid steps.
+  ledare.Length vdd_width = 10;
 }
 
 // What a use requires of the preamplifier: what the SAR ADC states about

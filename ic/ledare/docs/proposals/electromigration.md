@@ -4,12 +4,12 @@ Status: a design that the user has decided
 ([Decisions](#decisions)); steps 1 to 6 and 8 are built (!233, !238,
 !249, !250, !254, !256, !255), their decisions recorded in
 decisions/specs.md, decisions/verification.md and
-decisions/pdks_and_tools.md, and step 7 for the voltage divider (!258)
-and the Miller OTA (!262, on !260's widths per layer), recorded in
-decisions/blocks.md; the rest isn't. A probe in `scratch/`
-built the network that it proposes and measured what the check would
-find, and steps 2 to 6's and 8's checks measured it again ([What it
-would find today](#what-it-would-find-today)).
+decisions/pdks_and_tools.md, and step 7 for the voltage divider (!258),
+the Miller OTA (!262, on !260's widths per layer) and the resistor-load
+preamplifier (!264), recorded in decisions/blocks.md; the rest isn't. A
+probe in `scratch/` built the network that it proposes and measured what
+the check would find, and steps 2 to 6's and 8's checks measured it
+again ([What it would find today](#what-it-would-find-today)).
 
 ## Summary
 
@@ -1371,6 +1371,20 @@ order in which they're built is their own: step 8 is built before step
    2226 µm², from 1934, within the 3500 µm² of its requirements, and every
    requirement passes, the figures after layout a little nearer the
    schematic's. sky130A is unchanged, at 0.60 of its limits.
+   **Built for the resistor-load preamplifier** (!264): its spec
+   declares the large input held either way as DC states too, which
+   steer the whole tail through one load, as a SAR holds its inputs
+   apart while its residue is large. On sky130A each of the loads'
+   terminals is left on `m2` rather than `m1` by two cuts of `via1`, one
+   each side of its label: `vdd`'s run, 0.3 µm wide (`vdd_width`, which
+   the layout requires), through its upper terminals' landings, which an
+   overlay joins over each label, as the divider's heads; each output's
+   two runs to its column, one from each landing. Its worst wire or cut
+   is the straps' `via2`, one cut, at 0.88 of its limit, as before;
+   `vdd`'s run is at 0.50, from 1.08 on `m1`, and its landings at 0.71,
+   from the strap's one `via1` at 1.45; steered, each output's runs at
+   0.56, from 1.04, and its landings at 0.75, from 1.40. It lists none.
+   Its cell, 625.98 µm², is unchanged.
 8. **The resistors' corners**, after step 4 and before step 7's fixes:
    the separate dimension of conditions that decisions/pdks_and_tools.md
    promises ("Corners vary MOSFETs only"), on both PDKs, from their
