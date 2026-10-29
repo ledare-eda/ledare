@@ -30,7 +30,7 @@ _DUMMIES = "each interdigitated row's end fingers, one of each member, end its d
 
 _CENTROID = "interdigitated in one mirrored row, two places per member (M1 M2 | M1 M2, M3 M4 | M3 M4), whose centroids are apart along it, 0.27 to 0.29 of the group's extent; four places per member, as ABBA BAAB, would put them together, which the block doesn't try, as every post-layout measurement of README.md is of these rows"
 
-_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.315 against 0.275 fF on gf180mcuD)"
+_COUPLING = "the pair's drains, x and y, have no mirror image, and the pictures collect them on a track each in the channel below the pair, x's between y's and tail's, so x couples more to tail than y (0.242 against 0.215 fF per finger on sky130A, 0.314 against 0.275 fF on gf180mcuD)"
 
 # The input pair and the mirror, precise, interdigitated in mirrored rows,
 # each kept clear of other nets' metal, without dummies or a common
@@ -114,19 +114,17 @@ picture_explain(
 )
 
 # The pictures' kept form, their pins and the edges that they reach, the
-# gaps between the frames that the parameters state, sky130A's rails level,
+# gaps between the frames that the parameters state, the bottom rails level,
 # what the pictures refuse (stage_gap on sky130A) and other sizes that they
 # draw. The tests of Ledare on the pictures are
 # //ic/framework_tests:miller_ota_picture_test.
 py_test(
     name = "miller_ota_layout_test",
-    # It draws the layout 14 times, 8 of them on gf180mcuD, in 51 s at a
-    # load average of 7 to 11 on 32 cores. Before gf180mcuD's wires and
-    # rails were 0.9 um wide it drew it 12 times in 27 s; the two draws
-    # that check the widths took about 6 s of the rise, and gf180mcuD's
-    # gaps, which grow to the wide wires' room in 17 lowerings rather than
-    # 5, the rest. As small, it timed out at 60 s at a load average of 65
-    # to 80.
+    # It draws the layout 15 times, 9 of them on gf180mcuD, in 36 s at a
+    # load average under 10 on 32 cores; 14 times in 51 s while the
+    # frames aligned at their tops, when gf180mcuD's gaps grew to the wide
+    # wires' room in 17 lowerings rather than 5. As small, it timed out at
+    # 60 s at a load average of 65 to 80.
     size = "medium",
     srcs = ["miller_ota_layout_test.py"],
     deps = [

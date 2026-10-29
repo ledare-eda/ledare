@@ -1526,26 +1526,26 @@ move its results and multiply its simulations).
 gf180mcuD, a stack and its compensation on sky130A.** It draws
 proposals/done/composition.md's section 3 pictures (decisions 1 and 5): on
 gf180mcuD the core, the second stage in a well of its own and the
-compensation, aligned at their tops; on sky130A one stack, the second
-stage split across its axis, and the compensation beside it, aligned at
-the ground rail and the resistor's tap's (`align=("ground", "rz")`), so
-that one `vss` run lands on both. The core's declarations hold its frame
-(`frame="core"`), and the pair and the mirror are kept clear. Where the
-paper drew otherwise: M8 and M3 are diode-connected in their rows
-(`ibias.sd+g`, `x.sd+g`), so that no column but `y`'s, held on the axis,
-crosses the mirror; and sky130A's `y` lane passes the capacitor's lines as
-well as the resistor's, which orders it left of the capacitor at any
-resistor length. `stage_gap` keeps the wells as far apart as the rows
-engine's frames did; `compensation_gap` is the spacing sweep's least that
-passes the symmetry test. The README's "Layout" gives the figures.
-*Rejected:* the paper's access to M8's drain on the axis (`draw` can't
-order its escape against the gates' access); `x`'s column across the
-mirror (over one of M3's gates on sky130A, which same metal refuses);
-`y`'s column off the axis (nothing holds it over a contact); `y`'s lane
-beside the resistor alone (unproven against the capacitor at short
-resistors); the ground rail drawn taller to meet the resistor's
-(`rail_widths`, a number for one PDK's implant); a step between the two
-rails' lines or a `vss` track below them (a column shorter than a
+compensation, aligned at their bottom rails (below); on sky130A one
+stack, the second stage split across its axis, and the compensation
+beside it, aligned at the ground rail and the resistor's tap's
+(`align=("ground", "rz")`), so that one `vss` run lands on both. The
+core's declarations hold its frame (`frame="core"`), and the pair and
+the mirror are kept clear. Where the paper drew otherwise: M8 and M3 are
+diode-connected in their rows (`ibias.sd+g`, `x.sd+g`), so that no
+column but `y`'s, held on the axis, crosses the mirror; and sky130A's `y`
+lane passes the capacitor's lines as well as the resistor's, which orders
+it left of the capacitor at any resistor length. `stage_gap` keeps the
+wells as far apart as the rows engine's frames did; `compensation_gap` is
+the spacing sweep's least that passes the symmetry test. The README's
+"Layout" gives the figures. *Rejected:* the paper's access to M8's drain
+on the axis (`draw` can't order its escape against the gates' access);
+`x`'s column across the mirror (over one of M3's gates on sky130A, which
+same metal refuses); `y`'s column off the axis (nothing holds it over a
+contact); `y`'s lane beside the resistor alone (unproven against the
+capacitor at short resistors); the ground rail drawn taller to meet the
+resistor's (`rail_widths`, a number for one PDK's implant); a step between
+the two rails' lines or a `vss` track below them (a column shorter than a
 spacing, or a track's height); `stage_gap` at the rows engine's value
 between envelopes (the wells nearer); `compensation_extra_gap` kept as an
 addition (the lowering derives the room).
@@ -1566,11 +1566,11 @@ per µm, 0.86 of the limit. `out`'s strap and its drains' tracks carry
 the second stage's 0.377 mA, whose landings need 2 x 2 cuts too, but its
 run onto CC's bottom plate is `m5`, within the plate's 0.44 µm window,
 which carries no DC current: so its width names its layers (`layers=`,
-!260). The frames' top rails, which one `m2` run joins, stand as tall
-alike, and that run lands on the core's rail beyond its bracket, where
-the two landings' wide pads within it didn't fit beside `inp`'s column.
-The cell is 15.1 % larger, 2226 µm² against 3500 µm²; the README's
-"Electromigration" gives the figures. A width over the second stage's
+!260). `vdd`'s run, now its step, between the frames' top rails lands
+on the core's rail beyond its bracket, where the two landings' wide pads
+within it didn't fit beside `inp`'s column. The cell was 15.1 % larger,
+2226 µm² against 3500 µm²; the README's "Electromigration" gives the
+figures. A width over the second stage's
 columns alone would leave `out`'s lane and feeds at their least and save
 28 µm², which no statement draws yet: !260 builds widths per layer, and a
 follow-up weighs widths per region (authored_routing.md, "A picture's
@@ -1580,10 +1580,46 @@ width names the metals that it sizes, ..."). *Rejected:* 0.88 µm or less
 (the lowering refuses its `m5` in the plate's window); `out` at its least
 width, its current split over several columns (the tracks' labels leave
 no room for them, and each one-cut landing's share would be the solve's);
-taller rails only where the current is most (the frames' top rails must
-stand as tall alike, and the core's well rail, which carries least, drawn
-at its least leaves the cell as tall); one parameter per net (each of the
-three needs 0.9 µm for its arrays).
+taller rails only where the current is most (the core's well rail, which
+carries least, drawn at its least leaves the cell as tall, and the
+frames' top rails, which one run joined while the frames aligned at
+their tops, had to stand as tall alike); one parameter per net (each of
+the three needs 0.9 µm for its arrays).
+
+**On gf180mcuD the Miller OTA's frames align at their bottom rails, and
+`vdd` steps between their top rails.** `align=("ground", "ground2",
+"rz")` stands the core's ground rail, the second stage's and RZ's tap's
+level, which one `vss` run along their line joins, and each frame as
+tall as its own routing needs: the second stage, the tallest, sets the
+cell's height, its top rail 2.4 µm above the core's, and `vdd` steps
+between them on a lane of its own (G, `m3`), from a landing beyond the
+core's top bracket to the second stage's top rail taken on to it. The
+cell is 2021 µm², 9.2 % less than aligned at their tops (2226 µm²), at
+the same widths, without an electromigration shortfall, with the
+matching and symmetry checks as before and every requirement met
+(decided on !268; the README's "The bottom rails on one line" gives the
+figures). *Rejected:* aligned at their tops with the bottom rails on one
+line too (2149 µm²: the core's gaps widen to stand it as tall as the
+second stage, to meet the second stage's ground rail and its bias's
+gates); `vss`'s step from the second stage's ground rail to the core's,
+as !262 drew it (2226 µm²); the step G right of `vss`'s strap W, which
+would leave W, and S as its image, 0.33 µm further in, or on `m2` under
+W (either way nothing orders G's landing on the core's rail against the
+second stage's straps to its top rail, which the proof lacks apart); G
+on `m4` (2019 µm², a third level of cuts for 1.6 µm²); `vdd`'s run on
+the second stage's top rail's line from V, the core's strap (the run
+crosses the core's columns there, below the inputs' crossing, which goes
+above it: 2160 µm²); `y` into RZ by its lane J (RZ's terminal, level
+with the bottom rails' line, stands within 0.2 µm of where `vss`'s run
+below holds `y`'s, and a step between two lines' runs needs 0.56 µm);
+the core's gap between its tail and its pair stated `at_least(825)`,
+which keeps the size variant with M8's fingers doubled drawing (the cell
+2047 µm², 26 more; 800 fails): a number that holds one size's proof,
+where the general fix is framework_feedback.md's ("`draw` can't order an
+access's escape"). So that variant no longer draws on gf180mcuD, as on
+sky130A: aligned at the tops, the routing held the core's gap below its
+tail 1.11 µm wide, which kept the access to M8's gates apart from its
+diode's bus.
 
 ## Folded cascode
 

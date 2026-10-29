@@ -1,6 +1,6 @@
 """The Miller OTA's pictures, its layout (miller_ota_layout.py), are kept
 formatted, its pins reach the edges that they are drawn to, the frames
-stand as far apart as the parameters state, sky130A's rails stand level,
+stand as far apart as the parameters state, the bottom rails stand level,
 the layout refuses what a PDK's picture isn't drawn for, and draws other
 sizes. The tests of Ledare that use these pictures are in
 ic/framework_tests (miller_ota_picture_test.py)."""
@@ -156,20 +156,32 @@ class MillerOtaLayoutTest(unittest.TestCase):
                         min(min(r.width, r.height) for r in m5), tech.width("m5")
                     )
 
-    def test_sky130a_rails_stand_level(self) -> None:
-        # vss runs from the core's ground rail to the resistor's tap's along
-        # one line: the frames align at the two rails' middles, drawn as
-        # placed, the lowering having widened the core's rows.
-        pdk = pdks.load("sky130A")
-        p = params("sky130A")
-        layout = Layout(miller_ota(p, pdk), pdk)
-        native = draw_miller_ota(p, layout).native
-        rails = {
-            r.declaration.name: native.pins[r.rail.name].rect
-            for r in native.rows
-            if r.rail is not None
-        }
-        self.assertEqual(rails["ground"].cy, rails["rz"].cy)
+    def test_the_bottom_rails_stand_level(self) -> None:
+        # vss runs along one line from the core's ground rail to the
+        # resistor's tap's, on gf180mcuD by the second stage's: the frames
+        # align at the rails' middles, drawn as placed, the lowering having
+        # widened the rows. On gf180mcuD the second stage's top rail stands
+        # above the core's, as the picture draws vdd's step (G) up from the
+        # one to the other.
+        for pdk_name, level in (
+            ("gf180mcuD", ("ground", "ground2", "rz")),
+            ("sky130A", ("ground", "rz")),
+        ):
+            with self.subTest(pdk=pdk_name):
+                pdk = pdks.load(pdk_name)
+                p = params(pdk_name)
+                layout = Layout(miller_ota(p, pdk), pdk)
+                native = draw_miller_ota(p, layout).native
+                rails = {
+                    r.declaration.name: native.pins[r.rail.name].rect
+                    for r in native.rows
+                    if r.rail is not None
+                }
+                self.assertEqual(
+                    {rails[name].cy for name in level}, {rails["ground"].cy}
+                )
+                if pdk_name == "gf180mcuD":
+                    self.assertGreater(rails["well2"].cy, rails["top"].cy)
 
     def test_refuses_what_the_picture_isnt_drawn_for(self) -> None:
         # sky130A's picture draws the second stage in the core's rows, so a

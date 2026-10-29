@@ -319,13 +319,15 @@ unique across the frames, as a picture names them. `align`, `"top"`,
 `"bottom"` or a row of each frame, left to right, has no default: native
 placement takes what it places stated ("Expose native rows before
 authored routing, with explicit spacing"), and none is the natural one
-(the Miller OTA's frames align at their tops on gf180mcuD, and at its
-ground rail and its resistor's tap's on sky130A, proposals/done/composition.md,
-decision 3). Named rows, each a tap row or a resistor row with its tap,
-stand with their rails' middles level, so that a run along one line joins
-them: aligned at their bottoms, a resistor's rail stands above a tap
-row's (150 nm on gf180mcuD, 50 on sky130A), as its envelope holds its
-tap's implant. The first frame stands where `place_rows` would put its
+(the Miller OTA's frames aligned at their tops on gf180mcuD,
+proposals/done/composition.md's decision 3, and at its three bottom
+rails since !268, each frame then as tall as its own routing needs; at
+its ground rail and its resistor's tap's on sky130A). Named rows, each a
+tap row or a resistor row with its tap, stand with their rails' middles
+level, so that a run along one line joins them: aligned at their
+bottoms, a resistor's rail stands above a tap row's (150 nm on
+gf180mcuD, 50 on sky130A), as its envelope holds its tap's implant. The
+first frame stands where `place_rows` would put its
 rows, its axis at x = 0 and its bottom row's diffusion from y = 0, from
 which stated pins count. Each frame stands as near the frames before it as
 the rules between their shapes allow: by `spacing.clearance`, as
@@ -931,11 +933,11 @@ Not built, for the follow-up to weigh:
 - a width over a region of the picture, per net and column or row
   (`within=` a frame, or columns and lines). On the Miller OTA it would
   leave `out`'s lane and feeds beside its second stage at their least, as
-  they carry no DC current: 28 µm² of its 2226, reckoned with the
-  lowering's widths patched in scratch code, not drawn by a statement. It
-  needs rules for a wire that crosses the region's edge, the region in the
-  drawn cell for `finish`, and explain's and the edit tools' reading of
-  it;
+  they carry no DC current: 28 µm² of its 2226 as !262 drew it,
+  reckoned with the lowering's widths patched in scratch code, not drawn
+  by a statement. It needs rules for a wire that crosses the region's
+  edge, the region in the drawn cell for `finish`, and explain's and the
+  edit tools' reading of it;
 - a second width on a net's other layers, several statements on one net
   with a width each. The folded cascode's two `m2` tracks that collect its
   mirror's and its lower sink row's sources are 0.9 µm wide, as its

@@ -90,15 +90,15 @@ def expanded(name: str) -> Expansion:
 # the compensation's wire, which leaves it one way); the points on the
 # axis drawn unlike themselves, which hold one side's wire only; on
 # gf180mcuD the lanes in the gap between the core and the second stage
-# (B, L, E), in the core's columns too, and the top rails' landings that
-# join the two frames; on sky130A the via on out's column that leaves for
-# the capacitor and the lane to the resistor (L); and on both the ground
-# rail's right landing, which leaves for the second stage's or the
-# resistor's rail too.
+# (B, L), in the core's columns too, and the landings of vdd's step
+# between the frames' top rails (G); on sky130A the via on out's column
+# that leaves for the capacitor and the lane to the resistor (L); and on
+# both the ground rail's right landing, which leaves for the second
+# stage's or the resistor's rail too.
 ASYMMETRIC = {
     "gf180mcuD": (
-        "top.landing.3 has no image (mirror_x 0)",
         "well2.landing.2 has no image (mirror_x 0)",
+        "top.landing.3 has no image (mirror_x 0)",
         "via.B.tail has no image (mirror_x 0)",
         "tail.ibias.gate.access.via is drawn unlike its image "
         "tail.ibias.gate.access.via (mirror_x 0)",
@@ -107,12 +107,10 @@ ASYMMETRIC = {
         "input.x.sd.collect.spine has no image (mirror_x 0)",
         "load.y.sd.collect.spine has no image (mirror_x 0)",
         "load.y.sd.collect.via1 has no image (mirror_x 0)",
-        "via.L.substrate+1 has no image (mirror_x 0)",
+        "via.L.rz has no image (mirror_x 0)",
         "load.x.sd.collect.spine has no image (mirror_x 0)",
         "via.L.load has no image (mirror_x 0)",
-        "via.E.ground2 has no image (mirror_x 0)",
         "ground.landing is drawn unlike its image ground.landing.2 (mirror_x 0)",
-        "via.E.ground has no image (mirror_x 0)",
     ),
     "sky130A": (
         "input.x.sd.collect.spine has no image (mirror_x 0)",
@@ -129,11 +127,12 @@ ASYMMETRIC = {
 # and their digest, which the failure lists to re-pin: on the frames as
 # near as the rules let them, which the routing doesn't fit, then at the
 # least gaps that its constraints need, from scratch, where the proof
-# lacks what it completes. On gf180mcuD the supplies' and out's wires are
-# 0.9 um wide (wire_width) and the rails as tall (rail_width), whose room
-# the gaps grow to in more steps.
+# lacks what it completes. On gf180mcuD, its supplies' and out's wires
+# 0.9 um wide (wire_width) and its rails as tall (rail_width), in as many
+# as at the least widths: 17 while the frames aligned at their tops, the
+# core's gaps growing to the second stage's height step by step.
 DRAWS = {
-    "gf180mcuD": (17, 9, "5e889c26e3fc0d4b"),
+    "gf180mcuD": (5, 5, "9ef653c7cfe3d16e"),
     "sky130A": (3, 1, "d0274ddbdc5612b7"),
 }
 
@@ -141,24 +140,25 @@ DRAWS = {
 # between each frame's rows, frame by frame, top to bottom, where draw()
 # derives them: on gf180mcuD the stages at stage_gap, 5.86 um, which the
 # routing needs less than, and the compensation 3.045 um from the second
-# stage, the room that the three lanes between them need beside the second
-# stage's rows, out's and vss's 0.9 um wide, where the rules need none
-# (composition.md, section 1); on sky130A the compensation at
-# compensation_gap, 5 um.
+# stage, the room that out's lane between them (K), 0.9 um wide, and its
+# via up to CC's bottom plate need beside the second stage's rows, where
+# the rules need none (composition.md, section 1); each frame's rows as
+# near as the routing lets them, the frames aligned at their bottom rails;
+# on sky130A the compensation at compensation_gap, 5 um.
 GAPS = {
     "gf180mcuD": (
         (5860, 3045),
-        (625, 1410, 1945, 460, 1285, 2500, 915, 670, 915, 460, 915, 230, 2375),
+        (625, 260, 1945, 460, 1285, 180, 915, 670, 915, 460, 915, 345, 1200),
     ),
     "sky130A": ((5000,), (340, 975, 370, 1760, 870, 1135, 370, 500, 1200)),
 }
 
 TECHNIQUES_STATED = {
     "gf180mcuD": [
-        'clear("input"): holds: input\'s brackets, L17C29–103, hold the metal of '
+        'clear("input"): holds: input\'s brackets, L19C29–103, hold the metal of '
         "inn, inp, tail, vdd, x and y only, the rows' devices' terminals and bulks "
         "and their taps' nets",
-        'clear("load"): holds: load\'s brackets, L25C37–95, hold the metal of vss, '
+        'clear("load"): holds: load\'s brackets, L27C37–95, hold the metal of vss, '
         "x and y only, the rows' devices' terminals and bulks and their taps' nets",
         'width(("vdd", "vss"), 900): holds: vdd and vss\'s wires on each layer from '
         "m2 up (m2, m3) 0.9 um wide, with arrays of cuts where they meet at a via",
@@ -179,27 +179,30 @@ TECHNIQUES_STATED = {
 # columns inserted or deleted in the core's columns move a declaration's
 # axis off what it pairs, and a line inserted in the inputs' crossing moves
 # the half turn's; moves of a column of the core's past its neighbours
-# change its image. On gf180mcuD a line inserted within the resistor's row
-# (22) leaves vdd's strap of the second stage, Q, facing the row's bracket
-# across the gap on that line, which adds its order left of the row, as
-# the lanes between them on the row's other lines imply. The tools take a
-# column inserted between the core's top row's bracket and W, vss's strap
-# beside it (104-108), where the top rail goes on beyond the bracket to
-# the landing of vdd's run to the second stage, which moves W against its
-# image, S, and which the mirror declaration refuses. A swap of two
-# lanes beside the compensation, y's J and vss's M (198>206), leaves J's
-# wire nearest the resistor's row and M's nearest the driver's, which the
-# picture says, losing M's order against the one and J's against the other,
-# which the orders after imply only where a column stands at its ends.
+# change its image. The tools take a column inserted between the core's
+# top row's bracket and W, vss's strap beside it (104-108), where the top
+# rail goes on beyond the bracket to the landing of vdd's step to the
+# second stage's top rail (G), which moves W against its image, S, and
+# which the mirror declaration refuses. On gf180mcuD vss's straps W and F
+# face each other across the gap with nothing between them on one line
+# only, the blank line between the load's row and the bottom rails (28),
+# where y's lane (L) has ended: deleting it loses W's order left of F,
+# which the run between the bottom rails' landings, from W's to the second
+# stage's, implies. A swap of out's strap O and vdd's Q (162>170) moves
+# which of them stands nearest the resistor's row, on the row's lines,
+# below the lane beside the compensation (K): Q's order left of the row
+# goes to O's, which Q's left of O implies.
 EDITS = """
 ROUTING_GF180MCUD
-  ROUTING_GF180MCUD: 219 same, 71 symmetry, 1 changed
-    moves and swaps: 101 same, 6 symmetry
+  ROUTING_GF180MCUD: 225 same, 71 symmetry, 1 changed
+    moves and swaps: 71 same, 6 symmetry, 1 changed
     symmetry: insert_columns 25-40 45-66 73-78 92-108, delete_columns 31 53 55 65 93 101, insert_lines 4 5 8 9, move_column 32>(31) 54>(53 56) 66>(65 68) 100>(102)
-    changed: insert_lines 22 (orders lost 0, gained 1)
-    tolerated: insert_lines 10: wire.D.L1-top left of wire.N.t0-source_1
+    changed: delete_lines 28 (orders lost 1, gained 0), swap_columns 162>170 (orders lost 1, gained 1)
+    tolerated: insert_lines 24: wire.S.L1-substrate left of wire.D.well-ground+2
     tolerated: move_column 114>120: load.y.sd.collect.spine below via.B.tail+2
     tolerated: move_column 114>121: load.y.sd.collect.spine below via.B.tail+2
+    tolerated: move_column 114>122: load.y.sd.collect.spine below via.B.tail+2
+    tolerated: move_column 114>123: load.y.sd.collect.spine below via.B.tail+2
     tolerated: move_column 114>124: load.y.sd.collect.spine below via.B.tail+2
     tolerated: move_column 114>125: load.y.sd.collect.spine below via.B.tail+2
     tolerated: move_column 114>126: load.y.sd.collect.spine below via.B.tail+2
@@ -210,9 +213,6 @@ ROUTING_GF180MCUD
     tolerated: move_column 118>112: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
     tolerated: move_column 118>113: lost load.y.sd.collect.spine below via.B.tail, load.y.sd.collect.spine below via.B.tail+2
     tolerated: swap_columns 114>118: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: swap_columns 114>122: load.y.sd.collect.spine below via.B.tail+2
-    tolerated: swap_columns 162>170: lost wire.Q.top-well_bottom left of row.cc, wire.O.L1-top+1 left of row.cc, wire.O.top+1-input left of row.cc
-    tolerated: swap_columns 198>206: lost row.driver_0 left of wire.J.substrate-load, lost wire.M.substrate+1-ground2 left of row.rz
 ROUTING_SKY130A
   ROUTING_SKY130A: 127 same, 114 symmetry
     moves and swaps: 9 same, 23 symmetry
@@ -224,9 +224,10 @@ ROUTING_SKY130A
 
 
 def pdk_of(picture: Picture) -> str:
-    """The PDK whose picture ``picture`` is, or an edit of it: gf180mcuD's
-    has lanes in a second gap (J, K, M), sky130A's none."""
-    return "gf180mcuD" if "J" in picture.header.values() else "sky130A"
+    """The PDK whose picture ``picture`` is, or an edit of it, by its rows,
+    which no edit renames: gf180mcuD's draws a second stage (`well2`),
+    sky130A's none."""
+    return "gf180mcuD" if any(b.name == "well2" for b in picture.bands) else "sky130A"
 
 
 def _gaps(native: NativeRows) -> tuple[tuple[int, ...], tuple[int, ...]]:

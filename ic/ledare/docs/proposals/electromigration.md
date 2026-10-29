@@ -1367,8 +1367,9 @@ order in which they're built is their own: step 8 is built before step
    `m5` within the plate's 0.44 µm window, which a whole-net width would
    widen past, so its width names its layers, which !260 added
    (`width(nets, nm, layers=...)`). Its worst wire is 0.86 of its limit,
-   a `vdd` strap joined at one end, from 2.78; it lists none. Its cell is
-   2226 µm², from 1934, within the 3500 µm² of its requirements, and every
+   a `vdd` strap joined at one end, from 2.78; it lists none. Its cell was
+   2226 µm², from 1934 (2021 µm² since !268 aligned its frames at their
+   bottom rails), within the 3500 µm² of its requirements, and every
    requirement passes, the figures after layout a little nearer the
    schematic's. sky130A is unchanged, at 0.60 of its limits.
    **Built for the resistor-load preamplifier** (!264): its spec

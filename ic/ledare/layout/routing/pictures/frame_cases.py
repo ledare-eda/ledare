@@ -13,6 +13,14 @@ Miller OTA's are to be (proposals/done/composition.md, section 3).
   the stages' ground rails stand level and one run joins them, and the
   resistor's tap's rail on their line; vdd's columns rise from each
   stage's top rail to a track above the compensation.
+- LEVEL: TOP's frames, aligned at their top rows' tops, but the stages'
+  ground rails on one line, joined by a run between landings beyond their
+  brackets, which holds the two rails at one height: placed first, the
+  second stage's stands lower, and the lowering widens the first stage's
+  gap above its ground rail to stand them so, as no alignment does
+  (pictures.md, "Frames side by side"). vss's column from the second
+  stage's ground rail alone falls to the track on the line of the
+  resistor's tap's rail.
 - WIDE: TOP's frames and picture, but for a block whose resistor, twelve
   strips in parallel, is wider than its capacitor, which stands above it:
   the second stage, as placed first, faces only the capacitor, whose
@@ -26,8 +34,8 @@ Miller OTA's are to be (proposals/done/composition.md, section 3).
   holds: their gates on the same inputs, which two tracks above the rows
   join across both frames, their drains each on an output of its own.
 
-The gaps between the frames are the lowering's to derive: TOP's and
-WIDE's are `auto`, BOTTOM's at least 2500 nm between the stages, a least
+The gaps between the frames are the lowering's to derive: TOP's, LEVEL's
+and WIDE's are `auto`, BOTTOM's at least 2500 nm between the stages, a least
 that something other than the routing sets, as the Miller OTA's
 `stage_gap` is, and at least 1000 nm before the compensation, which the
 routing widens. `PINNED` gives the gaps that composition.md's step 5
@@ -219,6 +227,34 @@ ground              [──── vss ──────────•───
 # The same on SKY130, whose capacitor's terminals' runs are m4.
 TOP_SKY130A = TOP_GF180MCUD.replace("┄", "┅").replace("┆", "┇")
 
+# TOP's frames, aligned at their tops, the stages' ground rails on one
+# line, joined by one run between landings beyond their brackets, which
+# holds them at one height, each landing within its rail; vss's column (W)
+# from the second stage's ground rail alone to the track on the line of
+# the resistor's tap's rail; the rest as TOP draws it.
+LEVEL_GF180MCUD = """
+                                                X   B                         W        O                       A
+power, power2, cc   [──── @vdd ─────────────]─•━━━━━━━━━•─[───── vdd ─────────────]         [               CC.a          ]
+                      x.sd↑ •━━━━━━━━━━━━━━━━━━━•             out.sd↑ •━━━━━━━━━━━━━━━━•┄┄┄┄[┄CC.b             ┆          ]
+load, source        [ vdd.sd↑               ]   ║         [ vdd.sd↑               ]    ║                       ┆
+                      bias.g↓ •━━━━━━━━━━━━━━━━━║━━━•                                  ║                       ┆
+                   ←━━@inp━━━━━━• inp.g↑        ║   ║@bias                             ║                       ┆
+input               [ vss.sd↓               ]   ║   •━━━━━━━━━• bias.g↓                ║@out                   ┆
+                      x.sd↓ •━━━━━━━━━━━━━━━━━━━•                                      ║                       ┆
+                                                ║                                      ║                       ┆
+                                                •━━━━━━━━━━━━━━━━━━━• x.g↑             ║                       ┆
+, driver                                        ║         [ vss.sd↓               ]    ║                       ┆
+                                                ║             out.sd↓ •━━━━━━━━━━━━━━━━•                       ┆
+ground, ground2     [──── vss ──────────────]─•━║━━━━━━━•─[──── vss ──────────•───]                            ┆
+                                                ║                             ║                                ┆
+, , rz                                          ║                             ║                     [      RZ.b•  ]
+                                                •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━•───[─RZ.a        ]
+                                                                              •━━━━━━━━━━━━━━━━━━━•─[─── @vss ────]
+"""
+
+# The same on SKY130, whose capacitor's terminals' runs are m4.
+LEVEL_SKY130A = LEVEL_GF180MCUD.replace("┄", "┅").replace("┆", "┇")
+
 # The frames aligned at their bottoms: the stages' ground rails level on
 # the last line, joined by one run, and taken on to vss's column (V) to the
 # resistor's tap's rail, above the capacitor; vdd's columns (P, Q) rising
@@ -358,6 +394,9 @@ CASES: dict[str, Case] = {
     "wide": Case(
         wide_resistor, _top, {"gf180mcuD": TOP_GF180MCUD, "sky130A": TOP_SKY130A}
     ),
+    "level": Case(
+        two_stages, _top, {"gf180mcuD": LEVEL_GF180MCUD, "sky130A": LEVEL_SKY130A}
+    ),
 }
 
 # The two pairs, a picture for both PDKs, as it routes no capacitor; apart
@@ -372,4 +411,5 @@ PLACES: dict[str, Callable[[Layout, Sequence[Gap]], NativeRows]] = {
     "top": _top,
     "bottom": _bottom,
     "wide": _top,
+    "level": _top,
 }

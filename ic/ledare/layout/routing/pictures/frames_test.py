@@ -527,6 +527,8 @@ DERIVED = {
     ("top", "sky130A"): ((1620, 1550), (500, 480, 500, 525, 1550, 500, 1200)),
     ("bottom", "sky130A"): ((2500, 2180), (500, 1480, 500, 500, 940, 500, 1200)),
     ("wide", "sky130A"): ((1620, 960), (500, 480, 500, 525, 1550, 500, 1200)),
+    ("level", "gf180mcuD"): ((2260, 1725), (625, 665, 3905, 655, 1915, 625, 1200)),
+    ("level", "sky130A"): ((1620, 1550), (500, 480, 3595, 525, 1550, 500, 1200)),
 }
 
 
@@ -620,6 +622,34 @@ class LowerTest(unittest.TestCase):
                         "input.inp.gate.access.via"
                     ]
                     self.assertTrue(gate.rect.x0 <= landing[0] <= gate.rect.x1)
+
+    def test_a_run_between_two_frames_rails_holds_them_at_one_height(
+        self,
+    ) -> None:
+        # LEVEL: TOP's frames, aligned at their tops, the stages' ground
+        # rails on one line, joined by a run between landings beyond their
+        # brackets. As placed, the second stage's stands 2 um lower. The
+        # lowering keeps each landing within its rail, and the rails are at
+        # their least height, a landing's pad's, so it widens the first
+        # stage's gap above its ground rail until the two stand at one
+        # height, the alignment's top rails still level.
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                layout, native = _placed("level", pdk)
+
+                def middles(rows: NativeRows) -> dict[str, int]:
+                    return {
+                        r.declaration.name: r.rail.shape.rect.cy
+                        for r in rows.rows
+                        if r.rail is not None
+                    }
+
+                before = middles(native)
+                self.assertGreater(before["ground"], before["ground2"])
+                drawn = draw(layout, _expanded("level", pdk, native=native), native)
+                after = middles(drawn.native)
+                self.assertEqual(after["ground"], after["ground2"])
+                self.assertEqual(after["power"], after["power2"])
 
     def test_the_error_gives_the_room_between_the_frames(self) -> None:
         # The second gap pinned too narrow for out's column beside the

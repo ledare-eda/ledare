@@ -124,9 +124,28 @@ history.
   the drain's escape, both `ibias`, both at x = 0, and nothing could
   order them; the block joins M8's drain to its gates in its row
   instead (`ibias.sd+g`), which on sky130A at M8's fingers doubled lacks
-  the gates' access's via apart from the diode's bus the same way.
+  the gates' access's via apart from the diode's bus the same way, and on
+  gf180mcuD too since !268: aligned at their tops, the frames held the
+  core's gap below its tail 1.11 µm wide, as `ibias`'s run there stood
+  below the second stage's bias gates, and the proof held; aligned at
+  their bottom rails, the gap is the routing's least, and the proof holds
+  only with it stated (`at_least(825)`, not 800). So whether the proof
+  holds depends on a gap that other routing sets, and an unproven pair
+  widens no gap.
   *Proposal:* an access's escape takes its access's extent, its label's
   line, so that `draw` relates it as it relates the access's via.
+- **A row's straps to its rail aren't on the lines between them** (!268).
+  With the Miller OTA's second stage's top rail 2.4 µm above the core's,
+  `vdd`'s step from a landing beyond the core's top bracket stands on the
+  core's top rail's line, which in the second stage's columns is a
+  channel line between its top rail and M7's row, crossed by M7's
+  straps to the rail. Drawn right of `vss`'s strap W, nothing ordered the
+  landing against those straps, which the picture draws no place for,
+  and the proof lacked them apart (`top.landing.3` and
+  `source_0.vdd.sd.strap`); left of W, on `m3`, W's order against the
+  second stage's rows holds it, at 0.33 µm of width. *Proposal:* a row's
+  straps to a rail count as the row's on the lines between them, so that
+  what faces them there is ordered against the row.
 - **A step shorter than a spacing can't be drawn** (!229). Two runs that a
   column joins, one on each of two lines, face each other at the
   column's cells, and the expansion orders them a spacing apart there,
@@ -269,12 +288,13 @@ history.
 ## Footguns
 
 - **Rails joined along their line must be as tall, which nothing says**
-  (!262). The Miller OTA's frames align at their top rows' tops on
-  gf180mcuD, and one `m2` run joins the core's top rail to the second
-  stage's. With the core's drawn 0.9 µm tall and the second stage's at
-  its least, the run's landing on the shorter couldn't be at its line:
-  the conflict named only `well2.rail.left.end`'s pin window, 0.26 µm
-  short, not the two rails' heights or their middles, 0.26 µm apart.
+  (!262). The Miller OTA's frames aligned at their top rows' tops on
+  gf180mcuD, until !268, and one `m2` run joined the core's top rail to
+  the second stage's. With the core's drawn 0.9 µm tall and the second
+  stage's at its least, the run's landing on the shorter couldn't be at
+  its line: the conflict named only `well2.rail.left.end`'s pin window,
+  0.26 µm short, not the two rails' heights or their middles, 0.26 µm
+  apart.
   `rail_widths` per row and `align="top"` make the two disagree silently.
   *Proposal:* the conflict names the rails' heights where a run along a
   line lands on two of them, as it names a rail's height for a width, or
@@ -303,6 +323,37 @@ history.
   says why its use doesn't sustain them, as `no_activity` says why it
   doesn't switch, so that the balanced state alone is a choice that a
   reviewer reads, not an omission.
+- **Aligned frames stretch the shorter without a word** (!268). Aligned
+  at their tops, the Miller OTA's core stood as tall as its second stage
+  on gf180mcuD: the lowering widened its gap above its ground rail to
+  2.5 µm, for `vss`'s step to the second stage's rail, and the one
+  between its tail and its pair to 1.41 µm, for `ibias`'s run below the
+  second stage's bias gates, where its own routing needs 0.18 and
+  0.26 µm. The frames' description gives each gap as placed and as
+  stated, not that another frame's rows set it, so !262's review saw the
+  1.18 µm step and not the rest: aligned at their bottom rails, each frame
+  as tall as its own routing needs, the cell is 9.2 % smaller, where the
+  step alone was worth 3.5 %. The stretch also took 17 lowerings, each a
+  step of it, which !262 put down to its wide wires: aligned at their
+  bottom rails, at the same widths, the layout is drawn in 5, as at the
+  least widths, and its layout test takes 36 s rather than 51. And !262 took it that a picture can't hold
+  a second pair of rails level beside the alignment's, which a run
+  between landings on both does (pictures.md, "Frames side by side",
+  says so since). *Proposal:* `draw` reports each frame's height against
+  the least that its own rows and routing need, and names the
+  constraints across frames that widened a gap beyond it.
+- **A run between two vias may be drawn at no length, a rail taken on in
+  its place** (!268). The Miller OTA's first picture with its frames
+  aligned at their bottom rails drew `vdd`'s step on `m3`, then an `m2`
+  run on the second stage's top rail's line to a landing beyond the
+  rail's bracket. The lowering stood that landing at the step, the run at
+  no length, and took the rail's `m1` on beneath the run's whole 6 µm
+  instead, which the picture shows as `m2`: the drawing passed every
+  check, and only the electromigration report's `vdd` `m2`, 0.00 of its
+  limit, showed it. The picture now draws the rail taken on to the step.
+  *Proposal:* explain notes a run that the lowering draws at no length,
+  or a landing beyond a bracket stands as near the rail's end as its
+  orders let it.
 - **On sky130A, a full-height strap extracts more coupling with resistor
   networks than without** (!230). `check_test`'s `STAGE`, two NMOS over
   their tap with `g`'s pin a strap from the bottom edge to the top
@@ -652,17 +703,6 @@ history.
 
 ## Tooling and iteration time
 
-- **Wide wires widen the gaps in many lowerings** (!262). With its
-  supplies' and output's wires and its rails 0.9 µm wide, the Miller
-  OTA's gf180mcuD layout is drawn in 17 lowerings rather than 5, each a
-  placement of the frames again at the gaps that the failing constraints
-  need, so drawing it takes 3.7 s rather than 2.3, and its layout test,
-  which draws it 14 times (8 on gf180mcuD, two more than before, about
-  6 s of the rise), 51 s rather than 27 at a load average of 7 to 11.
-  Each try widens the gaps by the room that its failing
-  constraints name, and with wide wires more of them fail in turn.
-  *Proposal:* the room of every stated width's wires counted in the first
-  widening, as the orders that `draw` adds are.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap
