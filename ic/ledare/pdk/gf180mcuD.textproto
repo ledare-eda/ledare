@@ -133,6 +133,10 @@ simulation {
   process_params { name: "sw_stat_global" value: "1" }
   # Scales mismatch for parallel devices (m).
   mosfet_parallel_param: "par"
+  # Loading the models takes about 0.01 s, but each session is a solver
+  # action, whose start, the kernel's, takes about 0.15 s, most of a
+  # sample's time; mc_source takes milliseconds.
+  monte_carlo_session: 8
   # The random parameters of each cell that varies, in its definition,
   # which the copy of the models for Monte Carlo samples takes from each
   # instance. The resistors have no mismatch: a resistor's `mis_r` is a

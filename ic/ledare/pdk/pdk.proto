@@ -231,6 +231,10 @@ message AddedMismatch {
   double coefficient_percent_um = 4;
 }
 
+// A section of a model library, which a deck includes from its own file in
+// Ledare's copies of the models (ic/ledare/pdk/sections.py), not with
+// `.lib`, with which ngspice reads every section of the library and every
+// file that they include.
 message LibSection {
   // Relative to the PDK root.
   string file = 1;

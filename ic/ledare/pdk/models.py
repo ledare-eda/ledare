@@ -1,0 +1,158 @@
+"""Ledare's copies of a PDK's models, which its simulations include.
+
+A copy holds the PDK's model files, its ngspice setup and its libraries'
+SPICE files, laid out as the PDK's root, with each section of every
+library in a file of its own, which decks include, and every `.lib`
+reference an `.include` of one (sections.py): `<pdk>_models`, which
+simulations simulate with, and `<pdk>_mismatch_models`, `--mismatch`, for
+Monte Carlo samples, in which the cells that vary take their mismatch from
+each instance (mismatch_models.py). A file without either is copied as it
+is.
+
+It fails to build if a library can't be split (sections.py), if a
+reference names a section that its library doesn't define, if two of
+its files would be one, a section's and a file of the PDK's or two
+sections' (section `a.b` of `lib.spice` and section `b` of
+`lib.spice.a`), or if a section or an include that the descriptor names
+isn't in the copy.
+
+    models --descriptor=<pdk>.textproto --root=<PDK_ROOT's directory>
+        --variant=<pdk> --output=<directory> [--mismatch]
+"""
+
+from __future__ import annotations
+
+import argparse
+import posixpath
+import shutil
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from google.protobuf import text_format
+
+from ic.ledare.pdk import pdk_pb2, sections
+from ic.ledare.pdk.mismatch_models import Dealing
+
+
+class ModelsError(ValueError):
+    """A PDK's models that Ledare can't copy as its simulations need."""
+
+
+def model_files(root: Path, variant: str) -> list[Path]:
+    """The model files of `variant` under `root`: its ngspice setup and its
+    libraries' SPICE files, as the PDK's `<variant>_simulation` has them."""
+    return sorted(
+        path
+        for pattern in (
+            f"{variant}/libs.tech/ngspice/**/*",
+            f"{variant}/libs.ref/*/spice/**/*",
+        )
+        for path in root.glob(pattern)
+        if path.is_file()
+    )
+
+
+def copy(
+    root: Path,
+    variant: str,
+    output: Path,
+    dealing: Dealing | None = None,
+    named: Sequence[tuple[str, str]] = (),
+    includes: Sequence[str] = (),
+) -> None:
+    """Copies the PDK's root marker and the model files of `variant` under
+    `root` to `output`, each library's sections also in files of their
+    own, and with `dealing` the cells' mismatch dealt; and checks that
+    each section that `named` names, as (its library, relative to `root`,
+    the section), and each file of `includes` is in the copy."""
+    output.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(root / "PDK_ROOT", output / "PDK_ROOT")
+    # Each library's sections, and each reference, as (the file that
+    # makes it, the library and the section), by paths relative to `root`.
+    defined: dict[str, set[str]] = {}
+    references: list[tuple[str, str, str]] = []
+    # What each file of the copy is, by its path, so that no two are one.
+    written: dict[str, str] = {}
+
+    def claim(name: str, what: str) -> None:
+        if name in written:
+            raise ModelsError(f"{what} would be {name}, which is {written[name]}")
+        written[name] = what
+
+    for path in model_files(root, variant):
+        name = path.relative_to(root).as_posix()
+        claim(name, "a file of the PDK's")
+        target = output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        text = path.read_bytes().decode("utf-8", errors="surrogateescape")
+        dealt = dealing.deal(text) if dealing is not None else None
+        library = sections.split(text if dealt is None else dealt, name)
+        if library is None:
+            if dealt is None:
+                shutil.copyfile(path, target)
+            else:
+                target.write_bytes(dealt.encode("utf-8", errors="surrogateescape"))
+            continue
+        target.write_bytes(library.text.encode("utf-8", errors="surrogateescape"))
+        directory = posixpath.dirname(name)
+        references += [
+            (name, posixpath.normpath(posixpath.join(directory, file)), section)
+            for file, section in library.references
+        ]
+        defined[name] = set(library.sections)
+        for section, body in library.sections.items():
+            own = sections.section_file(name, section)
+            claim(own, f"section {section} of {name}")
+            (output / own).write_bytes(body.encode("utf-8", errors="surrogateescape"))
+    if dealing is not None:
+        dealing.check()
+    for name, library, section in references:
+        if section.lower() not in defined.get(library, ()):
+            raise ModelsError(
+                f"{name} refers to section {section} of {library}, which no library "
+                "of the models defines"
+            )
+    for library, section in named:
+        if section.lower() not in defined.get(posixpath.normpath(library), ()):
+            raise ModelsError(
+                f"the descriptor names section {section} of {library}, which no "
+                "library of the models defines"
+            )
+    for include in includes:
+        if not (output / include).is_file():
+            raise ModelsError(
+                f"the descriptor includes {include}, which isn't a model file"
+            )
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--descriptor", required=True)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--variant", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--mismatch", action="store_true")
+    args = parser.parse_args(argv)
+    descriptor = text_format.Parse(Path(args.descriptor).read_text(), pdk_pb2.Pdk())
+    simulation = descriptor.simulation
+    named = [
+        (library.file, library.section)
+        for library in [
+            *simulation.always,
+            *(library for corner in simulation.corners for library in corner.libs),
+        ]
+    ]
+    copy(
+        Path(args.root),
+        args.variant,
+        Path(args.output),
+        Dealing.of(descriptor) if args.mismatch else None,
+        named,
+        list(simulation.includes),
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

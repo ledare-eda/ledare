@@ -158,16 +158,28 @@ class ExampleSpec(
         expect(sum(bench.value() for bench in benches), "sum").within(78, 0)
 
 
+def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
+    """`pdk` with each Monte Carlo sample in a session of its own, as a
+    descriptor that sets no `monte_carlo_session` has them."""
+    descriptor = type(pdk.descriptor)()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.simulation.ClearField("monte_carlo_session")
+    return pdk_lib.Pdk(descriptor)
+
+
 class PreparationTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        # A session a sample, so that a population's requests are its
+        # samples'; test_sky130_population_preserves_complete_seed_sessions
+        # takes sessions of eight.
+        self.pdk = _a_sample_a_session(pdk_lib.load("gf180mcuD"))
         self.condition = next(iter(nominal.resolve(self.pdk)))
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         self.addCleanup(patch.stopall)
         patch(
-            "ic.ledare.sim.simulator.pdk_lib.root", return_value=Path("/models")
+            "ic.ledare.sim.simulator.pdk_lib.models_root", return_value=Path("/models")
         ).start()
         patch(
             "ic.ledare.sim.simulator.pdk_lib.mismatch_root",

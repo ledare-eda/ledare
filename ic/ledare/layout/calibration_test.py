@@ -69,9 +69,20 @@ def _fixture(pdk: pdk_lib.Pdk) -> tuple[Block, str, dict[str, dict[str, float]]]
     return dut, spice, currents
 
 
+def _a_sample_a_session(pdk: pdk_lib.Pdk) -> pdk_lib.Pdk:
+    """`pdk` with each Monte Carlo sample in a session of its own, as a
+    descriptor that sets no `monte_carlo_session` has them."""
+    descriptor = type(pdk.descriptor)()
+    descriptor.CopyFrom(pdk.descriptor)
+    descriptor.simulation.ClearField("monte_carlo_session")
+    return pdk_lib.Pdk(descriptor)
+
+
 class CalibrationTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.pdk = pdk_lib.load("gf180mcuD")
+        # Sessions of one sample, which the batches deal in turn;
+        # test_sky130_sessions_stay_in_one_action takes sessions of eight.
+        self.pdk = _a_sample_a_session(pdk_lib.load("gf180mcuD"))
         self.dut, self.spice, self.currents = _fixture(self.pdk)
         self.instance = BiasedSpec(self.dut, self.pdk, NoParameters())
 

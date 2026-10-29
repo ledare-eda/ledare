@@ -430,6 +430,14 @@ history.
   reran all 49 layout actions and the checks that read them, which no
   layout reads. *Proposal:* `LvsReport` in a proto of its own, which
   spec_report.proto imports instead.
+- **A binary run from bazel-bin reads Ledare's sources as they are
+  now** (!253). Its runfiles link to the working tree's Python, so an
+  edit made while it runs reaches each process that it starts after the
+  edit: !253's timing script, a scratch binary run once for each pool,
+  took up in its fourth run the `models_root` that pdk.py had gained
+  while the third ran, and failed for want of the copy that it reads.
+  AGENTS.md says so of a sweep alone. *Proposal:* say it in AGENTS.md's
+  "Scratch code" of any binary that a measurement runs.
 
 ## Usability and ergonomics
 
@@ -736,24 +744,21 @@ history.
   the descriptor's sections in files of their own (`layout`,
   `simulation`, `electromigration`), each tool depending on those that it
   reads, and LVS's and the extraction's tools on their process's alone.
-- **A sky130A session is almost all model loading** (!250). An
-  electromigration pool's session on sky130A takes 7.7 s of CPU, of
-  which ngspice spends 6.5 s loading the models, and a deck that
-  simulates the operating point at three supplies, `alter`ing the supply
-  between them, takes as long as one at one. A pool's action is one
-  condition, so the check's 15 conditions a state load the models 30
-  times: 3.9 minutes of CPU a state, 75 minutes for today's sky130A
-  targets. Every spec's pool on sky130A pays the same per condition.
-  *Planned:* electromigration.md's step 9, a session for a corner's
-  supplies, and step 10, a sweep's DC currents simulated once, their
-  gains to be measured after Ledare loads only a corner's section of a
-  model library, an MR of its own.
-- **What a pool's actions cost is in no report** (!250). Measuring the
-  sky130A pools' CPU took the build event protocol's per-mnemonic
+- **What a pool's actions cost is in no report** (!250, !253). Measuring
+  the sky130A pools' CPU took the build event protocol's per-mnemonic
   metrics (`--experimental_record_metrics_for_all_mnemonics`, their
-  `LedareSimulate` user and system time) and the execution log's wall
-  time per action, one pool built at a time on a cold cache.
-  *Proposal:* a line in simulations.md on how to measure a pool.
+  `LedareSimulate` user and system time) and the execution log's wall time
+  per action, one pool built at a time on a cold cache. !253 ran the
+  kernel on a pool's requests one at a time in a scratch binary, which
+  times each session alone and outside the sandbox, and compared each with
+  `main`'s by writing its deck back as `main` wrote it. A pool that the
+  cache served leaves its requests' directories (`requests_<n>`) empty, as
+  Bazel downloads a cached action's outputs only for the top-level targets
+  (`--remote_download_outputs=toplevel`, its default, also from the disk
+  cache), so that took `--remote_download_outputs=all`; and counting the
+  requests of every pool takes a build of them all, as only planning knows
+  them. *Proposal:* a line in simulations.md on how to measure a pool, and
+  a tool that times a pool's requests.
 - **A pool plans every stage, also with nothing to simulate** (!238).
   `_pool` (spec/simulation.bzl) makes a planning action for each stage
   and one more, each importing the block's code and its PDK, and a
@@ -775,11 +780,16 @@ history.
   kernel's start, Python and its imports, not ngspice's, so the
   electromigration check's sessions cost several times the proposal's
   estimate (electromigration.md, step 3, gives the figures); on sky130A,
-  whose sessions take about 7.7 s of CPU (step 4), the start doesn't
-  matter, and loading the models does, which electromigration.md's
-  steps 9 and 10 plan to cut. *Proposal:* if gf180mcuD's pools' cost
-  comes to matter, a solver action that runs several of a stage's
-  requests, trading a request's own cache entry for fewer starts.
+  whose sessions took about 7.7 s of CPU (step 4), it didn't matter, and
+  since a deck loads a corner's sections alone (!253), a sky130A
+  session's loading, about 1 s, is still six times the start, about
+  0.15 s. A Monte Carlo sample on gf180mcuD was a session of its own,
+  most of whose time was the start, in about 10,000 of a full build's
+  20,000 sessions; !253 simulates eight to a session there, as on
+  sky130A, which made five pools' 280 Monte Carlo actions 37.
+  *Proposal:* if gf180mcuD's pools' cost comes to matter, a solver action
+  that runs several of a stage's requests, trading a request's own cache
+  entry for fewer starts.
 
 ## Deferred
 

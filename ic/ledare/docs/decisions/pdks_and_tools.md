@@ -50,10 +50,21 @@ named, and resistors and capacitors are typical at every corner and match the
 descriptor's estimates. Its first run found SKY130's reversed corner names.
 
 **PDKs from ciel releases.** Pinned by open_pdks commit; the same files are used
-by the simulator, DRC and LVS.
+by the simulator, DRC and LVS, the simulator's through Ledare's copies of the
+model files, in which each section of a library is a file of its own
+(netlists_and_simulation.md, "A deck includes each library section ...").
 *Rejected:* gdsfactory's PDK pip packages (`sky130` depends on the proprietary
 `gdsfactoryplus`; they would also be a second, separately versioned source of
 PDK data).
+
+**DRC, LVS and extraction depend on a PDK's files, not on Ledare's copies of
+its models.** They read the PDK's decks and setup but no models, so their
+tools and the DRC tests depend on `//ic/ledare/pdk:<pdk>_verification`, the
+descriptor and the PDK's files, and `:<pdk>` adds the copies for what
+simulates, so that a change to the copies reruns no block's DRC, LVS or
+extraction, as it reran every one on both PDKs while `:<pdk>` held them
+(!253). *Rejected:* one target with the copies (every change to them
+reruns every layout's checks).
 
 ## Tools
 

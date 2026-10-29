@@ -44,12 +44,19 @@ class MonteCarloTest(unittest.TestCase):
         )
         simulator = samples[1]._simulator
         self.assertEqual(simulator.params, (("sw_stat_mismatch", "1"),))
-        # GF180MCU loads models quickly: one sample per session.
-        self.assertEqual((simulator.seed, simulator.session_seeds), (2, (2,)))
-        # SKY130 simulates eight samples per session.
+        # Both PDKs simulate eight samples per session.
+        self.assertEqual(
+            (simulator.seed, simulator.session_seeds), (2, tuple(range(1, 9)))
+        )
         sky130 = pdk_lib.load("sky130A")
         tenth = list(monte_carlo(10).resolve(sky130))[9]._simulator
         self.assertEqual((tenth.seed, tenth.session_seeds), (10, tuple(range(9, 17))))
+        # A descriptor that sets no session simulates one sample per session.
+        descriptor = type(self.pdk.descriptor)()
+        descriptor.CopyFrom(self.pdk.descriptor)
+        descriptor.simulation.ClearField("monte_carlo_session")
+        alone = list(monte_carlo(3).resolve(pdk_lib.Pdk(descriptor)))[1]._simulator
+        self.assertEqual((alone.seed, alone.session_seeds), (2, (2,)))
 
     def test_samples_vary_and_repeat(self) -> None:
         samples = _monte_carlo_conditions(self.nominal, 4)

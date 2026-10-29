@@ -546,7 +546,7 @@ def local(
             request = session_pb2.SessionRequest.FromString(path.read_bytes())
             # The catalog belongs to one PDK, including sampled conditions.
             pdk = catalog.entries[0].bench.condition.pdk
-            root = pdk_lib.mismatch_root(pdk) if dealt else pdk_lib.root(pdk)
+            root = pdk_lib.mismatch_root(pdk) if dealt else pdk_lib.models_root(pdk)
             result = kernel.execute(
                 request, root, ngspice, environment, timeout=timeout
             )

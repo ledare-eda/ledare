@@ -10,11 +10,11 @@ from pathlib import Path
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.mismatch_models import (
     Added,
+    Dealing,
     MismatchModelsError,
-    copy,
-    main,
     transform,
 )
+from ic.ledare.pdk.models import copy, main
 
 # As SKY130 declares a MOSFET: its parameters on the .param line after the
 # .subckt line, and the mismatch in each bin's model card.
@@ -180,17 +180,25 @@ class TransformTest(unittest.TestCase):
             (root / "PDK_ROOT").write_text("")
             (spice / "models.spice").write_text(_GF180)
             output = Path(directory) / "out"
-            copy(root, "pdk", output, {"cell": ["mis_k", "mis_vth"]})
+            copy(root, "pdk", output, Dealing({"cell": ["mis_k", "mis_vth"]}))
             self.assertIn(
                 "mm_mis_vth",
                 (output / "pdk/libs.tech/ngspice/models.spice").read_text(),
             )
             with self.assertRaisesRegex(MismatchModelsError, "no file defines absent"):
                 copy(
-                    root, "pdk", output, {"cell": ["mis_k", "mis_vth"], "absent": ["x"]}
+                    root,
+                    "pdk",
+                    output,
+                    Dealing({"cell": ["mis_k", "mis_vth"], "absent": ["x"]}),
                 )
             with self.assertRaisesRegex(MismatchModelsError, "draws mis_extra"):
-                copy(root, "pdk", output, {"cell": ["mis_extra", "mis_k", "mis_vth"]})
+                copy(
+                    root,
+                    "pdk",
+                    output,
+                    Dealing({"cell": ["mis_extra", "mis_k", "mis_vth"]}),
+                )
 
     def test_the_cell_that_magic_extracts_a_capacitor_as_varies_alike(self) -> None:
         descriptor = """
@@ -219,6 +227,7 @@ simulation {
                     f"--root={root}",
                     "--variant=pdk",
                     f"--output={output}",
+                    "--mismatch",
                 ]
             )
             text = (output / "pdk/libs.tech/ngspice/models.spice").read_text()

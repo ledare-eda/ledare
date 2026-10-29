@@ -609,6 +609,27 @@ class ProbeTest(unittest.TestCase):
 
 
 class PdkCircuitTest(unittest.TestCase):
+    def test_a_deck_includes_each_library_section_from_its_file(self) -> None:
+        pdk = pdk_lib.load("gf180mcuD")
+        bench = _rc_bench()
+        deck = _Simulator(pdk, "tt").request(bench, [Op()]).deck
+        self.assertNotRegex(deck, r"(?im)^\.lib\b")
+        self.assertIn(
+            '.include "@LEDARE_MODELS@/gf180mcuD/libs.tech/ngspice/'
+            'sm141064.ngspice.typical.section"\n',
+            deck,
+        )
+
+    def test_soacheck_is_refused(self) -> None:
+        """With soacheck, ngspice adds a parameter after each `.lib` line,
+        which a deck that includes the sections' files has none of."""
+        descriptor = pdk_lib.load("gf180mcuD").descriptor
+        changed = type(descriptor)()
+        changed.CopyFrom(descriptor)
+        changed.simulation.spiceinit.append("set soacheck")
+        with self.assertRaisesRegex(SimulationError, "soacheck"):
+            _Simulator(Pdk(changed), "tt").request(_rc_bench(), [Op()])
+
     def test_source_updates_retain_one_physical_mismatch_sample(self) -> None:
         pdk = pdk_lib.load("gf180mcuD")
         device = pdk.device_class("core").nmos(w=1000, l=500)

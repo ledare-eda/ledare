@@ -114,7 +114,7 @@ simulation {
   # per finger: currents can be off by an order of magnitude, or the model
   # check fails ("Dsub is negative").
   fingers_as_devices: true
-  # Loading the models takes about 6 s; mc_source takes milliseconds.
+  # Loading the models takes about 1 s; mc_source takes milliseconds.
   monte_carlo_session: 8
   # The random parameters of each cell that varies, in its definitions
   # (in every bin of a MOSFET's; the NMOS draws nfactor only in some of its

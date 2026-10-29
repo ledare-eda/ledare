@@ -1092,11 +1092,11 @@ order in which they're built is their own: step 8 is built before step
    stages; 75 minutes of CPU for the 16 targets' 18 states. A sweep's
    variant simulates them in process: at its 4 workers, 54 s and 3.3
    minutes of CPU for a block of one state, 2.8 and 10 minutes for the
-   current DAC's three. Steps 9 and 10 cut it, a session for a corner's
-   supplies and a sweep's currents simulated once, their gains to be
-   measured after Ledare loads only a corner's section of a model
-   library, an MR of its own. The test takes 1 to 4 s, the current DAC's
-   11 s.
+   current DAC's three. Since !253 a deck loads a corner's sections
+   alone, and the current mirror's pool's 30 sessions take 29 s of CPU
+   rather than 196 s. Steps 9 and 10 cut it further, a session for a
+   corner's supplies and a sweep's currents simulated once, their gains
+   to be measured. The test takes 1 to 4 s, the current DAC's 11 s.
 5. **Blocks that switch**: `@activity` and `no_activity="why"`, a
    keyword of the class statement as `no_operating_point` is, which
    every spec then declares or refuses, the comparators' and the logic
@@ -1160,11 +1160,11 @@ order in which they're built is their own: step 8 is built before step
    a state would need 10 sessions rather than 30. The trade it makes: a
    result is cached for a corner rather than for a condition, a step
    away from step 3's one condition a bench, and a change at one supply
-   simulates the corner's others again. Its gain is to be measured after
-   Ledare loads only a corner's section of a model library, a framework
-   MR of its own: a probe cut a sky130A session from 6.5 s to about 1 s
-   by giving ngspice the tt section's includes alone, rather than `.lib
-   sky130.lib.spice tt`, which reads all 51 sections.
+   simulates the corner's others again. Its gain is to be measured: since
+   !253 a deck includes a corner's library sections alone, rather than
+   `.lib sky130.lib.spice tt`, which read all 51 sections, and a sky130A
+   session's loading takes about 1 s of CPU rather than 6.5 s, still
+   most of a session of operating points.
 10. **A sweep's DC currents simulated once**: a DC state's terminal
     currents depend on the schematic and the use, not on the layout, so
     a sweep can share one cache of session results across its variants,
@@ -1174,8 +1174,8 @@ order in which they're built is their own: step 8 is built before step
     too. It is the alternative to a flag that leaves `em` out of a sweep,
     which it rejects: the flag would leave unchecked the search that
     narrows a supply, which the check exists for. Its gain, as step 9's,
-    is to be measured after Ledare loads only a corner's section of a
-    model library.
+    is to be measured, now that Ledare loads a corner's sections alone
+    (!253).
 
 Later, if a block needs it: the current that charges each net's wiring
 capacitance in a transient, spread over its metal by area (the

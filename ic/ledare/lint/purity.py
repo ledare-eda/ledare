@@ -77,6 +77,8 @@ FORBIDDEN_IMPORTS = {
         "_Simulator",
     ): "immediate simulation; declare bench measurements",
     ("ic.ledare.pdk.pdk", "root"): "reading PDK files",
+    ("ic.ledare.pdk.pdk", "models_root"): "reading PDK files",
+    ("ic.ledare.pdk.pdk", "mismatch_root"): "reading PDK files",
     ("ic.ledare.pdk.pdk", "load"): "loading PDKs (the framework passes one in)",
 }
 
@@ -153,6 +155,8 @@ FORBIDDEN_MODULE_ATTRIBUTES = {
     "ic.ledare.pdk.pdk": {
         "load": "loading PDKs (the framework passes one in)",
         "root": "reading PDK files",
+        "models_root": "reading PDK files",
+        "mismatch_root": "reading PDK files",
     },
 }
 
