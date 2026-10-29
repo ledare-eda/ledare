@@ -895,7 +895,37 @@ history.
   the descriptor's sections in files of their own (`layout`,
   `simulation`, `electromigration`), each tool depending on those that it
   reads, and LVS's and the extraction's tools on their process's alone.
-- **What a pool's actions cost is in no report** (!250, !253, !254).
+- **A solver action costs a third of a second beside its session**
+  (!267). A profile of the OTA's electromigration pools, their solver
+  actions run again (`--modify_execution_info=LedareSimulate=+no-cache`),
+  gave each action 0.33 s more than its kernel's process, at a load of
+  22: 0.1 s making its sandbox, which links the kernel's 1,966 runfiles
+  and, on sky130A, the models' 908 files, and the rest prefetching its
+  inputs and recording its output. That is twice a gf180mcuD session,
+  0.17 s, and before !267 a quarter of the action time of the blocks'
+  sessions of operating points. *Proposal:* measure what reusing sandbox
+  directories, or the models as fewer inputs, saves a solver action.
+- **Planning a pool costs more than its operating points** (!267).
+  Rebuilding every pool of the blocks after a change to preparation.py
+  took 5,470 s of planning (1,155 actions, 4.7 s each at a load of 30 to
+  50) and 1,525 s of merging, where their 2,152 sessions of operating
+  points and AC analyses take about 3,000 s; each planning action imports
+  the block's code, its PDK and the spec's machinery, and builds every
+  bench. *Proposal:* profile a planning action, and plan a pool's stages
+  in fewer processes where its stages are few.
+- **A change to the simulator lays out every block again** (!267). A
+  layout action's tool has the block's code, whose benches import
+  ic/ledare/sim/simulator.py, so changing the simulator reran the 47
+  layout actions and their LVS, whose cells and reports were the same.
+  *Proposal:* a layout tool without the block's benches and spec.
+- **A sweep has no timing of its phases** (!267). Step 10's measurement
+  timed a sweep's variants by phase (schematic spec, electromigration,
+  calibration, DRC, LVS, post-layout spec) and its sessions by kind with
+  a `sitecustomize.py` on PYTHONPATH, which rules_python's launcher keeps,
+  patching the modules as they import (scratch/em_pool/probe, outside
+  git). *Proposal:* the sweep's report records each variant's phase times
+  and its sessions' count and time.
+- **What a pool's actions cost is in no report** (!250, !253, !254, !267).
   Measuring the sky130A pools' CPU took the build event protocol's
   per-mnemonic metrics (`--experimental_record_metrics_for_all_mnemonics`,
   their `LedareSimulate` user and system time) and the execution log's
@@ -910,7 +940,15 @@ history.
   and counting the requests of every pool takes a build of them all, as
   only planning knows them. A pool whose sessions were cached ran them
   again with
-  `--modify_execution_info=LedareSimulate=+no-cache` (!254).
+  `--modify_execution_info=LedareSimulate=+no-cache` (!254). !267 fetched
+  every pool's requests alone, 793 MB for the blocks' 192 pools, with
+  `--remote_download_outputs=minimal` and a `--remote_download_regex` of
+  their `requests_<n>` directories, and timed a third of 9,064 sessions
+  of operating points and AC analyses, the 6,912 before and the 2,152
+  after, shuffled together, to extrapolate.
+  A pool's directory in bazel-bin can keep an earlier build's files beside
+  its action's (`results_0` held 20 where its stage simulated 5), so a
+  script reads the files that the plan names.
   *Proposal:* a line in simulations.md on how to measure a pool, and a
   tool that times a pool's requests.
 - **A pool plans every stage, also with nothing to simulate** (!238).

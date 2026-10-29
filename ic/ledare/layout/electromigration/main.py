@@ -141,7 +141,9 @@ def run_check(args: argparse.Namespace) -> bool:
             _runfile(args.simulation_manifest).read_bytes()
         )
         results = preparation.Results.from_runfiles(
-            args.simulation_results, args.simulation_mismatch_results
+            args.simulation_results,
+            args.simulation_mismatch_results,
+            planned.combined,
         )
         found.validate(planned, complete=True)
         return prepared(spec, found.bind(("bench", 0), planned, results))
@@ -203,6 +205,7 @@ def run_plan(args: argparse.Namespace) -> bool:
         preparation.Results(
             [Path(path) for path in args.simulation_results],
             [Path(path) for path in args.simulation_mismatch_results],
+            previous.combined if previous is not None else (),
         ),
         Path(args.simulation_requests_out),
         args.simulation_batch_index,

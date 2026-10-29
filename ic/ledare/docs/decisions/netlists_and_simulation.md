@@ -369,7 +369,9 @@ computation); method names as orchestration strings (poor navigation and typing)
 serializing arbitrary domain objects (unnecessary restrictions on bench results);
 independent request pools per shard (duplicates solver work); including full
 framework runfiles in solver actions (defeats caching); splitting seeded sessions
-or merging approximately similar analyses (can change numerical semantics).
+or merging approximately similar analyses (can change numerical semantics;
+requests that differ only in their sources' values share a session exactly,
+"Requests that differ only in their testbenches' own sources' DC values ...").
 
 **A solver action runs the kernel alone.** Every solver action's key holds
 the kernel's closure (kernel.py, the code generated from session.proto, the
@@ -392,6 +394,67 @@ kernel's protocol, it would save a rerun only at a protobuf upgrade); a
 toolchains, which bring Python and the protobuf runtime, and it holds rules
 that never reach the key). The pinned names carry the exec platform's, so
 the test runs on Linux x86-64 alone.
+
+**Requests that differ only in their testbenches' own sources' DC values
+simulate in one solver session, and every deck that may share one sets
+those values by `alter`, alone or not.** A sky130A session is almost all
+loading the models, about 1 s of CPU and 0.33 s more of Bazel's an action,
+where an operating point takes milliseconds; a corner's supplies, and a
+test's DC inputs at them, are testbenches alike but for those values. So a
+deck of operating points and AC analyses alone, without Monte Carlo seeds
+(`_Simulator.shares`, which takes their classes exactly), writes its
+testbench's own independent sources at 0, its top module named by that
+structure (`_structure`), and sets each source's value by `alter` after
+what it saves: the decks of one structure share every line up to there,
+whose length its plan records (`PreparedSession.shared`), written so by the
+simulator rather than found in the text. Merging simulates a stage's
+requests that share their lines in one session, those lines and then each
+request's own, which writes its outputs under names of its own
+(`simulator.combined_request`; ic/ledare/spec/combined.py says which
+requests share one); the plans name the session with its requests, each
+stage's with the earlier stages' (`Preparation.combined`), by which
+planning and readers read a request's result from its session's, and
+`preparation.local`, a sweep's, combines them alike. A request's results
+are those of its request simulated alone, to the bit, as ngspice carries
+nothing from one request's analyses to the next's that moves them
+(combined_test.py, on both PDKs). Transients and DC sweeps simulate alone:
+their pulses scale with the supply, and a long sweep (the low-offset OTA's
+extracted DC sweeps, 51 s each on sky130A) would hold up the others. The
+trade: a session is cached for its group, so that a change to one request
+simulates its group's others again, and a group's membership is the
+stage's, not the request's (proposals/electromigration.md, step 9, gives
+the gain). A group has no bound: each request adds 0.1 to 0.35 s to its
+session (the current DAC's after layout on sky130A), so a group of
+hundreds, as a DAC of 256 codes at three supplies would make, would be a
+session of minutes that holds up its pool and simulates whole again on any
+change; no pool has one, the largest the current DAC's 15, and a cap,
+chunking a group's requests in their order or bucketing them by their
+digests, is how to lift it. Later changes keep the rule that makes a
+request's results its own: an operating point's or AC analysis's deck's own
+lines set every piece of the solver's state that they touch, its sources
+and each analysis's options, and only its testbench's own independent
+sources' DC values leave its netlist; a value or an option that they leave
+set, or a netlist that differs in anything else, would make a request's
+figures depend on what shares its session.
+*Rejected:* a corner's supplies alone (the conditions would have to reach
+merging, and the current DAC's codes at a corner, most of the gain, would
+simulate apart); operating points alone (the folded cascode's operating
+points and AC analyses, 135 sessions in 15, would simulate apart); a cap on
+a group's size now (no pool needs one, and it would be a number to tune);
+`alter` in a session of several alone (ngspice reads an `alter`'s number
+otherwise than the netlist's, in the last bit of some values, so a
+request's figures would depend on what shares its session, by as much as
+its analyses' tolerance, which moving to `alter` moved the OTA's DC gain on
+gf180mcuD by 0.01 dB, its AC analysis's operating point at reltol 1e-3: a
+sweep with `--tests` and the pool could disagree, and flip a pass at a
+limit); grouping by the netlist's text, recognising its sources' lines (a
+second reader of the netlister's output, where the simulator knows the
+structure); the values as parameters, set by `alterparam` and `mc_source`,
+which reads the circuit again (it moved the held devices' currents by up to
+2e-5 of their values); an action a stage that splits each session's result
+into its requests', under their own digests (363 actions more for the
+blocks' pools, about 1 s each, which the plans' sessions spare); a session
+a request (the cost above).
 
 **A simulation pool's actions and a spec check's report actions have no
 deadline of their own.** Planning, merging, solver and report actions run

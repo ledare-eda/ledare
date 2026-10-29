@@ -18,7 +18,8 @@ a list of Files in the order of the stages (the runner's
 `--simulation-mismatch-results`).""",
         "results": """The directories of the results of each stage's other
 sessions, a list of Files in the order of the stages (the runner's
-`--simulation-results`).""",
+`--simulation-results`): of a session that simulates several requests
+(ic/ledare/spec/combined.py), the session's, which the plans name.""",
     },
 )
 

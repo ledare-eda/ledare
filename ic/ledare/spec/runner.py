@@ -665,16 +665,21 @@ def main(argv: Sequence[str]) -> int:
         requirements=requirements,
     )
 
-    results = (
-        preparation_lib.Results(
-            [Path(path) for path in args.simulation_results],
-            [Path(path) for path in args.simulation_mismatch_results],
+    def results(
+        plan: preparation_pb2.Preparation | None,
+    ) -> preparation_lib.Results:
+        """The pool's results, as `plan` names its sessions."""
+        combined = plan.combined if plan is not None else ()
+        if args.input_paths:
+            return preparation_lib.Results(
+                [Path(path) for path in args.simulation_results],
+                [Path(path) for path in args.simulation_mismatch_results],
+                combined,
+            )
+        return preparation_lib.Results.from_runfiles(
+            args.simulation_results, args.simulation_mismatch_results, combined
         )
-        if args.input_paths
-        else preparation_lib.Results.from_runfiles(
-            args.simulation_results, args.simulation_mismatch_results
-        )
-    )
+
     if planning:
         catalog = preparation_lib.Catalog(instance)
         previous = (
@@ -687,7 +692,7 @@ def main(argv: Sequence[str]) -> int:
         plan = preparation_lib.plan_batch(
             catalog,
             previous,
-            results,
+            results(previous),
             Path(args.simulation_requests_out),
             args.simulation_batch_index,
             args.simulation_batch_count,
@@ -711,7 +716,7 @@ def main(argv: Sequence[str]) -> int:
         if args.simulation_manifest
         else None
     )
-    run = SpecRun(instance, report, prepared, results)
+    run = SpecRun(instance, report, prepared, results(prepared))
     if not run.tests():
         print(
             f"{args.spec} has no tests (methods decorated with @spec)", file=sys.stderr

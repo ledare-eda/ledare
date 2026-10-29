@@ -33,6 +33,7 @@ from ic.ledare.schematic.schematic import (
     supply,
     testbench,
 )
+from ic.ledare.sim import kernel
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
     Ac,
@@ -74,13 +75,15 @@ def _rc_bench() -> Block:
     )
 
 
-def _source_bench(*, waveforms: bool = False) -> Block:
+def _source_bench(
+    *, waveforms: bool = False, drive: float = 1.0, bias: float = 1e-3
+) -> Block:
     """Independent voltage/current sources with names that have no prefix."""
     netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
     netlist.add(
         "drive",
         parts.vsource(
-            1.0,
+            drive,
             ac=2.0,
             ac_phase_degrees=90,
             transient=parts.pulse(0, 0.25, rise_s=1e-9, width_s=1, period_s=2)
@@ -94,7 +97,7 @@ def _source_bench(*, waveforms: bool = False) -> Block:
     netlist.add(
         "bias",
         parts.isource(
-            1e-3,
+            bias,
             ac=1e-3,
             transient=parts.pulse(0, 0.5e-3, rise_s=1e-9, width_s=1, period_s=2)
             if waveforms
@@ -214,6 +217,8 @@ class SourceUpdateTest(unittest.TestCase):
         self.assertEqual(
             control[2:],
             [
+                "alter Ibias dc = 0.001",
+                "alter Vdrive dc = 1.0",
                 "destroy all",
                 "option reltol=1e-6",
                 "op",
@@ -285,6 +290,69 @@ class SourceUpdateTest(unittest.TestCase):
                 with self.subTest(name=name):
                     with self.assertRaisesRegex(SimulationError, "not an independent"):
                         _Simulator(None).op(invalid, sources={name: 1})
+
+
+class SharedLinesTest(unittest.TestCase):
+    """The decks of testbenches that differ only in their own sources' DC
+    values share every line up to what they save, after which each sets
+    them, so that a solver session may simulate several (combined.py)."""
+
+    def test_an_operating_points_deck_sets_its_sources_after_its_shared_lines(
+        self,
+    ) -> None:
+        simulator = _Simulator(None)
+        analyses = [Op(), Ac(1, 10), Op(sources={"drive": 3})]
+        decks = []
+        for drive, bias in ((1.0, 1e-3), (1.25, -2e-3)):
+            request, shared = simulator.shared_request(
+                _source_bench(drive=drive, bias=bias), analyses
+            )
+            self.assertGreater(shared, 0)
+            decks.append((request.deck[:shared], request.deck[shared:]))
+        (first, own), (second, other) = decks
+        self.assertEqual(first, second)
+        self.assertTrue(
+            first.endswith("\n") and first.splitlines()[-1].startswith("save ")
+        )
+        # The sources are at 0 in the netlist, and the testbench is named
+        # by what its deck shares.
+        self.assertIn("Vdrive voltage 0 DC 0.0 AC 2.0 90.0\n", first)
+        self.assertIn("Ibias 0 current DC 0.0 AC 0.001 0.0\n", first)
+        self.assertNotIn(_source_bench().name, first)
+        self.assertEqual(
+            own.splitlines()[:3],
+            ["alter Ibias dc = 0.001", "alter Vdrive dc = 1.0", "destroy all"],
+        )
+        self.assertEqual(
+            other.splitlines()[:2],
+            ["alter Ibias dc = -0.002", "alter Vdrive dc = 1.25"],
+        )
+        bench = _source_bench()
+        self.assertEqual(
+            simulator.deck(bench, analyses, Path(kernel.OUTPUT)),
+            first + own,
+        )
+        # Set so, the values are those of the schematic's sources.
+        point, ac, updated = simulator.run(_source_bench(drive=1.25), analyses)
+        self.assertAlmostEqual(point.scalar_v("voltage"), 1.25)
+        self.assertAlmostEqual(point.scalar_v("current"), 2)
+        np.testing.assert_allclose(ac.v("voltage"), 2j, atol=1e-12)
+        self.assertAlmostEqual(updated.scalar_v("voltage"), 3)
+
+    def test_transients_dc_sweeps_and_monte_carlo_seeds_share_nothing(self) -> None:
+        bench = _source_bench(drive=1.25)
+        for simulator, analyses in (
+            (_Simulator(None), [Op(), Tran(1e-4, 1e-3)]),
+            (_Simulator(None), [Dc("drive", 0, 1, 0.5)]),
+            (_Simulator(None, seed=1, session_seeds=(1, 2)), [Op()]),
+        ):
+            with self.subTest(analyses=analyses, seed=simulator.seed):
+                request, shared = simulator.shared_request(bench, analyses)
+                self.assertEqual(shared, 0)
+                self.assertFalse(simulator.shares(analyses))
+                self.assertIn(f"* ledare testbench {bench.name}\n", request.deck)
+                self.assertIn("Vdrive voltage 0 DC 1.25 AC 2.0 90.0\n", request.deck)
+                self.assertNotIn("alter Vdrive dc = 1.25", request.deck)
 
 
 class SolverTest(unittest.TestCase):
