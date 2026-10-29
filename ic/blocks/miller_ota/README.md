@@ -587,15 +587,16 @@ than 7.31 mV.
 
 The layouts are routing pictures of frames of rows side by side, a
 picture per PDK (`miller_ota_layout.py`; proposals/done/composition.md,
-section 3 and step 7): **65.43 × 30.89 µm (2021 µm²) on gf180mcuD**, its
+section 3 and step 7): **64.01 × 30.89 µm (1977 µm²) on gf180mcuD**, its
 supplies' and output's wires and its rails 0.9 µm wide for GF180MCU's
 electromigration limits (see [Electromigration](#electromigration)), its
 frames aligned at their bottom rails (see [The bottom rails on one
-line](#the-bottom-rails-on-one-line)), and **40.32 × 30.76 µm (1240 µm²)
-on sky130A**. At the least widths, as the port drew them, they were 1934
-and 1240 µm², 11.2 % and 14.1 % smaller than the rows engine's layouts,
-2177 and 1443 µm², which the sections after [Before and
-after](#before-and-after) describe as they were.
+line](#the-bottom-rails-on-one-line)), `out`'s lane to CC on `m4` at its
+least (see [`out`'s lane on m4](#outs-lane-on-m4)), and **40.32 × 30.76 µm
+(1240 µm²) on sky130A**. At the least widths, as the port drew them,
+they were 1934 and 1240 µm², 11.2 % and 14.1 % smaller than the rows
+engine's layouts, 2177 and 1443 µm², which the sections after [Before
+and after](#before-and-after) describe as they were.
 
 ### The pictures
 
@@ -616,11 +617,13 @@ ground rail, the second stage's and RZ's tap's (`align=("ground",
 The gaps between the frames hold the lanes that join them, columns that
 the lowering places: `vdd`'s step (G), `ibias`'s (B) and `y`'s (L) between
 the core and the second stage, `out`'s (K) between the second stage and
-the compensation. `vss` runs along the bottom rails' line, from a landing
-beyond the core's bracket to the second stage's rail and on to RZ's
-tap's, and `y` along the line above it, below the driver, into RZ. Each
-frame stands as tall as its own routing needs, so the second stage's top
-rail stands 2.4 µm above the core's: `vdd` steps up from a landing on the
+the compensation, on `m4` from a via on the end contact of M6's drains'
+track (see [`out`'s lane on m4](#outs-lane-on-m4)). `vss` runs along the
+bottom rails' line, from a landing beyond the core's bracket to the
+second stage's rail and on to RZ's tap's, and `y` along the line above
+it, below the driver, into RZ. Each frame stands as tall as its own
+routing needs, so the second stage's top rail stands 2.4 µm above the
+core's: `vdd` steps up from a landing on the
 core's beyond its bracket, on `m3` beside `vss`'s strap W, to the second
 stage's, taken on to the step on `m1`. On sky130A the core is
 one stack, the second stage split across its axis in rows of its own, M7
@@ -880,7 +883,9 @@ parameters state the widths now (`parameters/gf180mcuD.textproto`):
   each would be one. `out`'s run onto CC's bottom plate, terminal b, is
   `m5` within the plate's 0.44 µm window, which a 0.9 µm wire doesn't fit,
   and carries no DC current, so the width leaves `m4` and `m5` out, and
-  the via up to it is one cut, its pads on them narrow.
+  the via up to it is one cut, its pads on them narrow. Its lane to CC,
+  its feed and its column K, is `m4` at its least too (see
+  [`out`'s lane on m4](#outs-lane-on-m4)).
 * **`rail_width`, 0.9 µm**: every tap row's `m1` rail, from 0.38 µm, so
   that a strap's landing on it is 2 x 2 cuts too. The frames' top rails,
   which one `m2` run joined along their line while the frames aligned at
@@ -941,17 +946,13 @@ and 39 s at a suite's load near 40, so its size is medium (BUILD.bazel).
 
 The cell was 65.10 × 34.19 µm, 2226 µm², from 63.82 × 30.31 µm, 1934 µm²,
 15.1 % more, against 3500 µm²; 2021 µm² since the frames align at their
-bottom rails. The supplies' widths and the rails make it
-2.33 µm taller and 0.45 µm wider (2097 µm²), four rails 0.52 µm taller in
-each frame; `out`'s three tracks in the second stage's channels, 0.62 µm
-wider each, 1.56 µm taller, and its lane between the second stage and the
-compensation 0.83 µm wider. A width over the second stage's columns
-alone, which would leave `out`'s lane and its feeds, which carry no DC
-current, at their least, would save 28 µm² (2197.2 µm² against
-2225.6, reckoned with the lowering's widths patched in scratch code, not
-drawn by a statement):
-!260 builds widths per layer, and a follow-up weighs widths per column
-or row.
+bottom rails, and 1977 µm² since `out`'s lane is `m4`. The supplies'
+widths and the rails make it 2.33 µm taller and 0.45 µm wider
+(2097 µm²), four rails 0.52 µm taller in each frame; `out`'s three
+tracks in the second stage's channels, 0.62 µm wider each, 1.56 µm
+taller, and its lane between the second stage and the compensation
+0.83 µm wider, until the lane moved to `m4`, which the width leaves at
+its least ([`out`'s lane on m4](#outs-lane-on-m4)).
 
 The spec after layout on gf180mcuD, the worst of each measurement over
 its conditions, before and after !262:
@@ -1081,6 +1082,76 @@ What moved, on gf180mcuD:
   whose run below the tail stands nearer their gates. The offset without
   mismatch and the mean offset are 3 µV higher, against 1.49 and
   1.65 mV; the rest moves by 0.3 % or less.
+
+### `out`'s lane on m4
+
+On gf180mcuD `out`'s lane to CC, its feed from M6's drains' track and its
+column K, is `m4` (!272), which `out`'s width, `layers=("m2", "m3")`,
+leaves at its least, and its via up to CC's terminal on `m5` stands on
+K's top, from which the `m5` run goes on to the terminal. The feed rises
+to `m4` through a via stacked on the track's end contact's via (its `m2`
+stub has no length), as a collector's contact joins its track's layer
+alone. The lane carries only what charges CC, which a DC state doesn't,
+so at 0.9 µm on `m2` and `m3`, as !262 drew it, it only made the cell
+wider. The lowering keeps the via's `m4` pad the capacitor rules' space,
+1.2 µm, from CC's bottom plate, `m4` too, as it kept the hop's via before.
+
+* **The cell**: 64.01 × 30.89 µm, 1977.3 µm², from 65.425 × 30.89 µm,
+  2021.0 µm²: 1.415 µm narrower, 43.7 µm² (2.16 %) smaller. The gap
+  between the second stage and the compensation is 1.63 µm, from 3.045:
+  K beside the second stage's rows, the via on it, and that via's space
+  from the plate. The size variants that draw on gf180mcuD
+  (`ic/framework_tests`) are each 1.415 µm narrower too: the input pair's
+  fingers doubled 2473 µm² (from 2517), its length doubled 2216 (2260),
+  the bias's length doubled 2400 (2444), the driver's fingers one more
+  1977 (2021), doubled 2154 (2198), its length doubled 1977 (2021).
+* **Electromigration**, with the stage slewing (`slewing`): the lane's
+  `m4` carries 0.061 mA per µm averaged over the direction with the
+  higher peak, the figure nearest its limit, 0.06 of GF180MCU's 1 mA per
+  µm for a current that reverses (0.67 for a steady one); the via up from
+  the track, 2 x 2 cuts of `via2` on its 0.9 µm `m2` under one of `via3`,
+  and the via up to `m5` on K, one cut, carry 0.0171 mA a cut of `via3`
+  and `via4`, 0.06 of 0.28 mA, as the hop's vias up to `m5` carried
+  before, and the `m5` run, 0.44 µm wide, 0.02 of 2.2 mA per µm, as
+  before; `out`'s `m4` was CC's bottom plate alone, 0.00. Nothing else
+  moves: the worst is `vdd`'s strap, 0.86.
+* **Matching and symmetry**: as before, to the reports' last digit: the
+  pair's gates under `m3` alike, its drains 0.3138 and 0.2746 fF per
+  finger to `tail`, the known shortfall, and 0 of 223 parasitics
+  differing from their mirror images'.
+* **The spec after layout**, the worst of each measurement over its
+  conditions ([qualification.md](qualification.md)):
+
+  | | The lane on `m2` and `m3`, 0.9 µm | On `m4` | Limit |
+  |---|---:|---:|---:|
+  | Cell | 2021 µm² | 1977 µm² | 3500 µm² |
+  | DC gain, high output | 78.11 dB | 78.10 dB | 54.19 dB |
+  | Unity-gain frequency | 94.29 MHz | 94.26 MHz | 66.19 MHz |
+  | Phase margin, midpoint | 66.60° | 66.58° | 60° |
+  | Phase margin, low and high output | 66.67°, 66.32° | 66.66°, 66.31° | 60° |
+  | Slew rate, falling | 218.9 V/µs | 219.0 V/µs | 90.75 V/µs |
+
+  Every requirement passes; the rest is as it was (the DC gains at the
+  midpoint and the low output, the rising slew rate, the settling, the
+  supply current and the offsets).
+* **Drawing**: in 5 lowerings completing 5 orders, as before. One of
+  them keeps two pieces of the lane apart, the via up from the track and
+  K, which its `m4` feed and its bend at K join; it costs none of the
+  gap, as the via stands 4.15 µm left of K.
+
+The whole lane on `m5`, its bend at K's top, draws the same cell,
+1977.3 µm², with one more level of cuts, a `via4`, at the track; the via
+on K is the smaller change. With the
+hop on `m4` from K to a via of its own, as the picture first drew it, the
+cell was 1993.2 µm², in 7 lowerings: a completed order kept the hop's via
+from K. A width per column or row, which isn't built
+(decisions/authored_routing.md, "A picture's width names the metals that
+it sizes, ..."), would leave the lane at its least on `m2` and `m3`
+(1995.3 µm²), and with the lane on `m4`, M7's two drain tracks at their
+least too, a further 10.9 µm² less (1966.4 µm²), but only with arrays
+over the overlap of `out`'s 0.9 µm strap and a narrower track as well:
+the square of the narrower leaves each landing one cut of `via2`, 1.05
+of its limit.
 
 ### The rows engine's layouts
 

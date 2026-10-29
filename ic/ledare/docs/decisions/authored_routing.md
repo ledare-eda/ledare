@@ -910,10 +910,11 @@ wouldn't say it).
 
 ## Routing pictures
 
-**A picture's width names the metals that it sizes (`layers=`), which is
-what is built; a width over a region of the picture, or a second width on a
-net's other layers, isn't yet, and a follow-up weighs them.** (decided on
-!260) `width(nets, nm, layers=(...))` sizes the nets' wires on those
+**A picture's width names the metals that it sizes (`layers=`); a width
+over a region of the picture, and a second width on a net's other layers,
+were weighed and aren't built, as no block would gain from them but by
+11 µm² on one.** (decided on !260; the region weighed on !272)
+`width(nets, nm, layers=(...))` sizes the nets' wires on those
 metals, each from `m2` up, and leaves their other metals at their least, a
 via's pad there included, which stays one cut's, as do the cuts beside it:
 the Miller OTA's `out` on gf180mcuD carries the second stage's 0.377 mA on
@@ -929,37 +930,37 @@ ignored; a layer on which one lowering draws no segment of a net may be
 another lowering's, so `finish` checks the whole cell for a wire there. It
 names no position in the picture, so no edit changes what it sizes.
 
-Not built, for the follow-up to weigh:
-- a width over a region of the picture, per net and column or row
-  (`within=` a frame, or columns and lines). On the Miller OTA it would
-  leave `out`'s lane and feeds beside its second stage at their least, as
-  they carry no DC current: 28 µm² of its 2226 as !262 drew it,
-  reckoned with the lowering's widths patched in scratch code, not drawn
-  by a statement. It needs rules for a wire that crosses the region's
-  edge, the region in the drawn cell for `finish`, and explain's and the
-  edit tools' reading of it;
-- a second width on a net's other layers, several statements on one net
-  with a width each. The folded cascode's two `m2` tracks that collect its
-  mirror's and its lower sink row's sources are 0.9 µm wide, as its
-  supplies are, for their landings: at their least, 0.28 µm, they would
-  carry at most 0.153 mA along them, 0.82 of GF180MCU's 0.67 mA per µm at
-  125 °C (its electromigration report: 0.17 mA per µm of 0.9 µm at the
-  strap), but a landing of one cut would carry about 240 µA, 1.33 of a
-  cut's 0.18 mA (its parameter file). `layers=("m3",)` would leave the
-  tracks at their least and their landings one cut each, and a width per
-  region, narrower on the tracks, would leave each landing the square of
-  the narrower wire, one cut.
+A wire that carries less than its width is for is drawn on a layer that
+the width leaves out, where the picture can draw it there: the Miller
+OTA's lane to CC is `m4`, which saved more on gf180mcuD than a width per
+region would have. A width per region isn't built: with arrays over the
+overlap of a wide column and a narrower track, which it would need there,
+it would save a further 11 µm² on that block alone, and nothing on the
+other blocks that state a width (!272's description gives the figures
+block by block, measured in scratch code on the drawn cells with each
+wire's current from the electromigration check).
 
-*Rejected:* no width on such a net, its current split over several
-least-width columns spread along its tracks (no framework change and no
-taller channels, but the tracks' labels leave no room for them on the
-Miller OTA, and where the lowering puts each column, and so each one-cut
-landing's share, is the solve's tie-break, so the margins would be
-fragile); arrays over the overlap of a wide column and a narrower track
-rather than the square of the narrower (the Miller OTA would gain nothing,
-as two cuts in a row would carry 1.05 of the limit and three need a
-1.42 µm column, and the folded cascode's tracks would need a second width
-on its supplies' `m2` too); a via's pad on a layer that the width leaves
+Had it paid, a region would be named by what edits carry, header letters
+(the nets' vertical runs in those columns) and rows (the tracks that
+collect their contacts), so that each run is in it or not by what names
+it and none crosses its edge, and statements on one net of disjoint
+scopes would take a width each.
+
+*Rejected:* a width over ranges of columns and lines (their edges cut
+runs, and moving a column across one would change what it sizes, which
+the edit tools, which don't read statements, can't refuse); a width
+within a frame (the Miller OTA's lane stands in a gap between frames, and
+its feed crosses the second stage's edge); a width per column or row, and
+arrays over the overlap of a wide column and a narrower track, for a
+further 11 µm² less on one block (a statement's scopes, several
+statements per net, `finish` checking the sized wires rather than the
+net, explain and the edit test, about 600 to 900 lines with their
+tests); no width on such a net, its
+current split over several least-width columns spread along its tracks (no
+framework change and no taller channels, but the tracks' labels leave no
+room for them on the Miller OTA, and where the lowering puts each column,
+and so each one-cut landing's share, is the solve's tie-break, so the
+margins would be fragile); a via's pad on a layer that the width leaves
 out as wide as the wires either side of it (the net would widen where it
 is stated to stay narrow).
 
