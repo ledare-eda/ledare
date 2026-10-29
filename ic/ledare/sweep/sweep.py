@@ -7,19 +7,23 @@ layout and post-layout simulation. The main module of `ledare_block`'s
 Worker processes check variants, reusing each worker for several variants
 when --jobs is greater than one: the schematic's spec tests, then (with a
 layout generator) the layout, DRC, LVS, extraction and the spec tests on
-the extracted netlist. A sweep varies the parameters only: every variant
-is checked with the block's requirements on the sweep's PDK. A variant may
-change a child's fields, and so place a cell that no target declares, which
-the block's children test would fail for: the sweep finds such instances as
-that test does, and reports them, checking the variant all the same. A
-table of the worst value of each expectation is printed, and the full
-SweepReport, with every measurement, is written to the output directory
-along with each variant's parameters, layout and netlists.
+the extracted netlist. The variants share their sessions' results for the
+run (ic/ledare/sim/session_cache.py): a variant whose schematic an earlier
+one had simulates only what its layout changes. A sweep varies the
+parameters only: every variant is checked with the block's requirements on
+the sweep's PDK. A variant may change a child's fields, and so place a cell
+that no target declares, which the block's children test would fail for:
+the sweep finds such instances as that test does, and reports them,
+checking the variant all the same. A table of the worst value of each
+expectation is printed, and the full SweepReport, with every measurement,
+is written to the output directory along with each variant's parameters,
+layout and netlists.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import importlib
 import itertools
 import math
@@ -27,11 +31,13 @@ import multiprocessing
 import os
 import shutil
 import sys
+import tempfile
 import time
 import traceback
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -60,6 +66,7 @@ from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
+from ic.ledare.sim import session_cache
 from ic.ledare.spec import prefixes, runner, spec_report_pb2
 from ic.ledare.spec import spec as spec_lib
 from ic.ledare.sweep import sweep_pb2
@@ -335,16 +342,20 @@ def _check_variant(
     shutil.copyfile(post_layout.netlist, directory / "extracted.spice")
     dut = post_layout.block
     report.extracted.lvs.CopyFrom(post_layout.lvs)
-    runner.run_spec(
-        spec_class,
-        dut,
-        pdk,
-        params,
-        report.extracted,
-        sweep.tests,
-        layout,
-        requirements,
-    )
+    # Alone, without the variants' shared sessions: a variant's sessions
+    # after layout are its extraction's, which another variant repeats only
+    # where it draws the same cell, and the largest.
+    with session_cache.alone():
+        runner.run_spec(
+            spec_class,
+            dut,
+            pdk,
+            params,
+            report.extracted,
+            sweep.tests,
+            layout,
+            requirements,
+        )
     report.extracted.block = block.label
     report.extracted.pdk = pdk.name
     report.extracted.module = dut.name
@@ -396,12 +407,24 @@ def electromigration_report(
     return report
 
 
+@dataclass(frozen=True)
+class _Sharing:
+    """How a variant shares its sessions' results with the others of its
+    run (session_cache.share): through the run's directory, `sessions`, as
+    the `rank`th of the `ranks` variants checked at once."""
+
+    sessions: Path
+    rank: int
+    ranks: int
+
+
 def _check_serialized(
-    block: Block, sweep: bytes, variant: bytes, directory: Path
+    block: Block, sweep: bytes, variant: bytes, directory: Path, sharing: _Sharing
 ) -> bytes:
-    """`check_variant` with serialized messages, for worker processes. What
-    the variant's checks print, including the tools' and libraries' output,
-    goes to `log.txt` in its directory."""
+    """`check_variant` with serialized messages, for worker processes,
+    sharing its sessions' results as `sharing` says. What the variant's
+    checks print, including the tools' and libraries' output, goes to
+    `log.txt` in its directory."""
     directory.mkdir(parents=True, exist_ok=True)
     sys.stdout.flush()
     sys.stderr.flush()
@@ -409,6 +432,7 @@ def _check_serialized(
     with (directory / "log.txt").open("w") as log:
         os.dup2(log.fileno(), 1)
         os.dup2(log.fileno(), 2)
+        session_cache.share(sharing.sessions, sharing.rank, sharing.ranks)
         try:
             report = check_variant(
                 block,
@@ -417,6 +441,7 @@ def _check_serialized(
                 directory,
             )
         finally:
+            session_cache.share(None)
             sys.stdout.flush()
             sys.stderr.flush()
             os.dup2(saved[0], 1)
@@ -433,10 +458,13 @@ def _check_in_pool(
     output: Path,
     jobs: int,
     finished: Callable[[str, sweep_pb2.VariantReport], None],
+    sessions: Path,
 ) -> bool:
-    """Checks `variants` in a pool of `jobs` worker processes, calling
-    `finished` with each report. False if a worker process died, which loses
-    the variants that hadn't finished."""
+    """Checks `variants` in a pool of `jobs` worker processes, which share
+    their sessions' results through `sessions` (session_cache.py), each
+    variant the next of the `jobs` ranks, which the variants checked at once
+    then have each their own, calling `finished` with each report. False if
+    a worker process died, which loses the variants that hadn't finished."""
     context = multiprocessing.get_context("fork")
     with ProcessPoolExecutor(max_workers=jobs, mp_context=context) as pool:
         futures = {
@@ -446,8 +474,9 @@ def _check_in_pool(
                 sweep.SerializeToString(),
                 variant.SerializeToString(),
                 output / variant.name,
+                _Sharing(sessions, index % jobs, jobs),
             ): variant.name
-            for variant in variants
+            for index, variant in enumerate(variants)
         }
         broken = False
         for future in as_completed(futures):
@@ -464,9 +493,12 @@ def run(
     block: Block, sweep: sweep_pb2.Sweep, output: Path, jobs: int, workers: int = 4
 ) -> sweep_pb2.SweepReport:
     """Checks every variant of `sweep`, `jobs` at a time, each simulating
-    `workers` conditions at a time. Writes each variant's files to its
-    directory in `output`, and the report so far to `report.textproto` there
-    whenever a variant finishes. Prints progress."""
+    `workers` conditions at a time, the variants sharing their sessions'
+    results through a directory of `output` of the run's own
+    (`_shared_sessions`). Writes each variant's files to its directory in
+    `output`, and the report so far to `report.textproto` there whenever a
+    variant finishes. Prints progress. Raises SweepError where another
+    sweep is running into `output`."""
     if sweep.pdk not in block.parameters_files:
         raise SweepError(
             f"{block.label} has no parameters for {sweep.pdk!r}; it has "
@@ -485,6 +517,51 @@ def run(
     )
     todo = variants(sweep, _generator(block).parameters_type)
     output.mkdir(parents=True, exist_ok=True)
+    with _shared_sessions(output) as sessions:
+        return _run(block, sweep, todo, output, jobs, workers, sessions)
+
+
+# The prefix of a run's directory of shared sessions' results in its output,
+# and the file that a run locks in it.
+_SESSIONS = ".ledare_sessions-"
+_LOCK = ".ledare_sweep.lock"
+
+
+@contextmanager
+def _shared_sessions(output: Path) -> Iterator[Path]:
+    """A directory of `output` for a run's shared sessions' results, its
+    own, removed as it ends. The run locks `output` meanwhile, as do its
+    worker processes, which inherit the lock: a second run into it is
+    refused, and so the directories that runs before it left, which a
+    stopped or killed sweep's could be, from another kernel, ngspice or
+    models, are removed as it starts."""
+    with (output / _LOCK).open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SweepError(
+                f"another sweep is running into {output}, or its worker "
+                "processes are: give this one another --out"
+            ) from None
+        for stale in output.glob(_SESSIONS + "*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        sessions = Path(tempfile.mkdtemp(dir=output, prefix=_SESSIONS))
+        try:
+            yield sessions
+        finally:
+            shutil.rmtree(sessions, ignore_errors=True)
+
+
+def _run(
+    block: Block,
+    sweep: sweep_pb2.Sweep,
+    todo: Sequence[sweep_pb2.Variant],
+    output: Path,
+    jobs: int,
+    workers: int,
+    sessions: Path,
+) -> sweep_pb2.SweepReport:
+    """`run`'s checks of the variants `todo`, sharing `sessions`."""
     report = sweep_pb2.SweepReport(block=block.label, pdk=sweep.pdk)
     reports: dict[str, sweep_pb2.VariantReport] = {}
     start = time.monotonic()
@@ -510,7 +587,9 @@ def run(
     while pending:
         pools = [pending] if jobs > 1 else [[variant] for variant in pending]
         for batch in pools:
-            if not _check_in_pool(block, sweep, batch, output, jobs, finished):
+            if not _check_in_pool(
+                block, sweep, batch, output, jobs, finished, sessions
+            ):
                 if jobs == 1:
                     finished(
                         batch[0].name,

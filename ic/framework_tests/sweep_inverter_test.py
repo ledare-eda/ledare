@@ -36,7 +36,9 @@ def _runfile(path: str) -> Path:
     return Path(located)
 
 
-def _check_or_die(block: sweep.Block, plan: bytes, variant: bytes, _: Path) -> bytes:
+def _check_or_die(
+    block: sweep.Block, plan: bytes, variant: bytes, _: Path, __: object
+) -> bytes:
     """Stands in for checking a variant: the worker process dies checking
     variant "dies", as if killed for lack of memory."""
     name = sweep_pb2.Variant.FromString(variant).name

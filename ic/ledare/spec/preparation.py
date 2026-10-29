@@ -18,7 +18,7 @@ from python.runfiles import runfiles
 from ic.ledare.parallel import map_conditions
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block
-from ic.ledare.sim import kernel, rawfile, session_pb2
+from ic.ledare.sim import kernel, rawfile, session_cache, session_pb2
 from ic.ledare.sim.simulator import Result, _ngspice, combined_request, member_result
 from ic.ledare.spec import combined as combined_lib
 from ic.ledare.spec import preparation_pb2
@@ -655,7 +655,7 @@ def local(
             pdk = catalog.entries[0].bench.condition.pdk
             root = pdk_lib.mismatch_root(pdk) if dealt else pdk_lib.models_root(pdk)
             try:
-                result = kernel.execute(
+                result = session_cache.execute(
                     request, root, ngspice, environment, timeout=timeout
                 )
             except kernel.SimulationError as error:
@@ -673,7 +673,12 @@ def local(
                 return None
             return preparation_pb2.CombinedSession(digest=digest, members=members)
 
-        combined = [found for found in map_conditions(simulate, work) if found]
+        # In an order of this process's where a sweep's variants share
+        # results, so that those checked at once simulate different
+        # requests first; the plan's sessions in `work`'s.
+        order = session_cache.spread(work)
+        done = dict(zip(order, map_conditions(simulate, order)))
+        combined = [found for item in work if (found := done[item])]
         for dealt, digests in fresh.items():
             seen[dealt].update(digests)
         _record_seen(plan, seen)

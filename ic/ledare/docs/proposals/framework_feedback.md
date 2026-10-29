@@ -918,7 +918,31 @@ history.
   ic/ledare/sim/simulator.py, so changing the simulator reran the 47
   layout actions and their LVS, whose cells and reports were the same.
   *Proposal:* a layout tool without the block's benches and spec.
-- **A sweep has no timing of its phases** (!267). Step 10's measurement
+- **A comparator's sweep is its electromigration solve's** (!269). With
+  its sessions shared, a StrongARM variant whose layout alone changes
+  still takes 57 s of its 68 on sky130A at four workers: its 60
+  transients take 16 s of wall time, and solving each net's networks over
+  every activity's period at the 75 conditions about 50 s, which a
+  variant's layout changes. *Proposal:* profile the solve over a period
+  (`figures.over_period`, `measure_layout`), which a sweep of a
+  comparator's wires repeats at every variant.
+- **A sweep forks its workers from a process that may hold threads**
+  (!269). `_check_in_pool` forks (`multiprocessing.get_context("fork")`),
+  and a sweep test's process that has simulated with threads before warns
+  that fork may deadlock the child (Python 3.12), as a lock that a thread
+  held at the fork stays held there. A variant now takes what it shares
+  with the others from its task (`_Sharing`), not from what its worker
+  inherits; but the run's lock on its output reaches the workers by the
+  fork, and sweep_test counts their simulations by a patch that they
+  inherit. *Proposal:* the "spawn" context, once every worker's state
+  comes with its task, and its start's cost measured.
+- **A sweep's gain measured one variant at a time hid what variants at
+  once do** (!269). Step 10 first measured its sweeps at `--jobs=1`, 38 %
+  less for the current DAC's; at the default `--jobs`, 3, review found
+  5 %, as every variant took its requests in one order and waited in
+  lockstep on the first to simulate each. *Proposal:* a sweep's figures
+  at the default `--jobs` and at one, which sweeps.md now gives.
+- **A sweep has no timing of its phases** (!267, !269). Step 10's measurement
   timed a sweep's variants by phase (schematic spec, electromigration,
   calibration, DRC, LVS, post-layout spec) and its sessions by kind with
   a `sitecustomize.py` on PYTHONPATH, which rules_python's launcher keeps,

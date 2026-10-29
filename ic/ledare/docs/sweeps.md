@@ -228,10 +228,33 @@ bazel run //<package>:<block>_sweep -- <sweep file> [--tests T,...] [--out DIR] 
   ([decisions/netlists_and_simulation.md](decisions/netlists_and_simulation.md),
   "Requests that differ only in their testbenches' own sources' DC values
   ..."); an activity's transients still simulate one a condition, as their
-  pulses scale with the supply. Step 10 of
-  [proposals/electromigration.md](proposals/electromigration.md) plans to
-  cut them further (its step 8 gives the pools' cost at the passive
-  corners).
+  pulses scale with the supply.
+* Variants share their sessions: a variant after the first reads, rather
+  than simulates, what an earlier one simulated, its spec before layout,
+  `em`'s DC states and activities and `sym`'s calibration, which a variant
+  that changes its layout alone, as a sweep of widths or of pins' places,
+  leaves as they were; variants checked at once each start from a different
+  part of them and read each other's. Its spec after layout simulates alone,
+  as its sessions are its extraction's, which another variant repeats only
+  where it draws the same cell, and the largest. On SKY130, at four workers,
+  a sweep of the power switch's three wire widths takes 34 s rather than 43
+  at the default `--jobs` (3), 90 s rather than 117 at `--jobs=1`; a sweep
+  of the current DAC's three `vss` widths with `--tests=test_area` 23 s
+  rather than 37, and 56 s rather than 98. Where variants checked at once need the
+  same session at the same moment, they save CPU rather than time: the one
+  waits for the other's result. The variants share them through a directory
+  of the run's own in the output directory, `.ledare_sessions-*`, which it
+  removes as it ends, at most 4 GiB (`LIMIT_BYTES` in
+  ic/ledare/sim/session_cache.py), beyond which the least recently used go
+  first: a sweep that changes the schematic reads none back. What the disk
+  refuses is simulated, so it fails no variant. A run locks its output
+  directory: a second sweep into it while one runs, or while its worker
+  processes do, is refused (before, both wrote `report.textproto` in turn,
+  each with its own variants, and into variants' directories of the same
+  names), and a stopped run's directory is removed as the next starts. A
+  result read is the bytes that a variant would simulate, so the report is
+  the same (see "A sweep's variants share their sessions' results within a
+  run, ..." in [decisions/specs.md](decisions/specs.md#sweeps)).
 
 ## Results
 

@@ -348,6 +348,7 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/sim:kernel_lib",
         "//ic/ledare/sim:rawfile",
+        "//ic/ledare/sim:session_cache",
         "//ic/ledare/sim:session_py_pb2",
         "//ic/ledare/sim:simulator",
         "//tools/python:protobuf",

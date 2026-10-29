@@ -380,12 +380,63 @@ the block's `known_overcurrents` nor its target's
 `no_electromigration_check`, so it counts the block's listed shortfalls
 too, and a spec that declares no DC state and no activity reads `-`; a
 variant of a comparator simulates its activities' 60 transients, about
-12.5 minutes of CPU on SKY130 before !253. *Rejected:* a sweep
+12.5 minutes of CPU on SKY130 before !253, which a variant after it with
+the same schematic reads (next entry). *Rejected:* a sweep
 with its own conditions or figures of merit, which would drift from the
 spec; a Bazel target per variant, which builds one at a time and can't be
 generated from a grid; counting the wires and cuts over their limits (a
 net's layer that falls short would count once for each, where
 `known_overcurrents` lists it once).
+
+**A sweep's variants share their sessions' results within a run, and its
+spec after layout simulates alone.** A sweep that varies the layout keeps
+the schematic, so its variants simulate alike the spec before layout, the
+electromigration test's DC states and activities and the symmetry column's
+calibration. A run shares a directory of results between its variants'
+processes (ic/ledare/sim/session_cache.py), each result under its request
+and its models (`session_cache.key`), which `preparation.local` and
+`_Simulator` read; the first to ask simulates a request while the others
+wait, and each variant takes its requests from where its rank among those
+checked at once puts it (`spread`), so that they simulate different ones
+first and read each other's. The directory is the run's own
+(`.ledare_sessions-*` in its output), removed as it ends; the run locks its
+output meanwhile, as its worker processes do, so that a second run into it
+is refused and a stopped run's directory, whose results another kernel,
+ngspice or models may have simulated, is removed as the next starts. The
+cache is bounded (`LIMIT_BYTES`, the least recently used first) and
+best-effort: what the disk refuses is simulated, so it never fails a run,
+and as a result read is the kernel's bytes, a variant's report is the same
+with it, which needs no flag to turn it off. A failure of ngspice's is kept
+for the run's other askers, not a timeout, which a busy machine may make. A
+variant is given its directory with its task (`session_cache.share`), which
+nothing in a Bazel action's program calls (a test of the sweep calls it in
+its own sandbox). The spec after layout simulates `alone`, as its call
+says: its sessions are the variant's extraction's, which another variant
+repeats only where it draws the same cell, and the largest, which within
+the bound would push out results that later variants read. Later changes
+keep the rule that makes a read result right: a simulation in process goes
+through `session_cache.execute`, whose key holds whatever besides the
+request decides its result (the models' root does, for the copy that deals
+mismatch). It takes a fifth to two fifths off a sweep of widths, at the
+default `--jobs` and at one (proposals/electromigration.md, step 10).
+*Rejected:* the sweep's sessions as Bazel actions, through a nested `bazel
+build` of a rule that maps a directory of requests to solver actions, as a
+pool does (the server runs one command at a time, so it would serialize the
+variants, and the user's builds with them; the requests would have to be
+written into the workspace; and its results still wouldn't reach the
+suite's pools, as a solver action's arguments name its pool's paths, which
+are in its key); results kept across runs (a key that held the kernel's
+closure, ngspice and the models, and an eviction across runs, is where a
+stale result would come from); one directory for every run of an output (a
+second run removed the first's, and a killed run's workers wrote into the
+next's); every variant taking its requests in one order (variants checked
+at once asked for the same request together and waited in lockstep: the
+current DAC's sweep took 5 % less at `--jobs=3`, where it took 38 % less
+one at a time); the spec after layout shared too (its requests rarely
+repeat, and its results are the large ones); turning it on by an
+environment variable (one could reach an action); a flag that turns it off
+(a result read is the same bytes); keeping a timeout (it may be the
+machine's load).
 
 ## Area, power and delay
 

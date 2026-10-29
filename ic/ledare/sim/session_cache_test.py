@@ -1,0 +1,168 @@
+"""A sweep's shared sessions (session_cache.py): none unless shared; while
+shared, a request simulated once with each models, by whichever asks
+first, a failure of ngspice's kept but not a timeout, the least recently
+used evicted beyond the bound, and nothing that the disk refuses failing a
+simulation; none shared by a context alone; and each process's order of
+requests its own."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from ic.ledare.parallel import map_conditions
+from ic.ledare.sim import kernel, session_cache, session_pb2
+
+
+def _request(deck: str) -> session_pb2.SessionRequest:
+    return session_pb2.SessionRequest(
+        deck=deck, outputs=[session_pb2.Output(name="0_0.raw", plot_prefix="op")]
+    )
+
+
+class SessionCacheTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.directory)
+        self.addCleanup(session_cache.share, None)
+        self.calls: list[tuple[str, str]] = []
+        self.lock = threading.Lock()
+        self.failing = ""
+
+        def execute(
+            request: session_pb2.SessionRequest,
+            model_root: Path,
+            ngspice: str,
+            environment: object,
+            *,
+            timeout: int | None,
+        ) -> session_pb2.SessionResult:
+            with self.lock:
+                self.calls.append((kernel.digest(request), str(model_root)))
+                count = len(self.calls)
+            if self.failing == "ngspice":
+                raise kernel.SimulationError("ngspice failed")
+            if self.failing == "timeout":
+                # As kernel.execute raises it, from subprocess's.
+                try:
+                    raise subprocess.TimeoutExpired("ngspice", 1)
+                except subprocess.TimeoutExpired:
+                    raise kernel.SimulationError("ngspice exceeded its 1 s") from None
+            return session_pb2.SessionResult(
+                request_digest=kernel.digest(request),
+                waveforms=[session_pb2.Waveform(name="0_0.raw", raw=b"%d" % count)],
+            )
+
+        patcher = patch.object(kernel, "execute", side_effect=execute)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def simulate(
+        self, request: session_pb2.SessionRequest, root: str = "/models"
+    ) -> session_pb2.SessionResult:
+        return session_cache.execute(request, Path(root), "ngspice", {}, timeout=1)
+
+    def test_unshared_every_session_simulates(self) -> None:
+        first = _request("* a\n")
+        self.simulate(first)
+        self.simulate(first)
+        self.assertEqual(len(self.calls), 2)
+
+    def test_shared_a_request_simulates_once_with_each_models(self) -> None:
+        session_cache.share(self.directory)
+        first, second = _request("* a\n"), _request("* b\n")
+        once = self.simulate(first)
+        self.assertEqual(self.simulate(first), once)
+        self.assertEqual(len(self.calls), 1)
+        # The copy of the models that deals mismatch is other models.
+        self.assertNotEqual(self.simulate(first, "/mismatch_models"), once)
+        self.simulate(second)
+        self.assertEqual(len(self.calls), 3)
+        session_cache.share(None)
+        self.simulate(first)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_alone_a_context_shares_nothing(self) -> None:
+        session_cache.share(self.directory)
+        first = _request("* a\n")
+        with session_cache.alone(), patch.dict(os.environ, {"LEDARE_WORKERS": "2"}):
+            # Nor the threads that map_conditions starts in it.
+            map_conditions(lambda _: self.simulate(first), [0, 1])
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(list(self.directory.glob("*.binpb")), [])
+        self.simulate(first)
+        self.simulate(first)
+        self.assertEqual(len(self.calls), 3)
+
+    def test_who_asks_while_it_simulates_waits_for_it(self) -> None:
+        session_cache.share(self.directory)
+        first = _request("* a\n")
+        with ThreadPoolExecutor(4) as pool:
+            results = list(pool.map(lambda _: self.simulate(first), range(8)))
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(len({result.SerializeToString() for result in results}), 1)
+
+    def test_a_failure_of_ngspices_is_kept_but_not_a_timeout(self) -> None:
+        session_cache.share(self.directory)
+        first, second = _request("* a\n"), _request("* b\n")
+        self.failing = "ngspice"
+        for _ in range(2):
+            with self.assertRaisesRegex(kernel.SimulationError, "ngspice failed"):
+                self.simulate(first)
+        self.assertEqual(len(self.calls), 1)
+        self.failing = "timeout"
+        for _ in range(2):
+            with self.assertRaisesRegex(kernel.SimulationError, "exceeded"):
+                self.simulate(second)
+        self.assertEqual(len(self.calls), 3)
+        self.failing = ""
+        self.simulate(second)
+        self.simulate(second)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_the_least_recently_used_go_beyond_the_bound(self) -> None:
+        session_cache.share(self.directory)
+        first, second, third = (_request(f"* {name}\n") for name in "abc")
+        size = len(self.simulate(first).SerializeToString(deterministic=True))
+        with patch.object(session_cache, "LIMIT_BYTES", 2 * size):
+            self.simulate(second)
+            self.simulate(first)
+            self.simulate(third)
+            self.assertEqual(len(list(self.directory.glob("*.binpb"))), 2)
+            self.simulate(first)
+            self.simulate(third)
+            self.assertEqual(len(self.calls), 3)
+            self.simulate(second)
+            self.assertEqual(len(self.calls), 4)
+
+    def test_what_the_disk_refuses_fails_nothing(self) -> None:
+        first = _request("* a\n")
+        session_cache.share(self.directory / "gone")
+        self.simulate(first)
+        self.directory.chmod(0o500)
+        self.addCleanup(self.directory.chmod, 0o700)
+        session_cache.share(self.directory)
+        self.simulate(first)
+        self.simulate(first)
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(list(self.directory.iterdir()), [])
+
+    def test_each_process_takes_the_requests_from_its_rank(self) -> None:
+        items = list(range(9))
+        self.assertEqual(session_cache.spread(items), items)
+        for rank, start in ((0, 0), (1, 3), (2, 6), (4, 3)):
+            session_cache.share(self.directory, rank, 3)
+            self.assertEqual(session_cache.spread(items), items[start:] + items[:start])
+        session_cache.share(None, 1, 3)
+        self.assertEqual(session_cache.spread(items), items)
+
+
+if __name__ == "__main__":
+    unittest.main()
