@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import cast
+from unittest import mock
 
 from google.protobuf.message import Message
 
@@ -164,7 +165,9 @@ class GenerateTest(unittest.TestCase):
                 drawing = golden_pb2.Drawing.FromString(files["drawing"].read_bytes())
                 self.assertEqual(
                     drawing,
-                    golden.cell_drawing(drawn.cell, drawn.drawn, drawn.describe()),
+                    golden.cell_drawing(
+                        drawn.cell, drawn.drawn, drawn.describe(), drawn.completed
+                    ),
                 )
                 # The rows' description and the devices drawn, which only a
                 # layout being drawn knows, of the inverters it places.
@@ -176,6 +179,20 @@ class GenerateTest(unittest.TestCase):
                     drawn.schematic.package,
                 )
                 self.assertTrue(files["gds"].stat().st_size)
+
+    def test_the_drawing_has_the_orders_that_draw_completed(self) -> None:
+        """The layout's (Layout.completed), which the chain's own layout,
+        drawing no picture, has none of: as if it had."""
+        completed = mock.patch.object(
+            Layout,
+            "completed",
+            new_callable=mock.PropertyMock,
+            return_value=("b below a", "a left of b"),
+        )
+        with tempfile.TemporaryDirectory() as d, completed:
+            files = _generate(Path(d), "sky130A", "chain_layout")
+            drawing = golden_pb2.Drawing.FromString(files["drawing"].read_bytes())
+        self.assertEqual(list(drawing.completed), ["a left of b", "b below a"])
 
     def test_the_golden_entry_read_is_the_one_drawn(self) -> None:
         """A block's golden test reads its entries from its layout actions'

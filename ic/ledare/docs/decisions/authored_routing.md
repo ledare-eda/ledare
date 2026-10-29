@@ -1884,3 +1884,34 @@ A difference shows on the PDK one isn't looking at. *Rejected:* a flag for the
 comparison (it costs one expansion per PDK, and the flag would be forgotten);
 marking every difference of numbers alone (which contact faces a stub's via is
 a real difference).
+
+**Explain lists each column or point whose x no contact fixes, with the
+nearest that the orders keep left and right of it.** Such a column stands
+where the lowering places it, between what the orders keep either side
+of it, by its wires' length and the picture's symmetry, so a change of
+the rows' gaps, or of what stands beside it, moves it with no change of
+the picture: with `auto` gaps, the StrongARM's clock columns moved from
+±0.56 to ±1.12 µm on gf180mcuD and from ±0.63 to ±1.86 µm on sky130A (its
+README, "The rows' gaps"); and one drawn beside what no order keeps it
+from may stand over it, as the resistor-load preamplifier's `vss` straps
+stood over its quad's `m2` tracks' ends, with which `m3` shares no layer
+(!210). Explain lowers nothing, so it can't say where such a column ends
+up, but the expansion says what holds it: `contacts.free` takes the
+classes of objects in one column that the contacts' check takes
+(`_Claims`), and lists each that no contact fixes at one x or splits,
+that no symmetry holds on its axis and that holds no run's end at the
+cell's left or right edge, by its first run, with the window that bounds
+it (a rail or a passive terminal), the column whose image it is, and of
+what the orders keep left and right of it the nearest, each not beyond
+another of them and of the contacts and rows' ends the nearest only, or
+nothing ("Free left to right"). What it is drawn
+beside and not ordered against is among neither. The orders that `draw`
+completes from the proof are a layout's, which its golden entry counts and
+hashes (layout_library.md, "Golden hashes pin the blocks' layouts").
+*Rejected:* the range in which each may stand (only a lowering finds it,
+and explain works on a picture that doesn't fit yet); every coordinate,
+tracks' heights too (under `auto` gaps every track moves with its rows);
+every order of each ("Orders generated" lists them, and only the nearest
+bound it); each one's position in the layout's golden entry (every change
+of sizes would change them, where the golden's drawing hash already says
+that something moved).

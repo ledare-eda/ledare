@@ -268,12 +268,13 @@ class Expansion:
         they draw on, and where an overlay covers the picture below without
         connecting; what each of its elements became, the rows' contacts and
         which elements take them, the claims that the contacts contradict
-        (left to right, and side by side), what stands beside a row that has
-        none of its layers, each symmetry declaration with the
-        number of pairs it maps, what the symmetry check found, each
-        statement of a technique and whether it holds, and the orders
-        generated: for checking a reading of the picture. ``pdk`` is named in
-        the contacts' heading and the contradictions."""
+        (left to right, and side by side), each column or point whose x no
+        contact fixes, with what the orders keep either side of it, what
+        stands beside a row that has none of its layers, each symmetry
+        declaration with the number of pairs it maps, what the symmetry
+        check found, each statement of a technique and whether it holds, and
+        the orders generated: for checking a reading of the picture. ``pdk``
+        is named in the contacts' heading and the contradictions."""
         out = []
         if self.picture is not None:
             out += [self.picture.ruled(), *self.picture.covering()]
@@ -286,6 +287,18 @@ class Expansion:
             heading = "Claims that the contacts contradict:"
             out.append(heading if found else f"{heading} none")
             out += [f"  {text}" for text in found]
+            columns = contacts.free(self.graph, self.native, self.elements)
+            heading = "Free left to right"
+            out.append(
+                f"{heading}: each column or point whose x no contact fixes, by its "
+                "first element, with how far the contacts bound it, the column "
+                "whose image it is, and the nearest that the orders keep left and "
+                "right of it, between which the lowering places it by its wires' "
+                "length, so that a change of the rows' gaps may move it:"
+                if columns
+                else f"{heading}: none"
+            )
+            out += [f"  {contacts.at(cell)}  {text}" for cell, text in columns]
             heading = "Beside rows that have none of their layers"
             out.append(
                 f"{heading}, and within others' brackets, by column and side "
@@ -313,11 +326,7 @@ class Expansion:
         out.append("Techniques:" if self.techniques else "Techniques: none stated")
         out += [f"  {line}" for v in self.techniques for line in str(v).split("\n")]
         out.append(f"Orders generated: {len(self.graph.orders)}")
-        for order in self.graph.orders:
-            a, b = order.items
-            word = "below" if order.direction == "bottom_to_top" else "left of"
-            on = f" (on {', '.join(order.layers)})" if order.layers else ""
-            out.append(f"  {a} {word} {b}{on}")
+        out += [f"  {_said(order)}" for order in self.graph.orders]
         return "\n".join(out) + "\n"
 
     def contradictions(
@@ -405,6 +414,14 @@ class Expansion:
             if name.startswith(owner + "."):
                 return extent
         return None
+
+
+def _said(order: SpatialOrder) -> str:
+    """An order as explain prints it: ``a below b (on m1, m2)``, its items in
+    order, of a chain of more than two too."""
+    word = " below " if order.direction == "bottom_to_top" else " left of "
+    on = f" (on {', '.join(order.layers)})" if order.layers else ""
+    return word.join(order.items) + on
 
 
 def _groups(definitions: Sequence[object]) -> Iterator[Group]:
@@ -563,6 +580,7 @@ def draw(
             drawn = _drawn_on(layout, expansion, native, attempts)
             lowerings += drawn.lowerings
             if isinstance(drawn, Drawn):
+                layout._completed += [_said(order) for order in drawn.completed]
                 return replace(
                     drawn, lowerings=lowerings, seconds=time.perf_counter() - start
                 )

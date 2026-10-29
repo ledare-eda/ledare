@@ -635,14 +635,21 @@ what they pin, and what they don't) and put each in a canonical form
 (`Drawing` in `golden.proto`: the cells, sorted by name, each with its
 shapes sorted by layer, net and rectangle, its placements by name and its
 pins, also those of a cell drawn elsewhere, by net, layer and rectangle;
-what was drawn of each device; the bounding box; and
-`describe()`). A textproto golden file in the test's package has an entry per
-line: the SHA-256 of the Drawing without its description, the numbers of
-shapes, pins and cells, the bounding box in um and the SHA-256 of the
-description; or the error of an entry that can't be drawn. The
-description is hashed apart so that a change that rewords it changes only
-the description's hashes, and the others still show
-that nothing drawn changed; only an entry that `Layout.finish` fails would
+what was drawn of each device; the bounding box; `describe()`; and the
+orders that the layout's own routing pictures' `draw` completed from the
+lowering's proof, `Layout.completed`, sorted, not those of the blocks that
+it places, which their own entries count). A textproto golden file in
+the test's package has an entry per line: the SHA-256 of the Drawing
+without its description and those orders, the numbers of shapes, pins
+and cells, the bounding box in um, the SHA-256 of the description, and
+the number of the orders with their SHA-256; or the error of an entry
+that can't be drawn. The description is hashed apart so that a change
+that rewords it changes only the description's hashes, and the others
+still show that nothing drawn changed; the orders, so that a changed entry
+says whether `draw` completed others, as a change of the rows' gaps, or of
+what stands beside a column that no contact fixes, may make it
+(authored_routing.md, "Explain lists each column or point whose x no
+contact fixes, ..."); only an entry that `Layout.finish` fails would
 show another error, as `finish` puts the description below what is wrong,
 and none of the pinned errors is one of those. A cell's name is part of
 its Drawing, as it is of the GDS, and placements name the cells they
@@ -666,13 +673,15 @@ some messages print with `%g` (such as how far the nearest tap row is): a
 port has to give the same errors, and a change that rewords one shows it
 as another error, both texts in the golden file's diff for its reviewer
 to read. A failing test names each entry that changed and how (which
-facts did, or that the drawing or only the description differs, or how
+facts did, or that the drawing, or only the description or the orders
+that `draw` completed, differ, or how
 the error changed, on one line with its line breaks as `\n`, from where
 the errors first differ if that is past the 160 characters shown), and
 writes the golden file it would write into its outputs, with every error
 in full; `--dump` writes each entry's Drawing with a shape, pin or
-placement per line, so that a diff of two runs shows each one that
-changed whole, with its layer and net. `layout:golden_test`,
+placement per line, and an order that `draw` completed per line, so that
+a diff of two runs shows each one that changed whole, with its layer and
+net. `layout:golden_test`,
 `block_golden_test` and `golden_update_test` test the machinery itself,
 so that a mistake in it doesn't first show when the golden files are
 needed.
@@ -690,7 +699,12 @@ fails for another reason, another net shorted or another rule broken,
 would pass); hashing an error's message apart, as the description is (the
 diff would show that an error changed, not what it says now; the
 description is hashed as every entry with rows has one, of many lines,
-where errors are few); showing only an error's first line
+where errors are few); the orders that `draw` completed listed in the
+golden file (the StrongARM's draw completes 85 on gf180mcuD, and about as
+many at each of its size variants, so their golden file, of 30 entries,
+would grow by thousands of lines); leaving them to the framework tests'
+digests of them (those pin each picture block's own parameters, not its
+size variants); showing only an error's first line
 (`Layout.finish` puts only the cell's name there); leaving cells' names out
 of the Drawing, so that a schematic's change that draws the same shapes
 changes no hash (the placements would have to name their cells otherwise,

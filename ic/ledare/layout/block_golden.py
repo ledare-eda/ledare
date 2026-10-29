@@ -202,7 +202,9 @@ def _entry(
         fingers.fingers(layout.cell, layout.schematic.package)
     except fingers.FingerError as error:
         unrecognised.append(f"{name}: {error}")
-    drawing = golden.cell_drawing(layout.cell, layout.drawn, layout.describe())
+    drawing = golden.cell_drawing(
+        layout.cell, layout.drawn, layout.describe(), layout.completed
+    )
     return golden.drawn(name, drawing)
 
 
