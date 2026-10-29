@@ -10,7 +10,7 @@ import subprocess
 import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import gdstk
@@ -19,6 +19,7 @@ from python.runfiles import runfiles
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import names
 from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 # Lines the Tcl scripts below print for this module to parse.
@@ -213,6 +214,10 @@ class Drc:
     violations: int
     # Violations by rule description.
     rules: dict[str, int]
+    # Violations by the rule's name in the deck's report, a KLayout deck's
+    # category ("" for Magic, which names a rule only by its description),
+    # and its description.
+    named: dict[tuple[str, str], int] = field(default_factory=dict)
 
 
 def drc(
@@ -266,7 +271,7 @@ foreach {{why boxes}} [drc listall why] {{
     violations = sum(rules.values())
     if count and not violations:
         raise ToolError(f"magic counted {count} errors in {gds} but listed none")
-    return Drc(cell, violations, rules)
+    return Drc(cell, violations, rules, {("", why): n for why, n in rules.items()})
 
 
 # Threads for a KLayout DRC run's operations. Tests run in parallel, and a
@@ -323,6 +328,16 @@ def read_klayout_report(report: Path, cell: str) -> dict[str, int]:
     """The violations in a KLayout DRC report of `cell`, by the description of
     their rule. A violation in a subcell counts once, not once per instance.
     """
+    rules: dict[str, int] = {}
+    for (_, description), count in read_klayout_rules(report, cell).items():
+        rules[description] = rules.get(description, 0) + count
+    return rules
+
+
+def read_klayout_rules(report: Path, cell: str) -> dict[tuple[str, str], int]:
+    """The violations in a KLayout DRC report of `cell`, by their rule's
+    category, as the deck names it ("M1.1", or "a.b" for a category in
+    another), and its description, as `read_klayout_report` counts them."""
     root = ElementTree.parse(report).getroot()
     if root.findtext("top-cell") != cell:
         raise ToolError(f"{report} is of {root.findtext('top-cell')!r}, not {cell!r}")
@@ -331,12 +346,25 @@ def read_klayout_report(report: Path, cell: str) -> dict[str, int]:
     # not. A deck whose options select no rules still exits successfully.
     if not descriptions:
         raise ToolError(f"{report} has no rules: the deck checked nothing")
-    rules: dict[str, int] = {}
+    rules: dict[tuple[str, str], int] = {}
     for item in root.iterfind("items/item"):
         path = _category_path(item.findtext("category") or "")
-        rule = descriptions.get(path, path)
+        rule = (path, descriptions.get(path, path))
         rules[rule] = rules.get(rule, 0) + 1
     return rules
+
+
+def _portable(report: Path, gds: Path, deck: Path, name: str) -> None:
+    """Rewrites the KLayout report `report` of `gds` by the deck at `deck`
+    so that it is the same wherever the deck ran: the GDS named by its
+    file's name, and the deck by `name`, its path in the PDK's root as the
+    descriptor names it, where KLayout writes their absolute paths, as
+    given or with their links resolved."""
+    text = report.read_text()
+    for path, portable in ((gds, gds.name), (deck, name)):
+        for absolute in sorted({str(path), str(path.resolve())}, key=len, reverse=True):
+            text = text.replace(absolute, portable)
+    report.write_text(text)
 
 
 def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
@@ -367,7 +395,8 @@ def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
     command = [str(strmrun)]
     for name, value in variables.items():
         command += ["-v", f"{name}={value}"]
-    command.append(str(pdk_lib.root(pdk) / config.deck))
+    deck = pdk_lib.root(pdk) / config.deck
+    command.append(str(deck))
     environment = _environment(pdk)
     # Set by `bazel run`; the launcher would change to it.
     environment.pop("BUILD_WORKING_DIRECTORY", None)
@@ -388,41 +417,74 @@ def klayout_drc(strmrun: Path, pdk: Pdk, gds: Path, workdir: Path) -> Drc:
         raise ToolError(f"klayout failed; see {log}")
     if not report.exists():
         raise ToolError(f"klayout wrote no report; see {log}")
-    rules = read_klayout_report(report, cell)
-    return Drc(cell, sum(rules.values()), rules)
+    _portable(report, gds, deck, config.deck)
+    named = read_klayout_rules(report, cell)
+    rules: dict[str, int] = {}
+    for (_, description), count in named.items():
+        rules[description] = rules.get(description, 0) + count
+    return Drc(cell, sum(named.values()), rules, named)
+
+
+@dataclass
+class Deck:
+    """A DRC deck that ran: which of the descriptor's it is (`kind`, as a
+    hazard's answer names a deck), its tool ("magic" or "klayout"), the
+    deck (Magic's style, or the KLayout deck's file's name), the options
+    that the descriptor runs it with ("name=value"), and what it found."""
+
+    kind: pdk_pb2.DeckRules.Deck
+    tool: str
+    deck: str
+    options: list[str]
+    result: Drc
+
+    def describe(self) -> str:
+        """The deck for people, as `DrcReport.deck` has always given it: its
+        tool and deck, and a KLayout deck's variables, "magic drc(full)",
+        "klayout gf180mcu.drc variant=D decks=all,-density"; Magic's mask
+        hints are among `options` alone."""
+        shown = self.options if self.kind == pdk_pb2.DeckRules.KLAYOUT_DRC else []
+        return " ".join([self.tool, self.deck, *shown])
 
 
 def pdk_drc(
     pdk: Pdk, gds: Path, workdir: Path, magic: Path, strmrun: Path
-) -> tuple[str, Drc]:
+) -> tuple[list[Deck], Drc]:
     """Runs the DRC decks the PDK's descriptor names, in Magic and in KLayout
     (`strmrun`, from //tools/klayout), on the top cell of `gds`.
 
-    Returns the tools and decks, e.g. "magic drc(full)", and the result, with
-    the violations of every deck.
+    Returns each deck that ran, with what it found, and the result of them
+    all, with the violations of every deck.
     """
     verification = pdk.descriptor.verification
-    decks: list[str] = []
-    results: list[Drc] = []
+    decks: list[Deck] = []
     if verification.HasField("magic_drc"):
         config = verification.magic_drc
-        decks.append(f"magic {config.style}")
-        results.append(drc(magic, pdk, gds, workdir, config.style, config.mask_hints))
-    if verification.HasField("klayout_drc"):
-        variables = " ".join(
-            f"{v.name}={v.value}" for v in verification.klayout_drc.variables
+        hints = (
+            [f"maskhints={','.join(config.mask_hints)}"] if config.mask_hints else []
         )
+        result = drc(magic, pdk, gds, workdir, config.style, config.mask_hints)
+        decks.append(
+            Deck(pdk_pb2.DeckRules.MAGIC_DRC, "magic", config.style, hints, result)
+        )
+    if verification.HasField("klayout_drc"):
+        variables = [f"{v.name}={v.value}" for v in verification.klayout_drc.variables]
         deck = Path(verification.klayout_drc.deck).name
-        decks.append(f"klayout {deck} {variables}".strip())
-        results.append(klayout_drc(strmrun, pdk, gds, workdir))
-    if not results:
+        result = klayout_drc(strmrun, pdk, gds, workdir)
+        decks.append(
+            Deck(pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout", deck, variables, result)
+        )
+    if not decks:
         raise ToolError(f"{pdk.name} has no DRC deck")
     rules: dict[str, int] = {}
-    for result in results:
-        for rule, count in result.rules.items():
+    named: dict[tuple[str, str], int] = {}
+    for found in decks:
+        for rule, count in found.result.rules.items():
             rules[rule] = rules.get(rule, 0) + count
-    violations = sum(result.violations for result in results)
-    return "; ".join(decks), Drc(results[0].cell, violations, rules)
+        for key, count in found.result.named.items():
+            named[key] = named.get(key, 0) + count
+    violations = sum(found.result.violations for found in decks)
+    return decks, Drc(decks[0].result.cell, violations, rules, named)
 
 
 def extract(magic: Path, pdk: Pdk, gds: Path, workdir: Path) -> tuple[str, Path]:

@@ -81,7 +81,7 @@ from python.runfiles import runfiles
 from ic.ledare import arguments, parameters, units
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.circuit import canonical, circuit_pb2
-from ic.ledare.layout import cell_pb2, extracted, places, verification_pb2
+from ic.ledare.layout import cell_pb2, extracted, lvs_report_pb2, places
 from ic.ledare.layout.cell import Cell, from_library
 from ic.ledare.layout.fingers import FingerError
 from ic.ledare.layout.layout import LayoutGenerator
@@ -622,7 +622,7 @@ def main(argv: Sequence[str]) -> int:
     if args.extracted:
         lvs_file = input_file(args.lvs)
         extracted_file = input_file(args.extracted)
-        lvs = verification_pb2.LvsReport.FromString(lvs_file.read_bytes())
+        lvs = lvs_report_pb2.LvsReport.FromString(lvs_file.read_bytes())
         try:
             dut = extracted.block(schematic, extracted_file.read_text(), lvs)
         except extracted.UnverifiedError as error:

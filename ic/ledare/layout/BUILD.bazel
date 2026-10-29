@@ -357,6 +357,7 @@ py_library(
         ":names",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "@pypi//gdstk",
         "@rules_python//python/runfiles",
     ],
@@ -459,6 +460,7 @@ py_test(
     deps = [
         ":check",
         ":mirror",
+        ":reading",
         "//ic/ledare:units",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
@@ -510,7 +512,7 @@ py_library(
     srcs = ["extracted.py"],
     deps = [
         ":eda",
-        ":verification_py_pb2",
+        ":lvs_report_py_pb2",
         "//ic/ledare/circuit",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/schematic",
@@ -546,12 +548,43 @@ py_test(
     ],
 )
 
+# The tests of a block's layout's checks (`ledare_block`'s): each reads its
+# check's report and judges it, in a program that no check's action
+# contains, so that an edit of how a test judges reruns tests alone
+# (decisions/verification.md, "No action's program contains a test's
+# judging code").
+py_library(
+    name = "reading",
+    srcs = ["reading.py"],
+    deps = [
+        ":matching_reading",
+        ":mirror",
+        ":verification_py_pb2",
+        "//ic/ledare:arguments",
+        "//ic/ledare/layout/electromigration:report",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//tools/python:protobuf",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# The matching test's verdict on its check's report.
+py_library(
+    name = "matching_reading",
+    srcs = ["matching_reading.py"],
+    deps = [
+        ":matching",
+        ":verification_py_pb2",
+    ],
+)
+
+# The checks of a block's layout: DRC's, LVS's and the symmetry check's
+# reports, which their actions write, and what a sweep measures with.
 py_library(
     name = "check",
     srcs = ["check.py"],
     deps = [
         ":calibration",
-        ":calibration_py_pb2",
         ":dummies",
         ":eda",
         ":extracted",
@@ -564,6 +597,7 @@ py_library(
         "//ic/ledare:requirements",
         "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/schematic",
         "//ic/ledare/spec",
         "//ic/ledare/spec:preparation",
@@ -614,6 +648,20 @@ parallel_py_test(
     ],
 )
 
+# DRC of a block's layout with its PDK's decks, `<block>_<pdk>_drc_report`
+# (`check drc-report`), and LVS, `<block>_<pdk>_lvs_report`: build actions,
+# whose reports the block's DRC and LVS tests read (layout.bzl). Each
+# carries every PDK's files of the decks that it runs.
+py_binary(
+    name = "drc",
+    main_module = "ic.ledare.layout.check",
+    deps = [
+        ":check",
+        "//ic/ledare/pdk:gf180mcuD_verification",
+        "//ic/ledare/pdk:sky130A_verification",
+    ],
+)
+
 py_binary(
     name = "lvs",
     srcs = ["lvs.py"],
@@ -626,14 +674,33 @@ py_binary(
     ],
 )
 
+# The checks' reports, which their actions write and their tests read,
+# and LVS's in a file of its own, which every spec check and layout
+# generator loads, so that a change to another check's report reruns none
+# of them (decisions/verification.md, "A report is in a file that only its
+# readers load").
 proto_library(
     name = "verification_proto",
     srcs = ["verification.proto"],
+    deps = [
+        ":lvs_report_proto",
+        "//ic/ledare/pdk:pdk_proto",
+    ],
 )
 
 py_proto_library(
     name = "verification_py_pb2",
     deps = [":verification_proto"],
+)
+
+proto_library(
+    name = "lvs_report_proto",
+    srcs = ["lvs_report.proto"],
+)
+
+py_proto_library(
+    name = "lvs_report_py_pb2",
+    deps = [":lvs_report_proto"],
 )
 
 # The MOSFET fingers of a cell, recognised from its shapes, for the checks
@@ -699,6 +766,8 @@ py_test(
         ":fingers",
         ":layout",
         ":matching",
+        ":matching_reading",
+        ":reading",
         ":verification_py_pb2",
         "//ic/ledare:child",
         "//ic/ledare:parameters_py_pb2",
@@ -871,6 +940,7 @@ py_test(
             ":names",
             ":operating_point",
             ":places",
+            ":reading",
             ":verification_py_pb2",
             "//ic/ledare:parameters_py_pb2",
             "//ic/ledare:units",

@@ -89,12 +89,15 @@ Expectations collect results instead of aborting at the first failure,
 so reports also serve qualification, sweeps and optimization.
 [Details](decisions/specs.md#expectations).
 
-**A spec's reports are build outputs, and a table is generated only
-through targets that depend on them.** A spec check is a build action
-that writes its report whether or not the block meets its spec; its test,
+**A check's reports are build outputs, and a table is generated only
+through targets that depend on them.** A spec check, as DRC, LVS and the
+matching, symmetry and electromigration checks of a layout, is a build
+action that writes its report whether or not the block passes; its test,
 a qualification table's check and any other reader read that report,
 never one that an earlier build left in `bazel-testlogs` or `bazel-bin`.
-[Details](decisions/specs.md#qualification-tables).
+What a block lists reaches the test, never the action.
+[Details](decisions/specs.md#qualification-tables);
+[the layout's checks](decisions/verification.md#reports-and-their-tests).
 
 **Bench solver work is declared before checks run.** Checks receive
 prepared measurements and cannot start simulations. Canonical requests

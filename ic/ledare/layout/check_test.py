@@ -33,6 +33,7 @@ from ic.ledare.layout import (
     names,
     operating_point,
     places,
+    reading,
     verification_pb2,
 )
 from ic.ledare.layout.cell import Cell
@@ -607,6 +608,122 @@ class CheckTest(unittest.TestCase):
         with self.assertRaisesRegex(eda.ToolError, "no DRC style"):
             eda.drc(self.magic, self.pdk, self.gds, self.directory / "drc", "drc(nope)")
 
+    def _drc_action(self, gds: Path, name: str) -> tuple[Path, Path]:
+        """DRC of `gds` as its build action runs it: the report and the
+        directory of KLayout's report that it writes."""
+        report = self.directory / f"{name}.binarypb"
+        files = self.directory / f"{name}_files"
+        code = check.main(
+            [
+                "drc-report",
+                f"--gds={gds}",
+                f"--pdk={self.pdk.name}",
+                f"--magic={self.magic}",
+                f"--klayout={self.strmrun}",
+                f"--report={report}",
+                f"--files={files}",
+            ]
+        )
+        self.assertEqual(code, 0)
+        return report, files
+
+    def _drc_test(self, report: Path, files: Path) -> tuple[int, str]:
+        """The DRC test of the report that the action wrote."""
+        outputs = self.directory / "outputs"
+        outputs.mkdir(exist_ok=True)
+        printed = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
+            contextlib.redirect_stdout(printed),
+        ):
+            code = reading.main(["drc", f"--report={report}", f"--files={files}"])
+        return code, printed.getvalue()
+
+    def test_the_drc_action_and_its_test(self) -> None:
+        """The action writes its report whether or not the layout passes,
+        each deck with its kind, as a hazard's answer names a deck, its
+        options and what it found, the old string of the decks for people,
+        and KLayout's report of where each violation is, which names no path
+        of the run's, and no log; the test passes the clean layout and
+        fails the dirty one, naming the decks' rules, each with its name in
+        its deck's report where the deck names its rules (KLayout's)."""
+        report, files = self._drc_action(self.gds, "clean")
+        written = verification_pb2.DrcReport.FromString(report.read_bytes())
+        verification = self.pdk.descriptor.verification
+        kinds = (
+            (pdk_pb2.DeckRules.MAGIC_DRC, "magic_drc"),
+            (pdk_pb2.DeckRules.KLAYOUT_DRC, "klayout_drc"),
+        )
+        self.assertEqual(
+            [deck.kind for deck in written.decks],
+            [kind for kind, field in kinds if verification.HasField(field)],
+        )
+        if verification.HasField("magic_drc"):
+            self.assertIn(f"magic {verification.magic_drc.style}", written.deck)
+            self.assertNotIn("maskhints", written.deck)
+        self.assertEqual(
+            [path.name for path in files.iterdir()],
+            (["drc.lyrdb"] if verification.HasField("klayout_drc") else []),
+        )
+        if verification.HasField("klayout_drc"):
+            (klayout,) = [
+                deck
+                for deck in written.decks
+                if deck.kind == pdk_pb2.DeckRules.KLAYOUT_DRC
+            ]
+            self.assertEqual(
+                list(klayout.options),
+                [f"{v.name}={v.value}" for v in verification.klayout_drc.variables],
+            )
+            lyrdb = (files / "drc.lyrdb").read_text()
+            self.assertIn("<original-file>nfet.gds</original-file>", lyrdb)
+            self.assertIn(f"script='{verification.klayout_drc.deck}'", lyrdb)
+            self.assertNotIn(str(self.directory), lyrdb)
+            self.assertNotIn(str(pdk_lib.root(self.pdk)), lyrdb)
+        self.assertEqual(self._drc_test(report, files)[0], 0)
+        dirty = Cell("dirty")
+        dirty.add("m2", Rect(0, 0, 100, 2000))
+        dirty.freeze()
+        report, files = self._drc_action(self._write(dirty, "dirty.gds"), "dirty")
+        written = verification_pb2.DrcReport.FromString(report.read_bytes())
+        self.assertGreater(written.violations, 0)
+        self.assertEqual(
+            sum(deck.violations for deck in written.decks), written.violations
+        )
+        code, printed = self._drc_test(report, files)
+        self.assertEqual(code, 1, printed)
+        self.assertIn(f"DRC of dirty on {self.pdk.name}: {written.violations}", printed)
+        for deck in written.decks:
+            named = deck.kind == pdk_pb2.DeckRules.KLAYOUT_DRC
+            self.assertTrue(all(bool(rule.name) == named for rule in deck.rules))
+
+    def test_a_drc_action_that_cant_check_writes_no_report(self) -> None:
+        """A layout that the decks can't check, a GDS of two top cells,
+        fails the action, so that no report says it passed; and the test
+        refuses an empty report."""
+        library = gdstk.Library()
+        for name in ("a", "b"):
+            library.new_cell(name).add(gdstk.rectangle((0, 0), (1, 1), layer=1))
+        two = self.directory / "two.gds"
+        library.write_gds(str(two))
+        report = self.directory / "two.binarypb"
+        with self.assertRaisesRegex(eda.ToolError, "one top cell"):
+            check.main(
+                [
+                    "drc-report",
+                    f"--gds={two}",
+                    f"--pdk={self.pdk.name}",
+                    f"--magic={self.magic}",
+                    f"--klayout={self.strmrun}",
+                    f"--report={report}",
+                    f"--files={self.directory / 'two_files'}",
+                ]
+            )
+        self.assertFalse(report.exists())
+        report.write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "is no DrcReport: it names no cell"):
+            self._drc_test(report, self.directory)
+
     def test_extracted_device_simulates_like_the_schematic(self) -> None:
         """Catches sizes in the extracted netlist that the simulator reads
         differently, e.g. in other units; parasitics change DC little.
@@ -1023,7 +1140,7 @@ ext2spice -o {netlist}
         report = check.symmetry_report(
             self.pdk, spice, block.package, operating, without=mirror.NO_SPEC
         )
-        summary = check.symmetry_summary(report)
+        summary = reading.symmetry_summary(report)
         (group,) = report.groups
         (drops,) = group.rules
         # On the gates' net and the sources'.
@@ -1044,11 +1161,12 @@ ext2spice -o {netlist}
         )
 
     def test_the_symmetry_test_at_the_specs_operating_point(self) -> None:
-        """`check symmetry` as `ledare_block` runs it, with the block's
-        generator, spec and parameters: it builds the spec, measures the
-        typical DC state that the spec declares, with a Monte Carlo of two
-        units, and passes if the groups fall short of, or leave unchecked,
-        exactly the rules that `--known` lists."""
+        """`check symmetry-report` and `check symmetry` as `ledare_block`
+        runs them, with the block's generator, spec and parameters: the
+        action builds the spec, measures the typical DC state that the spec
+        declares, with a Monte Carlo of two units, without what the block
+        lists; and the test passes if the groups fall short of, or leave
+        unchecked, exactly the rules that `--known` lists."""
         block = grouped_mirror(NoParameters(), self.pdk)
         extracted = self._mirror_extracted(block)
         circuit = self.directory / "circuit.binarypb"
@@ -1063,27 +1181,42 @@ ext2spice -o {netlist}
             # most of a minute.
             return measure(spec, samples=10)
 
+        measured = self.directory / "symmetry_report.binarypb"
+
         def symmetry(
             spec: str, *known: str, package: circuit_pb2.Package = block.package
         ) -> tuple[int, str, verification_pb2.SymmetryReport]:
             circuit.write_bytes(package.SerializeToString())
-            printed = io.StringIO()
-            with (
-                mock.patch.dict(
-                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}
-                ),
-                mock.patch.object(operating_point, "measure", fewer_samples),
-                contextlib.redirect_stdout(printed),
-            ):
-                code = check.main(
+            with mock.patch.object(operating_point, "measure", fewer_samples):
+                action = check.main(
                     [
-                        "symmetry",
+                        "symmetry-report",
                         f"--pdk={self.pdk.name}",
                         f"--extracted={extracted}",
                         f"--circuit={circuit}",
                         f"--generator={__name__}:grouped_mirror",
                         f"--spec={__name__}:{spec}",
                         f"--parameters-file={params}",
+                        f"--report={measured}",
+                    ]
+                )
+            self.assertEqual(action, 0)
+            # The action measures without what the block lists.
+            written = verification_pb2.SymmetryReport.FromString(measured.read_bytes())
+            self.assertFalse(
+                [r.known for g in written.groups for r in g.rules if r.known]
+            )
+            printed = io.StringIO()
+            with (
+                mock.patch.dict(
+                    os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}
+                ),
+                contextlib.redirect_stdout(printed),
+            ):
+                code = reading.main(
+                    [
+                        "symmetry",
+                        f"--report={measured}",
                         *(f"--known={entry}" for entry in known),
                     ]
                 )

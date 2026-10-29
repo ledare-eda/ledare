@@ -42,7 +42,8 @@ give, so that its wires carry its children's currents, and theirs its. A
 wire or cut over its limit counts against the cell wherever it lies, in a
 child's cell too, as the check has no figure of the child's own to compare
 it with; the report names the instance one level down that holds it whole,
-and the child whose own target lists it too (`report.mark_inner`).
+and the child whose cell holds it (`check.mark_children`), which the test
+marks where that child's own target lists it too (`report.mark_inner`).
 
 Each net's current is split over its drawn metal by a resistor network built
 from the cell's shapes (`network.networks`). The union of the net's shapes
@@ -105,9 +106,13 @@ Its parts are this package's modules, each importing only those before it:
     worst.py       the worst of each cross-section and cut, by wire
     measure.py     a cell's currents measured, its report
     simulation.py  what the check simulates, and at which conditions
-    report.py      what fails a report, and what it says
-    check.py       the check of a target
-    main.py        its command line, the test and its pool's planner
+    check.py       the check of a target, as its report action measures it
+    report.py      the test's verdict on a report, and what it says, a
+                   library apart, which no action's program contains
+    main.py        its command line, the action and its pool's planner
+
+The test's command line is ic/ledare/layout/reading.py's, which reads the
+report that the action wrote and judges it with report.py.
 """
 
 # What code outside the package uses: a sweep measures a variant's layout as

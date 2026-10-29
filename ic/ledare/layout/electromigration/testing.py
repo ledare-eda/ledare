@@ -18,10 +18,9 @@ from ic.ledare import units, units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import names, verification_pb2
 from ic.ledare.layout.cell import Cell
-from ic.ledare.layout.electromigration.check import check
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.network import Exit, Network
-from ic.ledare.layout.electromigration.report import Known
+from ic.ledare.layout.electromigration.report import Known, check
 from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.inverter_case import draw_inverter
@@ -341,7 +340,6 @@ def check_inverter(
         package,
         tech,
         spec,
-        type(spec) if spec is not None else None,
         "//t:inverter",
         no_check,
         known or {},

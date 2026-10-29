@@ -121,9 +121,10 @@ a PDK doesn't publish.** A hazard is something that sign-off checks and
 that a block's own layout or circuit can break, and `Signoff`
 (pdk.proto) has a field for each. Its message's oneof `answer` is, in
 this order of preference:
-- `deck`: one of the descriptor's decks, which the DRC test runs, and
-  the rules of it that report the hazard, which only the conformance
-  test reads (proposals/signoff.md, step 4);
+- `deck`: one of the descriptor's decks, which DRC's action runs, and
+  the rules of it that report the hazard, by the names that the DRC
+  report gives them (`DrcRule.name`), which only the conformance test
+  reads (proposals/signoff.md, step 4);
 - `limits`: what a check of Ledare's reads, with `source`, the document
   that it comes from: the hazard's figures, each with a comment beside it
   that names its rule, as the layout rules' comments do, or, of a rule

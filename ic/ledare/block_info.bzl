@@ -32,10 +32,10 @@ checks are told of it, and the binaries that run its code in build actions.
 
 A rule that reads it builds a check's actions at analysis time, as
 `spec_simulations`, `block_layout` and `symmetry_simulations` do from the
-block's `name`, and the rules of ledare.bzl that write the checks'
-arguments, `_matching_arguments` also for the blocks that a layout places,
-through the `_depended_on` aspect. None of its files reach the runfiles of
-what depends on the block.
+block's `name`, and the rules of ledare.bzl that build the checks' reports
+and write their tests' arguments, `_matching_report` also for the blocks
+that a layout places, through the `_depended_on` aspect. None of its files
+reach the runfiles of what depends on the block.
 """,
     fields = {
         "block": """The block's label, as its checks name it in their
@@ -51,7 +51,8 @@ struct of the child's `block`, its label, `generator`, `processes` and
 parameters are built; its use, `spec`, `requirements_files`, `layout` and
 `no_electromigration_check`, which the children test reads (`cooler`);
 and its `known_overcurrents`, which the parent's electromigration test
-reads; as the child's own LedareBlockInfo has them. Empty for a block
+reads (its report action, the children alone, which say whose cells hold
+its wires); as the child's own LedareBlockInfo has them. Empty for a block
 that names no children; a variant's are its block's.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.

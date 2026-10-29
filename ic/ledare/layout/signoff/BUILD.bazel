@@ -1,7 +1,22 @@
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 package(default_visibility = ["//visibility:public"])
+
+# The sign-off report, in a file of its own, which only the sign-off
+# checks and their readers load (decisions/verification.md, "A report is in
+# a file that only its readers load").
+proto_library(
+    name = "report_proto",
+    srcs = ["report.proto"],
+)
+
+py_proto_library(
+    name = "report_py_pb2",
+    deps = [":report_proto"],
+)
 
 # The checks of the hazards that sign-off checks, which the steps of
 # ic/ledare/docs/proposals/signoff.md add, a module each, their report, and
@@ -14,7 +29,7 @@ py_library(
         "report.py",
     ],
     deps = [
-        "//ic/ledare/layout:verification_py_pb2",
+        ":report_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
     ],

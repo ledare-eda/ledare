@@ -56,12 +56,6 @@ ledare_block(
         "miller_ota_layout.py",
         "miller_ota_spec.py",
     ],
-    # Medium: its electromigration test solves every time of its slewing
-    # activity's period at every passive corner, and took 49 s on gf180mcuD
-    # and 34 s on sky130A with 15 such tests at once at a load of 7 to 14 on
-    # 32 cores, and 58 and 39 s among 447 tests at a load near 40 (4 s and
-    # 2 s with its DC state alone).
-    electromigration_size = "medium",
     generator = "miller_ota:miller_ota",
     # See README.md, "Matching".
     known_mismatches = {

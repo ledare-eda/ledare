@@ -63,8 +63,8 @@ py_library(
         "//ic/ledare/layout:cells",
         "//ic/ledare/layout:extracted",
         "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:lvs_report_py_pb2",
         "//ic/ledare/layout:places",
-        "//ic/ledare/layout:verification_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/spec:spec_report_py_pb2",
@@ -285,7 +285,7 @@ py_test(
 proto_library(
     name = "spec_report_proto",
     srcs = ["spec_report.proto"],
-    deps = ["//ic/ledare/layout:verification_proto"],
+    deps = ["//ic/ledare/layout:lvs_report_proto"],
 )
 
 py_proto_library(

@@ -57,8 +57,10 @@ from ic.ledare.layout import (
     electromigration,
     extracted,
     matching,
+    matching_reading,
     mirror,
     operating_point,
+    reading,
     verification_pb2,
 )
 from ic.ledare.layout import gds as gds_lib
@@ -659,7 +661,9 @@ def _symmetry(report: verification_pb2.SymmetryReport) -> str:
     without an operating point); "-" if nothing was compared: no symmetric
     or mirrored pairs, and no rule of a group compared two members (groups
     of resistors and capacitors aren't compared yet)."""
-    measured = [rule for group in report.groups for rule in check.measured_rules(group)]
+    measured = [
+        rule for group in report.groups for rule in reading.measured_rules(group)
+    ]
     unchecked = sum(
         1
         for group in report.groups
@@ -686,7 +690,7 @@ def _matching(report: verification_pb2.MatchingReport) -> str:
     checked = [group for group in report.groups if not group.unchecked]
     if not checked:
         return "-"
-    count = sum(len(matching.shortfalls(group)) for group in checked)
+    count = sum(len(matching_reading.shortfalls(group)) for group in checked)
     return str(count) if count else "ok"
 
 

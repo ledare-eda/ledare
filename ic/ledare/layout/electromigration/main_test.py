@@ -1,7 +1,8 @@
 """Tests main.py: the check's command line, on the inverter of Ledare's
 own, from files as a target's are: the block's spec built from its
-generator, parameters and requirements, the test of a target that opts
-out, and its pool's plan."""
+generator, parameters and requirements, the report action, with the test
+of a target that opts out (ic/ledare/layout/reading.py's), and its pool's
+plan."""
 
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from unittest import mock
 from google.protobuf import text_format
 
 from ic.ledare import units
-from ic.ledare.layout import verification_pb2
+from ic.ledare.layout import reading, verification_pb2
 from ic.ledare.layout.electromigration.main import _spec, _spec_class, main
 from ic.ledare.layout.electromigration.testing import (
     GF180,
@@ -104,10 +105,27 @@ class CommandTest(unittest.TestCase):
         self.directory = Path(tempfile.mkdtemp())
         self.files = _Files(self.directory)
 
+    def _report(self) -> verification_pb2.ElectromigrationReport:
+        """The report that the action writes, of the inverter whose spec
+        declares no DC state and no activity."""
+        report = self.directory / "electromigration_report.binarypb"
+        status = main(
+            [
+                "report",
+                f"--cells={self.files.cells}",
+                *self.files.arguments("IdleSpec"),
+                f"--report={report}",
+            ]
+        )
+        self.assertEqual(status, 0)
+        return verification_pb2.ElectromigrationReport.FromString(report.read_bytes())
+
     def _check(
         self, *extra: str
     ) -> tuple[int, str, verification_pb2.ElectromigrationReport]:
-        """What the test returns and prints, and the report that it writes."""
+        """What the test returns and prints, of the report that the action
+        wrote, and the report that it writes."""
+        self._report()
         outputs = self.directory / "outputs"
         outputs.mkdir(exist_ok=True)
         printed = io.StringIO()
@@ -115,11 +133,11 @@ class CommandTest(unittest.TestCase):
             mock.patch.dict(os.environ, {"TEST_UNDECLARED_OUTPUTS_DIR": str(outputs)}),
             contextlib.redirect_stdout(printed),
         ):
-            status = main(
+            status = reading.main(
                 [
-                    "check",
-                    f"--cells={self.files.cells}",
-                    *self.files.arguments("IdleSpec"),
+                    "electromigration",
+                    f"--report={self.directory / 'electromigration_report.binarypb'}",
+                    "--block=//t:inverter",
                     *extra,
                 ]
             )
@@ -129,18 +147,58 @@ class CommandTest(unittest.TestCase):
         )
         return status, printed.getvalue(), report
 
+    def test_the_report_says_what_the_spec_leaves_out(self) -> None:
+        """The action measures what the spec declares, without the target's
+        opt-out, which reaches the test alone: unchecked, with the spec's
+        reasons for each."""
+        report = self._report()
+        self.assertEqual(
+            report.unchecked,
+            "its spec declares no DC state and no activity: CMOS logic: no "
+            "current at rest but leakage; a fixture whose input nothing drives",
+        )
+        self.assertEqual(
+            (report.no_operating_point, report.no_activity),
+            (
+                "CMOS logic: no current at rest but leakage",
+                "a fixture whose input nothing drives",
+            ),
+        )
+
     def test_a_target_that_opts_out(self) -> None:
         """The test of a target whose spec declares no DC state and no
-        activity passes where the target opts out, its report unchecked, and
-        fails where it doesn't."""
+        activity passes where the target opts out, its report unchecked for
+        the target's reason, and fails where it doesn't, or where it lists
+        a shortfall that the check doesn't measure."""
         status, printed, report = self._check("--no-electromigration-check=logic")
         self.assertEqual((status, report.unchecked), (0, "logic"))
         self.assertIn(": unchecked: logic\n", printed)
-        status, printed, report = self._check()
-        self.assertEqual((status, report.unchecked), (1, ""))
+        status, printed, _ = self._check()
+        self.assertEqual(status, 1)
         self.assertIn(
             "The electromigration check fails:\n  //t:inverter has a spec", printed
         )
+        status, printed, _ = self._check(
+            "--no-electromigration-check=logic", "--known=vdd|m1|2|why"
+        )
+        self.assertEqual(status, 1)
+        self.assertIn(
+            "known_overcurrents lists m1 of vdd, which the check doesn't", printed
+        )
+
+    def test_an_empty_report_fails(self) -> None:
+        """A report that names no cell, which no action writes whole, is
+        refused rather than read as a pass."""
+        empty = self.directory / "empty.binarypb"
+        empty.write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "is no ElectromigrationReport"):
+            reading.main(
+                [
+                    "electromigration",
+                    f"--report={empty}",
+                    "--block=//t:inverter",
+                ]
+            )
 
     def test_the_pools_plan(self) -> None:
         """The planner plans each DC state's first stage at every condition

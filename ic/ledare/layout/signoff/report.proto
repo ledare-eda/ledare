@@ -1,0 +1,67 @@
+// A layout's sign-off report on a PDK: what the checks of the hazards of
+// the descriptor's catalogue found, and the hazards that it answers as
+// unchecked (ic/ledare/layout/signoff/report.py). In a file of its own, as
+// each check's readers load only theirs (decisions/verification.md, "A
+// report is in a file that only its readers load").
+
+syntax = "proto3";
+
+package ledare;
+
+// What the checks of the hazards that sign-off checks found in a block's
+// layout and circuit on a PDK (ic/ledare/layout/signoff), the hazards of
+// the descriptor's catalogue (`Signoff` in ic/ledare/pdk/pdk.proto), and
+// each hazard that the descriptor answers as unchecked, with its reason;
+// see ic/ledare/docs/proposals/signoff.md, "The generic checks". A hazard
+// that a deck answers is DRC's (DrcReport, ic/ledare/layout/verification.proto).
+message SignoffReport {
+  string cell = 1;
+  string pdk = 2;
+  // What each check found, hazard by hazard in the catalogue's order: each
+  // item that falls short, worst first, and, of a check that holds a
+  // figure, its worst item where none does, so that a reader sees how near
+  // it came.
+  repeated SignoffFinding findings = 3;
+  // In the catalogue's order.
+  repeated UncheckedHazard unchecked = 4;
+}
+
+// An item that a check measured: where it is, its worst value against the
+// figure that holds it, and where it is that.
+message SignoffFinding {
+  // The hazard, by its field of `Signoff`, e.g. "voltages".
+  string hazard = 1;
+  // What the check measures there, as a block lists it in
+  // known_violations: a device and a quantity ("M3: V_GS"), a device's
+  // diffusion, a net and a layer ("vdd: m3").
+  string item = 2;
+  // Where in the cell, in um; unset for a check that reads the circuit
+  // alone.
+  optional double x_um = 3;
+  optional double y_um = 4;
+  // The worst value, the figure that holds it, in `unit`, and their ratio,
+  // above 1 where the item falls short; all 0 for a check that holds no
+  // figure but a rule, which reports only what breaks it.
+  double value = 5;
+  double limit = 6;
+  double ratio = 7;
+  string unit = 8;
+  // Where simulated: the DC state or the activity, by the name of the
+  // spec's method that builds it, and the condition, as
+  // `Condition.describe` says it. Empty for a check of the drawn cell or
+  // the circuit.
+  string state = 9;
+  string condition = 10;
+  // The figure's source, as the descriptor gives it, and whether the
+  // source states it as a guideline.
+  string source = 11;
+  bool guideline = 12;
+}
+
+// A hazard that the descriptor answers as unchecked.
+message UncheckedHazard {
+  // By its field of `Signoff`, e.g. "well_bias".
+  string hazard = 1;
+  // The descriptor's reason.
+  string reason = 2;
+}

@@ -250,13 +250,11 @@ class GenerateTest(unittest.TestCase):
                     drawn = generator_.draw(units.um(2), pdk)
                     self.assertEqual(cell.fingerprint(), drawn.cell.fingerprint())
                     self.assertIs(schematic, drawn.schematic)
-                    read = matching.report(
-                        cell, schematic.package, pdk.name, {}, tested
-                    )
+                    read = matching.report(cell, schematic.package, pdk.name, tested)
                     self.assertEqual(
                         read,
                         matching.report(
-                            drawn.cell, drawn.schematic.package, pdk.name, {}, tested
+                            drawn.cell, drawn.schematic.package, pdk.name, tested
                         ),
                     )
                     if reference == "pair_layout":

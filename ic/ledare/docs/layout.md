@@ -488,6 +488,17 @@ checked with it, their own nets named by their path (`X1/n3`). These checks
 take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
+Each check below `finish`, DRC and LVS, matching, symmetry and
+electromigration, is a build action that writes its report, whether or not
+the layout passes, `<block>_<pdk>_<check>_report.binarypb` in `bazel-bin`
+(`:<block>_<pdk>_drc_report`, ...), and a small test that reads it and
+judges it by what the block lists, so that a change to what the block
+lists reruns only the test; the test prints what the report says and
+writes it as textproto to its outputs, `<check>_report.textproto` in
+`bazel-testlogs/<package>/<test>/test.outputs/`, marked with what the
+block lists. An action that can't run its check, a DRC deck that fails,
+say, fails the build with the check's error.
+
 `ic/ledare/layout/fingers.py` recognises every transistor finger of a
 finished cell from its shapes, the blocks placed in it included: a `diff`
 shape without a net is a channel, the `poly` across it its gate, and the
@@ -517,10 +528,11 @@ the nets of the regions they share. Each block's
 golden test recognises the fingers of every layout it reads or draws (see
 [Changing what layout code draws](#changing-what-layout-code-draws)).
 
-The matching test, `:<block>_<pdk>_matching`, measures the schematic's
+The matching check, `:<block>_<pdk>_matching_report`, measures the schematic's
 matched groups (matching presets in `intents=`; see
 [intents.md](intents.md#matching-helpers-and-overrides)) from those fingers, by
-the geometric properties that each group declares, and says which fall short. It
+the geometric properties that each group declares, and its test,
+`:<block>_<pdk>_matching`, says which fall short. It
 reads the cells that the block's layout action drew, as the golden test
 reads its Drawing, so it takes about a second however long the layout
 takes to draw, without PDK files or extraction:
@@ -578,8 +590,8 @@ that pair under a wire of `b` across its gates, shows:
     checks: current direction, interdigitation, dummies and common centroid
 ```
 
-Its `matching_report.textproto` (a `MatchingReport`) has every rule's
-value, limit and verdict, and the highest level that each group meets. A
+Its report (a `MatchingReport`) has every rule's value, limit and
+verdict, and the highest level that each group meets. A
 layout that falls short on purpose, such as a pair drawn side by side
 because a quad is too slow, lists the rules in its block's BUILD file, by
 PDK and group, with why (`known_mismatches`; see
@@ -595,7 +607,7 @@ share, where the pairs don't compare it (`precise_match`'s default);
 the symmetry test reads them. Where the rules and their tolerances come
 from is in [proposals/done/matching.md](proposals/done/matching.md).
 
-The electromigration test, `:<block>_<pdk>_electromigration`
+The electromigration check, `:<block>_<pdk>_electromigration_report`
 (`ic/ledare/layout/electromigration`), also reads the cells that the
 layout action drew: it splits each net's current, at the DC states and
 over the periods of the activities that the spec declares, at the
@@ -667,11 +679,13 @@ and shows a `LayoutError` with its traceback.
   has no GDS, so it can't be rendered either.
 
 Once it is drawn, `bazel test` the block's `_drc` and `_lvs` targets. The
-DRC test prints the violations by rule, and its outputs
+DRC test prints the violations by deck and rule, and its outputs
 (`bazel-testlogs/ic/blocks/<block>/<block>_<pdk>_drc/test.outputs/`) have
-the report; on GF180MCU, KLayout's `drc/drc.lyrdb` has where each violation
-is. The LVS test prints netgen's verdict, with its report, `lvs.report`, in
-its outputs. To see where shapes are, render the layout (below).
+the report and KLayout's `drc/drc.lyrdb`, which has where each violation
+is. A deck that fails fails the build of `:<block>_<pdk>_drc_report`,
+printing its log. The LVS test prints
+netgen's verdict, with its report, `lvs.report`, in its outputs. To see
+where shapes are, render the layout (below).
 
 ## Looking at a layout
 
