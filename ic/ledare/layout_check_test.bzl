@@ -105,10 +105,11 @@ def _short_path(rlocation):
     return "../" + rlocation
 
 def _named_file(value):
-    """The path in the runfiles that an argument's value names.
+    """The path in the runfiles that an argument's value names, or "".
 
     It is the value, or its end after `<pdk>=` (`--parameters-file` of a
-    golden test or a sweep) or `<layout>|` (`--tested`).
+    golden test or a sweep) or the last `|` (`--tested`, `--child`), which
+    `--child-use` leaves empty for a child that states no lifetime.
     """
     return value.rpartition("|")[2].rpartition("=")[2]
 
@@ -123,8 +124,8 @@ def _check_arguments_test_impl(ctx):
     runfiles = [file.short_path for file in target[DefaultInfo].default_runfiles.files.to_list()]
     for argument in ctx.attr.arguments:
         flag, _, value = argument.partition("=")
-        if flag in ctx.attr.files:
-            path = _named_file(value)
+        path = _named_file(value)
+        if flag in ctx.attr.files and path:
             asserts.true(env, _short_path(path) in runfiles, "%s's runfiles have %s" % (target.label, path))
     return analysistest.end(env)
 

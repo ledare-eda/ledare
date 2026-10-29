@@ -1,40 +1,57 @@
 """Tests electromigration.py: the network that it builds from a cell's
 shapes and the currents that it splits over them, on cells of its own on
-gf180mcuD; where the devices' currents enter their nets; the report, the
-worst of every state at every condition, and what fails it; how it finds
-a use's lifetime, its supplies and a target's opt-out; and a DC state
-simulated at every MOSFET corner with every passive corner and each supply
+gf180mcuD; where the devices' currents enter their nets, a capacitor's at
+its plates; the report, the worst of every state at every condition, and
+what fails it; a use's lifetime, its supplies and a target's opt-out; a
+block of blocks measured flat, and a child's shortfalls that its own
+target lists; and a DC state simulated at every MOSFET corner with every
+passive corner and each supply
 through the pool's benches."""
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 
 import numpy as np
+from google.protobuf import text_format
 
 from ic.ledare import units, units_pb2
+from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import electromigration as em
-from ic.ledare.layout import operating_point, passives, verification_pb2
-from ic.ledare.layout.cell import Cell
+from ic.ledare.layout import names, operating_point, passives, verification_pb2
+from ic.ledare.layout.cell import Cell, Nets, Shape
 from ic.ledare.layout.electromigration_case import (
     LOAD_F,
     PERIOD_S,
     BiasedSpec,
     IdleSpec,
     LogicSpec,
+    chain,
+    chain_layout,
     inverter,
     inverter_layout,
     lifetime,
     without_pins,
 )
-from ic.ledare.layout.electromigration_case_pb2 import Bare, Lifetime, Nested, Twice
+from ic.ledare.layout.electromigration_case_pb2 import Lifetime
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import Tech
+from ic.ledare.parameters_pb2 import NoParameters
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
-from ic.ledare.schematic.schematic import Netlist, generator, ground, inout
+from ic.ledare.schematic.schematic import (
+    Netlist,
+    generator,
+    ground,
+    inout,
+    inp,
+    out,
+    supply,
+)
 from ic.ledare.spec.conditions import Condition
 from ic.ledare.spec.spec import Spec, dc_states
 
@@ -509,7 +526,10 @@ class NetworkTest(unittest.TestCase):
         child.add("m1", Rect(0, 0, 1000, 1000), "a")
         child.freeze()
         cell.place("X1", child)
-        with self.assertRaisesRegex(em.ElectromigrationError, "step 6"):
+        with self.assertRaisesRegex(
+            em.ElectromigrationError,
+            r"parent places other cells \(X1\): measure it flat \(Flat\)",
+        ):
             em.networks(cell, _TECH)
         cell = Cell("bare")
         cell.add("m1", Rect(0, 0, 1000, 1000), "a")
@@ -543,6 +563,27 @@ def _through_inverter(amperes: float) -> dict[str, dict[str, float]]:
         "MP": {"s": amperes, "d": -amperes, "g": 0.0, "b": 0.0},
         "MN": {"d": amperes, "s": -amperes, "g": 0.0, "b": 0.0},
     }
+
+
+@generator(parameters=NoParameters, ports=[inout("a"), inout("b")])
+def capacitor(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A MIM capacitor between a and b, of two multipliers 10 um square,
+    which share a bottom plate."""
+    mim = pdk.capacitor_class("mim")
+    netlist.add(
+        "C1",
+        mim.capacitor(w=units.um(10), l=units.um(10), multiplier=2),
+        a="a",
+        b="b",
+    )
+
+
+@generator(parameters=NoParameters, ports=[inout("a1"), inout("a2"), inout("b")])
+def two_capacitors(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two MIM capacitors 10 um square, from a1 and from a2 to b."""
+    mim = pdk.capacitor_class("mim")
+    for name, a in (("C1", "a1"), ("C2", "a2")):
+        netlist.add(name, mim.capacitor(w=units.um(10), l=units.um(10)), a=a, b="b")
 
 
 @generator(parameters=units_pb2.Length, ports=[inout("a"), inout("b"), ground("vss")])
@@ -647,21 +688,162 @@ class EnteringTest(unittest.TestCase):
         self.assertAlmostEqual(float(found[regions[near]]) / _MA, -2)
         self.assertNotIn(regions[far], found)
 
-    def test_a_capacitor_that_draws_current(self) -> None:
-        """A capacitor draws current over an activity, which the check
-        doesn't know where to let in: it fails, rather than losing it."""
-        cell, package = _drawn()
-        module = next(m for m in package.modules if m.name == cell.name)
-        found = em.inlets(cell, package, _TECH)
-        kinds = dict(found.kinds, C1="pdk_capacitor")
-        del module
+    def test_a_capacitors_current_enters_where_its_plates_face(self) -> None:
+        """A capacitor's current enters its plates over the area where they
+        face each other, its top plate's and its bottom plate's under it,
+        shared by its top plates' areas: its multipliers', which share one
+        bottom plate, half each."""
+        block = capacitor(NoParameters(), _GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.capacitor(_TECH, "C1", device.pdk_capacitor)
+        cell = Cell(block.name)
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        currents = {"C1": {"a": _MA, "b": -_MA}}
+        found = em.entering(cell, block.package, _TECH, currents)
+        # Its two top plates on capm, of a, and the one bottom plate on m4,
+        # of b, under each.
+        tops = [k for k, s in enumerate(cell.shapes) if s.layer == "capm"]
+        self.assertEqual(len(tops), 2)
+        faces = em.plates(list(cell.shapes), _TECH)
+        self.assertEqual([top.key for top, _ in faces], tops)
+        (bottom,) = {cell.shapes[face.plate] for _, face in faces}
+        self.assertEqual((bottom.layer, bottom.net), ("m4", "b"))
+        under = [face.key for _, face in faces]
+        self.assertEqual(under, [len(cell.shapes) + k for k in tops])
+        self.assertEqual(
+            {key: round(float(a) / _MA, 9) for key, a in found.amperes.items()},
+            {tops[0]: -0.5, tops[1]: -0.5, under[0]: 0.5, under[1]: 0.5},
+        )
+        # Over a period, it is held where its plates' metal carries it to
+        # their cuts and pins: both plates' nets carry it.
+        for terminal in drawing.terminals:
+            cell.pin(terminal.shape.net, terminal.shape.layer, terminal.shape.rect)
+        times = np.linspace(0, 1e-9, 5)
+        swing = np.array([0.0, 1.0, 0.0, -1.0, 0.0]) * _MA
+        report, problems = em.measure(
+            cell,
+            block.package,
+            _TECH,
+            125,
+            {
+                em.At("charging", _TT): em.Waveforms(
+                    times, {"C1": {"a": swing, "b": -swing}}
+                )
+            },
+        )
+        self.assertEqual(problems, [])
+        carried = {net.net: net.amperes / _MA for net in report.nets}
+        self.assertEqual(set(carried), {"a", "b"})
+        self.assertAlmostEqual(carried["a"], 0.5)
+        layers = {(net.net, m.layer) for net in report.nets for m in net.layers}
+        self.assertIn(("a", "capm_via"), layers)
+        self.assertIn(("b", "m4"), layers)
+
+    def test_two_capacitors_on_one_bottom_plate(self) -> None:
+        """Two capacitors of different top plates' nets that share a bottom
+        plate let each its bottom plate's current in under its own top
+        plate, not under both."""
+        block = two_capacitors(NoParameters(), _GF180)
+        cell = Cell(block.name)
+        cell.add("m4", Rect(0, 0, 30000, 14000), "b")
+        first = len(cell.shapes)
+        cell.add("capm", Rect(2000, 2000, 12000, 12000), "a1")
+        second = len(cell.shapes)
+        cell.add("capm", Rect(16000, 2000, 26000, 12000), "a2")
+        found = em.entering(
+            cell,
+            block.package,
+            _TECH,
+            {"C1": {"a": _MA, "b": -_MA}, "C2": {"a": 2 * _MA, "b": -2 * _MA}},
+        )
+        n = len(cell.shapes)
+        self.assertEqual(
+            {key: round(float(a) / _MA, 9) for key, a in found.amperes.items()},
+            {first: -1.0, second: -2.0, n + first: 1.0, n + second: 2.0},
+        )
+        networks = em.networks(cell, _TECH)
+        self.assertEqual(set(networks["b"].contacts), {n + first, n + second})
+
+    def test_what_a_capacitors_plates_refuse(self) -> None:
+        """A top plate over bottom plates of two nets, and plates that the
+        module's capacitors on their nets don't have as many of, fail."""
+        block = capacitor(NoParameters(), _GF180)
+        cell = Cell(block.name)
+        cell.add("m4", Rect(0, 0, 6000, 14000), "b")
+        cell.add("m4", Rect(6000, 0, 14000, 14000), "c")
+        cell.add("capm", Rect(2000, 2000, 12000, 12000), "a")
         with self.assertRaisesRegex(
             em.ElectromigrationError,
-            "C1, a pdk_capacitor, draws current, and the check knows only how "
-            "MOSFETs' and resistors' enters their nets",
+            r"the capacitor's top plate of a at .* is over b and c m4 of a net, "
+            "its bottom plate, not one",
         ):
-            em.Inlets(found.inlets, kinds, found.resistors, found.drawn).entering(
-                {"C1": {"a": _MA, "b": -_MA}}
+            em.plates(list(cell.shapes), _TECH)
+        # One top plate, where C1 has two multipliers.
+        cell = Cell(block.name)
+        cell.add("m4", Rect(0, 0, 14000, 14000), "b")
+        cell.add("capm", Rect(2000, 2000, 12000, 12000), "a")
+        with self.assertRaisesRegex(
+            em.ElectromigrationError,
+            "the cell has 1 capacitor top plates of a over bottom plates of b, "
+            r"where the module's capacitors on them \(C1\) have 2",
+        ):
+            em.inlets(cell, block.package, _TECH)
+
+    def test_a_passive_that_draws_less_than_a_picoampere(self) -> None:
+        """A resistor or a capacitor that draws less than 1 pA at every
+        time draws none, where it has its strips or its plates too: a
+        capacitor at a DC state carries the simulator's rounding, which
+        differs at each capacitor corner."""
+        block = capacitor(NoParameters(), _GF180)
+        (device,) = block.module.netlist.devices
+        drawing = passives.capacitor(_TECH, "C1", device.pdk_capacitor)
+        cell = Cell(block.name)
+        for shape in drawing.shapes:
+            cell.add(shape.layer, shape.rect, shape.net)
+        quiet = em.entering(
+            cell, block.package, _TECH, {"C1": {"a": 3e-13, "b": -3e-13}}
+        )
+        self.assertEqual(quiet.amperes, {})
+        times = np.linspace(0, 1e-9, 3)
+        pulse = np.array([0.0, 2e-12, 0.0])
+        drawn = em.entering(
+            cell,
+            block.package,
+            _TECH,
+            em.Waveforms(times, {"C1": {"a": pulse, "b": -pulse}}),
+        )
+        self.assertTrue(drawn.amperes)
+
+    def test_a_capacitor_without_plates(self) -> None:
+        """A capacitor that draws current where the cell has none of its
+        plates fails, rather than losing its current; one that draws none,
+        as at a DC state, doesn't."""
+        block = capacitor(NoParameters(), _GF180)
+        cell = Cell(block.name)
+        with self.assertRaisesRegex(
+            em.ElectromigrationError,
+            "C1, a capacitor between a and b, draws current, and the cell has "
+            "none of its plates",
+        ):
+            em.entering(cell, block.package, _TECH, {"C1": {"a": _MA, "b": -_MA}})
+        quiet = em.entering(cell, block.package, _TECH, {"C1": {"a": 0.0, "b": 0.0}})
+        self.assertEqual(quiet.amperes, {})
+
+    def test_another_kind_that_draws_current(self) -> None:
+        """A device of a kind whose current the check doesn't let in, an
+        ideal element, which no module that a layout draws has, fails where
+        it draws current, rather than losing it."""
+        cell, package = _drawn()
+        found = em.inlets(cell, package, _TECH)
+        kinds = dict(found.kinds, R9="ideal_resistor")
+        with self.assertRaisesRegex(
+            em.ElectromigrationError,
+            "R9, a ideal_resistor, draws current, and the check knows only how "
+            "MOSFETs', resistors' and capacitors' enters their nets",
+        ):
+            em.Inlets(found.inlets, kinds, found.passives, found.drawn).entering(
+                {"R9": {"a": _MA, "b": -_MA}}
             )
 
 
@@ -910,53 +1092,6 @@ class ReportTest(unittest.TestCase):
         )
 
 
-class UseTest(unittest.TestCase):
-    """The use's lifetime, found by its type."""
-
-    def test_found_by_its_type(self) -> None:
-        stated = Lifetime(lifetime=lifetime(), load=1)
-        self.assertEqual(em.find_use(stated, "//t:t", "gf180mcuD"), lifetime())
-
-    def test_what_a_use_leaves_out(self) -> None:
-        cases = [
-            (Bare(load=1), "have no field of type ledare.Electromigration"),
-            (Nested(inner=Lifetime(lifetime=lifetime())), "have no field of type"),
-            (
-                Twice(hot=lifetime(), cold=lifetime()),
-                "have 2 fields of type ledare.Electromigration, hot, cold",
-            ),
-            (Lifetime(load=1), "don't set lifetime"),
-            (
-                Lifetime(lifetime=lifetime(celsius=None)),
-                "lifetime states no temperature",
-            ),
-            (
-                Lifetime(lifetime=lifetime(scales=())),
-                "lifetime states no supply_scales",
-            ),
-            (
-                Lifetime(lifetime=lifetime(scales=(1.0, 0.9, 1.0))),
-                "lifetime.supply_scales states 1 twice: each supply once",
-            ),
-            (
-                Lifetime(lifetime=lifetime(scales=(0.9, 0.0))),
-                "lifetime.supply_scales states 0, which is no supply",
-            ),
-            (
-                Lifetime(lifetime=lifetime(scales=(-1.1,))),
-                "lifetime.supply_scales states -1.1, which is no supply",
-            ),
-        ]
-        for requirements, error in cases:
-            with self.subTest(error=error):
-                with self.assertRaisesRegex(
-                    em.ElectromigrationError, f"//t:t on gf180mcuD: .*{error}"
-                ):
-                    em.find_use(requirements, "//t:t", "gf180mcuD")
-        # A stated 0 C is a temperature.
-        em.find_use(Lifetime(lifetime=lifetime(celsius=0)), "//t:t", "gf180mcuD")
-
-
 def _spec(
     celsius: float = 125,
     cls: type[Spec[units_pb2.Length, Lifetime]] = BiasedSpec,
@@ -987,23 +1122,18 @@ def _check(
     no_check: str = "",
     known: Mapping[tuple[str, str], em.Known] | None = None,
     tech: Tech = _TECH,
-    parent: bool = False,
     simulate: Callable[
         [Spec[units_pb2.Length, Lifetime], Sequence[Condition]],
         Mapping[em.At, em.Measured],
     ] = _alike,
     without: str = "",
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
-    """The check of the inverter's layout, or of a parent's that places
-    it, its currents at each condition those that `simulate` gives; without
-    the pins of the net `without`, if any."""
+    """The check of the inverter's layout, its currents at each condition
+    those that `simulate` gives; without the pins of the net `without`, if
+    any."""
     cell, package = _drawn()
     if without:
         cell = without_pins(cell, without)
-    if parent:
-        child = cell
-        cell = Cell("parent")
-        cell.place("X1", child)
     return em.check(
         cell,
         package,
@@ -1015,6 +1145,80 @@ def _check(
         known or {},
         simulate,
     )
+
+
+def _chained() -> tuple[Cell, circuit_pb2.Package]:
+    """The chain's layout: two of the inverters, 2 um wide."""
+    drawn = chain_layout.draw(units.um(2), _GF180)
+    return drawn.cell, drawn.schematic.package
+
+
+def _through_chain(first: float, second: float) -> dict[str, dict[str, float]]:
+    """`first` through X1's MOSFETs and `second` through X2's, from vdd to
+    vss, named as the chain's flat netlist names them."""
+    return {
+        names.inside(instance, device): terminals
+        for instance, amperes in (("X1", first), ("X2", second))
+        for device, terminals in _through_inverter(amperes).items()
+    }
+
+
+def _check_chain(
+    first: float,
+    second: float,
+    no_check: str = "",
+    known: Mapping[tuple[str, str], em.Known] | None = None,
+    children: Sequence[em.Placed] = (),
+) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+    """The check of the chain's layout, `first` through X1 and `second`
+    through X2 at every condition, its use at the nominal supply alone, its
+    children `children`."""
+    cell, package = _chained()
+    p = units.um(2)
+    spec = BiasedSpec(
+        chain(p, _GF180),
+        _GF180,
+        p,
+        requirements=Lifetime(lifetime=lifetime(scales=(1.0,))),
+    )
+
+    def simulate(
+        spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+    ) -> dict[em.At, em.Measured]:
+        return {
+            em.At("midway", c.describe()): _through_chain(first, second)
+            for c in conditions
+        }
+
+    return em.check(
+        cell,
+        package,
+        _TECH,
+        spec,
+        BiasedSpec,
+        "//t:chain",
+        no_check,
+        known or {},
+        simulate,
+        children,
+    )
+
+
+def _stages(
+    known: Mapping[tuple[str, str], em.Known],
+    width: units_pb2.Length | None = None,
+) -> list[em.Placed]:
+    """The chain's child, the inverter at `width`, 2 um by default, as the
+    chain places it, whose own target lists `known`."""
+    child = Child(
+        "stage",
+        "//t:inverter",
+        f"{inverter.module}:{inverter.name}",
+        inverter,
+        "",
+        width or units.um(2),
+    )
+    return [em.Placed(child, known)]
 
 
 class CheckTest(unittest.TestCase):
@@ -1063,22 +1267,71 @@ class CheckTest(unittest.TestCase):
         )
 
     def test_a_block_of_blocks(self) -> None:
-        """A cell that places others is unchecked until step 6, whose wires
-        carry its children's currents; its target's opt-out stays strict,
-        and a shortfall listed there fails."""
-        report, problems = _check(_spec(), parent=True)
-        self.assertEqual(problems, [])
-        self.assertEqual(
-            report.unchecked,
-            "parent places other cells (X1): blocks of blocks are step 6 of "
-            "proposals/electromigration.md",
-        )
-        (problem,) = _check(_spec(), no_check="logic", parent=True)[1]
+        """A cell that places others is measured flat, its children's wires
+        carrying their currents, on its nets as it names it; its target's
+        opt-out stays strict, and a shortfall listed that isn't fails."""
+        report, problems = _check_chain(0.05 * _MA, 0.1 * _MA)
+        self.assertEqual((report.unchecked, problems), ("", []))
+        amperes = {net.net: net.amperes / _MA for net in report.nets}
+        self.assertEqual(set(amperes), {"vdd", "vss", "mid", "y"})
+        for net, expected in (("vdd", 0.15), ("vss", 0.15), ("mid", 0.05), ("y", 0.1)):
+            self.assertAlmostEqual(amperes[net], expected, places=9)
+        # The stages' rails are theirs, X2's carrying the more; the wire
+        # across them, which joins vdd's straps to its pin, is the chain's.
+        rail = _layer(report, "vdd", "m1").worst
+        self.assertEqual((rail.instance, rail.instance_net), ("X2", "vdd"))
+        wire = _layer(report, "vdd", "m4").worst
+        self.assertEqual((wire.instance, wire.instance_net), ("", ""))
+        (problem,) = _check_chain(0.05 * _MA, 0.1 * _MA, no_check="logic")[1]
         self.assertIn("lists no_electromigration_check ('logic')", problem)
-        (problem,) = _check(
-            _spec(), known={("vdd", "m1"): em.Known(2, "why")}, parent=True
+        (problem,) = _check_chain(
+            0.05 * _MA, 0.1 * _MA, known={("vdd", "m1"): em.Known(2, "why")}
         )[1]
-        self.assertIn("lists m1 of vdd, which the check doesn't measure", problem)
+        self.assertIn("known_overcurrents lists m1 of vdd, whose worst wire", problem)
+
+    def test_a_shortfall_in_a_childs_cell_is_the_parents(self) -> None:
+        """Every wire and cut over its limit counts against the parent,
+        wherever it lies, as the parent's test has no figure of the
+        child's own: the parent lists it. The report names the instance
+        that holds it, and marks it for a reader where the child's own
+        target lists its net and layer too, not where the instance is the
+        child at other parameters."""
+        report, problems = _check_chain(20 * _MA, 20 * _MA)
+        m1 = _layer(report, "vdd", "m1")
+        worst = m1.over[0]
+        self.assertIn(worst.instance, ("X1", "X2"))
+        self.assertEqual((worst.instance_net, worst.inner), ("vdd", ""))
+        self.assertTrue(any("vdd's m1 is over its limit" in p for p in problems))
+        # A cut array that a stage's cell draws is the stage's; the
+        # chain's own via3 where its m4 lands, the chain's.
+        via1 = _layer(report, "vdd", "via1").over[0]
+        self.assertIn(via1.instance, ("X1", "X2"))
+        self.assertEqual(_layer(report, "vdd", "via3").worst.instance, "")
+        ratio = m1.worst.ratio
+        listed = {("vdd", "m1"): em.Known(ratio * 1.01, "the stage's own")}
+        report, problems = _check_chain(20 * _MA, 20 * _MA, children=_stages(listed))
+        m1 = _layer(report, "vdd", "m1")
+        self.assertEqual({wire.inner for wire in m1.over}, {"//t:inverter"})
+        self.assertTrue(any("vdd's m1 is over its limit" in p for p in problems))
+        self.assertIn(
+            "some in children's cells whose targets list them too: //t:inverter",
+            em.summary(report),
+        )
+        # The parent lists it.
+        report, problems = _check_chain(
+            20 * _MA,
+            20 * _MA,
+            known={("vdd", "m1"): em.Known(ratio * 1.01, "why")},
+            children=_stages(listed),
+        )
+        self.assertFalse([p for p in problems if "m1 of vdd" in p or "vdd's m1" in p])
+        # At other parameters, the instance is no child of the chain's.
+        report, _ = _check_chain(
+            20 * _MA, 20 * _MA, children=_stages(listed, units.um(3))
+        )
+        self.assertEqual(
+            {wire.inner for wire in _layer(report, "vdd", "m1").over}, {""}
+        )
 
     def test_a_pdk_without_limits(self) -> None:
         """A descriptor that gives no limits fails the check, naming the
@@ -1254,6 +1507,241 @@ def _worst_of(
     """The worst wire or cut of `net`, of its limit."""
     found = next(n for n in report.nets if n.net == net)
     return max((m.worst for m in found.layers), key=lambda w: w.ratio)
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), supply("vdd2"), ground("vss")],
+)
+def chains(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two chains, two levels of hierarchy, X2 on a supply of its own."""
+    netlist.add("X1", chain(p, pdk), a="a", y="m", vdd="vdd", vss="vss")
+    netlist.add("X2", chain(p, pdk), a="m", y="y", vdd="vdd2", vss="vss")
+
+
+@generator(parameters=NoParameters, ports=[inout("n"), inout("t"), ground("vss")])
+def passives_parent(p: NoParameters, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """A resistor whose ends it ties to n, and a capacitor from t to vss,
+    each a block of its own."""
+    netlist.add("X1", resistor(units.um(5), pdk), a="n", b="n", vss="vss")
+    netlist.add("X2", capacitor(NoParameters(), pdk), a="t", b="vss")
+
+
+def _placed(cell: Cell, block_package: circuit_pb2.Package) -> None:
+    """Gives `cell` its instances' pins, on its nets, and finishes it."""
+    nets = Nets(cell, block_package)
+    for instance in cell.instances:
+        for pin in instance.pins():
+            cell.pin(nets.net(instance.name, pin.net), pin.layer, pin.rect)
+    cell.freeze()
+
+
+def _drawing(name: str, shapes: Sequence[Shape]) -> Cell:
+    """A finished cell of `shapes`."""
+    cell = Cell(name)
+    for shape in shapes:
+        cell.add(shape.layer, shape.rect, shape.net)
+    cell.freeze()
+    return cell
+
+
+class FlatTest(unittest.TestCase):
+    """A cell that places others, measured flat."""
+
+    def test_an_oriented_child_carries_what_it_does_alone(self) -> None:
+        """The chain's second stage, turned and mirrored every way, carrying
+        what the inverter alone does, puts the same through each wire."""
+        p = units.um(2)
+        drawn = inverter_layout.draw(p, _GF180)
+        leaf = drawn.cell
+        at = em.At("on", _TT)
+        alone, problems = em.measure(
+            leaf, drawn.schematic.package, _TECH, 125, {at: _through_inverter(_MA)}
+        )
+        self.assertEqual(problems, [])
+        block = chain(p, _GF180)
+        to_parent = {"a": "mid", "y": "y", "vdd": "vdd", "vss": "vss"}
+        for rotation in (0, 90, 180, 270):
+            for mirror in (False, True):
+                with self.subTest(rotation=rotation, mirror=mirror):
+                    parent = Cell(block.name)
+                    parent.place("X1", leaf)
+                    x2 = parent.place("X2", leaf).orient(rotation, mirror)
+                    x2.move(60000 - x2.bbox.x0, 0)
+                    _placed(parent, block.package)
+                    report, problems = em.measure(
+                        parent, block.package, _TECH, 125, {at: _through_chain(0, _MA)}
+                    )
+                    self.assertEqual(problems, [])
+                    for net in alone.nets:
+                        for measured in net.layers:
+                            got = _layer(report, to_parent[net.net], measured.layer)
+                            expected = measured.worst.value_ma
+                            self.assertAlmostEqual(
+                                got.worst.value_ma,
+                                expected,
+                                delta=max(1e-9 * expected, 1e-12),
+                            )
+                            if expected > 1e-9:
+                                self.assertEqual(got.worst.instance, "X2")
+
+    def test_two_levels_of_hierarchy(self) -> None:
+        """Devices two levels down are named as the simulator names them;
+        a shape there is held by the instance one level down, on its net as
+        that instance names it; and the nets carry their devices' sums."""
+        p = units.um(2)
+        inner = chain_layout.draw(p, _GF180).cell
+        block = chains(p, _GF180)
+        parent = Cell(block.name)
+        parent.place("X1", inner)
+        x2 = parent.place("X2", inner).orient(180, True)
+        x2.move(80000 - x2.bbox.x0, 0)
+        _placed(parent, block.package)
+        found = em.inlets(parent, block.package, _TECH)
+        self.assertEqual(
+            set(found.kinds),
+            {
+                names.inside(outer, names.inside(stage, device))
+                for outer in ("X1", "X2")
+                for stage in ("X1", "X2")
+                for device in ("MP", "MN")
+            },
+        )
+        flat = em.Flat.of(parent, block.package)
+        self.assertTrue({("X1", "mid"), ("X2", "vdd")} <= set(flat.held))
+        self.assertTrue(
+            {"X1/mid", "X2/mid", "m", "vdd2"} <= {s.net for s in flat.cell.shapes}
+        )
+        currents: dict[str, dict[str, float]] = {}
+        for outer, amperes in (("X1", 0.01 * _MA), ("X2", 0.03 * _MA)):
+            for stage, times in (("X1", 1), ("X2", 2)):
+                for device, terminals in _through_inverter(amperes * times).items():
+                    currents[names.inside(outer, names.inside(stage, device))] = (
+                        terminals
+                    )
+        report, problems = em.measure(
+            parent, block.package, _TECH, 125, {em.At("on", _TT): currents}
+        )
+        self.assertEqual(problems, [])
+        amperes = {net.net: net.amperes / _MA for net in report.nets}
+        for net, expected in (("vdd", 0.03), ("vdd2", 0.09), ("vss", 0.12)):
+            self.assertAlmostEqual(amperes[net], expected, places=9)
+
+    def test_a_resistor_and_a_capacitor_in_a_child(self) -> None:
+        """A child's resistor whose ends its parent ties to one net lets its
+        current in at each end's head, not both at one; a child's
+        capacitor at its plates, on the parent's nets."""
+        block = passives_parent(NoParameters(), _GF180)
+        child_r = block.blocks["X1"]
+        (r,) = child_r.module.netlist.devices
+        child_c = block.blocks["X2"]
+        (c,) = child_c.module.netlist.devices
+        parent = Cell(block.name)
+        parent.place(
+            "X1",
+            _drawing(
+                child_r.name,
+                passives.resistors(_TECH, [("R1", r.pdk_resistor)], ()).shapes,
+            ),
+        )
+        x2 = parent.place(
+            "X2",
+            _drawing(
+                child_c.name, passives.capacitor(_TECH, "C1", c.pdk_capacitor).shapes
+            ),
+        )
+        x2.move(40000, 0)
+        parent.freeze()
+        found = em.entering(
+            parent,
+            block.package,
+            _TECH,
+            {
+                "XX1.R1": {"a": _MA, "b": -_MA, "body": 0.0},
+                "XX2.C1": {"a": 2 * _MA, "b": -2 * _MA},
+            },
+        )
+        flat = em.Flat.of(parent, block.package)
+        shapes = flat.cell.shapes
+        heads = sorted(
+            round(float(a) / _MA, 9)
+            for k, a in found.amperes.items()
+            if k < len(shapes) and shapes[k].net == "n"
+        )
+        self.assertEqual(heads, [-0.5, -0.5, 0.5, 0.5])
+        tops = sum(
+            float(a)
+            for k, a in found.amperes.items()
+            if k < len(shapes) and shapes[k].layer == "capm"
+        )
+        self.assertAlmostEqual(tops / _MA, -2)
+        self.assertEqual(
+            {
+                shapes[k].net
+                for k in found.amperes
+                if k < len(shapes) and shapes[k].layer == "capm"
+            },
+            {"t"},
+        )
+
+    def test_a_cell_drawn_elsewhere(self) -> None:
+        """A cell placed whose shapes the check doesn't know, drawn
+        elsewhere, fails, rather than leaving its devices' currents out."""
+        block = chain(units.um(2), _GF180)
+        parent = Cell(block.name)
+        parent.place("X1", Cell.from_gds(block.blocks["X1"].name, b"", []))
+        parent.freeze()
+        with self.assertRaisesRegex(
+            em.ElectromigrationError, r"has cells drawn elsewhere, .*: X1 \("
+        ):
+            em.Flat.of(parent, block.package)
+
+    def test_the_childrens_arguments(self) -> None:
+        """`--child` gives each child, `--known-child` what its own target
+        lists, by its field; a field of no child is an error."""
+        path = Path(tempfile.mkdtemp()) / "stage.textproto"
+        path.write_text(text_format.MessageToString(units.um(2)))
+        child = f"stage|//t:inverter|{inverter.module}:{inverter.name}|{path}"
+        (found,) = em.placed([child], ["stage|vdd|m1|1.5|why, with | in it"])
+        self.assertEqual(
+            (found.child.target, found.child.parameters), ("//t:inverter", units.um(2))
+        )
+        self.assertEqual(
+            found.known, {("vdd", "m1"): em.Known(1.5, "why, with | in it")}
+        )
+        with self.assertRaisesRegex(ValueError, "names no child's field: other"):
+            em.placed([child], ["other|vdd|m1|2|why"])
+
+    def test_who_holds_a_cross_section_and_a_cut(self) -> None:
+        """A cross-section or a cut whose shapes the cell of one instance
+        one level down holds is held by it; one that crosses the cell's own
+        shapes too, or a cut of the cell's own, isn't."""
+        cell = Cell("held")
+        cell.add("m1", Rect(0, 0, 10000, 400), "a")
+        cell.add("m1", Rect(10000, 0, 20000, 400), "a")
+        cell.add("m2", Rect(1000, 0, 2000, 1000), "a")
+        cell.add("via1", Rect.centered(1500, 200, 260, 260), "a")
+        cell.add("m2", Rect(15000, 0, 16000, 1000), "a")
+        cell.add("via1", Rect.centered(15500, 200, 260, 260), "a")
+        mine, its = ("X1", "q"), ("", "")
+        held = [mine, its, mine, mine, its, its]
+        network = em.networks(cell, _TECH, held=held)["a"]
+        by_place = {
+            (s.axis, s.at): network.holder(s)
+            for s in network.sections
+            if s.layer == "m1" and s.axis == "x"
+        }
+        self.assertEqual(by_place[("x", 10000.0)], its)
+        self.assertTrue(
+            all(h == mine for (axis, at), h in by_place.items() if at < 10000)
+        )
+        self.assertTrue(
+            all(h == its for (axis, at), h in by_place.items() if at >= 10000)
+        )
+        self.assertEqual(
+            sorted((c.x_nm, c.held) for c in network.cuts if c.layer == "via1"),
+            [(1500.0, mine), (15500.0, its)],
+        )
 
 
 class ActivityTest(unittest.TestCase):

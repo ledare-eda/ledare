@@ -608,7 +608,11 @@ direction and its RMS. So a width that a picture states
 carries a supply's current fails it, as the Miller OTA's do, which its
 block lists in `known_overcurrents` (see
 [writing_a_block.md](writing_a_block.md#build)), with what each carries,
-until it states widths. Each worst cross-section names the drawn shapes
+until it states widths. A cell that places others is measured with the
+cells that it places, flat, its children's wires carrying its currents,
+and a shortfall in a child's cell is its own to list too
+([writing_a_block.md](writing_a_block.md#blocks-of-blocks)).
+Each worst cross-section names the drawn shapes
 that it crosses, and the state or activity and the condition at which it
 is worst, with the figure,
 and a layer over its limit counts its wires, each a straight run of

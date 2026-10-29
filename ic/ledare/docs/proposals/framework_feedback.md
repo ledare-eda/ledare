@@ -238,6 +238,20 @@ history.
   reads no deck; the conformance tests check simulation only.
   *Proposal:* a test per descriptor that compares the rules it states
   with the deck's.
+- **A parent's test can't read a child's own electromigration figures**
+  (!256). The electromigration test writes its report to its undeclared
+  outputs, no build output, so a parent's test, which measures its
+  children's cells in it flat, can't compare a wire in a child's cell
+  with the child's own figure, as the matching test's rule compares a
+  placed block's quantities ("by as much"). So every shortfall that it
+  finds is the parent's, which lists it, in a child's cell too, though
+  the child's own test may list it as well: the report only marks it
+  (`inner`). The child's currents are its own pool's cached outputs and
+  measuring its cell takes 1 to 4 s; what is missing is a way for the
+  child's report to reach the parent's test. *Proposal:* the check as an
+  action that writes its report, as a spec check's is, and a test that
+  reads it, so that a parent's test reads its children's reports and
+  credits a shortfall to a child that finds it by as much.
 
 ## Footguns
 
@@ -439,6 +453,30 @@ history.
   *Proposal:* the check compares each terminal's average over the last
   two periods and fails beyond a tolerance, as `KCL_TOLERANCE` holds the
   balance, at one more period a transient.
+- **A report names its worst wire by its exact figure, so rounding moves
+  which wire it names** (!256). `_layers` names each layer's worst
+  cross-section or cut by its figure, ties broken by index, where
+  `_record` names the earliest state, condition, set of resistances and
+  exit within `_ROUNDING`. When the Miller OTA's nulling resistor's DC
+  current, femtoamperes in series with its compensation capacitor, came
+  to enter nothing, its figures moved by 2e-13 of themselves, and its
+  reports named other places among those that carry the same: on
+  sky130A `y`'s `m2` at x 3.26 rather than 2.42 µm, and on gf180mcuD
+  `y`'s `m1` and `m3`. Comparing reports across a change, to show that
+  nothing moved, then finds differences where nothing did. *Proposal:*
+  the earliest within `_ROUNDING`, as `_record` names the rest.
+- **A current below the 1 pA floor can still move a figure past
+  `_ROUNDING`** (!256). `_FLOOR`, 1 pA, says when a device draws
+  current, and `_ROUNDING`, 1e-9 of a figure, when one condition puts
+  more through a wire than another; nothing ties them. Rebased onto step
+  8's passive corners, the Miller OTA's compensation capacitor's DC
+  rounding, about 0.1 pA on sky130A and different at each capacitor
+  corner, moved `out`'s `m3` by 2.7e-9 of itself, so that its report
+  named `passives lh` where the typical corner had carried as much: the
+  floor now holds for passives' currents too, but a MOSFET's leakage
+  under it is still placed. *Proposal:* every device's current under
+  `_FLOOR` let in as none, once the blocks' figures can move by it, or a
+  rounding scaled to the net's current rather than to each figure.
 
 ## Usability and ergonomics
 
@@ -572,6 +610,23 @@ history.
   `sweep("common_mode", 0.5, 0.8)` among them. *Proposal:* a hook
   declared over values, as a test is over its conditions, each case
   named by its method and its values.
+- **Each check that reads a block's children widens its struct** (!256).
+  `_children_of` copies what each reader needs of a child's
+  LedareBlockInfo into a struct: its label, generator and files for the
+  parameters merger and the children test; step 6 added its spec,
+  requirements, layout and opt-out for the children test's `cooler`, and
+  its `known_overcurrents` for the parent's electromigration test, and
+  `_child_arguments` a `uses` flag, so that only the children test gets
+  a child's requirements. *Proposal:* the struct keeps the child's
+  LedareBlockInfo whole, and each rule reads what it needs of it.
+- **A placed block's nets and devices have two names** (!256). The
+  matching test and the electromigration report name a net inside a
+  child by its instances' path, `X1/mid` (`cell.Nets`, the cells'
+  paths); ngspice, its probes and the devices' currents by the flat
+  netlist's, `XX1.mid` and `XX1.M1` (`names.inside`). The check maps a
+  finger's path to its device's flat name (`electromigration._flat_name`),
+  and a report's net to a probe takes the other. *Proposal:* the flat
+  netlist's names in the reports too.
 
 ## Tooling and iteration time
 
@@ -837,6 +892,15 @@ history.
   averages, and checking the bidirectional figure took a test's wire of
   its own. *Proposal:* the report keeps each figure's worst of each
   layer, beside the layer's worst.
+- **Showing that a change moved no block's figures takes a script**
+  (!256). Step 6 was to leave every leaf block's electromigration
+  figures as they were; showing it meant copying the 49 targets'
+  reports out of `bazel-testlogs` before and after, and comparing them
+  in scratch code, as the reports are test outputs, not build outputs.
+  *Proposal:* a tool that compares two runs' reports of a check, target
+  by target, within a tolerance, and lists what moved; with reports as
+  build outputs (above), a rule that compares them with the target
+  branch's.
 
 ## Deferred
 

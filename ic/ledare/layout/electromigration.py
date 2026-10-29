@@ -19,10 +19,12 @@ of sources. A MOSFET's is shared equally by its fingers, which
 `fingers.fingers` finds in the drawn cell with their source and drain, at
 those, at the poly over their channels, their gates, and at the tap of
 its bulk's net nearest each; a resistor's by its strips, at their heads,
-and its body's at the tap nearest each (`Inlets`). A capacitor that draws
-current fails the check, which doesn't know where it enters; none does
-at DC. The check takes, wire by wire, the worst of every state and
-activity at every condition: of a DC state's current, its size, held to
+and its body's at the tap nearest each; a MIM capacitor's by its plates,
+by their areas, where they face each other, over that area of each
+(`plates`, `Inlets`); a resistor or a capacitor that draws less than
+1 pA at every time, as a capacitor at a DC state, draws none. The
+check takes, wire by wire, the worst of every state and activity at every
+condition: of a DC state's current, its size, held to
 the PDK's unidirectional limit, of a steady current; of an activity's, as
 the network is linear, from one solution per region where current
 enters, each of the `FIGURES` over the period, exactly for currents
@@ -31,6 +33,18 @@ to the unidirectional limit, and, where the PDK gives a bidirectional
 limit (GF180MCU), its average over the direction with the higher peak to
 it, else each direction's average to the unidirectional limit (SKY130),
 and its RMS to the RMS limit where the PDK gives one (SKY130's metals).
+
+A cell that places others, a block of blocks, is measured flat (`Flat`):
+every shape of the cells placed in it, at every level, where it is in the
+cell, on its net as the cell names it, its own pins where a parent joins
+it, and its devices at every level, named as its flat netlist names them,
+"XX1.M1", whose currents the cell's own states and activities give, so
+that its wires carry its children's currents, and theirs its. A wire or
+cut over its limit counts against the cell wherever it lies, in a
+child's cell too, as the check has no figure of the child's own to
+compare it with; the report names the instance one level down that
+holds it whole, and the child whose own target lists it too
+(`mark_inner`).
 
 Each net's current is split over its drawn metal by a resistor network
 built from the cell's shapes (`networks`). The union of the net's shapes on
@@ -76,11 +90,10 @@ of resistances, the exit and the figure at which it is worst, and every
 wire (a straight
 run of cross-sections, `_wires`) and cut over its limit, which fails the
 test unless the block's `known_overcurrents` lists its net and layer with
-the worst ratio it accepts. The target of a block whose spec declares no
-DC state and no activity (or which has no spec) lists
-`no_electromigration_check = "why"` in its BUILD.bazel, and no other may:
-the check reports it as unchecked.
-So does it a cell that places others (`places_others`). A PDK whose
+the worst ratio it accepts. The target
+of a block whose spec declares no DC state and no activity (or which has
+no spec) lists `no_electromigration_check = "why"` in its BUILD.bazel,
+and no other may: the check reports it as unchecked. A PDK whose
 descriptor gives no limits fails the check, naming the PDK, rather than
 leaving its blocks unchecked.
 
@@ -90,14 +103,17 @@ leaving its blocks unchecked.
         --requirements-file=<rlocation>]
         [--no-electromigration-check=<why>]
         [--known=<net>|<layer>|<at_most>|<why> ...]
+        [--child=<field>|<target>|<module:function>|<rlocation> ...]
+        [--known-child=<field>|<net>|<layer>|<at_most>|<why> ...]
         [--simulation-manifest=<rlocation> --simulation-results=<rlocation> ...]
-    electromigration plan ... --simulation-plan-out=<path> ...
+    electromigration plan --circuit=<path> ... --simulation-plan-out=<path> ...
 
 `check` is the test, `:<block>_<pdk>_electromigration`, which reads the
 cells and the circuit that the block's layout action drew, and its DC
 states' and activities' currents from its pool of simulations, which
-`plan` plans; given no pool, it simulates them itself. Its report, an ElectromigrationReport
-textproto, goes to Bazel's undeclared outputs.
+`plan` plans from the circuit alone; given no pool, it simulates them
+itself. Its report, an ElectromigrationReport textproto, goes to Bazel's
+undeclared outputs.
 """
 
 from __future__ import annotations
@@ -118,25 +134,26 @@ from typing import Any, Literal, NamedTuple
 import numpy as np
 import numpy.typing as npt
 from google.protobuf import text_format
-from google.protobuf.message import Message
 from python.runfiles import runfiles
 from scipy import sparse
 from scipy.sparse import linalg as sparse_linalg
 
 from ic.ledare import arguments, parameters
+from ic.ledare import child as child_lib
 from ic.ledare import requirements as requirements_lib
+from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     cell_pb2,
     electromigration_pb2,
     fingers,
+    names,
     operating_point,
     verification_pb2,
 )
-from ic.ledare.layout.cell import Cell, Pin, Shape, from_library
+from ic.ledare.layout.cell import Cell, Nets, Pin, Shape, from_library
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.tech import NODE_LAYERS, RESISTANCES, Resistances, Tech
-from ic.ledare.parameters_pb2 import Electromigration
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator
 from ic.ledare.sim.simulator import Op
@@ -172,16 +189,6 @@ from ic.ledare.spec.spec import (
 class ElectromigrationError(ValueError):
     """A layout, a use or a target that the check can't measure as it is."""
 
-
-def _full_name(message: type[Message]) -> str:
-    descriptor = message.DESCRIPTOR
-    assert descriptor is not None
-    return descriptor.full_name
-
-
-# The full name of the message that a use's requirements state its
-# lifetime's temperature and supplies in, which the check finds by its type.
-REQUIREMENT = _full_name(Electromigration)
 
 # How far the currents into a part of a net's metal that has no pin, or
 # into diffusion that no contact joins to metal, may be from adding up to
@@ -254,8 +261,8 @@ class _Sets:
 class Cut:
     """A cut of a net's network, or a compact array of cuts that share its
     current: the cut layer, how many cuts, the conductor below them and,
-    on diffusion or a tap, its implant, and where its middle is in the
-    cell, in nm."""
+    on diffusion or a tap, its implant, where its middle is in the cell, in
+    nm, and which placed cell draws it."""
 
     layer: str
     cuts: int
@@ -263,6 +270,9 @@ class Cut:
     implant: str
     x_nm: float
     y_nm: float
+    # The instance one level down whose cell draws every cut of it, with its
+    # net as that cell names it, as `Flat.held`; "" and "" for the cell's own.
+    held: tuple[str, str] = ("", "")
 
     def ohms(self, tech: Tech, corner: Resistances) -> float:
         return tech.resistance(self.layer, corner, self.below, self.implant) / self.cuts
@@ -353,8 +363,14 @@ class Network:
     # The contacts on each of the net's diffusion, tap and poly shapes, by
     # the region of touching shapes that they are on (its first shape's
     # index among the cell's), each a node and its cuts, which share the
-    # current that enters the region by their cuts.
-    contacts: dict[int, list[tuple[int, int]]] = field(default_factory=dict)
+    # current that enters the region by their cuts; and the cells of a
+    # capacitor's plate where its current enters (`Face`), by the plate's
+    # shape's index, each a node and its area, which share it by their
+    # areas.
+    contacts: dict[int, list[tuple[int, float]]] = field(default_factory=dict)
+    # Which instance one level down holds each of `shapes`, with its net as
+    # that instance's cell names it, as `Flat.held`.
+    held: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
 
     def conductances(self, tech: Tech, corner: Resistances) -> npt.NDArray[np.float64]:
         """Each edge's conductance at `corner`'s resistances, in siemens."""
@@ -370,6 +386,16 @@ class Network:
     def crossed(self, section: Section) -> list[Rect]:
         """The drawn shapes of the net that `section` crosses."""
         return [r for r in self.shapes.get(section.layer, []) if section.crosses(r)]
+
+    def holder(self, section: Section) -> tuple[str, str]:
+        """The instance one level down whose cell holds every shape that
+        `section` crosses, with the net as that cell names them, as
+        `Flat.held`; "" and "" where the cell's own shapes are among them,
+        or another instance's, or the cell names them as two nets."""
+        rects = self.shapes.get(section.layer, [])
+        held = self.held.get(section.layer, [("", "")] * len(rects))
+        found = {h for r, h in zip(rects, held) if section.crosses(r)}
+        return found.pop() if len(found) == 1 else ("", "")
 
 
 # The bounds of a mesh's cells: none longer, either way, than its layer's
@@ -595,14 +621,57 @@ def _overlaps(
     return found
 
 
-def places_others(cell: Cell) -> str:
-    """Why the check doesn't measure `cell`, which places other cells, for
-    a sentence that names it: its wires carry its children's currents, and
-    their wires its own (step 6 of proposals/electromigration.md)."""
-    return (
-        f"places other cells ({', '.join(i.name for i in cell.instances)}): "
-        "blocks of blocks are step 6 of proposals/electromigration.md"
-    )
+@dataclass(frozen=True)
+class Flat:
+    """A cell and the cells placed in it, at every level, as one, which the
+    check measures: `cell`, every shape where it is in the cell
+    (`Cell.flat`), on its net as the cell names it (`Nets`), and the cell's
+    own pins, where a parent joins it; for each shape, the path of the
+    instances that it is in ("" for the cell's own, "X1/X3" two levels
+    down), and `held`, the instance one level down whose cell holds it,
+    with its net as that cell names it ("" and "" for the cell's own), whose
+    own test checks that cell (decisions/verification.md, "A placed
+    block's shortfall in a parent's wires is the block's only where its
+    own test lists it, ..."); and `hierarchy`, the cell as drawn, in which
+    fingers.py finds its devices' fingers."""
+
+    cell: Cell
+    paths: tuple[str, ...]
+    held: tuple[tuple[str, str], ...]
+    hierarchy: Cell
+    nets: Nets
+
+    @staticmethod
+    def of(cell: Cell, package: circuit_pb2.Package) -> Flat:
+        """`cell`, the layout of `package`'s top module, flat. Raises
+        ElectromigrationError for a cell drawn elsewhere (`Cell.external`),
+        in it or placed in it, whose shapes, and so whose devices' currents,
+        the check doesn't know."""
+        external = [
+            f"{path} ({placed.name})" if path else placed.name
+            for path, placed in _cells(cell)
+            if placed.external is not None
+        ]
+        if external:
+            raise ElectromigrationError(
+                f"{cell.name} has cells drawn elsewhere, whose shapes the check "
+                f"doesn't know: {', '.join(external)}"
+            )
+        nets = Nets(cell, package)
+        inner = {i.name: Nets(i.cell, package) for i in cell.instances}
+        flat = Cell(cell.name)
+        paths: list[str] = []
+        held: list[tuple[str, str]] = []
+        for path, shape in cell.flat():
+            flat.add(shape.layer, shape.rect, nets.net(path, shape.net))
+            paths.append(path)
+            instance, _, below = path.partition("/")
+            held.append(
+                (instance, inner[instance].net(below, shape.net)) if path else ("", "")
+            )
+        flat.pins = list(cell.pins)
+        flat.freeze()
+        return Flat(flat, tuple(paths), tuple(held), cell, nets)
 
 
 def regions(shapes: Sequence[Shape]) -> dict[int, int]:
@@ -628,20 +697,90 @@ def regions(shapes: Sequence[Shape]) -> dict[int, int]:
     return {k: sets.find(k) for k in found}
 
 
+@dataclass(frozen=True)
+class Face:
+    """Where a capacitor's current enters one of its plates: its region's
+    key (`Inlets`), the plate's shape, by its index among the cell's, its
+    layer, and where it faces the other plate, through which the current
+    enters it, spread evenly (decisions/verification.md, "A capacitor's
+    current enters its plates where they face each other")."""
+
+    key: int
+    plate: int
+    layer: str
+    rect: Rect
+
+
+def plates(shapes: Sequence[Shape], tech: Tech) -> list[tuple[Face, Face]]:
+    """Where the current of each MIM capacitor of `shapes` enters its
+    plates (`Face`), a top plate's and its bottom plate's: each top plate,
+    a shape with a net on the layer of a capacitor's top plate in the PDK's
+    layout rules, over its own area, its key its shape's index; and its
+    bottom plate, the shapes of a net on the bottom plate's layer that the
+    top plate overlaps, by the first of them, over the same area, as the
+    bottom plate encloses the top, its key the number of shapes past the
+    top plate's, so that each top plate's face of a bottom plate that
+    several share is its own, and two capacitors on one bottom plate let
+    each its current in under its own top plates. Raises
+    ElectromigrationError for a top plate over no bottom plate, or over
+    bottom plates of two nets."""
+    found: list[tuple[Face, Face]] = []
+    kinds = {(c.plate, c.bottom) for c in tech.rules.capacitors}
+    for plate_layer, bottom_layer in sorted(kinds):
+        bottoms = _Index()
+        for k, shape in enumerate(shapes):
+            if shape.layer == bottom_layer and shape.net:
+                bottoms.add(k, shape.rect)
+        for k, shape in enumerate(shapes):
+            if shape.layer != plate_layer or not shape.net:
+                continue
+            under = [
+                j
+                for j in bottoms.near(shape.rect)
+                if shapes[j].rect.overlaps(shape.rect)
+            ]
+            nets = {shapes[j].net for j in under}
+            if len(nets) != 1:
+                raise ElectromigrationError(
+                    f"the capacitor's top plate of {shape.net} at {shape.rect} is "
+                    f"over {' and '.join(sorted(nets)) or 'no'} {bottom_layer} of "
+                    "a net, its bottom plate, not one"
+                )
+            found.append(
+                (
+                    Face(k, k, plate_layer, shape.rect),
+                    Face(len(shapes) + k, under[0], bottom_layer, shape.rect),
+                )
+            )
+    return found
+
+
 def networks(
-    cell: Cell, tech: Tech, size: float = MESH_SIZE, aspect: float = MESH_ASPECT
+    cell: Cell,
+    tech: Tech,
+    size: float = MESH_SIZE,
+    aspect: float = MESH_ASPECT,
+    held: Sequence[tuple[str, str]] = (),
 ) -> dict[str, Network]:
-    """Each net's resistor network, by net, built from `cell`'s own shapes
-    and pins, its metal on each layer meshed within the bounds `size` and
-    `aspect` (`MESH_SIZE`, `MESH_ASPECT`). Raises ElectromigrationError for
-    a cell that places others (`places_others`), for two shapes of a net's
-    metal that overlap only at a corner, narrowly (`_corners`), and for a
-    pin whose middle or ends, where the current leaves it, aren't over
-    metal of its net."""
+    """Each net's resistor network, by net, built from `cell`'s shapes and
+    pins, a cell that places none (a placed cell's are measured in it flat:
+    `Flat`), its metal on each layer meshed within the bounds `size` and
+    `aspect` (`MESH_SIZE`, `MESH_ASPECT`), and where a capacitor's current
+    enters each of its plates (`plates`); `held` says which instance one
+    level down holds each shape, as `Flat.held`, none if empty. Raises
+    ElectromigrationError for a cell that places others, for two shapes of
+    a net's metal that overlap only at a corner, narrowly (`_corners`), and
+    for a pin whose middle or ends, where the current leaves it, aren't
+    over metal of its net."""
     if cell.instances:
-        raise ElectromigrationError(f"{cell.name} {places_others(cell)}")
+        raise ElectromigrationError(
+            f"{cell.name} places other cells "
+            f"({', '.join(i.name for i in cell.instances)}): measure it flat (Flat)"
+        )
     shapes = list(cell.shapes)
     region_of = regions(shapes)
+    faces = [face for pair in plates(shapes, tech) for face in pair]
+    owners = list(held) or [("", "")] * len(shapes)
     by_net: dict[str, list[int]] = defaultdict(list)
     for k, shape in enumerate(shapes):
         if shape.net:
@@ -666,6 +805,8 @@ def networks(
             implants,
             size,
             aspect,
+            [face for face in faces if shapes[face.plate].net == net],
+            owners,
         ).build()
         for net, members in sorted(by_net.items())
     }
@@ -685,6 +826,8 @@ class _Builder:
         implants: _Index,
         size: float,
         aspect: float,
+        faces: Sequence[Face],
+        owners: Sequence[tuple[str, str]],
     ) -> None:
         self.net = net
         self.shapes = shapes
@@ -693,14 +836,18 @@ class _Builder:
         self.pins = pins
         self.tech = tech
         self.implants = implants
+        self.faces = faces
+        self.owners = owners
         self.index: dict[str, _Index] = defaultdict(_Index)
         for k in members:
             self.index[shapes[k].layer].add(k, shapes[k].rect)
         wires = set(tech.wires)
         self.rects: dict[str, list[Rect]] = defaultdict(list)
+        self.held: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for k in members:
             if shapes[k].layer in wires:
                 self.rects[shapes[k].layer].append(shapes[k].rect)
+                self.held[shapes[k].layer].append(owners[k])
         self.nodes = _Sets()
         # Each layer's mesh, and the node of its first cell: a cell's node
         # is the first's plus its index.
@@ -723,7 +870,7 @@ class _Builder:
             self.meshes[layer] = (mesh, first)
         self.cuts: list[Cut] = []
         self.ends: list[tuple[int, int]] = []
-        self.contacts: dict[int, list[tuple[int, int]]] = defaultdict(list)
+        self.contacts: dict[int, list[tuple[int, float]]] = defaultdict(list)
 
     def _joined(self, layer: str, cells: Sequence[int]) -> int | None:
         """One node for `cells` of `layer`'s mesh, joined; None for none."""
@@ -743,6 +890,7 @@ class _Builder:
 
     def build(self) -> Network:
         self._cuts()
+        self._faces()
         exits = [self._pin(pin) for pin in self.pins]
         numbers: dict[int, int] = {}
 
@@ -796,7 +944,20 @@ class _Builder:
             dict(self.rects),
             pins,
             contacts,
+            dict(self.held),
         )
+
+    def _faces(self) -> None:
+        """Where a capacitor's current enters each of its plates of the net:
+        the cells of the plate's mesh over the area where it faces the other
+        plate, each a share of it by its area there."""
+        for face in self.faces:
+            mesh, first = self.meshes[face.layer]
+            r = face.rect
+            for k in mesh.over(r):
+                x0, y0, x1, y1 = mesh.cells[k]
+                area = (min(x1, r.x1) - max(x0, r.x0)) * (min(y1, r.y1) - max(y0, r.y0))
+                self.contacts[face.key].append((first + k, area))
 
     def _over(self, k: int, layers: Sequence[str]) -> list[int]:
         """The net's shapes on `layers` that cut `k` overlaps."""
@@ -914,6 +1075,7 @@ class _Builder:
         above = self._side(cut.above, array)
         box = Rect.bounding(self.shapes[k].rect for k in array)
         self.ends.append((below, above))
+        holders = {self.owners[k] for k in array}
         self.cuts.append(
             Cut(
                 layer,
@@ -922,6 +1084,7 @@ class _Builder:
                 implant,
                 (box.x0 + box.x1) / 2,
                 (box.y0 + box.y1) / 2,
+                holders.pop() if len(holders) == 1 else ("", ""),
             )
         )
 
@@ -1070,60 +1233,85 @@ class Entering:
 
 @dataclass(frozen=True)
 class Inlets:
-    """Where each device of a cell's circuit lets its current into the
-    cell's nets, found once from its shapes, for its currents at every
-    state and condition: each `(device, terminal, region, parts)`, a
-    region (`regions`) that a part of the terminal's current enters, one
-    of `parts` equal ones, as a MOSFET's is shared equally by its fingers,
-    at their sources and drains, at the poly over their channels, their
-    gates, and at the tap of its bulk's net nearest each (`_nearest_tap`),
-    and a resistor's by its strips, at their heads, and its body's at the
-    tap nearest each strip."""
+    """Where each device of a cell's circuit, at every level of its
+    hierarchy, lets its current into the cell's nets, found once from its
+    shapes, for its currents at every state and condition: each `(device,
+    terminal, region, part, parts)`, a region (`regions`, or a capacitor's
+    plate, `plates`) that `part` of `parts` of the terminal's current
+    enters: a MOSFET's is shared equally by its fingers, at their sources
+    and drains, at the poly over their channels, their gates, and at the
+    tap of its bulk's net nearest each (`_nearest_tap`); a resistor's by
+    its strips, at their heads, and its body's at the tap nearest each
+    strip; and a capacitor's by its plates, by their areas, where they face
+    each other. A device is named as in the flat netlist of the cell's
+    module (`names.inside`), "XX1.M1" for M1 of instance X1."""
 
-    inlets: list[tuple[str, str, int, int]]
-    # Each device's kind, by its name in the circuit's top module, and the
-    # resistors that draw current only where the cell has their strips.
+    inlets: list[tuple[str, str, int, float, float]]
+    # Each device's kind, by its name in the flat netlist, and the resistors
+    # and capacitors, which draw current only where the cell has their
+    # strips or their plates.
     kinds: Mapping[str, str | None]
-    resistors: Mapping[str, circuit_pb2.PdkResistor]
+    passives: Mapping[str, str]
     drawn: frozenset[str]
 
     def entering(self, measured: Measured) -> Entering:
         """The current that enters each region at a DC state whose devices
-        draw `measured`, or at each time of a period of an activity.
+        draw `measured`, or at each time of a period of an activity; none of
+        a resistor or a capacitor that draws less than 1 pA at every time.
         Raises ElectromigrationError for a device of another kind than a
-        MOSFET or a resistor that draws current, a capacitor too, and for
-        a resistor that draws current where the cell has none of its
-        strips."""
+        MOSFET, a resistor or a capacitor that draws current, and for a
+        resistor or a capacitor that draws current where the cell has none
+        of its strips or its plates."""
         if isinstance(measured, Waveforms):
             currents, times = measured.currents, measured.times
         else:
             currents, times = measured, None
         for name, device in currents.items():
             kind = self.kinds.get(name)
-            if kind in (None, "mosfet", "pdk_resistor"):
+            if kind in (None, *_PLACED):
                 continue
             if _draws(device.values()):
                 raise ElectromigrationError(
                     f"{name}, a {kind}, draws current, and the check knows only how "
-                    "MOSFETs' and resistors' enters their nets"
+                    "MOSFETs', resistors' and capacitors' enters their nets"
                 )
-        # Each strip is a resistor's, and each resistor that draws current
-        # has strips, or its current would enter nothing.
-        for name, device in sorted(self.resistors.items()):
+        # Each strip is a resistor's and each plate a capacitor's, and each
+        # that draws current has them, or its current would enter nothing.
+        for name, what in sorted(self.passives.items()):
             if name not in self.drawn and _draws(currents.get(name, {}).values()):
                 raise ElectromigrationError(
-                    f"{name}, a resistor between {device.a} and {device.b}, draws "
-                    "current, and the cell has none of its strips, the bodies of "
-                    "the PDK's resistor cells between heads of its nets"
+                    f"{name}, {what}, draws current, and the cell has none of its "
+                    f"{_PARTS[self.kinds[name] or '']}"
                 )
+        # A resistor or a capacitor that draws less than 1 pA at every time
+        # draws none, as the check reads "draws current" above, where it
+        # needs no strips or plates: a capacitor at a DC state, whose
+        # current is the simulator's rounding, and a resistor in series
+        # with one.
+        quiet = {
+            name
+            for name in self.passives
+            if not _draws(currents.get(name, {}).values())
+        }
         found: dict[int, Amperes] = defaultdict(float)
         gross: dict[int, Amperes] = defaultdict(float)
-        for device, terminal, region, parts in self.inlets:
-            amperes = currents.get(device, {}).get(terminal, 0.0) / parts
+        for device, terminal, region, part, parts in self.inlets:
+            if device in quiet:
+                continue
+            amperes = currents.get(device, {}).get(terminal, 0.0) * part / parts
             # Into the net, out of the device.
             found[region] = found[region] - amperes
             gross[region] = gross[region] + abs(amperes)
         return Entering(dict(found), dict(gross), times)
+
+
+# The kinds of device whose current the check lets into the cell's nets,
+# and, of the passives, what of their drawing it enters at.
+_PLACED = ("mosfet", "pdk_resistor", "pdk_capacitor")
+_PARTS = {
+    "pdk_resistor": "strips, the bodies of the PDK's resistor cells between heads of its nets",
+    "pdk_capacitor": "plates, the PDK's MIM capacitors' top plates over bottom plates of its nets",
+}
 
 
 def _draws(currents: Iterable[Amperes]) -> bool:
@@ -1146,16 +1334,30 @@ def _nearest_tap(
     return min(taps, key=lambda k: (rect.distance(shapes[k].rect), k))
 
 
+def _flat_name(path: str, name: str) -> str:
+    """Device or net `name` of the cell placed at `path` ("X1/X3"), as the
+    flat netlist of the top module names it (`names.inside`): "XX1.XX3.M1"."""
+    for instance in reversed(path.split("/") if path else []):
+        name = names.inside(instance, name)
+    return name
+
+
 def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
-    """Where each device of `package`'s top module, which `cell` draws,
-    lets its current into `cell`'s nets (`Inlets`). Raises
-    ElectromigrationError for a finger without diffusion beside its
-    channel or poly with a net over it, a resistor body without two
-    heads, and resistor strips between two nets that the module's
-    resistors on them don't have as many of."""
-    shapes = list(cell.shapes)
+    """Where each device of `package`'s top module, which `cell` draws, and
+    of the modules that it places, at every level, lets its current into
+    `cell`'s nets, measured flat (`Flat`, `Inlets`). Raises
+    ElectromigrationError for a finger without diffusion beside its channel
+    or poly with a net over it, a resistor body without two heads, and
+    resistor strips or capacitor plates between two nets that the module's
+    resistors or capacitors on them don't have as many of."""
+    return _inlets(Flat.of(cell, package), package, tech)
+
+
+def _inlets(flat: Flat, package: circuit_pb2.Package, tech: Tech) -> Inlets:
+    """`inlets` of `flat`'s cell."""
+    shapes = list(flat.cell.shapes)
     region_of = regions(shapes)
-    module = next(m for m in package.modules if m.name == cell.name)
+    modules = {m.name: m for m in package.modules}
     taps: dict[str, list[int]] = defaultdict(list)
     polys = _Index()
     for k, shape in enumerate(shapes):
@@ -1163,21 +1365,35 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
             taps[shape.net].append(k)
         if shape.layer == "poly" and shape.net:
             polys.add(k, shape.rect)
-    bulks = {
-        d.name: d.mosfet.b
-        for d in module.netlist.devices
-        if d.WhichOneof("kind") == "mosfet"
+    # Each placed cell's module's devices, by its path, and their kinds by
+    # their flat names.
+    placed = {
+        path: modules[cell.name].netlist.devices
+        for path, cell in _cells(flat.hierarchy)
+        if cell.name in modules
     }
-    found: list[tuple[str, str, int, int]] = []
+    kinds = {
+        _flat_name(path, d.name): d.WhichOneof("kind")
+        for path, devices in placed.items()
+        for d in devices
+    }
+    found: list[tuple[str, str, int, float, float]] = []
     counted: dict[str, int] = defaultdict(int)
-    every = fingers.fingers(cell, package)
+    every = fingers.fingers(flat.hierarchy, package)
     for finger in every:
         if not finger.dummy:
             counted[finger.name] += 1
+    bulks = {
+        (path, d.name): d.mosfet.b
+        for path, devices in placed.items()
+        for d in devices
+        if d.WhichOneof("kind") == "mosfet"
+    }
     for finger in every:
         if finger.dummy:
             continue
         parts = counted[finger.name]
+        name = _flat_name(finger.path, finger.device)
         source = finger.source or _ENDS[finger.direction][0]
         for terminal, side in (("s", source), ("d", _OPPOSITE[source])):
             beside = _beside(finger.channel, side, shapes)
@@ -1186,7 +1402,7 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                     f"{finger.name}'s finger at {finger.channel} has no diffusion "
                     f"on its {side}"
                 )
-            found.append((finger.name, terminal, region_of[beside[0]], parts))
+            found.append((name, terminal, region_of[beside[0]], 1.0, parts))
         gate = next(
             (
                 k
@@ -1200,59 +1416,137 @@ def inlets(cell: Cell, package: circuit_pb2.Package, tech: Tech) -> Inlets:
                 f"{finger.name}'s finger at {finger.channel} has no poly with a "
                 "net over it, its gate"
             )
-        found.append((finger.name, "g", region_of[gate], parts))
-        tap = _nearest_tap(
-            finger.channel, taps.get(bulks.get(finger.name, ""), []), shapes
-        )
+        found.append((name, "g", region_of[gate], 1.0, parts))
+        bulk = flat.nets.net(finger.path, bulks.get((finger.path, finger.device), ""))
+        tap = _nearest_tap(finger.channel, taps.get(bulk, []), shapes)
         if tap is not None:
-            found.append((finger.name, "b", region_of[tap], parts))
-    resistors = {
-        d.name: d.pdk_resistor
-        for d in module.netlist.devices
-        if d.WhichOneof("kind") == "pdk_resistor"
-    }
-    strips = _strips(shapes, tech)
-    by_nets: dict[frozenset[str], list[tuple[int, int, int]]] = defaultdict(list)
-    for heads in strips:
-        by_nets[frozenset(shapes[h].net for h in heads[:2])].append(heads)
+            found.append((name, "b", region_of[tap], 1.0, parts))
+    passives: dict[str, str] = {}
     drawn: set[str] = set()
-    for nets, found_strips in sorted(by_nets.items(), key=lambda item: sorted(item[0])):
-        names = sorted(n for n, r in resistors.items() if {r.a, r.b} == set(nets))
-        drawn.update(names)
-        expected = sum(resistors[n].multiplier for n in names)
+    # Each resistor and capacitor by the path of the cell that draws it,
+    # with its terminals' nets as the top cell names them.
+    resistors: dict[str, list[tuple[str, circuit_pb2.PdkResistor]]] = defaultdict(list)
+    capacitors: dict[str, list[tuple[str, circuit_pb2.PdkCapacitor]]] = defaultdict(
+        list
+    )
+    for path, devices in placed.items():
+        for d in devices:
+            name = _flat_name(path, d.name)
+            if d.WhichOneof("kind") == "pdk_resistor":
+                r = d.pdk_resistor
+                resistors[path].append((name, r))
+                passives[name] = (
+                    f"a resistor between {flat.nets.net(path, r.a)} and "
+                    f"{flat.nets.net(path, r.b)}"
+                )
+            elif d.WhichOneof("kind") == "pdk_capacitor":
+                c = d.pdk_capacitor
+                capacitors[path].append((name, c))
+                passives[name] = (
+                    f"a capacitor between {flat.nets.net(path, c.a)} and "
+                    f"{flat.nets.net(path, c.b)}"
+                )
+    strips = _strips(shapes, tech)
+    by_nets: dict[tuple[str, frozenset[str]], list[tuple[int, int, int]]] = defaultdict(
+        list
+    )
+    for heads in strips:
+        nets = frozenset(shapes[h].net for h in heads[:2])
+        by_nets[(flat.paths[heads[2]], nets)].append(heads)
+    for (path, nets), found_strips in sorted(
+        by_nets.items(), key=lambda item: (item[0][0], sorted(item[0][1]))
+    ):
+        names_ = sorted(
+            (
+                (n, r)
+                for n, r in resistors.get(path, [])
+                if {flat.nets.net(path, r.a), flat.nets.net(path, r.b)} == set(nets)
+            ),
+            key=lambda item: item[0],
+        )
+        drawn.update(n for n, _ in names_)
+        expected = sum(r.multiplier for _, r in names_)
         if len(found_strips) != expected:
             raise ElectromigrationError(
                 f"the cell has {len(found_strips)} resistor strips between "
-                f"{' and '.join(sorted(nets))}, where the module's resistors on "
-                f"them ({', '.join(names) or 'none'}) have {expected}"
+                f"{' and '.join(sorted(nets))}{_in(path)}, where the module's "
+                f"resistors on them ({', '.join(n for n, _ in names_) or 'none'}) "
+                f"have {expected}"
             )
         for first, second, body in found_strips:
             heads = (first, second)
-            for name in names:
-                device = resistors[name]
+            for name, device in names_:
                 for terminal in ("a", "b"):
-                    net = getattr(device, terminal)
+                    net = flat.nets.net(path, getattr(device, terminal))
                     head = next(h for h in heads if shapes[h].net == net)
-                    if device.a == device.b and terminal == "b":
+                    # A resistor whose ends the cell joins: one end a head.
+                    if len(nets) == 1 and terminal == "b":
                         head = heads[1]
-                    found.append((name, terminal, region_of[head], len(found_strips)))
-                tap = _nearest_tap(shapes[body].rect, taps.get(device.body, []), shapes)
+                    found.append(
+                        (name, terminal, region_of[head], 1.0, len(found_strips))
+                    )
+                tap = _nearest_tap(
+                    shapes[body].rect,
+                    taps.get(flat.nets.net(path, device.body), []),
+                    shapes,
+                )
                 if tap is not None:
-                    found.append((name, "body", region_of[tap], len(found_strips)))
-    return Inlets(
-        found,
-        {d.name: d.WhichOneof("kind") for d in module.netlist.devices},
-        resistors,
-        frozenset(drawn),
-    )
+                    found.append((name, "body", region_of[tap], 1.0, len(found_strips)))
+    # Each top plate and its bottom plate, by the path of the cell that
+    # draws them and their nets as the top cell names them.
+    by_plates: dict[tuple[str, str, str], list[tuple[Face, Face]]] = defaultdict(list)
+    for top, bottom in plates(shapes, tech):
+        key = (flat.paths[top.plate], shapes[top.plate].net, shapes[bottom.plate].net)
+        by_plates[key].append((top, bottom))
+    for (path, a, b), pairs in sorted(by_plates.items()):
+        names_c = sorted(
+            (
+                (n, c)
+                for n, c in capacitors.get(path, [])
+                if (flat.nets.net(path, c.a), flat.nets.net(path, c.b)) == (a, b)
+            ),
+            key=lambda item: item[0],
+        )
+        drawn.update(n for n, _ in names_c)
+        expected = sum(c.multiplier for _, c in names_c)
+        if len(pairs) != expected:
+            raise ElectromigrationError(
+                f"the cell has {len(pairs)} capacitor top plates of {a} over "
+                f"bottom plates of {b}{_in(path)}, where the module's capacitors "
+                f"on them ({', '.join(n for n, _ in names_c) or 'none'}) have "
+                f"{expected}"
+            )
+        area = sum(top.rect.area for top, _ in pairs)
+        for name, _ in names_c:
+            for top, bottom in pairs:
+                found.append((name, "a", top.key, top.rect.area, area))
+                found.append((name, "b", bottom.key, top.rect.area, area))
+    return Inlets(found, kinds, passives, frozenset(drawn))
+
+
+def _in(path: str) -> str:
+    """Where a placed cell is, after what it draws: " in X1/X3"; "" for the
+    cell's own."""
+    return f" in {path}" if path else ""
+
+
+def _cells(cell: Cell, path: str = "") -> Iterator[tuple[str, Cell]]:
+    """`cell` and the cells placed in it, at every level, each with its
+    path, as `Cell.flat` names it."""
+    yield path, cell
+    for instance in cell.instances:
+        yield from _cells(
+            instance.cell, f"{path}/{instance.name}" if path else instance.name
+        )
 
 
 def entering(
     cell: Cell, package: circuit_pb2.Package, tech: Tech, measured: Measured
 ) -> Entering:
     """The current that enters each diffusion, tap and poly region of
-    `cell`'s nets (`regions`), at a DC state whose devices draw `measured`,
-    or over a period of an activity (`inlets`, `Inlets.entering`)."""
+    `cell`'s nets (`regions`), and each capacitor's plate (`plates`), at a
+    DC state whose devices draw `measured`, or over a period of an activity
+    (`inlets`, `Inlets.entering`)."""
     return inlets(cell, package, tech).entering(measured)
 
 
@@ -1554,17 +1848,20 @@ def measure(
     aspect: float = MESH_ASPECT,
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The current in each wire and cut of `cell`, the layout of `package`'s
-    top module, at each of `states`, a DC state or an activity at a
-    condition, whose devices draw the currents given (`inlets`,
+    top module, and of the cells that it places, measured flat (`Flat`),
+    at each of `states`, a DC state or an activity at a condition, whose
+    devices, at every level, draw the currents given (`inlets`,
     `measure_entering`)."""
-    found = inlets(cell, package, tech)
+    flat = Flat.of(cell, package)
+    found = _inlets(flat, package, tech)
     return measure_entering(
-        cell,
+        flat.cell,
         tech,
         temperature_c,
         {at: found.entering(measured) for at, measured in states.items()},
         size,
         aspect,
+        flat.held,
     )
 
 
@@ -1575,15 +1872,18 @@ def measure_entering(
     states: Mapping[At, Entering],
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
+    held: Sequence[tuple[str, str]] = (),
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
-    """The current in each wire and cut of `cell` at each of `states`, a DC
-    state or an activity at a condition, what enters its regions, against
-    `tech`'s limits at a junction of `temperature_c`, its metal meshed
-    within `size` and `aspect` (`networks`), the worst of them taken wire
-    by wire and figure by figure (`FIGURES`); and what the network can't
-    carry as drawn: current into metal that no pin leads out of, or into
-    diffusion that no contact joins to metal. A net that carries less than
-    1 pA isn't reported."""
+    """The current in each wire and cut of `cell`, which places no other
+    (`Flat`), at each of `states`, a DC state or an activity at a
+    condition, what enters its regions, against `tech`'s limits at a
+    junction of `temperature_c`, its metal meshed within `size` and
+    `aspect` (`networks`), the worst of them taken wire by wire and figure
+    by figure (`FIGURES`), each with the placed cell that holds it, as
+    `held` says (`Flat.held`); and what the network can't carry as drawn:
+    current into metal that no pin leads out of, or into diffusion that no
+    contact joins to metal. A net that carries less than 1 pA isn't
+    reported."""
     column = tech.limit_column(temperature_c)
     dc = {at: found for at, found in states.items() if found.times is None}
     switching = {at: found for at, found in states.items() if found.times is not None}
@@ -1595,7 +1895,7 @@ def measure_entering(
         states=list(dict.fromkeys(at.state for at in dc)),
         activities=list(dict.fromkeys(at.state for at in switching)),
     )
-    built = networks(cell, tech, size, aspect)
+    built = networks(cell, tech, size, aspect, held)
     problems: list[str] = []
     for at, found in states.items():
         problems += _contactless(cell, at, found, built)
@@ -2069,6 +2369,7 @@ def _section(network: Network, worst: _Worst, k: int) -> verification_pb2.WireCu
     at, resistances, exit, figure = worst.by[worst.section_by[k]]
     x, y = section.middle
     limit = worst.section_limit[k]
+    instance, instance_net = network.holder(section)
     return verification_pb2.WireCurrent(
         value_ma=worst.section_value[k],
         limit_ma=limit,
@@ -2082,6 +2383,8 @@ def _section(network: Network, worst: _Worst, k: int) -> verification_pb2.WireCu
         resistances=resistances,
         exit=exit,
         shapes=[str(r) for r in network.crossed(section)],
+        instance=instance,
+        instance_net=instance_net,
     )
 
 
@@ -2102,6 +2405,8 @@ def _cut(network: Network, worst: _Worst, k: int) -> verification_pb2.WireCurren
         condition=at.condition,
         resistances=resistances,
         exit=exit,
+        instance=cut.held[0],
+        instance_net=cut.held[1],
     )
 
 
@@ -2125,6 +2430,78 @@ def known_overcurrents(entries: Sequence[str]) -> dict[tuple[str, str], Known]:
     return found
 
 
+def placed(
+    children: Sequence[str],
+    known: Sequence[str],
+    locate: Callable[[str], Path] = Path,
+) -> list[Placed]:
+    """The children that `--child` arguments name (`child.parse`, their
+    parameters read from the files that `locate` finds), each with what its
+    own target's known_overcurrents lists, from `--known-child` arguments,
+    "<field>|<net>|<layer>|<at_most>|<why>"."""
+    by_field: dict[str, list[str]] = defaultdict(list)
+    for entry in known:
+        field_, _, rest = entry.partition("|")
+        by_field[field_].append(rest)
+    found = [child_lib.parse(argument, locate) for argument in children]
+    unknown = sorted(set(by_field) - {c.field for c in found})
+    if unknown:
+        raise ValueError(f"--known-child names no child's field: {', '.join(unknown)}")
+    return [Placed(c, known_overcurrents(by_field.get(c.field, []))) for c in found]
+
+
+@dataclass(frozen=True)
+class Placed:
+    """A child that a parent places, as the parent's test reads it: the
+    child (ic/ledare/child.py), and what its own target's
+    `known_overcurrents` lists on the process, by the net as the child
+    names it and the layer."""
+
+    child: Child
+    known: Mapping[tuple[str, str], Known]
+
+
+def mark_inner(
+    report: verification_pb2.ElectromigrationReport,
+    schematic: Block,
+    children: Sequence[Placed],
+) -> None:
+    """Marks, for a reader, each wire and cut over its limit in `report`
+    that a child's own target lists too (`WireCurrent.inner`): one that
+    the cell of an instance one level down holds whole (`instance`), which
+    `schematic`, the parent's, places as one of `children`, by the child's
+    generator at its parameters, whose own `known_overcurrents` lists the
+    net as the child names it (`instance_net`) and the layer. It is
+    information only: the shortfall counts against the parent all the
+    same, which lists it in its own `known_overcurrents`, as the parent's
+    test has no figure of the child's own to compare its own with
+    (decisions/verification.md, "A block of blocks is measured flat, ...").
+    It doesn't check that the cell placed is the one that the child's own
+    test measures, which the matching test checks ("A cell placed that
+    another block's code made is one that a block's own test draws, ...")."""
+    for net in report.nets:
+        for measured in net.layers:
+            for wire in measured.over:
+                placed = schematic.blocks.get(wire.instance) if wire.instance else None
+                origin = placed.origin if placed is not None else None
+                if origin is None:
+                    continue
+                child = next(
+                    (
+                        c
+                        for c in children
+                        if c.child.generator is origin.generator
+                        and c.child.parameters == origin.parameters
+                    ),
+                    None,
+                )
+                if (
+                    child is not None
+                    and (wire.instance_net, measured.layer) in child.known
+                ):
+                    wire.inner = child.child.target
+
+
 def known_problems(
     report: verification_pb2.ElectromigrationReport,
     known: Mapping[tuple[str, str], Known],
@@ -2132,8 +2509,10 @@ def known_problems(
     """What fails `report` by what `known` lists: a wire over its limit on
     a net and layer that it doesn't list, or more over it than the entry
     accepts; and an entry of a net and layer that no longer falls short, or
-    that the report doesn't have, or that no source limits. Marks each
-    listed layer in `report` with its entry."""
+    that the report doesn't have, or that no source limits. A shortfall in
+    a child's cell counts as any other, whether or not the child's own
+    target lists it too (`mark_inner`). Marks each listed layer in `report`
+    with its entry."""
     problems: list[str] = []
     nets = {net.net: net for net in report.nets}
     for (net, layer), entry in sorted(known.items()):
@@ -2247,8 +2626,15 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
             many = sum(wire.cuts for wire in measured.over)
             what = "cut" if many else "wire"
             many = many or len(measured.over)
+            childs = sorted({wire.inner for wire in measured.over if wire.inner})
             count = (
                 f"; {many} {what}{'s' if many > 1 else ''} over the limit"
+                + (
+                    f", some in children's cells whose targets list them too: "
+                    f"{', '.join(childs)}"
+                    if childs
+                    else ""
+                )
                 if measured.over
                 else ""
             )
@@ -2267,68 +2653,6 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
         lines.append("  Current with no way out as drawn:")
         lines += [f"    {line}" for line in report.error.splitlines()]
     return "\n".join(lines)
-
-
-def find_use(requirements: Message, target: str, pdk: str) -> Electromigration:
-    """The use's `ledare.Electromigration`, found by its type among the
-    top-level fields of its requirements message, never by a field's
-    name. Raises ElectromigrationError, naming the target, the PDK and the
-    field, for none, two, one that the use's file doesn't set, or one that
-    leaves out the temperature or the supplies."""
-    descriptor = requirements.DESCRIPTOR
-    assert descriptor is not None
-    found = [
-        f
-        for f in descriptor.fields
-        if f.message_type is not None and f.message_type.full_name == REQUIREMENT
-    ]
-    where = f"{target} on {pdk}"
-    if not found:
-        raise ElectromigrationError(
-            f"{where}: its requirements, {descriptor.full_name}, have no field of "
-            f"type {REQUIREMENT}, which states the junction temperature at which "
-            "its use's chip runs for its lifetime and the supplies that it runs "
-            "at, which the electromigration check holds its wires to: add one to "
-            "the message and state it in the requirements, or, if the block has "
-            "no DC state and no activity, list no_electromigration_check in its "
-            "target"
-        )
-    if len(found) > 1:
-        raise ElectromigrationError(
-            f"{where}: its requirements, {descriptor.full_name}, have "
-            f"{len(found)} fields of type {REQUIREMENT}, "
-            f"{', '.join(f.name for f in found)}: a use states its lifetime once"
-        )
-    (only,) = found
-    if not requirements.HasField(only.name):
-        raise ElectromigrationError(
-            f"{where}: its requirements don't set {only.name}, the junction "
-            "temperature at which its use's chip runs for its lifetime and the "
-            "supplies that it runs at, which the electromigration check needs"
-        )
-    use = getattr(requirements, only.name)
-    assert isinstance(use, Electromigration)
-    if not use.HasField("temperature") or not use.temperature.HasField("celsius"):
-        raise ElectromigrationError(
-            f"{where}: its requirements' {only.name} states no temperature"
-        )
-    if not use.supply_scales:
-        raise ElectromigrationError(
-            f"{where}: its requirements' {only.name} states no supply_scales"
-        )
-    for k, scale in enumerate(use.supply_scales):
-        if not scale > 0:
-            raise ElectromigrationError(
-                f"{where}: its requirements' {only.name}.supply_scales states "
-                f"{scale:g}, which is no supply: each is a fraction of the "
-                "nominal supply, above 0"
-            )
-        if scale in use.supply_scales[:k]:
-            raise ElectromigrationError(
-                f"{where}: its requirements' {only.name}.supply_scales states "
-                f"{scale:g} twice: each supply once"
-            )
-    return use
 
 
 def _hooks(spec_class: type[Spec[Any, Any]] | None) -> list[str]:
@@ -2387,8 +2711,9 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
     (`passive_corners()`), the typical ones first, at each supply that the
     use states, at the junction temperature that it states. None (`[]`)
     where the spec declares neither. Raises ElectromigrationError for a
-    PDK whose descriptor gives no limits and a use that states no
-    lifetime, and TechError for one that no limits cover."""
+    PDK whose descriptor gives no limits, RequirementError for a use that
+    states no lifetime (`requirements.lifetime`), and TechError for one
+    that no limits cover."""
     if not _hooks(type(spec)):
         return []
     if not tech.current_limits:
@@ -2398,7 +2723,7 @@ def conditions_of(spec: Spec[Any, Any], tech: Tech, target: str) -> list[Conditi
             "and cuts to: give it its sources' limits (`electromigration` in "
             "the descriptor, ElectromigrationRules in ic/ledare/pdk/pdk.proto)"
         )
-    use = find_use(spec.requirements, target, tech.name)
+    use = requirements_lib.lifetime(spec.requirements, target, tech.name)
     tech.limit_column(use.temperature.celsius)
     stated = (
         corners()
@@ -2610,14 +2935,15 @@ def measure_layout(
     """The current in the wires and cuts of `cell`, the layout of `package`,
     by `target`, whose block's spec is `spec` (None for a block without
     one), on `tech`'s PDK, at every state and over every activity's period
-    at every condition (`conditions_of`), whose currents `simulate` gives;
-    and what the network can't carry as drawn (`measure_entering`), which
-    the report's `error` says too. Reported as unchecked: a target that
-    opts out (`no_check`), a block without a DC state or an activity, and
-    a cell that places others (`places_others`). Raises ValueError (ElectromigrationError, or
-    TechError) for a PDK without limits, a use that states no lifetime, or
-    that no limits cover, and for a layout or a circuit that the check
-    can't measure."""
+    at every condition (`conditions_of`), whose currents `simulate` gives,
+    a cell that places others with the cells that it places, flat (`Flat`),
+    their wires carrying its currents; and what the network can't carry as
+    drawn (`measure_entering`), which the report's `error` says too.
+    Reported as unchecked: a target that opts out (`no_check`), and a block
+    without a DC state or an activity. Raises ValueError
+    (ElectromigrationError, RequirementError or TechError) for a PDK without
+    limits, a use that states no lifetime, or that no limits cover, and for
+    a layout or a circuit that the check can't measure."""
     report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
     if no_check:
         report.unchecked = no_check
@@ -2628,8 +2954,6 @@ def measure_layout(
             "its spec declares no DC state and no activity: "
             f"{no_operating_point_reason(type(spec))}; {no_activity_reason(type(spec))}"
         )
-    elif cell.instances:
-        report.unchecked = f"{cell.name} {places_others(cell)}"
     if report.unchecked:
         return report, []
     assert spec is not None
@@ -2656,6 +2980,7 @@ def check(
     no_check: str,
     known: Mapping[tuple[str, str], Known],
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
+    children: Sequence[Placed] = (),
 ) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
     """The electromigration check of `cell`, the layout of `package`, by
     `target`, whose block's spec is `spec` (of `spec_class`, both None for a
@@ -2663,9 +2988,10 @@ def check(
     `simulate` gives each DC state's currents and each activity's at each
     condition. Its
     target's opt-out (`no_check`) must say what the spec does
-    (`opt_out_problem`); a shortfall must be what `known` lists, and a
-    listed one is stale where the check measures nothing
-    (`measure_layout`)."""
+    (`opt_out_problem`); a shortfall must be what `known` lists, in a
+    child's cell too, which the report marks where the child's own target
+    lists it (`children`, `mark_inner`), and a listed one is stale where
+    the check measures nothing (`measure_layout`)."""
     report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
     problem = opt_out_problem(spec_class, no_check, target)
     if problem is not None:
@@ -2675,8 +3001,9 @@ def check(
             cell, package, tech, spec, target, simulate, no_check
         )
     except ValueError as error:
-        # ElectromigrationError (a PDK without limits, a use without a
-        # lifetime), or TechError for a use that no limits cover.
+        # ElectromigrationError (a PDK without limits), RequirementError (a
+        # use without a lifetime), or TechError for a use that no limits
+        # cover.
         report.error = str(error)
         return report, [str(error)]
     if measured.unchecked:
@@ -2686,6 +3013,8 @@ def check(
             for net, layer in sorted(known)
         ]
         return measured, stale
+    assert spec is not None
+    mark_inner(measured, spec.dut, children)
     return measured, problems + known_problems(measured, known)
 
 
@@ -2784,6 +3113,7 @@ def run_check(args: argparse.Namespace) -> bool:
         args.no_electromigration_check,
         known_overcurrents(args.known),
         simulate,
+        placed(args.child, args.known_child, _runfile),
     )
     path = _outputs() / "electromigration_report.textproto"
     path.write_text(text_format.MessageToString(report))
@@ -2798,22 +3128,23 @@ def run_check(args: argparse.Namespace) -> bool:
 
 def run_plan(args: argparse.Namespace) -> bool:
     """Plans the pool's simulations of the DC states and the activities, or
-    none where the check simulates nothing (a block without either, a
-    cell that places others) or fails before simulating (a PDK without
-    limits, a use without a lifetime), which the test reports."""
+    none where the check simulates nothing (a block without either) or
+    fails before simulating (a PDK without limits, a use without a
+    lifetime), which the test reports. The currents depend on the circuit
+    and the use, not on the drawn cells, which it doesn't read."""
     if os.environ.get("LEDARE_WORKERS", "1") != "1":
         raise ValueError("electromigration planning must use one CPU")
     pdk = pdk_lib.load(args.pdk)
     tech = Tech(pdk)
     package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
-    library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
     spec = _spec(args, pdk, package, Path) if args.spec else None
     conditions: list[Condition] = []
-    if spec is not None and not from_library(library).instances:
+    if spec is not None:
         try:
             conditions = conditions_of(spec, tech, args.block)
         except ValueError:
-            # The test reports it: ElectromigrationError, or TechError.
+            # The test reports it: ElectromigrationError, RequirementError
+            # or TechError.
             conditions = []
     found = catalog(spec, conditions)
     previous = (
@@ -2856,10 +3187,10 @@ def main(argv: Sequence[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     checking = commands.add_parser("check")
     planning = commands.add_parser("plan")
+    checking.add_argument("--cells", required=True)
     for command in (checking, planning):
         command.add_argument("--pdk", required=True)
         command.add_argument("--circuit", required=True)
-        command.add_argument("--cells", required=True)
         # The target, as errors name it.
         command.add_argument("--block", required=True)
         command.add_argument("--generator", required=True)
@@ -2873,6 +3204,18 @@ def main(argv: Sequence[str]) -> int:
     checking.add_argument("--no-electromigration-check", default="")
     checking.add_argument(
         "--known", action="append", default=[], help="<net>|<layer>|<at_most>|<why>"
+    )
+    checking.add_argument(
+        "--child",
+        action="append",
+        default=[],
+        help="<field>|<target>|<module:function>|<parameters>",
+    )
+    checking.add_argument(
+        "--known-child",
+        action="append",
+        default=[],
+        help="<field>|<net>|<layer>|<at_most>|<why>",
     )
     checking.add_argument("--simulation-manifest")
     planning.add_argument("--input-paths", action="store_true")

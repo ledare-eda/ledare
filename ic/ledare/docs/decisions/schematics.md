@@ -429,7 +429,10 @@ spec declares at the nominal condition; it fails, naming the instance
 by its path and how its parameters differ from the nearest child's, if
 a module that another block's code made doesn't have the generator, the
 same object, and the parameters of one of the children
-(ic/ledare/children.py). A module is
+(ic/ledare/children.py), and for a child whose use runs cooler than the
+block's (`cooler`; specs.md, "A child's use runs no cooler than its
+parent's, ..."), for which it reads each child's spec and requirements
+too. A module is
 classified in that order: a child's (a child's generator at its
 parameters), whose inside its own tests check; misplaced (a child's
 generator at other parameters); the block's own (its generator, wherever

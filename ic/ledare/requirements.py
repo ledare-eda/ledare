@@ -5,6 +5,11 @@ process holds them, typed by the message that the spec declares
 (`Spec[InverterParameters, InverterRequirements]`), and the spec reads them
 as `self.requirements`.
 
+A use's requirements state where its chip runs for its lifetime in a
+field of type `ledare.Electromigration`, of any name, which `lifetime`
+finds by its type for the checks that read it: the electromigration test
+and the children test's `cooler`.
+
 The main module checks a block's requirements on a process when they are
 built, its file of `requirements_files` with the values of `requirements`
 merged over it (`parameters.with_values`; BUILD gives them as
@@ -38,13 +43,15 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 
 from ic.ledare import parameters
+from ic.ledare.parameters_pb2 import Electromigration
 from ic.ledare.spec.spec import Spec, requirements_type
 
 
 class RequirementError(ValueError):
     """A requirement file that does not parse, lacks required fields,
     holds a number outside the range that its field states, or sets a unit
-    without its value."""
+    without its value; or requirements that state no lifetime where a check
+    needs one (`lifetime`)."""
 
 
 # The unit messages, `Capacitance { farads: ... }` and the others.
@@ -87,6 +94,81 @@ def parse(
     if unset:
         raise RequirementError(f"{source}: units without a value: {', '.join(unset)}")
     return requirements
+
+
+def _full_name(message: type[Message]) -> str:
+    descriptor = message.DESCRIPTOR
+    assert descriptor is not None
+    return descriptor.full_name
+
+
+# The full name of the message in which a use's requirements state where its
+# chip runs for its lifetime, its junction temperature and its supplies,
+# which the electromigration check and the children test find by its type
+# (`lifetime`).
+LIFETIME = _full_name(Electromigration)
+
+
+def lifetime(requirements: Message, target: str, pdk: str) -> Electromigration:
+    """The use's `ledare.Electromigration`, found by its type among the
+    top-level fields of its requirements message, never by a field's
+    name. Raises RequirementError, naming the target, the PDK and the
+    field, for none, two, one that the use's file doesn't set, or one that
+    leaves out the temperature or the supplies."""
+    descriptor = requirements.DESCRIPTOR
+    assert descriptor is not None
+    found = [
+        f
+        for f in descriptor.fields
+        if f.message_type is not None and f.message_type.full_name == LIFETIME
+    ]
+    where = f"{target} on {pdk}"
+    if not found:
+        raise RequirementError(
+            f"{where}: its requirements, {descriptor.full_name}, have no field of "
+            f"type {LIFETIME}, which states the junction temperature at which "
+            "its use's chip runs for its lifetime and the supplies that it runs "
+            "at, which the electromigration check holds its wires to: add one to "
+            "the message and state it in the requirements, or, if the block has "
+            "no DC state and no activity, list no_electromigration_check in its "
+            "target"
+        )
+    if len(found) > 1:
+        raise RequirementError(
+            f"{where}: its requirements, {descriptor.full_name}, have "
+            f"{len(found)} fields of type {LIFETIME}, "
+            f"{', '.join(f.name for f in found)}: a use states its lifetime once"
+        )
+    (only,) = found
+    if not requirements.HasField(only.name):
+        raise RequirementError(
+            f"{where}: its requirements don't set {only.name}, the junction "
+            "temperature at which its use's chip runs for its lifetime and the "
+            "supplies that it runs at, which the electromigration check needs"
+        )
+    use = getattr(requirements, only.name)
+    assert isinstance(use, Electromigration)
+    if not use.HasField("temperature") or not use.temperature.HasField("celsius"):
+        raise RequirementError(
+            f"{where}: its requirements' {only.name} states no temperature"
+        )
+    if not use.supply_scales:
+        raise RequirementError(
+            f"{where}: its requirements' {only.name} states no supply_scales"
+        )
+    for k, scale in enumerate(use.supply_scales):
+        if not scale > 0:
+            raise RequirementError(
+                f"{where}: its requirements' {only.name}.supply_scales states "
+                f"{scale:g}, which is no supply: each is a fraction of the "
+                "nominal supply, above 0"
+            )
+        if scale in use.supply_scales[:k]:
+            raise RequirementError(
+                f"{where}: its requirements' {only.name}.supply_scales states "
+                f"{scale:g} twice: each supply once"
+            )
+    return use
 
 
 def _unset_units(message: Message, path: str) -> list[str]:

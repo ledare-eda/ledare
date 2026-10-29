@@ -1,12 +1,13 @@
 # Proposal: an electromigration check
 
 Status: a design that the user has decided
-([Decisions](#decisions)); steps 1 to 5 and 8 are built (!233, !238,
-!249, !250, !254, !255), their decisions recorded in decisions/specs.md,
-decisions/verification.md and decisions/pdks_and_tools.md, and the rest
-isn't. A probe in `scratch/` built the network that it proposes and
-measured what the check would find, and steps 2 to 5's and 8's checks
-measured it again ([What it would find today](#what-it-would-find-today)).
+([Decisions](#decisions)); steps 1 to 6 and 8 are built (!233, !238,
+!249, !250, !254, !256, !255), their decisions recorded in
+decisions/specs.md, decisions/verification.md and
+decisions/pdks_and_tools.md, and the rest isn't. A probe in `scratch/`
+built the network that it proposes and measured what the check would
+find, and steps 2 to 6's and 8's checks measured it again ([What it
+would find today](#what-it-would-find-today)).
 
 ## Summary
 
@@ -16,13 +17,12 @@ had nothing that rewarded it
 ([concepts.md](../concepts.md#where-layout-is-going-techniques-stated-not-drawn)):
 a search that narrowed a supply to save area met no check, and the
 folded cascode's supplies were as wide as its parameter file's arithmetic
-said, which nothing verified. Steps 2 to 5 and 8 check it on GF180MCU
+said, which nothing verified. Steps 2 to 6 and 8 check it on GF180MCU
 and SKY130, at every MOSFET corner with every corner of the resistors and
 capacitors, and each supply that the use states, at a block's DC states
 and over its activities, the comparators', the inverter's and its
-variant's; blocks of blocks are decided and not built
-(decisions/verification.md,
-"Deferred"). This proposal adds:
+variant's, and a block of blocks with its children's cells, flat, the
+buffer's. This proposal adds:
 
 - **Hooks that a spec declares, first**: a spec states facts about the
   circuit and answers two questions, `@operating_point` on any method
@@ -61,8 +61,8 @@ variant's; blocks of blocks are decided and not built
 - **Then switching blocks** (built in step 5), from a declared activity
   and a transient, each wire's averages and RMS over the activity's
   period held as each PDK's source holds a current that reverses; and
-  blocks of blocks, whose children's uses may state no cooler
-  temperature than their parent's.
+  blocks of blocks (built in step 6), measured flat, whose children's
+  uses may state no cooler temperature than their parent's.
 - **Then the resistors' corners, and the cost cut**: a dimension of
   conditions for the resistors' and capacitors' corners, which the check
   simulates with every MOSFET corner (step 8, built); one session for a
@@ -762,7 +762,15 @@ wires; whose shortfall one in a child's shapes is follows the matching
 test's rule (verification.md, "A placed block's groups are measured in
 the parent, ..."): the child's, only where its own test finds it, by as
 much. Of the blocks with a spec, only the buffer places other blocks
-(step 6).
+(step 6). As built, every shortfall that the parent's test finds is the
+parent's, in a child's cell too, which the parent lists: its test has no
+figure of the child's own to compare with, and excusing what the child's
+target lists up to its `at_most` would let a listed wire grow unseen,
+which decision 6 rejects. The report names the instance that holds a
+wire, and the child whose own target lists it too. Crediting the child
+by as much waits for the check's report to be a build output, which a
+parent's test could read (verification.md, "A block of blocks is
+measured flat, ..."; framework_feedback.md).
 
 **A child's temperature, decided.** A child's use states a temperature
 (`temperature.celsius`) at least its parent's, and the parent's
@@ -796,7 +804,10 @@ logic lives:
   LedareBlockInfo, which gains the last, and `_child_arguments` writes
   the spec and the requirements file for the PDK, which it puts in the
   test's runfiles, or an empty requirements path for a child that lists
-  the entry, which `cooler` takes as exempt.
+  the entry, which `cooler` takes as exempt. As built (step 6), so does
+  a use without a layout, which has no check to opt out of, a child's
+  and a parent's alike (decisions/specs.md, "A child's use runs no
+  cooler than its parent's, ...").
 
 The first pair that it checks is the buffer and its inverters, once step
 5 gives them activities and their entries go; the DAC comparator, which
@@ -932,7 +943,7 @@ supply:
 | Double tail | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm, at sf, negative at half the supply; 0.39 an `m1` stub where it meets `vdd`'s rail, at ff, at 0.8 of it | 0.60: `vdd`'s `via1` where its `m2` track lands on its strap, 0.174 mA a cut in one direction, at sf, negative at half the supply, low resistances; 0.58 that track, 0.14 µm, 3.53 mA/µm RMS; 0.57 `vss`'s `m1` strap |
 | Inverter, 10 fF | 0.07: the sources' `m1` straps to the supplies' rails, at ss | 0.09: the same, RMS, at fs and sf |
 | Its variant `inverter_x3`, the buffer's second stage, 100 fF | 0.55: the sources' `m1` straps to the supplies' rails, 0.23 µm, 0.372 mA/µm, at ss; 0.47 their one `via1` and `via2` | 0.46: `vdd`'s `m1`, 0.14 µm, 2.80 mA/µm RMS, at ff |
-| Buffer | unchecked, a block of blocks (step 6) | the same |
+| Buffer | unchecked, a block of blocks, until step 6 (below): 0.56 | the same: 0.44 |
 
 So no switching block falls short, and none lists `known_overcurrents`.
 The supplies carry the most, one way, on gf180mcuD held by their average
@@ -981,6 +992,28 @@ block is where steps 3 and 4 left it: on gf180mcuD the folded cascode at
 0.924, the preamplifier at 0.938, the power switch at 0.797 and the Miller
 OTA's listed figures at 2.778; on sky130A the Miller OTA at 0.605 and the
 power switch at 0.245.
+
+Step 6's check measured the buffer, a block of blocks, with its stages'
+cells, flat, over its activity, its wires and theirs carrying what its
+input's cycling puts through them, at every MOSFET corner with every
+passive corner and 0.9, 1.0 and 1.1 of the supply. Without the PDK's
+passives, it draws the same at every passive corner, and its figures
+name the typical one: on gf180mcuD at 125 °C, at worst 0.56 of its
+limit, the second stage's sources' `m1` straps to the supplies' rails,
+0.23 µm, 0.375 mA/µm on average, at ff and 1.1 of the supply, where the
+stage alone (`inverter_x3`, its input a 20 ps edge) carries 0.372 at ss;
+0.54 the buffer's own `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at
+an end; 0.48 the stage's one `via1` and `via2` and the buffer's `via3`
+where each supply lands, 0.086 mA. On sky130A at 90 °C, 0.44, the second
+stage's `vdd` `m1`, 0.14 µm, 2.68 mA/µm RMS at ff, where alone it
+carries 2.80; 0.39 its `via1`, 0.113 mA in one direction at ss; the
+buffer's own `via3` 0.23 and `m4` 0.08. So it doesn't fall short, and
+lists no `known_overcurrents`. Every other block's figures are as step 8
+left them, but for the Miller OTA's, within 2e-13 of themselves: its
+nulling resistor, in series with its compensation capacitor, carries
+femtoamperes at DC, which step 6 no longer lets in, as a passive that
+draws less than 1 pA draws none, and where wires of `y` carry the same
+within that, its report names another of them.
 
 The two blocks whose widths are stated, in detail, the folded cascode
 at typical / high / low resistances where they differ:
@@ -1243,6 +1276,57 @@ order in which they're built is their own: step 8 is built before step
    DAC comparator and its CDAC once it has a spec; the general fix is to
    let a capacitor's current in at its plates' contacts, as a resistor's
    enters at its heads.
+   **Built** (!256): the check measures a cell that places others
+   with the cells that it places, flat (`Flat` in
+   ic/ledare/layout/electromigration.py): every shape where it is in the
+   cell, on its net as the cell names it (`cell.Nets`, which the matching
+   test names them by too), a child's other nets by their path, "X1/mid",
+   its own pins, and its devices at every level by their flat names,
+   "XX1.M1", so that the parent's states and activities drive the whole;
+   every wire or cut over its limit is the parent's, in a child's cell
+   too, and the report names the instance that holds it whole and, where
+   the child's own target lists its net and layer too, the child
+   (`mark_inner`), from what the test gets from the parent's
+   LedareBlockInfo (`--child`, `--known-child`). Its pool plans
+   from the circuit alone, which the cells were read for only to plan
+   nothing for a block of blocks. `cooler` in ic/ledare/children.py,
+   which the children test's `main` runs beside `misplaced`, holds each
+   child's `ledare.Electromigration` to its parent's, read by
+   `requirements.lifetime`, where `find_use` moved so that the children
+   test needn't depend on the check; `Child` (ic/ledare/child.py) has the
+   child's spec and requirements from the children test's arguments
+   alone (`--child-use`). A capacitor's current enters its plates where
+   they face each other, by area, each top plate's face of the bottom
+   plate its own (`plates`), in place of step 5's refusal, and a resistor
+   or a capacitor that draws less than 1 pA draws none. A test,
+   ic/blocks/buffer:rate_test, checks that the inverter's, the buffer's
+   and its second stage's `rate` is `SAR_ADC`'s comparator clock, which
+   they copy. Decided here, for the user to confirm on !256: every
+   shortfall the parent's, the strict reading of "by as much" under
+   decision 6, as the parent's test has no figure of the child's own,
+   which waits for reports as build outputs (the child's currents are its
+   own pool's cached outputs and measuring its cell takes 1 to 4 s, but
+   its report reaches no other test); the 1 pA floor for passives, as a
+   capacitor's rounding at DC differs at each of its corners and named a
+   passive corner for the Miller OTA's `out` on sky130A; a capacitor's
+   current spread over the plates' facing area, as the
+   CDAC's units, `capacitor_unit`, reach their bottom plates with no
+   cut, so that "its plates' contacts" don't exist there; a use without
+   a layout exempt from `cooler`, a child's or a parent's, beside one
+   that opts out; supplies joined through modules of the parent's own
+   code, a port's role `SUPPLY` and not `GROUND`; and the pool planned
+   from the circuit alone. The buffer passes on both PDKs, at 0.56 and
+   0.44 of its limits ([What it would find
+   today](#what-it-would-find-today)), and lists no shortfall; its
+   stages state its lifetime. Its pool simulates 15 transients a PDK, as
+   a circuit without the PDK's passives takes the typical passive corner
+   at all five (step 8): before !253 loaded a corner's sections alone, on
+   sky130A 7.9 s of CPU each, 7.7 to 8.2 s of wall time, and on gf180mcuD
+   0.40 s each, 2.1 minutes of CPU in all on a quiet machine; since, on
+   sky130A 2.3 to 3.2 s of wall time each, 30 s of CPU for both PDKs' 30
+   at a load of 40 to 50. Its test takes 7 to 10 s at the 75 conditions.
+   The DAC comparator, which has no spec, stays unchecked by its opt-out
+   (decision 14).
 7. **Every shortfall fixed**: each block that lists `known_overcurrents`
    changes its layout until its wires and cuts are within their limits
    and the entry goes, with the means that its layout has, such as a

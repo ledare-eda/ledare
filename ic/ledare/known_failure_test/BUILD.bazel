@@ -534,10 +534,10 @@ check_arguments_test(
 )
 
 # The electromigration test's pool, planned by the test's own program
-# from the block's spec and the layout's circuit and cells (it plans
-# nothing, as the spec declares no DC state and no activity); and its
-# arguments, with the target's
-# no_electromigration_check as written, `$`, `|` and `'` included.
+# from the block's spec and the layout's circuit, not its cells, as the
+# currents are the circuit's and the use's (it plans nothing, as the spec
+# declares no DC state and no activity); and its arguments, with the
+# target's no_electromigration_check as written, `$`, `|` and `'` included.
 spec_simulations_test(
     name = "mismatched_electromigration_simulations_test",
     arguments = [
@@ -548,7 +548,6 @@ spec_simulations_test(
         "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
     ],
     files = {
-        "--cells": "ic/ledare/known_failure_test/mismatched_gf180mcuD_cells.binpb",
         "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
         "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
         "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
@@ -917,7 +916,11 @@ layout_action_test(
 # The children test's arguments, from the LedareBlockInfo of the parent,
 # which names its child, and of the blocks that it depends on, the child
 # among them: their declared generators and their sources' modules are
-# other blocks' code.
+# other blocks' code. The parent's target opts out of the electromigration
+# check, which exempts its children from `cooler`, and so does the child's,
+# whose use, its spec, comes without requirements (`--child-use`). A
+# parent's whose child states a lifetime is ic/framework_tests's
+# buffer_children_arguments_test.
 check_arguments_test(
     name = "mismatched_parent_children_arguments_test",
     arguments = [
@@ -927,11 +930,14 @@ check_arguments_test(
         "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
         "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_requirements.textproto",
+        "--no-electromigration-check=" + _NOTHING_TO_READ,
         "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--child-use=mismatched|ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec|",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
     ],
     files = [
         "--child",
+        "--child-use",
         "--parameters-file",
         "--requirements-file",
     ],
@@ -1008,11 +1014,14 @@ check_arguments_test(
         "--parameters-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_parameters.textproto",
         "--spec=ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
         "--requirements-file=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_requirements.textproto",
+        "--no-electromigration-check=" + _NOTHING_TO_READ,
         "--child=mismatched|//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|_main/ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--child-use=mismatched|ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec|",
         "--other=//ic/ledare/known_failure_test:mismatched|ic.ledare.known_failure_test.mismatched:mismatched|ic.ledare.known_failure_test.mismatched,ic.ledare.known_failure_test.mismatched_spec",
     ],
     files = [
         "--child",
+        "--child-use",
         "--parameters-file",
         "--requirements-file",
     ],

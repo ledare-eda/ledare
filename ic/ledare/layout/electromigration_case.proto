@@ -1,6 +1,5 @@
-// Requirements messages of Ledare's electromigration fixtures
-// (electromigration_case.py), which electromigration_test.py also uses to
-// test how the check finds a use's lifetime by its type.
+// The requirements message of Ledare's electromigration fixtures
+// (electromigration_case.py).
 edition = "2023";
 
 package ledare.electromigration_case;
@@ -12,21 +11,4 @@ import "ic/ledare/parameters.proto";
 message Lifetime {
   ledare.Electromigration lifetime = 1;
   double load = 2;
-}
-
-// A use with nowhere to state it.
-message Bare {
-  double load = 1;
-}
-
-// A use that states it twice.
-message Twice {
-  ledare.Electromigration hot = 1;
-  ledare.Electromigration cold = 2;
-}
-
-// A use that states it inside another message, where the check doesn't
-// look.
-message Nested {
-  Lifetime inner = 1;
 }

@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -24,7 +25,8 @@ _LOAD = {"farads": 100e-15}
 # inverter's (ic/blocks/inverter/requirements/), the fastest clock of any
 # block here, the SAR ADC's comparator's, at which a buffer of that clock
 # cycles: a copy of the inverter's, itself a copy of `SAR_ADC`'s
-# `comparator_clock_period` (5 and 2 ns), which changes with it.
+# `comparator_clock_period` (5 and 2 ns), which changes with it, as
+# rate_test checks.
 _RATE = {
     "gf180mcuD": {"hertz": 200e6},
     "sky130A": {"hertz": 500e6},
@@ -34,7 +36,8 @@ _RATE = {
 # lifetime, on each process: the junction temperature and the supplies at
 # which the electromigration check holds their wires and cuts to the PDK's
 # limits (their requirements' `electromigration`), one chip's, so that the
-# stage states no cooler temperature than the buffer. Its README describes
+# stage states no cooler temperature than the buffer, as its children test
+# checks. Its README describes
 # no use, so it is the inverter's (ic/blocks/inverter/requirements/), as
 # no product here states its lifetime: on gf180mcuD the hottest
 # temperature at which any block's spec checks that it works, 125 C, on
@@ -143,9 +146,10 @@ ledare_block(
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},
     # Its load, rate and lifetime, which its second stage shares, over its
-    # files' delay, energy and area. Its electromigration test reports it
-    # unchecked, as a cell that places others, until step 6 of
-    # ic/ledare/docs/proposals/electromigration.md.
+    # files' delay, energy and area. Its electromigration test measures its
+    # cell with its stages' cells, flat, its wires and theirs carrying its
+    # activity's currents (README.md, "Electromigration"); its children
+    # test checks that the stages' lifetimes are no cooler than its own.
     requirements = _SHARED,
     requirements_files = {
         "gf180mcuD": "requirements/gf180mcuD.textproto",
@@ -172,5 +176,27 @@ py_test(
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",
+    ],
+)
+
+# The rate at which the inverter, the buffer and its second stage cycle
+# (their requirements' `rate`, which the requirement files and `_RATE`
+# copy) is the SAR ADC's comparator clock, given here from `SAR_ADC`, so
+# that a change of the clock that leaves a copy behind fails.
+py_test(
+    name = "rate_test",
+    size = "small",
+    srcs = ["rate_test.py"],
+    args = [
+        "--clock-period=%s=%s" % (
+            pdk,
+            SAR_ADC[pdk]["comparator_clock_period"]["seconds"],
+        )
+        for pdk in _PDKS
+    ],
+    deps = [
+        ":buffer_parameters",
+        ":inverter_x3_parameters",
+        "//ic/blocks/inverter:inverter_parameters",
     ],
 )

@@ -67,8 +67,11 @@ def _children_of(targets):
     Returns:
       A dict from each field to a struct of the child's `block`, its label,
       `generator`, "module:function", `processes` and `parameters_files`,
-      a dict from each process to the File of its built parameters there,
-      as its own LedareBlockInfo has them.
+      a dict from each process to the File of its built parameters there;
+      its use, `spec`, `requirements_files`, `layout` and
+      `no_electromigration_check`, which the parent's children test reads;
+      and its `known_overcurrents`, which the parent's electromigration
+      test reads; as its own LedareBlockInfo has them.
     """
     children = {}
     for field, target in targets.items():
@@ -76,17 +79,27 @@ def _children_of(targets):
         children[field] = struct(
             block = info.block,
             generator = info.generator,
+            known_overcurrents = info.known_overcurrents,
+            layout = info.layout,
+            no_electromigration_check = info.no_electromigration_check,
             parameters_files = info.parameters_files,
             processes = info.processes,
+            requirements_files = info.requirements_files,
+            spec = info.spec,
         )
     return children
 
-def _child_arguments(children, pdk, path, prefix = ""):
+def _child_arguments(children, pdk, path, prefix = "", uses = False):
     """The `--child` arguments of `children` on `pdk`, and their files.
 
     Each is `--child=<field>|<label>|<generator>|<path>`, which
-    ic/ledare/child.py reads, after `prefix`. It fails if a child has no
-    parameters on `pdk`, naming the processes that it has.
+    ic/ledare/child.py reads, after `prefix`; with `uses`, each followed by
+    `--child-use=<field>|<spec>|<requirements path>`, the child's use,
+    which the children test reads (`cooler`), the path empty for a child
+    that has no electromigration check, which states no lifetime: whose
+    target lists no_electromigration_check, or that has no layout. It
+    fails if a child has no parameters on `pdk`, naming the processes that
+    it has.
 
     Args:
       children: Dict from a field to its child, as `_children_of` gives it.
@@ -94,10 +107,13 @@ def _child_arguments(children, pdk, path, prefix = ""):
       path: The function that gives a File's path as the tool finds it.
       prefix: What each argument's value starts with: a sweep's, which
         has every process's children, `<pdk>=`.
+      uses: Whether to give each child's use too, its spec and its
+        requirements on `pdk`, only for the children test, so that a
+        child's requirements reach no other tool's inputs.
 
     Returns:
       A struct of `args`, a list of arguments, and `files`, the children's
-      parameter files on `pdk`.
+      parameter files on `pdk`, and with `uses` their requirement files.
     """
     args = []
     files = []
@@ -106,6 +122,13 @@ def _child_arguments(children, pdk, path, prefix = ""):
         file = child.parameters_files[pdk]
         args.append("--child=%s%s|%s|%s|%s" % (prefix, field, child.block, child.generator, path(file)))
         files.append(file)
+        if uses:
+            # A child has a spec, as a block without one can't be used.
+            unchecked = child.no_electromigration_check or not child.layout
+            requirements = "" if unchecked else path(child.requirements_files[pdk])
+            if requirements:
+                files.append(child.requirements_files[pdk])
+            args.append("--child-use=%s%s|%s|%s" % (prefix, field, child.spec, requirements))
     return struct(args = args, files = files)
 
 def _path(file):
@@ -2261,7 +2284,9 @@ def _electromigration_arguments_impl(ctx):
 
     # A block without a spec declares no DC state or activity and has no
     # requirements; the test, given no --spec, requires its target's
-    # opt-out.
+    # opt-out. A parent's children, with what their own targets list, tell
+    # which of the shortfalls in their cells are theirs.
+    children = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file))
     out = _arguments_file(ctx, [
         "check",
         "--cells=" + _rlocationpath(ctx, files[0]),
@@ -2277,6 +2302,11 @@ def _electromigration_arguments_impl(ctx):
         "--known=%s|%s|%s|%s" % (net, layer, entry["at_most"], entry["why"])
         for net, layers in sorted(info.known_overcurrents.get(pdk, {}).items())
         for layer, entry in sorted(layers.items())
+    ] + children.args + [
+        "--known-child=%s|%s|%s|%s|%s" % (field, net, layer, entry["at_most"], entry["why"])
+        for field, child in sorted(info.children.items())
+        for net, layers in sorted(child.known_overcurrents.get(pdk, {}).items())
+        for layer, entry in sorted(layers.items())
     ] + [
         "--simulation-manifest=" + _rlocationpath(ctx, simulations.manifest),
     ] + [
@@ -2288,7 +2318,7 @@ def _electromigration_arguments_impl(ctx):
     ])
     return [DefaultInfo(
         files = depset([out]),
-        runfiles = ctx.runfiles(files = [out] + files + [simulations.manifest] + simulations.results + simulations.mismatch_results),
+        runfiles = ctx.runfiles(files = [out] + files + children.files + [simulations.manifest] + simulations.results + simulations.mismatch_results),
     )]
 
 # The electromigration test's arguments, a file of them, one a line, which
@@ -2297,9 +2327,10 @@ def _electromigration_arguments_impl(ctx):
 # layout action drew and its process, from the layout's LedareLayoutInfo;
 # the block's label, generator, spec, parameters and requirements on the
 # process, its target's no_electromigration_check and its
-# known_overcurrents there, from its LedareBlockInfo; and the DC states' and
-# the activities' simulations, from the pool. With those files in its
-# runfiles.
+# known_overcurrents there, and its children, each with what its own
+# target's known_overcurrents lists there, from its LedareBlockInfo; and
+# the DC states' and the activities' simulations, from the pool. With
+# those files in its runfiles.
 _electromigration_arguments = rule(
     implementation = _electromigration_arguments_impl,
     attrs = {
@@ -2832,7 +2863,14 @@ def _children_arguments_impl(ctx):
             "--spec=" + info.spec,
             "--requirements-file=" + _rlocationpath(ctx, files[1]),
         ]
-    passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file))
+
+    # Why it has no electromigration check, its target's opt-out or that it
+    # has no layout, exempts its children from `cooler`, as each child's
+    # own exempts it.
+    unchecked = info.no_electromigration_check or ("" if info.layout else "it has no layout")
+    if unchecked:
+        args.append("--no-electromigration-check=" + unchecked)
+    passed = _child_arguments(info.children, pdk, lambda file: _rlocationpath(ctx, file), uses = True)
     out = _arguments_file(ctx, args + passed.args + _other_arguments(target))
     return [DefaultInfo(
         files = depset([out]),
@@ -2842,7 +2880,8 @@ def _children_arguments_impl(ctx):
 # The children test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ic/ledare/children.py): the
 # block's label, generator and parameters on the process, its spec and
-# requirements there, if it has a spec, and its children, from its
+# requirements there, if it has a spec, why it has no electromigration
+# check, if it has none, and its children with their uses, from its
 # LedareBlockInfo; and the label, declared generator and source modules of
 # each other block that it depends on, which the `_depended_on` aspect
 # gathers. With the files in its runfiles.
@@ -3100,21 +3139,24 @@ def _qualification_table(name, table, reports, tags):
         deps = deps,
     )
 
-# The rules that write the arguments of a golden test, a sweep and the
-# electromigration test, and that build a parent's or a variant's
-# parameters and a variant's requirements, for Ledare's own analysis tests
-# (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
-# ic/ledare/variant_test), which make them on their own to test how they
-# fail, a variant's parameters from its block's target alone, or the
-# electromigration test's arguments from a block's provider with
-# shortfalls that no fixture has: made by the macros, a failing one would
-# break every test that reads it. Blocks use the macros.
+# The rules that write the arguments of a golden test, a sweep, the
+# electromigration test and the children test, and that build a parent's
+# or a variant's parameters and a variant's requirements, for Ledare's own
+# analysis tests (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
+# ic/ledare/variant_test, ic/framework_tests), which make them on their
+# own to test how they fail, a variant's parameters from its block's
+# target alone, the electromigration test's arguments from a block's
+# provider with shortfalls that no fixture has, or the children test's of
+# a real parent whose children state lifetimes, which no fixture's do:
+# made by the macros, a failing one would break every test that reads it,
+# and a block's are private to its package. Blocks use the macros.
 rules_for_tests = struct(
     block_parameters = _block_parameters,
     variant_requirements = _variant_requirements,
     golden_arguments = _golden_arguments,
     sweep_arguments = _sweep_arguments,
     electromigration_arguments = _electromigration_arguments,
+    children_arguments = _children_arguments,
 )
 
 def _explain_arguments_impl(ctx):

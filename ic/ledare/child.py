@@ -8,23 +8,31 @@ BUILD writes each child from the child's LedareBlockInfo as one argument,
 `--child=<field>|<target>|<module:function>|<path>`: the field of the
 parent's parameters that it fills in, its label, its generator and its
 built parameter file on the process (see `_block_parameters` in
-ic/ledare/ledare.bzl). It writes each other block that the parent depends
-on as `--other=<target>|<module:function>|<module>,...`: its label, its
-declared generator and the modules of its sources (`_other_arguments`).
+ic/ledare/ledare.bzl); for the children test, each followed by
+`--child-use=<field>|<module:Class>|<requirements path>`, the child's
+use: its spec and its requirements on the process, which the test's
+`cooler` reads, the path empty for a child that has no electromigration
+check, which states no lifetime: whose target lists
+no_electromigration_check, or that has no layout (`_child_arguments`).
+It writes each other block that
+the parent depends on as `--other=<target>|<module:function>|<module>,...`:
+its label, its declared generator and the modules of its sources
+(`_other_arguments`).
 """
 
 from __future__ import annotations
 
 import importlib
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from google.protobuf.message import Message
 
-from ic.ledare import parameters
+from ic.ledare import parameters, requirements
 from ic.ledare.schematic.schematic import Generator
+from ic.ledare.spec.spec import Spec
 
 
 @dataclass(frozen=True)
@@ -32,7 +40,9 @@ class Child:
     """A child of the parent: the field of the parent's parameters that it
     fills in, its target, its generator ("module:function", `reference`,
     and the generator itself), and its parameters on the process, read
-    from the file at `path`."""
+    from the file at `path`; and where BUILD gives it, its use: its spec
+    ("module:Class") and its requirements on the process, read through the
+    spec's requirements type."""
 
     field: str
     target: str
@@ -41,6 +51,13 @@ class Child:
     generator: Generator[Any]
     path: str
     parameters: Message
+    # The child's spec, "" where BUILD doesn't give the child's use (to the
+    # merger, a sweep and the electromigration test); and its requirements,
+    # None there and for a child that has no electromigration check, which
+    # states no lifetime: whose target lists no_electromigration_check, or
+    # that has no layout.
+    spec: str = ""
+    requirements: Message | None = None
 
     def describe(self) -> str:
         return f"{self.field} ({self.target})"
@@ -71,6 +88,54 @@ def parse(argument: str, locate: Callable[[str], Path] = Path) -> Child:
         path,
         parameters.parse(locate(path).read_text(), made.parameters_type, path),
     )
+
+
+def with_uses(
+    children: Sequence[Child],
+    uses: Sequence[str],
+    locate: Callable[[str], Path] = Path,
+) -> list[Child]:
+    """`children` with their uses, from `--child-use` arguments,
+    "<field>|<module:Class>|<requirements path>": each child's spec and its
+    requirements, read from the file that `locate` finds through the
+    spec's requirements type, or none for an empty path. Raises ValueError
+    for a use of no child's field, two of one, and a child without one."""
+    found: dict[str, tuple[str, str]] = {}
+    for argument in uses:
+        field, spec, path = argument.split("|")
+        if field in found:
+            raise ValueError(f"--child-use gives {field}'s use twice")
+        found[field] = (spec, path)
+    fields = {child.field for child in children}
+    if stray := sorted(set(found) - fields):
+        raise ValueError(f"--child-use names no child's field: {', '.join(stray)}")
+    if missing := sorted(fields - set(found)):
+        raise ValueError(f"--child-use gives no use of {', '.join(missing)}")
+    return [
+        replace(
+            child,
+            spec=found[child.field][0],
+            requirements=requirements.read(
+                spec_class(found[child.field][0]),
+                locate(found[child.field][1]),
+                child.target,
+            )
+            if found[child.field][1]
+            else None,
+        )
+        for child in children
+    ]
+
+
+def spec_class(reference: str) -> type[Spec[Any, Any]]:
+    """The spec class that `reference`, "module:Class", names."""
+    module_name, _, attribute = reference.partition(":")
+    if not attribute:
+        raise ValueError(f"expected module:Class, got {reference!r}")
+    imported = getattr(importlib.import_module(module_name), attribute)
+    if not (isinstance(imported, type) and issubclass(imported, Spec)):
+        raise TypeError(f"{reference} is not a Spec")
+    return imported
 
 
 @dataclass(frozen=True)

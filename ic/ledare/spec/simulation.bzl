@@ -349,7 +349,7 @@ def _electromigration_simulations_impl(ctx):
         ] + (["--spec=" + info.spec] if info.spec else []),
         parameters_file = info.parameters_files[pdk],
         requirements_file = info.requirements_files[pdk] if info.spec else None,
-        files = [("--circuit", layout.circuit), ("--cells", layout.cells)],
+        files = [("--circuit", layout.circuit)],
         schedule = _ELECTROMIGRATION_SCHEDULE,
     )
 
@@ -359,11 +359,13 @@ def _electromigration_simulations_impl(ctx):
 # that its use states and every MOSFET corner with every passive corner, a
 # bench of each a condition, planned by `runner` on the layout's process
 # from the block's parameters and requirements there, which it reads from
-# the block's LedareBlockInfo, and from the layout's circuit and cells,
-# which it reads from the layout's LedareLayoutInfo. It plans none where the
-# check simulates nothing (a block whose spec declares no DC state and no
-# activity, or a cell that places others) or fails before simulating (a
-# PDK without limits, a use that states no lifetime).
+# the block's LedareBlockInfo, and from the layout's circuit, which it
+# reads from the layout's LedareLayoutInfo: the currents are the circuit's
+# and the use's, not the drawn cells', so a layout that draws the same
+# circuit otherwise simulates nothing again. It plans none where the check
+# simulates nothing (a block whose spec declares no DC state and no
+# activity) or fails before simulating (a PDK without limits, a use that
+# states no lifetime).
 electromigration_simulations = rule(
     implementation = _electromigration_simulations_impl,
     attrs = dict(_ATTRS, **{

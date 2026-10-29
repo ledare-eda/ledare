@@ -34,12 +34,24 @@ and reports what this test would fail for rather than failing
 (`undeclared`, which ic/ledare/sweep/sweep.py calls): a sweep may vary a
 child's fields.
 
+The test also checks that each child's use runs no cooler than the
+block's (`cooler`): a die has one temperature, so each child's use states
+a junction temperature at least the block's, and where a child's supply
+port joins one of the block's supply ports' nets, supplies that cover the
+block's range, as its requirements' `ledare.Electromigration` states them
+(decisions/specs.md, "A child's use runs no cooler than its parent's, ...").
+A child that has no electromigration check, whose target lists
+no_electromigration_check or that has no layout, states none and is
+exempt, and so is every child of a block that has none.
+
 Usage (see `_children_test` in ic/ledare/ledare.bzl):
 
     children --block=<label> --generator=module:function --pdk=<pdk>
              --parameters-file=<rlocation>
              [--spec=module:Class [--requirements-file=<rlocation>]]
-             [--child=<field>|<target>|<module:function>|<rlocation> ...]
+             [--no-electromigration-check=<why>]
+             [--child=<field>|<target>|<module:function>|<rlocation>
+              --child-use=<field>|<module:Class>|<rlocation or ""> ...]
              [--other=<target>|<module:function>|<module>,... ...]
 
 An argument `@<rlocation>` is a file of arguments, one a line, named by its
@@ -50,9 +62,8 @@ block, of its children and of the blocks that it depends on.
 from __future__ import annotations
 
 import argparse
-import importlib
 import sys
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -65,6 +76,8 @@ from ic.ledare import arguments, parameters
 from ic.ledare import child as child_lib
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.child import Child, Other
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.parameters_pb2 import Electromigration
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Block, Generator, Origin
 from ic.ledare.spec import preparation
@@ -270,6 +283,156 @@ def _problem(
     )
 
 
+@dataclass(frozen=True)
+class Parent:
+    """The block whose children the test checks, as `cooler` reads it: its
+    target, the process, its generator, its schematic there, and its
+    requirements there, None where it has no electromigration check, whose
+    target lists no_electromigration_check or that has no layout, which
+    exempts its children."""
+
+    target: str
+    pdk: str
+    generator: Generator[Any]
+    schematic: Block
+    requirements: Message | None
+
+
+def cooler(
+    parent: Parent, children: Sequence[Child], others: Sequence[Other] = ()
+) -> list[str]:
+    """What the uses of `children`, the parent's, which give their uses
+    (`Child.spec`), state of where their chips run for their lifetimes
+    that a die doesn't allow, against the parent's, as their requirements'
+    `ledare.Electromigration` states them, found by its type: a junction
+    temperature cooler than the parent's, as a die has one; and where the
+    child's supply port joins one of the parent's supply ports' nets
+    (`supplied`), supplies that don't cover the parent's, from its lowest
+    to its highest, as on one supply the child sees what the parent does. A
+    child that has no electromigration check (no requirements), whose target
+    lists no_electromigration_check or that has no layout, is exempt, and so
+    is every child of a parent that has none. `others` are the other blocks
+    that the parent depends on, as `misplaced` takes them, inside whose
+    modules it doesn't look. A use that states no lifetime where it must is
+    named too."""
+    for child in children:
+        if not child.spec:
+            raise ValueError(
+                f"{child.describe()}: no --child-use gives its use, its spec and "
+                "its requirements, which cooler reads"
+            )
+    checked = [child for child in children if child.requirements is not None]
+    if parent.requirements is None or not checked:
+        return []
+    try:
+        stated = requirements_lib.lifetime(
+            parent.requirements, parent.target, parent.pdk
+        )
+    except requirements_lib.RequirementError as error:
+        return [str(error)]
+    joined = supplied(parent.schematic, parent.generator, children, others)
+    problems: list[str] = []
+    for child in checked:
+        assert child.requirements is not None
+        try:
+            own = requirements_lib.lifetime(
+                child.requirements, child.target, parent.pdk
+            )
+        except requirements_lib.RequirementError as error:
+            problems.append(str(error))
+            continue
+        hot, cold = stated.temperature.celsius, own.temperature.celsius
+        if cold < hot:
+            problems.append(
+                f"{child.describe()} states a junction temperature of {cold:g} °C, "
+                f"cooler than {parent.target}'s {hot:g} °C on {parent.pdk}: a die "
+                "has one temperature, so the child's target would be qualified "
+                "for a longer life than it gets there; place a variant of it "
+                "that states the parent's"
+            )
+        joins = joined.get(child.field, [])
+        if joins and not _covers(own, stated):
+            instance, port, net = joins[0]
+            more = len(joins) - 1
+            problems.append(
+                f"{child.describe()} states supplies of {_scales(own)} of the "
+                f"nominal, which don't cover {parent.target}'s {_scales(stated)} "
+                f"on {parent.pdk}, though {instance}'s supply port {port} joins "
+                f"the parent's supply {net}"
+                + (
+                    f" (and {more} more instance{'s' if more > 1 else ''})"
+                    if more
+                    else ""
+                )
+                + ": place a variant of it that states the parent's range"
+            )
+    return problems
+
+
+def _covers(child: Electromigration, parent: Electromigration) -> bool:
+    """Whether `child`'s supplies reach from at most the parent's lowest
+    to at least its highest."""
+    return min(child.supply_scales) <= min(parent.supply_scales) and max(
+        child.supply_scales
+    ) >= max(parent.supply_scales)
+
+
+def _scales(use: Electromigration) -> str:
+    """A use's supplies, for people: "0.9 to 1.1"."""
+    low, high = min(use.supply_scales), max(use.supply_scales)
+    return f"{low:g}" if low == high else f"{low:g} to {high:g}"
+
+
+def supplied(
+    schematic: Block,
+    generator: Generator[Any],
+    children: Sequence[Child],
+    others: Sequence[Other] = (),
+) -> dict[str, list[tuple[str, str, str]]]:
+    """Where a child's supply port joins one of the supply ports' nets of
+    `schematic`, the parent's, made by `generator`: by the child's field,
+    each instance of it, by its path in the schematic, with the port and
+    the parent's net, through the parent's own modules (`misplaced`'s
+    classes) and not into another block's. A port is a supply by its role
+    (`supply`), not a ground (`ground`), whose supply no use scales."""
+    found: dict[str, list[tuple[str, str, str]]] = {}
+    supplies = {
+        port.name
+        for port in schematic.module.ports
+        if port.role == circuit_pb2.Port.SUPPLY
+    }
+
+    def visit(block: Block, prefix: str, outer: Mapping[str, str]) -> None:
+        connections = {i.name: i.connections for i in block.module.netlist.instances}
+        for name, placed in sorted(block.blocks.items()):
+            nets = {c.port: outer.get(c.net, "") for c in connections[name]}
+            origin = placed.origin
+            problem = (
+                "own"
+                if origin is None
+                else _problem(origin, generator, children, others, None)
+            )
+            if problem == "child's":
+                assert origin is not None
+                child = next(
+                    c
+                    for c in children
+                    if c.generator is origin.generator
+                    and c.parameters == origin.parameters
+                )
+                for port in placed.module.ports:
+                    net = nets.get(port.name, "")
+                    if port.role == circuit_pb2.Port.SUPPLY and net in supplies:
+                        found.setdefault(child.field, []).append(
+                            (prefix + name, port.name, net)
+                        )
+            elif problem == "own":
+                visit(placed, f"{prefix}{name}/", nets)
+
+    visit(schematic, "", {net: net for net in supplies})
+    return found
+
+
 def _text(value: object) -> str:
     """A field's value as a line of text."""
     if isinstance(value, Message):
@@ -364,7 +527,9 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument("--parameters-file", required=True)
     parser.add_argument("--spec")
     parser.add_argument("--requirements-file")
+    parser.add_argument("--no-electromigration-check", default="")
     parser.add_argument("--child", action="append", default=[])
+    parser.add_argument("--child-use", action="append", default=[])
     parser.add_argument("--other", action="append", default=[])
     args = arguments.parse(parser, argv)
     if args.requirements_file and not args.spec:
@@ -376,15 +541,17 @@ def main(argv: Sequence[str]) -> int:
         generator.parameters_type,
         args.parameters_file,
     )
-    children = [child_lib.parse(argument, _runfile) for argument in args.child]
+    children = child_lib.with_uses(
+        [child_lib.parse(argument, _runfile) for argument in args.child],
+        args.child_use,
+        _runfile,
+    )
     others = [child_lib.other(argument) for argument in args.other]
     schematic = generator(params, pdk)
     roots = [("", schematic)]
+    requirements: Message | None = None
     if args.spec:
-        module_name, _, attribute = args.spec.partition(":")
-        spec_class = getattr(importlib.import_module(module_name), attribute)
-        if not (isinstance(spec_class, type) and issubclass(spec_class, spec_lib.Spec)):
-            raise TypeError(f"{args.spec} is not a Spec")
+        spec_class = child_lib.spec_class(args.spec)
         requirements = requirements_lib.read(
             spec_class,
             _runfile(args.requirements_file) if args.requirements_file else None,
@@ -401,6 +568,25 @@ def main(argv: Sequence[str]) -> int:
         )
         for problem in problems:
             print(f"  {problem}")
+    hotter = cooler(
+        Parent(
+            args.block,
+            pdk.name,
+            generator,
+            schematic,
+            None if args.no_electromigration_check else requirements,
+        ),
+        children,
+        others,
+    )
+    if hotter:
+        print(
+            f"{name} places children whose uses run cooler than its own, or "
+            "on less of its supplies' range, or state no lifetime:"
+        )
+        for problem in hotter:
+            print(f"  {problem}")
+    if problems or hotter:
         return 1
     where = "the schematic" + (
         f" and {len(roots) - 1} benches" if len(roots) > 1 else ""

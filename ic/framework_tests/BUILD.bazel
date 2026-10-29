@@ -1,7 +1,7 @@
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test")
-load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test")
+load("//ic/ledare:ledare.bzl", "layout_golden_test", "picture_explain_test", "rules_for_tests")
 load("//ic/ledare/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 
 # Tests of Ledare that use real blocks as specimens (README.md). Nothing
@@ -835,4 +835,43 @@ fails_to_build_test(
     name = "without_spec_gds_test",
     message = "//ic/blocks/dac_comparator:dac_comparator has no spec, so nothing can judge it, and its layout can't be used until it has one",
     target_under_test = "//ic/blocks/dac_comparator:dac_comparator_gf180mcuD_gds",
+)
+
+# The children test's arguments of a parent with a layout whose children
+# have layouts and state lifetimes, the buffer's on gf180mcuD, which no
+# fixture of Ledare's is: each child's use, its spec and its requirements
+# (`--child-use`), which `cooler` reads, and no reason that the buffer has
+# no electromigration check, as it has one. Written apart from the
+# buffer's own, which are private to its package, by the same rule.
+rules_for_tests.children_arguments(
+    name = "buffer_children_arguments",
+    testonly = True,
+    block = "//ic/blocks/buffer",
+    pdk = "gf180mcuD",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "buffer_children_arguments_test",
+    arguments = [
+        "--block=//ic/blocks/buffer:buffer",
+        "--generator=ic.blocks.buffer.buffer:buffer",
+        "--pdk=gf180mcuD",
+        "--parameters-file=_main/ic/blocks/buffer/buffer_gf180mcuD_parameters.textproto",
+        "--spec=ic.blocks.buffer.buffer_spec:BufferSpec",
+        "--requirements-file=_main/ic/blocks/buffer/buffer_gf180mcuD_requirements.textproto",
+        "--child=first|//ic/blocks/inverter:inverter|ic.blocks.inverter.inverter:inverter|_main/ic/blocks/inverter/parameters/gf180mcuD.textproto",
+        "--child-use=first|ic.blocks.inverter.inverter_spec:InverterSpec|_main/ic/blocks/inverter/inverter_gf180mcuD_requirements.textproto",
+        "--child=second|//ic/blocks/buffer:inverter_x3|ic.blocks.inverter.inverter:inverter|_main/ic/blocks/buffer/inverter_x3_gf180mcuD_parameters.textproto",
+        "--child-use=second|ic.blocks.inverter.inverter_spec:InverterSpec|_main/ic/blocks/buffer/inverter_x3_gf180mcuD_requirements.textproto",
+        "--other=//ic/blocks/inverter:inverter|ic.blocks.inverter.inverter:inverter|ic.blocks.inverter.inverter,ic.blocks.inverter.inverter_bench,ic.blocks.inverter.inverter_layout,ic.blocks.inverter.inverter_spec",
+        "--other=//ic/blocks/buffer:inverter_x3|ic.blocks.inverter.inverter:inverter|ic.blocks.inverter.inverter,ic.blocks.inverter.inverter_bench,ic.blocks.inverter.inverter_layout,ic.blocks.inverter.inverter_spec",
+    ],
+    files = [
+        "--child",
+        "--child-use",
+        "--parameters-file",
+        "--requirements-file",
+    ],
+    target_under_test = ":buffer_children_arguments",
 )

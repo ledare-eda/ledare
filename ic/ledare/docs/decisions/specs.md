@@ -232,9 +232,10 @@ nominal supply as `supplies()` takes them, are a `ledare.Electromigration`
 (ic/ledare/parameters.proto), a field of the block's requirements message,
 of any name, which the electromigration test (verification.md, "A
 layout's wires and cuts are held to the PDK's electromigration limits
-...") finds among the message's top-level fields by its type
-(`message_type.full_name`), as the layout finds `ledare.EdgePin` fields,
-never by a field's name; a field inside another message isn't found. Two
+...") and the children test (below) find among the message's top-level
+fields by its type (`message_type.full_name`; `requirements.lifetime`),
+as the layout finds `ledare.EdgePin` fields, never by a field's name; a
+field inside another message isn't found. Two
 such fields, none on a target that doesn't list
 `no_electromigration_check`, one that the use's file doesn't set
 (`HasField`, so that a stated 0 °C stays apart from none), and one
@@ -267,6 +268,51 @@ to 1.1 applied by the check (a framework constant that no one names); the
 union of the supplies at which the spec tests (chosen per test for what
 each measures, and no operating range); the temperature in
 `@operating_point` or in the PDK's descriptor (it is the use's).
+
+**A child's use runs no cooler than its parent's, and on at least its
+parent's supplies where it joins them, which the parent's children test
+checks (decided by the user).** A die has one temperature, so a child
+can't run cooler than the block that places it, and every use of a block
+is a target whose suite qualifies it at that use's requirements
+(blocks.md, "Every use of a block depends on a declared target, ..."): a
+child target that stated a cooler junction would be qualified for a
+longer life than it gets. So the parent's `<name>_<pdk>_children` test
+(`cooler` in ic/ledare/children.py, beside `misplaced`) fails, naming
+both targets and both temperatures, for a child whose
+`ledare.Electromigration` states a cooler temperature than the
+parent's, and, where one of the child's `SUPPLY` ports joins one of the
+parent's `SUPPLY` ports' nets, in the parent's schematic or through
+modules of its own code (an array's unit cell), for a child whose
+`supply_scales` don't reach from the parent's lowest to its highest; a
+child on another domain, as on the power switch's switched `vvdd`, and
+a ground, whose supply no use scales, needn't. The remedy is a variant of
+the child for that use. The test checks and doesn't inherit: each use
+still states its own. A use that has no electromigration check states no
+lifetime and is exempt, and so is every child of a parent that has
+none: one whose target lists `no_electromigration_check`, as decided,
+and, decided on step 6 of proposals/electromigration.md (!256), one
+without a layout, whose wires nothing holds to the limits and which
+can't list the opt-out. The children test reads each child's use from BUILD
+(`--child-use=<field>|<spec>|<requirements>`, beside its `--child`, the
+requirements empty for a child without a check), its spec and its
+requirements on the process, which the children's structs of the
+parent's LedareBlockInfo carry, and the parent's reason, if it has no
+check (`--no-electromigration-check`); only the children test gets a
+child's requirements, so that a change to them rebuilds no parent's
+parameters. ic/framework_tests's `buffer_children_arguments_test` checks
+what BUILD writes of a parent whose children state lifetimes, so that
+wiring that left out a use, or exempted a parent with a check, can't
+leave `cooler` checking nothing unseen. The buffer and its stages state one chip's lifetime
+(`_SHARED` in its BUILD.bazel, the inverter's own files alike), so they
+pass. *Rejected:* no check (a parent at 125 °C could place a child
+target checked for 85 °C); the parent's temperature inherited by its
+children (a child target's requirement would no longer say what its own
+suite checks); the check in the parent's electromigration test (the
+children test already reads every child target, and which targets a
+parent may use is its question); supplies checked between every child
+and parent (a child on another domain needn't share its parent's range);
+a use without a layout required to state a lifetime that nothing reads,
+or allowed the opt-out (it opts out of no check).
 
 ## Qualification tables
 

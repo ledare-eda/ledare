@@ -38,7 +38,11 @@ What belongs here, for any block:
 - the tools run on a real block, as `sweep_inverter_test` sweeps the
   inverter, and `sweep_buffer_test` the buffer from the arguments that its
   target writes, whose variant with a wider second stage places a cell
-  that no target declares.
+  that no target declares;
+- what a check's rule writes of a real block that no fixture of Ledare's
+  is like: `buffer_children_arguments_test`, the children test's
+  arguments of a parent whose children state lifetimes, which its
+  `cooler` reads.
 
 A test here that reads a block's parameters or requirements depends on
 the block's parameters library, `//ic/blocks/<block>:<block>_parameters`

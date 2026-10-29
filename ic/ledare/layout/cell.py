@@ -304,6 +304,44 @@ class Cell:
         return digest.hexdigest()
 
 
+class Nets:
+    """The nets of the cells placed in a cell, at every level, as the cell
+    names them: a placed block's port by the net that its instance joins it
+    to, and its other nets by their path, "X1/mid", as `Cell.flat` names
+    the paths of its shapes. The cells are named after the modules of
+    `package`, whose instances are named as the cells' instances are."""
+
+    def __init__(self, cell: Cell, package: circuit_pb2.Package) -> None:
+        self._modules = {module.name: module for module in package.modules}
+        # Each placed cell's ports as the cell names them, and the prefix of
+        # its other nets, by its path.
+        self._names: dict[str, tuple[dict[str, str], str]] = {}
+        self._visit(cell, "", {}, "")
+
+    def _visit(self, cell: Cell, path: str, outer: dict[str, str], prefix: str) -> None:
+        self._names[path] = (outer, prefix)
+        module = self._modules.get(cell.name)
+        if module is None or not module.HasField("netlist"):
+            return
+        connections = {
+            i.name: {c.port: self.net(path, c.net) for c in i.connections}
+            for i in module.netlist.instances
+        }
+        for instance in cell.instances:
+            self._visit(
+                instance.cell,
+                f"{path}/{instance.name}" if path else instance.name,
+                connections.get(instance.name, {}),
+                f"{prefix}{instance.name}/",
+            )
+
+    def net(self, path: str, net: str) -> str:
+        """Net `net` of the cell placed at `path`, as the cell names it; ""
+        for no net."""
+        outer, prefix = self._names.get(path, ({}, f"{path}/" if path else ""))
+        return outer.get(net, prefix + net) if net else ""
+
+
 def from_library(library: cell_pb2.Library) -> Cell:
     """The top cell of `library`, with the cells it places, as Python
     objects."""

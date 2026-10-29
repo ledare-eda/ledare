@@ -4,7 +4,7 @@ ic/ledare/layout and ic/ledare/sweep: its schematic and its layout
 supply so that both MOSFETs conduct, a spec that declares an activity, its
 input cycling into a load, and one that refuses both, a use's lifetime
 (electromigration_case.proto), and a layout whose net's current has no way
-out."""
+out; and a chain of two of them, a block of blocks, with its layout."""
 
 from __future__ import annotations
 
@@ -53,6 +53,27 @@ def inverter(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
 @layout(schematic=inverter)
 def inverter_layout(p: units_pb2.Length, layout: Layout) -> None:
     draw_inverter(layout)
+
+
+@generator(
+    parameters=units_pb2.Length,
+    ports=[inp("a"), out("y"), supply("vdd"), ground("vss")],
+)
+def chain(p: units_pb2.Length, pdk: pdk_lib.Pdk, netlist: Netlist) -> None:
+    """Two of the inverters, each `p` wide, X1 driving X2 through mid."""
+    netlist.add("X1", inverter(p, pdk), a="a", y="mid", vdd="vdd", vss="vss")
+    netlist.add("X2", inverter(p, pdk), a="mid", y="y", vdd="vdd", vss="vss")
+
+
+@layout(schematic=chain)
+def chain_layout(p: units_pb2.Length, layout: Layout) -> None:
+    """X2 2 um to the right of X1, their pins joined by net with `m4`
+    wires across them, each a port's pin."""
+    x1 = layout.instance("X1", inverter_layout)
+    x2 = layout.instance("X2", inverter_layout)
+    x2.place(left=x1.bbox.x1 + 2000, bottom=x1.bbox.y0)
+    for net in ("vss", "a", "mid", "y", "vdd"):
+        layout.connect(net)
 
 
 def midway_bench(dut: Block, condition: Condition) -> Block:

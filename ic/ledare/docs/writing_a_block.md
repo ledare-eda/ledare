@@ -163,7 +163,8 @@ max_area { square_meters: 30.5e-12 }
   the only temperature that SKY130's limits cover, at supplies of 0.9,
   1.0 and 1.1, each value's source in its comment, as `SAR_ADC` states
   the SAR ADC's blocks'), or the test fails, naming the target, the PDK
-  and the field
+  and the field, and a child's no cooler than its parent's (see [Blocks
+  of blocks](#blocks-of-blocks))
   ([decisions/specs.md](decisions/specs.md#requirements)):
 
   ```text
@@ -953,9 +954,9 @@ refuses DC states and activities (`no_operating_point` and
 `no_activity`) or a block without a spec, says so, with why,
 `no_electromigration_check = "why"`, the same on every PDK, which the
 test requires there and refuses where the spec declares either; it then
-reports the block as unchecked, as it does for a block that places
-others (until step 6 of proposals/electromigration.md). A variant
-states both of its own.
+reports the block as unchecked. A block that places others is measured
+with its children's cells, flat (see [Blocks of blocks](#blocks-of-blocks)).
+A variant states both of its own.
 
 Once for all PDKs, `:inverter_layout_golden` checks that what the layout
 generator draws from the parameters on each PDK has the hashes in
@@ -1299,6 +1300,28 @@ a known post-layout failure has: declaring a variant is the fix. A sweep
 may vary a child's fields, and reports each instance that the children
 test would fail for, without failing (see "Children" in
 [sweeps.md](sweeps.md#children)).
+
+The children test also checks that each child's use runs no cooler than
+the parent's, as a die has one temperature: its requirements'
+`ledare.Electromigration` states a junction temperature at least the
+parent's, and where its supply port joins one of the parent's supply
+ports' nets, supplies that cover the parent's, from the lowest to the
+highest. A child, or a parent, without an electromigration check, whose
+target lists `no_electromigration_check` or that has no layout, states
+none and is exempt. Each use still states its own, which a family of
+blocks shares in its BUILD file, as the buffer and its second stage share
+`_SHARED`; a child stated cooler needs a variant for the parent's use.
+
+The parent's electromigration test measures its cell flat: every shape
+of its children's cells, on its nets as the parent names them, a child's
+other nets by their path ("X1/mid"), with its own pins, where a parent
+joins it, and its states' and activities' currents through every device
+at every level, so that its children's wires carry what it puts through
+them, which their own tests don't measure. Every wire over its limit is
+the parent's, which lists it in its own `known_overcurrents`, in a
+child's cell too: the parent's test has no figure of the child's own to
+compare with. The report names the instance whose cell holds it, and
+the child whose own target lists it too.
 
 The schematic places the blocks its generator returns, connected by
 pin lists, whose bracketed pins are on the nets of their names:
