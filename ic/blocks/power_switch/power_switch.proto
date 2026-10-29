@@ -43,5 +43,5 @@ message PowerSwitchRequirements {
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ic/ledare/layout/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
-  ledare.Electromigration electromigration = 6;
+  ledare.Lifetime lifetime = 6;
 }

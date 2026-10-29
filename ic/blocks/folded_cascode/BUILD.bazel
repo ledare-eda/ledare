@@ -82,9 +82,9 @@ ledare_block(
     requirements = {
         process: {
             "converter_bits": SAR_ADC[process]["converter_bits"],
-            "electromigration": SAR_ADC[process]["electromigration"],
             "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
             "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
+            "lifetime": SAR_ADC[process]["lifetime"],
             "load": SAR_ADC[process]["stage_load"],
             "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
             "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],

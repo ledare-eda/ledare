@@ -34,5 +34,5 @@ message BufferRequirements {
   // Where the use's chip runs for its lifetime: the junction temperature and
   // the supplies, at which the electromigration check holds the layout's
   // wires and cuts to the PDK's limits (ic/ledare/layout/electromigration).
-  ledare.Electromigration electromigration = 6;
+  ledare.Lifetime lifetime = 6;
 }

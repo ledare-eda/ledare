@@ -56,7 +56,7 @@ message OtaRequirements {
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ic/ledare/layout/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
-  ledare.Electromigration electromigration = 11;
+  ledare.Lifetime lifetime = 11;
 }
 
 // What a use requires of ota_low_offset, the OTA as the buffer of a
@@ -96,5 +96,5 @@ message OtaLowOffsetRequirements {
   // the supplies, which the electromigration check holds the layout's wires
   // and cuts to (ic/ledare/layout/electromigration): stated on each
   // process whose descriptor gives electromigration limits.
-  ledare.Electromigration electromigration = 11;
+  ledare.Lifetime lifetime = 11;
 }

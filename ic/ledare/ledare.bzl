@@ -1220,7 +1220,7 @@ def ledare_block(
       wires and cuts, at each DC state and over each activity's period that
       the block's spec declares, at every MOSFET corner with every passive
       corner and each supply that the use's requirements state (a field of
-      type `ledare.Electromigration`), is within the PDK's limits at the
+      type `ledare.Lifetime`), is within the PDK's limits at the
       junction temperature that they state, but for the shortfalls
       that `known_overcurrents` lists; or, where its
       target lists `no_electromigration_check`, that it is unchecked (see

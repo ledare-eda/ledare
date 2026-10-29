@@ -1492,7 +1492,7 @@ The electromigration test (`:strongarm_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the activities that the
 spec declares (`@activity`), at every corner and 0.9, 1.0 and 1.1 of the
 supply, at the SAR ADC's chip's temperature (`SAR_ADC`'s
-`electromigration`: 125 °C on gf180mcuD, 90 °C on sky130A): the
+`lifetime`: 125 °C on gf180mcuD, 90 °C on sky130A): the
 comparator clocked without pause at its use's clock, deciding the
 smallest input every cycle, positive or negative, at half the supply or
 at 0.8 of it, the ends of its input range. A run of one decision is what

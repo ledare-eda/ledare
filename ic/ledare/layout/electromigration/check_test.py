@@ -45,7 +45,7 @@ from ic.ledare.layout.electromigration.testing import (
     through_chain,
     through_inverter,
 )
-from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
+from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -84,11 +84,11 @@ def _check_chain(
         chain(p, GF180),
         GF180,
         p,
-        requirements=Lifetime(lifetime=lifetime(scales=(1.0,))),
+        requirements=Use(lifetime=lifetime(scales=(1.0,))),
     )
 
     def simulate(
-        spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+        spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
     ) -> dict[At, Measured]:
         return {
             At("midway", c.describe()): through_chain(first, second) for c in conditions
@@ -304,7 +304,7 @@ class CheckTest(unittest.TestCase):
             inverter(units.um(2), GF180),
             GF180,
             units.um(2),
-            requirements=Lifetime(load=1),
+            requirements=Use(load=1),
         )
         report, (problem,) = check_inverter(bare)
         self.assertIn(
@@ -350,7 +350,7 @@ class CheckTest(unittest.TestCase):
         drawn = {"tt": 1.0, "ll": 1.2, "hh": 0.8, "hl": 0.8, "lh": 1.2}
 
         def simulate(
-            s: Spec[units_pb2.Length, Lifetime], at: Sequence[Condition]
+            s: Spec[units_pb2.Length, Use], at: Sequence[Condition]
         ) -> dict[At, Measured]:
             given.extend(at)
             return {
@@ -376,7 +376,7 @@ class CheckTest(unittest.TestCase):
 
 
 def _unsimulated(
-    spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+    spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
 ) -> dict[At, Measured]:
     raise AssertionError("an unchecked target simulates nothing")
 
@@ -519,7 +519,7 @@ def _held(dut: Block) -> Block:
     return netlist.build("held", [inp("a")])
 
 
-class _Steered(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
+class _Steered(Spec[units_pb2.Length, Use], no_activity="a fixture"):
     """Each input of the pair held above the other in a DC state."""
 
     @operating_point(typical=True)
@@ -535,7 +535,7 @@ class _Steered(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
         return _held(self.dut)
 
 
-class _Slewing(Spec[units_pb2.Length, Lifetime]):
+class _Slewing(Spec[units_pb2.Length, Use]):
     """Both inputs of the pair held above the other in turn, in one
     activity."""
 
@@ -548,7 +548,7 @@ class _Slewing(Spec[units_pb2.Length, Lifetime]):
         raise AssertionError("checking the marks builds nothing")
 
 
-class _OneWay(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
+class _OneWay(Spec[units_pb2.Length, Use], no_activity="a fixture"):
     """inp held above inn, and nothing the other way."""
 
     @operating_point(typical=True)
@@ -560,7 +560,7 @@ class _OneWay(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
         return _held(self.dut)
 
 
-class _Wrong(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
+class _Wrong(Spec[units_pb2.Length, Use], no_activity="a fixture"):
     """A mark on a port that no pair maps to another input."""
 
     @operating_point(typical=True)
@@ -573,7 +573,7 @@ class _Wrong(Spec[units_pb2.Length, Lifetime], no_activity="a fixture"):
 
 
 class _Balanced(
-    Spec[units_pb2.Length, Lifetime],
+    Spec[units_pb2.Length, Use],
     no_activity="a fixture",
     no_steering="a follower of a DC level",
 ):
@@ -683,7 +683,7 @@ class SteeringTest(unittest.TestCase):
             differential_pair(units.um(2), GF180),
             GF180,
             units.um(2),
-            requirements=Lifetime(lifetime=lifetime(125, (1.0,))),
+            requirements=Use(lifetime=lifetime(125, (1.0,))),
         )
         report, problems = check(
             cell, self.inverter, TECH, spec, _Balanced, "//t:inv", "", {}, _unsimulated
@@ -765,11 +765,11 @@ class SteeringTest(unittest.TestCase):
             differential_pair(units.um(2), GF180),
             GF180,
             units.um(2),
-            requirements=Lifetime(lifetime=lifetime(125, (1.0,))),
+            requirements=Use(lifetime=lifetime(125, (1.0,))),
         )
 
         def simulate(
-            spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+            spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
         ) -> dict[At, Measured]:
             return {
                 At(state, condition.describe()): {

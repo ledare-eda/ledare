@@ -22,12 +22,12 @@ from ic.ledare.layout.electromigration.check import check
 from ic.ledare.layout.electromigration.entering import At, Measured
 from ic.ledare.layout.electromigration.network import Exit, Network
 from ic.ledare.layout.electromigration.report import Known
-from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
+from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.inverter_case import draw_inverter
 from ic.ledare.layout.layout import Layout, layout
 from ic.ledare.layout.tech import Tech
-from ic.ledare.parameters_pb2 import Electromigration
+from ic.ledare.parameters_pb2 import Lifetime
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic import parts
 from ic.ledare.schematic.schematic import (
@@ -132,7 +132,7 @@ def toggling(dut: Block, condition: Condition) -> Activity:
 
 
 class BiasedSpec(
-    Spec[units_pb2.Length, Lifetime],
+    Spec[units_pb2.Length, Use],
     no_activity="the inverter held midway, biased at DC",
 ):
     """The inverter's spec, which declares one DC state, `midway`."""
@@ -143,7 +143,7 @@ class BiasedSpec(
 
 
 class LogicSpec(
-    Spec[units_pb2.Length, Lifetime],
+    Spec[units_pb2.Length, Use],
     no_operating_point="CMOS logic: no current at rest but leakage",
 ):
     """The inverter's spec, which refuses DC states and declares an
@@ -155,7 +155,7 @@ class LogicSpec(
 
 
 class IdleSpec(
-    Spec[units_pb2.Length, Lifetime],
+    Spec[units_pb2.Length, Use],
     no_operating_point="CMOS logic: no current at rest but leakage",
     no_activity="a fixture whose input nothing drives",
 ):
@@ -164,9 +164,9 @@ class IdleSpec(
 
 def lifetime(
     celsius: float | None = 125, scales: tuple[float, ...] = (0.9, 1.0, 1.1)
-) -> Electromigration:
+) -> Lifetime:
     """A use's lifetime: its junction temperature, if any, and supplies."""
-    found = Electromigration(supply_scales=scales)
+    found = Lifetime(supply_scales=scales)
     if celsius is not None:
         found.temperature.celsius = celsius
     return found
@@ -295,22 +295,22 @@ def through_chain(first: float, second: float) -> dict[str, dict[str, float]]:
 
 def inverter_spec(
     celsius: float = 125,
-    cls: type[Spec[units_pb2.Length, Lifetime]] = BiasedSpec,
+    cls: type[Spec[units_pb2.Length, Use]] = BiasedSpec,
     pdk: pdk_lib.Pdk = GF180,
     scales: tuple[float, ...] = (0.9, 1.0, 1.1),
-) -> Spec[units_pb2.Length, Lifetime]:
+) -> Spec[units_pb2.Length, Use]:
     """The inverter's spec, of `cls`, 2 um wide, at its use's lifetime."""
     p = units.um(2)
     return cls(
         inverter(p, pdk),
         pdk,
         p,
-        requirements=Lifetime(lifetime=lifetime(celsius, scales)),
+        requirements=Use(lifetime=lifetime(celsius, scales)),
     )
 
 
 def _alike(
-    spec: Spec[units_pb2.Length, Lifetime], conditions: Sequence[Condition]
+    spec: Spec[units_pb2.Length, Use], conditions: Sequence[Condition]
 ) -> dict[At, Measured]:
     """0.1 mA through the inverter at every condition."""
     return {
@@ -320,12 +320,12 @@ def _alike(
 
 
 def check_inverter(
-    spec: Spec[units_pb2.Length, Lifetime] | None,
+    spec: Spec[units_pb2.Length, Use] | None,
     no_check: str = "",
     known: Mapping[tuple[str, str], Known] | None = None,
     tech: Tech = TECH,
     simulate: Callable[
-        [Spec[units_pb2.Length, Lifetime], Sequence[Condition]],
+        [Spec[units_pb2.Length, Use], Sequence[Condition]],
         Mapping[At, Measured],
     ] = _alike,
     without: str = "",

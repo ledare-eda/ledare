@@ -23,7 +23,7 @@ from ic.ledare.layout.electromigration.testing import (
     lifetime,
     without_pins,
 )
-from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
+from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
@@ -357,8 +357,8 @@ class ElectromigrationTest(unittest.TestCase):
         drawn = inverter_layout.draw(p, pdk)
 
         def measured(
-            cls: type[Spec[Length, Lifetime]],
-            requirements: Lifetime,
+            cls: type[Spec[Length, Use]],
+            requirements: Use,
             without: str = "",
         ) -> verification_pb2.ElectromigrationReport:
             instance = cls(drawn.schematic, pdk, p, requirements=requirements)
@@ -370,7 +370,7 @@ class ElectromigrationTest(unittest.TestCase):
                 "//t:inverter",
             )
 
-        report = measured(BiasedSpec, Lifetime(lifetime=lifetime()))
+        report = measured(BiasedSpec, Use(lifetime=lifetime()))
         self.assertEqual(report.error, "")
         self.assertEqual(
             report.conditions,
@@ -392,17 +392,17 @@ class ElectromigrationTest(unittest.TestCase):
         # measure, whatever its target says; a use that states no lifetime,
         # and current with no way out, are the check's error, not the
         # variant's.
-        idle = measured(IdleSpec, Lifetime())
+        idle = measured(IdleSpec, Use())
         self.assertEqual(
             idle.unchecked,
             "its spec declares no DC state and no activity: CMOS logic: no "
             "current at rest but leakage; a fixture whose input nothing drives",
         )
         self.assertEqual(sweep._electromigration(idle), "-")
-        bare = measured(BiasedSpec, Lifetime())
+        bare = measured(BiasedSpec, Use())
         self.assertIn("//t:inverter on gf180mcuD: its requirements don't", bare.error)
         self.assertEqual(sweep._electromigration(bare), "error")
-        pinless = measured(BiasedSpec, Lifetime(lifetime=lifetime()), without="vdd")
+        pinless = measured(BiasedSpec, Use(lifetime=lifetime()), without="vdd")
         self.assertIn(
             "enters a piece of vdd's metal that no pin leads out of", pinless.error
         )

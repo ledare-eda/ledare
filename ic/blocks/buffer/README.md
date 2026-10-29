@@ -182,7 +182,7 @@ fastest clock of any block here, the SAR ADC's comparator's, 200 MHz on
 gf180mcuD and 500 MHz on sky130A; and so is the lifetime, 125 °C and
 90 °C at 0.9 to 1.1 of the supply, one chip's for the buffer and its
 stage, so that the stage states no cooler temperature than the buffer
-(`_RATE`, `_ELECTROMIGRATION` and `_SHARED` in `BUILD.bazel`).
+(`_RATE`, `_LIFETIME` and `_SHARED` in `BUILD.bazel`).
 
 The buffer's electromigration test measures its cell with its stages'
 cells, flat, over its activity: its wires and theirs carry what its

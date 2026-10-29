@@ -22,7 +22,7 @@ from ic.ledare.circuit import circuit_pb2
 from ic.ledare.parameters_pb2 import MosfetSize, NoRequirements
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk.pdk import Pdk
-from ic.ledare.requirements_test_pb2 import Lifetime
+from ic.ledare.requirements_test_pb2 import Use
 from ic.ledare.schematic.schematic import (
     GROUND,
     Block,
@@ -462,16 +462,16 @@ def _own_cell(p: Length, pdk: Pdk) -> Block:
 _OWN_CELL = Generator("own", Length, _own_cell, _PARENT)
 
 
-def _lifetime(celsius: float, low: float = 0.9, high: float = 1.1) -> Lifetime:
+def _lifetime(celsius: float, low: float = 0.9, high: float = 1.1) -> Use:
     """A use's requirements that state its chip's lifetime at `celsius`,
     at supplies from `low` to `high` of the nominal."""
-    found = Lifetime()
+    found = Use()
     found.lifetime.temperature.celsius = celsius
     found.lifetime.supply_scales.extend(sorted({low, 1.0, high}))
     return found
 
 
-def _use(target: str, requirements: Lifetime | None) -> Child:
+def _use(target: str, requirements: Use | None) -> Child:
     """The stage at the short length as a child, `target`, with its use."""
     return replace(
         _child("stage", target, _POWERED, _SHORT),
@@ -480,7 +480,7 @@ def _use(target: str, requirements: Lifetime | None) -> Child:
     )
 
 
-def _parent_of(requirements: Lifetime | None) -> children.Parent:
+def _parent_of(requirements: Use | None) -> children.Parent:
     return children.Parent(
         "//ic/blocks/parent",
         "sky130A",
@@ -544,9 +544,9 @@ class CoolerTest(unittest.TestCase):
         self.assertEqual(cooler(_parent_of(None), [_use("//t:x", _lifetime(85))]), [])
 
     def test_a_use_that_states_no_lifetime(self) -> None:
-        (problem,) = cooler(_parent_of(_lifetime(125)), [_use("//t:x", Lifetime())])
+        (problem,) = cooler(_parent_of(_lifetime(125)), [_use("//t:x", Use())])
         self.assertIn("//t:x on sky130A: its requirements don't set lifetime", problem)
-        (problem,) = cooler(_parent_of(Lifetime()), [_use("//t:x", _lifetime(125))])
+        (problem,) = cooler(_parent_of(Use()), [_use("//t:x", _lifetime(125))])
         self.assertIn(
             "//ic/blocks/parent on sky130A: its requirements don't set", problem
         )
@@ -585,7 +585,7 @@ class CoolerTest(unittest.TestCase):
 
 
 class _LifetimeSpec(
-    Spec[Length, Lifetime],
+    Spec[Length, Use],
     no_operating_point="a fixture of the children test, whose uses it reads",
     no_activity="a fixture of the children test, whose uses it reads",
 ):

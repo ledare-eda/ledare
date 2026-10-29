@@ -166,12 +166,10 @@ numbers (`limits` 1, `deck` 2, `unchecked` 3, `guideline` 4, `source`
 5, which `DescriptorTest` checks), its figures as `limits`, or, for a
 rule that states no figure, a message that names the rule: so the
 field's type changes and its wire and text formats don't. Two have their
-own today, `TapDistance` and `ElectromigrationHazard`, whose name
-`ledare.Electromigration`, a use's requirement, holds until
-proposals/signoff.md's 2b renames that `Lifetime` and this
-`Electromigration`. *Rejected:* a message per hazard now (15
-near-identical messages); a message of figures for every hazard now
-(each check's figures decided before the check that reads them).
+own today, `TapDistance` and `Electromigration`. *Rejected:* a message
+per hazard now (15 near-identical messages); a message of figures for
+every hazard now (each check's figures decided before the check that
+reads them).
 
 **A row of proposals/signoff.md's "What the PDKs don't publish enough to
 check" is a hazard of its own only where no other check covers it, and

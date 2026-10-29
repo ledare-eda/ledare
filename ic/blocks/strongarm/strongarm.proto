@@ -60,5 +60,5 @@ message StrongArmRequirements {
   // the supplies, at which the electromigration check holds the layout's
   // wires and cuts to the PDK's limits over its activities
   // (ic/ledare/layout/electromigration).
-  ledare.Electromigration electromigration = 12;
+  ledare.Lifetime lifetime = 12;
 }

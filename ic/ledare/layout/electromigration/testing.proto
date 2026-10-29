@@ -8,7 +8,7 @@ import "ic/ledare/parameters.proto";
 
 // A use that states where its chip runs for its lifetime, in a field of
 // any name.
-message Lifetime {
-  ledare.Electromigration lifetime = 1;
+message Use {
+  ledare.Lifetime lifetime = 1;
   double load = 2;
 }

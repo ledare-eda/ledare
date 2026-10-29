@@ -26,7 +26,7 @@ from ic.ledare.layout.electromigration.testing import (
     inverter,
     lifetime,
 )
-from ic.ledare.layout.electromigration.testing_pb2 import Lifetime
+from ic.ledare.layout.electromigration.testing_pb2 import Use
 from ic.ledare.spec import preparation_pb2
 
 _TESTING = "ic.ledare.layout.electromigration.testing"
@@ -46,7 +46,7 @@ class _Files:
         self.parameters.write_text(text_format.MessageToString(units.um(2)))
         self.requirements = directory / "requirements.textproto"
         self.requirements.write_text(
-            text_format.MessageToString(Lifetime(lifetime=lifetime()))
+            text_format.MessageToString(Use(lifetime=lifetime()))
         )
 
     def arguments(self, spec: str) -> list[str]:
@@ -80,7 +80,7 @@ class SpecTest(unittest.TestCase):
         spec = _spec(self._args("inverter", "BiasedSpec"), GF180, package, Path)
         self.assertIsInstance(spec, BiasedSpec)
         self.assertEqual(spec.dut.package, package)
-        self.assertEqual(spec.requirements, Lifetime(lifetime=lifetime()))
+        self.assertEqual(spec.requirements, Use(lifetime=lifetime()))
 
     def test_what_it_refuses(self) -> None:
         """A generator that doesn't build the circuit that was laid out, a

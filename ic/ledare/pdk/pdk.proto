@@ -534,7 +534,7 @@ message Signoff {
   // An n-well on a net above a voltage, without the marker of
   // high-voltage wells (SkyWater's hvi).
   Hazard high_voltage_wells = 6;
-  ElectromigrationHazard electromigration = 7;
+  Electromigration electromigration = 7;
 
   // Guidelines with a figure (signoff.md, "Guidelines with a figure"):
   // the area of a tap's contacts against the channels that it guards
@@ -644,9 +644,7 @@ message TapStep {
 // What the electromigration check holds a layout's wires and cuts to, and
 // the resistances that split a net's current where its metal has loops
 // (ic/ledare/layout/electromigration). No layout generator reads it.
-// `ledare.Electromigration` names a use's requirement (parameters.proto)
-// until signoff.md's 2b renames that `Lifetime` and this `Electromigration`.
-message ElectromigrationHazard {
+message Electromigration {
   oneof answer {
     ElectromigrationRules limits = 1;
     DeckRules deck = 2;
