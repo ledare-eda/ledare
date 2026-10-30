@@ -41,6 +41,7 @@ ledare_block(
     layout = "sized:sized_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     requirements_files = {"gf180mcuD": "requirements/gf180mcuD.textproto"},
+    signoff_table = "signoff/sized.md",
     # Not Ledare's defaults, which a variant that states no schedule takes
     # from its block (sized_wide_block_info_test in ./elsewhere).
     simulations = simulation_schedule(planning_batches = 2),
@@ -65,6 +66,7 @@ ledare_variant(
     name = "sized_long",
     block = ":sized",
     parameters = {"gf180mcuD": {"l": {"um": 1}}},
+    signoff_table = "signoff/sized_long.md",
     simulations = simulation_schedule(stages = 2),
     unchecked = {
         "electromigration": NOTHING_TO_READ,
@@ -154,6 +156,7 @@ ledare_variant(
         "level": {"volts": 1.0},
         "max_level": {"volts": 1.5},
     }},
+    signoff_table = "signoff/required_high.md",
 )
 
 block_info_test(
@@ -221,6 +224,7 @@ ledare_block(
     srcs = ["unlaid.py"],
     generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
+    signoff_table = "signoff/unlaid.md",
     spec = "unlaid:UnlaidSpec",
     # For known_failure_test's parent with a layout, whose child it can't
     # be.
@@ -317,6 +321,7 @@ ledare_block(
     srcs = [],
     generator = "unlaid:unlaid",
     parameters = {"gf180mcuD": {}},
+    signoff_table = "signoff/unspecified.md",
     # Visible to ./elsewhere, whose unspecified_parameters_test checks that
     # the library of a block that isn't finished is still visible only to
     # its package and scratch code.

@@ -21,8 +21,9 @@ any is listed (!285), 7b, the switching blocks' excursions listed
 the low-offset OTA's tap rows (!287), 6c, resistor current density,
 SKY130's high-voltage wells and the sign-off answers in files of their
 own (!290), 7c, the excursions listed per node, as the user decided
-(!292), 5b-2, the Miller OTA's tap row (!293), and 5b-3, the
-StrongARM's tap row (!294).
+(!292), 5b-2, the Miller OTA's tap row (!293), 5b-3, the StrongARM's
+tap row (!294), and 2e, the sign-off table of every block and variant,
+and its check (!295).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -390,7 +391,8 @@ simulation to sign-off.
 - **The use's supplies**, which the voltage check reads, are those that
   the use already states for its lifetime, in `ledare.Lifetime`
   (decision 2, !276).
-- **The sign-off table**, `<name>_signoff.md`, which `bazel run
+- **The sign-off table**, `<name>_signoff.md`, or `signoff/<name>.md`
+  where a package has more than one, which `bazel run
   :<name>_signoff_table -- --update` writes and the README links to
   ([The sign-off table](#the-sign-off-table)).
 - **Columns in a sweep** ([sweeps.md](../sweeps.md)), beside `em`:
@@ -580,9 +582,11 @@ So the second rule, for decisions.md:
 
 Its reader doesn't know what Ledare checks: a reviewer, a designer who
 uses the block, an agent comparing blocks. The table tells them, for
-each PDK, every check that ran on the block, what ran it and what came
-of it, so that what a pass covers, and what it doesn't, needs no
-knowledge of Ledare's features. It is abbreviated: a line per check,
+each PDK, every check that ran on the block, what came of it and what ran
+it, so that what a pass covers, and what it doesn't, needs no
+knowledge of Ledare's features. Each line is rated OK, Not OK or
+Unchecked, each PDK's heading counts them, and a line's result comes
+before what checked it (decision 9). It is abbreviated: a line per check,
 not per rule, and a check that passed says so in a few words. Detail
 follows only where there is more to say:
 - the worst value against a figure, as a ratio, and where;
@@ -600,27 +604,29 @@ line names what is the chip's ([What is the chip's](#what-is-the-chips)),
 and a block without a layout says that its layout's checks don't apply.
 
 For the resistor-load preamplifier on sky130A, abridged, with the lines
-of checks that aren't built yet in their form, without figures:
+of checks that aren't built yet in their form, without figures, under its
+heading, `## sky130A: 9 OK, 2 Unchecked, 0 Not OK`, of the lines shown:
 
-| Check | What checked it | Result |
+| Check | Result | What checked it |
 |---|---|---|
-| DRC | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol` and `offgrid` | No violations. Density isn't checked: its rules are a die's |
-| LVS | netgen, against the schematic | Devices, sizes, connections and bodies match |
-| Antenna | Magic's `antennacheck` | No violations, crediting the diffusion on a gate's net as SkyWater's tables credit a diode |
-| Matching | The intents of `M1` and `M2` (precise) and of `R1` and `R2` (moderate) | Every rule met |
-| Symmetry | The mirrored parasitics that `ParasiticSymmetry` asks for, and the matched groups' wiring drops at the typical DC state | Every rule met |
-| Electromigration | SKY130's limits, from the standard cells' tech LEF at 90 °C, at the spec's 3 DC states, every MOSFET and passive corner and the use's supplies | Worst 0.88 of its limit, the straps' `via2`. `li`, `contact` and `capm` unchecked: the LEF doesn't limit them. No activity: "biased at DC: ...", as the spec says |
-| Tap distance | SkyWater's 6 µm, outside areaid.ld | Worst …, and where |
-| Voltages | SKY130's model validity ranges, not limits for a device's life | Worst …, and where |
-| Well bias | | Unchecked: SkyWater's latch-up rules are under NDA |
-| Spec | Its requirements, before and after layout, at their conditions | All pass |
-| The chip's | | Pads, ESD, the seal ring, fill and density: no block's check settles them |
+| DRC: OK | No violations. Density isn't checked: its rules are a die's | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol` and `offgrid` |
+| LVS: OK | Devices, sizes, connections and bodies match | netgen, against the schematic |
+| Antenna: OK | No violations, crediting the diffusion on a gate's net as SkyWater's tables credit a diode | Magic's `antennacheck` |
+| Matching: OK | Every rule met | The intents of `M1` and `M2` (precise) and of `R1` and `R2` (moderate) |
+| Symmetry: OK | Every rule met | The mirrored parasitics that `ParasiticSymmetry` asks for, and the matched groups' wiring drops at the typical DC state |
+| Electromigration: OK | Worst 0.88 of its limit, the straps' `via2`. `li`, `contact` and `capm` unchecked: the LEF doesn't limit them. No activity: "biased at DC: ...", as the spec says | SKY130's limits, from the standard cells' tech LEF at 90 °C, at the spec's 3 DC states, every MOSFET and passive corner and the use's supplies |
+| Tap distance: OK | Worst …, and where | SkyWater's 6 µm, outside areaid.ld |
+| Voltages: OK | Worst …, and where | SKY130's model validity ranges, not limits for a device's life |
+| Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA | |
+| Spec: OK | All pass | Its requirements, before and after layout, at their conditions |
+| The chip's: Unchecked | Pads, ESD, the seal ring, fill and density: no block's check settles them | |
 
 The antenna's line gives no worst figure: its deck, as every deck, reports
 what breaks its rules alone (decisions/verification.md, "SKY130's antenna
 rules are Magic's `antennacheck`, ...").
 
 **How it is made.** Every block and variant has one, `<name>_signoff.md`
+(`signoff/<name>.md` in a package with more than one, decision 9)
 beside its BUILD.bazel, not only those with a qualification table
 (three of the 17 blocks have one today). `bazel run
 :<name>_signoff_table -- --update` writes it from the checks' reports,
@@ -1524,7 +1530,17 @@ order in which they're built, below the list.
    - DRC's, matching's, symmetry's and electromigration's report
      actions, with their tests reading them. **Built** (!277);
    - the sign-off table of every block and variant, and its check
-     (decision 9);
+     (decision 9). **Built** (!295): `name_signoff_table_check` and
+     `name_signoff_table` for every target of `ledare_block` and
+     `ledare_variant`, Ledare's fixtures' too, a test and a binary that run
+     ic/ledare/layout/signoff/table.py on every check's report, the PDK's
+     answers and what the target lists, judging each report with its
+     test's verdict; no report gained a field, as what the lines say was in
+     them, the PDK's answers or the LedareBlockInfo already
+     (decisions/verification.md, "Every block and variant has a sign-off
+     table, ..." and "A line of the sign-off table says in a few words
+     ..."). The resistor-load preamplifier's, the example's block, is
+     ic/blocks/resistor_preamp/resistor_preamp_signoff.md;
    - `max_tap_distance_nm` moved to `signoff.tap_distance`, as one step
      per class at today's values, with the rows reading it there;
    - `Pdk.electromigration` moved to `signoff.electromigration`, and
@@ -1946,7 +1962,7 @@ it reads, and what else is in flight:
 | 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 (!280, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
 | 2d-3 (!281, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
-| 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run (added by 8a, !286: `checked`, the hazards whose check ran without error); what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a) | 2a, 2d-3 |
+| 2e (!295, built) | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run (added by 8a, !286: `checked`, the hazards whose check ran without error); what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a). As built, no report gained a field: each says what its check left out already, and the electromigration line takes its limits' source from the PDK's answer, which the table loads | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
 | 4b (!289, built) | 4 | A patch of Magic's antenna check, which checks each piece of a node at each plane, through stacked contacts too, from each of its gates that no check from another has reached; the antenna fixture's gate joined on `m3` alone, through stacked vias, to a larger one, which Magic visits first. It costs no block anything | 4 |
@@ -1962,10 +1978,10 @@ it reads, and what else is in flight:
 | 5b-1 (!287, built) | 5 | Tap rows in the low-offset OTA, one between each quad's rows on both PDKs, with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2 |
 | 5b-2 (!293, built) | 5 | Tap rows in the Miller OTA, a well tap between the tail and the pair on sky130A, whose picture is its own (decision 13), with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2, !272 merged |
 | 5b-3 (!294, built) | 5 | A tap row in the StrongARM, between its latch and its pair on both PDKs, the DAC comparator following it, with their goldens and the post-layout table; a layout test that draws both pictures' sky130A cells at 6 µm and measures them | 5a-2 |
-| 5b-4 and 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the power switch, the buffer (with inverter_x3) | 5a-2 |
-| 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
+| 5b-4 and 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables, and the sign-off tables that it moves: the power switch, the buffer (with inverter_x3) | 5a-2 |
+| 5c | 5 | sky130A's 6 µm in its descriptor, and the sign-off tables that it moves | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
-| 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |
+| 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers; and the sign-off tables that it moves. With them, the two lines of "The sign-off table" that 2e left unbuilt, as nothing that the table reads states them (framework_feedback.md, "What a check leaves out is sometimes in a comment alone"): the DRC line's reason that density isn't checked, a comment in gf180mcuD.textproto beside `decks=all,-density`, and the matching line's matched-pair guidelines that no threshold checks, GF180MCU's MP.3 and MP.6 to MP.8, in no descriptor ("What the PDKs don't publish enough to check") | 5a, 6c |
 | 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b |
 
 So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
@@ -2118,7 +2134,25 @@ answered the question that step 5a's review raised; and 7 again on
    where there is more to say than that it passed, and a line for each
    hazard that nothing checked, with the reason. *Rejected:* listing
    every rule that each deck checks, which that reader can't weigh
-   either ([The sign-off table](#the-sign-off-table)).
+   either ([The sign-off table](#the-sign-off-table)). Decided by the
+   user on reviewing 2e (!295), 2026-10-30:
+   - **Each line is rated in its first column**, "DRC: OK", "DRC: Not OK"
+     or "DRC: Unchecked": OK where the check identified no issue; Not OK
+     where it identified one, also one that the block's BUILD.bazel
+     accepts (the result still says what it accepts and why) and one that
+     leaves the block unfinished; Unchecked where nothing checked the
+     line (a hazard that the PDK answers unchecked, a check not built,
+     the block's own opt-out, what is the chip's), which is no Not OK. A
+     line checked in part, as the voltages with |V_GB| unchecked, is rated
+     on what was checked. Each PDK's heading counts its lines of each
+     rating, all three in that order, a count of 0 too, "gf180mcuD: 23 OK,
+     10 Unchecked, 10 Not OK".
+   - **The result comes before what checked it**, "Check | Result | What
+     checked it", as it matters more.
+   - **A package with more than one table puts each in `signoff/`**, by
+     the optional `signoff_table` of `ledare_block` and `ledare_variant`,
+     as `qualification_table` names a qualification table's path; one
+     table stays `<name>_signoff.md` beside the BUILD.bazel.
 10. **A block may list a DRC violation, which marks it unfinished**,
     or one of a hazard that a deck answers: its tests stay green
     and its other checks keep running, so that it can be worked on in

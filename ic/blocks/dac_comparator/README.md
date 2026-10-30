@@ -95,3 +95,10 @@ image's, which an array moved a little along the seam leaves alike (moved
 and the test checks from the placement that they are mirror images about
 the comparator's axis, and DRC and the abutment test that the inputs still
 meet the top plates.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](dac_comparator_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

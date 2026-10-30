@@ -607,3 +607,10 @@ above. Its dense extracted network can make even a single refined
 update take minutes, especially alongside acceptance tests; the SKY130
 example therefore allows an hour while remaining restricted to one
 update.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](current_dac_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

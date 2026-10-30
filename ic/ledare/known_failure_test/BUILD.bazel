@@ -85,6 +85,7 @@ ledare_block(
             "w": {"um": 0.42},
         },
     },
+    signoff_table = "signoff/unfinished.md",
     spec = "unfinished_spec:UnfinishedSpec",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
@@ -148,6 +149,7 @@ ledare_block(
     known_violations = {"gf180mcuD": _MISMATCHES},
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    signoff_table = "signoff/mismatched.md",
     spec = "mismatched_spec:MismatchedSpec",
     # Its electromigration, voltage, resistor current and high-voltage
     # wells' tests report them as unchecked, and its symmetry test its
@@ -276,6 +278,7 @@ ledare_block(
     layout = "mismatched_parent:mismatched_parent_layout",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
+    signoff_table = "signoff/mismatched_parent.md",
     spec = "mismatched_parent_spec:MismatchedParentSpec",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
@@ -651,6 +654,60 @@ check_arguments_test(
     arguments = ["_main/ic/ledare/known_failure_test/unfinished_sky130A_postlayout_report_0.textproto"],
     files = [],
     target_under_test = ":unfinished_sky130A_postlayout_arguments",
+)
+
+# The sign-off table's: what the block is, the checks whose listed shortfall
+# marks a block unfinished, and what its `unchecked` names; then on each
+# process every check's report, which the table's check and binary read, the
+# spec's before layout first and after it last, DRC's with its files, and
+# what the block lists there for every check, each reason whole: on
+# gf180mcuD its entries, on sky130A none.
+_TABLE_REPORTS = [
+    ("spec", "report_0.textproto"),
+    ("drc", "drc_report.binarypb"),
+    ("drc_files", "drc_files"),
+    ("lvs", "lvs_report.binarypb"),
+    ("signoff", "signoff_report.binarypb"),
+    ("matching", "matching_report.binarypb"),
+    ("symmetry", "symmetry_report.binarypb"),
+    ("electromigration", "electromigration_report.binarypb"),
+    ("voltages", "voltages_report.binarypb"),
+    ("resistor_currents", "resistor_currents_report.binarypb"),
+    ("high_voltage_wells", "high_voltage_wells_report.binarypb"),
+    ("postlayout", "postlayout_report_0.textproto"),
+]
+
+check_arguments_test(
+    name = "unfinished_signoff_table_arguments_test",
+    arguments = [
+        "--block=//ic/ledare/known_failure_test:unfinished",
+        "--layout",
+        "--spec",
+        "--unfinishing=antenna",
+        "--unfinishing=drc",
+        "--unfinishing=postlayout",
+        "--unfinishing=tap_distance",
+    ] + [
+        "--unchecked=%s|%s" % (check, _NOTHING_TO_READ)
+        for check in ("electromigration", "high_voltage_wells", "resistor_currents", "voltages")
+    ] + ["--process=gf180mcuD"] + [
+        "--report=%s|_main/ic/ledare/known_failure_test/unfinished_gf180mcuD_%s" % (check, file)
+        for check, file in _TABLE_REPORTS
+    ] + [
+        "--known=%s|%s|%s|%s" % (
+            check,
+            item,
+            entry.get("at_most", ""),
+            entry["why"],
+        )
+        for check, items in sorted(_UNFINISHED.items())
+        for item, entry in items.items()
+    ] + ["--process=sky130A"] + [
+        "--report=%s|_main/ic/ledare/known_failure_test/unfinished_sky130A_%s" % (check, file)
+        for check, file in _TABLE_REPORTS
+    ],
+    files = ["--report"],
+    target_under_test = ":unfinished_signoff_table_arguments",
 )
 
 check_arguments_test(
@@ -1738,6 +1795,7 @@ ledare_variant(
         "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}}},
     parameters = {"gf180mcuD": {}},
+    signoff_table = "signoff/mismatched_parent_kept.md",
     unchecked = {
         "electromigration": _NOTHING_TO_READ,
         "high_voltage_wells": _NOTHING_TO_READ,
@@ -1807,6 +1865,7 @@ ledare_block(
     srcs = [],
     generator = "mismatched:mismatched",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
+    signoff_table = "signoff/unjudged.md",
     deps = [":mismatched"],
 )
 

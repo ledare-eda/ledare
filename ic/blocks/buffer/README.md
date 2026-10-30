@@ -230,3 +230,11 @@ that each stage's lifetime is the buffer's, as `_SHARED` and the
 inverter's requirement files state one chip's; and the buffer's
 `rate_test` that the rate of all three is the SAR ADC's comparator clock,
 which they copy.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](signoff/buffer.md), and its second stage's, the inverter's variant,
+in [inverter_x3](signoff/inverter_x3.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

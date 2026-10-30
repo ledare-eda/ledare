@@ -19,6 +19,7 @@ ledare_variant(
     parameters_files = {"gf180mcuD": "wide.textproto"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
     requirements_files = {"gf180mcuD": "wide_requirements.textproto"},
+    signoff_table = "signoff/sized_wide.md",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,
@@ -125,6 +126,7 @@ ledare_variant(
     }}}},
     parameters = {"gf180mcuD": {}},
     requirements = {"gf180mcuD": {"schematic_only": True}},
+    signoff_table = "signoff/sized_unfinished.md",
     unchecked = {
         "electromigration": NOTHING_TO_READ,
         "high_voltage_wells": NOTHING_TO_READ,

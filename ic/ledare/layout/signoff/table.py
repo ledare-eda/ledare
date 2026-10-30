@@ -1,0 +1,1355 @@
+"""The sign-off table of a block or a variant, `<name>_signoff.md`: for each
+of its processes, a line per check that a foundry's sign-off asks of it,
+what checked the block and what came of it, in words for a reader who
+doesn't know Ledare's checks (proposals/signoff.md, "The sign-off table",
+decision 9); checked against the committed table, or written.
+
+    bazel test //ic/blocks/inverter:inverter_signoff_table_check
+    bazel run //ic/blocks/inverter:inverter_signoff_table -- --update
+
+Its words are the reports' and the PDK's, never the block author's, but for
+what the block lists and why:
+- each check's report, which its action wrote, judged as the check's test
+  judges it, by the tests' own verdicts (reading.py, matching_reading.py,
+  the electromigration package's report.py, voltages_reading.py,
+  resistor_currents_reading.py, high_voltage_wells_reading.py and the spec's
+  reading.py), so that a line says what the test decides;
+- the PDK's answers to its catalogue, its descriptor's and its sign-off
+  file's (`pdk.signoff`): the sources of the figures that a check holds, and
+  why what nothing checks is unchecked;
+- what the block lists, `known_violations` and `unchecked`, from its
+  LedareBlockInfo, which no report carries.
+
+It is a test and a binary, as the qualification table's are
+(decisions/specs.md, "Current qualification tables are rendered from
+reports, ..."), not an action: what a block lists reaches the tests alone
+(decisions/verification.md, "A check's action measures, and its test
+judges by what the block lists"), and the table judges as they do. A ratio
+has two significant figures, and the items at the worst one are each named,
+so that a change that moves a figure by less leaves the file as it was, and
+which of two mirror images a solver puts ahead doesn't reach it.
+
+Usage:
+
+    table --table=<rlocation> --source=<path> --target=<label> @<arguments>
+    table --update --source=<path> --target=<label> @<arguments>
+
+The check, the test, reads `--table`, the committed table in the runfiles;
+the update, the binary, from `bazel run`, writes `--source`, the table's
+path in the workspace, without reading it, as the qualification table's
+does (ic/ledare/spec/qualification.py). `--target` is the binary's label,
+which the table's first line names. The file of arguments, which
+`_signoff_table_arguments` in ic/ledare/ledare.bzl writes, one a line:
+
+    --block=<label>                the block's, as its checks name it
+    --layout                       if it has a layout
+    --spec                         if it has a spec
+    --unfinishing=<check> ...      each check whose listed shortfall marks a
+                                   block unfinished (`CHECKS` in listing.bzl)
+    --unchecked=<check>|<why> ...  what its `unchecked` names
+    --process=<pdk>                each of its processes, in order, then:
+    --report=<check>|<rlocation>   each report on the process: drc, lvs,
+                                   signoff, matching, symmetry,
+                                   electromigration, voltages,
+                                   resistor_currents, high_voltage_wells,
+                                   spec (a line a shard) and postlayout
+    --known=<check>|<item>|<at_most>|<why> ...
+                                   its `known_violations` on the process
+"""
+
+from __future__ import annotations
+
+import difflib
+import math
+import os
+import re
+import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, TypeVar
+
+from google.protobuf import text_format
+from google.protobuf.message import Message
+from python.runfiles import runfiles
+
+from ic.ledare import arguments, listing
+from ic.ledare.layout import eda, matching_reading, mirror, reading, verification_pb2
+from ic.ledare.layout.electromigration import report as electromigration
+from ic.ledare.layout.signoff import (
+    catalogue,
+    high_voltage_wells_reading,
+    high_voltage_wells_report_pb2,
+    report_pb2,
+    resistor_currents_reading,
+    resistor_currents_report_pb2,
+    voltages_reading,
+    voltages_report_pb2,
+)
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
+from ic.ledare.spec import reading as spec_reading
+from ic.ledare.spec import spec_report_pb2
+from ic.ledare.spec.reports import summarize
+
+# What the table says of the chip's, which no block's check settles
+# (proposals/signoff.md, "What is the chip's"), on every process.
+CHIPS = (
+    "Pads, ESD, I/O latch-up, the seal ring, fill and density, and die "
+    "corners: no block's check settles them"
+)
+
+# The keys of the checks that `known_violations` lists, which aren't
+# hazards of the catalogue (`CHECKS` in ic/ledare/listing.bzl).
+_MATCHING = matching_reading.CHECK
+_POSTLAYOUT = spec_reading.POSTLAYOUT
+
+# Each kind of tool that runs a deck, for people.
+_TOOLS = {
+    pdk_pb2.DeckRules.MAGIC_DRC: "Magic's",
+    pdk_pb2.DeckRules.KLAYOUT_DRC: "KLayout's",
+    pdk_pb2.DeckRules.MAGIC_ANTENNA: "Magic's",
+}
+
+# What the table says first.
+_INTRO = (
+    "What a foundry's sign-off asks of the block, on each of its processes, "
+    "a line per check: what came of it and what checked it, from the checks' "
+    "reports and the PDK's answers to what sign-off checks, with what the "
+    "block's BUILD.bazel accepts, and why. A check is OK where it identified "
+    "no issue, Not OK where it identified one, also one that the "
+    "BUILD.bazel accepts, and Unchecked where nothing checked it; a check of "
+    "part of what its line names is rated on that part. A ratio is the worst "
+    "value's to the figure that holds it, to two significant figures, and "
+    "names every item at it."
+)
+
+
+@dataclass
+class Process:
+    """What the table reads of a process: each check's reports, by its key
+    (`--report`), each by its path in the runfiles, and what the block lists
+    there, its `--known` lines."""
+
+    pdk: str
+    reports: dict[str, list[str]] = field(default_factory=dict)
+    known: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Block:
+    """What the table reads of a block or a variant (`--block`, `--layout`,
+    `--spec`, `--unfinishing`, `--unchecked`), and of each of its
+    processes."""
+
+    label: str = ""
+    layout: bool = False
+    spec: bool = False
+    unfinishing: set[str] = field(default_factory=set)
+    unchecked: list[str] = field(default_factory=list)
+    processes: list[Process] = field(default_factory=list)
+
+
+@dataclass
+class Options:
+    """How the program runs: checking `table` or writing `source`, the
+    table's path in the workspace, as `target`, its binary, writes it."""
+
+    table: str = ""
+    source: str = ""
+    target: str = ""
+    update: bool = False
+
+
+def parse(argv: Sequence[str]) -> tuple[Options, Block]:
+    """The options and the block that `argv` give, its files of arguments
+    read already (`arguments.expanded`). Raises ValueError for an argument
+    that it doesn't take, and for a process's line before any process."""
+    options = Options()
+    block = Block()
+    process: Process | None = None
+    for argument in argv:
+        name, _, value = argument.partition("=")
+        if argument in ("--update", "--layout", "--spec"):
+            setattr(options if argument == "--update" else block, name[2:], True)
+        elif name in ("--table", "--source", "--target"):
+            setattr(options, name[2:], value)
+        elif name == "--block":
+            block.label = value
+        elif name == "--unfinishing":
+            block.unfinishing.add(value)
+        elif name == "--unchecked":
+            block.unchecked.append(value)
+        elif name == "--process":
+            process = Process(value)
+            block.processes.append(process)
+        elif name in ("--report", "--known") and process is None:
+            raise ValueError(f"{argument} names no process: give --process first")
+        elif name == "--report" and process is not None:
+            check, separator, path = value.partition("|")
+            if not separator or not path:
+                raise ValueError(f"{argument} isn't --report=<check>|<rlocation>")
+            process.reports.setdefault(check, []).append(path)
+        elif name == "--known" and process is not None:
+            process.known.append(value)
+        else:
+            raise ValueError(f"{argument}: no such argument")
+    return options, block
+
+
+@dataclass(frozen=True)
+class Listed:
+    """What a block lists on a process: its `--known` lines and its
+    `--unchecked` lines, by which each check's test reads them, its entries,
+    by check and item, and the checks whose listed shortfall marks it
+    unfinished."""
+
+    known: Sequence[str] = ()
+    unchecked: Sequence[str] = ()
+    unfinishing: frozenset[str] = frozenset()
+
+    def known_of(self, *checks: str) -> list[str]:
+        """The `--known` lines of `checks`, as a test that reads them gets
+        them."""
+        return [line for line in self.known if line.partition("|")[0] in checks]
+
+    def unchecked_of(self, *checks: str) -> list[str]:
+        """The `--unchecked` lines of `checks`."""
+        return [line for line in self.unchecked if line.partition("|")[0] in checks]
+
+    def entries(self, check: str) -> dict[str, listing.Entry]:
+        """The block's entries of `check`, by item."""
+        return listing.known(self.known_of(check), (check,))[check]
+
+    def why_unchecked(self, check: str) -> str:
+        """Why the block's `unchecked` says that `check` has nothing to
+        read; "" where it doesn't name it."""
+        return listing.unchecked(self.unchecked_of(check), (check,)).get(check, "")
+
+
+@dataclass
+class Reports:
+    """A process's reports, each as its check's action wrote it; None, or
+    none, for a check that the block doesn't have."""
+
+    drc: verification_pb2.DrcReport | None = None
+    # Every rule that a deck of DRC's action checked, by name, where its
+    # report lists them (KLayout's categories, in `drc.lyrdb` of the
+    # action's files), by which the DRC test tells a listed rule that no
+    # longer fails from one that names none.
+    drc_rules: list[str] = field(default_factory=list)
+    lvs: verification_pb2.LvsReport | None = None
+    signoff: report_pb2.SignoffReport | None = None
+    matching: verification_pb2.MatchingReport | None = None
+    symmetry: verification_pb2.SymmetryReport | None = None
+    electromigration: verification_pb2.ElectromigrationReport | None = None
+    voltages: voltages_report_pb2.VoltagesReport | None = None
+    resistor_currents: resistor_currents_report_pb2.ResistorCurrentsReport | None = None
+    high_voltage_wells: high_voltage_wells_report_pb2.HighVoltageWellsReport | None = (
+        None
+    )
+    spec: list[spec_report_pb2.SpecReport] = field(default_factory=list)
+    postlayout: list[spec_report_pb2.SpecReport] = field(default_factory=list)
+
+
+# How a line rates its check, as its first column says it after the check
+# (decided by the user, 2026-10-30): OK where the check identified no issue;
+# Not OK where it identified one, also one that the block's BUILD.bazel
+# accepts, or that leaves the block unfinished; Unchecked where nothing
+# checked it, the block's own opt-out among them. A check of part of what
+# its line names is rated on that part.
+OK = "OK"
+NOT_OK = "Not OK"
+UNCHECKED = "Unchecked"
+
+
+@dataclass(frozen=True)
+class Line:
+    """A line of the table: the check, what checked the block, what came of
+    it, and its rating (`OK`, `NOT_OK` or `UNCHECKED`)."""
+
+    check: str
+    by: str
+    result: str
+    status: str
+
+
+def ratio(value: float) -> str:
+    """`value`, a ratio to a figure, to two significant figures: "0.88",
+    "1.0", "0.077", "3.7", "12"; "∞" for one infinitely over its figure."""
+    if math.isinf(value):
+        return "∞"
+    if value == 0:
+        return "0"
+    rounded = round(value, 1 - math.floor(math.log10(abs(value))))
+    if rounded == 0:
+        return "0"
+    return f"{rounded:.{max(1 - math.floor(math.log10(abs(rounded))), 0)}f}"
+
+
+def _and(words: Sequence[str]) -> str:
+    """ "a", "a and b", "a, b and c"."""
+    if len(words) <= 1:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+def _code(text: str) -> str:
+    return f"`{text}`"
+
+
+def _named(items: Sequence[str], most: int = 3) -> str:
+    """`items`, each as code, the first `most` and how many more where
+    there are more than one more."""
+    named = [_code(item) for item in items]
+    if len(named) > most + 1:
+        return f"{', '.join(named[:most])} and {len(named) - most} more"
+    return _and(named)
+
+
+def _at_worst(worst: tuple[str, list[str]], of: str) -> str:
+    """The worst ratio, `worst` as `_worst` gives it, to `of`, its figure,
+    and the items at it, how many where there are more than a few."""
+    top, items = worst
+    named = _named(items)
+    if len(items) > 4:
+        named = f"{len(items)} items, {named}"
+    return f"Worst {top} of {of}, {named}"
+
+
+def _join(parts: Iterable[str]) -> str:
+    """`parts`, sentences each, joined, without the last one's full stop."""
+    return ". ".join(part.strip().rstrip(".") for part in parts if part.strip())
+
+
+def _natural(item: str) -> list[str | int]:
+    """`item`'s order among items: its numbers by value, so that M9 comes
+    before M10."""
+    return [int(part) if part.isdigit() else part for part in re.split(r"(\d+)", item)]
+
+
+def _worst(
+    found: Iterable[tuple[str, float, bool]],
+) -> tuple[str, list[str]] | None:
+    """The worst ratio of `found`, items with their ratios and whether their
+    test holds them over their figures, to two significant figures, and
+    every item at it, those over their figures first, each in natural order
+    (`_natural`); None for none. Whether an item is over is its test's,
+    within the tolerance of the analysis that gave it, so that an item at its
+    figure exactly comes after those beyond it whatever the solver's noise."""
+    held = [(item, value, over) for item, value, over in found if not math.isnan(value)]
+    if not held:
+        return None
+    top = ratio(max(value for _, value, _ in held))
+    over = {item: is_over for item, value, is_over in held if ratio(value) == top}
+    return top, sorted(over, key=lambda item: (not over[item], _natural(item)))
+
+
+def _failing(check: str, by: str, problems: Sequence[str]) -> Line:
+    """The line of a check whose test fails, `problems`: Not OK."""
+    return Line(check, by, _fails(problems), NOT_OK)
+
+
+def _fails(problems: Sequence[str]) -> str:
+    """A check's result where its test fails: what fails it, as the test
+    says it."""
+    return "Fails: " + "; ".join(problems)
+
+
+def _accepts(
+    entries: Mapping[str, listing.Entry], detail: Mapping[str, str] | None = None
+) -> list[str]:
+    """What the block accepts of a check, `entries` by item, a sentence a
+    reason, its items by the bound that they accept, each with its
+    `detail`."""
+    by_why: dict[str, dict[float | None, list[str]]] = {}
+    for item, entry in sorted(entries.items()):
+        note = (detail or {}).get(item, "")
+        text = _code(item) + (f" ({note})" if note else "")
+        by_why.setdefault(entry.why, {}).setdefault(entry.at_most, []).append(text)
+    sentences = []
+    for why, bounds in by_why.items():
+        clauses = [
+            _and(items)
+            + (
+                ""
+                if at_most is None
+                else f" ({'each ' if len(items) > 1 else ''}at most {at_most:g})"
+            )
+            for at_most, items in sorted(
+                bounds.items(), key=lambda bound: bound[0] or 0.0
+            )
+        ]
+        sentences.append(f"Accepts {_and(clauses)}: {why}")
+    return sentences
+
+
+def _listing(
+    check: str, listed: Listed, detail: Mapping[str, str] | None = None
+) -> list[str]:
+    """What the block lists of `check`: what it accepts (`_accepts`), and
+    that listing it marks the block unfinished, where it does
+    (`_unfinished`)."""
+    entries = listed.entries(check)
+    return _accepts(entries, detail) + _unfinished(check, entries, listed)
+
+
+def _opted_out(check: str, listed: Listed, unchecked: str) -> str:
+    """Why `check` has nothing to read: the block's reason, as its
+    BUILD.bazel lists it in `unchecked`, said so, apart from the report's
+    own, `unchecked` (the PDK's, a block without a spec)."""
+    why = listed.why_unchecked(check)
+    if why:
+        return f"Unchecked, as its BUILD.bazel lists: {why}"
+    return f"Unchecked: {unchecked}"
+
+
+def _unfinished(
+    check: str, entries: Mapping[str, listing.Entry], listed: Listed
+) -> list[str]:
+    """That listing `entries` of `check` marks the block unfinished, where
+    it does."""
+    if not entries or check not in listed.unfinishing:
+        return []
+    them = "it" if len(entries) == 1 else "them"
+    return [f"Listing {them} marks the block unfinished: no other block can use it"]
+
+
+def _qualified(source: str, guideline: bool) -> str:
+    """A hazard's figures' source, and whether it states them as a
+    guideline."""
+    return source + (", a guideline" if guideline else "")
+
+
+def _hooks(states: Sequence[str], activities: Sequence[str]) -> str:
+    """The DC states and the activities that a check read, by their
+    methods' names."""
+    parts = []
+    if states:
+        parts.append(f"the DC state{'s' if len(states) > 1 else ''} {_and(states)}")
+    if activities:
+        parts.append(
+            f"the activit{'ies' if len(activities) > 1 else 'y'} {_and(activities)}"
+        )
+    return _and(parts)
+
+
+def _refusals(no_operating_point: str, no_activity: str) -> list[str]:
+    """What a check left out as the spec refuses it, with the spec's
+    reasons."""
+    return [
+        f'No {what}: "{why}", as the spec says'
+        for what, why in (("DC state", no_operating_point), ("activity", no_activity))
+        if why
+    ]
+
+
+def _unit(unit: str) -> str:
+    return "µm" if unit == "um" else unit
+
+
+# The checks' keys whose words aren't the key's.
+_TITLES = {
+    "drc": "DRC",
+    "high_voltage_wells": "High-voltage wells",
+    "self_heating": "Self-heating",
+}
+
+
+def _title(check: str) -> str:
+    """A check's key in words, as its line names it: "Tap distance"."""
+    return _TITLES.get(check, check.replace("_", " ").capitalize())
+
+
+def _deck(deck: verification_pb2.DrcDeck) -> str:
+    """A deck that ran, with its options: "KLayout's `sky130A_mr.drc` with
+    `feol=true` and `beol=true`"."""
+    text = f"{_TOOLS.get(deck.kind, 'The deck')} {_code(deck.deck)}"
+    if deck.options:
+        text += " with " + _and([_code(option) for option in deck.options])
+    return text
+
+
+def drc_verdict(
+    report: verification_pb2.DrcReport,
+    answers: pdk_pb2.Signoff,
+    listed: Listed,
+    rules: Sequence[str] = (),
+) -> dict[str, list[str]]:
+    """What fails `report` by what the block lists for `drc` and for each
+    hazard that a deck of `answers` answers, by key, as the DRC test judges
+    it (`reading.drc_problems`), with `rules`, every rule that a deck
+    checked (`Reports.drc_rules`)."""
+    keys = [reading.DRC, *catalogue.decked(answers)]
+    known = listing.known(listed.known_of(*keys), keys)
+    return reading.drc_problems(
+        report, answers, {key: items for key, items in known.items() if items}, rules
+    )
+
+
+def _rules_result(
+    key: str,
+    found: Sequence[reading.DrcFinding],
+    problems: Sequence[str],
+    listed: Listed,
+) -> tuple[str, str]:
+    """What came of the rules of `key`, `drc` or a hazard that a deck
+    answers, that fail, `found`, by what the block lists of them, and what
+    fails them, `problems`, the DRC test's under the key (`drc_verdict`),
+    and its rating: Not OK where a rule fails, whether the block lists it or
+    not."""
+    if problems:
+        return _fails(problems), NOT_OK
+    counts: dict[str, int] = {}
+    for finding in found:
+        counts[finding.item] = counts.get(finding.item, 0) + finding.rule.violations
+    if not counts:
+        return "No violations", OK
+    detail = {
+        item: f"{count} violation{'' if count == 1 else 's'}"
+        for item, count in counts.items()
+    }
+    return _join(_listing(key, listed, detail)), NOT_OK
+
+
+def drc_line(
+    report: verification_pb2.DrcReport,
+    answers: pdk_pb2.Signoff,
+    listed: Listed,
+    verdict: Mapping[str, Sequence[str]],
+) -> Line:
+    """DRC: the decks that ran, but those of a hazard alone (`WHOLE`), and
+    the rules of no hazard that a deck answers, by the DRC test's
+    `verdict` (`drc_verdict`)."""
+    found = [f for f in reading.drc_findings(report, answers) if f.key == reading.DRC]
+    decks = [deck for deck in report.decks if deck.kind not in catalogue.WHOLE]
+    return Line(
+        "DRC",
+        "; ".join(_deck(deck) for deck in decks),
+        *_rules_result(reading.DRC, found, verdict.get(reading.DRC, []), listed),
+    )
+
+
+def deck_line(
+    hazard: str,
+    answer: Any,
+    report: verification_pb2.DrcReport,
+    answers: pdk_pb2.Signoff,
+    listed: Listed,
+    verdict: Mapping[str, Sequence[str]],
+) -> Line:
+    """A hazard that a deck answers (`answer.deck`), as DRC's action ran it:
+    the deck, a deck of the hazard alone with its options, another by the
+    rules of it that report the hazard, and the rules that the answer
+    claims that fail, by the DRC test's `verdict` (`drc_verdict`)."""
+    rules = answer.deck
+    decks = [deck for deck in report.decks if deck.kind == rules.deck]
+    if rules.deck in catalogue.WHOLE:
+        by = "; ".join(_deck(deck) for deck in decks)
+    else:
+        by = "; ".join(
+            f"{_TOOLS.get(deck.kind, 'The deck')} {_code(deck.deck)}, by the "
+            f"{len(rules.rules)} of its rules that report the hazard"
+            for deck in decks
+        )
+    if answer.source:
+        by += f" ({_qualified(answer.source, answer.guideline)})"
+    found = [f for f in reading.drc_findings(report, answers) if f.key == hazard]
+    return Line(
+        _title(hazard),
+        by,
+        *_rules_result(hazard, found, verdict.get(hazard, []), listed),
+    )
+
+
+def lvs_line(report: verification_pb2.LvsReport) -> Line:
+    """LVS: whether the layout's devices, sizes, connections and bodies are
+    the schematic's, as its test holds them."""
+    by = "Magic's extraction, compared with the schematic by netgen"
+    if report.netlists_match and report.properties_match:
+        return Line("LVS", by, "Devices, sizes, connections and bodies match", OK)
+    problems = [report.result]
+    if not report.properties_match:
+        problems.append("device sizes differ")
+    return _failing("LVS", by, problems)
+
+
+def matching_line(report: verification_pb2.MatchingReport, listed: Listed) -> Line:
+    """The matching test: each matched group's geometric intents at its
+    level, as the drawn cell meets them."""
+    if not report.error:
+        matching_reading.mark_known(
+            report, matching_reading.known_rules(listed.known_of(_MATCHING))
+        )
+    problems = matching_reading.problems(report)
+    groups = [f"{_code(group.name)} ({group.level})" for group in report.groups]
+    by = (
+        f"The geometric intents of {_and(groups)}"
+        if groups
+        else "The matched groups' geometric intents"
+    )
+    if problems:
+        return _failing("Matching", by, problems)
+    if not report.groups:
+        return Line("Matching", by, "No matched group", OK)
+    entries = listed.entries(_MATCHING)
+    parts = _listing(_MATCHING, listed)
+    inner: dict[str, list[str]] = {}
+    for group in report.groups:
+        rules = [rule.rule for rule in group.rules if not rule.passed and rule.inner]
+        if rules:
+            holder = group.name.partition(":")[0].partition("/")[0]
+            inner.setdefault(holder, []).append(f"{_code(group.name)} ({_and(rules)})")
+    parts += [
+        f"{_and(held)} fall{'s' if len(held) == 1 else ''} short as in "
+        f"{holder}'s cell by itself, which its block's own test checks"
+        for holder, held in inner.items()
+    ]
+    parts += [
+        f"{_code(group.name)} not checked: {group.unchecked}"
+        for group in report.groups
+        if group.unchecked
+    ]
+    # A shortfall that a placed block's own test checks is an issue of the
+    # cell too, which the child's listing accepts.
+    status = NOT_OK if entries or inner else OK
+    lead = "Every other rule met" if entries or inner else "Every rule met"
+    # Unchecked only where nothing was found: a shortfall, the block's own
+    # or a placed block's, is an issue whatever else is unchecked.
+    if not (entries or inner) and all(group.unchecked for group in report.groups):
+        status, lead = UNCHECKED, "No group checked"
+    return Line("Matching", by, _join([lead, *parts]), status)
+
+
+def _drops(group: verification_pb2.GroupParasitics) -> bool:
+    return any(rule.rule == mirror.DROPS for rule in group.rules)
+
+
+def symmetry_lines(
+    report: verification_pb2.SymmetryReport, listed: Listed
+) -> tuple[Line, Line]:
+    """The symmetry test's two checks: the parasitics of its mirrored pairs'
+    nets against their mirror images', with the matched groups' parasitic
+    rules but the drops (`symmetry`); and the matched groups' drops at the
+    typical DC state (`drops`)."""
+    known = reading.symmetry_listing(
+        listed.known_of(reading.SYMMETRY, reading.DROPS),
+        listed.unchecked_of(reading.DROPS),
+    )
+    problems = reading.parasitic_problems(
+        report, known.parasitics
+    ) + reading.rule_problems(report, known.rules)
+    drops_problems = reading.drops_problems(report, known.drops, known.no_drops)
+    return _symmetry_line(report, listed, problems), _drops_line(
+        report, listed, drops_problems, known.no_drops
+    )
+
+
+def _symmetry_line(
+    report: verification_pb2.SymmetryReport, listed: Listed, problems: list[str]
+) -> Line:
+    rules: dict[str, list[str]] = {}
+    for group in report.groups:
+        for rule in group.rules:
+            if rule.rule != mirror.DROPS:
+                rules.setdefault(rule.rule, []).append(_code(group.group))
+    compared = _and([f"the {rule} of {_and(groups)}" for rule, groups in rules.items()])
+    if report.symmetric:
+        pairs = "the parasitics of its mirrored pairs' nets, each against its mirror image's"
+        compared = f"{pairs}, and {compared}" if compared else pairs
+    by = compared[:1].upper() + compared[1:]
+    if problems:
+        return _failing("Symmetry", by, problems)
+    uncompared = [
+        f"{_code(group.group)} not compared: {group.not_checked}"
+        for group in report.groups
+        if group.not_checked
+    ]
+    if not compared:
+        # Nothing at risk is OK; a group that it can't compare yet, which
+        # might ask for a rule, leaves it unchecked.
+        return Line(
+            "Symmetry",
+            "",
+            _join(
+                [
+                    "No mirrored pairs, nor a matched group whose intents ask for "
+                    "a parasitic rule but the drops: nothing to compare",
+                    *uncompared,
+                ]
+            ),
+            UNCHECKED if uncompared else OK,
+        )
+    entries = listed.entries(reading.SYMMETRY)
+    parts = _listing(reading.SYMMETRY, listed)
+    if report.unmirrored:
+        parts.append(
+            "Not compared as mirror images, as the pairs give them none: "
+            + _and([_code(net) for net in report.unmirrored])
+        )
+    parts += uncompared
+    return Line(
+        "Symmetry",
+        by,
+        _join(["Every other rule met" if entries else "Every rule met", *parts]),
+        NOT_OK if entries else OK,
+    )
+
+
+def _drops_line(
+    report: verification_pb2.SymmetryReport,
+    listed: Listed,
+    problems: list[str],
+    no_drops: str,
+) -> Line:
+    asking = [_code(group.group) for group in report.groups if _drops(group)]
+    by = (
+        f"The same drops of {_and(asking)} across their wiring, at "
+        f"{report.typical_state}"
+        if asking and report.typical_state
+        else ""
+    )
+    if problems:
+        return _failing("Drops", by, problems)
+    if no_drops:
+        return Line("Drops", "", _opted_out(reading.DROPS, listed, no_drops), UNCHECKED)
+    if not asking:
+        return Line("Drops", "", "No matched group asks for the same drops", OK)
+    entries = listed.entries(reading.DROPS)
+    lead = "Every other group within its limit" if entries else "Within their limits"
+    return Line(
+        "Drops",
+        by,
+        _join([lead, *_listing(reading.DROPS, listed)]),
+        NOT_OK if entries else OK,
+    )
+
+
+def electromigration_line(
+    report: verification_pb2.ElectromigrationReport,
+    answer: Any,
+    block: str,
+    listed: Listed,
+) -> Line:
+    """The electromigration check: each net's wires and cuts against the
+    limits of the PDK's source, `answer`'s, at the use's junction, at the
+    DC states and over the activities' periods that the spec declares."""
+    name = _title(electromigration.CHECK)
+    problems = electromigration.judge(
+        report,
+        block,
+        listed.why_unchecked(electromigration.CHECK),
+        electromigration.known_wires(listed.known_of(electromigration.CHECK)),
+        {},
+    )
+    by = ""
+    if report.states or report.activities:
+        # The use's temperature is the conditions'; the limits' is said
+        # where it is another, a column above it.
+        column = (
+            f", its limits at {report.limits_c:g} °C"
+            if report.limits_c != report.temperature_c
+            else ""
+        )
+        by = (
+            f"{_qualified(answer.source, answer.guideline)}{column}: "
+            f"{_hooks(report.states, report.activities)}, at {report.conditions}"
+        )
+    if problems:
+        return _failing(name, by, problems)
+    if report.unchecked:
+        return Line(
+            name,
+            "",
+            _opted_out(electromigration.CHECK, listed, report.unchecked),
+            UNCHECKED,
+        )
+    held = [
+        (
+            electromigration.item(net.net, layer.layer),
+            layer.worst.ratio,
+            bool(layer.over),
+        )
+        for net in report.nets
+        for layer in net.layers
+        if layer.worst.limit_ma
+    ]
+    worst = _worst(held)
+    parts = [
+        _at_worst(worst, "its limit")
+        if worst
+        else "No current in a wire or a cut that a source limits"
+    ]
+    parts += _listing(electromigration.CHECK, listed)
+    unlimited = sorted(
+        {
+            layer.layer
+            for net in report.nets
+            for layer in net.layers
+            if not layer.worst.limit_ma
+        }
+    )
+    if unlimited:
+        them = "it" if len(unlimited) == 1 else "them"
+        parts.append(
+            f"{_and([_code(layer) for layer in unlimited])} unchecked: no source "
+            f"limits {them}"
+        )
+    parts += _refusals(report.no_operating_point, report.no_activity)
+    # Rated on what a limit holds: unchecked where no wire or cut that a
+    # source limits carries current, but others do.
+    over = any(over for _, _, over in held)
+    status = NOT_OK if over else OK if held or not unlimited else UNCHECKED
+    return Line(name, by, _join(parts), status)
+
+
+def signoff_line(
+    hazard: str, answer: Any, report: report_pb2.SignoffReport, listed: Listed
+) -> Line:
+    """A hazard that a check of the sign-off checks' action answers by the
+    PDK's figures or rules (`answer`), from the cell and the circuit: its
+    worst item against its figure, or what breaks its rule, as the sign-off
+    test holds them (`reading.signoff_problems`)."""
+    name = _title(hazard)
+    by = _qualified(answer.source, answer.guideline)
+    findings = [f for f in report.findings if f.hazard == hazard]
+    entries = listed.entries(hazard)
+    one = report_pb2.SignoffReport(
+        cell=report.cell,
+        pdk=report.pdk,
+        findings=findings,
+        errors=[error for error in report.errors if error.hazard == hazard],
+    )
+    problems = reading.signoff_problems(one, {hazard: entries} if entries else {})
+    if problems:
+        return _failing(name, by, problems)
+    if hazard not in report.checked:
+        return _failing(name, by, [f"the report says that {hazard} didn't run"])
+    if not findings:
+        return Line(name, by, "None falls short", OK)
+    parts = []
+    held = [f for f in findings if f.limit]
+    worst = _worst((f.item, f.ratio, f.ratio > 1) for f in held)
+    if worst:
+        limits = {(f.limit, f.unit) for f in held if f.item in worst[1]}
+        of = (
+            f"{next(iter(limits))[0]:g} {_unit(next(iter(limits))[1])}"
+            if len(limits) == 1
+            else "their figures"
+        )
+        parts.append(_at_worst(worst, of))
+    parts += _listing(hazard, listed)
+    short = any(f.ratio > 1 or not f.limit for f in findings)
+    return Line(name, by, _join(parts), NOT_OK if short else OK)
+
+
+def voltages_line(
+    report: voltages_report_pb2.VoltagesReport, block: str, listed: Listed
+) -> Line:
+    """The voltage check: the use's highest supply against each class, and
+    each device's terminals at the DC states and over the activities'
+    periods, against the PDK's figures, of their kind."""
+    check = voltages_reading.CHECK
+    name = _title(check)
+    problems = voltages_reading.judge(
+        report,
+        block,
+        listed.why_unchecked(check),
+        voltages_reading.known(listed.known_of(check)),
+    )
+    by = ""
+    if report.source and not report.unchecked and not report.error:
+        hooks = _hooks(report.states, report.activities)
+        by = (
+            f"{report.source} ({voltages_reading.KINDS.get(report.kind, 'figures')}): "
+            f"the use's highest supply, {report.supply_v:.4g} V, against each class"
+            + (f", and each device at {hooks}, at {report.conditions}" if hooks else "")
+        )
+    if problems:
+        return _failing(name, by, problems)
+    if report.unchecked:
+        return Line(name, "", _opted_out(check, listed, report.unchecked), UNCHECKED)
+    found = voltages_reading.judged(report)
+    held = [f for f in found if not f.unchecked and f.limit_v]
+    worst = _worst((f.item, f.ratio, f.over) for f in held)
+    parts = []
+    if worst:
+        limits = {f.limit_v for f in held if f.item in worst[1]}
+        of = f"{next(iter(limits)):g} V" if len(limits) == 1 else "their figures"
+        parts.append(_at_worst(worst, of))
+    parts += _listing(check, listed)
+    unchecked: dict[str, list[str]] = {}
+    for finding in found:
+        if finding.unchecked and _code(finding.quantity) not in unchecked.get(
+            finding.unchecked, []
+        ):
+            unchecked.setdefault(finding.unchecked, []).append(_code(finding.quantity))
+    parts += [
+        f"{_and(quantities)} unchecked: {why}" for why, quantities in unchecked.items()
+    ]
+    parts += _refusals(report.no_operating_point, report.no_activity)
+    # Rated on what a figure holds: unchecked where none does.
+    status = NOT_OK if any(f.over for f in held) else OK if held else UNCHECKED
+    return Line(name, by, _join(parts), status)
+
+
+def resistor_currents_line(
+    report: resistor_currents_report_pb2.ResistorCurrentsReport,
+    block: str,
+    listed: Listed,
+) -> Line:
+    """The resistor current check: each resistor's current per µm of its
+    width at the DC states, against the PDK's figure, of its kind."""
+    check = resistor_currents_reading.CHECK
+    name = _title(check)
+    problems = resistor_currents_reading.judge(
+        report,
+        block,
+        listed.why_unchecked(check),
+        resistor_currents_reading.known(listed.known_of(check)),
+    )
+    by = ""
+    if report.source and not report.unchecked and not report.error:
+        kind = resistor_currents_reading.KINDS.get(report.kind, "figures")
+        by = f"{report.source} ({kind})"
+        if report.states and report.conditions:
+            by += (
+                f": each resistor's current per µm of its width at "
+                f"{_hooks(report.states, [])}, at {report.conditions}"
+            )
+    if problems:
+        return _failing(name, by, problems)
+    if report.unchecked:
+        return Line(name, "", _opted_out(check, listed, report.unchecked), UNCHECKED)
+    if not report.resistors and not report.transients:
+        return Line(name, by, "No resistors", OK)
+    held = [f for f in report.resistors if not f.unchecked and f.limit_ma_per_um]
+    worst = _worst((f.item, f.ratio, f.over) for f in held)
+    parts = []
+    if worst:
+        limits = {f.limit_ma_per_um for f in held if f.item in worst[1]}
+        of = (
+            f"{next(iter(limits)):g} mA per µm" if len(limits) == 1 else "their figures"
+        )
+        parts.append(_at_worst(worst, of))
+    parts += _listing(check, listed)
+    unchecked: dict[str, list[str]] = {}
+    for finding in report.resistors:
+        if finding.unchecked:
+            unchecked.setdefault(finding.unchecked, []).append(_code(finding.item))
+    parts += [f"{_and(items)} unchecked: {why}" for why, items in unchecked.items()]
+    if report.activities:
+        parts.append(
+            f"Over {_hooks([], report.activities)}, unchecked: "
+            f"{report.transients_unchecked}"
+        )
+    parts += _refusals(report.no_operating_point, "")
+    # Rated on what a figure holds, at the DC states: unchecked where none
+    # does.
+    status = NOT_OK if any(f.over for f in held) else OK if held else UNCHECKED
+    return Line(name, by, _join(parts), status)
+
+
+def high_voltage_wells_line(
+    report: high_voltage_wells_report_pb2.HighVoltageWellsReport,
+    block: str,
+    listed: Listed,
+) -> Line:
+    """The high-voltage wells' check: each net that a well is on, at the
+    supply that the PDK's rule states, against the rule, and the marker
+    over its wells."""
+    check = high_voltage_wells_reading.CHECK
+    name = _title(check)
+    problems = high_voltage_wells_reading.judge(
+        report,
+        block,
+        listed.why_unchecked(check),
+        high_voltage_wells_reading.known(listed.known_of(check)),
+    )
+    rule = report.rule
+    by = ""
+    if report.source and not report.unchecked and not report.error:
+        by = (
+            f"{report.source}: every {_code(rule.well)} on a net above "
+            f"{rule.above.volts:g} V covered by {_code(rule.marker)}"
+        )
+        if report.wells and report.conditions:
+            by += (
+                f"; at {_hooks(report.states, report.activities)}, at "
+                f"{report.conditions}"
+            )
+    if problems:
+        return _failing(name, by, problems)
+    if report.unchecked:
+        return Line(name, "", _opted_out(check, listed, report.unchecked), UNCHECKED)
+    if not report.wells:
+        return Line(name, by, f"No {_code(rule.well)}", OK)
+    high = [f.item for f in report.wells if f.high]
+    covered = [f.item for f in report.wells if f.high and not f.falls_short]
+    parts = [
+        f"No {_code(rule.well)} on a net above {rule.above.volts:g} V"
+        if not high
+        else f"Every {_code(rule.well)} on a net above {rule.above.volts:g} V "
+        f"covered: {_and([_code(net) for net in covered])}"
+        if covered
+        else ""
+    ]
+    parts += _listing(check, listed)
+    short = any(f.falls_short for f in report.wells)
+    return Line(name, by, _join(parts), NOT_OK if short else OK)
+
+
+def spec_line(
+    before: Sequence[spec_report_pb2.SpecReport],
+    after: Sequence[spec_report_pb2.SpecReport],
+    listed: Listed,
+    layout: bool,
+) -> Line:
+    """The spec: its requirements before layout and after it, at their
+    conditions, as the spec tests hold them, and the supplies that its
+    tests state above what the PDK's voltage figures allow."""
+    by = "Its requirements, " + (
+        "before and after layout, at their conditions"
+        if layout
+        else "before layout, at their conditions: it has no layout"
+    )
+    checks = [("before layout", before, {})]
+    if layout:
+        checks.append(
+            (
+                "after layout",
+                after,
+                spec_reading.known_expectations(listed.known_of(_POSTLAYOUT)),
+            )
+        )
+    problems: list[str] = []
+    merged: list[spec_report_pb2.SpecReport] = []
+    for when, reports, known in checks:
+        combined = spec_reading.merge(reports)
+        if len(combined) != 1:
+            raise ValueError(
+                f"the spec's reports {when} are of {len(combined)} checks, not one"
+            )
+        (report,) = combined
+        summarize(report)
+        merged.append(report)
+        found = spec_reading.problems(report, known)
+        if not report.measurements and not report.errors:
+            found.append("the reports record no evaluation")
+        problems += [f"{when}, {problem}" for problem in found]
+    if problems:
+        return _failing("Spec", by, problems)
+    count = len(merged[0].expectations)
+    every = f"All {count} expectations" if count != 1 else "Its expectation"
+    entries = listed.entries(_POSTLAYOUT)
+    if not layout:
+        lead = f"{every} met"
+    elif entries:
+        lead = f"{every} met before layout, and after it all but those that it accepts"
+    else:
+        lead = f"{every} met, before and after layout"
+    parts = [lead, *_listing(_POSTLAYOUT, listed)]
+    cap = merged[0].supply_cap
+    if cap.capped:
+        tests = [_code(test.test.removeprefix("test_")) for test in cap.capped]
+        stated = max(scale for test in cap.capped for scale in test.stated)
+        parts.append(
+            f"{_and(tests)} {'state' if len(tests) > 1 else 'states'} up to "
+            f"{stated:g} of the nominal supply, simulated at {cap.scale:.4g} of it, "
+            f"{cap.highest:.4g} V, the highest that the PDK's voltage figures allow"
+        )
+    # A listed shortfall after layout is an issue that the block accepts.
+    return Line("Spec", by, _join(parts), NOT_OK if entries else OK)
+
+
+def _unanswered_line(
+    hazard: str,
+    answer: Any,
+    own: Line | None,
+    listed: Listed,
+    pdk: str,
+) -> Line:
+    """A hazard that the PDK answers as unchecked: its reason, unless the
+    test that reads the hazard fails, so that a listing can't hide behind
+    it: the line of its report's own, `own`, where it has one, by its test's
+    verdict; else an entry that the block lists for it, which every test
+    refuses where nothing measures it."""
+    if own is not None and own.result.startswith("Fails: "):
+        return own
+    entries = listed.entries(hazard)
+    if entries:
+        return _failing(
+            _title(hazard),
+            "",
+            [
+                f"known_violations lists {', '.join(sorted(entries))} for "
+                f"{hazard}, which {pdk} answers unchecked: "
+                f"{answer.unchecked.reason}"
+            ],
+        )
+    return Line(_title(hazard), "", f"Unchecked: {answer.unchecked.reason}", UNCHECKED)
+
+
+def lines(
+    block: str,
+    pdk: str,
+    answers: pdk_pb2.Signoff,
+    reports: Reports,
+    listed: Listed,
+    layout: bool,
+    spec: bool,
+) -> list[Line]:
+    """The table's lines on `pdk`, whose whole catalogue is `answers`
+    (`pdk.signoff`), from its `reports`, by what `block` lists there: DRC,
+    LVS, the matching and symmetry tests and the drops, each hazard of the
+    catalogue in its order, the spec, and what is the chip's. Of a block
+    without a layout, a line says that its layout's checks don't apply, and
+    of the hazards, those that nothing checks. Raises ValueError where a
+    check that the block has has no report."""
+
+    def need(found: Any, check: str) -> Any:
+        if found is None:
+            raise ValueError(f"no report of {check}")
+        return found
+
+    found: list[Line] = []
+    verdict: dict[str, list[str]] = {}
+    if layout:
+        drc = need(reports.drc, "drc")
+        verdict = drc_verdict(drc, answers, listed, reports.drc_rules)
+        found += [
+            drc_line(drc, answers, listed, verdict),
+            lvs_line(need(reports.lvs, "lvs")),
+            matching_line(need(reports.matching, "matching"), listed),
+            *symmetry_lines(need(reports.symmetry, "symmetry"), listed),
+        ]
+    else:
+        found.append(
+            Line(
+                "Layout",
+                "",
+                "None, so DRC, LVS and every check of a layout don't apply",
+                UNCHECKED,
+            )
+        )
+    own: dict[str, Callable[[], Line]] = {
+        "electromigration": lambda: electromigration_line(
+            need(reports.electromigration, "electromigration"),
+            answers.electromigration,
+            block,
+            listed,
+        ),
+        "voltages": lambda: voltages_line(
+            need(reports.voltages, "voltages"), block, listed
+        ),
+        "resistor_currents": lambda: resistor_currents_line(
+            need(reports.resistor_currents, "resistor_currents"), block, listed
+        ),
+        "high_voltage_wells": lambda: high_voltage_wells_line(
+            need(reports.high_voltage_wells, "high_voltage_wells"), block, listed
+        ),
+    }
+    for hazard, answer in catalogue.hazards(answers):
+        how = answer.WhichOneof("answer") if answer is not None else None
+        if how is None:
+            found.append(Line(_title(hazard), "", "Unanswered by the PDK", UNCHECKED))
+        elif how == "unchecked":
+            mine = own[hazard]() if layout and hazard in own else None
+            found.append(_unanswered_line(hazard, answer, mine, listed, pdk))
+        elif not layout:
+            continue
+        elif hazard in own:
+            found.append(own[hazard]())
+        elif how == "deck":
+            found.append(
+                deck_line(
+                    hazard, answer, need(reports.drc, "drc"), answers, listed, verdict
+                )
+            )
+        else:
+            found.append(
+                signoff_line(hazard, answer, need(reports.signoff, "signoff"), listed)
+            )
+    if spec:
+        found.append(spec_line(reports.spec, reports.postlayout, listed, layout))
+    else:
+        found.append(
+            Line(
+                "Spec",
+                "",
+                "None: nothing judges the block, so no other block can use it",
+                UNCHECKED,
+            )
+        )
+    found.append(Line("The chip's", "", CHIPS, UNCHECKED))
+    return found
+
+
+def heading(pdk: str, found: Sequence[Line]) -> str:
+    """A process's section's heading, with how many of its lines are of each
+    rating, every rating, in the user's order: "gf180mcuD: 23 OK, 10
+    Unchecked, 10 Not OK" (decided by the user, 2026-10-30)."""
+    counts = ", ".join(
+        f"{sum(line.status == status for line in found)} {status}"
+        for status in (OK, UNCHECKED, NOT_OK)
+    )
+    return f"## {pdk}: {counts}"
+
+
+def _cell(text: str) -> str:
+    """`text` as a cell of a Markdown table: on one line, its pipes
+    escaped."""
+    return " ".join(text.split()).replace("|", "\\|")
+
+
+def _located(rlocation: str) -> Path:
+    """The file at `rlocation`, a path in the runfiles, or a path."""
+    if Path(rlocation).is_absolute():
+        return Path(rlocation)
+    files = runfiles.Create()
+    located = files.Rlocation(rlocation) if files is not None else None
+    return Path(located or rlocation)
+
+
+_Report = TypeVar("_Report", bound=Message)
+
+
+def _binary(message: type[_Report], rlocations: Sequence[str] | None) -> _Report | None:
+    """The report of `message` at `rlocations`, one, as its action wrote it,
+    binary; None for none. Refuses one that names no cell, as the tests do
+    (`reading._read`)."""
+    if not rlocations:
+        return None
+    if len(rlocations) != 1:
+        raise ValueError(f"{len(rlocations)} reports where a check writes one")
+    report = message.FromString(_located(rlocations[0]).read_bytes())
+    if not getattr(report, "cell"):
+        raise ValueError(f"{rlocations[0]} is no {message.__name__}: it names no cell")
+    return report
+
+
+def read(process: Process) -> Reports:
+    """The reports that `process` names."""
+    paths = process.reports
+
+    def spec(check: str) -> list[spec_report_pb2.SpecReport]:
+        return spec_reading.read([str(_located(path)) for path in paths.get(check, [])])
+
+    lyrdbs = [_located(path) / "drc.lyrdb" for path in paths.get("drc_files", [])]
+    return Reports(
+        drc=_binary(verification_pb2.DrcReport, paths.get("drc")),
+        drc_rules=[
+            rule
+            for lyrdb in lyrdbs
+            if lyrdb.exists()
+            for rule in eda.read_klayout_categories(lyrdb)
+        ],
+        lvs=_binary(verification_pb2.LvsReport, paths.get("lvs")),
+        signoff=_binary(report_pb2.SignoffReport, paths.get("signoff")),
+        matching=_binary(verification_pb2.MatchingReport, paths.get("matching")),
+        symmetry=_binary(verification_pb2.SymmetryReport, paths.get("symmetry")),
+        electromigration=_binary(
+            verification_pb2.ElectromigrationReport, paths.get("electromigration")
+        ),
+        voltages=_binary(voltages_report_pb2.VoltagesReport, paths.get("voltages")),
+        resistor_currents=_binary(
+            resistor_currents_report_pb2.ResistorCurrentsReport,
+            paths.get("resistor_currents"),
+        ),
+        high_voltage_wells=_binary(
+            high_voltage_wells_report_pb2.HighVoltageWellsReport,
+            paths.get("high_voltage_wells"),
+        ),
+        spec=spec("spec"),
+        postlayout=spec("postlayout"),
+    )
+
+
+def render(block: Block, target: str) -> str:
+    """The table of `block`, as `target`, its binary, writes it: a section
+    of each process, in the block's order, its lines from its reports and
+    its PDK's whole catalogue (`pdk.signoff`)."""
+    out = [
+        f"<!-- Generated by `bazel run {target} -- --update`; do not edit by hand. -->",
+        "",
+        f"# Sign-off of {block.label}",
+        "",
+        _INTRO,
+    ]
+    for process in block.processes:
+        found = lines(
+            block.label,
+            process.pdk,
+            pdk_lib.signoff(pdk_lib.load(process.pdk)),
+            read(process),
+            Listed(process.known, block.unchecked, frozenset(block.unfinishing)),
+            block.layout,
+            block.spec,
+        )
+        out += [
+            "",
+            heading(process.pdk, found),
+            "",
+            "| Check | Result | What checked it |",
+            "|---|---|---|",
+            *(
+                f"| {_cell(f'{line.check}: {line.status}')} | {_cell(line.result)} | "
+                f"{_cell(line.by)} |"
+                for line in found
+            ),
+        ]
+    return "\n".join(out) + "\n"
+
+
+def main(argv: Sequence[str]) -> int:
+    try:
+        options, block = parse(arguments.expanded(argv))
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not options.source or not options.target:
+        print("give --source and --target", file=sys.stderr)
+        return 2
+    if options.update and options.table:
+        print(
+            "--update writes the table without reading it: no --table", file=sys.stderr
+        )
+        return 2
+    if not options.update and not options.table:
+        print(
+            f"{options.target} writes the table: run it with `-- --update`; "
+            f"`bazel test {options.target}_check` checks it",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        expected = render(block, options.target)
+        if options.update:
+            root = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
+            if root is None:
+                raise ValueError(f"use bazel run {options.target} -- --update")
+            (Path(root) / options.source).write_text(expected)
+            return 0
+        committed = _located(options.table).read_text()
+    except (OSError, ValueError, text_format.ParseError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    if committed == expected:
+        return 0
+    sys.stdout.writelines(
+        difflib.unified_diff(
+            committed.splitlines(keepends=True),
+            expected.splitlines(keepends=True),
+            options.source,
+            "the reports' table",
+        )
+    )
+    print(
+        f"\n{options.source} isn't the table of the block's reports; "
+        f"run `bazel run {options.target} -- --update`"
+    )
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

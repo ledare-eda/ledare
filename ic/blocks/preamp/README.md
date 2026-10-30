@@ -452,3 +452,10 @@ its limit, at ff and 1.1 of the supply:
 | Each output's `m3` column | 0.19 | 0.39 |
 
 So nothing is over its limit, and `known_violations` lists nothing.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](preamp_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

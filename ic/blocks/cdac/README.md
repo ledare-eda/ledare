@@ -173,3 +173,10 @@ dummy units around the array, which LVS would take for capacitors (see
 Layout). So once groups of capacitors have rules, the group would fall
 short of common centroid and dispersion by its smallest members, and of
 dummies.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](cdac_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

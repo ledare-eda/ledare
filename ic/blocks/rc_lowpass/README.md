@@ -31,3 +31,10 @@ capacitor.
   the limits on the cutoff's error, the capacitance and the area
   (`RcLowpassRequirements`), with where each comes from. The passband's
   0 dB stays in the spec, as a check of the circuit.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](rc_lowpass_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

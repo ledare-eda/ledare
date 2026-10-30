@@ -252,3 +252,11 @@ row's left and the bottom leg's one at its right, so a gradient along
 the row moves the ratio, which the bottom leg's unit between the top
 leg's two would cancel; and nothing beside the row's end units. The
 simulations have no gradients, so the spec can't show it.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](signoff/voltage_divider.md), and the even chain's in
+[voltage_divider_units2_2](signoff/voltage_divider_units2_2.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

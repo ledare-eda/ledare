@@ -13,7 +13,7 @@ where.
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current and high-voltage wells' checks, floating conductors, the sign-off report, the tap distance and the well bias |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage, resistor current and high-voltage wells' checks, floating conductors, the sign-off report and table, the tap distance and the well bias |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -94,11 +94,15 @@ through targets that depend on them.** A spec check, as DRC, LVS and the
 matching, symmetry, electromigration, voltage, resistor current and
 high-voltage wells' checks of a layout, is a
 build action that writes its report whether or not the block passes; its test,
-a qualification table's check and any other reader read that report,
-never one that an earlier build left in `bazel-testlogs` or `bazel-bin`.
-What a block lists reaches the test, never the action.
+a qualification table's check, the sign-off table's check of every block and
+variant and any other reader read that report, never one that an earlier
+build left in `bazel-testlogs` or `bazel-bin`. What a block lists reaches the
+test and the table, never the action, so a change to a report, a listing or a
+PDK's answers must update the tables that read them, whose checks fail until
+it does.
 [Details](decisions/specs.md#qualification-tables);
-[the layout's checks](decisions/verification.md#reports-and-their-tests).
+[the layout's checks](decisions/verification.md#reports-and-their-tests);
+[the sign-off table](decisions/verification.md#the-sign-off-table).
 
 **Bench solver work is declared before checks run.** Checks receive
 prepared measurements and cannot start simulations. Canonical requests

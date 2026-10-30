@@ -15,6 +15,7 @@ ledare_block(
     generator = "scheduled:scheduled",
     parameters_files = {"gf180mcuD": "parameters.textproto"},
     shard_count = 2,
+    signoff_table = "signoff/scheduled.md",
     spec = "scheduled:ScheduledSpec",
 )
 
@@ -27,6 +28,7 @@ ledare_block(
     generator = "scheduled:scheduled",
     parameters = {"gf180mcuD": {}},
     parameters_files = {"gf180mcuD": "parameters.textproto"},
+    signoff_table = "signoff/staged.md",
     simulations = simulation_schedule(
         planning_batches = 2,
         stages = 2,

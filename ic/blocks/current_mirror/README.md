@@ -153,3 +153,15 @@ in `current_mirror_spec.py`: 10 µA in and the output at half the supply, as
 5.1 µA a finger, within a tenth of two units' random offset scaled to
 their fingers (317 and 293 µV; two units are 5.18 and 4.78 mV apart at
 one sigma); their gates' are within it too.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](signoff/current_mirror.md), and its variants' in
+[current_mirror_length0p9](signoff/current_mirror_length0p9.md),
+[current_mirror_length1p1](signoff/current_mirror_length1p1.md),
+[current_mirror_ratio1](signoff/current_mirror_ratio1.md),
+[current_mirror_width3p6](signoff/current_mirror_width3p6.md) and
+[current_mirror_width4p4](signoff/current_mirror_width4p4.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

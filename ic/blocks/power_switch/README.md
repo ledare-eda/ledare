@@ -154,3 +154,10 @@ via at 125 °C (section 14.2). At 1.5 µm, 0.27 and 0.53 mA per µm, and
 | Area (at most 622 and 481 µm²) | 30.835 × 16.12 µm, 497 µm² | 24.02 × 15.99 µm, 384 µm² |
 
 (The worst over each test's conditions, before / after layout.)
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](power_switch_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

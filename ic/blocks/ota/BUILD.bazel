@@ -74,6 +74,7 @@ ledare_block(
         "gf180mcuD": "requirements/gf180mcuD.textproto",
         "sky130A": "requirements/sky130A.textproto",
     },
+    signoff_table = "signoff/ota.md",
     spec = "ota_spec:OtaSpec",
     deps = [
         ":ota_py_pb2",
@@ -101,6 +102,7 @@ ledare_variant(
         "gf180mcuD": "requirements/ota_fast/gf180mcuD.textproto",
         "sky130A": "requirements/ota_fast/sky130A.textproto",
     },
+    signoff_table = "signoff/ota_fast.md",
 )
 
 _LOW_OFFSET_PARAMETERS_FILES = {
@@ -136,6 +138,7 @@ ledare_block(
         "gf180mcuD": "requirements/ota_low_offset/gf180mcuD.textproto",
         "sky130A": "requirements/ota_low_offset/sky130A.textproto",
     },
+    signoff_table = "signoff/ota_low_offset.md",
     spec = "ota_low_offset_spec:OtaLowOffsetSpec",
     deps = [
         ":ota",

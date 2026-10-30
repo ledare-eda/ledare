@@ -370,6 +370,16 @@ history.
   the layers that they share; or `_implied` counts a chain through a
   row's bound on every layer, as the row's order keeps an item wholly on
   its side. Then the columns go back to `m3`.
+- **What a check leaves out is sometimes in a comment alone** (!295). The
+  sign-off proposal's DRC line says why density isn't checked ("its rules
+  are a die's"), and its matching line which of GF180MCU's matched-pair
+  guidelines no threshold checks (MP.3, MP.6 to MP.8); but the first is a
+  comment beside `decks=all,-density` in gf180mcuD.textproto, and the second
+  is in no descriptor, so the table gives the deck's options and the
+  chip's line, and the matching line names neither. *Proposal:* what a
+  deck's options leave out, and the guidelines that a check of Ledare's
+  covers in part, answered in the PDK's sign-off file with their reasons,
+  which step 8b's guidelines could carry.
 
 ## Footguns
 
@@ -1737,6 +1747,17 @@ history.
   figure prints what to list. *Proposal:* a `bazel run` target per block
   that writes a check's entries into the block's constant from the built
   reports, as the qualification table's does into its file.
+- **A table of every block is a `bazel run` a block** (!295). Every block
+  and variant has a sign-off table, 42 of them with Ledare's fixtures', and
+  a change of what a line says, or of a report that every table reads,
+  needs each one's `bazel run :<name>_signoff_table -- --update`, one Bazel
+  command at a time, as the qualification tables and the goldens do. With
+  the reports in the disk cache each run takes a second or two; where a
+  block's simulations aren't (the double tail's and the mirror bank's
+  weren't on a cold worktree), the first run is the check's minutes.
+  *Proposal:* `//ic/blocks:signoff_tables`, a binary of every block's and
+  variant's arguments, as `:area_table` is of the goldens, which updates
+  them all in one command.
 
 - **Each block of step 5b copies the same test of its taps at 6 µm**
   (!293). Until 5c sets sky130A's descriptor at 6 µm, nothing draws a

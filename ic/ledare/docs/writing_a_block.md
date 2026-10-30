@@ -1767,3 +1767,78 @@ After updating goldens for an intended layout change, run the updater and
 commit the README with them. It changes only the measured areas; budgets,
 power figures and the reasons for limits remain authored. A new table row
 needs its source golden in `_AREA_GOLDENS` in `ic/blocks/BUILD.bazel`.
+
+## Sign-off tables
+
+Every block and variant has a generated sign-off table, `<name>_signoff.md`
+beside its BUILD.bazel, which says, on each of its PDKs, what a foundry's
+sign-off asks of it, a line per check, for a reader who doesn't know
+Ledare's checks: the check rated OK, Not OK or Unchecked, what came of it
+and what checked it. A package with more than one table, as a block with
+variants beside it, names each one's path in `signoff/` (`signoff_table`):
+
+```starlark
+ledare_variant(
+    # Existing variant definition...
+    name = "ota_fast",
+    signoff_table = "signoff/ota_fast.md",
+)
+```
+
+Link it from the README. Write it the first time, and after a change to
+the block, to what it lists or to Ledare that changes what a check
+reports:
+
+```sh
+bazel run //ic/blocks/inverter:inverter_signoff_table -- --update
+```
+
+Its test, `:inverter_signoff_table_check`, which `bazel test //...` runs,
+fails if the file isn't the table of the block's checks' reports, printing
+what differs; until the file exists, it fails to build. Both read every
+check's report from the actions that they depend on (DRC, LVS, the
+sign-off checks, matching, symmetry, electromigration, the voltages, the
+resistors' currents, the high-voltage wells, and the spec before and after
+layout), as the qualification table's do, with what the block's
+BUILD.bazel lists, `known_violations` and `unchecked`, and the PDK's answers
+to what sign-off checks (ic/ledare/layout/signoff/table.py). Each line's
+words are the reports' and the PDK's, and the block's only where they say
+what it accepts and why, or why a check has nothing to read in it
+("Unchecked, as its BUILD.bazel lists: ..."):
+
+```markdown
+## sky130A: 12 OK, 10 Unchecked, 0 Not OK
+...
+| Tap distance: OK | Worst 0.32 of 15 µm, `M6` | Magic's drc(full), LU.2 and LU.3: SkyWater's 15 um where areaid.ld marks low tap density |
+| Well bias: Unchecked | Unchecked: SkyWater's latch-up rules are under NDA (known_issues, "Latchup and soft design rules") |  |
+```
+
+A check is OK where it identified no issue, Not OK where it identified
+one, also one that the block's BUILD.bazel accepts, or that leaves the
+block unfinished, and Unchecked where nothing checked it, the block's own
+opt-out among them; a check of part of what its line names is rated on
+that part. Each PDK's heading counts its lines of each rating.
+
+A check that passed says so in a few words; one that holds a figure gives
+its worst ratio to it, to two significant figures, and names every item at
+it, those over their figures first; what the block lists comes with why
+and the bound that it accepts, a node and its cause where it lists the
+voltages' excursions so, and says so where listing it marks the block
+unfinished; what a check left
+out comes with why (a layer that no source limits, a quantity that the PDK
+gives no figure for, a DC state or an activity that the spec refuses); and
+a hazard that nothing checks has its line, with the PDK's reason. A check
+that fails says what fails it, as its test does. A block without a layout
+has a line that its layout's checks don't apply. A passing line gives no
+worst item's value, place, state or condition, so a change that moves a
+ratio by less than its second figure leaves the table as it was, unless
+the ratio sits at a rounding boundary.
+
+After a change to Ledare that changes what the tables say, update every
+block's and variant's, Ledare's fixtures' among them:
+
+```sh
+for target in $(bazel query 'attr(name, "_signoff_table$", kind(py_binary, //ic/...))'); do
+  timeout -k 60 -s INT 3600 bazel run "$target" -- --update
+done
+```

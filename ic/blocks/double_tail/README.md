@@ -816,3 +816,9 @@ after layout; along y every part was under 0.002 µm and 0.015 µV per
   condition: 1 to 5 s on gf180mcuD, and 80 to 95 s on sky130A before
   and after layout with three at once, 116 to 128 s with two.
 
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](double_tail_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).

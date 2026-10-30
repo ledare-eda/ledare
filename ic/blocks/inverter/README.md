@@ -223,3 +223,10 @@ BUILD.bazel): its input `a`, kicked to 3.77 V and to −0.11 V on gf180mcuD,
 figures; and its output `y`, the other 2 and 5. The test's pool simulates
 15 transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s
 on gf180mcuD.
+
+## Sign-off
+
+What a foundry's sign-off asks of the block, a line per check on each PDK,
+with what checked it and what came of it, is in its generated [sign-off
+table](inverter_signoff.md) ([Sign-off
+tables](../../ledare/docs/writing_a_block.md#sign-off-tables)).
