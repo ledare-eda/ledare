@@ -1,0 +1,330 @@
+antennacheck checks each piece of a gate's node, plane by plane.
+
+antennacheckVisit checked a gate's node once, from whichever of its
+gates EFVisitDevs visited first, and returned at once for the node's
+other gates (beenVisited).  At each plane it counts what that plane and
+those below join to the gate that it starts from, so where only a
+higher plane joins a node, the lower planes were checked only in the
+piece that holds that gate: a gate on a long metal1 wire, joined on
+metal2 to another gate that is visited first, had its metal1 checked
+from neither, though until metal2 is made that wire collects charge for
+its own gate alone.  And "that plane and those below" held only where
+the node's contacts were plain ones: at each plane the check limited
+the connections of the first contact type whose home plane is that
+plane, and no other (its NOTE says so), so a stacked contact (pc+mcon,
+mcon+via1, via1+via2 on SKY130) still joined the plane checked to those
+above it, and a node joined through stacked vias was checked whole, its
+figure taken over gates that the plane doesn't join yet.
+
+Now, at each plane, every contact type, stacked ones included, connects
+only to the types of the planes made no later, and the table is put
+back after the search.  The planes are made in planeorder, but for a
+plane that a contact declared on it joins to a plane earlier in
+planeorder, which is made just before that one, as a contact is
+declared on the plane below the others that it joins: SKY130's MiM
+capacitor plates come after metal5 in its planeorder, but mimcc and
+mim2cc join them to metal4 and metal5 from below, so that metal4's
+check joins what a plate joins.  And each gate of a node checks each
+plane on which no check of the node from another of its gates has
+reached it: a check paints the gates that it reached into a plane of
+its own for the plane checked, shared by all nodes, as no two share a
+gate, and a gate that lies on that paint skips the plane.  So each
+piece of a node at a plane is checked once, from the first of its gates
+that is visited, its figure still taken over all the gates in it: no
+material is counted in two checks, and a piece that two gates reach
+gives one violation, not two.  A gate's lookup is a search of one
+point, whatever the number of gates on its node.
+
+Each search now starts from its own gate's rectangle, as
+DBTreeCopyConnect() changes scx_area; the searches after a gate's first
+plane, which started where the one before had left it, found the same
+pieces.
+
+diff -ruN a/extflat/EFantenna.c b/extflat/EFantenna.c
+--- a/extflat/EFantenna.c
++++ b/extflat/EFantenna.c
+@@ -83,6 +83,19 @@ typedef struct {
+ int efGates;
+ static int efAntennaDebug = FALSE;
+ 
++/* The gates that the checks have reached, for each plane checked.  A gate */
++/* that a check of its node from another gate reached on a plane needn't   */
++/* be checked on it again.  Shared by all nodes, as no two share a gate.   */
++static Plane **efAntennaReached = NULL;
++
++/* The order in which the planes are made, twice the extraction style's    */
++/* planeorder, but for a plane that a contact declared on it joins to a    */
++/* plane earlier in that order, which comes just before that plane, as the */
++/* plane that a contact is declared on is the one below the others it      */
++/* joins (SKY130's MiM capacitor plates come after metal5 in planeorder,   */
++/* but their contacts join them to metal4 and metal5 from below).	   */
++static int efAntennaOrder[PL_MAXTYPES];
++
+ /* The extract file is designed to be independent of the magic database,    */
+ /* but that means that the device types do not match magic database types.  */
+ /* A lookup table is needed to cross-reference the device types.	    */
+@@ -253,12 +266,37 @@ runantennacheck:
+ 	if (EFDevTypes[i])
+ 	    EFDeviceTypes[i] = extGetDevType(EFDevTypes[i]);
+ 
++    efAntennaReached = (Plane **)mallocMagic(DBNumPlanes * sizeof(Plane *));
++    for (i = 0; i < DBNumPlanes; i++)
++	efAntennaReached[i] = DBNewPlane((ClientData) TT_SPACE);
++
++    for (i = 0; i < DBNumPlanes; i++)
++	efAntennaOrder[i] = 2 * ExtCurStyle->exts_planeOrder[i];
++    for (t = TT_TECHDEPBASE; t < DBNumUserLayers; t++)
++	if (DBIsContact(t))
++	    for (i = 0; i < DBNumPlanes; i++)
++		if ((i != DBPlane(t)) &&
++			PlaneMaskHasPlane(DBTypePlaneMaskTbl[t], i) &&
++			(ExtCurStyle->exts_planeOrder[i] >= 0) &&
++			(2 * ExtCurStyle->exts_planeOrder[i] - 1 <
++			efAntennaOrder[DBPlane(t)]))
++		    efAntennaOrder[DBPlane(t)] =
++			    2 * ExtCurStyle->exts_planeOrder[i] - 1;
++
+     efGates = 0;
+     TxPrintf("Running antenna checks.\n");
+     EFVisitDevs(antennacheckVisit, PTR2CD(editUse));
+     EFFlatDone(NULL);
+     EFDone(NULL);
+ 
++    for (i = 0; i < DBNumPlanes; i++)
++    {
++	DBFreePaintPlane(efAntennaReached[i]);
++	TiFreePlane(efAntennaReached[i]);
++    }
++    freeMagic((char *)efAntennaReached);
++    efAntennaReached = NULL;
++
+     TxPrintf("antennacheck finished.\n");
+     freeMagic(EFDeviceTypes);
+     efAntennaDebug = FALSE;
+@@ -366,7 +404,7 @@ antennacheckVisit(
+ {
+     CellUse *editUse = (CellUse *) CD2PTR(cdata);
+     DevTerm *gate;
+-    TileType t, conType;
++    TileType t;
+     int pos, pNum, pNum2, pmax, p, i, j, total;
+     dlong gatearea, diffarea;
+     double anttotal, conttotal;
+@@ -375,7 +413,7 @@ antennacheckVisit(
+     Rect r, gaterect;
+     EFNode *gnode;
+     SearchContext scx;
+-    TileTypeBitMask gatemask, saveConMask;
++    TileTypeBitMask gatemask, belowMask, *saveConTbl;
+     bool antennaError;
+     HierName *hierName = hc->hc_hierName;
+ 
+@@ -383,8 +421,10 @@ antennacheckVisit(
+     extern CellUse *extPathUse;	    /* see extract/ExtLength.c */
+ 
+     extern int  areaAccumFunc(), antennaAccumFunc(), areaMarkFunc();
++    extern int  antennaReachedFunc(), antennaRecordFunc();
+ 
+     antennaarea = (dlong *)mallocMagic(DBNumTypes * sizeof(dlong));
++    saveConTbl = (TileTypeBitMask *)mallocMagic(DBNumTypes * sizeof(TileTypeBitMask));
+ 
+     switch(dev->dev_class)
+     {
+@@ -395,15 +435,25 @@ antennacheckVisit(
+ 
+ 	    /* Procedure:
+ 	     *
+-	     * 1.  If device gate node is marked visited, return.
+-	     * 2.  Mark device gate node visited
+-	     * 3.  For each plane from metal1 up (determined by planeorder):
+-	     *   a.  Run DBTreeCopyConnect()
+-	     *   b.  Accumulate gate area of connected devices
+-	     *   c.  Accumulate diffusion area of connected devices
+-	     *	 d.  Accumulate	metal area of connected devices
+-	     *	 e.  Check against antenna ratio(s)
+-	     *	 f.  Generate feedback if in violation of antenna rule
++	     * 1.  Mark device gate node visited
++	     * 2.  For each plane from metal1 up (determined by planeorder)
++	     *     on which no check of the node from another of its gates
++	     *     has reached this gate:
++	     *   a.  Run DBTreeCopyConnect() from this gate, through that
++	     *       plane and those below it
++	     *   b.  Record the gates reached, which skip this plane
++	     *   c.  Accumulate gate area of connected devices
++	     *   d.  Accumulate diffusion area of connected devices
++	     *	 e.  Accumulate	metal area of connected devices
++	     *	 f.  Check against antenna ratio(s)
++	     *	 g.  Generate feedback if in violation of antenna rule
++	     *
++	     * A node is checked from each of its gates, not from the
++	     * first one visited alone, because a plane and those below it
++	     * may join the node in pieces that only a higher plane joins
++	     * together.  Until that plane is made, each piece collects
++	     * charge for its own gates, so each piece is checked, once,
++	     * from whichever of its gates is visited first.
+ 	     *
+ 	     * NOTE: DBTreeCopyConnect() is used cumulatively, so that
+ 	     * additional searching only needs to be done for the additional
+@@ -415,17 +465,14 @@ antennacheckVisit(
+ 	    gnode = AntennaGetNode(hierName, gate->dterm_node->efnode_name->efnn_hier);
+ 	    if (gnode->efnode_client == (ClientData) NULL)
+                 initNodeClient(gnode);
+-	    if (beenVisited((nodeClient *)gnode->efnode_client, 0))
++	    if (!beenVisited((nodeClient *)gnode->efnode_client, 0))
+ 	    {
+-		freeMagic(antennaarea);
+-		return 0;
+-	    }
+-	    else
+ 		markVisited((nodeClient *)gnode->efnode_client, 0);
+ 
+-	    /* Diagnostic stuff */
+-	    efGates++;
+-	    if (efGates % 100 == 0) TxPrintf("   %d gates analyzed.\n", efGates);
++		/* Diagnostic stuff */
++		efGates++;
++		if (efGates % 100 == 0) TxPrintf("   %d gates analyzed.\n", efGates);
++	    }
+ 
+ 	    /* Diagnostic for debugging */
+ 	    /*
+@@ -453,7 +500,6 @@ antennacheckVisit(
+ 	    /* DBCellClearDef(extPathDef); */	    /* See below */
+ 	    scx.scx_use = editUse;
+ 	    scx.scx_trans = GeoIdentityTransform;
+-	    scx.scx_area = r;
+ 
+ 	    /* gatemask is a mask of all gate types for MOSFET devices	*/
+ 
+@@ -493,27 +539,29 @@ antennacheckVisit(
+ 		    if (ExtCurStyle->exts_planeOrder[p] == pos)
+ 			pNum2 = p;
+ 
+-		/* Find the tiletype which is a contact and whose base is pNum2 */
+-		/* (NOTE:  Need to extend to all such contacts, as there may be	*/
+-		/* more than one.) (Also should find these types up top, not	*/
+-		/* within the loop.)						*/
++		/* Skip the plane if a check of the node from another gate  */
++		/* reached this gate on it:  that check counted this gate   */
++		/* and what joins it to the node there.			    */
+ 
+-		/* Modify DBConnectTbl to limit connectivity to the plane   */
+-		/* of the antenna check and below			    */
++		if (DBSrPaintArea((Tile *)NULL, efAntennaReached[pNum2], &r,
++			&DBAllButSpaceBits, antennaReachedFunc, (ClientData)NULL))
++		    continue;
+ 
+-		conType = -1;
+-		for (i = 0; i < DBNumTypes; i++)
+-		    if (DBIsContact(i) && DBPlane(i) == pNum2)
++		/* Modify DBConnectTbl to limit connectivity to the plane   */
++		/* of the antenna check and below:  every contact type,	    */
++		/* stacked contacts included, connects only to the types    */
++		/* whose plane is made no later (efAntennaOrder).	    */
++
++		TTMaskZero(&belowMask);
++		for (j = 0; j < DBNumTypes; j++)
++		    if ((j < TT_TECHDEPBASE) ||
++			    (efAntennaOrder[DBPlane(j)] <= 2 * pos))
++			TTMaskSetType(&belowMask, j);
++		for (i = TT_TECHDEPBASE; i < DBNumTypes; i++)
++		    if (DBIsContact(i))
+ 		    {
+-			conType = i;
+-			TTMaskZero(&saveConMask);
+-			TTMaskSetMask(&saveConMask, &DBConnectTbl[i]);
+-			TTMaskZero(&DBConnectTbl[i]);
+-			for (j = 0; j < DBNumTypes; j++)
+-			    if (TTMaskHasType(&saveConMask, j) &&
+-					(DBPlane(j) <= pNum2))
+-				TTMaskSetType(&DBConnectTbl[i], j);
+-			break;
++			saveConTbl[i] = DBConnectTbl[i];
++			TTMaskAndMask(&DBConnectTbl[i], &belowMask);
+ 		    }
+ 
+ 	        for (i = 0; i < DBNumTypes; i++) antennaarea[i] = (dlong)0;
+@@ -529,9 +577,15 @@ antennacheckVisit(
+ 
+ 		/* To do:  Mark tiles so area count can be progressive */
+ 
++		scx.scx_area = r;	/* DBTreeCopyConnect() changes it */
+ 		DBTreeCopyConnect(&scx, &DBConnectTbl[t], 0,
+ 			DBConnectTbl, &TiPlaneRect, SEL_NO_LABELS, extPathUse);
+ 
++		/* Record the gates reached on this plane */
++		DBSrPaintArea((Tile *)NULL, extPathUse->cu_def->cd_planes[pNum],
++			&TiPlaneRect, &gatemask, antennaRecordFunc,
++			(ClientData)efAntennaReached[pNum2]);
++
+ 		/* Search planes of tile types and accumulate all tiedown areas */
+ 		gdas.accum = (dlong)0;
+ 		for (p = 0;  p < DBNumPlanes; p++)
+@@ -735,11 +789,13 @@ antennacheckVisit(
+ 		}
+ 
+ 		/* Put the connect table back the way it was */
+-		if (conType >= 0)
+-		    TTMaskSetMask(&DBConnectTbl[conType], &saveConMask);
++		for (i = TT_TECHDEPBASE; i < DBNumTypes; i++)
++		    if (DBIsContact(i))
++			DBConnectTbl[i] = saveConTbl[i];
+ 	    }
+     }
+     freeMagic(antennaarea);
++    freeMagic((char *)saveConTbl);
+     return 0;
+ }
+ 
+@@ -768,6 +824,51 @@ areaMarkFunc(tile, dinfo, ams)
+     return 0;
+ }
+ 
++/*
++ * ----------------------------------------------------------------------------
++ *
++ * antennaRecordFunc --
++ *
++ *	Paint a tile of a gate that a check reached into the plane of the
++ *	gates reached on the plane checked.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++int
++antennaRecordFunc(tile, dinfo, plane)
++    Tile *tile;
++    TileType dinfo;
++    Plane *plane;
++{
++    Rect rect;
++
++    TiToRect(tile, &rect);
++    DBNMPaintPlane(plane, TiGetTypeExact(tile) | dinfo, &rect,
++	    DBStdWriteTbl(TT_ERROR_P), (PaintUndoInfo *)NULL);
++    return 0;
++}
++
++/*
++ * ----------------------------------------------------------------------------
++ *
++ * antennaReachedFunc --
++ *
++ *	Called for a tile of the gates reached under a gate:  stop the
++ *	search, as the gate has been reached.
++ *
++ * ----------------------------------------------------------------------------
++ */
++
++int
++antennaReachedFunc(tile, dinfo, cdata)
++    Tile *tile;
++    TileType dinfo;
++    ClientData cdata;
++{
++    return 1;
++}
++
+ /*
+  * ----------------------------------------------------------------------------
+  *

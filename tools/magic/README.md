@@ -157,6 +157,49 @@ are copied wherever its paint is, clipped and moved as the paint is.
 `//ic/ledare/layout:passives_check_test_*` checks that a resistor beside a
 block passes DRC.
 
+[`antenna_from_each_gate.patch`](antenna_from_each_gate.patch) makes
+`antennacheck`, SKY130's antenna rules, check each piece of a gate's node:
+at each plane, what that plane and those below join to the node's gates.
+Unpatched, it checks a node once, from the first of its gates that it
+visits, and at each plane counts what that plane and those below join to
+that gate; and of the contacts it holds to that plane only the first type
+whose home plane is the plane checked (its NOTE says so), so that stacked
+contacts (pc+mcon, mcon+via1 and via1+via2 on SKY130) join it to the
+planes above. So where only a higher plane joins a node, the lower planes'
+pieces that don't hold that gate go unchecked, though until the higher
+plane is made each collects charge for its own gates alone, and where
+stacked vias join it, a piece's figure is taken over gates that it doesn't
+reach yet (see "Magic is patched to check each piece of a gate's node" in
+[decisions/verification.md](../../ic/ledare/docs/decisions/verification.md)).
+A gate on a long `m1` wire passed at 8.6 times `m1`'s limit, joined on
+`m2` to a gate that Magic visits first, and joined to a larger one on `m3`
+through stacked vias. With the patch:
+
+- at each plane, every contact type, stacked ones included, connects only
+  to the types of the planes made no later, until the plane's search is
+  done: those no later in the extraction style's `planeorder`, and a plane
+  that a contact declared on it joins to an earlier one, as made just
+  before that one. A contact is declared on the plane below those that it
+  joins, and SKY130's MiM plates, last in its `planeorder`, are made
+  before metal4 and metal5, which `mimcc` and `mim2cc` join them to;
+- each gate checks each plane on which no check of its node from another
+  gate has reached it, so that each piece of a node at a plane is checked
+  once, its figure over all the gates in it: no conductor counts twice,
+  and a piece that two gates reach is one violation;
+- a check paints the gates that it reached into a plane of its own for the
+  plane checked, shared by every node, as no two share a gate, so that a
+  gate finds whether it was reached with a search of one point, however
+  many gates its node has;
+- each plane's search starts from its gate. Alone, that changes no result
+  on Ledare's layouts.
+
+No block's figure crosses its limit either way: every block's DRC report,
+extracted netlist and LVS report is the same, byte for byte. Upstream Magic
+has no such fix: `extflat/EFantenna.c` is the same in 8.3.689, its latest
+release. `//ic/ledare/layout/signoff:conformance_sky130A` checks that a
+least gate on a long `m1` wire, joined through stacked vias on `m3` to a
+larger gate that Magic visits first, is a violation.
+
 ## Runtime files
 
 Magic finds its Tcl scripts in `$CAD_ROOT/magic/tcl` and its runtime files in
