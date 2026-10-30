@@ -27,9 +27,11 @@ from ic.ledare.layout import (
     cell_pb2,
     check,
     connectivity,
+    drc_check,
     eda,
     extracted,
     gds,
+    lvs_check,
     mirror,
     names,
     operating_point,
@@ -621,7 +623,7 @@ class CheckTest(unittest.TestCase):
         directory of KLayout's report that it writes."""
         report = self.directory / f"{name}.binarypb"
         files = self.directory / f"{name}_files"
-        code = check.main(
+        code = drc_check.main(
             [
                 "drc-report",
                 f"--gds={gds}",
@@ -756,7 +758,7 @@ class CheckTest(unittest.TestCase):
         library.write_gds(str(two))
         report = self.directory / "two.binarypb"
         with self.assertRaisesRegex(eda.ToolError, "one top cell"):
-            check.main(
+            drc_check.main(
                 [
                     "drc-report",
                     f"--gds={two}",
@@ -780,7 +782,7 @@ class CheckTest(unittest.TestCase):
         devices, so that settings in the extracted netlist that would change
         how other devices are read (such as `.option scale`) show too.
         """
-        dut = check.extract_verified(
+        dut = lvs_check.extract_verified(
             self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
         ).block
         (condition,) = nominal.resolve(self.pdk)
@@ -1038,7 +1040,7 @@ ext2spice -o {netlist}
         capacitance."""
         block = chain(NoParameters(), self.pdk)
         gds = self._chain_gds()
-        post_layout = check.extract_verified(
+        post_layout = lvs_check.extract_verified(
             self.magic, self.netgen, self.pdk, gds, block, self.directory
         )
         spice, dut = post_layout.netlist, post_layout.block
@@ -1088,7 +1090,7 @@ ext2spice -o {netlist}
         for block, cell in layouts:
             with self.subTest(block=block.name):
                 gds = self._write(cell, f"{block.name}.gds")
-                post_layout = check.extract_verified(
+                post_layout = lvs_check.extract_verified(
                     self.magic,
                     self.netgen,
                     self.pdk,
@@ -1186,7 +1188,7 @@ ext2spice -o {netlist}
         )
         operating = mirror.OperatingPoint(currents, lambda unit, amperes: 5e-3)
         report = check.symmetry_report(
-            self.pdk, spice, block.package, operating, without=mirror.NO_SPEC
+            self.pdk, spice, block.package, operating, spec_class=None
         )
         summary = reading.symmetry_summary(report)
         (group,) = report.groups
@@ -1213,8 +1215,10 @@ ext2spice -o {netlist}
         runs them, with the block's generator, spec and parameters: the
         action builds the spec, measures the typical DC state that the spec
         declares, with a Monte Carlo of two units, without what the block
-        lists; and the test passes if the groups fall short of, or leave
-        unchecked, exactly the rules that `--known` lists."""
+        lists, but with what the spec declares of its DC state; and the test
+        passes if the groups' drops fall short exactly as `--known` lists
+        them, and its opt-out is `--unchecked`'s, as the spec declares a DC
+        state or none."""
         block = grouped_mirror(NoParameters(), self.pdk)
         extracted = self._mirror_extracted(block)
         circuit = self.directory / "circuit.binarypb"
@@ -1232,7 +1236,7 @@ ext2spice -o {netlist}
         measured = self.directory / "symmetry_report.binarypb"
 
         def symmetry(
-            spec: str, *known: str, package: circuit_pb2.Package = block.package
+            spec: str, *listed: str, package: circuit_pb2.Package = block.package
         ) -> tuple[int, str, verification_pb2.SymmetryReport]:
             circuit.write_bytes(package.SerializeToString())
             with mock.patch.object(operating_point, "measure", fewer_samples):
@@ -1254,6 +1258,17 @@ ext2spice -o {netlist}
             self.assertFalse(
                 [r.known for g in written.groups for r in g.rules if r.known]
             )
+            self.assertFalse(written.drops_unchecked)
+            declares = {
+                "_MirrorSpec": ("the DC state fed", ""),
+                "_MirrorSpecWithoutPoint": (
+                    "",
+                    "a fixture of a spec that declares no DC state",
+                ),
+            }
+            self.assertEqual(
+                (written.typical_state, written.no_operating_point), declares[spec]
+            )
             printed = io.StringIO()
             with (
                 mock.patch.dict(
@@ -1261,13 +1276,7 @@ ext2spice -o {netlist}
                 ),
                 contextlib.redirect_stdout(printed),
             ):
-                code = reading.main(
-                    [
-                        "symmetry",
-                        f"--report={measured}",
-                        *(f"--known={entry}" for entry in known),
-                    ]
-                )
+                code = reading.main(["symmetry", f"--report={measured}", *listed])
             report = text_format.Parse(
                 (outputs / "symmetry_report.textproto").read_text(),
                 verification_pb2.SymmetryReport(),
@@ -1282,25 +1291,36 @@ ext2spice -o {netlist}
         # Two units of 2 x 1 um at 5 uA are millivolts apart at one sigma.
         self.assertGreater(drops.unit_sigma, 1e-3, printed)
         self.assertLess(drops.unit_sigma, 20e-3, printed)
-        code, printed, _ = symmetry("_MirrorSpec", "M2/M1|same drops|why")
+        code, printed, _ = symmetry("_MirrorSpec", "--known=drops|M2/M1||why")
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "known_mismatches lists same drops for M1/M2, which it meets", printed
+            "known_violations lists M1/M2 for drops, whose drops are within their "
+            "limit",
+            printed,
         )
-        # Without an operating point, the drops aren't checked, which fails
-        # unless known_mismatches lists them.
+        code, printed, _ = symmetry("_MirrorSpec", "--unchecked=drops|clocked")
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "unchecked names drops ('clocked'), but the block's spec declares the "
+            "DC state fed",
+            printed,
+        )
+        # Without a DC state, the drops have nothing to read, which fails
+        # unless the target's unchecked says so.
         code, printed, _ = symmetry("_MirrorSpecWithoutPoint")
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "M1/M2 isn't checked for same drops, which known_mismatches doesn't "
-            f"list: {mirror.refused('a fixture of a spec that declares no DC state')}",
+            "the block's spec declares no DC state (no_operating_point='a fixture "
+            "of a spec that declares no DC state'), so the drops of M1/M2 have "
+            "nothing to read",
             printed,
         )
         code, printed, report = symmetry(
-            "_MirrorSpecWithoutPoint", "M1/M2|same drops|it's clocked, $0"
+            "_MirrorSpecWithoutPoint", "--unchecked=drops|it's clocked, $0"
         )
         self.assertEqual(code, 0, printed)
-        self.assertEqual(report.groups[0].rules[0].known, "it's clocked, $0")
+        self.assertEqual(report.drops_unchecked, "it's clocked, $0")
+        self.assertIn("same drops: unchecked: it's clocked, $0", printed)
         # The generator must build the circuit that was laid out.
         precise = circuit_pb2.Package()
         precise.CopyFrom(block.package)
@@ -1404,7 +1424,7 @@ ext2spice -o {netlist}
         self.assertFalse(result.netlists_match, result.result)
 
     def test_extract_verified_ties_lvs_to_the_gds(self) -> None:
-        post_layout = check.extract_verified(
+        post_layout = lvs_check.extract_verified(
             self.magic, self.netgen, self.pdk, self.gds, self.block, self.directory
         )
         self.assertEqual(post_layout.lvs.gds_sha256, eda.gds_sha256(self.gds))
@@ -1426,7 +1446,7 @@ ext2spice -o {netlist}
         with self.assertRaisesRegex(
             extracted.UnverifiedError, "doesn't pass LVS"
         ) as raised:
-            check.extract_verified(
+            lvs_check.extract_verified(
                 self.magic, self.netgen, self.pdk, self.gds, wrong, self.directory
             )
         self.assertFalse(raised.exception.lvs.netlists_match)

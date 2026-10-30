@@ -58,6 +58,82 @@ def _net_and_layer(item):
         return "isn't a net and a layer, as the check names them: \"vdd: m3\""
     return None
 
+def _group_problem(group):
+    """What is wrong with `group` as a matched group's name, or None.
+
+    A group is named by its members joined by "/", in any order, after the
+    path of a placed block's instance and ":" ("X1:M1/M2").
+    """
+    members = group.rpartition(":")[2]
+    if not members or " " in group or "/" not in members or "" in members.split("/"):
+        return "isn't a matched group, its members joined by \"/\""
+    return None
+
+# The rules of matched groups that the symmetry test checks, which the
+# matching test doesn't: the drops, a check of their own, and the coupling,
+# the symmetry check's (ic/ledare/layout/mirror.py's `RULES`).
+_DROPS = "same drops"
+_COUPLING = "same coupling"
+
+def _group_and_rule(item, check, example):
+    """What is wrong with `item` as a group and a rule of `check`, or None.
+
+    The item is a group, as `_group_problem` takes it, and a rule, as
+    `example` shows; the drops are a check of their own, and the coupling
+    the symmetry check's.
+    """
+    group, separator, rule = item.rpartition(": ")
+    if not separator or _group_problem(group) or not rule or rule != rule.strip():
+        return "isn't a matched group and a rule, as the check names them: \"%s\"" % example
+    if rule == _DROPS:
+        return "lists the same drops, a check of their own: list the group, %s, under drops" % group
+    if rule == _COUPLING and check == "matching":
+        return "lists the same coupling, which the symmetry check compares: list it under symmetry"
+    return None
+
+def _matching_item(item):
+    """What is wrong with `item` as a matching test's shortfall, or None.
+
+    An item is a matched group and a geometric rule, "M1/M2: dummies".
+    """
+    return _group_and_rule(item, "matching", "M1/M2: dummies")
+
+# How the symmetry test names a parasitic that it compares with its mirror
+# image's (`compare` in ic/ledare/layout/mirror.py).
+_PARASITICS = ("capacitance between ", "resistance on ")
+
+# Why a placed block's group can't be listed under `symmetry` or `drops`.
+_PLACED = "is a placed block's group, which the symmetry test compares in its own block, whose own test lists it"
+
+def _symmetry_item(item):
+    """What is wrong with `item` as a symmetry test's shortfall, or None.
+
+    An item is a parasitic that differs from its mirror image's, as the
+    report names it, "capacitance between M1.d and vss" or "resistance on
+    vss between M1.s and M2.s"; or a matched group of the block's own
+    module and its parasitic rule, "M1/M2: same coupling".
+    """
+    if item.startswith(_PARASITICS):
+        return None
+    problem = _group_and_rule(item, "symmetry", "M1/M2: same coupling")
+    if problem and problem.startswith("isn't"):
+        return "isn't a parasitic as the report names it, \"capacitance between M1.d and vss\", nor a matched group and a rule, \"M1/M2: same coupling\""
+    if not problem and ":" in item.rpartition(": ")[0]:
+        return _PLACED
+    return problem
+
+def _drops_item(item):
+    """What is wrong with `item` as a group whose drops fall short, or None.
+
+    An item is a matched group of the block's own module, "M1/M2", as the
+    symmetry test names it.
+    """
+    if _group_problem(item):
+        return "isn't a matched group, as the check names them: \"M1/M2\""
+    if ":" in item:
+        return _PLACED
+    return None
+
 # The checks that a block's BUILD.bazel can list, by the key that names
 # each in `known_violations` and `unchecked` (proposals/signoff.md,
 # "Exceptions and opt-outs"), each a struct of:
@@ -73,11 +149,37 @@ def _net_and_layer(item):
 #   that a target may name it in `unchecked`, which its test then
 #   requires there and refuses elsewhere.
 CHECKS = {
+    # The matched groups' drops at the block's typical DC state, which the
+    # symmetry test takes (decisions/verification.md, "The symmetry test
+    # compares the members of matched groups, ..."): a check of its own,
+    # as they alone read a DC state, which a spec may refuse.
+    "drops": struct(
+        figure = False,
+        item = _drops_item,
+        layout = True,
+        opt_out = True,
+    ),
     "electromigration": struct(
         figure = True,
         item = _net_and_layer,
         layout = True,
         opt_out = True,
+    ),
+    # The matched groups' geometric rules, which the matching test measures
+    # in the drawn cell.
+    "matching": struct(
+        figure = False,
+        item = _matching_item,
+        layout = True,
+        opt_out = False,
+    ),
+    # The parasitics that the symmetry test compares with their mirror
+    # images, and the matched groups' parasitic rules but the drops.
+    "symmetry": struct(
+        figure = False,
+        item = _symmetry_item,
+        layout = True,
+        opt_out = False,
     ),
 }
 
@@ -193,12 +295,12 @@ def listing_problems(name, processes, layout, known_violations, unchecked, check
                 problems.append("%s: unchecked says that %s has nothing to read, so it finds no shortfall" % (where, check))
                 continue
             if type(items) != "dict" or not items:
-                problems.append("%s: %s's are %r, not a dict from each item that falls short to its entry" % (where, check, items))
+                problems.append("%s: the %s items are %r, not a dict from each item that falls short to its entry" % (where, check, items))
                 continue
             for item, entry in items.items():
                 problem = _item_problem(rules, item) or _entry_problem(check, rules, entry)
                 if problem:
-                    problems.append("%s: %s's %r %s" % (where, check, item, problem))
+                    problems.append("%s: the %s item %r %s" % (where, check, item, problem))
     return problems
 
 def check_listing(name, processes, layout, known_violations, unchecked):

@@ -874,7 +874,7 @@ quarter that the limit leaves above the cell, for a rule that nothing
 simulates (what metal over a gate does to its stress and its interface
 is in no model here, and `vdd` is quiet) and a decision 0.9 % sooner.
 The parameter files left `input_pair_columns` unset, and the pair's
-no unrelated metal stays in `known_mismatches`, with these numbers.
+no unrelated metal stays in `known_violations`, with these numbers.
 
 Most of the metal that clear keeps off the pair is `vdd`'s pin, which
 spans the cell because the schematic lets a parent join the supplies
@@ -1559,7 +1559,7 @@ and "Blocks declare their groups at the levels their targets ask for" in
 
 What the layout meets (`:strongarm_<pdk>_matching`, gf180mcuD /
 sky130A; the rules each group falls short of are those that
-`known_mismatches` in `BUILD.bazel` lists):
+`known_violations` in `BUILD.bazel` lists):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
@@ -1634,7 +1634,8 @@ After layout, the symmetry test (`:strongarm_<pdk>_symmetry`) would
 compare the members of the pair and the latches by the same drops, at
 the typical DC state that the spec declares; but a clocked comparator
 has none, its latch regenerating from a reset, so its spec refuses DC
-states and the drops go unchecked, which `known_mismatches` lists. The
+states and the drops go unchecked, which the target's `unchecked` names
+(`drops`). The
 symmetry test's pairs still compare the members' resistances as mirror
 images, as they did before groups had levels, and find every parasitic
 alike; the pair's same coupling is

@@ -839,11 +839,12 @@ fails, saying what to add, for a question answered neither way or both,
 not exactly one typical state, a hook on a base of the spec, or an empty
 reason; a misspelt decorator or keyword fails at import, and ty checks a
 hook's signature and the keywords. A refusal is a fact of the circuit,
-not an excusal: a check that reads the hook fails unless the block lists
-what it leaves unchecked (`known_mismatches`), or its target opts out of
-the check (`unchecked`, the electromigration test's where it refuses
-both). Both refusals stay, so that a block that is biased and also
-switches hard, as a charge pump is, can't skip the activity question. A
+not an excusal: a check that reads the hook fails unless its target
+opts out of the check (`unchecked`: the symmetry test's `drops` where it
+refuses DC states and a group asks for the drops, the electromigration
+test's where it refuses both). Both refusals stay, so that a block that
+is biased and also switches hard, as a charge pump is, can't skip the
+activity question. A
 block with a differential pair at its inputs also says which hooks hold
 each input above the other, or why its use holds neither (below, "A block
 with a differential pair at its inputs declares its steered states,
@@ -875,12 +876,15 @@ Each device's current is that of a copy of it in a testbench of its own,
 its terminals held at the operating point's voltages, as ngspice gives
 currents only of voltage sources and both PDKs write their MOSFETs as
 subcircuits. A block whose groups ask for the drops fails its symmetry
-test unless `known_mismatches` lists them, where its spec refuses (a
-clocked comparator) or its typical state leaves the members off (below
-1 nA a finger), and the report says why they aren't checked: one
-function, `operating_point.unchecked_drops`, chooses the reason from the
-spec, and `mirror.compare_groups` and `check.symmetry_report` require it
-(`without=`).
+test unless its target's `unchecked` names `drops`, where its spec
+refuses (a clocked comparator), or its `known_violations` lists the
+group under `drops`, where its typical state leaves the members off
+(below 1 nA a finger); the report says why they aren't checked, and what
+the spec declares, its typical state or its refusal, by which the test
+holds the opt-out (verification.md, "The symmetry test reads `symmetry`
+and `drops`, ..."): one function, `operating_point.unchecked_drops`,
+chooses the reason from the spec, and `mirror.compare_groups` and
+`check.symmetry_report` require it (`without=`).
 *Rejected:* a default reason (a caller that forgets it reports a wrong
 one); a device's current read inside its subcircuit (each PDK
 names it its own way, and applies a multiplier there); ammeters in series
@@ -888,8 +892,9 @@ with the block's devices (ideal elements in a manufacturable module); a
 bench named beside the spec in `ledare_block` (it is the spec's); the
 drops at every condition or state (they are held against the random
 spread at one bias); passing a block that refuses, its drops reported as
-unchecked (the excusal is `known_mismatches`, which says why); failing it
-with no way out (a clocked comparator has no DC operating point).
+unchecked (the excusal is the target's `unchecked`, which says why);
+failing it with no way out (a clocked comparator has no DC operating
+point).
 
 **A spec's activities are what its use sustains at most, each a
 testbench, the transient that simulates it and the period that it ends

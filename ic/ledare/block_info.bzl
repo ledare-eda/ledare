@@ -57,19 +57,15 @@ no children; a variant's are its block's.""",
         "generator": """The schematic generator, "module:function", with
 the module's dotted path from the workspace's root, e.g.
 "ic.blocks.inverter.inverter:inverter".""",
-        "known_mismatches": """Dict from process to the rules of matching
-that the layout falls short of there, as `ledare_block`'s
-`known_mismatches` has them: a dict from a matched group ("M1/M2",
-"X1:M1/M2") to a dict from each rule to why. The symmetry and the matching
-tests each read their own rules of it; a process without shortfalls has no
-key.""",
         "known_violations": """Dict from process to what the block's
 checks find there that it accepts, as `ledare_block`'s `known_violations`
 has them: a dict from a check's key to a dict from each item to its
 entry, a dict of `why`, and `at_most` where the check holds a PDK's
 figure. A process without shortfalls has no key; a variant's are its
 own. Its checks' tests read their own (ic/ledare/listing.bzl,
-`entries`).""",
+`known_arguments`): the symmetry test `symmetry` and `drops`, the
+matching test `matching`, the electromigration test
+`electromigration`.""",
         "layout": """The layout generator, "module:function" as
 `generator`, or None for a block without a layout.""",
         "layout_generator": """The FilesToRunProvider of the binary that
@@ -117,8 +113,9 @@ read in the block, a fact of the use that `ledare_block`'s and
 `ledare_variant`'s `unchecked` states, the same on every process: the
 electromigration test's where the block's spec declares no DC state and
 no activity, or where the block has no spec, which the test requires
-there and refuses where its spec declares either. Empty for none; a
-variant's is its own.""",
+there and refuses where its spec declares either; the symmetry test's of
+`drops` where a matched group asks for them and the spec declares no DC
+state. Empty for none; a variant's is its own.""",
     },
 )
 

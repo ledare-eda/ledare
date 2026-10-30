@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "layout_matching_test", "ledare_block", "parameters_library", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "layout_golden_test", "layout_matching_test", "ledare_block", "listing_args", "parameters_library", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -33,10 +33,10 @@ _DUMMIES = "the layout doesn't put the rows' dummies at its rows' ends yet (row(
 _SIDE_BY_SIDE = "a plain mirrored pair: the quad that the rows engine's layout drew (since removed), its nets crossing next to it, decided 11 % later after layout on gf180mcuD, in twice the area, over the area limit, and on sky130A didn't precharge fn and fp at the slow corners at 0.9 of the supply and decided wrongly at one of them, against an offset under the gradients that the specs assume that the plain pair keeps to 2.3 % of its limit or less (README.md, Plain pair or quad)"
 
 _PAIR = {
-    "common centroid": _SIDE_BY_SIDE,
-    "compactness": "the tail M0 is between the pair's halves, its clock's strap on the axis away from the inputs' gates; the rows engine's layout chose that order, as with the pair in the middle the inputs' columns ran beside the outputs' (README.md, The layout drawn)",
-    "dummies": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach M0's side",
-    "interdigitation": _SIDE_BY_SIDE,
+    "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
+    "M1/M2: compactness": {"why": "the tail M0 is between the pair's halves, its clock's strap on the axis away from the inputs' gates; the rows engine's layout chose that order, as with the pair in the middle the inputs' columns ran beside the outputs' (README.md, The layout drawn)"},
+    "M1/M2: dummies": {"why": "each half's run of diffusion ends at the row's end and beside the tail M0, whose narrower fingers share none of it: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach M0's side"},
+    "M1/M2: interdigitation": {"why": _SIDE_BY_SIDE},
 }
 
 # The switches and the latch, each side's on its own side of the axis.
@@ -46,60 +46,52 @@ _APART = "a single finger each side of the axis can't be interdigitated"
 
 _TWO_FINGERS = "two fingers each: interdigitated in their mirrored row, they would have one a place, which falls short of current direction instead"
 
+# The PMOS latch, two fingers each, alike on both PDKs and at both sizes.
+_LATCH = {"M9/M10: interdigitation": {"why": _TWO_FINGERS}}
+
 # On sky130A the NMOS latch's fingers are 1 um wide, and the switches' 1.5 um
 # (3 um at the authored construction's own sizes).
 _WIDTHS = "on sky130A the switches' %s um fingers share no diffusion with the NMOS latch's 1 um ones beside them, as the rows share it only between fingers of one width"
 
-# The drops of every group from moderate up, which the symmetry test
-# leaves unchecked without an operating point.
-_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"}
+_UNREACHED = ", which the rows' dummies at the row's ends wouldn't reach"
+
+# Why the drops of every group from moderate up go unchecked: the spec
+# refuses DC states, so the drops have nothing to read.
+_CLOCKED = "a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"
+
+_UNCHECKED = {"drops": _CLOCKED}
 
 # What sky130A's rows fall short of, by the switches' finger width: the
 # parameter file's two 1.5 um fingers each side, and the authored
 # construction's own one 3 um finger (_AUTHORED_SIZES).
 _SKY130A = {
-    um: {
-        "M1/M2": _PAIR,
-        "M5/M6": switches,
-        "M7/M8": {
-            "current direction": _MIRRORED,
-            "dummies": (_WIDTHS % um) + ", which the rows' dummies at the row's ends wouldn't reach",
-            "interdigitation": _APART,
-        },
-        "M9/M10": {"interdigitation": _TWO_FINGERS},
-    }
-    for um, switches in [
-        (
-            "1.5",
-            {
-                "dummies": _WIDTHS % "1.5",
-                "interdigitation": _TWO_FINGERS,
-            },
-        ),
-        (
-            "3",
-            {
-                "current direction": _MIRRORED,
-                "dummies": _WIDTHS % "3",
-                "interdigitation": _APART,
-            },
-        ),
-    ]
+    "1.5": _PAIR | {
+        "M5/M6: dummies": {"why": _WIDTHS % "1.5"},
+        "M5/M6: interdigitation": {"why": _TWO_FINGERS},
+        "M7/M8: current direction": {"why": _MIRRORED},
+        "M7/M8: dummies": {"why": (_WIDTHS % "1.5") + _UNREACHED},
+        "M7/M8: interdigitation": {"why": _APART},
+    } | _LATCH,
+    "3": _PAIR | {
+        "M5/M6: current direction": {"why": _MIRRORED},
+        "M5/M6: dummies": {"why": _WIDTHS % "3"},
+        "M5/M6: interdigitation": {"why": _APART},
+        "M7/M8: current direction": {"why": _MIRRORED},
+        "M7/M8: dummies": {"why": (_WIDTHS % "3") + _UNREACHED},
+        "M7/M8: interdigitation": {"why": _APART},
+    } | _LATCH,
 }
 
-# What both layouts fall short of at the parameter files' sizes: they place
-# the same rows. See README.md, "Matching".
+# What both layouts fall short of at the parameter files' sizes, as the
+# matching test names each: they place the same rows. See README.md,
+# "Matching".
 _SHORTFALLS = {
-    "gf180mcuD": {
-        "M1/M2": _PAIR,
-        "M5/M6": {"interdigitation": _TWO_FINGERS},
-        "M7/M8": {
-            "current direction": _MIRRORED,
-            "dummies": _DUMMIES,
-            "interdigitation": _APART,
-        },
-        "M9/M10": {"interdigitation": _TWO_FINGERS},
-    },
+    "gf180mcuD": _PAIR | {
+        "M5/M6: interdigitation": {"why": _TWO_FINGERS},
+        "M7/M8: current direction": {"why": _MIRRORED},
+        "M7/M8: dummies": {"why": _DUMMIES},
+        "M7/M8: interdigitation": {"why": _APART},
+    } | _LATCH,
     "sky130A": _SKY130A["1.5"],
 }
 
@@ -113,10 +105,7 @@ ledare_block(
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
-    known_mismatches = {
-        pdk: {group: rules | _CLOCKED for group, rules in groups.items()}
-        for pdk, groups in _SHORTFALLS.items()
-    },
+    known_violations = {pdk: {"matching": matching} for pdk, matching in _SHORTFALLS.items()},
     layout = "double_tail_layout:double_tail_layout",
     layout_golden = "golden/double_tail_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,
@@ -148,6 +137,7 @@ ledare_block(
         stages = 4,
     ),
     spec = "double_tail_spec:DoubleTailSpec",
+    unchecked = _UNCHECKED,
     deps = [
         ":double_tail_py_pb2",
         ":measurements_py_pb2",
@@ -240,9 +230,11 @@ _AUTHORED_SHORTFALLS = {
 # routing API's example of routes that depend on the parameters. It isn't
 # the block's layout, so the block's own targets don't check it: DRC, LVS
 # and the parasitic-symmetry check at its own sizes, the symmetry check on
-# an extraction that runs after LVS; and DRC and LVS at the block's
-# parameters where they differ (on sky130A), at which the block draws it. DRC and LVS of the size variants that take its routes' other sides
-# are Ledare's tests:
+# an extraction that runs after LVS, judged by the block's opt-out of the
+# drops, as the block's own symmetry test is; and DRC and LVS at the block's
+# parameters where they differ (on sky130A), at which the block draws it.
+# DRC and LVS of the size variants that take its routes' other sides are
+# Ledare's tests:
 # //ic/framework_tests:double_tail_authored_variants_check_test_<pdk>.
 # Small: the own sizes' part took 10 to 11 s in a whole `bazel test
 # //...`, and the parameter file's DRC and LVS on sky130A add a few.
@@ -256,7 +248,14 @@ _AUTHORED_SHORTFALLS = {
             "$(rlocationpath //tools/magic)",
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
-        ] + known_mismatches_args({group: _CLOCKED for group in _AUTHORED_SHORTFALLS[pdk]}),
+        ] + listing_args(
+            pdk,
+            [
+                "symmetry",
+                "drops",
+            ],
+            unchecked = _UNCHECKED,
+        ),
         data = [
             "//tools/klayout:strmrun",
             "//tools/magic",
@@ -269,9 +268,11 @@ _AUTHORED_SHORTFALLS = {
             ":double_tail_parameters",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:check",
+            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:extracted",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout:reading",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
@@ -291,7 +292,7 @@ _AUTHORED_SHORTFALLS = {
     layout_matching_test(
         name = "double_tail_authored_matching_test_" + pdk,
         block = ":double_tail",
-        known_mismatches = _AUTHORED_SHORTFALLS[pdk],
+        known_violations = {pdk: {"matching": _AUTHORED_SHORTFALLS[pdk]}},
         layout = "double_tail_authored_layout:double_tail_authored_layout",
         parameters = ":double_tail_authored_parameters",
         pdk = pdk,

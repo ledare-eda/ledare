@@ -3,7 +3,7 @@ fails it, placed as native rows where rows can place both, and drawn with
 shapes where they can't; blocks placed under a parent's wire, as the cells
 that their own tests check and as others, of the parent's own code or of
 another block's, which fail; whose code a placed module is; the report's
-text; and `known_mismatches`, both ways."""
+text; and what the target lists for the check, both ways."""
 
 from __future__ import annotations
 
@@ -714,7 +714,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                f"X1:MA/MB falls short of {rule}, which known_mismatches doesn't list"
+                f"X1:MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
                 for rule in ("same metal", "no unrelated metal")
             ],
         )
@@ -749,7 +749,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                f"X2:MA/MB falls short of {rule}, which known_mismatches doesn't list"
+                f"X2:MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
                 for rule in short
             ],
         )
@@ -825,7 +825,7 @@ class PlacedTest(unittest.TestCase):
         )
         self.assertTrue(
             all(
-                "which known_mismatches doesn't list" in p
+                "which known_violations doesn't list for matching" in p
                 for p in matching_reading.problems(report)
             )
         )
@@ -976,7 +976,7 @@ class PlacedTest(unittest.TestCase):
             [r.rule for r in matching_reading.shortfalls(x12)], SIDE_BY_SIDE
         )
 
-    def test_known_mismatches(self) -> None:
+    def test_listed(self) -> None:
         """A placed block's group is listed by its path and its members in
         any order. A rule that is the block's own can't be listed."""
         parent, cell = _parent("parent", [(self.child, self.cell)] * 2, OVER_MA)
@@ -993,9 +993,9 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(
             problems({"X1:MA/MB": {**wire, "dummies": "why"}}, [self.cell]),
             [
-                "X1:MA/MB falls short of dummies as much in X1's cell by itself, "
-                "which its block's own test checks: list it there, not in this "
-                "block's known_mismatches"
+                "known_violations lists X1:MA/MB: dummies for matching, which falls "
+                "short as much in X1's cell by itself, which its block's own test "
+                "checks: list it there, not in this block's known_violations"
             ],
         )
         # No block's test draws the cell: its shortfalls are this one's.
@@ -1004,7 +1004,10 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(problems(known, []), [])
         self.assertEqual(
             problems({"X3:MA/MB": {"dummies": "why"}, **known}, []),
-            ["known_mismatches: X3:MA/MB: no such group"],
+            [
+                "known_violations lists X3:MA/MB: dummies for matching, but "
+                f"X3:MA/MB is no matched group of {cell.name}"
+            ],
         )
 
     def test_connect_over_a_block(self) -> None:
@@ -1039,8 +1042,7 @@ class PlacedTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "X1:M1/M2 falls short of no unrelated metal, which known_mismatches "
-                "doesn't list"
+                "X1:M1/M2: no unrelated metal falls short, which known_violations doesn't list for matching on gf180mcuD"
             ],
         )
 
@@ -1256,10 +1258,13 @@ class MainTest(unittest.TestCase):
         tested = f"--tested={__name__}:routed_layout|<empty>"
         code, printed = self._run(tested)
         self.assertEqual(code, 0, printed)
-        code, printed = self._run(tested, known=["X1:M1/M2|unit devices|why"])
+        code, printed = self._run(
+            tested, known=["matching|X1:M2/M1: unit devices||why"]
+        )
         self.assertEqual(code, 1, printed)
         self.assertIn(
-            "X1:M1/M2 meets unit devices, which known_mismatches lists as a shortfall",
+            "known_violations lists X1:M1/M2: unit devices for matching, which "
+            "X1:M1/M2 meets: remove it from the list",
             printed,
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -1281,7 +1286,7 @@ class MainTest(unittest.TestCase):
         code, printed = self._run(other)
         self.assertEqual(code, 1)
         self.assertIn(
-            "The layout fails the matching test: "
+            "The matching check fails: "
             f"X1, made by {__name__}:routed, the code of //ic/ledare/layout:routed, "
             + untested,
             printed,
@@ -1331,7 +1336,7 @@ class MainTest(unittest.TestCase):
                 self._run(f"--cells={cells}")
 
 
-# --- The report and known_mismatches ------------------------------------------
+# --- The report and what the target lists ------------------------------------
 
 
 class ReportTest(unittest.TestCase):
@@ -1363,9 +1368,10 @@ class ReportTest(unittest.TestCase):
             "    MB's (limit 1 %)",
         )
 
-    def test_known_mismatches(self) -> None:
+    def test_listed(self) -> None:
         """The test passes if the rules that fall short are exactly those
-        listed; a listed group's other rules are still checked."""
+        listed; a listed group's other rules are still checked. Each problem
+        names its item as known_violations takes it, "MA/MB: dummies"."""
         report = _report(self.cell, self.block.package, "gf180mcuD")
         failing = [r.rule for r in matching_reading.shortfalls(report.groups[0])]
         self.assertEqual(
@@ -1374,7 +1380,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                f"MA/MB falls short of {rule}, which known_mismatches doesn't list"
+                f"MA/MB: {rule} falls short, which known_violations doesn't list for matching on gf180mcuD"
                 for rule in failing
             ],
         )
@@ -1390,8 +1396,7 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "MA/MB falls short of current direction, which known_mismatches "
-                "doesn't list"
+                "MA/MB: current direction falls short, which known_violations doesn't list for matching on gf180mcuD"
             ],
         )
         listed["current direction"] = "on purpose"
@@ -1401,18 +1406,32 @@ class ReportTest(unittest.TestCase):
             self.block.package,
             "gf180mcuD",
             {
-                "MA/MB": {**listed, "distance": "why", "compactness": "why", "x": ""},
+                "MA/MB": {
+                    **listed,
+                    "distance": "why",
+                    "compactness": "why",
+                    "x": "",
+                    "same coupling": "why",
+                    "same drops": "why",
+                },
                 "MA/MC": {"dummies": "why"},
             },
         )
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "MA/MB meets distance, which known_mismatches lists as a shortfall",
-                "known_mismatches: MA/MB: compactness is not required by this group's intents",
-                "known_mismatches: MA/MB: no rule 'x' (see matching.RULES, and "
-                "mirror.RULES for the symmetry test's)",
-                "known_mismatches: MA/MC: no such group",
+                "known_violations lists MA/MB: distance for matching, which MA/MB "
+                "meets: remove it from the list",
+                "known_violations lists MA/MB: compactness for matching, which "
+                "MA/MB's intents don't ask for",
+                "known_violations lists MA/MB: same coupling for matching, which the "
+                "symmetry test checks: list it under symmetry",
+                "known_violations lists MA/MB: same drops for matching, which the "
+                "symmetry test checks: list it under drops as MA/MB",
+                "known_violations lists MA/MB: x for matching, but 'x' is no rule of "
+                "the check's (see matching.RULES)",
+                "known_violations lists MA/MC: dummies for matching, but MA/MC is no "
+                f"matched group of {self.block.name}",
             ],
         )
         # An entry without a reason lists nothing, whether the rule falls
@@ -1426,24 +1445,41 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "MA/MB falls short of dummies, which known_mismatches doesn't list",
-                "known_mismatches: MA/MB: no reason for distance",
-                "known_mismatches: MA/MB: no reason for dummies",
+                "MA/MB: dummies falls short, which known_violations doesn't list for matching on gf180mcuD",
+                "known_violations lists MA/MB: distance for matching, with no reason",
+                "known_violations lists MA/MB: dummies for matching, with no reason",
             ],
         )
 
     def test_known_arguments(self) -> None:
-        """`--known`'s arguments: a why may have bars of its own."""
+        """`--known`'s arguments, the check's lines of what the target lists,
+        "matching|<group>: <rule>||<why>", by group, its members in order,
+        then rule: a placed block's group after its path, and a why with bars
+        of its own; another check's lines are refused, and a group's rule
+        listed twice, in two orders of its members."""
         self.assertEqual(
-            matching_reading.known_mismatches(
-                ["M2/M1|dummies|a | b", "M2/M1|distance|c"]
+            matching_reading.known_rules(
+                [
+                    "matching|M2/M1: dummies||a | b",
+                    "matching|M2/M1: distance||c",
+                    "matching|X1:M2/M1: same metal||d",
+                ]
             ),
-            {"M2/M1": {"dummies": "a | b", "distance": "c"}},
+            {
+                "M1/M2": {"dummies": "a | b", "distance": "c"},
+                "X1:M1/M2": {"same metal": "d"},
+            },
         )
+        with self.assertRaisesRegex(ValueError, "names 'symmetry'"):
+            matching_reading.known_rules(["symmetry|M1/M2: same coupling||why"])
+        with self.assertRaisesRegex(ValueError, "matching lists M1/M2: dummies twice"):
+            matching_reading.known_rules(
+                ["matching|M1/M2: dummies||a", "matching|M2/M1: dummies||b"]
+            )
 
     def test_unchecked(self) -> None:
         """Groups of resistors have no rules yet: they are listed, and
-        known_mismatches can't name them."""
+        known_violations can't name them."""
         unit = self.pdk.resistor_class("poly_high").resistor(l=units.um(5))
         netlist = Netlist()
         netlist.add("R1", unit, a="a", b="m", body="vss")
@@ -1472,8 +1508,8 @@ class ReportTest(unittest.TestCase):
         self.assertEqual(
             matching_reading.problems(report),
             [
-                "known_mismatches: R1/R2: not checked, as its members are resistors, "
-                "which have no rules yet"
+                "known_violations lists R1/R2: dummies for matching, but R1/R2 isn't "
+                "checked: its members are resistors, which have no rules yet"
             ],
         )
 
@@ -1495,10 +1531,14 @@ class ReportTest(unittest.TestCase):
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
                 code = reading.main(
-                    ["matching", f"--report={written}", "--known=MA/MB|dummies|why"]
+                    [
+                        "matching",
+                        f"--report={written}",
+                        "--known=matching|MA/MB: dummies||why",
+                    ]
                 )
         self.assertEqual(code, 1)
-        self.assertNotIn("no such group", printed.getvalue())
+        self.assertNotIn("no matched group", printed.getvalue())
         self.assertIn("MB has 1 finger in the schematic", printed.getvalue())
 
 

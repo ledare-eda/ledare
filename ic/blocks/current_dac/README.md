@@ -246,7 +246,7 @@ and refuses others. The source group remains **precise**, as DAC
 current ratios set its linearity. Equal centroids alone do not establish
 equal second moments, identical diffusion lengths or identical coupling
 per finger. Measured shortfalls are recorded individually in
-`known_mismatches`, with their causes, while the electrical spec
+`known_violations`, with their causes, while the electrical spec
 measures their modeled effect. The steering switches are **minimal**:
 they route currents whose values the long source devices set.
 

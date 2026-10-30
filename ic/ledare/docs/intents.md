@@ -137,8 +137,12 @@ typical DC state that the spec declares, with unit mismatch calibration.
 `EqualCouplingPerUnit` compares drain wiring capacitance per finger to those
 shared nets. The tolerances and comparisons are unchanged. A geometric preset
 label in a report describes geometry only; the listed electrical rules state
-what was actually requested. Missing operating-point information remains an
-unchecked rule, handled by the existing `known_mismatches` mechanism.
+what was actually requested. Where the spec declares no DC state, the drops
+have nothing to read, and the block's target says so once, in its BUILD.bazel:
+`unchecked = {"drops": "why"}`; a group whose drops fall short, or whose
+members are off at the typical state, is listed by group under `drops` in its
+`known_violations`, and a shortfall of the coupling as `M1/M2: same coupling`
+under `symmetry` (see [Symmetry](writing_a_block.md#symmetry)).
 
 A child's intents remain part of its module. Geometric matching checks
 continue to examine placed children in their parent environment. Electrical

@@ -556,7 +556,7 @@ and "Blocks declare their groups at the levels their targets ask for" in
   keeps checked by the rules that the bank falls short of.
 
 What the layout meets (`:mirror_bank_<pdk>_matching`, gf180mcuD /
-sky130A; the shortfalls are listed in `known_mismatches`):
+sky130A; the shortfalls are listed in `known_violations`):
 
 | Group | Level | Meets | Falls short of |
 |---|---|---|---|
@@ -611,7 +611,7 @@ potentials on `ibias`, the reference's and `outd`'s 29.9 µV apart on
 gf180mcuD (limit 65.9 µV), and `outa`'s and `outd`'s 49.0 µV on sky130A
 (59.7 µV), 82 % of the limit, which takes the lower 95 % bound of the
 units' spread over 100 samples; the unit outputs' are alike. The bank
-falls short of the same coupling, which `known_mismatches` lists: each
+falls short of the same coupling, which `known_violations` lists: each
 output's drains are collected and fed to its column on wiring whose
 length doesn't follow its number of fingers, so per finger `outa`'s and
 `outb`'s 4 couple 0.16 fF to `vss`, `outc`'s 8 0.77 fF and `outd`'s 16

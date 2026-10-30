@@ -699,7 +699,7 @@ differ:
 
 What each layout meets (`:<block>_<pdk>_matching`), alike on both PDKs
 but for the numbers (gf180mcuD / sky130A); the rules each group falls
-short of are those that `known_mismatches` in `BUILD.bazel` lists:
+short of are those that `known_violations` in `BUILD.bazel` lists:
 
 | Block | Group | Level | Meets | Falls short of |
 |---|---|---|---|---|

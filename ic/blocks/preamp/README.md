@@ -345,7 +345,7 @@ and "Blocks declare their groups at the levels their targets ask for" in
   minimal: it sets only the tail current, and moves both sides alike.
 
 What the layout meets, by `:preamp_gf180mcuD_matching` (the rules each
-group falls short of are those that `known_mismatches` in `BUILD.bazel`
+group falls short of are those that `known_violations` in `BUILD.bazel`
 lists):
 
 | Group | Level | Meets | Falls short of |

@@ -347,9 +347,9 @@ keeps clear of it (`clear`). `vss`'s and the tail's columns over it cover
 18.3 % of each member's gate area alike ("same metal"; 23.3 % in the rows
 engine's layout). The rows engine's layout fell short of "no unrelated
 metal": its columns of the quad's inputs and outputs crossed it, 10.6 % of
-each member's gate area under the other member's, which `known_mismatches`
-listed; the list is empty now. The electrical symmetry and MOS-gradient
-checks remain enabled. R1/R2's separate declaration has the model-coverage
+each member's gate area under the other member's, which its BUILD file
+listed then; it lists nothing for the matching test now. The electrical
+symmetry and MOS-gradient checks remain enabled. R1/R2's separate declaration has the model-coverage
 limitation described above.
 
 ## Electromigration

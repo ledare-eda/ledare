@@ -4,7 +4,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/ledare:block_info_test.bzl", "block_info_test")
 load("//ic/ledare:layout_check_test.bzl", "check_arguments_test", "gds_test", "layout_action_test")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "ledare_block", "ledare_variant", "rules_for_tests", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant", "listing_args", "rules_for_tests", "simulation_schedule")
 load("//ic/ledare:spec_check_test.bzl", "spec_report_test", "spec_simulations_test")
 load("//ic/ledare/layout:layout.bzl", "block_layout")
 load("//ic/ledare/spec:simulation.bzl", "spec_simulations", "symmetry_simulations")
@@ -55,19 +55,26 @@ fails_to_build_test(
 # A block whose layout falls short of its matched group's level on purpose:
 # its `mismatched_gf180mcuD_matching` and `mismatched_gf180mcuD_symmetry`
 # tests pass only if the rules that fall short are those listed, each test
-# reading its own (the symmetry test the parasitic rules), with the group
-# named with its members in either order. known_mismatches_test checks
-# that each reason reaches the tests whole.
-_MISMATCHES = {"M2/M1": {
-    "common centroid": "a test of known mismatches: the pair's halves side by side",
-    "current direction": "the pair shares its source, between its halves",
-    "dummies": "nothing beside the row's ends",
-    "interdigitation": "the same as common centroid, with $ and | and ' in its reason",
-    "same coupling": "side by side, the halves' drains couple unalike to the source they share",
-    "same drops": "unchecked: a test block, whose spec refuses DC states",
-}}
+# reading its own checks' (the symmetry test `symmetry` and `drops`), with
+# the group named with its members in either order; and its spec refuses DC
+# states, so its target names the drops of its group, which asks for them,
+# in `unchecked`. listing_args_test checks that each reason reaches a test
+# whole.
+_MISMATCHES = {
+    "matching": {
+        "M2/M1: common centroid": {"why": "a test of known mismatches: the pair's halves side by side"},
+        "M2/M1: current direction": {"why": "the pair shares its source, between its halves"},
+        "M2/M1: dummies": {"why": "nothing beside the row's ends"},
+        "M2/M1: interdigitation": {"why": "the same as common centroid, with $ and | and ' in its reason"},
+    },
+    "symmetry": {
+        "M2/M1: same coupling": {"why": "side by side, the halves' drains couple unalike to the source they share"},
+    },
+}
 
 _NO_ELECTROMIGRATION = "a test block, whose spec refuses DC states, with $ and | and ' in its reason"
+
+_NO_DROPS = "a test block, whose spec refuses DC states, with $ and | and ' in its reason too"
 
 ledare_block(
     name = "mismatched",
@@ -76,13 +83,18 @@ ledare_block(
         "mismatched_spec.py",
     ],
     generator = "mismatched:mismatched",
-    known_mismatches = {"gf180mcuD": _MISMATCHES},
+    known_violations = {"gf180mcuD": _MISMATCHES},
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
-    # Its electromigration test reports it as unchecked, with this reason
-    # as written (mismatched_electromigration_arguments_test).
-    unchecked = {"electromigration": _NO_ELECTROMIGRATION},
+    # Its electromigration test reports it as unchecked, and its symmetry
+    # test its drops, each with its reason as written
+    # (mismatched_electromigration_arguments_test,
+    # mismatched_symmetry_arguments_test).
+    unchecked = {
+        "drops": _NO_DROPS,
+        "electromigration": _NO_ELECTROMIGRATION,
+    },
     deps = ["//ic/ledare/layout/routing/pictures"],
 )
 
@@ -111,17 +123,28 @@ py_test(
     deps = ["//ic/ledare/layout:reading"],
 )
 
-# The arguments that known_mismatches_args gives _MISMATCHES, for a test of
-# another layout that a block's package keeps (as the StrongARM's four
-# tracks' matching test), quoted in its `args`, which must parse to the
-# reasons as written. The block's own matching and symmetry tests get them
-# from their files of arguments (mismatched_matching_arguments_test, below).
+# The arguments that listing_args gives what the block lists for its
+# symmetry test, for a test that runs the check in its own process (as the
+# StrongARM's four tracks' symmetry test), quoted in its `args`, which must
+# parse to the reasons as written. The block's own tests get theirs from
+# their files of arguments (mismatched_symmetry_arguments_test, below).
 py_test(
-    name = "known_mismatches_test",
+    name = "listing_args_test",
     size = "small",
-    srcs = ["known_mismatches_test.py"],
-    args = known_mismatches_args(_MISMATCHES),
-    deps = ["//ic/ledare/layout:matching_reading"],
+    srcs = ["listing_args_test.py"],
+    args = listing_args(
+        "gf180mcuD",
+        [
+            "symmetry",
+            "drops",
+        ],
+        known_violations = {"gf180mcuD": _MISMATCHES},
+        unchecked = {
+            "drops": _NO_DROPS,
+            "electromigration": _NO_ELECTROMIGRATION,
+        },
+    ),
+    deps = ["//ic/ledare/layout:reading"],
 )
 
 proto_library(
@@ -151,9 +174,9 @@ ledare_block(
     ],
     children = {"mismatched": ":mismatched"},
     generator = "mismatched_parent:mismatched_parent",
-    known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
-        "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
-    }}},
+    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
+        "why": "a test of what a parent adds: the wire of b across M1's gate",
+    }}}},
     layout = "mismatched_parent:mismatched_parent_layout",
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
@@ -171,9 +194,9 @@ block_info_test(
     block = "//ic/ledare/known_failure_test:mismatched_parent",
     children = {"mismatched": "//ic/ledare/known_failure_test:mismatched"},
     generator = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent",
-    known_mismatches = json.encode({"gf180mcuD": {"X1:M2/M1": {
-        "no unrelated metal": "a test of what a parent adds: the wire of b across M1's gate",
-    }}}),
+    known_violations = json.encode({"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
+        "why": "a test of what a parent adds: the wire of b across M1's gate",
+    }}}}),
     layout = "ic.ledare.known_failure_test.mismatched_parent:mismatched_parent_layout",
     parameters_files = {"gf180mcuD": "ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_parameters.textproto"},
     processes = ["gf180mcuD"],
@@ -505,9 +528,10 @@ fails_to_build_test(
 # The symmetry test's simulations and arguments, which rules build from the
 # block's LedareBlockInfo and its layout's LedareLayoutInfo, and the
 # matching test's arguments, from the LedareBlockInfo of the block and of
-# the blocks that it depends on: each test gets its own rules of
-# known_mismatches, with their reasons as written, `$`, `|` and `'`
-# included, which a file of arguments needs no quoting for.
+# the blocks that it depends on: each test gets its own checks' entries of
+# known_violations, and the symmetry test the target's opt-out of the
+# drops, with their reasons as written, `$`, `|` and `'` included, which a
+# file of arguments needs no quoting for.
 spec_simulations_test(
     name = "mismatched_symmetry_simulations_test",
     arguments = [
@@ -528,10 +552,13 @@ spec_simulations_test(
 
 # The symmetry and matching checks' reports, build actions that measure
 # without what the block lists, which reaches their tests alone: an edit of
-# known_mismatches reruns only the tests.
+# known_violations or unchecked reruns only the tests.
 layout_action_test(
     name = "mismatched_symmetry_report_test",
-    absent = ["--known"],
+    absent = [
+        "--known",
+        "--unchecked",
+    ],
     arguments = [
         "symmetry-report",
         "--pdk=gf180mcuD",
@@ -565,8 +592,8 @@ check_arguments_test(
     arguments = [
         "symmetry",
         "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binarypb",
-        "--known=M2/M1|same coupling|" + _MISMATCHES["M2/M1"]["same coupling"],
-        "--known=M2/M1|same drops|" + _MISMATCHES["M2/M1"]["same drops"],
+        "--unchecked=drops|" + _NO_DROPS,
+        "--known=symmetry|M2/M1: same coupling||" + _MISMATCHES["symmetry"]["M2/M1: same coupling"]["why"],
     ],
     files = ["--report"],
     target_under_test = ":mismatched_gf180mcuD_symmetry_arguments",
@@ -598,9 +625,9 @@ check_arguments_test(
         "matching",
         "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binarypb",
     ] + [
-        "--known=M2/M1|%s|%s" % (
+        "--known=matching|M2/M1: %s||%s" % (
             rule,
-            _MISMATCHES["M2/M1"][rule],
+            _MISMATCHES["matching"]["M2/M1: " + rule]["why"],
         )
         for rule in [
             "common centroid",
@@ -911,10 +938,77 @@ check_arguments_test(
     arguments = [
         "matching",
         "--report=_main/ic/ledare/known_failure_test/mismatched_parent_gf180mcuD_matching_report.binarypb",
-        "--known=X1:M2/M1|no unrelated metal|a test of what a parent adds: the wire of b across M1's gate",
+        "--known=matching|X1:M2/M1: no unrelated metal||a test of what a parent adds: the wire of b across M1's gate",
     ],
     files = ["--report"],
     target_under_test = ":mismatched_parent_gf180mcuD_matching_arguments",
+)
+
+# The symmetry and matching tests' arguments of a block that lists the
+# drops of its group as falling short, and doesn't opt out of them, beside
+# a parasitic, the coupling and the matching test's rules: the mismatched
+# block's, as if it listed these. Each test gets its own checks' entries
+# alone, by check in the test's order, then by item, the symmetry test
+# `symmetry`'s then `drops`', with no opt-out where the target names none;
+# the matching test `matching`'s.
+violations(
+    name = "mismatched_groups",
+    testonly = True,
+    block = ":mismatched",
+    known_violations = {"gf180mcuD": json.encode({
+        "drops": {"M2/M1": {"why": "off at the typical state, with | in it"}},
+        "electromigration": {"s: m1": {
+            "at_most": 2,
+            "why": "another check's",
+        }},
+        "matching": {"M2/M1: dummies": {"why": "nothing beside the row's ends"}},
+        "symmetry": {
+            "M2/M1: same coupling": {"why": "a test of the arguments"},
+            "capacitance between M1.d and s": {"why": "a parasitic, with $ in its reason"},
+        },
+    })},
+)
+
+rules_for_tests.symmetry_arguments(
+    name = "mismatched_groups_symmetry_arguments",
+    testonly = True,
+    block = ":mismatched_groups",
+    pdk = "gf180mcuD",
+    report = ":mismatched_gf180mcuD_symmetry_report",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "groups_symmetry_arguments_test",
+    arguments = [
+        "symmetry",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_symmetry_report.binarypb",
+        "--known=symmetry|M2/M1: same coupling||a test of the arguments",
+        "--known=symmetry|capacitance between M1.d and s||a parasitic, with $ in its reason",
+        "--known=drops|M2/M1||off at the typical state, with | in it",
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_groups_symmetry_arguments",
+)
+
+rules_for_tests.matching_arguments(
+    name = "mismatched_groups_matching_arguments",
+    testonly = True,
+    block = ":mismatched_groups",
+    pdk = "gf180mcuD",
+    report = ":mismatched_gf180mcuD_matching_report",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "groups_matching_arguments_test",
+    arguments = [
+        "matching",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_matching_report.binarypb",
+        "--known=matching|M2/M1: dummies||nothing beside the row's ends",
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_groups_matching_arguments",
 )
 
 # The golden test's arguments, from the LedareLayoutInfo of the layouts
@@ -1217,11 +1311,24 @@ check_arguments_test(
 ledare_variant(
     name = "mismatched_parent_kept",
     block = ":mismatched_parent",
-    known_mismatches = {"gf180mcuD": {"X1:M2/M1": {
-        "no unrelated metal": "a test of a variant of a parent: the parent's wire of b across M1's gate",
-    }}},
+    known_violations = {"gf180mcuD": {"matching": {"X1:M2/M1: no unrelated metal": {
+        "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
+    }}}},
     parameters = {"gf180mcuD": {}},
     unchecked = {"electromigration": _NOTHING_TO_READ},
+)
+
+# The variant's matching test reads the variant's own listing, not its
+# block's: a variant is a use, which lists what it accepts.
+check_arguments_test(
+    name = "mismatched_parent_kept_matching_arguments_test",
+    arguments = [
+        "matching",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_parent_kept_gf180mcuD_matching_report.binarypb",
+        "--known=matching|X1:M2/M1: no unrelated metal||a test of a variant of a parent: the parent's wire of b across M1's gate",
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_parent_kept_gf180mcuD_matching_arguments",
 )
 
 layout_action_test(

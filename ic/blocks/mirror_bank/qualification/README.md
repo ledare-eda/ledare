@@ -70,7 +70,7 @@ both PDKs. The unit outputs meet every
 precise geometric requirement. The whole ratioed bank falls short of three
 geometric rules, unequal diffusion lengths, unequal second moments and
 unequal gate-metal coverage, and of equal per-finger coupling, as
-`known_mismatches` lists ([README](../README.md#matching)).
+`known_violations` lists ([README](../README.md#matching)).
 
 Nominal wiring capacitances, from the LVS-verified extractions, measured on
 2026-10-25 with the repository's pinned tools, at the derived gaps (at the

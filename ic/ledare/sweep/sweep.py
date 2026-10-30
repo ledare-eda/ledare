@@ -53,9 +53,11 @@ from ic.ledare.child import Child, Other
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import (
     check,
+    drc_check,
     dummies,
     electromigration,
     extracted,
+    lvs_check,
     matching,
     matching_reading,
     mirror,
@@ -325,10 +327,10 @@ def _check_variant(
         electromigration_report(cell, schematic.package, pdk, instance, block.label)
     )
     report.drc.CopyFrom(
-        check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
+        drc_check.drc_report(pdk, gds, directory / "drc", block.magic, block.klayout)
     )
     try:
-        post_layout = check.extract_verified(
+        post_layout = lvs_check.extract_verified(
             block.magic,
             block.netgen,
             pdk,
@@ -375,7 +377,7 @@ def _check_variant(
             post_layout.netlist.read_text(),
             schematic.package,
             operating,
-            without=operating_point.unchecked_drops(spec_class),
+            spec_class=spec_class,
         )
     )
 

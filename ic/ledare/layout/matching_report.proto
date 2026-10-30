@@ -1,0 +1,92 @@
+// The matching check's report of a block's layout, which its action,
+// `<block>_<pdk>_matching_report`, writes and its test reads, in a file of
+// its own (decisions/verification.md, "A report is in a file that only its
+// readers load").
+
+syntax = "proto3";
+
+package ledare;
+
+// Whether a layout does what the geometric intents of its matched groups
+// ask of it: each rule's value, limit and verdict, group by group, measured
+// from the drawn cell's transistor fingers (see
+// ic/ledare/layout/matching.py).
+message MatchingReport {
+  // The layout's top cell, which is named after the block's schematic module.
+  string cell = 1;
+  string pdk = 2;
+  // The groups of the cell's module, then those of the blocks placed in it,
+  // by path.
+  repeated MatchingGroup groups = 3;
+  // Why the groups couldn't be measured: the cell's fingers aren't the
+  // schematic's (see ic/ledare/layout/fingers.py). Empty if they could.
+  string error = 4;
+  // Entries of the target's known_violations for `matching` that name
+  // nothing measured, or give no reason: a group that the layout doesn't
+  // have or doesn't check, a rule that isn't measured for its group, or an
+  // empty reason. Each names its item and says which, e.g. "M3/M4:
+  // dummies for matching, but M3/M4 is no matched group of ota". The test
+  // lists them, from what the block lists: empty in the report action's.
+  repeated string unknown = 5;
+  // The cells placed in the cell that another block's code made and that
+  // no test of its own draws, which fail the test: only a module of the
+  // block's own code, such as an array's unit cell, may be placed so. Each
+  // names the first instance by its path, whose code made its module, and
+  // how many more instances it has, by every path to it, e.g. "X2, made by
+  // ic.blocks.inverter.inverter:inverter, the code of
+  // //ic/blocks/inverter:inverter".
+  // None for a report that isn't told whose code the modules are, as a
+  // sweep's.
+  repeated string untested = 6;
+}
+
+// A matched group, and its rules as measured.
+message MatchingGroup {
+  // The group's members joined by "/", in the order of their names'
+  // letters and numbers ("M9/M10", where MatchGroup.members sorts them as
+  // "M10", "M9"); a group of a block placed in the cell has the path of its
+  // instance before them, as Cell.flat gives it, and ":" ("X1:M1/M2",
+  // "X1/X3:M1/M2").
+  string name = 1;
+  // The module that declares the group.
+  string module = 2;
+  // Geometric preset label: "minimal", "moderate", "precise", or "custom".
+  // Display only; geometric intents are listed in rules.
+  string level = 3;
+  // Why the group's rules weren't measured, e.g. that its members are
+  // resistors, which have no rules yet; empty if they were.
+  string unchecked = 4;
+  // Every explicitly requested geometric rule, in declaration enum order.
+  repeated MatchingRule rules = 5;
+  // The highest level, up to the group's own, whose rules all pass
+  // ("minimal", "moderate" or "precise"), or "none"; a rule that is a
+  // placed block's cell's (`inner`) doesn't pass. Empty if the group isn't
+  // checked.
+  string meets = 6;
+}
+
+// A rule of a matched group, as measured.
+message MatchingRule {
+  // The rule, e.g. "common centroid" (see matching.RULES).
+  string rule = 1;
+  // The value measured and the limit it must be within, in `unit`: "um",
+  // "%" or "" (a number).
+  double value = 2;
+  double limit = 3;
+  string unit = 4;
+  bool passed = 5;
+  // What was measured, for people, e.g. "centroids 4.64 um apart along x".
+  string detail = 6;
+  // For a group of a block placed in the cell, a rule that falls short:
+  // whether the shortfall is the placed block's, not this layout's. It is
+  // if the cell of this cell's instance that holds the group (X1's, for
+  // "X1/X3:M1/M2") is one that its block's own matching test draws, and the
+  // group falls short of the rule there, by itself, by as much: that test
+  // reports it then. A shortfall that this cell's shapes add to, or of a
+  // block placed at sizes that no test of its own draws, is this layout's.
+  bool inner = 7;
+  // Why the block falls short of the rule on purpose, from its target's
+  // known_violations for `matching`, "M1/M2: dummies"; empty if they don't
+  // list it. The test marks it: empty in the report action's.
+  string known = 8;
+}

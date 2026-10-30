@@ -6,25 +6,32 @@ program contains a test's judging code").
 
     reading drc --report=<rlocation> --files=<rlocation>
     reading lvs --report=<rlocation> --netgen_report=<rlocation>
-    reading symmetry --report=<rlocation> [--known=<group>|<rule>|<why> ...]
-    reading matching --report=<rlocation> [--known=<group>|<rule>|<why> ...]
+    reading symmetry --report=<rlocation> [--unchecked=drops|<why>]
+        [--known=symmetry|<parasitic>||<why> ...]
+        [--known=symmetry|<group>: <rule>||<why> ...]
+        [--known=drops|<group>||<why> ...]
+    reading matching --report=<rlocation>
+        [--known=matching|<group>: <rule>||<why> ...]
     reading electromigration --report=<rlocation> --block=<label>
         [--unchecked=electromigration|<why>]
         [--known=electromigration|<net>: <layer>|<at_most>|<why> ...]
         [--known-child=<target>|electromigration|<net>: <layer>|<at_most>|<why>
          ...]
 
-`drc` and `lvs` read the reports of DRC (ic/ledare/layout/check.py's
-`drc-report`) and of LVS (ic/ledare/layout/lvs.py). `symmetry` passes if no
-parasitic differs from its mirror image's and the groups fall short of, or
-leave unchecked (the drops without an operating point), exactly the
-parasitic rules that `--known` lists, each as the group, its members joined
-by "/" in any order, the rule and why (`known_mismatches` in
-`ledare_block`); it leaves the other rules to `matching`
+`drc` and `lvs` read the reports of DRC (ic/ledare/layout/drc_check.py's
+`drc-report`) and of LVS (ic/ledare/layout/lvs.py). Each other test judges
+its report by what the target lists, `known_violations` and `unchecked`, in
+lines that name each check (ic/ledare/listing.py), each item as the test's
+failures name it, a group by its members joined by "/" in any order.
+`symmetry` reads two checks: `symmetry`, the parasitics that differ from
+their mirror images', "capacitance between M1.d and vss", and the groups'
+parasitic rules but the drops, "M1/M2: same coupling"; and `drops`, the
+groups whose drops fall short or aren't measured, "M1/M2", which a target
+whose spec declares no DC state opts out of (`symmetry_problems`).
+`matching` reads `matching`, a group's geometric rules, "M1/M2: dummies"
 (ic/ledare/layout/matching_reading.py). `electromigration` judges the
 electromigration check's report (ic/ledare/layout/electromigration/report.py)
-by what the target and its children list for the check, in lines that name
-it (`known_violations` and `unchecked`; ic/ledare/listing.py).
+by what the target and its children list for the check.
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with KLayout's DRC report or netgen's LVS report, and
 fails if the layout doesn't pass.
@@ -44,6 +51,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar
 
@@ -51,9 +59,10 @@ from google.protobuf import text_format
 from google.protobuf.message import Message
 from python.runfiles import runfiles
 
-from ic.ledare import arguments
+from ic.ledare import arguments, listing
 from ic.ledare.layout import cell_pb2, matching_reading, mirror, verification_pb2
 from ic.ledare.layout.electromigration import report as electromigration
+from ic.ledare.layout.matching import RULES as MATCHING_RULES
 from ic.ledare.pdk import pdk_pb2
 
 
@@ -79,10 +88,13 @@ def _write(report: Message, path: Path) -> None:
     print(f"Report: {path}")
 
 
-# Shortfalls of matched groups that a block knows of, from `known_mismatches`
-# in `ledare_block`: why, by group (its members joined by "/", in any order)
-# and rule.
-KnownMismatches = Mapping[tuple[str, str], str]
+# The keys of the checks that the symmetry test reads, in `known_violations`
+# and `unchecked` (`CHECKS` in ic/ledare/listing.bzl): the parasitics that it
+# compares with their mirror images' and the groups' parasitic rules but the
+# drops, `symmetry`; and the groups' drops, `drops`, a check of their own,
+# as they alone read a DC state, which a spec may refuse.
+SYMMETRY = "symmetry"
+DROPS = "drops"
 
 
 def group_name(name: str) -> str:
@@ -93,84 +105,310 @@ def group_name(name: str) -> str:
     return path + colon + mirror.group_name(members.split("/"))
 
 
-def known_mismatches(entries: Sequence[str]) -> dict[tuple[str, str], str]:
-    """`--known` arguments, "<group>|<rule>|<why>", by group and rule: of
-    the parasitic rules, those that the symmetry test checks."""
-    known: dict[tuple[str, str], str] = {}
-    for entry in entries:
-        group, rule, why = entry.split("|", 2)
-        if rule in mirror.RULES:
-            known[(group_name(group), rule)] = why
-    return known
+@dataclass(frozen=True)
+class SymmetryListing:
+    """What a target lists for the symmetry test, by the items that its
+    failures name: why it accepts each shortfall, of `symmetry` and of
+    `drops` in its `known_violations` on the process, and why its
+    `unchecked` says that the drops have nothing to read."""
+
+    # A parasitic that differs from its mirror image's, by its name in the
+    # report, "capacitance between M1.d and vss".
+    parasitics: Mapping[str, str] = field(default_factory=dict)
+    # A group's parasitic rule but the drops, by group, its members in
+    # order, and rule: ("M1/M2", "same coupling").
+    rules: Mapping[tuple[str, str], str] = field(default_factory=dict)
+    # A group whose drops fall short or aren't measured, by group.
+    drops: Mapping[str, str] = field(default_factory=dict)
+    # Why the target's `unchecked` says that the drops have nothing to
+    # read; "" where it doesn't name them.
+    no_drops: str = ""
 
 
-def mark_known(report: verification_pb2.SymmetryReport, known: KnownMismatches) -> None:
-    """Marks in `report` each rule that `known` lists, with why: the test
-    does, as the report action measures without what the block lists."""
-    why = {(group_name(group), rule): text for (group, rule), text in known.items()}
-    for group in report.groups:
-        for rule in group.rules:
-            rule.known = why.get((group.group, rule.rule), "")
+def _group_and_rule(item: str) -> tuple[str, str] | None:
+    """The group, its members in order, and the rule that `item` names,
+    "M2/M1: same coupling"; None for an item that names a parasitic."""
+    group, separator, rule = item.rpartition(": ")
+    if not separator or not group or " " in group:
+        return None
+    return group_name(group), rule
 
 
-def known_mismatch_problems(
-    report: verification_pb2.SymmetryReport, known: KnownMismatches
+def symmetry_listing(known: Sequence[str], unchecked: Sequence[str]) -> SymmetryListing:
+    """What the target lists for the symmetry test, from `--known` lines,
+    "symmetry|<item>||<why>" and "drops|<group>||<why>", and `--unchecked`
+    lines, "drops|<why>" (ic/ledare/listing.py), a group named by its
+    members in any order. Raises ValueError for one group listed twice in
+    two orders, as "M1/M2" and "M2/M1"."""
+    entries = listing.known(known, (SYMMETRY, DROPS))
+    parasitics: dict[str, str] = {}
+    rules: dict[tuple[str, str], str] = {}
+    for item, entry in entries[SYMMETRY].items():
+        named = _group_and_rule(item)
+        if named is None:
+            parasitics[item] = entry.why
+        elif named in rules:
+            raise ValueError(f"{SYMMETRY} lists {named[0]}: {named[1]} twice")
+        else:
+            rules[named] = entry.why
+    drops: dict[str, str] = {}
+    for item, entry in entries[DROPS].items():
+        if group_name(item) in drops:
+            raise ValueError(f"{DROPS} lists {group_name(item)} twice")
+        drops[group_name(item)] = entry.why
+    no_drops = listing.unchecked(unchecked, (DROPS,)).get(DROPS, "")
+    return SymmetryListing(parasitics, rules, drops, no_drops)
+
+
+def parasitic_problems(
+    report: verification_pb2.SymmetryReport, listed: Mapping[str, str]
 ) -> list[str]:
-    """What fails the comparison of `report`'s matched groups, by the
-    shortfalls that `known` lists: a rule that a group falls short of, or
-    that the block leaves unchecked (the drops, if it has no spec or its
-    spec refuses DC states, or its members are off at the typical one),
-    and that `known` doesn't list; and one that it lists that the group
-    meets, or that the group's level doesn't ask for, or of a group that
-    isn't compared, or that the block doesn't have."""
-    listed = {(group_name(group), rule) for group, rule in known}
-    groups = {group.group: group for group in report.groups}
+    """What fails the comparison of `report`'s parasitics with their mirror
+    images', by those that `listed` accepts, by their names in the report:
+    one that differs and isn't listed, and a listed one that doesn't differ
+    or that the check doesn't compare. Marks each listed one in `report`
+    with why."""
     problems: list[str] = []
-    for group, rule in sorted(listed):
-        found = groups.get(group)
-        if found is None and ":" in group:
+    unlisted: set[str] = set()
+    for mismatch in report.mismatches:
+        why = listed.get(mismatch.quantity)
+        if why is not None:
+            mismatch.known = why
+        elif mismatch.quantity not in unlisted:
+            unlisted.add(mismatch.quantity)
             problems.append(
-                f"known_mismatches lists {rule} for {group}, a group of a placed "
-                "block, whose own block's symmetry test compares it"
+                f"{mismatch.quantity} differs from its mirror image's, "
+                f"{mismatch.mirror}, which known_violations doesn't list for "
+                f"{SYMMETRY} on {report.pdk}: {mismatch.value:.4g} and "
+                f"{mismatch.mirror_value:.4g} {mismatch.unit}"
             )
-            continue
-        if found is None:
+    differing = {mismatch.quantity for mismatch in report.mismatches}
+    compared = {compared.quantity for compared in report.comparisons}
+    images = {
+        **{c.mirror: c.quantity for c in report.comparisons},
+        **{m.mirror: m.quantity for m in report.mismatches},
+    }
+    for quantity in sorted(set(listed) - differing):
+        lists = f"known_violations lists {quantity} for {SYMMETRY}"
+        if quantity in compared:
             problems.append(
-                f"known_mismatches lists {group}, which is no matched group of "
-                f"{report.cell}"
-            )
-            continue
-        measured = next((r for r in found.rules if r.rule == rule), None)
-        if measured is None:
-            reason = found.not_checked or "its intents do not require it"
-            problems.append(
-                f"known_mismatches lists {rule} for {group}, which isn't checked: "
-                f"{reason}"
-            )
-        elif not measured.not_checked and not measured.shortfalls:
-            problems.append(
-                f"known_mismatches lists {rule} for {group}, which it meets: "
+                f"{lists}, which is within its limit of its mirror image's: "
                 "remove it from the list"
             )
+        elif quantity in images:
+            problems.append(
+                f"{lists}, the mirror image of {images[quantity]}, by which the "
+                "check names their comparison"
+            )
+        else:
+            problems.append(
+                f"{lists}, which names no parasitic that the check compares with "
+                f"its mirror image's in {report.cell}"
+            )
+    return problems
+
+
+def rule_problems(
+    report: verification_pb2.SymmetryReport, listed: Mapping[tuple[str, str], str]
+) -> list[str]:
+    """What fails the comparison of `report`'s matched groups by their
+    parasitic rules but the drops, by the shortfalls that `listed` accepts,
+    by group, its members in any order, and rule: a rule that a group falls
+    short of, or that isn't checked, and that `listed` doesn't list; and a
+    listed one that the group meets, that its intents don't ask for, of a
+    group that isn't compared (of resistors), that the block doesn't have,
+    or of a placed block's group, which its own block's test compares, or
+    that is no parasitic rule (the matching test's, or misspelt). Marks
+    each listed rule in `report` with why."""
+    listed = {(group_name(group), rule): why for (group, rule), why in listed.items()}
+    groups = {group.group: group for group in report.groups}
+    problems: list[str] = []
+    for (group, rule), why in sorted(listed.items()):
+        lists = f"known_violations lists {group}: {rule} for {SYMMETRY}"
+        found = groups.get(group)
+        measured = (
+            next((r for r in found.rules if r.rule == rule), None)
+            if found is not None
+            else None
+        )
+        if rule == mirror.DROPS:
+            problems.append(
+                f"{lists}, but the drops are a check of their own: list {group} "
+                f"under {DROPS}"
+            )
+        elif found is None and ":" in group:
+            problems.append(
+                f"{lists}, a group of a placed block, whose own block's symmetry "
+                "test compares it"
+            )
+        elif found is None:
+            problems.append(
+                f"{lists}, but {group} is no matched group of {report.cell}"
+            )
+        elif measured is None and rule in MATCHING_RULES:
+            problems.append(
+                f"{lists}, but {rule} is a geometric rule, which the matching test "
+                f"measures: list it under matching"
+            )
+        elif measured is None and rule not in mirror.RULES:
+            problems.append(
+                f"{lists}, but {rule!r} is no parasitic rule of a group's (see "
+                "mirror.RULES, and matching.RULES for the matching test's)"
+            )
+        elif measured is None:
+            reason = found.not_checked or f"{group}'s intents don't ask for it"
+            problems.append(f"{lists}, which isn't checked: {reason}")
+        else:
+            measured.known = why
+            if not measured.not_checked and not measured.shortfalls:
+                problems.append(
+                    f"{lists}, which {group} meets: remove it from the list"
+                )
     for group in report.groups:
         for rule in group.rules:
-            if (group.group, rule.rule) in listed:
+            if rule.rule == mirror.DROPS or (group.group, rule.rule) in listed:
                 continue
+            unlisted = (
+                f"which known_violations doesn't list for {SYMMETRY} on {report.pdk}"
+            )
             if rule.shortfalls:
-                problems.append(
-                    f"{group.group} falls short of {rule.rule}, which "
-                    "known_mismatches doesn't list"
-                )
+                problems.append(f"{group.group}: {rule.rule} falls short, {unlisted}")
             elif rule.not_checked:
-                # What the block leaves unchecked is to be listed, with why,
-                # as a shortfall is: a block whose spec refuses DC states
-                # would otherwise pass, with nothing in its BUILD file to
-                # say that its drops go unchecked.
                 problems.append(
-                    f"{group.group} isn't checked for {rule.rule}, which "
-                    f"known_mismatches doesn't list: {rule.not_checked}"
+                    f"{group.group}: {rule.rule} isn't checked, {unlisted}: "
+                    f"{rule.not_checked}"
                 )
     return problems
+
+
+def _drops(
+    group: verification_pb2.GroupParasitics,
+) -> verification_pb2.ParasiticRule | None:
+    """`group`'s drops, if its intents ask for them and it is compared."""
+    return next((rule for rule in group.rules if rule.rule == mirror.DROPS), None)
+
+
+def drops_opt_out_problem(
+    report: verification_pb2.SymmetryReport, no_drops: str
+) -> str | None:
+    """What is wrong with why the target's `unchecked` says that the drops
+    have nothing to read, `no_drops` ("" where it doesn't name them), given
+    what the block's spec declares, as `report` says (`typical_state`,
+    `no_operating_point`; `check.symmetry_report`): the check needs it where
+    a group asks for the drops and the spec declares no DC state, or the
+    block has no spec, and refuses it where the spec declares one, or no
+    group asks for them, so that it can't go stale."""
+    asking = [group.group for group in report.groups if _drops(group) is not None]
+    names = f"unchecked names {DROPS} ({no_drops!r})"
+    if no_drops and report.typical_state:
+        return (
+            f"{names}, but the block's spec declares {report.typical_state}, at "
+            "which the check takes the drops: remove it from the target's "
+            "BUILD.bazel"
+        )
+    if no_drops and not asking:
+        return (
+            f"{names}, but no matched group of {report.cell} asks for the same "
+            "drops: remove it from the target's BUILD.bazel"
+        )
+    if not no_drops and asking and not report.typical_state:
+        why = (
+            "the block's spec declares no DC state "
+            f"(no_operating_point={report.no_operating_point!r})"
+            if report.no_operating_point
+            else "the block has no spec, which would declare its DC states"
+        )
+        return (
+            f"{why}, so the drops of {', '.join(asking)} have nothing to read: its "
+            "target says so, with why, in its BUILD.bazel: "
+            f'unchecked = {{"{DROPS}": "why"}}'
+        )
+    return None
+
+
+def drops_problems(
+    report: verification_pb2.SymmetryReport, listed: Mapping[str, str], no_drops: str
+) -> list[str]:
+    """What fails the drops of `report`'s matched groups: the target's
+    opt-out, `no_drops`, where it is wrong for what the spec declares
+    (`drops_opt_out_problem`), and, where the spec declares a DC state, at
+    which the drops were measured, those too; else a group whose drops fall
+    short, or aren't measured with its members off, that `listed` doesn't
+    list, by group, its members in any order; and a listed one whose drops
+    are within their limit, that doesn't ask for them, that isn't compared,
+    that the block doesn't have, or of a placed block. Marks `report` with
+    the opt-out's reason, and each listed group's drops with why."""
+    listed = {group_name(group): why for group, why in listed.items()}
+    problem = drops_opt_out_problem(report, no_drops)
+    if problem is not None and not report.typical_state:
+        return [problem]
+    if problem is not None:
+        return [problem, *_listed_drops_problems(report, listed)]
+    if no_drops:
+        report.drops_unchecked = no_drops
+        return [
+            f"known_violations lists {group} for {DROPS}, but unchecked says that "
+            "the drops have nothing to read"
+            for group in sorted(listed)
+        ]
+    return _listed_drops_problems(report, listed)
+
+
+def _listed_drops_problems(
+    report: verification_pb2.SymmetryReport, listed: Mapping[str, str]
+) -> list[str]:
+    """What fails the measured drops of `report`'s groups by what `listed`
+    lists, by group, its members in order (`drops_problems`)."""
+    groups = {group.group: group for group in report.groups}
+    problems: list[str] = []
+    for group, why in sorted(listed.items()):
+        lists = f"known_violations lists {group} for {DROPS}"
+        found = groups.get(group)
+        drops = _drops(found) if found is not None else None
+        if found is None and ":" in group:
+            problems.append(
+                f"{lists}, a group of a placed block, whose own block's symmetry "
+                "test compares its drops"
+            )
+        elif found is None:
+            problems.append(f"{lists}, but it is no matched group of {report.cell}")
+        elif drops is None:
+            reason = found.not_checked or "its intents don't ask for the same drops"
+            problems.append(f"{lists}, which isn't checked: {reason}")
+        else:
+            drops.known = why
+            if not drops.not_checked and not drops.shortfalls:
+                problems.append(
+                    f"{lists}, whose drops are within their limit: remove it from "
+                    "the list"
+                )
+    unlisted = f"which known_violations doesn't list for {DROPS} on {report.pdk}"
+    for group in report.groups:
+        drops = _drops(group)
+        if drops is None or group.group in listed:
+            continue
+        if drops.shortfalls:
+            problems.append(f"{group.group} falls short of the same drops, {unlisted}")
+        elif drops.not_checked:
+            problems.append(
+                f"{group.group} isn't checked for the same drops, {unlisted}: "
+                f"{drops.not_checked}"
+            )
+    return problems
+
+
+def symmetry_problems(
+    report: verification_pb2.SymmetryReport, listed: SymmetryListing
+) -> list[str]:
+    """What fails the symmetry test's report by what the target lists,
+    from the report alone: its parasitics (`parasitic_problems`), its
+    groups' parasitic rules but the drops (`rule_problems`), and their drops
+    (`drops_problems`). Marks `report` as the target sees it."""
+    return (
+        parasitic_problems(report, listed.parasitics)
+        + rule_problems(report, listed.rules)
+        + drops_problems(report, listed.drops, listed.no_drops)
+    )
 
 
 def measured_rules(
@@ -202,8 +440,10 @@ def _describe(comparison: verification_pb2.MemberComparison) -> str:
     )
 
 
-def _describe_rule(rule: verification_pb2.ParasiticRule) -> str:
+def _describe_rule(rule: verification_pb2.ParasiticRule, no_drops: str = "") -> str:
     known = f"; known: {rule.known}" if rule.known else ""
+    if rule.rule == mirror.DROPS and no_drops:
+        return f"{rule.rule}: unchecked: {no_drops}"
     if rule.not_checked:
         return f"{rule.rule}: not checked, {rule.not_checked}{known}"
     if not rule.compared and rule.covered:
@@ -255,6 +495,7 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
         lines += [
             f"  {m.quantity}: {m.value:.4g} {m.unit}, but {m.mirror}: "
             f"{m.mirror_value:.4g} {m.unit}"
+            + (f"; known: {m.known}" if m.known else "")
             for m in report.mismatches
         ]
         if report.comparisons and not report.mismatches:
@@ -302,7 +543,10 @@ def symmetry_summary(report: verification_pb2.SymmetryReport) -> str:
                 lines.append(f"{heading}: its intents ask for no electrical comparison")
             else:
                 lines.append(heading + ":")
-                lines += [f"    {_describe_rule(rule)}" for rule in group.rules]
+                lines += [
+                    f"    {_describe_rule(rule, report.drops_unchecked)}"
+                    for rule in group.rules
+                ]
     return "\n".join(lines)
 
 
@@ -374,16 +618,17 @@ def check_lvs(args: argparse.Namespace, outputs: Path) -> bool:
 
 def check_symmetry(args: argparse.Namespace, outputs: Path) -> bool:
     """The symmetry test: the report that its action wrote, by what the
-    block lists."""
+    target lists for `symmetry` and `drops`, and its opt-out of the
+    drops."""
     report = _read(verification_pb2.SymmetryReport, args.report)
-    known = known_mismatches(args.known)
-    mark_known(report, known)
+    problems = symmetry_problems(report, symmetry_listing(args.known, args.unchecked))
     _write(report, outputs / "symmetry_report.textproto")
     print(symmetry_summary(report))
-    problems = known_mismatch_problems(report, known)
     if problems:
-        print("\n".join(["Matched groups:", *(f"  {p}" for p in problems)]))
-    return not report.mismatches and not problems
+        print("\nThe symmetry check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
 
 
 def check_matching(args: argparse.Namespace, outputs: Path) -> bool:
@@ -394,17 +639,12 @@ def check_matching(args: argparse.Namespace, outputs: Path) -> bool:
     # what the block lists names nothing of the report, and the error alone
     # fails the test.
     if not report.error:
-        matching_reading.mark_known(
-            report, matching_reading.known_mismatches(args.known)
-        )
+        matching_reading.mark_known(report, matching_reading.known_rules(args.known))
     _write(report, outputs / "matching_report.textproto")
     print(matching_reading.summary(report))
     found = matching_reading.problems(report)
     if found:
-        if report.untested:
-            print("\nThe layout fails the matching test:")
-        else:
-            print("\nThe layout's shortfalls aren't those of known_mismatches:")
+        print("\nThe matching check fails:")
         for problem in found:
             print(f"  {problem}")
     return not found
@@ -446,10 +686,19 @@ def main(argv: Sequence[str]) -> int:
     # test copies to its outputs, for people.
     drc.add_argument("--files", required=True)
     lvs.add_argument("--netgen_report", required=True)
-    for command in (symmetry, matching):
-        command.add_argument(
-            "--known", action="append", default=[], help="<group>|<rule>|<why>"
-        )
+    symmetry.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        help="symmetry|<parasitic>||<why>, symmetry|<group>: <rule>||<why> or "
+        "drops|<group>||<why>",
+    )
+    symmetry.add_argument(
+        "--unchecked", action="append", default=[], help="drops|<why>"
+    )
+    matching.add_argument(
+        "--known", action="append", default=[], help="matching|<group>: <rule>||<why>"
+    )
     # The target, as errors name it.
     electromigration_.add_argument("--block", required=True)
     electromigration_.add_argument(

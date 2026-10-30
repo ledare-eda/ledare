@@ -15,7 +15,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import verification_pb2
+from ic.ledare.layout import electromigration_report_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import (
     FLOOR,
@@ -103,7 +103,7 @@ def measure(
     states: Mapping[At, Measured],
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The current in each wire and cut of `cell`, the layout of `package`'s
     top module, and of the cells that it places, measured flat (`Flat`),
     at each of `states`, a DC state or an activity at a condition, whose
@@ -130,7 +130,7 @@ def measure_entering(
     size: float = MESH_SIZE,
     aspect: float = MESH_ASPECT,
     held: Sequence[tuple[str, str]] = (),
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The current in each wire and cut of `cell`, which places no other
     (`Flat`), at each of `states`, a DC state or an activity at a
     condition, what enters its regions, against `tech`'s limits at a
@@ -144,7 +144,7 @@ def measure_entering(
     column = tech.limit_column(temperature_c)
     dc = {at: found for at, found in states.items() if found.times is None}
     switching = {at: found for at, found in states.items() if found.times is not None}
-    report = verification_pb2.ElectromigrationReport(
+    report = electromigration_report_pb2.ElectromigrationReport(
         cell=cell.name,
         pdk=tech.name,
         temperature_c=temperature_c,

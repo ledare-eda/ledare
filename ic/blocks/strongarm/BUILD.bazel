@@ -3,7 +3,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
-load("//ic/ledare:ledare.bzl", "known_mismatches_args", "layout_golden_test", "layout_matching_test", "ledare_block", "picture_explain", "simulation_schedule")
+load("//ic/ledare:ledare.bzl", "layout_golden_test", "layout_matching_test", "ledare_block", "listing_args", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -57,68 +57,50 @@ _CLEAR_COST = {
 # The metal over the pair in the picture, the default: the clock's columns
 # C and D, mirror images, on sky130A. On gf180mcuD they stand between the
 # pair's gates, ±1.12 um from the axis (README.md, Matching).
-_PICTURE_METAL = {
-    pdk: {"no unrelated metal": "the clock's columns C and D run over " + share + " % of each member's gate area, as the picture's clock rises from the tail's gate over the pair to the PMOS row's gates; they are mirror images, so each member has as much of the clock over it, and the clock couples to both inputs alike, which moves their common mode and not their difference (decisions/blocks.md, on keeping columns clear). Keeping the pair clear costs more: " + _CLEAR + _CLEAR_COST[pdk] + ", and the picture can't state it; a picture whose clock rises beside the pair rather than over it hasn't been tried (README.md, Keeping columns off the pair, and The picture's layout)"}
-    for pdk, share in [
-        ("sky130A", "5.4"),
-    ]
-}
+_PICTURE_METAL = "the clock's columns C and D run over 5.4 % of each member's gate area, as the picture's clock rises from the tail's gate over the pair to the PMOS row's gates; they are mirror images, so each member has as much of the clock over it, and the clock couples to both inputs alike, which moves their common mode and not their difference (decisions/blocks.md, on keeping columns clear). Keeping the pair clear costs more: " + _CLEAR + _CLEAR_COST["sky130A"] + ", and the picture can't state it; a picture whose clock rises beside the pair rather than over it hasn't been tried (README.md, Keeping columns off the pair, and The picture's layout)"
 
 # The input pair, drawn side by side.
 _SIDE_BY_SIDE = "a plain mirrored pair, which the picture draws: the quad, which only the rows-engine layout drew (since removed, with the parameters that chose it), crossing next to it, decided 4.9 % later on sky130A in twice the area, over the area limit, for an offset under the gradients that the specs assume that the plain pair keeps to 1.6 % of its limit, and on gf180mcuD the pair's six fingers each can't be split between a quad's four places (README.md, Plain pair or quad)"
-
-_PAIR = {
-    "common centroid": _SIDE_BY_SIDE,
-    "dummies": _DUMMIES,
-    "interdigitation": _SIDE_BY_SIDE,
-}
 
 # The latch, a single finger each side of the axis.
 _MIRRORED = "a single finger each side of the axis, mirrored, so that the two face opposite ways (README.md, finding 8)"
 
 _APART = "a single finger each side of the axis can't be interdigitated"
 
-# The drops of every group from moderate up, which the symmetry test
-# leaves unchecked without an operating point.
-_CLOCKED = {"same drops": "unchecked: a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"}
+_NMOS_LATCH_DUMMIES = "a single finger each side of the axis, whose runs of diffusion end at the row's ends and at the axis, where M3's and M4's nets differ: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach the axis"
 
-_NMOS_LATCH = {
-    "current direction": _MIRRORED,
-    "dummies": "a single finger each side of the axis, whose runs of diffusion end at the row's ends and at the axis, where M3's and M4's nets differ: the rows' dummies at the row's ends, which the layout doesn't choose yet, wouldn't reach the axis",
-    "interdigitation": _APART,
-}
+# Why the drops of every group from moderate up go unchecked: the spec
+# refuses DC states, so the drops have nothing to read.
+_CLOCKED = "a clocked comparator has no DC operating point, so its spec refuses DC states (the symmetry test's pairs still compare the members' resistances as mirror images)"
 
-# The matched groups' shortfalls, alike in both pictures, but for the metal
-# over the pair (_PICTURE_METAL) and the drops, which the symmetry test
-# reads (_CLOCKED). See README.md, "Matching".
-_SHORTFALLS = {
+_UNCHECKED = {"drops": _CLOCKED}
+
+# The matched groups' shortfalls, alike in both pictures, the default's and
+# the four tracks': below the crossing the two pictures are the same. See
+# README.md, "Matching".
+_MATCHING = {
     "gf180mcuD": {
-        "M1/M2": _PAIR,
-        "M3/M4": _NMOS_LATCH,
-        "M5/M6": {
-            "current direction": _MIRRORED,
-            "dummies": "the PMOS latch's 2 um fingers share no diffusion with the reset switches' 1 um ones beside them (README.md, finding 4)",
-            "interdigitation": _APART,
-        },
+        "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
+        "M1/M2: dummies": {"why": _DUMMIES},
+        "M1/M2: interdigitation": {"why": _SIDE_BY_SIDE},
+        "M3/M4: current direction": {"why": _MIRRORED},
+        "M3/M4: dummies": {"why": _NMOS_LATCH_DUMMIES},
+        "M3/M4: interdigitation": {"why": _APART},
+        "M5/M6: current direction": {"why": _MIRRORED},
+        "M5/M6: dummies": {"why": "the PMOS latch's 2 um fingers share no diffusion with the reset switches' 1 um ones beside them (README.md, finding 4)"},
+        "M5/M6: interdigitation": {"why": _APART},
     },
     "sky130A": {
-        "M1/M2": _PAIR,
-        "M3/M4": _NMOS_LATCH,
-        "M5/M6": {
-            "current direction": _MIRRORED,
-            "interdigitation": _APART,
-        },
+        "M1/M2: common centroid": {"why": _SIDE_BY_SIDE},
+        "M1/M2: dummies": {"why": _DUMMIES},
+        "M1/M2: interdigitation": {"why": _SIDE_BY_SIDE},
+        "M1/M2: no unrelated metal": {"why": _PICTURE_METAL},
+        "M3/M4: current direction": {"why": _MIRRORED},
+        "M3/M4: dummies": {"why": _NMOS_LATCH_DUMMIES},
+        "M3/M4: interdigitation": {"why": _APART},
+        "M5/M6: current direction": {"why": _MIRRORED},
+        "M5/M6: interdigitation": {"why": _APART},
     },
-}
-
-# The matched groups' shortfalls in the pictures, the default's and the
-# four tracks'.
-_PICTURE_SHORTFALLS = {
-    pdk: {
-        group: rules | _CLOCKED | (_PICTURE_METAL.get(pdk, {}) if group == "M1/M2" else {})
-        for group, rules in groups.items()
-    }
-    for pdk, groups in _SHORTFALLS.items()
 }
 
 ledare_block(
@@ -131,7 +113,7 @@ ledare_block(
         "strongarm_spec.py",
     ],
     generator = "strongarm:strongarm",
-    known_mismatches = _PICTURE_SHORTFALLS,
+    known_violations = {pdk: {"matching": matching} for pdk, matching in _MATCHING.items()},
     layout = "strongarm_layout:strongarm_layout",
     layout_golden = "golden/strongarm_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,
@@ -163,6 +145,7 @@ ledare_block(
         stages = 4,
     ),
     spec = "strongarm_spec:StrongArmSpec",
+    unchecked = _UNCHECKED,
     deps = [
         ":measurements_py_pb2",
         ":strongarm_py_pb2",
@@ -276,11 +259,6 @@ py_proto_library(
     deps = [":measurements_proto"],
 )
 
-# The parasitic rules that the symmetry check reads, of every matched
-# group, which both layouts leave unchecked alike: the drops, without an
-# operating point.
-_UNCHECKED_DROPS = {group: _CLOCKED for group in ("M1/M2", "M3/M4", "M5/M6")}
-
 # The alternative to the default layout, which the block's own DRC, LVS
 # and symmetry tests check: the picture with its outputs crossing on four
 # tracks, as the rows engine crossed them (strongarm_four_tracks_layout.py),
@@ -292,7 +270,8 @@ _ALTERNATIVES = {
 # DRC, LVS and the parasitic-symmetry check (the one that
 # :strongarm_<pdk>_symmetry runs) for each alternative layout, on each
 # PDK's parameters, the symmetry check on an extraction that runs after
-# LVS. The picture had a test like this one until it became the default.
+# LVS, judged by the block's opt-out of the drops, which both layouts leave
+# unchecked alike. The picture had a test like this one until it became the default.
 # Small: drawing the layout, DRC, LVS, the extraction and the check took 8
 # to 12 s in a `bazel test //...` at a load average of 35 to 51 on 32
 # cores.
@@ -307,7 +286,14 @@ _ALTERNATIVES = {
             "$(rlocationpath @eda//:netgen)",
             "$(rlocationpath //tools/klayout:strmrun)",
             "--layout=" + generator,
-        ] + known_mismatches_args(_UNCHECKED_DROPS),
+        ] + listing_args(
+            pdk,
+            [
+                "symmetry",
+                "drops",
+            ],
+            unchecked = _UNCHECKED,
+        ),
         data = [
             "//tools/klayout:strmrun",
             "//tools/magic",
@@ -319,9 +305,11 @@ _ALTERNATIVES = {
             ":strongarm_parameters",
             ":strongarm_py_pb2",
             "//ic/ledare/layout:check",
+            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:dummies",
             "//ic/ledare/layout:extracted",
             "//ic/ledare/layout:gds",
+            "//ic/ledare/layout:lvs_check",
             "//ic/ledare/layout:reading",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
@@ -344,10 +332,7 @@ _ALTERNATIVES = {
     layout_matching_test(
         name = "strongarm_four_tracks_matching_test_" + pdk,
         block = ":strongarm",
-        known_mismatches = {
-            group: rules | (_PICTURE_METAL.get(pdk, {}) if group == "M1/M2" else {})
-            for group, rules in _SHORTFALLS[pdk].items()
-        },
+        known_violations = {pdk: {"matching": _MATCHING[pdk]}},
         layout = "strongarm_four_tracks_layout:strongarm_four_tracks_layout",
         pdk = pdk,
     )

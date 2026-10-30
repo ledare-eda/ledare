@@ -47,23 +47,18 @@ ledare_block(
     ],
     generator = "mirror_bank:mirror_bank",
     # See README.md, "Matching".
-    known_mismatches = {
-        "gf180mcuD": {
-            "M0/M1/M2/M3/M4": {
-                "dispersion": _DISPERSION,
-                "same coupling": _COUPLING,
-                "same diffusion lengths": _DIFFUSION,
-                "same metal": _COLLECTOR_METAL,
+    known_violations = {
+        pdk: {
+            "matching": {
+                "M0/M1/M2/M3/M4: dispersion": {"why": _DISPERSION},
+                "M0/M1/M2/M3/M4: same diffusion lengths": {"why": _DIFFUSION},
+                "M0/M1/M2/M3/M4: same metal": {"why": _COLLECTOR_METAL},
             },
-        },
-        "sky130A": {
-            "M0/M1/M2/M3/M4": {
-                "dispersion": _DISPERSION,
-                "same coupling": _COUPLING,
-                "same diffusion lengths": _DIFFUSION,
-                "same metal": _COLLECTOR_METAL,
+            "symmetry": {
+                "M0/M1/M2/M3/M4: same coupling": {"why": _COUPLING},
             },
-        },
+        }
+        for pdk in _PARAMETERS_FILES
     },
     layout = "mirror_bank_layout:mirror_bank_layout",
     parameters_files = _PARAMETERS_FILES,

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import numpy.typing as npt
 
-from ic.ledare.layout import verification_pb2
+from ic.ledare.layout import electromigration_report_pb2
 from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.mesh import Axis
 from ic.ledare.layout.electromigration.network import Network
@@ -128,17 +128,19 @@ def record(
         kept_by[better] = first + column[better]
 
 
-def layers(network: Network, worst: Worst) -> dict[str, verification_pb2.LayerCurrent]:
+def layers(
+    network: Network, worst: Worst
+) -> dict[str, electromigration_report_pb2.LayerCurrent]:
     """Each layer's worst cross-section or cut, and every wire or cut over
     its limit, a wire at its worst cross-section (`_wires`)."""
-    found: dict[str, verification_pb2.LayerCurrent] = {}
+    found: dict[str, electromigration_report_pb2.LayerCurrent] = {}
     by_layer: dict[str, list[int]] = defaultdict(list)
     for k, section in enumerate(network.sections):
         if worst.section_key[k] >= 0:
             by_layer[section.layer].append(k)
     for layer, ks in by_layer.items():
         k = max(ks, key=lambda k: (worst.section_key[k], -k))
-        measured = verification_pb2.LayerCurrent(layer=layer)
+        measured = electromigration_report_pb2.LayerCurrent(layer=layer)
         measured.worst.CopyFrom(_section(network, worst, k))
         over = [
             k for k in ks if worst.section_limit[k] > 0 and worst.section_key[k] > 1
@@ -158,7 +160,7 @@ def layers(network: Network, worst: Worst) -> dict[str, verification_pb2.LayerCu
             cuts_by_layer[cut.layer].append(k)
     for layer, ks in cuts_by_layer.items():
         k = max(ks, key=lambda k: (worst.cut_key[k], -k))
-        measured = verification_pb2.LayerCurrent(layer=layer)
+        measured = electromigration_report_pb2.LayerCurrent(layer=layer)
         measured.worst.CopyFrom(_cut(network, worst, k))
         measured.over.extend(
             _cut(network, worst, k)
@@ -242,13 +244,15 @@ def _covered(
     return True
 
 
-def _section(network: Network, worst: Worst, k: int) -> verification_pb2.WireCurrent:
+def _section(
+    network: Network, worst: Worst, k: int
+) -> electromigration_report_pb2.WireCurrent:
     section = network.sections[k]
     at, resistances, exit, figure = worst.by[worst.section_by[k]]
     x, y = section.middle
     limit = worst.section_limit[k]
     instance, instance_net = network.holder(section)
-    return verification_pb2.WireCurrent(
+    return electromigration_report_pb2.WireCurrent(
         value_ma=worst.section_value[k],
         limit_ma=limit,
         ratio=worst.section_value[k] / limit if limit else 0.0,
@@ -266,11 +270,13 @@ def _section(network: Network, worst: Worst, k: int) -> verification_pb2.WireCur
     )
 
 
-def _cut(network: Network, worst: Worst, k: int) -> verification_pb2.WireCurrent:
+def _cut(
+    network: Network, worst: Worst, k: int
+) -> electromigration_report_pb2.WireCurrent:
     cut = network.cuts[k]
     at, resistances, exit, figure = worst.by[worst.cut_by[k]]
     limit = worst.cut_limit[k]
-    return verification_pb2.WireCurrent(
+    return electromigration_report_pb2.WireCurrent(
         value_ma=worst.cut_value[k],
         limit_ma=limit,
         ratio=worst.cut_value[k] / limit if limit else 0.0,

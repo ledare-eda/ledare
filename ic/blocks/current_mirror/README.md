@@ -116,7 +116,7 @@ The layout meets minimal on both PDKs, and of moderate's rules the
 current direction (half of each member's sources on the left),
 interdigitation (`M2 M1 M2` puts both centroids in the middle of the
 row) and the same metal on both PDKs. It falls short of two rules on both
-PDKs, which `known_mismatches` in `BUILD.bazel` lists:
+PDKs, which `known_violations` in `BUILD.bazel` lists:
 
 * **Dummies.** M2's two outer fingers end the row's diffusion. The rows
   can draw a dummy at each end (`row("M2 M1 M2", dummies=1)`; step 6 of

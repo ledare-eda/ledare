@@ -222,11 +222,10 @@ holds a PDK's figure, and `unchecked = {"<check>": "why"}`, the same on
 every PDK, on `ledare_block` and `ledare_variant`. A check that they
 serve is strict both ways and keeps running; a check that a block can
 list adds its key to `CHECKS` (ic/ledare/listing.bzl), and the BUILD file
-fails to load on an entry that its check doesn't take. Three attributes
-keep their own forms until proposals/signoff.md's steps 2d-2 and 2d-3
-move their checks here: `known_mismatches`, `known_asymmetries`, which
-tags the symmetry test manual, and `known_postlayout_failures`, which
-tags the post-layout tests manual.
+fails to load on an entry that its check doesn't take. One attribute
+keeps its own form until proposals/signoff.md's step 2d-3 moves its check
+here: `known_postlayout_failures`, which tags the post-layout tests
+manual.
 [Details](decisions/verification.md#reports-and-their-tests).
 
 **Every layout is checked by signoff DRC and LVS.** Post-layout results

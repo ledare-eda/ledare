@@ -307,7 +307,8 @@ properties, which says nothing that a check can act on (the merge leaves
 it out, so that validation sees it), a property value that the circuit
 doesn't define (proto3 keeps it; left to the checks, an invalid circuit
 would pass validation), and two unmerged groups with the same members,
-as a group's members name it in reports and in `known_mismatches`.
+as a group's members name it in reports and in a target's
+`known_violations` (`M1/M2: dummies`).
 *Rejected:* equal total sizes only (would exclude ratioed mirrors and
 arrays); mixed device kinds (have no common unit); duplicate groups with
 competing grades (explicit properties combine unambiguously instead).

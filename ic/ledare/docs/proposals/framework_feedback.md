@@ -505,15 +505,6 @@ history.
   review. *Proposal:* `corners()` and `passive_corners()` resolved
   against the descriptor, or their docstrings naming the test that pins
   them together.
-- **A field of a check's report redraws every block's layout** (!249).
-  spec_report.proto imports verification.proto for `LvsReport` alone,
-  and every block's code depends on `//ic/ledare/spec:spec`, whose
-  reports are spec_report.proto's, so its layout action's closure holds
-  every report of verification.proto, the symmetry, matching and
-  electromigration tests' too: !249's fields of `ElectromigrationReport`
-  reran all 49 layout actions and the checks that read them, which no
-  layout reads. *Proposal:* `LvsReport` in a proto of its own, which
-  spec_report.proto imports instead.
 - **A binary run from bazel-bin reads Ledare's sources as they are
   now** (!253). Its runfiles link to the working tree's Python, so an
   edit made while it runs reaches each process that it starts after the
@@ -1085,20 +1076,18 @@ history.
   dependence on the simulator (the next entry), which a layout tool
   without the benches wouldn't stop. *Proposal:* a layout tool without
   the block's benches and spec.
-- **A comment in the symmetry test's code reruns every block's LVS and
-  DRC** (!270). The LVS report's tool, `//ic/ledare/layout:lvs`, and the
-  DRC and LVS tests depend on `:check`, the module that holds the
-  symmetry test too, and through it on `operating_point.py`, the
-  calibration, the simulator and the spec's machinery, which DRC and LVS
-  don't read. So a change to any of them, even a comment, reruns every
-  layout's LVS report, whose action runs Magic's extraction and netgen;
-  every block's DRC test, which runs Magic or KLayout itself; and every
-  test that runs DRC and LVS itself: the pictures' and the routing's
-  `*_check_test`s, and those of the blocks' alternative layouts and of
-  ic/framework_tests. So !270 left `operating_point.py`'s docstring
-  citing the electromigration proposal at its old path. *Proposal:* DRC
-  and LVS in a module of their own, without the symmetry test's
-  dependencies, which the LVS tool and the DRC and LVS tests depend on.
+- **No tool says what a change reruns** (!280). A merge request of the
+  sign-off chain says what it reruns on merge, measured by hand: !280
+  built the targets that the change could touch, the branch's first
+  build of them, so that the shared disk cache held main's results and
+  not the branch's, with `--execution_log_json_file` (1.6 GB of JSON for
+  98 tests), and counted the spawns that ran by mnemonic with `jq`; a
+  second build of the same targets logs action-cache hits as nothing. cquery's paths from a
+  program to a changed file say what may rerun, not what does: a
+  regenerated proto whose output is the same reruns nothing after it.
+  *Proposal:* a tool, `bazel run //tools:reruns -- <targets>`, that
+  builds them with an execution log and prints, by mnemonic, the spawns
+  that ran and those that the cache served, for a description to quote.
 - **A comparator's sweep is its electromigration solve's** (!269). With
   its sessions shared, a StrongARM variant whose layout alone changes
   still takes 57 s of its 68 on sky130A at four workers: its 60

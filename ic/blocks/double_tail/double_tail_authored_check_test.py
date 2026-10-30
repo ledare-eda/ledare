@@ -18,8 +18,9 @@ The symmetry check is the one that the block's
 the pictures' layout (`check symmetry-report` in ic/ledare/layout/check.py
 and `reading symmetry` in ic/ledare/layout/reading.py), on this layout's
 extraction: the action's measurement, then the test's judgement by the
-drops that its BUILD file gives as `--known`. The double tail's spec refuses DC states, so the check
-needs no simulation.
+block's opt-out of the drops, which its BUILD file gives as `--unchecked`,
+as the block's target lists it: the double tail's spec refuses DC states,
+so the drops have nothing to read, and the check needs no simulation.
 """
 
 from __future__ import annotations
@@ -40,14 +41,23 @@ from ic.blocks.double_tail.double_tail import double_tail
 from ic.blocks.double_tail.double_tail_authored_layout import (
     double_tail_authored_layout,
 )
-from ic.ledare.layout import check, dummies, extracted, gds, reading, verification_pb2
+from ic.ledare.layout import (
+    check,
+    drc_check,
+    dummies,
+    extracted,
+    gds,
+    lvs_check,
+    reading,
+    verification_pb2,
+)
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdks
 from ic.ledare.schematic.schematic import Block
 
 PDK = MAGIC = NETGEN = KLAYOUT = ""
-KNOWN: list[str] = []
+LISTED: list[str] = []
 
 
 def runfile(name: str) -> Path:
@@ -82,11 +92,11 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
         gds.write(cell, Tech(pdk), drawing)
         cls.circuit = cls.directory / "circuit.binpb"
         cls.circuit.write_bytes(block.package.SerializeToString(deterministic=True))
-        cls.drc = check.drc_report(
+        cls.drc = drc_check.drc_report(
             pdk, drawing, cls.directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
         )
         try:
-            post = check.extract_verified(
+            post = lvs_check.extract_verified(
                 runfile(MAGIC),
                 runfile(NETGEN),
                 pdk,
@@ -127,22 +137,23 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
         spice.write_text(
             dummies.netlist(block.package, dummies.by_module(cell), pdk.descriptor)
         )
-        drc = check.drc_report(
+        drc = drc_check.drc_report(
             pdk, drawing, directory / "drc", runfile(MAGIC), runfile(KLAYOUT)
         )
         self.assertEqual(drc.violations, 0, drc)
-        lvs = check.lvs_report(
+        lvs = lvs_check.lvs_report(
             runfile(MAGIC), runfile(NETGEN), pdk, drawing, spice, directory / "lvs"
         )
         self.assertTrue(lvs.netlists_match and lvs.properties_match, lvs)
 
     def test_mirror_images_have_the_same_parasitics(self) -> None:
         # The schematic's ParasiticSymmetry, and the matched groups'
-        # parasitic rules but for those that KNOWN lists.
+        # parasitic rules, judged by what LISTED lists: the drops'
+        # opt-out.
         self.assertIsNotNone(self.netlist, "no extraction: the layout fails LVS")
         assert self.netlist is not None
         # The action measures, without what the block lists; the test reads
-        # its report and judges it by KNOWN.
+        # its report and judges it by LISTED.
         report = self.directory / "symmetry_report.binarypb"
         status = check.main(
             [
@@ -158,12 +169,14 @@ class DoubleTailAuthoredCheckTest(unittest.TestCase):
             ]
         )
         self.assertEqual(status, 0)
-        status = reading.main(["symmetry", f"--report={report}", *KNOWN])
+        status = reading.main(["symmetry", f"--report={report}", *LISTED])
         self.assertEqual(status, 0, "see symmetry_report.textproto")
 
 
 if __name__ == "__main__":
     PDK, MAGIC, NETGEN, KLAYOUT = sys.argv[1:5]
-    KNOWN = [arg for arg in sys.argv[5:] if arg.startswith("--known=")]
+    LISTED = [
+        arg for arg in sys.argv[5:] if arg.startswith(("--known=", "--unchecked="))
+    ]
     del sys.argv[1:]
     unittest.main()

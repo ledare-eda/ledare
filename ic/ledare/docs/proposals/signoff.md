@@ -8,8 +8,9 @@ today](#what-it-would-find-today) gives what the probe found, and
 rest, of which 2a, the catalogue, is built (!275), 2b, the use's
 requirement renamed `ledare.Lifetime` (!276), 2c, the checks' reports
 as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
-the electromigration check's listing in them (!278), step 3, the
-invariants (!274), and step 4, SKY130's antenna rules (!279).
+the electromigration check's listing in them (!278), 2d-2, the matching
+and symmetry checks' and the drops' (!280), step 3, the invariants
+(!274), and step 4, SKY130's antenna rules (!279).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -457,11 +458,14 @@ ledare_block(
   nothing to read where what it reads is missing: `electromigration`
   and `voltages` where nothing declares a DC state or an activity (a
   spec that refuses both, or no spec), and then the use states no
-  lifetime; `drops` where the spec declares no DC state. The symmetry
+  lifetime; `drops` where a matched group asks for the drops and the
+  spec declares no DC state, or the block has no spec. The symmetry
   test's drops are a check of their own, `drops`, as they alone read a
-  DC state: a block whose spec refuses DC states names it once, for
-  every group, where the StrongARM and the double tail list
-  `same drops` today for each group and PDK, in `known_mismatches`.
+  DC state: the test requires the opt-out there, once, for every group,
+  and refuses it where the spec declares a DC state or where no group
+  asks for the drops (as built in 2d-2, !280, where the StrongARM and
+  the double tail name it in place of `same drops` for each group and
+  PDK in `known_mismatches`).
 - **No failing check stops the others**, so that work on a block can
   go on until it passes. Each check reads what the layout action drew,
   or simulations of its own, and none waits for another's verdict, but
@@ -1464,7 +1468,12 @@ order in which they're built, below the list.
      checks when a BUILD file loads (`CHECKS` in ic/ledare/listing.bzl,
      to which each check that moves adds its key) and the lines that a
      test reads (ic/ledare/listing.py), with `known_overcurrents` and
-     `no_electromigration_check` moved into them;
+     `no_electromigration_check` moved into them; and for the matching
+     and symmetry checks and the drops (!280, 2d-2): `known_mismatches`
+     and `known_asymmetries` moved into them, under `matching`,
+     `symmetry` and `drops`, the drops a check of their own, which the
+     StrongARM and the double tail name once in `unchecked`, by what the
+     symmetry report records of the spec's DC states;
    - the decisions in pdks_and_tools.md and verification.md, and the
      two rules above in decisions.md, the second built in 2d-1.
 
@@ -1596,12 +1605,12 @@ it reads, and what else is in flight:
 | 2b (!276, built) | 2 | The use's requirement, then `ledare.Electromigration`, renamed `ledare.Lifetime`: parameters.proto, requirements.py, children.py, the 14 block protos, the docs; then 2a's `ElectromigrationHazard` renamed `Electromigration`, the name that this proposal gives it, with its comment's note of the clash dropped | main, beside 2a |
 | 2c (!277, built) | 2 | DRC, matching, symmetry and electromigration as report actions, their tests reading the reports and judging them by what the block lists, which no action reads | !271 merged |
 | 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
-| 2d-2 | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the words that 2d-1 left naming `no_electromigration_check`, as they are in nearly every action's program and 2d-2 reruns those programs anyway: spec.py's `activity` docstring, `requirements.lifetime`'s error, child.py's comments and the electromigration package's docstring (its `__init__.py`) | 2d-1 |
+| 2d-2 (!280, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
 | 2d-3 | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
 | 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
-| 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too | 2b, 2d-3 |
+| 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture | 6b-1 |

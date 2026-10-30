@@ -91,9 +91,10 @@ py_library(
         deps = [
             ":segment_cases",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:gds",
             "//ic/ledare/pdk:" + pdk,
+            "//ic/ledare/layout:lvs_check",
             "//ic/ledare/sim:netlister",
             "@rules_python//python/runfiles",
         ],
@@ -207,10 +208,11 @@ py_library(
         deps = [
             ":assistance_case",
             "//ic/ledare/layout:cells",
-            "//ic/ledare/layout:check",
+            "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:gds",
             "//ic/ledare/pdk:" + pdk,
             "//ic/ledare/layout:dummies",
+            "//ic/ledare/layout:lvs_check",
             "@rules_python//python/runfiles",
         ],
     )

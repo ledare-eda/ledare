@@ -221,7 +221,7 @@ def _layout_drc_impl(ctx):
     ]
 
 # DRC of a layout with the decks that its PDK's descriptor names,
-# `name_<pdk>_drc_report` (`drc-report` of ic/ledare/layout/check.py): a
+# `name_<pdk>_drc_report` (`drc-report` of ic/ledare/layout/drc_check.py): a
 # build action, which writes its report whether or not the layout passes,
 # and fails, with the decks' logs, where a deck does; the DRC test reads the
 # report, and so can any other target. On one CPU, as Ledare's actions are,

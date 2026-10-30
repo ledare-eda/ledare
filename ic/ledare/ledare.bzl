@@ -382,7 +382,6 @@ def _block_impl(ctx):
         generator = shared.generator,
         layout = shared.layout,
         layout_generator = shared.layout_generator,
-        known_mismatches = {pdk: json.decode(groups) for pdk, groups in ctx.attr.known_mismatches.items()},
         known_violations = {pdk: json.decode(checks) for pdk, checks in ctx.attr.known_violations.items()},
         parameters_files = {pdk: _single_file(target) for pdk, target in ctx.attr.parameters_files.items()},
         parameters_merger = shared.parameters_merger,
@@ -417,12 +416,9 @@ _block = rule(
         # The entry points and binaries of a block's code, which a variant
         # takes from its block.
         "generator": attr.string(),
-        # Dict from process to `known_mismatches` there, as json.encode
-        # gives it: an attribute's encoding of nested dicts, not a file
-        # format.
-        "known_mismatches": attr.string_dict(),
         # Dict from process to `known_violations` there, as json.encode
-        # gives it (a block's or a variant's own, never its block's).
+        # gives it, an attribute's encoding of nested dicts, not a file
+        # format (a block's or a variant's own, never its block's).
         "known_violations": attr.string_dict(),
         "layout": attr.string(),
         "layout_generator": attr.label(cfg = "exec", executable = True),
@@ -956,31 +952,20 @@ def _distinct(labels):
             found[key] = label
     return found.values()
 
-def _check_known(name, processes, layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_violations, unchecked):
+def _check_known(name, processes, layout, known_postlayout_failures, known_violations, unchecked):
     """Fails unless the known failures of a block or a variant hold reasons.
 
-    Each is on one of its processes, where it has a layout, with a reason
-    that isn't blank: a reason is what a known failure claims, and what
-    `name_<pdk>_gds` and `name` fail to build with. `known_violations` and
-    `unchecked` are checked as every check reads them (`check_listing` in
-    ic/ledare/listing.bzl).
+    Each known post-layout failure is on one of its processes, where it has
+    a layout, with a reason that isn't blank: a reason is what a known
+    failure claims, and what `name_<pdk>_gds` and `name` fail to build
+    with. `known_violations` and `unchecked` are checked as every check
+    reads them (`check_listing` in ic/ledare/listing.bzl).
     """
-    for attribute, known in (
-        ("known_postlayout_failures", known_postlayout_failures),
-        ("known_asymmetries", known_asymmetries),
-    ):
-        for pdk, why in known.items():
-            if not layout or pdk not in processes:
-                fail("%s: %s has no layout on %s" % (attribute, name, pdk))
-            if not why.strip():
-                fail("%s: %s on %s: why is empty" % (attribute, name, pdk))
-    for pdk, groups in known_mismatches.items():
+    for pdk, why in known_postlayout_failures.items():
         if not layout or pdk not in processes:
-            fail("known_mismatches: %s has no layout on %s" % (name, pdk))
-        for group, rules in groups.items():
-            for rule, why in rules.items():
-                if not why.strip():
-                    fail("known_mismatches: %s on %s: %s falls short of %s, but why is empty" % (name, pdk, group, rule))
+            fail("known_postlayout_failures: %s has no layout on %s" % (name, pdk))
+        if not why.strip():
+            fail("known_postlayout_failures: %s on %s: why is empty" % (name, pdk))
     check_listing(name, processes, layout, known_violations, unchecked)
 
 def _library(name, package, visibility, known_postlayout_failures, spec = True):
@@ -1031,8 +1016,6 @@ def ledare_block(
         requirements = {},
         layout = None,
         known_postlayout_failures = {},
-        known_asymmetries = {},
-        known_mismatches = {},
         known_violations = {},
         unchecked = {},
         children = {},
@@ -1167,37 +1150,38 @@ def ledare_block(
       LVS.
 
     Each of the checks below is, as DRC is, a build action that writes its
-    report, binary, `name_<pdk>_<check>_report.binarypb`, whether or not
-    the layout passes, without what the block lists, and a small test that
-    reads it (ic/ledare/layout/reading.py, a program that contains no
-    action's code and that no action's contains), judges it by what the
-    block lists (`known_mismatches`, `known_violations`, `unchecked`),
-    prints it and writes it, marked, as textproto to the test's undeclared
-    outputs; so the check runs once, for its test and for anything else
-    that reads its report, and editing what the block lists reruns only
-    the test. The actions run on one CPU, with no deadline of their own: a
-    command's outer timeout stops one that hangs (decisions/verification.md,
-    "Every check of a layout is a build action that writes its report,
-    ...").
+    report, binary, `name_<pdk>_<check>_report.binarypb`, whether or not the
+    layout passes, without what the block lists, and a small test that reads it
+    (ic/ledare/layout/reading.py, a program that contains no action's code and
+    that no action's contains), judges it by what the block lists
+    (`known_violations`, `unchecked`), prints it and writes it, marked, as
+    textproto to the test's undeclared outputs; so the check runs once, for its
+    test and for anything else that reads its report, and editing what the
+    block lists reruns only the test. The actions run on one CPU, with no
+    deadline of their own: a command's outer timeout stops one that hangs
+    (decisions/verification.md, "Every check of a layout is a build action that
+    writes its report, ...").
 
-    * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality
-      of mirror-related parasitics where ParasiticSymmetry requests it,
-      and the wiring drops/coupling requested for matched groups,
-      the drops at the operating point
-      that the spec names (see ic/ledare/layout/mirror.py), but for the
-      rules that `known_mismatches` lists. It reads the SymmetryReport of
-      `name_<pdk>_symmetry_report`. Rules build the check's simulations
-      (`name_<pdk>_symmetry_simulations`) and its report, which its own
-      program plans and writes (`name_<pdk>_symmetry_plan_tool`), from the
-      LedareBlockInfo of `name` and the layout's LedareLayoutInfo, and the
-      test's arguments (`name_<pdk>_symmetry_arguments`) from the report
-      and the LedareBlockInfo of `name`.
-    * `name_<pdk>_matching`: a test that the layout does what the geometric intents of
-      the schematic's matched groups ask of it, and of the blocks it places,
-      measured from the transistor fingers of the cells that
-      `name_<pdk>_layout` drew (see ic/ledare/layout/matching.py), but for
-      the rules that `known_mismatches` lists. It reads the MatchingReport
-      of `name_<pdk>_matching_report`, which the check's program
+    * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality of
+      mirror-related parasitics where ParasiticSymmetry requests it, and the
+      wiring drops/coupling requested for matched groups, the drops at the
+      typical DC state that the spec declares (see ic/ledare/layout/mirror.py),
+      but for the shortfalls that `known_violations` lists for `symmetry` and
+      `drops`; or, where its target's `unchecked` names `drops`, with the drops
+      unchecked. It reads the SymmetryReport of `name_<pdk>_symmetry_report`,
+      which says what the spec declares, which the test holds the opt-out to.
+      Rules build the check's simulations (`name_<pdk>_symmetry_simulations`)
+      and its report, which its own program plans and writes
+      (`name_<pdk>_symmetry_plan_tool`), from the LedareBlockInfo of `name` and
+      the layout's LedareLayoutInfo, and the test's arguments
+      (`name_<pdk>_symmetry_arguments`) from the report and the LedareBlockInfo
+      of `name`.
+    * `name_<pdk>_matching`: a test that the layout does what the geometric
+      intents of the schematic's matched groups ask of it, and of the blocks it
+      places, measured from the transistor fingers of the cells that
+      `name_<pdk>_layout` drew (see ic/ledare/layout/matching.py), but for the
+      rules that `known_violations` lists for `matching`. It reads the
+      MatchingReport of `name_<pdk>_matching_report`, which the check's program
       (`name_<pdk>_matching_tool`) writes. A placed block's shortfall that
       the cell its own matching test checks has by itself is that test's;
       the check knows those cells from the layout and parameters of every
@@ -1287,76 +1271,57 @@ def ledare_block(
         is in this package, in `srcs` or in another block's library in
         `deps`.
       known_postlayout_failures: Dict from PDK name to why the block is known
-        to fail its spec post-layout on that PDK, which mustn't be blank. Its `name_<pdk>_postlayout`
-        test is tagged "manual", so that `bazel test //...` skips it until the
-        design is fixed; it can still be run by name. So is the
-        qualification table's check, which reads its report. Its `name_<pdk>_gds`
-        fails to build, so that nothing can use the layout, and so does
-        `name`, so that no other block can use the block.
-      known_asymmetries: Dict from PDK name to why the block's layout is known
-        to give the mirror images of nets different parasitics on that PDK,
-        which mustn't be blank.
-        Its `name_<pdk>_symmetry` test is tagged "manual", so that
-        `bazel test //...` skips it until the layout is fixed; it can still be
-        run by name.
-      known_mismatches: Dict from PDK name to the rules of matching that the
-        block's layout falls short of on purpose on that PDK, or that the
-        block leaves unchecked (the drops, if its spec names no operating
-        point): a dict from a matched group, named by its members joined by
-        "/" in any order ("M1/M2"; "X1:M1/M2" for a group of the block
-        placed as X1), to a dict from each rule to why, which mustn't be
-        empty. Its `name_<pdk>_symmetry` test reads the parasitic rules,
-        "same drops" and "same coupling", of the block's own groups (see
-        RULES in ic/ledare/layout/mirror.py), and its `name_<pdk>_matching`
-        test the others (e.g. "dummies"; see RULES in
-        ic/ledare/layout/matching.py), which fails on a rule of neither
-        test's. Each passes if the rules that it reads that fall short (or,
-        for the symmetry test, aren't checked) are exactly these, and fails,
-        naming them, if another one does or a listed one doesn't. Unlike
-        `known_asymmetries`, this keeps the tests running: a shortfall of
-        matching is often a trade-off that lasts, and the block's other
-        groups and rules stay checked. Each entry reaches its test as a
-        line of the test's arguments, which a rule writes from the block's
-        LedareBlockInfo, so a reason may hold any character but those at
-        which Python's `str.splitlines()` breaks a line (a line feed, a
-        carriage return, U+2028 and others; `LINE_BREAKS` in
-        ic/ledare/listing.bzl), which fail the build.
+        to fail its spec post-layout on that PDK, which mustn't be blank. Its
+        `name_<pdk>_postlayout` test is tagged "manual", so that `bazel test
+        //...` skips it until the design is fixed; it can still be run by name.
+        So is the qualification table's check, which reads its report. Its
+        `name_<pdk>_gds` fails to build, so that nothing can use the layout,
+        and so does `name`, so that no other block can use the block.
       known_violations: What a check finds that the block accepts, by PDK,
-        check and item: a dict from PDK name to a dict from a check's key
-        to a dict from each shortfall, as the check's failure names it, to
-        its entry, a dict of `why`, which mustn't be blank, and, where the
-        check holds a PDK's figure, `at_most`, the worst ratio to the figure
-        that the block accepts, a number above 1. The checks that take
-        entries, the form of each one's items and whether it holds a
-        figure are `CHECKS` in ic/ledare/listing.bzl. `electromigration`'s
-        item is a net and a layer of its metal or cuts, "vdd: m3", over
-        the PDK's limit there:
-        `{"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 1.3,
-        "why": "..."}}}}`. A check's test fails, naming them, on a shortfall
-        that isn't listed, on a listed one beyond its `at_most`, on one that
-        no longer falls short, and on an entry that names nothing that the
-        check measures; it isn't tagged manual, so the block's other items
-        stay checked. The BUILD file fails to load on a check that
-        `CHECKS` doesn't have, on a process that lists no check or a check
-        no item, on an item that isn't in its check's form, on an entry
-        without why, on `at_most` where the check holds no figure or its
-        absence where it does, on a check of a layout in a block without
-        one, and on a check that `unchecked` names too. Each entry reaches
-        its test as a line of the test's arguments, which names its check
-        (`known_arguments` in listing.bzl), so an item or a reason with a
-        line break, or an item with a `|`, fails to load too.
-      unchecked: Dict from a check's key to why it has nothing to read in
-        the block, a fact of the use, the same on every PDK, which mustn't
-        be blank, as `electromigration`'s where the block's spec declares
-        no DC state and no activity (`no_operating_point` and
-        `no_activity` in its class statement), or the block has no spec.
-        The check's test requires it there and refuses it where it has
-        something to read, so that it can't go stale, and reports the
-        check as unchecked, with the reason. Only of a check that a target
-        may opt out of (`CHECKS`), of a layout's only for a block with one,
-        and not of a check that `known_violations` lists; a reason with a
-        line break fails to load, as each is a line of its test's
-        arguments.
+        check and item: a dict from PDK name to a dict from a check's key to a
+        dict from each shortfall, as the check's failure names it, to its
+        entry, a dict of `why`, which mustn't be blank, and, where the check
+        holds a PDK's figure, `at_most`, the worst ratio to the figure that the
+        block accepts, a number above 1. The checks that take entries, the form
+        of each one's items and whether it holds a figure are `CHECKS` in
+        ic/ledare/listing.bzl: `electromigration`'s item is a net and a layer
+        of its metal or cuts, "vdd: m3", over the PDK's limit there:
+        `{"gf180mcuD": {"electromigration": {"vdd: m3": {"at_most": 1.3, "why":
+        "..."}}}}`; `matching`'s a matched group and a geometric rule, "M1/M2:
+        dummies" ("X1:M1/M2: same metal" for a group of the block placed as X1;
+        see RULES in ic/ledare/layout/matching.py); `symmetry`'s a parasitic
+        that differs from its mirror image's, as the report names it,
+        "capacitance between M1.d and vss", or a group and its parasitic rule,
+        "M1/M2: same coupling"; and `drops`'s a group whose drops fall short,
+        or aren't measured with its members off, "M1/M2"; a group by its
+        members joined by "/" in any order, `{"sky130A": {"matching": {"M1/M2:
+        dummies": {"why": "..."}}}}`. The `name_<pdk>_symmetry` test reads
+        `symmetry` and `drops`, and `name_<pdk>_matching` `matching`. A check's
+        test fails, naming them, on a shortfall that isn't listed, on a listed
+        one beyond its `at_most`, on one that no longer falls short, and on an
+        entry that names nothing that the check measures; it isn't tagged
+        manual, so the block's other items stay checked. The BUILD file fails
+        to load on a check that `CHECKS` doesn't have, on a process that lists
+        no check or a check no item, on an item that isn't in its check's form,
+        on an entry without why, on `at_most` where the check holds no figure
+        or its absence where it does, on a check of a layout in a block without
+        one, and on a check that `unchecked` names too. Each entry reaches its
+        test as a line of the test's arguments, which names its check
+        (`known_arguments` in listing.bzl), so an item or a reason with a line
+        break, or an item with a `|`, fails to load too.
+      unchecked: Dict from a check's key to why it has nothing to read in the
+        block, a fact of the use, the same on every PDK, which mustn't be
+        blank, as `electromigration`'s where the block's spec declares no DC
+        state and no activity (`no_operating_point` and `no_activity` in its
+        class statement), or the block has no spec, and `drops`' where a
+        matched group asks for the drops and the spec declares no DC state, or
+        the block has no spec, as a clocked comparator's. The check's test
+        requires it there and refuses it where it has something to read, so
+        that it can't go stale, and reports the check as unchecked, with the
+        reason. Only of a check that a target may opt out of (`CHECKS`), of a
+        layout's only for a block with one, and not of a check that
+        `known_violations` lists; a reason with a line break fails to load, as
+        each is a line of its test's arguments.
       parameters_files: Dict from PDK name (e.g. "sky130A") to the textproto
         with the block's parameters for that PDK. The block's PDKs are the
         keys of this and of `parameters`, each one of `PDKS` in
@@ -1448,7 +1413,7 @@ def ledare_block(
     layout_module, _, layout_function = (layout or "").partition(":")
     layout_reference = _module(package, layout_module) + ":" + layout_function
 
-    _check_known(name, processes, bool(layout), known_postlayout_failures, known_asymmetries, known_mismatches, known_violations, unchecked)
+    _check_known(name, processes, bool(layout), known_postlayout_failures, known_violations, unchecked)
     if layout_golden != None and not layout:
         fail("layout_golden: %s has no layout, whose golden this would be" % name)
 
@@ -1510,7 +1475,6 @@ def ledare_block(
         processes = processes,
         parameters_files = parameters_files,
         requirements_files = requirement_targets,
-        known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
         unchecked = unchecked,
         stages = schedule.stages,
@@ -1534,7 +1498,6 @@ def ledare_block(
         size = size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
-        known_asymmetries = known_asymmetries,
         visibility = library_visibility,
         qualification_table = qualification_table,
     )
@@ -1558,8 +1521,6 @@ def ledare_variant(
         requirements = {},
         has_layout = True,
         known_postlayout_failures = {},
-        known_asymmetries = {},
-        known_mismatches = {},
         known_violations = {},
         unchecked = {},
         size = "small",
@@ -1646,8 +1607,6 @@ def ledare_variant(
         are of a layout.
       known_postlayout_failures: As `ledare_block`'s, for the variant: no
         reason is the block's, as each is a claim about its sizes.
-      known_asymmetries: As `ledare_block`'s, for the variant.
-      known_mismatches: As `ledare_block`'s, for the variant.
       known_violations: As `ledare_block`'s, for the variant.
       unchecked: As `ledare_block`'s, for the variant, a use
         of its own: not the block's.
@@ -1677,7 +1636,7 @@ def ledare_variant(
         "requirements": requirements,
         "requirements_files": requirements_files,
     }, variant = True)
-    _check_known(name, processes, has_layout, known_postlayout_failures, known_asymmetries, known_mismatches, known_violations, unchecked)
+    _check_known(name, processes, has_layout, known_postlayout_failures, known_violations, unchecked)
     if not has_layout:
         if layout_golden != None:
             fail("layout_golden: %s states has_layout = False, so it has no layout, whose layout_golden this would be" % name)
@@ -1722,7 +1681,6 @@ def ledare_variant(
         processes = processes,
         parameters_files = built["parameters"],
         requirements_files = built["requirements"],
-        known_mismatches = {pdk: json.encode(groups) for pdk, groups in known_mismatches.items()},
         known_violations = {pdk: json.encode(checks) for pdk, checks in known_violations.items()},
         unchecked = unchecked,
         stages = schedule.stages,
@@ -1740,7 +1698,6 @@ def ledare_variant(
         size = size,
         shard_count = shard_count,
         known_postlayout_failures = known_postlayout_failures,
-        known_asymmetries = known_asymmetries,
         visibility = library_visibility,
         qualification_table = qualification_table,
     )
@@ -1853,10 +1810,6 @@ def _merged_parameters(name, package, generator, processes, parameters_files, pa
         built[pdk] = ":" + out
     return built
 
-# The rules of matched groups that the symmetry test checks (see
-# ic/ledare/layout/mirror.py); the matching test checks the others.
-_PARASITIC_RULES = ["same drops", "same coupling"]
-
 def _quoted(text):
     """`text` as one argument of a test's `args`.
 
@@ -1865,56 +1818,28 @@ def _quoted(text):
     """
     return "'" + text.replace("$", "$$").replace("'", "'\\''") + "'"
 
-def known_mismatches_args(known_mismatches):
-    """The matching or symmetry test's `args` for `known_mismatches`.
+def listing_args(pdk, checks, known_violations = {}, unchecked = {}):
+    """A test's `args` for what a target lists for `checks` on `pdk`.
 
-    Each is `--known=<group>|<rule>|<why>`, quoted so that the test gets it
-    whole. ic/ledare/known_failure_test checks that it does.
+    The lines that a check's test reads from its file of arguments
+    (ic/ledare/listing.bzl): `--unchecked=<check>|<why>`, then
+    `--known=<check>|<item>|<at_most>|<why>`, each quoted so that the test
+    gets it whole, for a test that runs a check in its own process, as the
+    symmetry tests of another layout that a block's package keeps do.
+    ic/ledare/known_failure_test checks that they parse to what the target
+    lists as written (`listing_args_test`).
 
     Args:
-      known_mismatches: Dict from a matched group to a dict from each rule
-        to why, as `ledare_block`'s `known_mismatches` has for a PDK.
+      pdk: The process.
+      checks: The keys of the checks that the test reads.
+      known_violations: As `ledare_block`'s.
+      unchecked: As `ledare_block`'s.
 
     Returns:
       A list of arguments, for a test's `args`.
     """
-    return ["--known=" + _quoted(entry) for entry in _known_entries(known_mismatches)]
-
-def _known_entries(known_mismatches):
-    """The entries of one PDK's `known_mismatches`, `<group>|<rule>|<why>`.
-
-    Sorted by group, then rule, as both tests get them.
-    """
-    return [
-        "|".join([group, rule, why])
-        for group, rules in sorted(known_mismatches.items())
-        for rule, why in sorted(rules.items())
-    ]
-
-def _known_arguments(info, pdk, test):
-    """The `--known` arguments of `test`, from the block's LedareBlockInfo.
-
-    `test` is "symmetry" or "matching", each of which reads its own rules of
-    the block's `known_mismatches` on `pdk` (`_read_by`). They are for a file
-    of arguments, which needs no quoting; a reason with a line break fails
-    the build there (`_arguments_file`).
-    """
-    return ["--known=" + entry for entry in _known_entries(_read_by(test, info.known_mismatches.get(pdk, {})))]
-
-def _read_by(test, known_mismatches):
-    """The entries of one PDK's `known_mismatches` that `test` reads.
-
-    The symmetry test ("symmetry") reads the parasitic rules, and the
-    matching test ("matching") the others.
-    """
-    return {
-        group: {
-            rule: why
-            for rule, why in rules.items()
-            if (rule in _PARASITIC_RULES) == (test == "symmetry")
-        }
-        for group, rules in known_mismatches.items()
-    }
+    lines = unchecked_arguments(unchecked, checks) + known_arguments(known_violations, pdk, checks)
+    return [_quoted(line) for line in lines]
 
 def _drc_arguments_impl(ctx):
     drc = ctx.attr.drc[LedareDrcInfo]
@@ -2157,6 +2082,11 @@ _symmetry_report = rule(
     },
 )
 
+# The checks that the symmetry test reads, in `known_violations` and
+# `unchecked` (`CHECKS` in ic/ledare/listing.bzl): the parasitics and the
+# groups' parasitic rules but the drops, and the drops.
+_SYMMETRY_CHECKS = ["symmetry", "drops"]
+
 def _symmetry_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     check_process(info, ctx.attr.pdk)
@@ -2164,7 +2094,7 @@ def _symmetry_arguments_impl(ctx):
     out = _arguments_file(ctx, [
         "symmetry",
         "--report=" + _rlocationpath(ctx, report),
-    ] + _known_arguments(info, ctx.attr.pdk, "symmetry"))
+    ] + unchecked_arguments(info.unchecked, _SYMMETRY_CHECKS) + known_arguments(info.known_violations, ctx.attr.pdk, _SYMMETRY_CHECKS))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2172,8 +2102,10 @@ def _symmetry_arguments_impl(ctx):
 
 # The symmetry test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
-# the check's report, and the parasitic rules of the block's
-# `known_mismatches` on the process, from its LedareBlockInfo. With the
+# the check's report, which says what the spec declares; why the target's
+# `unchecked` says that the drops have nothing to read, and its entries of
+# `known_violations` for `symmetry` and `drops` on the process, from its
+# LedareBlockInfo, as listing.bzl writes them for every check. With the
 # report in its runfiles.
 _symmetry_arguments = rule(
     implementation = _symmetry_arguments_impl,
@@ -2273,15 +2205,12 @@ _matching_report = rule(
 
 def _matching_arguments_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
-    known = json.decode(ctx.attr.known) if ctx.attr.known else info.known_mismatches.get(ctx.attr.pdk, {})
+    known = json.decode(ctx.attr.known_violations) if ctx.attr.known_violations else info.known_violations
     report = ctx.file.report
     out = _arguments_file(ctx, [
         "matching",
         "--report=" + _rlocationpath(ctx, report),
-    ] + [
-        "--known=" + entry
-        for entry in _known_entries(_read_by("matching", known))
-    ])
+    ] + known_arguments(known, ctx.attr.pdk, ["matching"]))
     return [DefaultInfo(
         files = depset([out]),
         runfiles = ctx.runfiles(files = [out, report]),
@@ -2289,25 +2218,24 @@ def _matching_arguments_impl(ctx):
 
 # The matching test's arguments, a file of them, one a line, which the test
 # reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
-# the check's report, and the rules of the block's `known_mismatches` on the
-# process that the test reads, from its LedareBlockInfo, or of another
-# layout that the block keeps (`layout_matching_test`), its own. With the
-# report in its runfiles.
+# the check's report, and the target's entries of `known_violations` for
+# `matching` on the process, from its LedareBlockInfo, or those of another
+# layout that the block keeps (`layout_matching_test`), its own, as
+# listing.bzl writes them for every check. With the report in its runfiles.
 _matching_arguments = rule(
     implementation = _matching_arguments_impl,
     attrs = {
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
-        # The shortfalls on the process, as json.encode gives a dict from
-        # group to rule to why, in place of the block's; "" for the
-        # block's.
-        "known": attr.string(),
+        # What the layout falls short of, as json.encode gives
+        # `known_violations`, in place of the block's; "" for the block's.
+        "known_violations": attr.string(),
         "pdk": attr.string(mandatory = True),
         # The check's `<name>_report`.
         "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
     },
 )
 
-def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known = None, parameters = None):
+def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known_violations = None, parameters = None):
     """A matching check: its program, its report and its test.
 
     Args:
@@ -2320,8 +2248,8 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known =
       drawn: The block's `name_<pdk>_layout`, whose cells the check reads,
         or None for another layout that the block keeps.
       layout: That layout's generator, "module:function", or None.
-      known: Its shortfalls, as json.encode gives them, or None for the
-        block's own.
+      known_violations: Its shortfalls, as json.encode gives
+        `known_violations`, or None for the block's own.
       parameters: A parameters library, or None.
     """
     private = ["//visibility:private"]
@@ -2353,7 +2281,7 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known =
         name = name + "_arguments",
         testonly = True,
         block = block,
-        known = known,
+        known_violations = known_violations,
         pdk = pdk,
         report = ":" + name + "_report",
         tags = ["manual"],
@@ -2368,7 +2296,7 @@ def _matching_check(name, block, pdk, deps, drawn = None, layout = None, known =
         deps = ["//ic/ledare/layout:reading"],
     )
 
-def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parameters = None):
+def layout_matching_test(name, block, pdk, layout, known_violations = {}, parameters = None):
     """The matching test of another layout that a block keeps, on `pdk`.
 
     The check that the block's `name_<pdk>_matching` is (ic/ledare/layout/
@@ -2387,13 +2315,22 @@ def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parame
       pdk: the process.
       layout: the layout generator, as "module:function" in the block's
         package.
-      known_mismatches: the rules of matching that the layout falls short
-        of on `pdk`, as one PDK's of `ledare_block`'s `known_mismatches`,
-        which the test reads.
+      known_violations: the rules of matching that the layout falls short
+        of on `pdk`, in the form of `ledare_block`'s, `{pdk: {"matching":
+        {"M1/M2: dummies": {"why": "..."}}}}`, which the test reads: the
+        BUILD file fails to load on a check other than `matching`, or on
+        an entry that `ledare_block`'s would fail on.
       parameters: a parameters library, such as
         ":double_tail_authored_parameters", or None for the block's
         parameters.
     """
+    for process, checks in known_violations.items():
+        if process != pdk:
+            fail("known_violations: %s lists %s, but the test is of %s alone" % (name, process, pdk))
+        others = sorted([check for check in checks if check != "matching"]) if type(checks) == "dict" else []
+        if others:
+            fail("known_violations: %s on %s lists %s, but a matching test reads matching alone" % (name, process, ", ".join(others)))
+    check_listing(name, [pdk], True, known_violations, {})
     block_package = native.package_relative_label(block).package
     _matching_check(
         name = name,
@@ -2404,7 +2341,7 @@ def layout_matching_test(name, block, pdk, layout, known_mismatches = {}, parame
             "//ic/ledare/pdk:" + pdk + "_descriptor",
         ] + ([parameters] if parameters else []),
         layout = _layout_reference(block_package, layout),
-        known = json.encode(known_mismatches),
+        known_violations = json.encode(known_violations),
         parameters = parameters,
     )
 
@@ -2519,7 +2456,7 @@ _electromigration_arguments = rule(
     },
 )
 
-def _layout_checks(name, block, pdk, known_asymmetry):
+def _layout_checks(name, block, pdk):
     """The symmetry, matching and electromigration checks of a layout.
 
     Each check of a block's layout on `pdk` is a build action that writes
@@ -2530,10 +2467,9 @@ def _layout_checks(name, block, pdk, known_asymmetry):
     simulations, every check's report and every test's arguments from the
     block's LedareBlockInfo and the layout's LedareLayoutInfo, at analysis
     time; what is chosen when BUILD files load is stated here: the targets'
-    names, the programs' dependencies (the PDK that each imports), and
-    whether the layout is known to fail the symmetry test. The tests only
-    read their reports, so they are small. See `ledare_block` for each
-    test.
+    names and the programs' dependencies (the PDK that each imports). The
+    tests only read their reports, so they are small. See `ledare_block`
+    for each test.
 
     Args:
       name: The targets' prefix, `<block>_<pdk>`, as `_layout_targets`'s,
@@ -2542,8 +2478,6 @@ def _layout_checks(name, block, pdk, known_asymmetry):
         failure, or for a block without a spec), which returns its
         LedareBlockInfo.
       pdk: The process, one of the block's.
-      known_asymmetry: Whether the layout is known to fail the symmetry
-        test on `pdk` (`known_asymmetries`), which tags it "manual".
     """
 
     # Private to the package, as the layout's targets are (`_layout_targets`).
@@ -2607,7 +2541,6 @@ def _layout_checks(name, block, pdk, known_asymmetry):
         args = ["@$(rlocationpath :" + symmetry + "_arguments)"],
         data = [":" + symmetry + "_arguments"],
         deps = ["//ic/ledare/layout:reading"],
-        tags = ["manual"] if known_asymmetry else [],
     )
 
     # How well the matched groups match, measured from the cells that the
@@ -3117,7 +3050,6 @@ def _block_checks(
         size,
         shard_count,
         known_postlayout_failures,
-        known_asymmetries,
         visibility,
         spec = True,
         qualification_table = None):
@@ -3150,8 +3082,6 @@ def _block_checks(
       shard_count: The spec checks' shards, each an action.
       known_postlayout_failures: Dict from PDK name to why the block is
         known to fail its spec post-layout there.
-      known_asymmetries: Dict from PDK name to why the block's layout is
-        known to fail the symmetry test there.
       visibility: The parameters library's: the block's, or for a block
         that isn't finished, `name_library`'s.
       spec: Whether the block has a spec, without which it has no spec
@@ -3209,7 +3139,6 @@ def _block_checks(
             name = name + "_" + pdk,
             block = block,
             pdk = pdk,
-            known_asymmetry = pdk in known_asymmetries,
         )
         if spec:
             reports.append(_spec_check(
@@ -3315,15 +3244,15 @@ def _qualification_table(name, table, reports, tags):
     )
 
 # The rules that write the arguments of a golden test, a sweep, the
-# electromigration test and the children test, the electromigration
-# check's report, and that build a parent's or a variant's parameters and
-# a variant's requirements, for Ledare's own analysis tests
+# electromigration, symmetry, matching and children tests, the
+# electromigration check's report, and that build a parent's or a variant's
+# parameters and a variant's requirements, for Ledare's own analysis tests
 # (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
 # ic/ledare/variant_test, ic/framework_tests), which make them on their
 # own to test how they fail, a variant's parameters from its block's
-# target alone, the electromigration test's arguments and report from a
-# block's provider with shortfalls that no fixture has, or the children
-# test's of
+# target alone, the electromigration, symmetry and matching tests'
+# arguments and the electromigration report from a block's provider with
+# shortfalls that no fixture has, or the children test's of
 # a real parent whose children state lifetimes, which no fixture's do:
 # made by the macros, a failing one would break every test that reads it,
 # and a block's are private to its package. Blocks use the macros.
@@ -3334,6 +3263,8 @@ rules_for_tests = struct(
     sweep_arguments = _sweep_arguments,
     electromigration_arguments = _electromigration_arguments,
     electromigration_report = _electromigration_report,
+    symmetry_arguments = _symmetry_arguments,
+    matching_arguments = _matching_arguments,
     children_arguments = _children_arguments,
 )
 

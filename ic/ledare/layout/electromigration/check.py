@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 
 from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2, symmetry
-from ic.ledare.layout import names, verification_pb2
+from ic.ledare.layout import electromigration_report_pb2, names
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import FLOOR, At, Measured, Waveforms
 from ic.ledare.layout.electromigration.measure import measure
@@ -238,7 +238,7 @@ def steered_splits(
     spec_class: type[Spec[Any, Any]],
     package: circuit_pb2.Package,
     currents: Mapping[At, Measured],
-) -> list[verification_pb2.SteeredSplit]:
+) -> list[electromigration_report_pb2.SteeredSplit]:
     """How the pair splits its current at each DC state of `spec_class`
     that holds an input above its mirror image: of the current through the
     drains of the pair's MOSFETs (`differential_inputs`), in a block on the
@@ -272,7 +272,7 @@ def steered_splits(
         if best is None:
             continue
         found.append(
-            verification_pb2.SteeredSplit(
+            electromigration_report_pb2.SteeredSplit(
                 state=state.name,
                 input=state.steered,
                 image=pair.image if first else pair.input,
@@ -287,7 +287,7 @@ def steered_splits(
 
 
 def declare(
-    report: verification_pb2.ElectromigrationReport,
+    report: electromigration_report_pb2.ElectromigrationReport,
     spec_class: type[Spec[Any, Any]] | None,
     package: circuit_pb2.Package,
     target: str,
@@ -317,7 +317,7 @@ def measure_layout(
     target: str,
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     no_check: str = "",
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The current in the wires and cuts of `cell`, the layout of `package`,
     by `target`, whose block's spec is `spec` (None for a block without
     one), on `tech`'s PDK, at every state and over every activity's period
@@ -331,7 +331,9 @@ def measure_layout(
     for a PDK without limits, a use that states no lifetime, or that no
     limits cover, and for a layout or a circuit that the check can't
     measure (FingerError too, for its fingers)."""
-    report = verification_pb2.ElectromigrationReport(cell=cell.name, pdk=tech.name)
+    report = electromigration_report_pb2.ElectromigrationReport(
+        cell=cell.name, pdk=tech.name
+    )
     spec_class = type(spec) if spec is not None else None
     if no_check:
         report.unchecked = no_check
@@ -370,7 +372,7 @@ def measure_target(
     target: str,
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     children: Sequence[Child] = (),
-) -> verification_pb2.ElectromigrationReport:
+) -> electromigration_report_pb2.ElectromigrationReport:
     """The report that `target`'s check action writes of `cell`, the layout
     of `package`, whose block's spec is `spec` (None for a block without
     one), on `tech`'s PDK: what it measures (`measure_layout`), without what
@@ -389,7 +391,7 @@ def measure_target(
         # that it can't measure. Anything else, as the pool's results that
         # aren't the plan's, keeps the check from running, and fails the
         # action.
-        report = verification_pb2.ElectromigrationReport(
+        report = electromigration_report_pb2.ElectromigrationReport(
             cell=cell.name, pdk=tech.name, error=str(error)
         )
         declare(report, type(spec) if spec is not None else None, package, target)
@@ -400,7 +402,7 @@ def measure_target(
 
 
 def mark_children(
-    report: verification_pb2.ElectromigrationReport,
+    report: electromigration_report_pb2.ElectromigrationReport,
     schematic: Block,
     children: Sequence[Child],
 ) -> None:

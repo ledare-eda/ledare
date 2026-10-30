@@ -22,7 +22,7 @@ from typing import Any
 from ic.ledare import listing
 from ic.ledare.child import Child
 from ic.ledare.circuit import circuit_pb2
-from ic.ledare.layout import verification_pb2
+from ic.ledare.layout import electromigration_report_pb2
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.check import measure_target
 from ic.ledare.layout.electromigration.entering import At, Measured
@@ -102,7 +102,7 @@ class Placed:
 
 
 def mark_inner(
-    report: verification_pb2.ElectromigrationReport,
+    report: electromigration_report_pb2.ElectromigrationReport,
     children: Mapping[str, Mapping[tuple[str, str], Known]],
 ) -> None:
     """Marks, for a reader, each wire and cut over its limit in `report`
@@ -122,7 +122,7 @@ def mark_inner(
 
 
 def known_problems(
-    report: verification_pb2.ElectromigrationReport,
+    report: electromigration_report_pb2.ElectromigrationReport,
     known: Mapping[tuple[str, str], Known],
 ) -> list[str]:
     """What fails `report` by what `known` lists: a wire over its limit on
@@ -190,7 +190,7 @@ _FIGURE_WORDS = {
 }
 
 
-def _describe(wire: verification_pb2.WireCurrent, layer: str) -> str:
+def _describe(wire: electromigration_report_pb2.WireCurrent, layer: str) -> str:
     """A wire's current, for people."""
     if wire.cuts:
         on = f" on {wire.below}" if wire.below in NODE_LAYERS else ""
@@ -215,7 +215,7 @@ def _describe(wire: verification_pb2.WireCurrent, layer: str) -> str:
     return text + f"; {at}, {wire.resistances} resistances, {wire.exit}"
 
 
-def _split(split: verification_pb2.SteeredSplit) -> str:
+def _split(split: electromigration_report_pb2.SteeredSplit) -> str:
     """How a steered DC state's pair splits its current, for people."""
     return (
         f"{split.state} holds {split.input} above {split.image}: the pair's "
@@ -227,7 +227,7 @@ def _split(split: verification_pb2.SteeredSplit) -> str:
     )
 
 
-def summary(report: verification_pb2.ElectromigrationReport) -> str:
+def summary(report: electromigration_report_pb2.ElectromigrationReport) -> str:
     """What `report` says, for people."""
     if report.unchecked:
         return f"Electromigration of {report.cell} on {report.pdk}: unchecked: {report.unchecked}"
@@ -289,7 +289,9 @@ def summary(report: verification_pb2.ElectromigrationReport) -> str:
 
 
 def opt_out_problem(
-    report: verification_pb2.ElectromigrationReport, no_check: str, target: str
+    report: electromigration_report_pb2.ElectromigrationReport,
+    no_check: str,
+    target: str,
 ) -> str | None:
     """What is wrong with why a target's `unchecked` says that the check has
     nothing to read, `no_check` ("" where it doesn't name the check), given
@@ -323,7 +325,7 @@ def opt_out_problem(
 
 
 def judge(
-    report: verification_pb2.ElectromigrationReport,
+    report: electromigration_report_pb2.ElectromigrationReport,
     target: str,
     no_check: str,
     known: Mapping[tuple[str, str], Known],
@@ -374,7 +376,7 @@ def check(
     known: Mapping[tuple[str, str], Known],
     simulate: Callable[[Spec[Any, Any], Sequence[Condition]], Mapping[At, Measured]],
     children: Sequence[Placed] = (),
-) -> tuple[verification_pb2.ElectromigrationReport, list[str]]:
+) -> tuple[electromigration_report_pb2.ElectromigrationReport, list[str]]:
     """The electromigration check of `cell`, the layout of `package`, by
     `target`, whose block's spec is `spec` (None for a block without one),
     on `tech`'s PDK, as its action measures it
