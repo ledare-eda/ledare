@@ -89,17 +89,18 @@ ASYMMETRIC = (
 # What explain lists of where COLUMNS covers ROUTING, on gf180mcuD: the
 # strip of vss over the substrate tap's rail, over x's and out's columns
 # there and the rail's name, and G's and P's columns over the pair's
-# tracks below its upper row and the lower row's gates' accesses.
+# tracks below its upper row, the rail of the tap row between the pair's
+# rows and the lower row's gates' accesses.
 COVERED = (
-    "  L11C32–82  an m2 run passes over the vss rail and an m3 run, without "
+    "  L12C32–82  an m2 run passes over the vss rail and an m3 run, without "
     "connecting\n"
-    "  L11C84–86  an m2 run passes over vss, without connecting\n"
-    "  L11C88–138  an m2 run passes over the vss rail and an m3 run, without "
+    "  L12C84–86  an m2 run passes over vss, without connecting\n"
+    "  L12C88–138  an m2 run passes over the vss rail and an m3 run, without "
     "connecting\n"
-    "  L22–25C55  an m3 run passes over 3 m2 runs and a via, without "
-    "connecting\n"
-    "  L22–25C115  an m3 run passes over 3 m2 runs and a via, without "
-    "connecting\n"
+    "  L23–27C55  an m3 run passes over 3 m2 runs, the vss rail and a via, "
+    "without connecting\n"
+    "  L23–27C115  an m3 run passes over 3 m2 runs, the vss rail and a via, "
+    "without connecting\n"
 )
 
 # By PDK: the lowerings that draw() makes, how many orders it completes,
@@ -115,25 +116,28 @@ DRAWS = {
 # Inserted or deleted in ROUTING alone, most lines and columns move it
 # against COLUMNS, which overlay() then refuses, as does every edit of
 # COLUMNS alone but two. A line inserted beside the inputs' crossing's
-# steps (13, 14, 17, 18) takes their ends off their images under the half
-# turn about the four tracks; one inserted at 9, between the load's two
+# steps (14, 15, 18, 19) takes their ends off their images under the half
+# turn about the four tracks; one inserted at 10, between the load's two
 # tracks below it, adds an order of X's column left of O's there, which
-# only the wires at its ends imply. Made alike in both, columns inserted or
-# deleted between two named columns on one side of the axis move the
-# named pairs outside them and not those inside, so that their centres
-# disagree, which the symmetry check finds, as it does moves and swaps
-# that move a column off its image.
+# only the wires at its ends imply, as one inserted at 26, between the
+# pair's upper row's tail track and the tap row below it, does of R's
+# column left of Q's. Made alike in both, columns inserted or deleted
+# between two named columns on one side of the axis move the named pairs
+# outside them and not those inside, so that their centres disagree, which
+# the symmetry check finds, as it does moves and swaps that move a column
+# off its image.
 EDITS = """
 ROUTING under COLUMNS
-  ROUTING: 27 same, 4 symmetry, 139 misaligned
+  ROUTING: 28 same, 4 symmetry, 147 misaligned
     moves and swaps: 52 misaligned
-    symmetry: insert_lines 13 14 17 18
-    tolerated: insert_lines 9: wire.X.x_top-x_low left of wire.O.out_low-out1
-  COLUMNS: 2 same, 296 misaligned
+    symmetry: insert_lines 14 15 18 19
+    tolerated: insert_lines 10: wire.X.x_top-x_low left of wire.O.out_low-out1
+  COLUMNS: 2 same, 298 misaligned
     moves and swaps: 1629 misaligned
-  all alike: 12 same, 128 symmetry
+  all alike: 13 same, 135 symmetry
     moves and swaps: 52 symmetry
-    symmetry: insert_columns 14-25 29-36 44-55 63-73 82-87 89-97 106-127 135-148 151-157, delete_columns 14 16 29 30 32 54 56 83 87 89 90 92-96 114 116 136-138 140-142 153 154 156, move_column 13>(15-17 153-156) 31>(29 30 33) 43>(45 46) 55>(57-63) 97>(93-96) 115>(110-114 117) 127>(125 126) 139>(136-138 141 142) 143>(136-138 141 142) 157>(15-17 153-156), swap_columns 13>157 27>31 85>88 139>143
+    symmetry: insert_columns 14-25 29-55 63-73 82-87 89-97 106-127 135-148 151-157, delete_columns 14 16 29 30 32 54 56 83 87 89 90 92-96 114 116 136-138 140-142 153 154 156, move_column 13>(15-17 153-156) 31>(29 30 33) 43>(45 46) 55>(57-63) 97>(93-96) 115>(110-114 117) 127>(125 126) 139>(136-138 141 142) 143>(136-138 141 142) 157>(15-17 153-156), swap_columns 13>157 27>31 85>88 139>143
+    tolerated: insert_lines 26: wire.R.vss2-vss_pair left of wire.Q.tail1-tail2
 """
 
 

@@ -126,7 +126,7 @@ ledare_block(
         }},
         "sky130A": {"matching": {
             "M1/M2: dummies": {"why": _PAIR_DUMMIES},
-            "M3/M4: dummies": {"why": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3784 rather than 3367 um^2, as the load's rows set its width, two fifths of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
+            "M3/M4: dummies": {"why": _ROWS_DUMMIES + ": the load's rows end on vdd, their bulk, so their dummies would be tied where they stand, and the picture draws them as it is, but in a cell 12 % larger, 3848 rather than 3424 um^2, as the load's rows set its width, 43 % of the room that the area limit leaves, for what no model here simulates; a parameter and a sweep after layout would have to show that worth it (README.md, Matching)"},
         }},
     },
     layout = "ota_low_offset_layout:ota_low_offset_layout",
@@ -171,10 +171,12 @@ parallel_py_test(
     ],
 )
 
-# The low-offset OTA's pictures, and the fingers and pins that it draws.
-# Small: it draws the layout on both PDKs, in 14 s in a `bazel test //...`
-# at a load average of 35 to 51 on 32 cores. The tests of Ledare on the
-# picture are //ic/framework_tests:ota_low_offset_picture_test.
+# The low-offset OTA's pictures, the fingers and pins that it draws, and
+# its tap distance on sky130A at 6 um. Small: it draws the layout on both
+# PDKs, in 14 s in a `bazel test //...` at a load average of 35 to 51 on 32
+# cores, and on sky130A twice more, at 6 um and at the descriptor's figure.
+# The tests of Ledare on the picture are
+# //ic/framework_tests:ota_low_offset_picture_test.
 py_test(
     name = "ota_low_offset_layout_test",
     size = "small",
@@ -184,9 +186,12 @@ py_test(
         ":ota_low_offset_parameters",
         ":ota_py_pb2",
         "//ic/ledare/layout",
+        "//ic/ledare/layout:cells",
         "//ic/ledare/layout/routing/pictures",
+        "//ic/ledare/layout/signoff",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/pdk:sky130A",
     ],
 )

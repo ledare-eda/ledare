@@ -17,7 +17,8 @@ GF180MCU's LU table (!283), 5a-2, the reach of a row that two tap rows
 hold together (!291), 8a, the well bias (!286), 6b-1, every stated
 supply capped (!284), 7a, the voltages in transients, reported before
 any is listed (!285), 7b, the switching blocks' excursions listed
-(!288), and 4b, Magic's antenna check of each piece of a node (!289).
+(!288), 4b, Magic's antenna check of each piece of a node (!289), and
+5b-1, the low-offset OTA's tap rows (!287).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -1634,6 +1635,17 @@ order in which they're built, below the list.
    gaps between them widen, which the rows' wells keep and a test probes
    on random widenings (decisions/rows.md, "As a lowering spreads the
    rows, ..."). No layout moves.
+
+   5b-1 is **built** (!287): the low-offset OTA's picture has a tap row
+   between each quad's rows, on both PDKs (decisions/blocks.md, "The
+   low-offset OTA's picture has a tap row between each quad's rows, ...").
+   Its worst sky130A diffusion is 5.92 µm from its taps, 0.99 of 6 µm,
+   where it was 10.62 µm; gf180mcuD's cell is 3.5 % larger, and its worst
+   6.22 µm, 0.31 of 20 µm. Its layout test draws the sky130A cell with a
+   copy of the descriptor at 6 µm, as the rows and the lowering will hold
+   it from 5c, and measures it as the sign-off test will: the same cell as
+   at 15 µm, every diffusion within 6 µm, which 5a-2's reach lets the
+   lowering draw and 5a's didn't.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -1821,7 +1833,8 @@ it reads, and what else is in flight:
 | 7b (!288, built) | 7 | The switching targets' excursions listed as the user decided, and the test judging the activities' items | 7a, the user's decision |
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5a-2 (!291, built) | 5 | The reach of a row that two tap rows hold together, by the more of L − t − F and 2(L − t) − S, S the greatest sum of a point's distances to each (`widest_sum`), t the module's tolerance; the premise that it is derived from, and a test that probes it. No layout moves | 5a |
-| 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a-2; the Miller OTA's, !272 merged |
+| 5b-1 (!287, built) | 5 | Tap rows in the low-offset OTA, one between each quad's rows on both PDKs, with its goldens and post-layout tables; a layout test that draws its sky130A cell at 6 µm and measures it | 5a-2 |
+| 5b-2 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a-2; the Miller OTA's, !272 merged |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |

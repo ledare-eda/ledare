@@ -5,16 +5,24 @@ over it, COLUMNS.
 
 The rows, top to bottom: the supply's tap; the load as a cross-coupled
 quad, `M3 M4 | M3 M4` over `M4 M3 | M4 M3`, the upper row's sources and
-drains escaping up and the lower row's down; a second well tap and a
-substrate tap, which keep every row within each PDK's latch-up distance
-of a tap (sky130A needs all four); the input pair as a quad, `M1 M2 | M1
-M2` over `M2 M1 | M2 M1`, both rows' sources and drains escaping down, as
-facing rows can't take x's and out's drains on one track each; the tail
-and the bias transistor, `M5 M6 | M6 M5`, the bias transistor's halves
-sharing their drain on the axis; and the ground's tap. Each transistor of
-a quad has a quarter of its fingers in each of four places, whose
-centroid is the middle of the quad, and the right half of each row is the
-left one's mirror image.
+drains escaping up and the lower row's down, a well tap between them
+(`vdd_load`); a second well tap and a substrate tap; the input pair as a
+quad, `M1 M2 | M1 M2` over `M2 M1 | M2 M1`, both rows' sources and drains
+escaping down, as facing rows can't take x's and out's drains on one track
+each, a substrate tap between them, below the upper row's tracks
+(`vss_pair`); the tail and the bias transistor, `M5 M6 | M6 M5`, the bias
+transistor's halves sharing their drain on the axis; and the ground's tap.
+Each transistor of a quad has a quarter of its fingers in each of four
+places, whose centroid is the middle of the quad, and the right half of
+each row is the left one's mirror image.
+
+The tap rows keep every point of every row's diffusion within the PDK's
+latch-up distance of a tap. sky130A holds its blocks to 6 um, SkyWater's
+distance where the chip doesn't mark them low tap density
+(ic/ledare/docs/proposals/signoff.md, decision 4), which rows as tall as
+the quads', 6 um and more, meet only between two tap rows, so each quad
+has one between its rows; gf180mcuD's 20 um doesn't need them, but one
+picture draws both PDKs' rows.
 
 x and out, the pair's and the load's drains, have drains on both sides of
 the axis in every row of the quads, so each row's are collected on one
@@ -23,9 +31,10 @@ column each, X and O, either side of the axis, lands (◆) on its net's four
 tracks; out's is its pin between the load and the pair. They stand next
 to the axis, where on gf180mcuD the load's tracks of x and out reach past
 it by only 0.33 um. The load's diode, M3, has its drains strapped to its
-row's gates (`x.sd+g`), which the lower row's gates join (`x.g↕`): the
-gates' contacts are at +-6.85 um on gf180mcuD and one on the axis on
-sky130A, so no one order of the picture's could land X on them.
+row's gates (`x.sd+g`) in each of the load's rows, as `vdd_load` stands
+between their gates: the gates' contacts are at +-6.85 um on gf180mcuD
+and one on the axis on sky130A, so no one order of the picture's could
+land X on them.
 
 The inputs cross the axis on four m2 tracks above the pair, i3 to i0, as
 the preamplifier's do (decisions/authored_routing.md, "Nets that cross the
@@ -44,9 +53,9 @@ COLUMNS, stands between, and they couple to vdd alike.
 The tail: each of the pair's rows' sources is collected below it, and K
 and Q join the two tracks beside the quads' ends; the bias's drains,
 collected below its row, rise on the axis, T, to the lower row's middle
-source. vdd's columns, V and W, join the two well taps' rails at the
-load's ends, and vss's, S and R, the two substrate taps' rails, between
-the tail's columns and the inputs'.
+source. vdd's columns, V and W, join the well taps' rails at the load's
+ends, and vss's, S and R, the substrate taps' rails, between the tail's
+columns and the inputs'.
 
 Every port's pin is a piece of the routing, as the base OTA's are
 (decisions/blocks.md, "The OTA's pins are where its picture exports them,
@@ -89,8 +98,9 @@ out_top     ║                                                 out.sd↑ ━━
 x_top       ║     x.sd↑ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━║━ x.sd↑                                                    ║
 load1     [ ║   vdd.sd↑ @vdd                                            ║                       ║                                                           ║ ]  # M3 M4 | M3 M4
           [ ║                   x.sd+g                                  ║                       ║                                                           ║ ]
-x_gates     ║                   x.g↕                                    ║                       ║                                                           ║
+vdd_load  [─•───────────────────────────────────────────────────────────║───────── vdd ─────────║───────────────────────────────────────────────────────────•─]
 load2     [ ║   vdd.sd↓                                                 ║                       ║                                                           ║ ]  # M4 M3 | M4 M3
+          [ ║                   x.sd+g                                  ║                       ║                                                           ║ ]
 out_low     ║     out.sd↓ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━◆━out.sd↓                                                   ║
 x_low       ║                                                   x.sd↓ ━━◆━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ x.sd↓        ║
 vdd2      [─•───────────────────────────────────────────────────────────║───────── vdd ─────────║───────────────────────────────────────────────────────────•─]
@@ -108,6 +118,7 @@ pair1         [               ║           ║@inp                         ║ 
 x1                            ║    x.sd↓ ━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━x.sd↓     ║           ║
 out1                          ║           ║  out.sd↓ ━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━◆━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━out.sd↓   ║
 tail1           tail.sd↓━━◆━━━║━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━━━━━━━━━━━━━━━━━━━║━━━━━━━━━━━║━━━◆━tail.sd↓
+vss_pair  [───────────────║───•───────────║─────────────────────────────║───────── vss ─────────║─────────────────────────────║───────────•───║───────────────]
 feed1                     ║   ║           •━━━━━━━━━━━• inp.g↑          ║                       ║          inn.g↑ •━━━━━━━━━━━•           ║   ║
                           ║   ║                                         ║                       ║                                         ║   ║
 feed2                     ║   ║    inn.g↑ •━━━━━━━━━━━•                 ║                       ║                 •━━━━━━━━━━━• inp.g↑    ║   ║
@@ -124,12 +135,14 @@ vss       [───────────────────•───
 # vss's m2 strip over the substrate tap's rail, from S's landing to R's,
 # between the inputs' crossing and the well (see the module's docstring);
 # and G's and P's columns from the upper row's gates' accesses down to the
-# lower row's, over the lower row's gates' accesses on their x, which the
-# feeds from E and U end at. A via at each end stacks on ROUTING's.
+# lower row's, across `vss_pair`, over the lower row's gates' accesses on
+# their x, which the feeds from E and U end at. A via at each end stacks
+# on ROUTING's.
 COLUMNS = """
             V             K   S           E           G                 X           T           O                 P           U           R   Q             W
 vss2                          •━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━•
 in_gates                                              •                                                           •
+                                                      ║                                                           ║
                                                       ║                                                           ║
                                                       ║                                                           ║
                                                       ║                                                           ║
@@ -148,9 +161,12 @@ SYMMETRY = (
     half_turn(x="out", center="T", within=("out2", "x2")),
 )
 
-# Both quads' rows kept clear of other nets' metal, which finish checks in
-# the drawn cell.
-TECHNIQUES = (clear("load1", "load2"), clear("pair1", "pair2"))
+# Both quads' rows kept clear of other nets' metal, with the tap row between
+# each quad's rows, which finish checks in the drawn cell.
+TECHNIQUES = (
+    clear("load1", "vdd_load", "load2"),
+    clear("pair1", "vss_pair", "pair2"),
+)
 
 
 def place_ota_low_offset(layout: Layout, gaps: Sequence[Gap] = ()) -> NativeRows:
@@ -160,10 +176,12 @@ def place_ota_low_offset(layout: Layout, gaps: Sequence[Gap] = ()) -> NativeRows
     return layout.place_rows(
         tap("vdd", name="vdd"),
         row("M3 M4 | M3 M4", name="load1", sd="up"),
+        tap("vdd", name="vdd_load"),
         row("M4 M3 | M4 M3", name="load2", sd="down"),
         tap("vdd", name="vdd2"),
         tap("vss", name="vss2"),
         row("M1 M2 | M1 M2", name="pair1", sd="down"),
+        tap("vss", name="vss_pair"),
         row("M2 M1 | M2 M1", name="pair2", sd="down"),
         row("M5 M6 | M6 M5", name="bias", sd="down"),
         tap("vss", name="vss"),

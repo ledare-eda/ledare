@@ -1192,6 +1192,29 @@ symmetry test fails); a picture per PDK (one serves both, the load's
 gates joined by a diode connection rather than a landing, as their
 contacts stand in another order against `x`'s column on each PDK).
 
+**The low-offset OTA's picture has a tap row between each quad's rows, on
+both PDKs, which holds every diffusion within sky130A's 6 µm of a tap.**
+sky130A holds blocks to 6 µm (proposals/signoff.md, decision 4), which the
+quads' rows, 6 and 6.25 µm tall there, meet only between two tap rows: a
+well tap between the load's rows (`vdd_load`), and a substrate tap between
+the pair's, below the upper row's tracks and above the feeds to the lower
+row's gates (`vss_pair`). The load's lower row's gates, which a channel
+line joined to the upper row's (`x.g↕`), are strapped to that row's own
+`x` drains (`x.sd+g`), as the upper row's are, as `vdd_load` stands
+between them. The worst diffusion on sky130A is then the pair's lower
+row's, 5.92 µm from its taps, where it was 10.62 µm. One picture draws
+both PDKs, so gf180mcuD, whose 20 µm its four tap rows met, has the two as
+well: its cell is 1.11 µm taller, 924 µm² rather than 893 (3.5 %), and its
+worst 6.22 µm. *Rejected:* a picture per PDK, the two tap rows on sky130A
+alone (as the crossing's entry rejects it: two pictures, every edit made
+twice and explain's comparison of the PDKs filled with their differences,
+for 3.5 % of gf180mcuD's area); a third, between the pair's lower row's
+tracks and the bias transistor (the pair's lower row 4.52 µm from its taps
+rather than 5.92, a margin that cost a third of the resistors that the tap
+rows add to sky130A's extraction, 1,687 of 5,383); the load's lower row's
+gates joined to the upper row's across `vdd_load` (a join's straps are
+`m1`, as the rail is).
+
 **`ota_fast` is a variant of the OTA; `ota_low_offset` is a block of its
 own.** A target for another use is a variant of its block, and a block of
 its own only where its measurements or its layout differ (decisions.md,
