@@ -46,8 +46,8 @@ message DrcDeck {
   repeated string options = 3;
   int64 violations = 4;
   repeated DrcRule rules = 5;
-  // Of Magic's antenna check, each of its violations, a gate's node and a
-  // plane, the worst first.
+  // Of Magic's antenna check, each of its violations, a piece of a gate's
+  // node at a plane, the worst first.
   repeated AntennaViolation antennas = 6;
 }
 
@@ -63,17 +63,17 @@ message DrcRule {
   int64 violations = 2;
 }
 
-// A gate's node whose conductors on a plane are over the plane's limit, as
-// Magic's `antennacheck debug` prints it; its rule, `DrcRule.description`,
-// is "Antenna violation detected at plane <plane>". Magic checks each
-// gate's node once, from one of its gates, the first that it visits: at
-// each plane, what that plane and those below join to that gate, the other
-// gates and the diffusion that they reach among it. So the figure is over
-// all the gates that it reaches there, and `gate` is one of them; and what
-// joins that gate only through a higher plane goes unchecked at the lower
-// ones, as a gate's `m1` that a via joins to the node on `m2`
-// (decisions/verification.md, "SKY130's antenna rules are Magic's
-// `antennacheck`, ...").
+// A piece of a gate's node whose conductors on a plane are over the plane's
+// limit, as Magic's `antennacheck debug` prints it; its rule,
+// `DrcRule.description`, is "Antenna violation detected at plane <plane>".
+// Ledare's Magic checks a node at each plane from each of its gates that no
+// check of the node from another has reached there: what that plane and
+// those made before it join to the gate, through every kind of contact,
+// stacked ones too, the other gates and the diffusion that they reach among
+// it. So the figure is over all the gates of the piece, and `gate` is one of
+// them; a node that only a higher plane joins is a piece for each of its
+// parts at the lower ones (decisions/verification.md, "Magic is patched to
+// check each piece of a gate's node ...").
 message AntennaViolation {
   // Where the gate is, as Magic names it: the instance of a placed block
   // that holds it, by its name, or the cell.
@@ -82,10 +82,10 @@ message AntennaViolation {
   // contact".
   string plane = 2;
   // Magic's effective antenna ratio and limit. The limit is the largest of
-  // the style's ratios, each raised by the diffusion that the node
-  // reaches, not the plane's own, and the effective ratio is the node's
+  // the style's ratios, each raised by the diffusion that the piece
+  // reaches, not the plane's own, and the effective ratio is the piece's
   // figure against the plane's limit times it; so their ratio, `figure`,
-  // above 1, is the node's figure. Where the plane's ratio is the largest,
+  // above 1, is the piece's figure. Where the plane's ratio is the largest,
   // as SKY130's metals' is, they are its own ratio and limit.
   double ratio = 3;
   double limit = 4;

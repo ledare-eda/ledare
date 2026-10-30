@@ -28,13 +28,26 @@ from ic.ledare.layout.signoff import voltages
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
 from ic.ledare.schematic.parts import Mosfet, Part
-from ic.ledare.schematic.schematic import Block, Netlist, inp, supply
+from ic.ledare.schematic.schematic import Block, Netlist, ground, inp, supply
 
 # The antenna's wire: long enough that a least gate on it is far over every
 # PDK's limit for m1, by its sidewall: on sky130A, 8.6 of Magic's 400; on
 # gf180mcuD, whose least gate that the rows draw is 0.36 by 0.28 um, about
 # 8 of ANT.2's 400.
 ANTENNA_WIRE_NM = 300_000
+
+
+# The antenna fixture's second gate, in a cell of its own: how far to the
+# left of the first it is, far beyond any rule between their shapes; how far
+# along the first's long wire the m3 that joins them comes down to it, just
+# beyond the wire's corner, as an m3 run to the wire's far end would break
+# m3's own limit and the second gate's rail would have to run as far back;
+# and its width, in least widths, so wide that the long wire over both
+# gates is under every PDK's m1 limit, about 0.7 of it, so that a check that
+# counts it over both misses it.
+SECOND_GATE_NM = 10_000
+JOIN_NM = 2_000
+SECOND_GATE_WIDTHS = 11
 
 
 @dataclass(frozen=True)
@@ -45,10 +58,10 @@ class Fixture:
     circuit: circuit_pb2.Package
 
 
-def _least(pdk: Pdk, pmos: bool = False) -> Mosfet:
+def _least(pdk: Pdk, pmos: bool = False, widths: int = 1) -> Mosfet:
     """A MOSFET of one finger of the least length of the PDK's core devices,
-    an NMOS or a PMOS, and the least width that the PDK allows and Ledare's
-    rows draw, with a contact in its source and drain."""
+    an NMOS or a PMOS, and `widths` times the least width that the PDK
+    allows and Ledare's rows draw, with a contact in its source and drain."""
     core = pdk.device_class("core")
     least = core.descriptor.pmos if pmos else core.descriptor.nmos
     tech = Tech(pdk)
@@ -56,7 +69,7 @@ def _least(pdk: Pdk, pmos: bool = False) -> Mosfet:
     contacted = tech.snap_up(rows.contact + 2 * rows.diff_ends)
     width = max(least.min_finger_width_nm, contacted)
     make = core.pmos if pmos else core.nmos
-    return make(w=width, l=least.min_length_nm)
+    return make(w=widths * width, l=least.min_length_nm)
 
 
 def _least_gate(pdk: Pdk, name: str) -> Block:
@@ -67,23 +80,15 @@ def _least_gate(pdk: Pdk, name: str) -> Block:
     return netlist.build(name, [inp("g")])
 
 
-def antenna(pdk: Pdk) -> Cell:
-    """A least gate on a long m1 wire: an NMOS of the least size over its
-    substrate tap, its source and drain joined to the tap's rail on m1, and
-    its gate's strap on m1 continued up beyond everything that the rows
-    draw, then ANTENNA_WIRE_NM to the right, to the gate's pin at its end.
-    The gate's node reaches no diffusion, which a deck could credit as a
-    diode."""
-    return _antenna(pdk).cell
-
-
-def _antenna(pdk: Pdk) -> Fixture:
-    block = _least_gate(pdk, "antenna")
-    layout = Layout(block, pdk)
+def _gate_strap(layout: Layout) -> tuple[tuple[int, int], Rect]:
+    """Draws `M1` of `layout`'s module, an NMOS (`_least`), a capacitor,
+    over its substrate tap, its source and drain joined to the tap's rail on
+    m1, and its gate's strap on m1 continued up beyond everything that the
+    rows draw. Returns the point where that wire ends, and the rail."""
     native = layout.place_rows(
         row("M1", name="nmos", sd="down"), tap("b", name="ground")
     )
-    tech = Tech(pdk)
+    tech = layout.tech
     width = tech.width("m1")
     rail = native.pins["ground.rail"].rect
     for key, region in native.pins.items():
@@ -94,10 +99,79 @@ def _antenna(pdk: Pdk) -> Fixture:
     x = gate.rect.cx
     # Beyond the rows' wells and implants, and so their metal too.
     y = tech.snap_up(native.bbox.y1 + tech.space("m1") + width)
+    layout.wire("g", "m1", (x, gate.rect.y1 - width // 2), (x, y))
+    return (x, y), rail
+
+
+def _second_gate(pdk: Pdk) -> tuple[Block, Cell, tuple[int, int], Rect]:
+    """The antenna fixture's second gate, a module of its own, and its
+    layout: an NMOS SECOND_GATE_WIDTHS times the least's width, drawn as
+    the first is (`_gate_strap`), its strap's wire ending in a stack of vias
+    up to its gate's pin, `g`, on m3, and its tap's rail the pin of its
+    source, drain and body, `b`. With where the stack and the rail are."""
+    netlist = Netlist()
+    nmos = _least(pdk, widths=SECOND_GATE_WIDTHS)
+    netlist.add("M1", nmos, d="b", g="g", s="b", b="b")
+    block = netlist.build("antenna_gate", [inp("g"), ground("b")])
+    layout = Layout(block, pdk)
+    (x, y), rail = _gate_strap(layout)
+    layout.via("g", x, y, "m1", "m3", landed=("m1",))
+    half = layout.tech.snap_up(layout.tech.width("m3") // 2)
+    layout.pin("g", "m3", Rect(x - half, y - half, x + half, y + half))
+    layout.pin("b", "m1", rail)
+    return block, layout.finish(), (x, y), rail
+
+
+def antenna(pdk: Pdk) -> Cell:
+    """A least gate on a long m1 wire, joined to a wide gate only on m3,
+    through stacked vias. Each is an NMOS over its substrate tap, its source
+    and drain joined to the tap's rail on m1. The first, of the least size,
+    has its gate strap on m1 continued up beyond everything that the rows
+    draw, then ANTENNA_WIRE_NM to the right, to the gate's pin at its end.
+    The second, SECOND_GATE_WIDTHS times as wide, in a cell of its own,
+    `X1`, SECOND_GATE_NM to the left, has the same wire end in a stack of
+    vias up to m3, which runs to a stack down to the first's long wire,
+    JOIN_NM beyond its corner. So up to m2 the long wire is the first
+    gate's alone, at 8.6 of m1's limit on sky130A, where over both gates it
+    is about 0.7. A deck misses it that checks the node from the second gate
+    alone, or the node whole, or that lets stacked vias join a plane to
+    those above it, as Magic's `antennacheck` did, starting from the second
+    gate, which it visits first as it visits a cell's subcells' devices
+    before its own, until tools/magic/antenna_from_each_gate.patch. The node
+    reaches no diffusion, which a deck could credit as a diode."""
+    return _antenna(pdk).cell
+
+
+def _antenna(pdk: Pdk) -> Fixture:
+    second, cell, (xs, ys), second_rail = _second_gate(pdk)
+    netlist = Netlist()
+    netlist.add("M1", _least(pdk), d="b", g="g", s="b", b="b")
+    netlist.add("X1", second, g="g", b="b")
+    block = netlist.build("antenna", [inp("g")])
+    layout = Layout(block, pdk)
+    (x, y), rail = _gate_strap(layout)
+    tech = layout.tech
     end = x + ANTENNA_WIRE_NM
-    layout.wire("g", "m1", (x, gate.rect.y1 - width // 2), (x, y), (end, y))
-    half = tech.snap_up(width // 2)
+    layout.wire("g", "m1", (x, y), (end, y))
+    half = tech.snap_up(tech.width("m1") // 2)
     layout.pin("g", "m1", Rect(end - half, y - half, end + half, y + half))
+    layout.cell.place("X1", cell).move(-SECOND_GATE_NM, 0)
+    xs -= SECOND_GATE_NM
+    # The rails, whose rows' taps are level, joined on m1.
+    if (second_rail.y0, second_rail.y1) != (rail.y0, rail.y1):
+        raise ValueError(f"{pdk.name}: the antenna fixture's taps aren't level")
+    joined = Rect(second_rail.x1 - SECOND_GATE_NM, rail.y0, rail.x0, rail.y1)
+    layout.add("m1", joined, "b")
+    layout.wire("g", "m3", (xs, ys), (xs, y), (x + JOIN_NM, y))
+    layout.via(
+        "g",
+        x + JOIN_NM,
+        y,
+        "m1",
+        "m3",
+        horizontal={"m1": True, "m3": True},
+        landed=("m1", "m3"),
+    )
     return Fixture(layout.finish(), block.package)
 
 

@@ -433,27 +433,19 @@ after the other decks, in a directory of its own, whose files the action
 keeps none of, as the PDK's `libs.tech/magic/check_antenna.py` does
 (`select top cell`, `expand`, `extract do local`, `extract no all`,
 `extract all`, then `antennacheck debug` and `antennacheck`), on Ledare's
-GDS, read as extraction reads it, without the DRC deck's mask hints. A
-violation is a gate's node whose conductors on a plane are over the
-plane's limit, five lines among Magic's errors, and its rule is the
-plane's ("Antenna violation detected at plane metal1"). The report keeps
-each (`AntennaViolation`), and the test prints it under its rule:
-- where a gate of the node is, as Magic names its instance;
-- Magic's ratio and limit, and the node's figure, their ratio, which
+GDS, read as extraction reads it, without the DRC deck's mask hints, by
+Ledare's Magic, which checks each piece of a node (below). A violation is
+a piece of a gate's node, what a plane and those below join to its gates
+there, whose conductors on the plane are over the plane's limit, five
+lines among Magic's errors, and its rule is the plane's
+("Antenna violation detected at plane metal1"). The report keeps each
+(`AntennaViolation`), and the test prints it under its rule:
+- where a gate of the piece is, as Magic names its instance;
+- Magic's ratio and limit, and the piece's figure, their ratio, which
   alone means what it says, as Magic scales both by the style's largest
   ratio;
 - a rectangle of a gate and one of the antenna, in nm, where Magic prints
   its own units (`cif scale out`).
-
-What the deck leaves out: Magic checks each gate's node once, from one of
-its gates, the first that it visits, and at each plane takes what that
-plane and those below join to that gate. So a node's piece that joins that
-gate only through a higher plane goes unchecked at the lower ones: a gate
-on a long `m1` wire, joined on `m2` to a gate that Magic visits first, has
-its `m1` checked from neither, where GF180MCU's KLayout deck, which joins
-a node whole, reports it (the review of !279). framework_feedback.md
-proposes a patch of Magic's; until one is built, the sign-off table's
-antenna line on SKY130 says what the deck leaves out.
 
 A violation begun that can't be read is an error, as is a count of the
 feedback entries that the check adds that disagrees with what it printed,
@@ -465,7 +457,7 @@ GF180MCU's KLayout deck checks antennas already (`antenna.rb`).
 - an antenna check of Ledare's own, from figures in the descriptor (a
   second reading of SkyWater's tables, where the PDK ships one);
 - counting Magic's feedback entries (they mark each tile of the gates and
-  of the antenna, 8 for the conformance fixture's one gate, among the
+  of the antenna, 8 for a least gate on a long `m1` wire, among the
   extraction's own warnings);
 - a second run on a copy of the tech file with every ratio divided by
   1000, as the probe ran, for each node's figure within its limit too
@@ -477,6 +469,68 @@ GF180MCU's KLayout deck checks antennas already (`antenna.rb`).
 - the extraction's warnings in its report ("device missing 1 terminal",
   framework_feedback.md): they are about the netlist that LVS compares,
   which LVS's extraction makes, not this one.
+
+**Magic is patched to check each piece of a gate's node: at each plane,
+what that plane and those below join, through every kind of contact, from
+every gate that no check of the node from another has reached there.**
+Magic checked a node once, from the first of its gates that it visits, and
+at each plane took what that plane and those below join to that gate; and
+of the contacts it held to that plane only the first type whose home plane
+is the plane checked, so that stacked contacts (SKY130's pc+mcon,
+mcon+via1 and via1+via2, which `Layout.via`'s stacks and the rows' gate
+straps draw) joined it to the planes above. So a piece of the node that
+only a higher plane joins to that gate went unchecked at the lower planes,
+though until the higher plane is made it collects charge for its own gates
+alone, and a piece that stacked vias join to others had its figure taken
+over gates that it doesn't reach yet: a gate on a long `m1` wire, joined
+on `m2` to a gate that Magic visits first, passed at 8.6 times `m1`'s
+limit (the review of !279); joined on `m3` through stacked vias, it was
+counted over both gates, 4.3 where the other is as small, and passed where
+that took it under the limit (the review of !289). GF180MCU's KLayout
+deck, which joins only the layers up to the one that it checks, reports
+both. With `tools/magic/antenna_from_each_gate.patch`, at each plane every
+contact type connects only to the types of the planes made no later: in
+the tech file's planeorder, but for a plane that a contact declared on it
+joins to an earlier one, which is made just before that one, as a contact
+is declared on the plane below those that it joins (SKY130's MiM plates,
+last in its planeorder, are made before metal4 and metal5, which `mimcc`
+and `mim2cc` join them to, so metal4's check joins what a plate joins);
+and a check paints the gates that it reached into a plane of its own for
+the plane checked, so that a gate that finds itself there, reached by a
+check of its node from another gate, doesn't check that plane again. So
+each piece of a node at a plane is checked once, its figure over all the
+gates in it: no conductor counts twice, and a piece that two gates reach
+is one violation. A node in two pieces at a plane, both over the limit, is
+two violations there, as each is an antenna of its own and fixing one
+leaves the other. No block's figure crosses its limit either way: every
+block's DRC report, extracted netlist and LVS report came out the same,
+byte for byte, and the check took no measurably longer. The conformance
+fixture joins its gate on the long wire, through stacked vias on `m3`, to
+a gate eleven times its area in a cell of its own, whose devices Magic
+visits before its parent's, so that a check that starts from that gate
+alone, or counts the wire over both gates, misses it.
+*Rejected:*
+- recording the gap, with the sign-off table's antenna line on SKY130
+  saying what the deck leaves out (step 4's stopgap): a hole in a check
+  that only a reader who knows of it would allow for;
+- a node checked whole at each plane, all its conductors on the plane
+  over all its gates: a piece's charge reaches only its own gates until a
+  higher plane joins them, so the long wire would count over both gates,
+  about 4.45 of the limit, as the review's probe found them joined on
+  `m1`, where the gate on it sees 8.6;
+- the gates reached recorded by node, in a list that each of the node's
+  gates looks itself up in (the patch's first version): a lookup that
+  grows with the square of a node's gates, which a chip's power net with
+  10^5 decoupling gates would feel, where a plane of the gates reached,
+  shared by every node as no two share a gate, finds a gate by one point;
+- a pass that gathers each node's gates before checking them: it would
+  restructure the check, a larger patch to carry and to offer upstream;
+- the planes in the tech file's planeorder alone (the patch's second
+  version): SKY130's puts the MiM plates after metal5, so metal4's check
+  left out the metal4 that a plate joins, which is antenna area as the
+  plate is made before metal4 (the second review of !289); a table of a
+  PDK's planes in Magic's code;
+- a newer Magic: none fixes it.
 
 **The DRC test reads `drc` and each hazard that a deck answers under its
 own key, which it tells by the PDK's answer, from the descriptor that it

@@ -290,23 +290,6 @@ history.
   is the least that Ledare draws, 0.36 by 0.28 µm, and no block can ask
   for a narrower switch or a smaller gate. *Proposal:* a finger narrower
   than its contacts, its diffusion widened where they are (a dog bone).
-- **Magic's antenna check reads each gate's node once, from one of its
-  gates** (!279's review). `antennacheck` marks a node visited at the
-  first gate that it meets on it, and at each plane takes what that plane
-  and those below join to that gate. A piece of the node that joins it
-  only through a higher plane goes unchecked at the lower ones: the review
-  drew a second least gate beside the antenna fixture's, joined to it on
-  `m2`, and Magic reported nothing, whichever side it stood, where joined
-  on `m1` it reported 4.45 of `m1`'s limit, and GF180MCU's deck, which
-  joins a node whole, reported the `m2`-joined one (`ANT.16_i_ANT.2`).
-  Until it is closed, SKY130's antenna line in the sign-off table says
-  what the deck leaves out. *Proposal:* a patch of Magic's
-  `antennacheckVisit` (tools/magic carries patches) that, at each plane,
-  starts again from every gate of the node that the search from the
-  first hasn't reached, each piece checked with the gates that it joins
-  there; and a conformance fixture of a split node, two gates joined on
-  `m2`, one on a long `m1` wire, which every PDK's answer must catch.
-  Whether it comes before 2e is the user's.
 - **A spec can't measure the extraction without simulating** (!281). A
   fixture of a listed post-layout shortfall needs an expectation that
   falls short after layout alone, and the spec measures nothing of the
@@ -760,6 +743,30 @@ history.
   with an aspect that collects their dependencies and fails on any
   library tagged `judges` (`:reading`, `:matching_reading`,
   `:catalogue`, the electromigration package's `:report`, `:listing`).
+- **Which gate Magic's antenna check starts a node from is its hash
+  table's** (!289). Magic visits a cell's devices in the order of a table
+  keyed by their coordinates, its subcells' first, and the check started
+  each node from the first gate that it visited, so whether a flat
+  fixture of a node split at `m1` found the gap hung on where its two
+  gates stood: the review's probe placed the second on either side, and
+  Magic happened to start from it both times. The antenna fixture puts
+  that gate in a subcell, whose devices come first whatever their
+  coordinates. A module built with `Netlist.build` is placed only with
+  `layout.cell.place`, as `Layout.instance` wants a schematic generator,
+  and the subcell needs its body as a port joined on `m1` to its
+  parent's, as `finish` reads two nets' taps on the substrate as a short.
+  *Proposal:* `Layout.instance` takes a module without a generator with
+  its finished cell, so that a fixture of hierarchy needn't reach into
+  `layout.cell`.
+- **A fixture pins only the joins that it draws** (!289). 4b's first
+  antenna fixture joined its two gates through a lone `via1` and `m2`,
+  the one join that Magic's check already held to the plane checked,
+  while `Layout.via` stacks its cuts at one point and the rows' gate
+  straps stack `licon` on `mcon`, which the check let through to the
+  planes above; its review found it with a probe of stacks, and the
+  fixture now joins them as `Layout.via` does. *Proposal:* a fixture of a
+  check that reads connectivity draws its joins with Ledare's own
+  primitives, as a block would, a stack of vias up two layers at least.
 
 ## Usability and ergonomics
 
@@ -1546,6 +1553,17 @@ history.
   *Proposal:* a `test_suite` per check in ic/blocks/BUILD.bazel,
   `:<check>_tests`, of every block's and variant's test of it, which a
   merge request names.
+- **Magic with a patch and without it can't run side by side** (!289).
+  Showing that the antenna patch changes no block's DRC, LVS or
+  extraction, that the antenna fixture fails without it, and that it
+  costs no time, took taking the patch out of `MODULE.bazel` and putting
+  it back three times, each a rebuild of Magic and a rerun of every action
+  and probe that runs it; the review kept an unpatched build's runfiles
+  outside the tree, and the probes that compared three versions of the
+  patch ran each Magic by hand through a wrapper of its runfiles.
+  *Proposal:* `//tools/magic:upstream`, the pinned release without
+  Ledare's patches, which no check uses, for probes and for showing that
+  a patch's test fails without it.
 
 ## Deferred
 

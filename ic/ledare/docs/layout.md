@@ -748,11 +748,12 @@ DRC test prints the violations by deck and rule, and its outputs
 the report and KLayout's `drc/drc.lyrdb`, which has where each violation
 is. On sky130A, Magic's antenna check is a deck too, whose rule is a plane
 ("Antenna violation detected at plane metal1"); the test prints each
-violation under it, with where a gate of the node is, Magic's ratio and
-limit and the node's figure, their ratio, and a rectangle of a gate and
-one of the antenna (the piece that Magic reached last, which needn't be
-its long wire), in um. GF180MCU's KLayout deck reports antennas among its
-rules (`ANT.1`, `ANT.8`, `ANT.16_i_ANT.2`, ...). The test prints a rule
+violation, a piece of a gate's node at the plane, under it, with where a
+gate of the piece is, Magic's ratio and limit and the piece's figure,
+their ratio, and a rectangle of a gate and one of the antenna (the
+conductor that Magic reached last, which needn't be its long wire), in
+um. GF180MCU's KLayout deck reports antennas among its rules (`ANT.1`,
+`ANT.8`, `ANT.16_i_ANT.2`, ...). The test prints a rule
 that is the antenna's, as the PDK's answer to the hazard claims it, with
 `(antenna)`: its key in `known_violations`, where a rule of DRC's own has
 `drc`. A violation that the block can't fix yet is listed there, by its
@@ -942,6 +943,7 @@ diff -r scratch/before scratch/after
    catch what they should. The sign-off conformance suite
    (`//ic/ledare/layout/signoff:conformance_<pdk>`, for every PDK of
    pdks.bzl) draws a layout that breaks each hazard that has a fixture, a
-   least gate on a long `m1` wire for the antenna, and checks that the
+   least gate on a long `m1` wire, joined on `m3` alone, through stacked
+   vias, to a larger one, for the antenna, and checks that the
    descriptor's answer catches it: the deck that it names reports one of
    its rules, Ledare's check finds it, or the report lists it unchecked.
