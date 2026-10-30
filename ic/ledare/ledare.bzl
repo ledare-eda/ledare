@@ -1265,6 +1265,21 @@ def ledare_block(
       from the LedareBlockInfo of `name` and the layout's LedareLayoutInfo,
       and the test's arguments (`name_<pdk>_electromigration_arguments`)
       from the report and the LedareBlockInfo of `name`.
+    * `name_<pdk>_voltages`: a test that the voltages across each device's
+      terminals are within the PDK's figures (`Signoff.voltages` in
+      ic/ledare/pdk/pdk.proto), at the supplies that the use's requirements
+      state for its lifetime: the highest supply against each class of the
+      block's devices, and each device's terminals at each DC state that the
+      spec declares, at every condition of the electromigration check's
+      pool, from whose simulations it reads them, simulating none of its
+      own; but for the shortfalls that `known_violations` lists for
+      `voltages`, or, where its target's `unchecked` names `voltages`, that
+      it is unchecked (see ic/ledare/layout/signoff/voltages.py). It reads
+      the VoltagesReport of `name_<pdk>_voltages_report`, which its own
+      program writes (`name_<pdk>_voltages_tool`), from the LedareBlockInfo
+      of `name`, the layout's circuit and the electromigration check's pool;
+      and its arguments (`name_<pdk>_voltages_arguments`) from the report and
+      the LedareBlockInfo of `name`.
     * `name_<pdk>_postlayout`: the spec test, with the extracted netlist as the
       block under test. If the layout doesn't pass LVS, it fails to build,
       without simulating: its planning and reports fail, naming the LVS
@@ -1372,9 +1387,9 @@ def ledare_block(
         with a line break, or an item with a `|`, fails to load too.
       unchecked: Dict from a check's key to why it has nothing to read in the
         block, a fact of the use, the same on every PDK, which mustn't be blank,
-        as `electromigration`'s where the block's spec declares no DC state and
-        no activity (`no_operating_point` and `no_activity` in its class
-        statement), or the block has no spec, and `drops`' where a matched group
+        as `electromigration`'s and `voltages`' where the block's spec declares
+        no DC state and no activity (`no_operating_point` and `no_activity` in
+        its class statement), or the block has no spec, and `drops`' where a matched group
         asks for the drops and the spec declares no DC state, or the block has
         no spec, as a clocked comparator's. The check's test requires it there
         and refuses it where it has something to read, so that it can't go
@@ -2536,8 +2551,103 @@ _electromigration_arguments = rule(
     },
 )
 
+def _voltages_report_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    simulations = ctx.attr.simulations[SimulationsInfo]
+    files = [layout.circuit, info.parameters_files[pdk]] + (
+        [info.requirements_files[pdk]] if info.spec else []
+    )
+
+    # A block without a spec declares no DC state or activity and has no
+    # requirements; the check, given no --spec, reports it unchecked.
+    report = ctx.actions.declare_file(ctx.label.name + ".binarypb")
+    single_cpu_action(
+        ctx,
+        runner = ctx.attr.runner[DefaultInfo].files_to_run,
+        args = [
+            "report",
+            "--circuit=" + files[0].path,
+            "--pdk=" + pdk,
+            "--block=" + info.block,
+            "--generator=" + info.generator,
+        ] + (["--spec=" + info.spec] if info.spec else []) + [
+            "--parameters-file=" + files[1].path,
+        ] + (["--requirements-file=" + files[2].path] if info.spec else []) + [
+            "--simulation-manifest=" + simulations.manifest.path,
+        ] + [
+            "--simulation-results=" + result.path
+            for result in simulations.results
+        ] + [
+            "--simulation-mismatch-results=" + result.path
+            for result in simulations.mismatch_results
+        ] + ["--report=" + report.path],
+        inputs = files + [simulations.manifest] + simulations.results + simulations.mismatch_results,
+        outputs = [report],
+        mnemonic = "LedareVoltagesReport",
+        progress_message = "Measuring the voltages across the devices of %{label}",
+    )
+    return [DefaultInfo(files = depset([report]), data_runfiles = ctx.runfiles(files = [report]))]
+
+# The voltage check's report, `<name>.binarypb`, a build action that writes
+# it whether or not the block passes (`report` of
+# ic/ledare/layout/signoff/voltages_main.py): of the circuit that the layout
+# action drew and its process, from the layout's LedareLayoutInfo; with the
+# block's label, generator, spec, parameters and requirements on the
+# process, from its LedareBlockInfo; and the DC states' simulations, from
+# the electromigration check's pool, which it plans nothing of. Not what
+# the block lists (`known_violations`, `unchecked`), which its test reads.
+_voltages_report = rule(
+    implementation = _voltages_report_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The check's program, ic/ledare/layout/signoff/voltages_main.py as a
+        # binary that imports the block's code and its PDK.
+        "runner": attr.label(executable = True, cfg = "exec", mandatory = True),
+        # The block's `name_<pdk>_electromigration_simulations`.
+        "simulations": attr.label(mandatory = True, providers = [SimulationsInfo]),
+    },
+)
+
+def _voltages_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    report = ctx.file.report
+    checks = ["voltages"]
+    out = _arguments_file(ctx, [
+        "voltages",
+        "--report=" + _rlocationpath(ctx, report),
+        "--block=" + info.block,
+    ] + unchecked_arguments(info.unchecked, checks) + known_arguments(info.known_violations, pdk, checks))
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, report]),
+    )]
+
+# The voltage test's arguments, a file of them, one a line, which the test
+# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# the check's report, which says what the spec declares; the block's label,
+# why its target's `unchecked` says that the check has nothing to read, and
+# its entries of `known_violations` for the check on the process, as
+# listing.bzl writes them for every check. With the report in its
+# runfiles. The layout (`layout`) gives the process.
+_voltages_arguments = rule(
+    implementation = _voltages_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The layout's `name_<pdk>_voltages_report`.
+        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+    },
+)
+
 def _layout_checks(name, block, pdk):
-    """The symmetry, matching and electromigration checks of a layout.
+    """The symmetry, matching, electromigration and voltage checks of a layout.
 
     Each check of a block's layout on `pdk` is a build action that writes
     its report whether or not the layout passes, and a test that reads it
@@ -2690,6 +2800,48 @@ def _layout_checks(name, block, pdk):
         main_module = "ic.ledare.layout.reading",
         args = ["@$(rlocationpath :" + electromigration + "_arguments)"],
         data = [":" + electromigration + "_arguments"],
+        deps = ["//ic/ledare/layout:reading"],
+    )
+
+    # The voltages across each device's terminals against the PDK's figures,
+    # at its use's supplies: the highest against each class, and each device
+    # at the DC states, read from the electromigration check's pool, which
+    # simulates them; see ic/ledare/layout/signoff/voltages.py. Its program
+    # is the check's own, which plans nothing.
+    voltages = name + "_voltages"
+    py_binary(
+        name = voltages + "_tool",
+        testonly = True,
+        main_module = "ic.ledare.layout.signoff.voltages_main",
+        deps = [block, "//ic/ledare/layout/signoff:voltages_main", "//ic/ledare/pdk:" + pdk],
+        tags = ["manual"],
+        visibility = private,
+    )
+    _voltages_report(
+        name = voltages + "_report",
+        testonly = True,
+        block = block,
+        layout = layout,
+        runner = ":" + voltages + "_tool",
+        simulations = ":" + pool,
+        tags = ["manual"],
+        visibility = private,
+    )
+    _voltages_arguments(
+        name = voltages + "_arguments",
+        testonly = True,
+        block = block,
+        layout = layout,
+        report = ":" + voltages + "_report",
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
+        name = voltages,
+        size = "small",
+        main_module = "ic.ledare.layout.reading",
+        args = ["@$(rlocationpath :" + voltages + "_arguments)"],
+        data = [":" + voltages + "_arguments"],
         deps = ["//ic/ledare/layout:reading"],
     )
 
@@ -3316,13 +3468,13 @@ def _qualification_table(name, table, reports):
     )
 
 # The rules that write the arguments of a golden test, a sweep, the
-# electromigration, symmetry, matching and children tests, the
+# electromigration, voltage, symmetry, matching and children tests, the
 # electromigration check's report, and that build a parent's or a variant's
 # parameters and a variant's requirements, for Ledare's own analysis tests
 # (ic/ledare/known_failure_test, ic/ledare/scheduling_test,
 # ic/ledare/variant_test, ic/framework_tests), which make them on their
 # own to test how they fail, a variant's parameters from its block's
-# target alone, the electromigration, symmetry and matching tests'
+# target alone, the electromigration, voltage, symmetry and matching tests'
 # arguments and the electromigration report from a block's provider with
 # shortfalls that no fixture has, or the children test's of
 # a real parent whose children state lifetimes, which no fixture's do:
@@ -3336,6 +3488,7 @@ rules_for_tests = struct(
     electromigration_arguments = _electromigration_arguments,
     electromigration_report = _electromigration_report,
     symmetry_arguments = _symmetry_arguments,
+    voltages_arguments = _voltages_arguments,
     matching_arguments = _matching_arguments,
     children_arguments = _children_arguments,
 )

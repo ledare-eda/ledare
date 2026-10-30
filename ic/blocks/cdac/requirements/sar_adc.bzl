@@ -249,20 +249,23 @@ visibility(USERS)
 #
 # lifetime: where the chip runs for its lifetime, the junction
 # temperature and the supplies, at which the electromigration check holds
-# the wires and cuts of the blocks that declare a DC state to the PDK's
-# limits (their requirements' `lifetime`, a ledare.Lifetime;
-# ic/ledare/layout/electromigration). No product here states its
-# lifetime or its supply, so these are, on gf180mcuD, the hottest
-# temperature at which any block's spec checks that it works, 125 C, at
-# which the folded cascode's parameter file reckons its supplies' widths;
-# on sky130A, 90 C, the only temperature that SKY130's source of limits
-# covers (its standard cells' tech LEF; ic/ledare/pdk/sky130A.textproto), a
-# cooler life than 125 C, the hottest at which a block's spec checks that it
-# works; and on both the supply's tolerance in `pvt` (ic/ledare/spec/
-# conditions.py), 0.9 to 1.1 of the nominal, at which the stage's
-# amplifiers' and the preamplifiers' specs check that they work
-# (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
-# the supplies").
+# the wires and cuts of the blocks that declare a DC state or an activity to
+# the PDK's limits, and the voltage check their devices to its figures
+# (their requirements' `lifetime`, a ledare.Lifetime;
+# ic/ledare/layout/electromigration, ic/ledare/layout/signoff/voltages.py).
+# No product here states its lifetime or its supply, so these are, on
+# gf180mcuD, the hottest temperature at which any block's spec checks that
+# it works, 125 C, at which the folded cascode's parameter file reckons its
+# supplies' widths; on sky130A, 90 C, the only temperature that SKY130's
+# source of limits covers (its standard cells' tech LEF;
+# ic/ledare/pdk/sky130A.textproto), a cooler life than 125 C, the hottest at
+# which a block's spec checks that it works; and the supply's tolerance in
+# `pvt` (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal, at which
+# the stage's amplifiers' and the preamplifiers' specs check that they work,
+# on sky130A up to 1.083 of it, 1.95 / 1.8, beyond which SKY130's models of
+# its 1.8 V devices aren't valid (ic/ledare/docs/proposals/signoff.md,
+# decision 3; done/electromigration.md, "The temperature and the
+# supplies").
 SAR_ADC = {
     "gf180mcuD": {
         "column_width": {"um": 57.58},
@@ -309,7 +312,7 @@ SAR_ADC = {
         "comparator_smallest_input": {"volts": 5e-3},
         "converter_bits": 8,
         "lifetime": {
-            "supply_scales": [0.9, 1.0, 1.1],
+            "supply_scales": [0.9, 1.0, 1.083],
             "temperature": {"celsius": 90.0},
         },
         "preamplifier_large_input_per_supply": 0.5,

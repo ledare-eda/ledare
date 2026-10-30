@@ -426,9 +426,10 @@ def operating_point(
     with the block's schematic as `dut`, for each device's current, at
     which it compares the drops in the wiring of the block's matched groups
     (see ic/ledare/layout/mirror.py); the electromigration test simulates
-    every state at its use's conditions; the children test checks the
-    blocks that every state's testbench places. A spec whose block has no
-    DC state says so in its class statement instead,
+    every state at its use's conditions, and the voltage test reads each
+    device's terminals' voltages from the same simulations; the children
+    test checks the blocks that every state's testbench places. A spec
+    whose block has no DC state says so in its class statement instead,
     `no_operating_point="why"`:
 
         class StrongArmSpec(
@@ -441,8 +442,8 @@ def operating_point(
 
     A refusal is a fact of the circuit, not an excusal: the symmetry test
     then has no currents for the drops of the block's matched groups, and
-    fails for those that ask for them unless the block's
-    `known_mismatches` lists them.
+    fails where a group asks for them unless the block's target says so,
+    `unchecked = {"drops": "why"}`.
 
     `steered` names the input port that the state holds above its mirror
     image, by an input that steers the pair's whole tail through one side,
@@ -575,8 +576,8 @@ def activity(
 
     A refusal is a fact of the circuit, not an excusal: a block whose spec
     refuses DC states and activities has nothing that the electromigration
-    test reads, which fails unless its target says so,
-    `no_electromigration_check = "why"`.
+    and voltage tests read, which fail unless its target says so,
+    `unchecked = {"electromigration": "why", "voltages": "why"}`.
 
     `@activity(steered=...)` names the inputs that the period holds above
     their mirror images, as `operating_point`'s `steered` does for a

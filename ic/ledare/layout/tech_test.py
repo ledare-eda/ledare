@@ -669,12 +669,12 @@ class DescriptorTest(unittest.TestCase):
         for change, problems in (
             (lambda s: s.ClearField("aging"), ["aging: unanswered"]),
             (
-                lambda s: s.voltages.ClearField("unchecked"),
-                ["voltages: an empty answer"],
+                lambda s: s.resistor_currents.ClearField("unchecked"),
+                ["resistor_currents: an empty answer"],
             ),
             (
-                lambda s: s.voltages.unchecked.ClearField("reason"),
-                ["voltages: unchecked without a reason"],
+                lambda s: s.resistor_currents.unchecked.ClearField("reason"),
+                ["resistor_currents: unchecked without a reason"],
             ),
             (
                 lambda s: s.tap_distance.ClearField("source"),
@@ -750,6 +750,57 @@ class DescriptorTest(unittest.TestCase):
                     self.assertEqual(spaces, sorted(set(spaces)))
                     for step in rule.steps:
                         self.assertGreater(step.distance_nm, 0)
+
+    def test_voltage_figures(self) -> None:
+        """Every descriptor gives the voltage check its figures and their
+        kind: for each device class, each polarity, and each resistor and
+        capacitor class, once, and for no other; each figure a voltage, 0 or
+        more, or unchecked with a reason, none left empty, which the check
+        would fail on. No deck checks the voltages, so none answers them."""
+        for name in _PDKS:
+            descriptor = pdk_lib.load(name).descriptor
+            answer = descriptor.signoff.voltages
+            with self.subTest(pdk=name):
+                self.assertIn(answer.WhichOneof("answer"), ("limits", "unchecked"))
+            if answer.WhichOneof("answer") != "limits":
+                continue
+            limits = answer.limits
+            with self.subTest(pdk=name):
+                self.assertNotEqual(
+                    limits.kind, pdk_pb2.VoltageFigures.KIND_UNSPECIFIED
+                )
+            for figures, classes in (
+                (limits.mosfets, descriptor.device_classes),
+                (limits.resistors, descriptor.resistor_classes),
+                (limits.capacitors, descriptor.capacitor_classes),
+            ):
+                named = [entry.device_class for entry in figures]
+                self.assertEqual(sorted(named), sorted(c.name for c in classes), name)
+            given: list[tuple[str, pdk_pb2.VoltageFigure]] = []
+            terminal_fields = pdk_pb2.TerminalVoltages.DESCRIPTOR
+            assert terminal_fields is not None
+            for mosfets in limits.mosfets:
+                for polarity in ("nmos", "pmos"):
+                    with self.subTest(pdk=name, cls=mosfets.device_class, of=polarity):
+                        self.assertTrue(mosfets.HasField(polarity))
+                    terminals = getattr(mosfets, polarity)
+                    given += [
+                        (
+                            f"{mosfets.device_class} {polarity} {field.name}",
+                            getattr(terminals, field.name),
+                        )
+                        for field in terminal_fields.fields
+                    ]
+            for passive in [*limits.resistors, *limits.capacitors]:
+                given.append((f"{passive.device_class} across", passive.across))
+            for what, figure in given:
+                with self.subTest(pdk=name, figure=what):
+                    answer = figure.WhichOneof("figure")
+                    self.assertIn(answer, ("at_most", "unchecked"))
+                    if answer == "at_most":
+                        self.assertGreaterEqual(figure.at_most.volts, 0)
+                    else:
+                        self.assertTrue(figure.unchecked.reason)
 
     def test_electromigration_limits(self) -> None:
         """Every descriptor gives limits, which the electromigration check

@@ -226,7 +226,7 @@ class Antenna:
     """A violation of Magic's `antennacheck`, as `antennacheck debug` prints
     it: a gate's node whose conductors on `plane` ("metal1", or "metal1
     contact" for its cuts), as that plane and those below join them, are
-    over the plane's limit (see AntennaViolation in verification.proto).
+    over the plane's limit (see AntennaViolation in drc_report.proto).
     Magic checks each node once, from one of its gates, and what joins
     that gate only through a higher plane it leaves out at the lower ones.
     Magic's effective `ratio` and `limit` are each scaled by the largest of

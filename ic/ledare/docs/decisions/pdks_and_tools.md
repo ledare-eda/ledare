@@ -216,8 +216,8 @@ same shape, with the same field numbers (`limits` 1, `deck` 2,
 `unchecked` 3, `guideline` 4, `source` 5, which `DescriptorTest`
 checks), its figures as `limits`, or, for a rule that states no figure, a
 message that names the rule: so the field's type changes and its wire and
-text formats don't. Two have their own today, `TapDistance` and
-`Electromigration`. *Rejected:* a message per hazard now (15
+text formats don't. Three have their own today, `TapDistance`,
+`Voltages` and `Electromigration`. *Rejected:* a message per hazard now (15
 near-identical messages); a message of figures for every hazard now (each
 check's figures decided before the check that reads them).
 
@@ -261,6 +261,50 @@ distance ..."). *Rejected:* one figure for every class, as
 `max_tap_distance_nm` was (it held 5/6 V devices to 20 µm, which
 GF180MCU doesn't publish for them); a flat figure per class (no place for
 LU's steps).
+
+**A PDK's voltage figures are each class's and polarity's, a magnitude
+across each pair of terminals, each a figure that its source states or
+unchecked with why, with their kind: limits for a device's life, or where
+its models are valid.** `Voltages.limits` (`VoltageFigures`, pdk.proto)
+gives each device class an NMOS's and a PMOS's figures, `TerminalVoltages`:
+the gate to the source, to the drain and to the body, the drain to the
+source, and each body junction's forward and reverse bias, the same at the
+source and at the drain; and each resistor and capacitor class one across
+its terminals. `kind` is `RELIABILITY` or `MODEL_VALIDITY`, which the
+report and the sign-off table say (proposals/signoff.md, decision 3):
+- gf180mcuD's are its design manual's 14.1, reliability: the gate's DC
+  maximum "to any other node of the FET", |V_GB| too, 3.63 V for thin
+  oxide, 6 V for the thick oxide of the 6 V process, whose `nfet_06v0` and
+  `pfet_06v0` the descriptor uses at 5 V (6.5 V is the 5 V process's,
+  whose devices need the V5_XTOR marker; 6 V, the lower, holds whichever
+  "6.5V/6V for 5V/6V process thick gate" means); V_DS at most Vddmax, 1.1 of the
+  supply, 3.63 V and 6.6 V; the 2 fF/µm² MIM's 6.6 V (its electrical
+  specifications, 6.2(c)); a junction's bias and the poly resistor
+  unchecked, as the manual and the specifications give none;
+- sky130A's are SkyWater's device details' ranges where its models are
+  valid: V_GS's, V_DS's and V_BS's, held by magnitude, |V_GD| by V_GS's
+  figure, the swap of drain and source (1.95 V for the 1.8 V devices,
+  5.5 V for the 5 V ones), the forward bias by V_BS's positive end (0.3 V for the
+  NMOS, 0.1 V for the PMOS, 0 for the 5 V devices) and the reverse bias by
+  its negative end (decision 11); 5 V across the MIM and the poly
+  resistor; |V_GB| unchecked, "SkyWater's ranges give none".
+
+`DescriptorTest` requires a figure or a reason of every one, for every
+class of the descriptor and no other. *Rejected:* SKY130's signed ranges
+(a switch whose gate is below its source, or a MOSFET whose drain and
+source swap, is outside "0 to 1.95 V", where its models still hold); one
+figure for the gate to every other terminal (sky130A gives none to the
+body); figures by cell (a block asks for devices by class, and a class's
+two cells differ only by polarity); sky130A's 5 V devices' |V_GD| at
+11 V, which their ranges reach at V_GS 0 and V_DS 11 V (a magnitude can't
+tell that from drain and source swapped, which would let the gate stand
+11 V from its effective source, beyond V_GS's 5.5 V and the 7.3 V at which
+hv.rst's gate oxide fails; 5.5 V refuses a drain past it with the gate
+low, which a block lists, and costs no block anything, as none uses
+those devices); the 6.5 V of GF180MCU's 5 V process for its 6 V devices
+(another process's devices). A figure of 0 V, sky130A's 5 V devices'
+forward bias, gives a value over it an infinite ratio, which no
+`at_most` accepts, so such a shortfall can't be listed.
 
 ## Tools
 

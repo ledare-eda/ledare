@@ -104,8 +104,8 @@ def _full_name(message: type[Message]) -> str:
 
 # The full name of the message in which a use's requirements state where its
 # chip runs for its lifetime, its junction temperature and its supplies,
-# which the electromigration check and the children test find by its type
-# (`lifetime`).
+# which the electromigration and voltage checks and the children test find
+# by its type (`lifetime`).
 LIFETIME = _full_name(Lifetime)
 
 
@@ -128,10 +128,11 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
             f"{where}: its requirements, {descriptor.full_name}, have no field of "
             f"type {LIFETIME}, which states the junction temperature at which "
             "its use's chip runs for its lifetime and the supplies that it runs "
-            "at, which the electromigration check holds its wires to: add one to "
-            "the message and state it in the requirements, or, if the block has "
-            "no DC state and no activity, list no_electromigration_check in its "
-            "target"
+            "at, at which the electromigration check holds its wires to their "
+            "limits and the voltage check its devices to their figures: add one "
+            "to the message and state it in the requirements, or, if the block "
+            "has no DC state and no activity, name both checks in its target's "
+            'unchecked, {"electromigration": "why", "voltages": "why"}'
         )
     if len(found) > 1:
         raise RequirementError(
@@ -144,7 +145,8 @@ def lifetime(requirements: Message, target: str, pdk: str) -> Lifetime:
         raise RequirementError(
             f"{where}: its requirements don't set {only.name}, the junction "
             "temperature at which its use's chip runs for its lifetime and the "
-            "supplies that it runs at, which the electromigration check needs"
+            "supplies that it runs at, which the electromigration and voltage "
+            "checks need"
         )
     use = getattr(requirements, only.name)
     assert isinstance(use, Lifetime)

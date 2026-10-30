@@ -50,8 +50,11 @@ ledare_block(
     },
     spec = "cdac_spec:CdacSpec",
     # Its spec declares no DC state, and no activity of its own: its plates
-    # switch when its parent drives them.
-    unchecked = {"electromigration": "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked"},
+    # switch when its parent drives them, so its use states no lifetime.
+    unchecked = {
+        "electromigration": "capacitors only; the DAC comparator, its only parent, has no spec yet, so its switching current is unchecked",
+        "voltages": "capacitors only, with no DC state and no activity of its own; the DAC comparator, its only parent, has no spec yet, so nothing states the supplies that drive its plates",
+    },
     deps = [":cdac_py_pb2"],
 )
 

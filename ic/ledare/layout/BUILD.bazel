@@ -570,6 +570,8 @@ py_library(
         "//ic/ledare:listing",
         "//ic/ledare/layout/electromigration:report",
         "//ic/ledare/layout/signoff:catalogue",
+        "//ic/ledare/layout/signoff:voltages_reading",
+        "//ic/ledare/layout/signoff:voltages_report_py_pb2",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:pdk_py_pb2",
         "//tools/python:protobuf",

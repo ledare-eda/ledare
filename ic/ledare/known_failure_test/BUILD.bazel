@@ -18,9 +18,9 @@ _ONE_CPU = {
     "OPENBLAS_NUM_THREADS": "1",
 }
 
-# Why a test block's electromigration test checks nothing: its spec
-# declares no DC state and no activity (no_operating_point, no_activity),
-# so the test requires its target to say so.
+# Why a test block's electromigration and voltage tests check nothing: its
+# spec declares no DC state and no activity (no_operating_point,
+# no_activity), so each test requires its target to say so.
 _NOTHING_TO_READ = "a test block, which no bench biases or drives: its spec declares no DC state and no activity"
 
 proto_library(
@@ -77,7 +77,10 @@ ledare_block(
         },
     },
     spec = "unfinished_spec:UnfinishedSpec",
-    unchecked = {"electromigration": _NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
     deps = [":unfinished_py_pb2"],
 )
 
@@ -122,6 +125,8 @@ _NO_ELECTROMIGRATION = "a test block, whose spec refuses DC states, with $ and |
 
 _NO_DROPS = "a test block, whose spec refuses DC states, with $ and | and ' in its reason too"
 
+_NO_VOLTAGES = "a test block, whose spec refuses DC states and activities, with $ and | and ' in its reason as well"
+
 ledare_block(
     name = "mismatched",
     srcs = [
@@ -133,13 +138,15 @@ ledare_block(
     layout = "mismatched:mismatched_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "mismatched_spec:MismatchedSpec",
-    # Its electromigration test reports it as unchecked, and its symmetry
-    # test its drops, each with its reason as written
+    # Its electromigration and voltage tests report them as unchecked, and
+    # its symmetry test its drops, each with its reason as written
     # (mismatched_electromigration_arguments_test,
+    # mismatched_voltages_arguments_test,
     # mismatched_symmetry_arguments_test).
     unchecked = {
         "drops": _NO_DROPS,
         "electromigration": _NO_ELECTROMIGRATION,
+        "voltages": _NO_VOLTAGES,
     },
     deps = ["//ic/ledare/layout/routing/pictures"],
 )
@@ -164,6 +171,7 @@ py_test(
         "--symmetry=$(rlocationpath :mismatched_gf180mcuD_symmetry_report)",
         "--matching=$(rlocationpath :mismatched_gf180mcuD_matching_report)",
         "--electromigration=$(rlocationpath :mismatched_gf180mcuD_electromigration_report)",
+        "--voltages=$(rlocationpath :mismatched_gf180mcuD_voltages_report)",
         "--unfinished-drc=gf180mcuD=$(rlocationpath :unfinished_gf180mcuD_drc_report.binarypb)",
         "--unfinished-drc=sky130A=$(rlocationpath :unfinished_sky130A_drc_report.binarypb)",
         "--unfinished-postlayout=gf180mcuD=$(rlocationpaths :unfinished_gf180mcuD_postlayout_report)",
@@ -175,6 +183,7 @@ py_test(
         ":mismatched_gf180mcuD_electromigration_report",
         ":mismatched_gf180mcuD_matching_report",
         ":mismatched_gf180mcuD_symmetry_report",
+        ":mismatched_gf180mcuD_voltages_report",
         ":unfinished_gf180mcuD_drc_report",
         ":unfinished_gf180mcuD_drc_report.binarypb",
         ":unfinished_gf180mcuD_postlayout_report",
@@ -250,7 +259,10 @@ ledare_block(
     # None of its own: its child's are all its parameters.
     parameters = {"gf180mcuD": {}},
     spec = "mismatched_parent_spec:MismatchedParentSpec",
-    unchecked = {"electromigration": _NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
     deps = [":mismatched_parent_py_pb2"],
 )
 
@@ -279,7 +291,10 @@ block_info_test(
     spec = "ic.ledare.known_failure_test.mismatched_parent_spec:MismatchedParentSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":mismatched_parent",
-    unchecked = {"electromigration": _NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
 )
 
 block_info_test(
@@ -308,7 +323,10 @@ block_info_test(
     spec = "ic.ledare.known_failure_test.unfinished_spec:UnfinishedSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":unfinished_library",
-    unchecked = {"electromigration": _NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
 )
 
 # Its GDS fails to build where it is unfinished, printing the entries
@@ -840,6 +858,110 @@ check_arguments_test(
     ],
     files = ["--report"],
     target_under_test = ":mismatched_gf180mcuD_electromigration_arguments",
+)
+
+# The voltage check's report, a build action that reads the DC states'
+# voltages from the electromigration check's pool, which it plans nothing
+# of, without the target's opt-out or what it lists, which reach its test
+# alone.
+layout_action_test(
+    name = "mismatched_voltages_report_test",
+    absent = [
+        "--cells",
+        "--known",
+        "--unchecked",
+    ],
+    arguments = [
+        "report",
+        "--pdk=gf180mcuD",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--generator=ic.ledare.known_failure_test.mismatched:mismatched",
+        "--spec=ic.ledare.known_failure_test.mismatched_spec:MismatchedSpec",
+    ],
+    environment = _ONE_CPU,
+    executable = "ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_tool",
+    files = [
+        "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_0",
+        "--simulation-mismatch-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/mismatch_results_1",
+        "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_0",
+        "--simulation-results=ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/results_1",
+    ],
+    inputs = {
+        "--circuit": "ic/ledare/known_failure_test/mismatched_gf180mcuD_circuit.binpb",
+        "--parameters-file": "ic/ledare/known_failure_test/parameters/gf180mcuD.textproto",
+        "--requirements-file": "ic/ledare/known_failure_test/mismatched_gf180mcuD_requirements.textproto",
+        "--simulation-manifest": "ic/ledare/known_failure_test/mismatched_gf180mcuD_electromigration_simulations/stage_2.binpb",
+    },
+    mnemonic = "LedareVoltagesReport",
+    outputs = {"--report": "ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binarypb"},
+    target_under_test = ":mismatched_gf180mcuD_voltages_report",
+)
+
+check_arguments_test(
+    name = "mismatched_voltages_arguments_test",
+    arguments = [
+        "voltages",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binarypb",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--unchecked=voltages|" + _NO_VOLTAGES,
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_gf180mcuD_voltages_arguments",
+)
+
+# The voltage test's arguments of a block that lists shortfalls: the
+# mismatched block's, as if it listed these and didn't opt out, each of the
+# check's entries `--known=voltages|<item>|<at_most>|<why>`, by item, its
+# bound as written and its reason whole; another check's entries, and
+# another process's, aren't the test's.
+violations(
+    name = "mismatched_overvoltages",
+    testonly = True,
+    block = ":mismatched",
+    known_violations = {
+        "gf180mcuD": json.encode({
+            "electromigration": {"a: m2": {
+                "at_most": 1.5,
+                "why": "another check's, which the voltage test doesn't read",
+            }},
+            "voltages": {
+                "M1: V_GS": {
+                    "at_most": 1.05,
+                    "why": "a test of the arguments, with $ and | and ' in its reason",
+                },
+                "core: supply": {
+                    "at_most": 2,
+                    "why": "a bound that is an int",
+                },
+            },
+        }),
+        "sky130A": json.encode({"voltages": {"M2: V_DS": {
+            "at_most": 3,
+            "why": "another process's",
+        }}}),
+    },
+)
+
+rules_for_tests.voltages_arguments(
+    name = "mismatched_overvoltages_arguments",
+    testonly = True,
+    block = ":mismatched_overvoltages",
+    layout = ":mismatched_gf180mcuD_layout",
+    report = ":mismatched_gf180mcuD_voltages_report",
+    tags = ["manual"],
+)
+
+check_arguments_test(
+    name = "overvoltages_arguments_test",
+    arguments = [
+        "voltages",
+        "--report=_main/ic/ledare/known_failure_test/mismatched_gf180mcuD_voltages_report.binarypb",
+        "--block=//ic/ledare/known_failure_test:mismatched",
+        "--known=voltages|M1: V_GS|1.05|a test of the arguments, with $ and | and ' in its reason",
+        "--known=voltages|core: supply|2|a bound that is an int",
+    ],
+    files = ["--report"],
+    target_under_test = ":mismatched_overvoltages_arguments",
 )
 
 # The electromigration test's arguments of a block that lists shortfalls:
@@ -1449,7 +1571,10 @@ ledare_variant(
         "why": "a test of a variant of a parent: the parent's wire of b across M1's gate",
     }}}},
     parameters = {"gf180mcuD": {}},
-    unchecked = {"electromigration": _NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": _NOTHING_TO_READ,
+        "voltages": _NOTHING_TO_READ,
+    },
 )
 
 # The variant's matching test reads the variant's own listing, not its

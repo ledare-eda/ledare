@@ -26,11 +26,14 @@ doesn't show is that each named rule catches its part of the hazard: the
 fixture breaks one of them (the antenna's, `m1`'s). A hazard that a deck
 answers needs a fixture, as nothing else checks the claim.
 
-The sign-off report (`_reports`) holds no check's findings yet, and lists
-the unchecked hazards from the descriptor alone, so that the unchecked
-branch holds by construction until a check replaces it: a step that builds
-a check of Ledare's adds its findings to the report there, and its
-hazard's fixture.
+The sign-off report (`_reports`) holds no check's findings of a drawn
+fixture yet, and lists the unchecked hazards from the descriptor alone, so
+that the unchecked branch holds by construction until a check replaces it:
+a step that builds a check of Ledare's adds its findings to the report
+there, and its hazard's fixture. The voltage check, which reads no layout,
+holds its own fixture's devices and DC states, each beyond a figure that
+the descriptor gives, which it must find every one of
+(`test_the_voltage_check_finds_its_fixture`).
 
 Run for each PDK: conformance_test.py <pdk> <magic rlocation> <strmrun
 rlocation>.
@@ -47,8 +50,8 @@ from typing import Any
 
 from python.runfiles import runfiles
 
-from ic.ledare.layout import drc_check, eda, gds, verification_pb2
-from ic.ledare.layout.signoff import catalogue, fixtures, report, report_pb2
+from ic.ledare.layout import drc_check, eda, gds, operating_point, verification_pb2
+from ic.ledare.layout.signoff import catalogue, fixtures, report, report_pb2, voltages
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
@@ -281,6 +284,56 @@ class ConformanceTest(unittest.TestCase):
             if answer is not None and answer.WhichOneof("answer") == "deck":
                 with self.subTest(hazard=hazard):
                     self.assertIn(hazard, fixtures.FIXTURES)
+
+    def test_the_voltage_check_finds_its_fixture(self) -> None:
+        """The voltage check, which reads no layout, as the descriptor
+        answers its hazard: by its figures, every one of them exceeded in
+        the fixture's DC states, and the use's supply beyond a class's; or as
+        unchecked."""
+        answer = self.pdk.descriptor.signoff.voltages
+        signoff = report.report("voltages", self.pdk)
+        # The fixture puts each quantity that the check holds beyond its
+        # figure, so that it reaches every figure only if the check's
+        # quantities hold every figure that a descriptor can give.
+        terminals = pdk_pb2.TerminalVoltages.DESCRIPTOR
+        passives = pdk_pb2.PassiveVoltages.DESCRIPTOR
+        assert terminals is not None and passives is not None
+        self.assertEqual(
+            set(voltages.MOSFET.values()), {f.name for f in terminals.fields}
+        )
+        self.assertEqual(
+            set(voltages.PASSIVE.values()),
+            {f.name for f in passives.fields} - {"device_class"},
+        )
+        if answer.WhichOneof("answer") == "limits":
+            fixture = fixtures.voltage_fixture(self.pdk)
+            devices = operating_point.flat_devices(fixture.block)
+            found = [
+                *voltages.supply_findings(
+                    answer.limits, [d for _, _, d in devices], fixture.supply_v
+                ),
+                *voltages.terminal_findings(answer.limits, devices, fixture.states),
+            ]
+            within = [f.item for f in found if not f.unchecked and not f.over]
+            self.assertEqual(within, [], "figures that the check holds no quantity to")
+            signoff.findings.extend(
+                report_pb2.SignoffFinding(
+                    hazard="voltages",
+                    item=f.item,
+                    value=f.volts,
+                    limit=f.limit_v,
+                    ratio=f.ratio,
+                    unit="V",
+                    state=f.state,
+                    condition=f.condition,
+                    source=answer.source,
+                )
+                for f in found
+                if not f.unchecked
+            )
+        self.assertEqual(
+            problems("voltages", answer, verification_pb2.DrcReport(), signoff), []
+        )
 
 
 if __name__ == "__main__":

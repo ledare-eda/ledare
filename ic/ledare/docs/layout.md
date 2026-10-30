@@ -488,8 +488,9 @@ checked with it, their own nets named by their path (`X1/n3`). These checks
 take milliseconds; DRC and LVS (`:<block>_<pdk>_drc`, `_lvs`) are what
 decides.
 
-Each check below `finish`, DRC and LVS, matching, symmetry and
-electromigration, is a build action that writes its report, whether or not
+Each check below `finish`, DRC and LVS, matching, symmetry,
+electromigration and the voltages, is a build action that writes its
+report, whether or not
 the layout passes, `<block>_<pdk>_<check>_report.binarypb` in `bazel-bin`
 (`:<block>_<pdk>_drc_report`, ...), and a small test that reads it and
 judges it by what the block lists, so that a change to what the block
@@ -628,6 +629,11 @@ carries a supply's current fails it, as the Miller OTA's did until it
 stated widths; a block that accepts one lists its net and layer for the
 check in `known_violations`, `"vdd: m3"`, with the worst ratio to its
 limit that it accepts (see [writing_a_block.md](writing_a_block.md#build)).
+The voltage check, `:<block>_<pdk>_voltages_report`
+(`ic/ledare/layout/signoff/voltages.py`), reads none of the layout but its
+circuit: the voltages across each device's terminals at the DC states,
+from the electromigration check's simulations, and the use's highest
+supply against each class of its devices, held to the PDK's figures.
 A cell that places others is measured with the cells that it places,
 flat, its children's wires carrying its currents, and a shortfall in a
 child's cell is its own to list too

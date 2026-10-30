@@ -13,7 +13,7 @@ where.
 | [specs.md](decisions/specs.md) | Requirements, expectations, costs, statistics, gradients, sweeps and qualification tables |
 | [pdks_and_tools.md](decisions/pdks_and_tools.md) | PDK descriptors, corners, conformance, each PDK's answers to what sign-off checks, and hermetic tools |
 | [layout_library.md](decisions/layout_library.md) | Cells, passives, hierarchy, pins, composition, GDS and golden tests |
-| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, floating conductors, and the sign-off report |
+| [verification.md](decisions/verification.md) | DRC, LVS, extraction, post-layout specs, the symmetry, matching and electromigration tests, the voltage check, floating conductors, and the sign-off report |
 | [authored_routing.md](decisions/authored_routing.md) | Authored routing, native row and frame placement, the lowering and routing pictures |
 | [rows.md](decisions/rows.md) | The rows' placement: row and tap declarations, fingers, mirrored rows and the schematic's pairs, taps, dummies |
 | [blocks.md](decisions/blocks.md) | Rules every block follows, its targets and build macros ("All blocks"), then each block's design decisions |
@@ -91,8 +91,8 @@ so reports also serve qualification, sweeps and optimization.
 
 **A check's reports are build outputs, and a table is generated only
 through targets that depend on them.** A spec check, as DRC, LVS and the
-matching, symmetry and electromigration checks of a layout, is a build
-action that writes its report whether or not the block passes; its test,
+matching, symmetry, electromigration and voltage checks of a layout, is a
+build action that writes its report whether or not the block passes; its test,
 a qualification table's check and any other reader read that report,
 never one that an earlier build left in `bazel-testlogs` or `bazel-bin`.
 What a block lists reaches the test, never the action.
@@ -243,6 +243,16 @@ the figures that the PDK's source gives, a block of blocks flat; a wire
 over its limit fails unless the block lists its net and layer, with the
 worst ratio accepted, in a child's cell too.
 [Details](decisions/verification.md#the-electromigration-test).
+
+**A block's devices are held to the PDK's voltage figures at its use's
+supplies**: the highest supply that the use states against every class
+of its devices, and each device's terminals at the DC states that its
+spec declares, read from the electromigration check's simulations, each
+a magnitude against a figure that the PDK publishes, GF180MCU's for a
+device's life, SKY130's where its models are valid. So a sky130A use
+states supplies of at most 1.083 of nominal, 1.95 V, or lists the
+shortfall. [Details](decisions/verification.md#the-voltage-check);
+[figures](decisions/pdks_and_tools.md#sign-off).
 
 **The extracted netlist retains schematic net names and wiring
 parasitics.** Benches probe the circuit alike before and after layout;

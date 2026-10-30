@@ -724,15 +724,119 @@ signoff {
   well_bias {
     unchecked { reason: "not built (signoff.md, step 8)" }
   }
-  # The design manual's 14.1 gives the figures: the gate's DC maximum, the
-  # supplies' overshoot and V_DS for hot carriers. It gives none for a
-  # junction's forward or reverse bias (LU.9 and LU.10 say it in words),
-  # which step 6 answers unchecked with that reason. Breakdown is no hazard
-  # of its own: the manual's BVDSS, BVox and n-well-to-substrate figures,
-  # 10 V or more, are characterisation minimums, not limits, far above the
-  # figures that these hold a device to.
+  # The design manual's 14.1 gives the MOSFETs' figures, for their life: the
+  # gate's DC maximum to any other node of the FET (14.1.4.2), so |V_GB| as
+  # well as |V_GS| and |V_GD|, and V_DS at most Vddmax, 1.1 of the supply,
+  # for hot carriers (14.1.2 and 14.1.4.1). The gate may exceed its DC
+  # maximum periodically, at a duty cycle that TDDB lifetime would set and
+  # that the manual doesn't give (`aging`, below). It gives no figure for a
+  # junction's forward or reverse bias (LU.9 and LU.10 say it in words).
+  # Breakdown is no hazard of its own: the manual's BVDSS, BVox and
+  # n-well-to-substrate figures, 10 V or more, are characterisation
+  # minimums, not limits, far above the figures that these hold a device to.
   voltages {
-    unchecked { reason: "not built (signoff.md, step 6)" }
+    source:
+      "GF180MCU design manual, 14.1; its electrical specifications, 6.2(c), "
+      "for the MIM capacitor"
+    limits {
+      kind: RELIABILITY
+      mosfets {
+        device_class: "core"
+        # 14.1.4.2: 3.63 V for thin oxide; 14.1.2: Vddmax, 1.1 x 3.3 V.
+        nmos {
+          gate_source { at_most { volts: 3.63 } }
+          gate_drain { at_most { volts: 3.63 } }
+          gate_body { at_most { volts: 3.63 } }
+          drain_source { at_most { volts: 3.63 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+        pmos {
+          gate_source { at_most { volts: 3.63 } }
+          gate_drain { at_most { volts: 3.63 } }
+          gate_body { at_most { volts: 3.63 } }
+          drain_source { at_most { volts: 3.63 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+      }
+      mosfets {
+        device_class: "thick_oxide"
+        # 14.1.4.2: "6.5V/6V for 5V/6V process thick gate": 6 V for
+        # nfet_06v0 and pfet_06v0, the 6 V process's devices, which the
+        # descriptor uses at 5 V (6.5 V is the 5 V process's, whose
+        # nfet_05v0 and pfet_05v0 need the V5_XTOR marker); and 6 V is the
+        # lower of the two, which holds whichever the sentence means.
+        # 14.1.2: Vddmax, 1.1 x 6 V, the devices' supply in that process.
+        nmos {
+          gate_source { at_most { volts: 6.0 } }
+          gate_drain { at_most { volts: 6.0 } }
+          gate_body { at_most { volts: 6.0 } }
+          drain_source { at_most { volts: 6.6 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+        pmos {
+          gate_source { at_most { volts: 6.0 } }
+          gate_drain { at_most { volts: 6.0 } }
+          gate_body { at_most { volts: 6.0 } }
+          drain_source { at_most { volts: 6.6 } }
+          forward_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+          reverse_bias {
+            unchecked {
+              reason: "GF180MCU's design manual gives no figure for a junction's bias"
+            }
+          }
+        }
+      }
+      resistors {
+        device_class: "poly_high"
+        # 6.1A gives the 1 kOhm/sq poly resistor its sheet resistance and
+        # coefficients, and no voltage.
+        across {
+          unchecked {
+            reason:
+              "GF180MCU's electrical specifications give its 1 kOhm/sq poly "
+              "resistor no voltage"
+          }
+        }
+      }
+      capacitors {
+        device_class: "mim"
+        # 6.2(c), the 2 fF/um^2 MIM (option B's): "Max Operating voltage
+        # across MIM Cap", 6.6 V (docs/analog/spice/elec_specs/tables_clear/
+        # 6_Passive_Elements6.csv).
+        across { at_most { volts: 6.6 } }
+      }
+    }
   }
   # HRES.11, which the deck doesn't code (drm_16), for poly_high: a DC
   # current, as the manual doesn't say whether it is an average, an RMS or

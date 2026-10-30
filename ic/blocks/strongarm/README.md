@@ -1491,7 +1491,7 @@ measure it, it took 715 and 398 ps (see "Pins").
 The electromigration test (`:strongarm_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the activities that the
 spec declares (`@activity`), at every corner and 0.9, 1.0 and 1.1 of the
-supply, at the SAR ADC's chip's temperature (`SAR_ADC`'s
+supply (1.083 on sky130A), at the SAR ADC's chip's temperature (`SAR_ADC`'s
 `lifetime`: 125 °C on gf180mcuD, 90 °C on sky130A): the
 comparator clocked without pause at its use's clock, deciding the
 smallest input every cycle, positive or negative, at half the supply or
@@ -1525,9 +1525,9 @@ runs (a measurement with both ends declared).
 
 | Worst, of its limit | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
-| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.30: the tail's `m2`, 1.83 mA/µm RMS, at ff and 1.1, a large input positive at 0.8 (0.21 with the smallest input alone) |
-| Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.27: the tail's `m1` source stub, 0.14 µm, 1.63 mA/µm RMS, negative at 0.8 |
-| Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15 |
+| The block | 0.50: the tail's `m1` source stub, 0.23 µm, where it meets `vss`'s 0.38 µm rail, carrying the whole tail current, 0.077 mA, 0.334 mA/µm on average, its pins joined, at ff and 1.1 of the supply, deciding negative at 0.8 of it | 0.29: the tail's `m2`, 1.79 mA/µm RMS, at ff and 1.083, a large input positive at 0.8 (0.21 with the smallest input alone, at 1.1) |
+| Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.26: the tail's `m1` source stub, 0.14 µm, 1.61 mA/µm RMS, a large input positive at 0.8 |
+| Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15, at 1.1 of the supply |
 
 So the layout passes, and lists nothing in `known_violations`. The test's pool
 simulates 90 transients a PDK, 12.5 s of CPU each on sky130A before !253,

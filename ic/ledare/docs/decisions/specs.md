@@ -234,14 +234,16 @@ nominal supply as `supplies()` takes them, are a `ledare.Lifetime`
 (ic/ledare/parameters.proto), a field of the block's requirements message,
 which every block names `lifetime`, but which the electromigration test
 (verification.md, "A layout's wires and cuts are held to the PDK's
-electromigration limits ...") and the children test (below) find among
+electromigration limits ..."), the voltage test (verification.md, "A
+block's devices are held to the PDK's voltage figures at its use's
+supplies, ...") and the children test (below) find among
 the message's top-level fields by its type (`message_type.full_name`;
 `requirements.lifetime`), as the layout finds `ledare.EdgePin` fields,
 never by a field's name; a field inside another message isn't found. Two
 such fields, none on a target whose `unchecked` doesn't name
 `electromigration`, one that the use's file doesn't set
 (`HasField`, so that a stated 0 °C stays apart from none), and one
-without a temperature or supplies fail the test, naming the target, the
+without a temperature or supplies fail the tests, naming the target, the
 PDK and the field. The test takes its limits at that temperature and
 simulates its currents there, at each supply that the use states and
 every MOSFET corner with every passive corner (`corners() *
@@ -255,13 +257,18 @@ gf180mcuD state 125 °C, the hottest temperature at which any block's
 spec checks that it works, at which the folded cascode's parameter file
 reckons its widths, and those on sky130A 90 °C, the only temperature
 that SKY130's source of limits covers (verification.md, "SKY130's limits
-are its standard cells' tech LEF's, ..."), a cooler life than 125 °C,
-and on both supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, with
+are its standard cells' tech LEF's, ..."), a cooler life than 125 °C;
+and supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of
+0.9, 1.0 and 1.083 on sky130A, 1.95 / 1.8 at most, beyond which SKY130's
+models of its 1.8 V devices aren't valid, which the voltage test holds
+them to (decided by the user: proposals/signoff.md, decision 3), each with
 comments that say so; a hotter use on sky130A fails ("no source covers
-sky130A at 125 °C"). The test, not the message, requires the field, of
+sky130A at 125 °C"), and a higher supply there fails the voltage test,
+unless the target lists it. The test, not the message, requires the field, of
 every use that it measures on any PDK, naming the target, the PDK and
 the field, so that one rule holds for every block; a target whose
-`unchecked` names `electromigration` states none. *Rejected:* a fixed
+`unchecked` names `electromigration`, and `voltages` with it, states
+none. *Rejected:* a fixed
 field name (a misspelt one would turn the check off without a word); an
 attribute of `ledare_block` and `ledare_variant` (a use's requirements in
 two places, away from the files that comment each value's source); a

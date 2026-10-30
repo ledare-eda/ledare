@@ -179,8 +179,9 @@ without pause at its use's rate into its 100 fF, and its second stage's
 target, `inverter_x3`, the inverter's (`cycling`), into the same load.
 The rate is the inverter's, as the buffer's README describes no use: the
 fastest clock of any block here, the SAR ADC's comparator's, 200 MHz on
-gf180mcuD and 500 MHz on sky130A; and so is the lifetime, 125 °C and
-90 °C at 0.9 to 1.1 of the supply, one chip's for the buffer and its
+gf180mcuD and 500 MHz on sky130A; and so is the lifetime, 125 °C at 0.9
+to 1.1 of the supply and 90 °C at 0.9 to 1.083 of it, where SKY130's
+models of its 1.8 V devices hold, one chip's for the buffer and its
 stage, so that the stage states no cooler temperature than the buffer
 (`_RATE`, `_LIFETIME` and `_SHARED` in `BUILD.bazel`).
 
@@ -188,16 +189,16 @@ The buffer's electromigration test measures its cell with its stages'
 cells, flat, over its activity: its wires and theirs carry what its
 input's cycling puts through them, the first stage driving the second's
 input and the second the 100 fF, at every MOSFET corner with every
-passive corner and 0.9, 1.0 and 1.1 of the supply. Without the PDK's
-resistors and capacitors, it draws the same at every passive corner,
-whose typical one each figure names. Each figure is of its limit, and
-each worst at 1.1 of the supply:
+passive corner and 0.9, 1.0 and 1.1 of the supply (1.083 on sky130A).
+Without the PDK's resistors and capacitors, it draws the same at every
+passive corner, whose typical one each figure names. Each figure is of
+its limit, and each worst at the highest supply:
 
 | | gf180mcuD, 125 °C | sky130A, 90 °C |
 |---|---|---|
-| Worst | 0.56: the second stage's sources' `m1` straps to `vdd`'s and `vss`'s rails, 0.23 µm, 0.375 mA/µm on average, at ff | 0.44: the second stage's `vdd` `m1`, 0.14 µm, 2.68 mA/µm RMS, at ff |
-| The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.23: the one `via3` where `vdd` lands, 0.113 mA in one direction, at ss; 0.08 its `m4` supply wires |
-| The second stage alone (`inverter_x3`'s test, 20 ps input edges) | 0.55: the same straps, 0.372 mA/µm, at ss | 0.46: the same `m1`, 2.80 mA/µm RMS, at ff |
+| Worst | 0.56: the second stage's sources' `m1` straps to `vdd`'s and `vss`'s rails, 0.23 µm, 0.375 mA/µm on average, at ff | 0.43: the second stage's `vdd` `m1`, 0.14 µm, 2.62 mA/µm RMS, at ff |
+| The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.23: the one `via3` where `vdd` lands, 0.111 mA in one direction, at ss; 0.07 its `m4` supply wires |
+| The second stage alone (`inverter_x3`'s test, 20 ps input edges) | 0.55: the same straps, 0.372 mA/µm, at ss | 0.45: the same `m1`, 2.74 mA/µm RMS, at ff |
 
 So nothing falls short, and the buffer's `known_violations` lists none. In
 the buffer, the second stage's wires carry the most, as alone, its input

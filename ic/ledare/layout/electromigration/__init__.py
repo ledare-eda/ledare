@@ -106,7 +106,9 @@ Its parts are this package's modules, each importing only those before it:
                    period
     worst.py       the worst of each cross-section and cut, by wire
     measure.py     a cell's currents measured, its report
-    simulation.py  what the check simulates, and at which conditions
+    simulation.py  what the check simulates, and at which conditions,
+                   which the voltage check reads too: with entering.py
+                   and shapes.py, a library of its own (`:simulation`)
     check.py       the check of a target, as its report action measures it
     report.py      the test's verdict on a report, and what it says, a
                    library apart, which no action's program contains
@@ -115,9 +117,3 @@ Its parts are this package's modules, each importing only those before it:
 The test's command line is ic/ledare/layout/reading.py's, which reads the
 report that the action wrote and judges it with report.py.
 """
-
-# What code outside the package uses: a sweep measures a variant's layout as
-# its test does. The package's own modules and tests import each name from
-# the module that defines it.
-from ic.ledare.layout.electromigration.check import measure_layout as measure_layout
-from ic.ledare.layout.electromigration.simulation import simulated as simulated

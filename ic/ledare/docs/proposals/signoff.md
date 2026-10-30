@@ -11,7 +11,8 @@ as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
 the electromigration check's listing in them (!278), 2d-2, the matching
 and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
 and DRC's, with a listing that marks a block unfinished (!281), step 3,
-the invariants (!274), and step 4, SKY130's antenna rules (!279).
+the invariants (!274), step 4, SKY130's antenna rules (!279), and 6a,
+the voltages at DC (!282).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -116,7 +117,8 @@ publish enough to check goes on a list of its own. What it proposes:
 | Performance at PVT, Monte Carlo, gradients, coupling | The spec after layout, `Spec.coupling` | | |
 | Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
-| Voltages across devices and current in resistors | Nothing | | |
+| Voltages across devices, at DC | `:<block>_<pdk>_voltages`, since step 6a: the use's highest supply against each class, then the DC states, from the electromigration test's pool | The design manual's 14.1, for a device's life | Its models' validity ranges |
+| Voltages in transients, and current in resistors | Nothing | | |
 
 ## How the checks are built
 
@@ -297,8 +299,14 @@ Each check returns findings. A finding gives:
 - the state and condition, where simulated;
 - the source and whether it is a guideline.
 
-A `SignoffReport` (ic/ledare/layout/signoff/report.proto) collects them,
-and lists every hazard that is unchecked with the descriptor's reason.
+A `SignoffReport` (ic/ledare/layout/signoff/report.proto) collects those
+of the checks that read the cell and the circuit alone, and lists every
+hazard that is unchecked with the descriptor's reason. A check that reads
+the electromigration check's simulations writes a report of its own, with
+every item that it measured and what ran, as the voltage check's
+`VoltagesReport` does since step 6a (decisions/verification.md, "A check
+that reads the electromigration check's simulations writes a report of
+its own, ..."), which the table reads beside it.
 The rows' tap check (`rows/taps.py`) calls the tap distance's module, so
 that drawing and checking hold to one rule. The checks are built as the
 electromigration check is since step 2c: rules in ledare.bzl make a
@@ -851,9 +859,10 @@ not left unchecked as words (decision 6).
 
 GF180MCU (drm_14_1) states reliability figures:
 - the gate to any other node of the FET, DC: "3.63V (for thin oxide),
-  6.5V/6V for 5V/6V process thick gate". Which of the two applies to
-  `nfet_06v0` used at 5 V, the descriptor's thick-oxide class, is
-  resolved when its figures are written.
+  6.5V/6V for 5V/6V process thick gate". 6a takes 6 V for `nfet_06v0`
+  used at 5 V, the descriptor's thick-oxide class: the 6 V process's
+  figure, and the lower of the two, which holds whichever the sentence
+  means.
 - the supplies' 10 % overshoot tolerance, Vddmax = 1.1 × VDD;
 - for hot carriers, keep Vds at or below Vddmax;
 - the 2 fF/µm² MIM's maximum operating voltage, 6.6 V
@@ -907,9 +916,12 @@ Each is a figure that the source states, or unchecked with why:
   "SkyWater's ranges give none", by the first rule.
 
 A figure that a supply meets exactly, as 3.63 V across a gate on
-GF180MCU does, is met within a tolerance of the simulator's rounding.
-At a 1.95 V supply the probe's simulated gates came out just over it,
-below 1.95005 V.
+GF180MCU does, is met within the tolerance to which the simulation that
+gives the value converges: for an operating point, its reltol of each of
+the two nodes' voltages whose difference a quantity is, and its vntol for
+each (6a). At a 1.95 V supply the probe's simulated gates
+came out just over it in transients, at their reltol of 1e-3, below
+1.95005 V.
 
 It holds magnitudes, and the body's bias by its direction, forward
 and reverse, the one part of a range whose sign matters: V_BS's
@@ -935,7 +947,7 @@ ranges.
    - On gf180mcuD, 1.1 × 3.3 V is 3.63 V, exactly the limit.
    - On sky130A, 1.1 × 1.8 V is 1.98 V, beyond the 1.95 V of every
      1.8 V device's models. Every sky130A use that states its lifetime
-     states `supply_scales: [0.9, 1.0, 1.1]` today: 21 targets, in
+     stated `supply_scales: [0.9, 1.0, 1.1]` until step 6a: 21 targets, in
      their requirements files, in the buffer's BUILD constant
      (`_LIFETIME`, for the buffer and its inverter_x3), or in
      the SAR ADC's shared constant (`cdac/requirements/sar_adc.bzl`).
@@ -958,9 +970,9 @@ ranges.
 2. **The DC states**, which the electromigration test's pool already
    simulates at the use's temperature and supplies, at every MOSFET
    corner with every passive corner: the operating point, then each
-   device held at its terminals' voltages. Its benches keep only the
-   currents, but their simulations already hold every terminal's
-   voltage. The last stage holds each device by a source on a net of
+   device held at its terminals' voltages. Its benches kept only the
+   currents until step 6a, but their simulations already held every
+   terminal's voltage. The last stage holds each device by a source on a net of
    its own, `n<k>_<terminal>` (`operating_point.held_devices`), whose
    voltage its operating point saves. So only the bench's reader
    changes, no simulation's request, and the pools' results stay
@@ -1588,6 +1600,28 @@ order in which they're built, below the list.
      loads widened or listed;
    - SKY130's high-voltage wells, with their conformance fixture;
    - `:<block>_<pdk>_voltages`.
+
+   6a is **built** (!282): both descriptors' figures, `Signoff.voltages`
+   with `VoltageFigures` by class and polarity, of kind `RELIABILITY` on
+   gf180mcuD and `MODEL_VALIDITY` on sky130A; the pool's DC bench keeping
+   each terminal's voltage beside its current, its requests unchanged;
+   parts 1 and 2 in `ic/ledare/layout/signoff/voltages.py`, whose action
+   reads the pool through its library alone, with their report,
+   voltages_report.proto, their verdict, voltages_reading.py, the test
+   `:<block>_<pdk>_voltages` and the `voltages` key of `CHECKS`, which the
+   three targets that opt out of the electromigration check opt out of
+   too; a conformance fixture, devices and DC states beyond each figure
+   that a descriptor gives, which the check must find every one of; and
+   every sky130A use's supplies at 0.9, 1.0 and 1.083 of
+   nominal, in its requirements files, the buffer's `_LIFETIME` and
+   `SAR_ADC`. Nothing falls short on either PDK, !271's steered states
+   among them: the worst items are exactly at a figure, gf180mcuD's
+   current DAC's switches' gate to body and power switch's gate at
+   3.63 V, or just under it, sky130A's power switch's gate and
+   resistor-load preamplifier's M1 drain to body, when steered, at
+   1.949 V, 0.9997 of 1.95 V. No electromigration listing moves: none
+   lists a shortfall on sky130A. The caps of the specs' stated supplies
+   are 6b-1's.
 7. **Voltages in transients**: the pool's activity benches keep the
    terminals' voltages too.
    - The benches first get realistic edges: a driver in the bench,
@@ -1619,13 +1653,13 @@ it reads, and what else is in flight:
 | 2d-1 (!278, built) | 2 | `known_violations` and `unchecked` in the macros and providers, with the electromigration check's `known_overcurrents` and `no_electromigration_check` (and !271's new check) moved; decisions.md's second rule; verification.md's "Shortfalls are listed by PDK, net and layer", specs.md's entries that name them, done/electromigration.md's decisions 2, 6, 10, 11, 14 and 17, and the guides' passages (writing_a_block.md, layout.md, sweeps.md) | 2c |
 | 2d-2 (!280, built) | 2 | Matching and symmetry: `known_mismatches` in nine blocks and the kept layouts' tests, `known_asymmetries`, and the drops a check of their own; verification.md's "Shortfalls are listed by PDK, group and rule" and "The symmetry test reads the parasitic rules of `known_mismatches`", the entries of schematics.md, rows.md, specs.md and blocks.md that name them, and the guides' passages (intents.md, layout.md, sweeps.md, writing_a_block.md); and the electromigration package's docstring (its `__init__.py`), which 2d-1 left naming `no_electromigration_check`, as 2d-2 reruns that check's programs anyway. It reruns no layout and no spec planning, so the other words that 2d-1 left go to 6a. And, as it reruns every check's actions anyway, each check's report in a file of its own and DRC's and LVS's programs without the symmetry check's code (verification.md, "A report is in a file that only its readers load"), so that a later step that changes one check's report reruns that check's actions alone | 2d-1 |
 | 2d-3 (!281, built) | 2 | The post-layout spec and DRC: `known_postlayout_failures`, the post-layout tests no longer manual, a listed shortfall marking the block unfinished; Ledare's fixtures; verification.md's "A known post-layout failure is a manual test, not a red one" and "A block with a known post-layout failure can't be used by other blocks", and writing_a_block.md's passage | 2d-2 |
-| 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why; the voltages' kind | 2a, 2d-3 |
+| 2e | 2 | The sign-off table of every block and variant, and its check. It reads each check's report (2c), which says what ran (DRC's decks with their options, `DrcDeck`; the electromigration check's conditions and the spec's refusals) and what it found, and what the block lists, and why, from its LedareBlockInfo, which no report carries. `SignoffReport` lacks what the table also says, each added where it first has something to say: whether a check of a rule that finds nothing passed or didn't run; what a check left out, and why. The checks that read simulations have reports of their own, which say what ran and what they left out, the voltages' kind among it (`VoltagesReport`, since 6a) | 2a, 2d-3 |
 | 3 (!274, built) | 3 | The invariants. They cost no block anything, and read no catalogue | main, beside step 2 |
 | 4 (!279, built) | 4 | Magic's antenna check in DRC's action, a deck of its report, parsing `antennacheck debug`; the conformance suite, with the antenna fixture on both PDKs. It costs no block anything | 2a, 2c |
-| 6a | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
+| 6a (!282, built) | 6 | Voltages at DC: both descriptors' figures (the reverse bias among them, sky130A's \|V_GB\| unchecked), the pool's readers keeping the voltages (no request changes), parts 1 and 2, `:<block>_<pdk>_voltages`; every sky130A use's supplies at 1.083 of nominal beside them, so that it merges green, with the electromigration figures that move; the re-measure of !271's steered states; `requirements.lifetime`'s errors and parameters.proto's comment on `Lifetime`, which name the electromigration check alone, naming the voltage check too; and, as 6a reruns the layouts and the spec planning that hold them anyway, the words that 2d-1 and 2d-2 left naming the old attributes: spec.py's `activity` and `operating_point` docstrings (`no_electromigration_check`, `known_mismatches`), `requirements.lifetime`'s error and child.py's comments (`no_electromigration_check`), extracted.py's docstring, which names `check.extract_verified`, `lvs_check.extract_verified` since 2d-2, and eda.py's `Antenna` docstring, which names verification.proto for `AntennaViolation`, drc_report.proto since 2d-2 | 2b, 2d-3 |
 | 6b-1 | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
-| 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture | 6b-1 |
+| 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture. A candidate to go with it, as it changes the descriptors anyway, pending the user's decision: the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
 | 7 | 7 | Transients: the activity readers keeping the voltages; the benches' realistic edges first, then the count of what remains, to the user, before the switching targets' excursions are listed | 6b-1 |
 | 5a | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a; the Miller OTA's, !272 merged |

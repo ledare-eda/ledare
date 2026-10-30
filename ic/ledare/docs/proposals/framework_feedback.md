@@ -318,9 +318,32 @@ history.
   layout. *Proposal:* `Spec.wiring_capacitance(net)`, a net's extracted
   capacitance to all others, 0 before layout, which a fixture, and a
   block's own estimate of a load, could read.
+- **A use's supplies are fractions of the core class's alone** (!282).
+  `Lifetime.supply_scales` scales the nominal supply of the condition's
+  `supply_class`, which is `core` for every condition, as nothing states
+  another. So a block with a domain of another class, 5 V devices beside
+  1.8 V ones, can't state that domain's supplies, and the voltage check's
+  part 1 holds every class of its devices to the core class's highest
+  supply, which bounds no node of the other domain. No block has one
+  today. *Proposal:* a use's lifetime states each supply's class and
+  scales, its benches drive each from its own, and part 1 takes each
+  domain's highest.
 
 ## Footguns
 
+- **A package's `__init__.py` is in every program that imports any of its
+  modules** (!282). Python runs it first, so the electromigration
+  package's, which re-exported `check.measure_layout` and
+  `simulation.simulated` for the sweep, brought the whole check, its
+  networks and `ElectromigrationReport`, into any program that imported
+  the pool's module alone; 6a removed the re-exports to give the voltage
+  check's action the pool's library alone (`:simulation`). The signoff
+  package's libraries go the other way: `:catalogue` and `:voltages`
+  leave its `__init__.py` out, so a program that holds them alone imports
+  the package as a namespace package, and one that holds `:signoff` too
+  as a regular one, alike only while `__init__.py` imports nothing.
+  *Proposal:* each package's `__init__.py` in a library of its own, which
+  its other libraries depend on, and a lint that refuses an import in it.
 - **Rails joined along their line must be as tall, which nothing says**
   (!262). The Miller OTA's frames aligned at their top rows' tops on
   gf180mcuD, until !268, and one `m2` run joined the core's top rail to
@@ -888,6 +911,36 @@ history.
 
 ## Tooling and iteration time
 
+- **A check's figure in the descriptor reruns every program** (!282).
+  Every layout generator, planner and check's program loads both PDKs'
+  descriptors, so an edit of a figure that only a check reads, as 6a's
+  voltage figures, reruns every layout and every action that loads one,
+  though no output changes: on the blocks' targets, 49 layouts (268
+  CPU-s), their DRC, LVS, extraction, matching, symmetry and
+  electromigration reports (1,350 CPU-s), the spec, symmetry and
+  electromigration pools' 1,155 planning actions (5,400 CPU-s) and 555
+  merges (1,880 CPU-s), and 94 spec reports (530 CPU-s): about 9,400
+  CPU-s, 7,900 of them in checks whose code 6a didn't touch, for figures
+  that the voltage reports alone read (140 CPU-s). *Proposal* (!282's
+  review): the answers of `Pdk.signoff` that only checks read, every
+  hazard but `tap_distance`, by which the rows draw (`Tech.tap_distance`),
+  in a `<pdk>_signoff.textproto` of a library that only the checks'
+  programs and the tests depend on. It changes 2a's `Pdk.signoff`, which
+  the user decided, so it waits for the user; step 6c, which changes the
+  descriptors anyway, is where it would cost least.
+- **Nothing says which of a run's actions ran, by mnemonic** (!282).
+  Showing that a change simulates nothing again, as the merge requests of
+  proposals/signoff.md do, means telling the solver actions
+  (`LedareSimulate`) that ran from the cache hits. Bazel's summary counts
+  processes, not by mnemonic, and its `--execution_log_compact_file` is a
+  zstd stream of `ExecLogEntry` messages (Bazel's
+  src/main/protobuf/spawn.proto), which no tool here reads; 6a decoded it
+  with a script outside git, which found 420 `LedareSimulate` that ran, in
+  the 21 sky130A pools whose supplies changed and none of gf180mcuD's.
+  An action that the local action cache satisfies isn't in the log at
+  all. *Proposal:* a binary in tools/ that summarises a compact execution
+  log by mnemonic and target, what ran and what a cache satisfied, with
+  their time, which a merge request's "what reruns" cites.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap

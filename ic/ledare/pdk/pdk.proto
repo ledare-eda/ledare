@@ -540,9 +540,7 @@ message Signoff {
   // Each n-well on the highest potential and the substrate on the lowest
   // (GF180MCU's LU.9 and LU.10).
   Hazard well_bias = 3;
-  // The voltages across each device's terminals, at the use's supplies,
-  // in its DC states and over its activities.
-  Hazard voltages = 4;
+  Voltages voltages = 4;
   // A resistor's current per um of its width.
   Hazard resistor_currents = 5;
   // An n-well on a net above a voltage, without the marker of
@@ -664,6 +662,84 @@ message TapRule {
 message TapStep {
   int64 well_space_nm = 1;
   int64 distance_nm = 2;
+}
+
+// What the voltage check holds the voltages across each device's terminals
+// to, at the use's supplies, in its DC states and, from signoff.md's step 7,
+// over its activities (ic/ledare/layout/signoff/voltages.py). No layout
+// generator reads it.
+message Voltages {
+  oneof answer {
+    VoltageFigures limits = 1;
+    DeckRules deck = 2;
+    Unchecked unchecked = 3;
+  }
+  bool guideline = 4;
+  // Where `limits` come from ("GF180MCU design manual, 14.1"); required with
+  // them.
+  string source = 5;
+}
+
+// A figure for each pair of terminals of each class of the descriptor's
+// devices, or why the source gives none.
+message VoltageFigures {
+  // What the figures are, which the report and the sign-off table say.
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    // Limits for a device's life, as GF180MCU's design manual states them.
+    RELIABILITY = 1;
+    // Where the PDK's models are valid, as SKY130's device details state
+    // them: no limits for a device's life, but beyond them a simulation is
+    // outside what its models were fitted to, and a spec's result there
+    // means nothing.
+    MODEL_VALIDITY = 2;
+  }
+  Kind kind = 1;
+  // One for each `DeviceClass`, `ResistorClass` and `CapacitorClass` of the
+  // descriptor, by its name, and for no other.
+  repeated MosfetVoltages mosfets = 2;
+  repeated PassiveVoltages resistors = 3;
+  repeated PassiveVoltages capacitors = 4;
+}
+
+// A device class's figures, for each polarity of its MOSFETs.
+message MosfetVoltages {
+  string device_class = 1;
+  TerminalVoltages nmos = 2;
+  TerminalVoltages pmos = 3;
+}
+
+// A MOSFET's figures, each the most of a magnitude, whatever the sign: a
+// switch whose gate is below its source, or a MOSFET whose drain and source
+// swap, is within a source's range "from 0" by its magnitude, as its models
+// still hold there (signoff.md, "Safe operating voltages").
+message TerminalVoltages {
+  // |V_GS|, |V_GD| and |V_GB|.
+  VoltageFigure gate_source = 1;
+  VoltageFigure gate_drain = 2;
+  VoltageFigure gate_body = 3;
+  // |V_DS|.
+  VoltageFigure drain_source = 4;
+  // Each body junction's, at the source and at the drain: how far the body
+  // may be above the terminal of an NMOS, below that of a PMOS (forward),
+  // and the other way (reverse).
+  VoltageFigure forward_bias = 5;
+  VoltageFigure reverse_bias = 6;
+}
+
+// A resistor class's or a capacitor class's figure.
+message PassiveVoltages {
+  string device_class = 1;
+  // Between its two terminals, a and b.
+  VoltageFigure across = 2;
+}
+
+// A figure that the source states, or why it gives none.
+message VoltageFigure {
+  oneof figure {
+    Voltage at_most = 1;
+    Unchecked unchecked = 2;
+  }
 }
 
 // What the electromigration check holds a layout's wires and cuts to, and

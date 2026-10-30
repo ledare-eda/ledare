@@ -19,7 +19,10 @@ ledare_variant(
     parameters_files = {"gf180mcuD": "wide.textproto"},
     requirements = {"gf180mcuD": {"max_area": {"square_meters": 50e-12}}},
     requirements_files = {"gf180mcuD": "wide_requirements.textproto"},
-    unchecked = {"electromigration": NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": NOTHING_TO_READ,
+        "voltages": NOTHING_TO_READ,
+    },
 )
 
 py_test(
@@ -99,7 +102,10 @@ block_info_test(
     spec = "ic.ledare.variant_test.sized_spec:SizedSpec",
     symmetry_simulations = json.encode(simulation_schedule(stages = 3)),
     target_under_test = ":sized_wide",
-    unchecked = {"electromigration": NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": NOTHING_TO_READ,
+        "voltages": NOTHING_TO_READ,
+    },
 )
 
 # A variant that is unfinished: its use asks for what only the schematic
@@ -115,7 +121,10 @@ ledare_variant(
     }}}},
     parameters = {"gf180mcuD": {}},
     requirements = {"gf180mcuD": {"schematic_only": True}},
-    unchecked = {"electromigration": NOTHING_TO_READ},
+    unchecked = {
+        "electromigration": NOTHING_TO_READ,
+        "voltages": NOTHING_TO_READ,
+    },
 )
 
 # A block that would use it.

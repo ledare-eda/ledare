@@ -46,16 +46,18 @@ max_supply_current { amperes: 33e-6 }
 max_area { square_meters: 415e-12 }
 
 # Where the use's chip runs for its lifetime, at which the electromigration
-# check holds the layout's wires and cuts to the PDK's limits. No use states
-# its lifetime or its supply, so these are 90 C, the only temperature that
-# SKY130's source of limits covers (its standard cells' tech LEF;
+# check holds the layout's wires and cuts to the PDK's limits, and the
+# voltage check its devices to the PDK's figures. No use states its lifetime
+# or its supply, so these are 90 C, the only temperature that SKY130's
+# source of limits covers (its standard cells' tech LEF;
 # ic/ledare/pdk/sky130A.textproto), a cooler life than the 125 C at which
 # the gf180mcuD uses are held, the hottest at which any block's spec checks
 # that it works, and the supply's tolerance in `pvt`
-# (ic/ledare/spec/conditions.py), 0.9 to 1.1 of the nominal
-# (ic/ledare/docs/proposals/done/electromigration.md, "The temperature and
-# the supplies").
+# (ic/ledare/spec/conditions.py), 0.9 of the nominal, up to 1.083 of it,
+# 1.95 / 1.8, beyond which SKY130's models of its 1.8 V devices aren't
+# valid (ic/ledare/docs/proposals/signoff.md, decision 3;
+# done/electromigration.md, "The temperature and the supplies").
 lifetime {
   temperature { celsius: 90 }
-  supply_scales: [0.9, 1.0, 1.1]
+  supply_scales: [0.9, 1.0, 1.083]
 }
