@@ -44,14 +44,11 @@ wiring's (signoff.md, "The schematic's voltages, not the layout's").
 
 The report (`VoltagesReport`, voltages_report.proto) says what ran: the
 figures' kind and source, the conditions, the use's highest supply, the DC
-states and the activities read, and every item measured, by its
-name in `known_violations` (`item`): a device and a quantity, "M3: V_GS",
-a placed block's device by its instance's path, "X1:M3: V_GS"
-(`items.device`), or a class and its supply, "core: supply"; and what the
-spec declares and refuses, which the test holds the target's opt-out to.
-The test's verdict is voltages_reading.py's, a library apart, which no
-action's program contains, and which doesn't judge the activities' items
-yet (its `TRANSIENTS_UNJUDGED`); the action's program is voltages_main.py.
+states and the activities read, and every item measured, by its name in
+`known_violations` (`item`): a device and a quantity, "M3: V_GS", a placed
+block's device by its instance's path, "X1:M3: V_GS" (`items.device`), or a
+class and its supply, "core: supply"; and what the spec declares and
+refuses. The action's program is voltages_main.py.
 """
 
 from __future__ import annotations

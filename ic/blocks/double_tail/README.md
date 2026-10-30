@@ -627,13 +627,25 @@ apart, no wire carried more than at 0.8 or in the smallest input's runs
 | The block | 0.42: `vss`'s `m1` strap, 0.23 µm, 0.282 mA/µm on average, at sf and 1.1 of the supply, deciding negative at half of it | 0.60: `vdd`'s `via1` where its `m2` track lands on its strap, 0.173 mA in one direction, at sf and 1.083, negative at half the supply, low resistances |
 | Next | 0.41: an `m1` stub, 0.23 µm, where it meets `vdd`'s rail, 0.274 mA/µm, at ff, a large input negative at 0.8 of the supply (0.39 with the smallest input alone); 0.37 `vdd`'s `via1` and `via2`, 0.066 mA | 0.57: that `m2` track, 0.14 µm, 3.45 mA/µm RMS; 0.56 `vss`'s `m1` strap, 3.42 mA/µm RMS |
 
-So the layout passes, and lists nothing in `known_violations`; its supplies'
-least-width wires on sky130A are the nearest their limits, which a
-`width` on `vdd` and `vss` would widen. The test's pool simulates 90
-transients a PDK, 12.8 s of CPU each on sky130A before !253 and 0.44 s
-on gf180mcuD. The test solves every time of the six activities' periods:
-32 s on gf180mcuD and 45 s on sky130A at a load of 7 to 14, 37 and 50 s
-at a suite's load near 40, so its size is medium (BUILD.bazel).
+So the layout passes, and lists no electromigration shortfall in
+`known_violations`; its supplies' least-width wires on sky130A are the
+nearest their limits, which a `width` on `vdd` and `vss` would widen. The
+test's pool simulates 90 transients a PDK, 12.8 s of CPU each on sky130A
+before !253 and 0.44 s on gf180mcuD. The test solves every time of the six
+activities' periods: 32 s on gf180mcuD and 45 s on sky130A at a load of 7
+to 14, 37 and 50 s at a suite's load near 40, so its size is medium
+(BUILD.bazel).
+
+Over the same activities, the voltage test finds 26 items beyond their
+figures on gf180mcuD, at 1.1 of the supply alone, the worst M9's gate to
+source and M10's drain to source, 3.90 V, 1.074 of 3.63 V; and 37 on
+sky130A, the worst M9's, M10's and M11's junctions forward-biased 0.33 V,
+3.28 of SKY130's 0.1 V, and M7's and M8's gate to source 2.25 V, 1.153 of
+1.95 V. `known_violations` lists each (`_EXCURSIONS` in BUILD.bazel). They
+depend on the activities' ideal clock edges, 2 % of a period, as no use
+states what drives `clk` and `clkb`, and a gate's edge adds items: driven
+by the buffer, the clocks give 38 and 45 (a probe; proposals/signoff.md,
+step 7), so the listing is no bound.
 
 ## Matching
 

@@ -200,10 +200,14 @@ gives the blocks around its capacitor array, `SAR_ADC` in
 (specs.md, "What a use requires of a block is data"). A value that only
 one BUILD file uses is a constant there: the buffer's load, `_LOAD` in
 `ic/blocks/buffer/BUILD.bazel`, which the buffer and its second stage,
-declared beside it, both take. Such a file declares requirements, so it
-lives in the `requirements/` directory of the block whose use it states,
-beside that block's requirement files: the SAR ADC's budget, as the
-converter is no block yet, with the capacitor array that it is for.
+declared beside it, both take. A file that declares requirements lives in
+the `requirements/` directory of the block whose use it states, beside
+that block's requirement files: the SAR ADC's budget, as the converter is
+no block yet, with the capacitor array that it is for. A file of reasons
+that several blocks' listings share lives in `ic/blocks`, as no one block
+owns it: `ic/blocks/voltages.bzl`, whose `excursions` gives the switching
+blocks' excursions their reasons (verification.md, "A switching block
+lists each excursion of its activities, ...").
 Values compose by plain dicts and small functions, such as one for a
 shared default, with nothing like GCL's inheritance or late binding, so
 that a value is what its dict says; a wrong one fails when the block's

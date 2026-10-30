@@ -345,6 +345,17 @@ history.
   spec gets apart from the block's, which the children test accepts in the
   benches alone, and whose code only the spec's actions and the pools
   load.
+- **One excursion is many entries of a listing** (!288). An overshoot of
+  one node puts each quantity of every device on it over its figure at
+  once, a gate's V_GS, V_GD and V_GB beside its driver's V_DS, so the five
+  switching targets list 189 entries, device by device, for far fewer
+  events, and an author can't tell from the report which entries share a
+  cause: the double tail's 26 on gf180mcuD take seven values, a few nodes
+  and their mirror images kicked past 3.63 V. *Proposal:* each finding
+  names the net and the time that put it at its worst (the report has the
+  time, `time_s`, not the net), so that the summary groups the items by
+  node and a reason can be given once per node, the entries staying an
+  item each, as decision 1's form has them.
 
 ## Footguns
 
@@ -1036,6 +1047,13 @@ history.
   *Proposal:* a tool in tools/ that compares two output trees' pools by
   their results' names, which a merge request's "what reruns" cites
   beside the execution log's summary by mnemonic.
+- **Prose in a check's program reruns the check** (!288). 7b changed no
+  code of the voltage check's action, but its module docstring said that
+  the activities weren't judged yet, so correcting it reran all 49 voltage
+  reports (145 s), where the listings and the test's verdict rerun tests
+  alone. *Proposal:* a check's program's docstrings say what the program
+  measures, and what a test makes of it is said in the test's library and
+  in decisions/verification.md, which no action loads.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap

@@ -1,6 +1,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "ledare_block", "ledare_variant")
 
@@ -91,6 +92,78 @@ py_proto_library(
     deps = [":buffer_proto"],
 )
 
+# What the second stage's activity, from copies of itself, and the buffer's,
+# from copies of its first stage, put beyond the voltage figures that hold
+# DC (decisions/verification.md, "A switching block lists each excursion of
+# its activities, ..."), by PDK: each item that the voltage test finds over
+# its figure, a device and a quantity, a stage's by the path of its
+# instance, with its `at_most`, two of its tolerances above its worst ratio,
+# rounded up to a hundredth (voltages_reading.py's `at_most`), as the test's
+# failure prints it (README.md, "Electromigration"). The reasons are
+# ic/blocks/voltages.bzl's.
+_INVERTER_X3_EXCURSIONS = {
+    "gf180mcuD": {
+        "MN: V_DS": 1.03,
+        "MN: V_GB": 1.05,
+        "MN: V_GD": 1.05,
+        "MN: V_GS": 1.05,
+        "MP: V_DS": 1.02,
+        "MP: V_GB": 1.04,
+        "MP: V_GD": 1.05,
+        "MP: V_GS": 1.04,
+    },
+    "sky130A": {
+        "MN: V_DS": 1.03,
+        "MN: V_GD": 1.09,
+        "MN: V_GS": 1.09,
+        "MN: reverse V_DB": 1.03,
+        "MP: V_DS": 1.02,
+        "MP: V_GD": 1.09,
+        "MP: V_GS": 1.05,
+        "MP: reverse V_DB": 1.02,
+    },
+}
+
+_BUFFER_EXCURSIONS = {
+    "gf180mcuD": {
+        "X1:MN: V_DS": 1.04,
+        "X1:MN: V_GB": 1.05,
+        "X1:MN: V_GD": 1.05,
+        "X1:MN: V_GS": 1.05,
+        "X1:MP: V_DS": 1.03,
+        "X1:MP: V_GB": 1.04,
+        "X1:MP: V_GD": 1.05,
+        "X1:MP: V_GS": 1.04,
+        "X2:MN: V_DS": 1.02,
+        "X2:MN: V_GB": 1.04,
+        "X2:MN: V_GD": 1.04,
+        "X2:MN: V_GS": 1.04,
+        "X2:MP: V_DS": 1.02,
+        "X2:MP: V_GB": 1.03,
+        "X2:MP: V_GD": 1.04,
+        "X2:MP: V_GS": 1.03,
+    },
+    "sky130A": {
+        "X1:MN: V_DS": 1.07,
+        "X1:MN: V_GD": 1.09,
+        "X1:MN: V_GS": 1.1,
+        "X1:MN: reverse V_DB": 1.07,
+        "X1:MP: V_DS": 1.04,
+        "X1:MP: V_GD": 1.09,
+        "X1:MP: V_GS": 1.06,
+        "X1:MP: forward V_DB": 1.22,
+        "X1:MP: reverse V_DB": 1.04,
+        "X2:MN: V_DS": 1.03,
+        "X2:MN: V_GD": 1.07,
+        "X2:MN: V_GS": 1.07,
+        "X2:MN: reverse V_DB": 1.03,
+        "X2:MP: V_DS": 1.02,
+        "X2:MP: V_GD": 1.07,
+        "X2:MP: V_GS": 1.04,
+        "X2:MP: reverse V_DB": 1.02,
+    },
+}
+
 # The second stage: the inverter three times as wide, with the buffer's
 # load, rate and lifetime, _SHARED, and the limits of its files
 # (requirements/inverter_x3/, whose comments say why each is what it is):
@@ -100,6 +173,10 @@ py_proto_library(
 ledare_variant(
     name = "inverter_x3",
     block = "//ic/blocks/inverter",
+    known_violations = {
+        pdk: {"voltages": voltages}
+        for pdk, voltages in excursions(_INVERTER_X3_EXCURSIONS, "gates").items()
+    },
     parameters = {
         "gf180mcuD": {
             "wn": {"um": 3.0},
@@ -144,6 +221,10 @@ ledare_block(
         "second": ":inverter_x3",
     },
     generator = "buffer:buffer",
+    known_violations = {
+        pdk: {"voltages": voltages}
+        for pdk, voltages in excursions(_BUFFER_EXCURSIONS, "gates").items()
+    },
     layout = "buffer_layout:buffer_layout",
     # No values of its own: its stages' are all its parameters.
     parameters = {pdk: {} for pdk in _PDKS},

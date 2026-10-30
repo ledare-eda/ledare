@@ -1052,8 +1052,8 @@ The voltage test holds the voltages across the block's devices'
 terminals to the PDK's figures (`signoff.voltages` in its descriptor):
 GF180MCU's design manual's reliability limits, SKY130's ranges where its
 models are valid, which its report labels so. First the highest supply
-that the use states against every class of the block's devices, as no
-DC node of a block that its bench drives from its supplies leaves them;
+that the use states against every class of the block's devices, as no DC
+node of a block that its bench drives from its supplies leaves them;
 then each device's terminals at each DC state that the spec declares, at
 every condition of the electromigration test's simulations, which it
 reads, simulating nothing of its own (ic/ledare/layout/signoff/
@@ -1063,13 +1063,20 @@ forward and reverse bias, and a resistor's or a capacitor's across it;
 one that the PDK doesn't give (SKY130's gate to body) is reported
 unchecked with why. It passes if what exceeds its figure is exactly what
 `known_violations` lists for `voltages`, a device and a quantity,
-`M3: V_GS`, or a class and its supply, `core: supply`, with the worst
-ratio that it accepts and why; a target that opts out of the
-electromigration test opts out of it too, `unchecked = {"voltages":
-"why"}`. It also holds each device's terminals at every time of each
-activity's period to the same figures, which its report and its summary
-give, worst first, and which it doesn't fail on until the switching
-blocks list theirs (proposals/signoff.md, step 7).
+`M3: V_GS`, or a class and its supply, `core: supply`, with the worst ratio
+that it accepts and why; a target that opts out of the electromigration
+test opts out of it too, `unchecked = {"voltages": "why"}`. It also
+holds each device's terminals at every time of each activity's period to
+the same figures, an item by its worst at a DC state or over a period.
+Where it fails, it prints what the target would list to accept what it
+found, each item with its `at_most`, two of its tolerances above its
+ratio, rounded up to a hundredth, in the form in which the switching
+blocks state theirs, `_EXCURSIONS` in their BUILD.bazel, which
+`excursions` of ic/blocks/voltages.bzl makes entries of, with the reason
+of each PDK and cause and the stimulus that they depend on; a block that
+lists another item gives it a why
+([decisions/verification.md](decisions/verification.md#the-voltage-check),
+"A switching block lists each excursion of its activities, ...").
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
