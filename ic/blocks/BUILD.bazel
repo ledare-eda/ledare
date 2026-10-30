@@ -20,6 +20,15 @@ py_library(
     srcs = ["process.py"],
 )
 
+# What drives a logic block's input in its activity, in place of the driver
+# that no use states: copies of the gate that the input drives, which the
+# inverter's and the buffer's specs place in their activities' testbenches.
+py_library(
+    name = "drivers",
+    srcs = ["drivers.py"],
+    deps = ["//ic/ledare/schematic"],
+)
+
 # The switched-capacitor stage in front of the SAR ADC stepping without
 # pause, which its amplifiers' specs (the folded cascode's, the Miller
 # OTA's) declare as their activity.

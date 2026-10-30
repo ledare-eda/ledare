@@ -43,6 +43,7 @@ ledare_block(
     spec = "inverter_spec:InverterSpec",
     deps = [
         ":inverter_py_pb2",
+        "//ic/blocks:drivers",
         "//ic/ledare/layout/routing/pictures",
     ],
 )

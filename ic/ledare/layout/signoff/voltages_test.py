@@ -1,25 +1,29 @@
 """Tests voltages.py: a device's quantities, the figures that hold them on
 both PDKs, the use's highest supply against each class, each device's worst
-at the DC states, and the report of a target, with voltages made up for it
-or, for the inverter of Ledare's electromigration tests, simulated in
-process; and the action's program (voltages_main.py)."""
+at the DC states and over the activities' periods, and the report of a
+target, with voltages made up for it or, for the inverter of Ledare's
+electromigration tests, simulated in process; and the action's program
+(voltages_main.py)."""
 
 from __future__ import annotations
 
 import math
 import tempfile
 import unittest
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from google.protobuf import text_format
 
 from ic.ledare import units_pb2
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout.electromigration.entering import At
 from ic.ledare.layout.electromigration.simulation import (
+    VoltageReadings,
     Voltages,
+    VoltageWaveforms,
     conditions_of,
     simulated_voltages,
 )
@@ -39,6 +43,7 @@ from ic.ledare.layout.signoff import (
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
+from ic.ledare.sim.simulator import STATIC_RELTOL, TRANSIENT_RELTOL
 from ic.ledare.spec.conditions import SUPPLY_CLASS, Condition, supply_cap
 from ic.ledare.spec.spec import Spec
 
@@ -183,7 +188,7 @@ class SupplyTest(unittest.TestCase):
         self.assertAlmostEqual(core.ratio, 1)
         # The Op's tolerance there, of a node at 3.63 V against ground: 1e-6
         # of 3.63 V, and 1 uV for each node.
-        self.assertAlmostEqual(voltages.tolerance(3.63, 0.0), 5.63e-6)
+        self.assertAlmostEqual(voltages.tolerance(3.63, 0.0, STATIC_RELTOL), 5.63e-6)
         nudged = voltages.supply_findings(_limits(GF180), [NMOS], 3.63 + 4e-6)
         self.assertFalse(nudged[0].over)
         self.assertTrue(
@@ -219,17 +224,17 @@ class SupplyTest(unittest.TestCase):
         infinitely over."""
         found = voltages.held
         zero = pdk_pb2.VoltageFigure(at_most=units_pb2.Voltage(volts=0))
-        within = voltages.tolerance(0.0, 0.0)
+        within = voltages.tolerance(0.0, 0.0, STATIC_RELTOL)
         self.assertAlmostEqual(within, 2e-6)
         finding = voltages_report_pb2.VoltageFinding(volts=0.01)
-        found(finding, zero, "x", within)
+        found(finding, zero, "x", 0.01 - within)
         self.assertTrue(finding.over)
         self.assertEqual(finding.ratio, math.inf)
         finding = voltages_report_pb2.VoltageFinding(volts=1e-6)
-        found(finding, zero, "x", within)
+        found(finding, zero, "x", 1e-6 - within)
         self.assertEqual((finding.over, finding.ratio), (False, 0.0))
         with self.assertRaisesRegex(voltages.VoltagesError, "no figure of x, nor why"):
-            found(finding, pdk_pb2.VoltageFigure(), "x", within)
+            found(finding, pdk_pb2.VoltageFigure(), "x", 0.0)
 
     def test_a_difference_is_held_within_both_nodes_tolerance(self) -> None:
         """A quantity is the difference of two nodes' voltages, each
@@ -238,9 +243,11 @@ class SupplyTest(unittest.TestCase):
         1.95 V and 2 uV, 3.95 uV, so that 3 uV over sky130A's 1.95 V meets
         it and 5 uV doesn't."""
         volts = {"d": -0.5, "g": 1.45, "s": 0.0, "b": 0.0}
-        within = voltages.tolerances(NMOS, volts)
-        self.assertAlmostEqual(within["V_GD"], 3.95e-6)
-        self.assertAlmostEqual(within["V_GS"], 3.45e-6)
+        within = voltages.tolerances(
+            NMOS, {t: np.array([v]) for t, v in volts.items()}, STATIC_RELTOL
+        )
+        self.assertAlmostEqual(float(within["V_GD"][0]), 3.95e-6)
+        self.assertAlmostEqual(float(within["V_GS"][0]), 3.45e-6)
         for over, expected in ((3e-6, False), (5e-6, True)):
             states: dict[At, Voltages] = {
                 At("s", "tt"): {"M1": {**volts, "g": 1.45 + over}}
@@ -313,18 +320,124 @@ class TerminalsTest(unittest.TestCase):
             )
 
 
-def _midway(
-    spec: Spec[Any, Any], conditions: Sequence[Condition]
-) -> Mapping[At, Voltages]:
+class TransientsTest(unittest.TestCase):
+    """Part 3: each device's worst of each quantity over the activities'
+    periods, at every time, held to the figure that holds it at DC."""
+
+    # A period of 4 ns, at 0.5 ns steps from 2 ns.
+    TIMES = np.arange(2e-9, 6.01e-9, 0.5e-9)
+
+    def _period(
+        self, gate: Sequence[float], drain: Sequence[float]
+    ) -> VoltageWaveforms:
+        zeros = np.zeros(len(self.TIMES))
+        return VoltageWaveforms(
+            self.TIMES,
+            {"M1": {"d": np.array(drain), "g": np.array(gate), "s": zeros, "b": zeros}},
+        )
+
+    def test_the_worst_time_and_where(self) -> None:
+        """The worst of each quantity over every time of every activity at
+        every condition, the earliest where several are as bad, and how far
+        into its period."""
+        rising = [0.0, 0.0, 1.0, 1.9, 2.1, 1.95, 1.95, 1.0, 0.0]
+        periods = {
+            At("rising", "tt"): self._period(rising, [1.8] * 9),
+            At("rising", "ff"): self._period(rising, [1.8] * 9),
+            At("falling", "tt"): self._period([0.5] * 9, [1.0] * 8 + [2.0]),
+        }
+        found = {
+            f.quantity: f
+            for f in voltages.transient_findings(
+                _limits(SKY130), [("M1", (), NMOS)], periods
+            )
+        }
+        self.assertEqual(list(found), list(voltages.MOSFET))
+        gs = found["V_GS"]
+        self.assertEqual(
+            (gs.item, gs.volts, gs.state, gs.condition, gs.over),
+            ("M1: V_GS", 2.1, "rising", "tt", True),
+        )
+        self.assertAlmostEqual(gs.time_s, 1e-9)
+        self.assertAlmostEqual(gs.ratio, 2.1 / 1.95)
+        ds = found["V_DS"]
+        self.assertEqual((ds.volts, ds.state, ds.over), (2.0, "falling", True))
+        self.assertAlmostEqual(ds.time_s, 4e-9)
+        self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
+
+    def test_a_time_is_held_within_the_transients_tolerance(self) -> None:
+        """A transient converges each node to its own reltol, 1e-3, not the
+        Op's: a gate 1.9 mV over sky130A's 1.95 V, against a source at 0,
+        meets it, within 1e-3 of 1.95 V and 2 uV, 1.952 mV; 2.1 mV over
+        doesn't."""
+        self.assertEqual(TRANSIENT_RELTOL, 1e-3)
+        self.assertAlmostEqual(
+            voltages.tolerance(1.95, 0.0, TRANSIENT_RELTOL), 1.952e-3
+        )
+        for over, expected in ((1.9e-3, False), (2.1e-3, True)):
+            gate = [0.0] * 4 + [1.95 + over] + [0.0] * 4
+            (gs, *_) = voltages.transient_findings(
+                _limits(SKY130),
+                [("M1", (), NMOS)],
+                {At("rising", "tt"): self._period(gate, [0.0] * 9)},
+            )
+            with self.subTest(over=over):
+                self.assertEqual(gs.over, expected)
+
+    def test_over_at_any_time_not_only_the_worsts(self) -> None:
+        """A quantity is over its figure where it is beyond it by more than
+        its tolerance at any time: a drain 1.9535 V over a source at 1 V
+        meets sky130A's 1.95 V within its 3.96 mV, and 1.9525 V over a source
+        at 0, lower, is beyond its 1.95 mV; the worst reported is the
+        first."""
+        times = np.array([0.0, 1e-9])
+        period = VoltageWaveforms(
+            times,
+            {
+                "M1": {
+                    "d": np.array([2.9535, 1.9525]),
+                    "g": np.zeros(2),
+                    "s": np.array([1.0, 0.0]),
+                    "b": np.zeros(2),
+                }
+            },
+        )
+        ds = next(
+            f
+            for f in voltages.transient_findings(
+                _limits(SKY130), [("M1", (), NMOS)], {At("rising", "tt"): period}
+            )
+            if f.quantity == "V_DS"
+        )
+        self.assertAlmostEqual(ds.volts, 1.9535)
+        self.assertTrue(ds.HasField("time_s"))
+        self.assertEqual(ds.time_s, 0.0)
+        self.assertTrue(ds.over)
+
+    def test_a_device_missing_from_a_period(self) -> None:
+        with self.assertRaisesRegex(
+            voltages.VoltagesError, "rising at tt gives no voltages of M1's terminals"
+        ):
+            voltages.transient_findings(
+                _limits(SKY130),
+                [("M1", (), NMOS)],
+                {At("rising", "tt"): VoltageWaveforms(self.TIMES, {})},
+            )
+
+
+def _midway(spec: Spec[Any, Any], conditions: Sequence[Condition]) -> VoltageReadings:
     """The inverter's input at half the supply at every condition, its
     output at a third of it."""
-    return {
-        At("midway", c.describe()): {
-            "MP": {"d": c.vdd / 3, "g": c.vdd / 2, "s": c.vdd, "b": c.vdd},
-            "MN": {"d": c.vdd / 3, "g": c.vdd / 2, "s": 0.0, "b": 0.0},
-        }
-        for c in conditions
-    }
+    return VoltageReadings(
+        {
+            At("midway", c.describe()): {
+                "MP": {"d": c.vdd / 3, "g": c.vdd / 2, "s": c.vdd, "b": c.vdd},
+                "MN": {"d": c.vdd / 3, "g": c.vdd / 2, "s": 0.0, "b": 0.0},
+            }
+            for c in conditions
+        },
+        {},
+    )
 
 
 class MeasureTargetTest(unittest.TestCase):
@@ -371,23 +484,45 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertEqual(gb.unchecked, "SkyWater's ranges give none")
 
     def test_an_activity_alone(self) -> None:
-        """Part 1 alone, and the activity named unchecked until step 7;
-        nothing read of the pool."""
+        """Part 1 and part 3: the activity's every time, its output kicked
+        0.4 V above the rail, beyond the figures of both drains to their low
+        gates and of the NMOS's drain to its source at the highest supply,
+        which part 1 alone can't see; no DC state."""
 
-        def unread(
+        def kicked(
             spec: Spec[Any, Any], conditions: Sequence[Condition]
-        ) -> Mapping[At, Voltages]:
-            raise AssertionError("nothing to read")
+        ) -> VoltageReadings:
+            times = np.array([1e-9, 1.5e-9, 2e-9])
+            found: dict[At, VoltageWaveforms] = {}
+            for c in conditions:
+                low, rail = np.zeros(3), np.full(3, c.vdd)
+                output = np.array([0.0, c.vdd + 0.4, c.vdd])
+                found[At("cycling", c.describe())] = VoltageWaveforms(
+                    times,
+                    {
+                        "MP": {"d": output, "g": low, "s": rail, "b": rail},
+                        "MN": {"d": output, "g": low, "s": low, "b": low},
+                    },
+                )
+            return VoltageReadings({}, found)
 
         report = voltages.measure_target(
-            "inverter", GF180, inverter_spec(cls=LogicSpec), "//t:inverter", unread
+            "inverter", GF180, inverter_spec(cls=LogicSpec), "//t:inverter", kicked
         )
         self.assertEqual(report.error, "")
         self.assertEqual(list(report.activities), ["cycling"])
-        self.assertIn("step 7", report.activities_unchecked)
         self.assertEqual(list(report.states), [])
         self.assertEqual([f.item for f in report.supplies], ["core: supply"])
         self.assertEqual(list(report.terminals), [])
+        self.assertEqual(len(report.transients), 2 * len(voltages.MOSFET))
+        over = {f.item: f for f in report.transients if f.over}
+        self.assertEqual(sorted(over), ["MN: V_DS", "MN: V_GD", "MP: V_GD"])
+        ds = over["MN: V_DS"]
+        self.assertAlmostEqual(ds.volts, 3.63 + 0.4)
+        self.assertEqual(
+            (ds.state, ds.condition), ("cycling", "tt, 125 °C, vdd 3.63 V")
+        )
+        self.assertAlmostEqual(ds.time_s, 0.5e-9)
 
     def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
         idle = voltages.measure_target(
@@ -422,6 +557,25 @@ class MeasureTargetTest(unittest.TestCase):
         self.assertIn("answers the voltages by nothing", unset.error)
         self.assertEqual(list(unset.supplies), [])
 
+    def test_an_activity_simulated_in_process(self) -> None:
+        """The inverter's input cycling, as the pool's benches simulate it,
+        at two conditions: its gates from rail to rail, its sources and
+        bodies on the rails, every quantity measured over the period."""
+        spec = inverter_spec(cls=LogicSpec)
+        conditions = conditions_of(spec, Tech(GF180), "//t:inverter")[:2]
+
+        def two(spec: Spec[Any, Any], _: Sequence[Condition]) -> VoltageReadings:
+            return simulated_voltages(spec, conditions)
+
+        report = voltages.measure_target("inverter", GF180, spec, "//t:inverter", two)
+        self.assertEqual(report.error, "")
+        found = {f.item: f for f in report.transients}
+        self.assertEqual(len(found), 2 * len(voltages.MOSFET))
+        self.assertAlmostEqual(found["MN: V_GS"].volts, 3.3, delta=1e-6)
+        self.assertEqual(found["MN: V_GS"].condition, "tt, 125 °C, vdd 3.3 V")
+        self.assertAlmostEqual(found["MP: reverse V_SB"].volts, 0, delta=1e-6)
+        self.assertGreater(found["MN: V_DS"].volts, 3.3)
+
     def test_simulated_in_process(self) -> None:
         """The inverter at its input's half the supply, as the pool's benches
         simulate it, at two conditions: its gates at half the supply, its
@@ -429,7 +583,7 @@ class MeasureTargetTest(unittest.TestCase):
         spec = inverter_spec()
         conditions = conditions_of(spec, Tech(GF180), "//t:inverter")[:2]
 
-        def two(spec: Spec[Any, Any], _: Sequence[Condition]) -> Mapping[At, Voltages]:
+        def two(spec: Spec[Any, Any], _: Sequence[Condition]) -> VoltageReadings:
             return simulated_voltages(spec, conditions)
 
         report = voltages.measure_target("inverter", GF180, spec, "//t:inverter", two)

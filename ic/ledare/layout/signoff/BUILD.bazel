@@ -94,8 +94,9 @@ py_proto_library(
 
 # The voltages across each device's terminals against the PDK's figures, at
 # the use's supplies: the highest supply against each class, and each
-# device's terminals at the DC states that the electromigration check's pool
-# simulates, which it reads with that pool's code alone (its `:simulation`).
+# device's terminals at the DC states and over the activities' periods that
+# the electromigration check's pool simulates, which it reads with that
+# pool's code alone (its `:simulation`).
 # A library of its own, as the catalogue is, so that the check's action
 # holds none of the catalogue, which the DRC test judges by, nor any test's
 # verdict.
@@ -115,6 +116,7 @@ py_library(
         "//ic/ledare/pdk:pdk_py_pb2",
         "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
+        "@pypi//numpy",
     ],
 )
 
@@ -312,8 +314,8 @@ py_test(
 )
 
 # The conformance suite's fixtures: a layout per hazard that breaks it,
-# drawn from a PDK's rules, and the voltage check's devices and DC states
-# beyond its descriptor's figures.
+# drawn from a PDK's rules, and the voltage check's devices, DC states and
+# activities' periods beyond its descriptor's figures.
 py_library(
     name = "fixtures",
     testonly = True,
@@ -328,6 +330,7 @@ py_library(
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
         "//ic/ledare/schematic:parts",
+        "@pypi//numpy",
     ],
 )
 

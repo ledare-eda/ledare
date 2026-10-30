@@ -1,8 +1,8 @@
 """Tests simulation.py: a DC state's and an activity's currents simulated
 at every MOSFET corner with every passive corner and each supply through
-the pool's benches, in process, and read from them, and a DC state's
-terminals' voltages, which the voltage check reads; and what a spec
-declares, the conditions, and the pool's benches."""
+the pool's benches, in process, and read from them, and a DC state's and an
+activity's terminals' voltages, which the voltage check reads; and what a
+spec declares, the conditions, and the pool's benches."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ic.ledare.layout.electromigration.measure import measure
 from ic.ledare.layout.electromigration.report import summary
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (
-    _ActivityCurrents,
+    _ActivityTerminals,
     _DcTerminals,
     catalog,
     conditions_of,
@@ -107,10 +107,13 @@ class SimulationTest(unittest.TestCase):
         spec = inverter_spec()
         conditions = conditions_of(spec, TECH, "//t:inverter")
         found = simulated_voltages(spec, conditions)
-        self.assertEqual(list(found), [At("midway", c.describe()) for c in conditions])
+        self.assertEqual(
+            list(found.states), [At("midway", c.describe()) for c in conditions]
+        )
+        self.assertEqual(found.periods, {})
         for condition in conditions:
             with self.subTest(condition=condition.describe()):
-                volts = found[At("midway", condition.describe())]
+                volts = found.states[At("midway", condition.describe())]
                 self.assertEqual(set(volts), {"MP", "MN"})
                 mp, mn = volts["MP"], volts["MN"]
                 self.assertEqual(set(mp), {"d", "g", "s", "b"})
@@ -126,9 +129,45 @@ class SimulationTest(unittest.TestCase):
                     self.assertAlmostEqual(terminal, expected, delta=1e-9)
                 self.assertGreater(mn["d"], 0)
                 self.assertLess(mn["d"], condition.vdd)
+
+    def test_an_activitys_bench_keeps_the_terminals_voltages(self) -> None:
+        """The activity's bench keeps each terminal's voltage at each time
+        of the period, at the times of its currents: the inverter's sources
+        and bodies on the rails, its gates following the input's source from
+        rail to rail, and its drains on its output, which an ideal edge
+        kicks beyond the rails through the gates' overlap."""
+        spec = inverter_spec(cls=LogicSpec)
+        conditions = conditions_of(spec, TECH, "//t:inverter")[:2]
+        currents = simulated(spec, conditions)
+        found = simulated_voltages(spec, conditions)
         self.assertEqual(
-            simulated_voltages(inverter_spec(cls=LogicSpec), conditions[:1]), {}
+            list(found.periods), [At("cycling", c.describe()) for c in conditions]
         )
+        self.assertEqual(found.states, {})
+        for condition in conditions:
+            with self.subTest(condition=condition.describe()):
+                at = At("cycling", condition.describe())
+                period = found.periods[at]
+                waveforms = currents[at]
+                assert isinstance(waveforms, Waveforms)
+                np.testing.assert_array_equal(period.times, waveforms.times)
+                mp, mn = period.volts["MP"], period.volts["MN"]
+                self.assertEqual(set(mp), {"d", "g", "s", "b"})
+                for rail, expected in (
+                    (mp["s"], condition.vdd),
+                    (mp["b"], condition.vdd),
+                    (mn["s"], 0),
+                    (mn["b"], 0),
+                ):
+                    np.testing.assert_allclose(rail, expected, atol=1e-6)
+                np.testing.assert_allclose(mp["g"], mn["g"], atol=1e-9)
+                np.testing.assert_allclose(mp["d"], mn["d"], atol=1e-9)
+                self.assertAlmostEqual(float(np.min(mn["g"])), 0, delta=1e-6)
+                self.assertAlmostEqual(
+                    float(np.max(mn["g"])), condition.vdd, delta=1e-6
+                )
+                self.assertGreater(float(np.max(mn["d"])), condition.vdd)
+                self.assertLess(float(np.min(mn["d"])), 0)
 
     def test_an_activitys_benches_give_the_devices_currents(self) -> None:
         """The inverter's input cycling, at every MOSFET corner with every
@@ -241,7 +280,7 @@ class ConditionsTest(unittest.TestCase):
         activity of its kind; none without a spec or conditions."""
         for cls, kind, name in (
             (BiasedSpec, _DcTerminals, "midway"),
-            (LogicSpec, _ActivityCurrents, "cycling"),
+            (LogicSpec, _ActivityTerminals, "cycling"),
         ):
             with self.subTest(spec=cls.__name__):
                 spec = inverter_spec(cls=cls)
@@ -253,7 +292,7 @@ class ConditionsTest(unittest.TestCase):
                     [
                         b.condition
                         for b in benches
-                        if isinstance(b, (_DcTerminals, _ActivityCurrents))
+                        if isinstance(b, (_DcTerminals, _ActivityTerminals))
                     ],
                     conditions,
                 )

@@ -5,8 +5,8 @@ every PDK. Each is a function of the PDK that returns the finished cell
 with its circuit (`Fixture`), in `FIXTURES` by the hazard's field; a step of
 ic/ledare/docs/proposals/signoff.md that builds a check adds its hazard's.
 The voltage check, which reads no layout, has a fixture of its own
-(`voltage_fixture`): devices and their DC states' voltages, beyond each
-figure that the descriptor gives.
+(`voltage_fixture`): devices and their DC states' voltages, and their
+activities' periods, beyond each figure that the descriptor gives.
 """
 
 from __future__ import annotations
@@ -15,11 +15,13 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+import numpy as np
+
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.layout import mos, operating_point
 from ic.ledare.layout.cell import Cell
 from ic.ledare.layout.electromigration.entering import At
-from ic.ledare.layout.electromigration.simulation import Voltages
+from ic.ledare.layout.electromigration.simulation import Voltages, VoltageWaveforms
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, row, tap
 from ic.ledare.layout.signoff import voltages
@@ -205,12 +207,13 @@ FIXTURES: Mapping[str, Callable[[Pdk], Fixture]] = {
 @dataclass(frozen=True)
 class VoltageFixture:
     """The voltage check's fixture on a PDK (`voltage_fixture`): a block of
-    devices, the DC states of their terminals' voltages, as the
-    electromigration check's pool gives them, and the use's highest
-    supply."""
+    devices, the DC states of their terminals' voltages and the periods of
+    their activities, as the electromigration check's pool gives them, and
+    the use's highest supply."""
 
     block: Block
     states: Mapping[At, Voltages]
+    periods: Mapping[At, VoltageWaveforms]
     supply_v: float
 
 
@@ -218,6 +221,10 @@ class VoltageFixture:
 # it and 10 mV more, so that a figure of 0 is exceeded too.
 _BEYOND = 1.1
 _BEYOND_V = 0.01
+
+# The times of the fixture's activities' periods, in seconds: a quantity
+# beyond its figure at the middle one alone, as an excursion is.
+_TIMES = np.array([0.0, 1e-9, 2e-9])
 
 
 def _beyond(
@@ -248,8 +255,10 @@ def voltage_fixture(pdk: Pdk) -> VoltageFixture:
     PMOS of each device class, a resistor and a capacitor of each of
     theirs; for each figure that the descriptor gives a quantity of one of
     them (`voltages.figures`), a DC state that puts that quantity beyond it,
-    `_BEYOND`, the other terminals at 0; and a supply beyond the least
-    figure that it bounds of any class. Drawn from the descriptor's figures,
+    `_BEYOND`, the other terminals at 0, and an activity's period that puts
+    it beyond it at one time, within it before and after; and a supply
+    beyond the least figure that it bounds of any class. Drawn from the
+    descriptor's figures,
     as the other fixtures from its rules, so that it serves every PDK whose
     descriptor answers the hazard by them, and Ledare's check finds each of
     them exceeded."""
@@ -282,19 +291,28 @@ def voltage_fixture(pdk: Pdk) -> VoltageFixture:
     limits = pdk.descriptor.signoff.voltages.limits
     rest = {name: _beyond(device, "V_GS", 0.0) for name, _, device in devices}
     states: dict[At, Voltages] = {}
+    periods: dict[At, VoltageWaveforms] = {}
     for name, _, device in devices:
         for quantity, figure in voltages.figures(limits, device).items():
             if figure.HasField("at_most"):
                 volts = _BEYOND * figure.at_most.volts + _BEYOND_V
-                states[At(f"{name}: {quantity}", pdk.name)] = {
-                    **rest,
-                    name: _beyond(device, quantity, volts),
-                }
+                at = At(f"{name}: {quantity}", pdk.name)
+                states[at] = {**rest, name: _beyond(device, quantity, volts)}
+                periods[at] = VoltageWaveforms(
+                    _TIMES,
+                    {
+                        other: {
+                            terminal: np.array([0.0, v, 0.0])
+                            for terminal, v in terminals.items()
+                        }
+                        for other, terminals in states[at].items()
+                    },
+                )
     bounded = [
         finding.limit_v
         for finding in voltages.supply_findings(limits, [d for _, _, d in devices], 0.0)
         if not finding.unchecked
     ]
     return VoltageFixture(
-        block, states, _BEYOND * max(bounded, default=0.0) + _BEYOND_V
+        block, states, periods, _BEYOND * max(bounded, default=0.0) + _BEYOND_V
     )

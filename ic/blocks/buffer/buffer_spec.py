@@ -31,7 +31,10 @@ class BufferSpec(
     def cycling(self, condition: Condition) -> Activity:
         """The input cycling without pause at the use's rate, a rising and a
         falling edge a period, into the use's load: what its use sustains
-        at most, each edge charging or discharging the load."""
+        at most, each edge charging or discharging the load. Its input is a
+        gate's, copies of its first stage driving it from the bench's ideal
+        edges in place of the driver that no use states (the bench's
+        `cycling`)."""
         period = 1 / self.requirements.rate.hertz
         bench = self._bench(condition)
         return Activity(

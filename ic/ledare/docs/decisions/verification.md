@@ -2178,14 +2178,16 @@ are Ledare's own).
 **A block's devices are held to the PDK's voltage figures at its use's
 supplies: the highest supply that the use states against every class of
 its devices, and each device's terminals at each DC state that its spec
-declares, at every condition of the electromigration check's pool.** Its
+declares and at every time of each of its activities' periods, at every
+condition of the electromigration check's pool, a transient by the
+figures that hold DC.** Its
 action, `:<block>_<pdk>_voltages_report` (ic/ledare/layout/signoff/
 voltages.py; its program voltages_main.py), which `_layout_checks` in
 ledare.bzl makes for every block with a layout, with its test,
 `:<block>_<pdk>_voltages`, reads the circuit that the layout action drew
 and the PDK's answer to the hazard (pdks_and_tools.md, "A PDK's voltage
-figures are each class's and polarity's, ..."), in two parts
-(proposals/signoff.md, "Safe operating voltages", decisions 3 and 11):
+figures are each class's and polarity's, ..."), in three parts
+(proposals/signoff.md, "Safe operating voltages", decisions 3, 7 and 11):
 - the use's highest supply, which bounds every DC terminal voltage of a
   block that its bench drives from its supplies, as no DC node of a
   circuit of MOSFETs, resistors and capacitors leaves the span of its
@@ -2199,32 +2201,47 @@ figures are each class's and polarity's, ..."), in two parts
   source, drain and body, its drain to its source, each body junction's
   forward and reverse bias, and a resistor's or a capacitor's across it,
   each a magnitude, each's worst, the earliest where several are as bad,
-  an item a device and a quantity, `M3: V_GS`, `R1: V_AB`.
+  an item a device and a quantity, `M3: V_GS`, `R1: V_AB`;
+- every device alike at every time of the period that each activity's
+  transient ends with, which the electromigration check holds its wires
+  over, at each condition: each quantity's worst over every time, where
+  and how far into the period, held to the figure that holds it at DC
+  (decision 7: GF180MCU's manual allows an excursion beyond its DC maximum
+  only at a duty cycle that it doesn't quantify, and outside SKY130's
+  ranges a result means nothing at a time as at DC), in the report's
+  `transients`, an item named as at DC.
 
-Both parts read the use's supplies as it states them: the pool simulates
+The parts read the use's supplies as it states them: the pool simulates
 them uncapped (`use_supplies`), where a test's above a figure are capped
 (specs.md, "A supply that a test states is capped at the highest that the
 PDK's voltage figures allow, ..."), so that a use beyond a figure fails,
 or lists its shortfall.
 
-A value meets its figure within the tolerance of the operating point that
-gave it (`tolerance`): the held devices' `Op` converges each node to
-ngspice's reltol, 1e-6 for an `Op`, of its voltage, and its vntol, 1 µV,
-and each quantity is the difference of two terminals' voltages, V1 and V2,
-each with that error, so a value at most reltol × (|V1| + |V2|) + 2 vntol
-over the figure, at the state where it is worst, meets it: 5.6 µV for a
-gate at 3.63 V over a source at 0. reltol is read strictly from the option
-that the `Op`'s command says (simulator.py's `STATIC_RELTOL`), so that a
-change of the `Op`'s tolerance moves it, and vntol is ngspice's default
+A value meets its figure within the tolerance of the analysis that gave
+it (`tolerance`): the held devices' `Op` converges each node to ngspice's
+reltol, 1e-6 for an `Op`, of its voltage, and its vntol, 1 µV, and each
+quantity is the difference of two terminals' voltages, V1 and V2, each
+with that error, so a value at most reltol × (|V1| + |V2|) + 2 vntol over
+the figure, at each state, meets it: 5.6 µV for a gate at
+3.63 V over a source at 0. reltol is read strictly from the option that
+the `Op`'s command says (simulator.py's `STATIC_RELTOL`), so that a change
+of the `Op`'s tolerance moves it, and vntol is ngspice's default
 (`VNTOL`), which a test of simulator.py checks that no deck and no PDK's
 `spiceinit` sets; part 1's supply, which bounds the states' differences,
-is held as a node at it against ground; and step 7's transients will take
-their own analysis's by the same rule. A node exactly at a supply that
-meets a figure, gf180mcuD's 3.63 V across a gate, meets it. *Rejected:* a
-fixed tolerance chosen by hand (a framework constant that no analysis
-gives, which a change of the analyses' tolerance would leave behind). A
-figure of 0 V, sky130A's 5 V devices' forward bias, makes a value over it
-infinitely over, which no `at_most` accepts. A figure that the descriptor
+is held as a node at it against ground. A transient's time points are
+held by the same rule within the transient's own reltol, 1e-3, read
+strictly from the option that `Tran`'s command says (`TRANSIENT_RELTOL`),
+each within its own: a quantity is over its figure where it is beyond it
+by more than its tolerance at any time, which needn't be the time where it
+is worst, and a DC state is a series of one time, so that one function
+holds both (voltages.py's `_findings`): 3.6 mV for a gate at 3.63 V over a
+source at 0. A node exactly at a supply that meets a figure, gf180mcuD's
+3.63 V across a gate, meets it. *Rejected:* a fixed tolerance chosen by
+hand (a framework constant that no analysis gives, which a change of the
+analyses' tolerance would leave behind); the tolerance at the worst time
+alone (a lower value at a node nearer 0, whose tolerance is less, could
+exceed its figure unseen). A figure of 0 V, sky130A's 5 V devices' forward
+bias, makes a value over it infinitely over, which no `at_most` accepts. A figure that the descriptor
 answers unchecked, as sky130A's |V_GB|, has its worst reported with the
 reason, and no item that a block can list. A shortfall fails the test
 unless the target's `known_violations` lists its item for `voltages`, with
@@ -2236,10 +2253,20 @@ falls short of them, as its states are its own. A target whose spec
 declares no DC state and no activity, or that has no spec, states no
 lifetime, and names `voltages` in its `unchecked`, which the test requires
 there and refuses elsewhere, as the electromigration test does its own.
-The activities' transients are proposals/signoff.md's step 7, which the
-report names as unchecked. The schematic's voltages, not the layout's: at
-DC the wiring, passive too, moves a node only by its drop, within the
-supplies' bound.
+The test reports every item of the activities, over its figure or within,
+and fails on none of them until the switching blocks list theirs: decision
+7 brings their count to the user first (proposals/signoff.md, step 7), so
+voltages_reading.py's `TRANSIENTS_UNJUDGED` says why, which `judge` and
+`summary` both read. Step 7b deletes it, with `known_problems`' and
+`judged`'s `unjudged`, the branch for an entry of what only an activity
+puts over its figure and `_over`'s `why`, an item then held by its worst
+at a DC state or over a period, rerunning no action ("No action's program
+contains a test's judging code"). The schematic's voltages, not the
+layout's: at DC the wiring, passive too, moves a node only by its drop,
+within the supplies' bound; in a transient the schematic has its devices'
+capacitances and its capacitors but not the wiring's, which waits for a
+block whose wiring couples a node near a figure (proposals/signoff.md,
+"The schematic's voltages, not the layout's").
 *Rejected:* simulations of its own (each DC state simulated twice, its
 requests the pool's but for what it saves); the check in the
 electromigration check's action (one program for two checks, an edit of
@@ -2251,11 +2278,20 @@ below its source, or a MOSFET whose drain and source swap, is outside
 "0 to 1.95 V", where its models still hold: proposals/signoff.md); part 1
 alone (it can't bound the forward bias, nor a bench that drives an input
 beyond the supplies); ngspice's own check and CVC (proposals/signoff.md,
-"Safe operating voltages").
+"Safe operating voltages"); the activities' items judged at once, the
+switching blocks listing theirs in the same step (decision 7 brings their
+count to the user before any is listed); the judgement deferred by the
+action, a field of the report that says the items aren't judged (the
+action would say what a test does with its report, and judging them would
+rerun every voltage action); an activity's first periods, from the
+initial operating point, held too (they start from a state that the use
+never holds, which the electromigration check leaves out for the same
+reason; "A switching block's wires are held over the period that each
+activity's transient ends with, ...").
 
 **The voltage check reads the electromigration check's simulations,
-which its DC bench keeps the terminals' voltages of, with no request
-changed.** The pool's last stage at a DC state holds each device at its
+whose benches keep the terminals' voltages, with no request changed by
+what they keep.** The pool's last stage at a DC state holds each device at its
 terminals' voltages, by a source on a net of its own, `n<k>_<terminal>`
 (operating_point.py's `held_devices`), which its operating point saves, so
 the bench, `_DcTerminals` (ic/ledare/layout/electromigration/
@@ -2265,7 +2301,12 @@ voltage check's action reads them from the pool's results (`voltages`),
 planning nothing. Its requests are what they were, so the pool's solver
 actions stay cached: on gf180mcuD, whose uses' supplies are unchanged,
 every one was a cache hit when the bench began to keep the voltages
-(!282). The action holds the pool's library
+(!282). The activities' bench, `_ActivityTerminals`, keeps each terminal's
+voltage over the period beside its current (`ActivityTerminals`,
+`VoltageWaveforms`), read from the net of its 0 V source on the device's
+side, `metered<k>_<terminal>` (`operating_point.metered_voltages`), which
+the transient saves as a net of the testbench, at the times of its
+currents (`entering.period`). The action holds the pool's library
 alone, the electromigration package's `:simulation`, none of that
 check's network or report ("A report is in a file that only its readers
 load"). *Rejected:* the voltages read from the stage's results by the
@@ -2365,14 +2406,16 @@ and so step 6c's resistor currents' and high-voltage wells' and 8b's
 guideline of a resistor's current.** `VoltagesReport` (ic/ledare/layout/signoff/
 voltages_report.proto) holds its findings, `VoltageFinding`, of
 `SignoffFinding`'s shape for its quantities (the item as a block lists
-it, the worst value, the figure and their ratio, where: the state and
-the condition), each class's against the supply and each device's every
-quantity, within its figure too, so that its test tells a listed item
-that no longer falls short from one that names nothing measured, as the
-electromigration report's every net's layers do; and what ran and what
-it left out: the figures' kind and source, the conditions, the use's
-highest supply, the DC states read, the activities not yet read, a
-figure that the descriptor leaves unchecked with its reason, and what
+it, the worst value, the figure and their ratio, where: the state or the
+activity, the condition and, in an activity, how far into its period),
+each class's against the supply and each device's every quantity at the
+DC states and over the activities' periods, within its figure too, so
+that its test tells a listed item that no longer falls short from one
+that names nothing measured, as the electromigration report's every
+net's layers do; and what ran and what it left out: the figures' kind and
+source, the conditions, the use's highest supply, the DC states and the
+activities read, a figure that the descriptor leaves unchecked with its
+reason, and what
 the spec declares and refuses, by which the test holds the target's
 opt-out. *Rejected:* its findings in `SignoffReport` (an edit of that
 report by a step that builds another check, 5a's or 8's, would rerun

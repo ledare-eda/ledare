@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ic.blocks.drivers import drive
 from ic.ledare import analysis
 from ic.ledare.circuit import circuit_pb2
 from ic.ledare.schematic import parts
@@ -35,10 +36,17 @@ class InverterBench(Bench):
         self.dut = dut
         self.condition = condition
 
-    def _bench(self, vin: parts.IdealPart, load_farads: float) -> Block:
+    def _bench(
+        self, vin: parts.IdealPart, load_farads: float, *, driven: bool = False
+    ) -> Block:
+        """The inverter driving `load_farads`, its input `vin`, or, where
+        `driven`, copies of itself that `vin` drives (drivers.py)."""
         netlist = Netlist(kind=circuit_pb2.Module.TESTBENCH)
         netlist.add("VDD", parts.vsource(self.condition.vdd), p="vdd", n=GROUND)
-        netlist.add("VIN", vin, p="in", n=GROUND)
+        if driven:
+            drive(netlist, "VIN", vin, "in", self.dut, "vdd")
+        else:
+            netlist.add("VIN", vin, p="in", n=GROUND)
         netlist.add("DUT", self.dut, a="in", y="out", vdd="vdd", vss=GROUND)
         netlist.add("CL", parts.capacitor(load_farads), a="out", b=GROUND)
         return netlist.build("testbench", [ground(GROUND)])
@@ -67,8 +75,13 @@ class InverterBench(Bench):
     def cycling(self, period_s: float, load_farads: float) -> Block:
         """The testbench with its input cycling without pause, every
         `period_s`, rising a quarter into each period and falling three
-        quarters in, from 20 ps edges, as the cycle of `energy_per_cycle`,
-        its output into a load of `load_farads`."""
+        quarters in, its output into a load of `load_farads`: the input
+        driven by `COPIES` copies of the inverter (drivers.py), whose first's
+        input has the 20 ps edges of `energy_per_cycle`'s cycle, so that the
+        inverter sees a gate's edge, the bench's stand-in for a use's
+        driver, which no use states, where the delay test's ideal edges,
+        from which its requirements state its delay, hold its input at the
+        rails."""
         edge = 20e-12
         vin = parts.vsource(
             0,
@@ -82,7 +95,7 @@ class InverterBench(Bench):
                 period_s=period_s,
             ),
         )
-        return self._bench(vin, load_farads)
+        return self._bench(vin, load_farads, driven=True)
 
     def cycling_transient(self, period_s: float, periods: int) -> Tran:
         """The transient over `periods` periods of `cycling`, at the time

@@ -522,7 +522,15 @@ class InverterSpec(
   each at its use's conditions with the block's devices placed in the
   testbench, each terminal through a 0 V source, and holds each wire over
   the period to the PDK's limits; the children test checks the blocks
-  that every activity's testbench places.
+  that every activity's testbench places. A logic input, which a use
+  drives from a gate, is driven in the activity by gates, `COPIES` copies
+  of the gate that it drives, between the bench's ideal source and the
+  input: `drive(netlist, "VIN", source, "in", gate, "vdd")` of
+  ic/blocks/drivers.py, as the inverter's and the buffer's `cycling` place
+  it; the tests' benches keep their ideal edges, from which their limits
+  are stated
+  ([decisions/specs.md](decisions/specs.md#hooks-dc-states-and-activities),
+  "A logic block's activity drives its input from gates, ...").
 * A block whose schematic has a differential pair at its inputs, two
   input ports that its symmetric or mirrored pairs map to each other, on
   the gates of a source-coupled pair (in a block on its axis too), says
@@ -1058,8 +1066,10 @@ unchecked with why. It passes if what exceeds its figure is exactly what
 `M3: V_GS`, or a class and its supply, `core: supply`, with the worst
 ratio that it accepts and why; a target that opts out of the
 electromigration test opts out of it too, `unchecked = {"voltages":
-"why"}`. The activities' transients aren't read yet (the report says so;
-proposals/signoff.md, step 7).
+"why"}`. It also holds each device's terminals at every time of each
+activity's period to the same figures, which its report and its summary
+give, worst first, and which it doesn't fail on until the switching
+blocks list theirs (proposals/signoff.md, step 7).
 
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and

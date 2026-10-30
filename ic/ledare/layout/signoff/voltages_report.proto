@@ -13,9 +13,13 @@ import "ic/ledare/pdk/pdk.proto";
 // What the check measured, at the use's supplies: the use's highest supply
 // against each class of the block's devices (`supplies`, part 1 of
 // signoff.md's "Safe operating voltages"), and each device's terminals at
-// each DC state that the block's spec declares, as the electromigration
-// check's pool simulates them (`terminals`, part 2).
+// each DC state that the block's spec declares (`terminals`, part 2) and over
+// the period of each activity that it declares (`transients`, part 3), as the
+// electromigration check's pool simulates them.
 message VoltagesReport {
+  reserved 14;
+  reserved "activities_unchecked";
+
   // The block's top module, and the process.
   string cell = 1;
   string pdk = 2;
@@ -39,19 +43,17 @@ message VoltagesReport {
   // The figures' kind and source, as the descriptor answers the hazard.
   VoltageFigures.Kind kind = 8;
   string source = 9;
-  // The conditions at which the pool simulates the DC states, for people
-  // ("tt, ff, ss, fs and sf, passives tt, ll, hh, hl and lh, 90 °C, vdd
-  // 1.62, 1.8 and 1.949 V").
+  // The conditions at which the pool simulates the DC states and the
+  // activities, for people ("tt, ff, ss, fs and sf, passives tt, ll, hh, hl
+  // and lh, 90 °C, vdd 1.62, 1.8 and 1.949 V").
   string conditions = 10;
   // The use's highest supply, in volts, which bounds every DC terminal
   // voltage of a block that its bench drives from the supplies.
   double supply_v = 11;
-  // The DC states read, by their methods' names, in the spec's order.
+  // The DC states and the activities read, by their methods' names, in the
+  // spec's order.
   repeated string states = 12;
-  // The activities that the spec declares, which the check doesn't read
-  // yet, and why.
   repeated string activities = 13;
-  string activities_unchecked = 14;
   // The use's highest supply against each class of the block's devices,
   // in the descriptor's order of classes.
   repeated VoltageFinding supplies = 15;
@@ -59,6 +61,9 @@ message VoltagesReport {
   // named by the path of its instances ("X1:M3"), in the order of the
   // block's flat netlist, then of `QUANTITIES`.
   repeated VoltageFinding terminals = 16;
+  // Each device's worst of each quantity over the activities' periods, at
+  // every time, alike, against the figures that hold it at DC.
+  repeated VoltageFinding transients = 17;
 }
 
 // An item that the check measured: its worst value against its figure.
@@ -76,12 +81,15 @@ message VoltageFinding {
   // "V_GS", "V_GD", "V_GB", "V_DS", "forward V_SB", "forward V_DB",
   // "reverse V_SB", "reverse V_DB", "V_AB" or "supply".
   string quantity = 5;
-  // Its worst value, in volts, and where: the DC state, by the name of the
-  // spec's method that builds it, and the condition, as `Condition.describe`
-  // says it; empty for a class's supply, whose `conditions` the report says.
+  // Its worst value, in volts, and where: the DC state or the activity, by
+  // the name of the spec's method that builds it, and the condition, as
+  // `Condition.describe` says it; empty for a class's supply, whose
+  // `conditions` the report says. In an activity, also when: how far into
+  // the period that its transient ends with, in seconds.
   double volts = 6;
   string state = 7;
   string condition = 8;
+  optional double time_s = 16;
   // The figure that holds it, in volts, and their ratio; for a class's
   // supply, the least of the figures that the supply bounds, those of
   // `bound`. Both 0 where the descriptor answers the figure unchecked, with
@@ -90,7 +98,7 @@ message VoltageFinding {
   double ratio = 10;
   string unchecked = 11;
   // Whether it is beyond its figure, by more than the tolerance of the
-  // operating point that gave it (voltages.py's `tolerance`).
+  // analysis that gave it, at any time (voltages.py's `tolerance`).
   bool over = 12;
   repeated string bound = 13;
   // What the target's known_violations accepts of it, as its test marks it.

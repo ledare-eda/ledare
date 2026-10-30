@@ -329,8 +329,37 @@ history.
   scales, its benches drive each from its own, and part 1 takes each
   domain's highest.
 
+- **A bench can place another block only as a child of the block's
+  parameters** (!285). A bench that drives a comparator's clock from the
+  buffer, a gate in place of the driver that no use states, must place a
+  cell that the buffer's own suite checks, which the children test allows
+  only at a child's parameters: so the clock's driver would be a
+  `BufferParameters` field of the comparator's parameters, named in its
+  `children`, which a sweep would vary as a size of the comparator, and
+  which would bring the buffer's code into every one of the comparator's
+  actions, its layout, DRC and LVS among them, and the DAC comparator's,
+  for a stimulus of its activities alone. Step 7a kept the comparators'
+  clocks' ideal edges for this, and left the choice to the user.
+  *Proposal:* a block's stimuli, `stimuli = {"clock_driver":
+  "//ic/blocks/buffer"}` beside `children`, whose built parameters the
+  spec gets apart from the block's, which the children test accepts in the
+  benches alone, and whose code only the spec's actions and the pools
+  load.
+
 ## Footguns
 
+- **A testbench may place its block's module only once** (!285). The
+  electromigration and voltage checks find the block under test in an
+  activity's or a DC state's testbench by its module
+  (`operating_point._flat_devices`), which they refuse to find twice; and
+  a module is named by a hash of its content, so a bench that drives a
+  block from copies of itself, the inverter's from inverters at its own
+  sizes, places the block's module once per copy, and once more, and the
+  checks fail. Step 7a's chain of copies is a module of its own
+  (ic/blocks/drivers.py), which the testbench places once, beside the
+  block. *Proposal:* the testbench names the instance under test
+  (`Activity.dut`, the benches' "DUT"), which the checks find by its name
+  rather than by its module.
 - **A condition made by `replace` escapes the cap on its supply** (!284).
   `Conditions.resolve` caps a stated supply at the highest that the PDK's
   voltage figures allow (decisions/specs.md, "A supply that a test states
@@ -996,6 +1025,17 @@ history.
   all. *Proposal:* a binary in tools/ that summarises a compact execution
   log by mnemonic and target, what ran and what a cache satisfied, with
   their time, which a merge request's "what reruns" cites.
+- **Which requests a change makes new is in the pools' outputs, which no
+  tool compares** (!285). A pool's results are named by their requests'
+  hashes (`<pool>_simulations/results_<stage>/<hash>.binpb`), so the
+  result names of two checkouts' pools, the base's and the branch's, tell
+  which solver requests are new without an execution log: !285 found its
+  90 in the six logic pools whose activities' drivers changed, and every
+  other pool, 186 of them, the same. Its full run's JSON execution log was
+  lost, as Bazel writes it only when the command ends, 2 GB for 98 tests.
+  *Proposal:* a tool in tools/ that compares two output trees' pools by
+  their results' names, which a merge request's "what reruns" cites
+  beside the execution log's summary by mnemonic.
 - **Nothing says what set a gap between frames** (!220). The frames'
   description gives each gap between them as placed and as stated, not
   which two shapes and which rule set it, so finding a fixture whose gap

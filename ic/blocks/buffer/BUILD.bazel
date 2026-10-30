@@ -158,7 +158,10 @@ ledare_block(
         "sky130A": "requirements/sky130A.textproto",
     },
     spec = "buffer_spec:BufferSpec",
-    deps = [":buffer_py_pb2"],
+    deps = [
+        ":buffer_py_pb2",
+        "//ic/blocks:drivers",
+    ],
 )
 
 # The range of second stages over which the stages' pins join

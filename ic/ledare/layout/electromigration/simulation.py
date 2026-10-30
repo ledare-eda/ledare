@@ -6,9 +6,10 @@ operating point and then each device held at its terminals' voltages, and
 over its activities' periods, each terminal through a 0 V source in the
 activity's testbench, as the benches of the check's pool (`catalog`); read
 from their prepared results (`prepared`), or simulated in process
-(`simulated`). The voltage check reads the same pool, each DC state's
-terminals' voltages, which its bench keeps beside their currents
-(`voltages`; ic/ledare/layout/signoff/voltages.py)."""
+(`simulated`). The voltage check reads the same pool, each terminal's
+voltage at each DC state and at each time of each activity's period, which
+the benches keep beside their currents (`voltages`;
+ic/ledare/layout/signoff/voltages.py)."""
 
 from __future__ import annotations
 
@@ -19,9 +20,18 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TypeVar
 
+import numpy as np
+import numpy.typing as npt
+
 from ic.ledare import requirements as requirements_lib
 from ic.ledare.layout import operating_point
-from ic.ledare.layout.electromigration.entering import At, Currents, Measured, Waveforms
+from ic.ledare.layout.electromigration.entering import (
+    At,
+    Currents,
+    Measured,
+    Waveforms,
+    period,
+)
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation_pb2 import DcTerminalsState
 from ic.ledare.layout.tech import Tech
@@ -133,6 +143,17 @@ Voltages = Mapping[str, Mapping[str, float]]
 
 
 @dataclass(frozen=True)
+class VoltageWaveforms:
+    """The voltages of a period of an activity: of each terminal of each
+    device of the block, by the device's name in its flat netlist and the
+    terminal, in volts, at each of `times`, in seconds, which run from the
+    period's start to its end, as `Waveforms` gives their currents."""
+
+    times: npt.NDArray[np.float64]
+    volts: Mapping[str, Mapping[str, npt.NDArray[np.float64]]]
+
+
+@dataclass(frozen=True)
 class Terminals:
     """What a block's DC state gives at one condition: the current into
     each terminal of each device, which the electromigration check reads,
@@ -210,13 +231,25 @@ class _DcTerminals(Bench):
         )
 
 
-class _ActivityCurrents(Bench):
-    """The devices' currents over a period of a block's activities, at one
-    condition: a transient of a copy of the activity's testbench with the
-    block's devices placed in it, each terminal through a 0 V source
-    (`operating_point.metered`), as ngspice reports currents only of
-    sources. The check declares one for each of its conditions
-    (`catalog`)."""
+@dataclass(frozen=True)
+class ActivityTerminals:
+    """What a block's activity gives over its period at one condition: the
+    current into each terminal of each device, which the electromigration
+    check reads, and each terminal's voltage, which the voltage check
+    reads."""
+
+    currents: Waveforms
+    voltages: VoltageWaveforms
+
+
+class _ActivityTerminals(Bench):
+    """The devices' currents and terminals' voltages over a period of a
+    block's activities, at one condition: a transient of a copy of the
+    activity's testbench with the block's devices placed in it, each
+    terminal through a 0 V source (`operating_point.metered`), as ngspice
+    reports currents only of sources, whose net on the device's side gives
+    the terminal's voltage. The check declares one for each of its
+    conditions (`catalog`)."""
 
     def __init__(self, spec: Spec[Any, Any], condition: Condition) -> None:
         self.spec = spec
@@ -231,16 +264,31 @@ class _ActivityCurrents(Bench):
         )
 
     @measurement(prepare=_prepare)
-    def waveforms(self, data: MeasurementData, name: str) -> Waveforms:
-        """Each device's current into each terminal over the period that
-        the activity's transient ends with."""
+    def terminals(self, data: MeasurementData, name: str) -> ActivityTerminals:
+        """Each device's current into each terminal, and each terminal's
+        voltage, over the period that the activity's transient ends with."""
         built = _activity(self.spec, name).activity(self.spec, self.condition)
         result = data.sessions[0][0]
-        return Waveforms.over(
-            result.x,
-            operating_point.metered_currents(built.testbench, self.spec.dut, result),
-            built.start_s,
-            built.transient.stop_s,
+        start, stop = built.start_s, built.transient.stop_s
+        return ActivityTerminals(
+            Waveforms.over(
+                result.x,
+                operating_point.metered_currents(
+                    built.testbench, self.spec.dut, result
+                ),
+                start,
+                stop,
+            ),
+            VoltageWaveforms(
+                *period(
+                    result.x,
+                    operating_point.metered_voltages(
+                        built.testbench, self.spec.dut, result
+                    ),
+                    start,
+                    stop,
+                )
+            ),
         )
 
 
@@ -254,14 +302,14 @@ def catalog(
         return preparation.Catalog.empty()
     states = [_DcTerminals.terminals.call(s.name) for s in dc_states(type(spec))]
     switching = [
-        _ActivityCurrents.waveforms.call(a.name) for a in activities(type(spec))
+        _ActivityTerminals.terminals.call(a.name) for a in activities(type(spec))
     ]
     uses: list[BenchUse[Any]] = []
     for condition in conditions:
         if states:
             uses.append(use(_DcTerminals(spec, condition), *states))
         if switching:
-            uses.append(use(_ActivityCurrents(spec, condition), *switching))
+            uses.append(use(_ActivityTerminals(spec, condition), *switching))
     return preparation.Catalog.for_bench(*uses)
 
 
@@ -285,6 +333,10 @@ def _currents(bench: _DcTerminals, state: str) -> Currents:
     return bench.terminals(state).currents
 
 
+def _waveforms(bench: _ActivityTerminals, activity: str) -> Waveforms:
+    return bench.terminals(activity).currents
+
+
 def prepared(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Measured]:
     """Each DC state's currents and each activity's at each condition, from
     `catalog`'s benches, prepared. Raises ElectromigrationError where two
@@ -299,27 +351,63 @@ def prepared(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Measur
                 for name in states
             ]
         else:
-            assert isinstance(bench, _ActivityCurrents)
+            assert isinstance(bench, _ActivityTerminals)
             ats += [
-                (At(name, bench.condition.describe()), partial(bench.waveforms, name))
+                (At(name, bench.condition.describe()), partial(_waveforms, bench, name))
                 for name in switching
             ]
     return {at: read() for at, read in _once(ats).items()}
 
 
-def voltages(spec: Spec[Any, Any], benches: Sequence[object]) -> dict[At, Voltages]:
-    """Each DC state's terminals' voltages at each condition, from
-    `catalog`'s benches, prepared, as the voltage check reads them; the
-    activities' are signoff.md's step 7. Raises ElectromigrationError where
-    two benches of a kind are at one condition (`_once`)."""
+@dataclass(frozen=True)
+class VoltageReadings:
+    """What the voltage check reads of the pool, by state or activity and
+    condition: each DC state's terminals' voltages (`states`), and each
+    activity's over its period (`periods`)."""
+
+    states: Mapping[At, Voltages]
+    periods: Mapping[At, VoltageWaveforms]
+
+
+def _dc_voltages(bench: _DcTerminals, state: str) -> Voltages:
+    return bench.terminals(state).voltages
+
+
+def _activity_voltages(bench: _ActivityTerminals, activity: str) -> VoltageWaveforms:
+    return bench.terminals(activity).voltages
+
+
+def voltages(spec: Spec[Any, Any], benches: Sequence[object]) -> VoltageReadings:
+    """Each DC state's terminals' voltages, and each activity's over its
+    period, at each condition, from `catalog`'s benches, prepared, as the
+    voltage check reads them. Raises ElectromigrationError where two
+    benches of a kind are at one condition (`_once`)."""
     states = [state.name for state in dc_states(type(spec))]
-    ats: list[tuple[At, _DcTerminals]] = [
-        (At(name, bench.condition.describe()), bench)
-        for bench in benches
-        if isinstance(bench, _DcTerminals)
-        for name in states
-    ]
-    return {at: bench.terminals(at.state).voltages for at, bench in _once(ats).items()}
+    switching = [found.name for found in activities(type(spec))]
+    held: list[tuple[At, Callable[[], Voltages]]] = []
+    cycled: list[tuple[At, Callable[[], VoltageWaveforms]]] = []
+    for bench in benches:
+        if isinstance(bench, _DcTerminals):
+            held += [
+                (
+                    At(name, bench.condition.describe()),
+                    partial(_dc_voltages, bench, name),
+                )
+                for name in states
+            ]
+        else:
+            assert isinstance(bench, _ActivityTerminals)
+            cycled += [
+                (
+                    At(name, bench.condition.describe()),
+                    partial(_activity_voltages, bench, name),
+                )
+                for name in switching
+            ]
+    return VoltageReadings(
+        {at: read() for at, read in _once(held).items()},
+        {at: read() for at, read in _once(cycled).items()},
+    )
 
 
 def simulated(
@@ -339,12 +427,13 @@ def simulated(
 
 def simulated_voltages(
     spec: Spec[Any, Any], conditions: Sequence[Condition]
-) -> dict[At, Voltages]:
-    """Each DC state's terminals' voltages at each of `conditions`,
-    simulated in process, as `simulated` simulates their currents."""
+) -> VoltageReadings:
+    """Each DC state's terminals' voltages, and each activity's over its
+    period, at each of `conditions`, simulated in process, as `simulated`
+    simulates their currents."""
     found = catalog(spec, conditions)
     if not found.entries:
-        return {}
+        return VoltageReadings({}, {})
     with tempfile.TemporaryDirectory(prefix="ledare-voltages-") as directory:
         planned, results = preparation.local(found, Path(directory))
         return voltages(spec, found.bind(("bench", 0), planned, results))

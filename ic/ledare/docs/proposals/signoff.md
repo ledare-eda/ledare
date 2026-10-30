@@ -13,8 +13,9 @@ and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
 and DRC's, with a listing that marks a block unfinished (!281), step 3,
 the invariants (!274), step 4, SKY130's antenna rules (!279), 6a, the
 voltages at DC (!282), 5a, the tap distance by its context, with
-GF180MCU's LU table (!283), 8a, the well bias (!286), and 6b-1, every
-stated supply capped (!284).
+GF180MCU's LU table (!283), 8a, the well bias (!286), 6b-1, every
+stated supply capped (!284), and 7a, the voltages in transients,
+reported before any is listed (!285).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -121,7 +122,8 @@ publish enough to check goes on a list of its own. What it proposes:
 | Electromigration | `:<block>_<pdk>_electromigration` ([electromigration.md](done/electromigration.md), built) | The design manual's limits (14.2) | The standard cells' tech LEF, at 90 °C |
 | Density | Nothing: a die's rules, left out ([What is the chip's](#what-is-the-chips)) | | |
 | Voltages across devices, at DC | `:<block>_<pdk>_voltages`, since step 6a: the use's highest supply against each class, then the DC states, from the electromigration test's pool | The design manual's 14.1, for a device's life | Its models' validity ranges |
-| Voltages in transients, and current in resistors | Nothing | | |
+| Voltages in transients | `:<block>_<pdk>_voltages`, since step 7a: every time of the activities' periods, from the same pool, reported and not judged until step 7b | As at DC | As at DC |
+| Current in resistors | Nothing | | |
 
 ## How the checks are built
 
@@ -1346,8 +1348,15 @@ buffer's two stages show it:
 | The first (XX1, its output `mid`) | the ideal edge | 0.25 V beyond the rail | 0.138 V |
 | The second (XX2, its output `y`) | the first stage, a real inverter | 0.047 V | 0.035 V |
 
-A use whose driver is a real gate would see much less than these
-figures.
+The probe took these for a sign that a use whose driver is a real gate
+would see much less. Step 7a measured that a gate's edge lowers the
+block's outputs' excursions but raises its gates': an ideal source holds
+its node at the rails, where a gate's output is kicked past them, and is
+kicked back by the gate that it drives. The buffer's second stage's gates
+see its first stage's output, 3.73 V on gf180mcuD, where an ideal edge
+would hold them at 3.63 V; and the inverter driven from copies of itself
+reaches 3.74 V from drain to source, not 3.90 V, and 3.77 V at its gates,
+not 3.63 V ([Steps](#steps), step 7).
 
 **Resistor current.** The worst DC current per µm of width:
 
@@ -1429,9 +1438,10 @@ power switch's 0.245. None crosses 1.
   | sky130A, at 1.95 V | 5 | 13 | 4 | 36 | 35 | 93 |
 
   sky130A's count leaves out |V_GB|, which it answers unchecked; with
-  it, 105. Most of the entries come from the benches' ideal edges
-  (above), so step 7 first gives the benches realistic edges, then
-  counts what remains.
+  it, 105. The probe took most of the entries to come from the benches'
+  ideal edges (above), so step 7 first gives the benches realistic edges,
+  then counts what remains: 7a found that the logic blocks' gates' edges
+  add items, the gates' that the ideal edges held at the rails (step 7).
 - **Resistors.** The resistor-load preamplifier's loads fall short of
   the resistor current density on sky130A at every supply.
 
@@ -1671,6 +1681,42 @@ order in which they're built, below the list.
    - Then the step counts what remains, today 54 entries on gf180mcuD
      and 93 on sky130A, and brings the count to the user before the
      switching blocks list their excursions (decision 7).
+
+   7a is **built** (!285):
+   - the pool's activity bench keeps each terminal's voltage over the
+     period beside its current (`_ActivityTerminals`,
+     `operating_point.metered_voltages`);
+   - part 3 holds every time of every activity's period to the DC
+     figures, each time within the transient's tolerance, its reltol read
+     strictly from `Tran`'s option (`TRANSIENT_RELTOL`), in the voltage
+     report's `transients`, which the test reports and doesn't judge
+     (`TRANSIENTS_UNJUDGED` in voltages_reading.py), so that 7b judges them
+     by an edit of the test alone;
+   - the conformance fixture's activities put each figure's quantity
+     beyond it;
+   - the logic blocks' activities are driven from gates, `COPIES` copies
+     of the gate that the input drives (ic/blocks/drivers.py), in place of
+     the driver that no use states, the tests' benches keeping their ideal
+     edges. No use states what drives the comparators' clocks either, and
+     their use's SAR logic is no block, so they keep their ideal 2 % edges:
+     the buffer as their clock's driver would be a child in their
+     parameters, which is the user's choice.
+
+   The count is what the probe found and then some, not less. A gate's edge
+   kicks the gates that it drives past the supply, as an ideal source never
+   does, and lowers the outputs' excursions:
+
+   | Stimulus | gf180mcuD, at 1.1 of the supply | sky130A, at 1.083 of it |
+   |---|---|---|
+   | The logic blocks, driven from gates | 32 (14 with their 20 ps edges) | 34 (22) |
+   | The comparators, their clocks' ideal edges | 44 (the probe's 40, before !271's steered activities) | 79 (71) |
+   | All | 76 | 113 (131 with the \|V_GB\| that it answers unchecked) |
+   | All, were the buffer to drive the comparators' clocks (a probe) | 101 | 129 |
+
+   On gf180mcuD every item is at 1.1 of the supply alone; on sky130A 47 are
+   at 1.8 V too and 10 at 1.62 V. Nothing falls short of electromigration:
+   the logic blocks' worst figures move by at most 0.005 of their limits.
+   7b lists each excursion as decision 7 has it, as the user decides.
 8. **Well bias and the guidelines** (decisions 5 and 6), each hazard
    with its conformance fixture. Of the guidelines, the probe measured
    only SKY130's 100 µA per µm. A probe measures the others first, x.18's
@@ -1726,13 +1772,14 @@ it reads, and what else is in flight:
 | 6b-1 (!284, built) | 6 | Every stated supply scale capped as `pvt`'s is, and the qualification tables that the cap moves (the Miller OTA's and the inverter's), regenerated | 6a |
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture. A candidate to go with it, as it changes the descriptors anyway, pending the user's decision: the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
-| 7 | 7 | Transients: the activity readers keeping the voltages; the benches' realistic edges first, then the count of what remains, to the user, before the switching targets' excursions are listed | 6b-1 |
+| 7a (!285, built) | 7 | Transients: the activity readers keeping the voltages, part 3 of the check, reported and not judged; the benches' realistic edges first (the logic blocks' inputs from gates), then the count of what remains, to the user | 6b-1 |
+| 7b | 7 | The switching targets' excursions listed as the user decides, and the test judging the activities' items | 7a, the user's decision |
 | 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a; the Miller OTA's, !272 merged |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
 | 8a (!286, built) | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
 | 8b | 8 | The guidelines, each a hazard with its fixture, after a probe of those that step 1 didn't measure; SKY130's 100 µA per µm fails the resistor-load preamplifier and both voltage dividers | 5a, 6c |
-| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7, 8b |
+| 9 | 9 | The sweep's `signoff` and `volts` columns | 5c, 6c, 7b, 8b |
 
 So step 3 is built beside step 2, then 4, 6, 7, 5, 8 and 9. Step 6
 comes before step 5 because:
@@ -1839,9 +1886,11 @@ answered the question that step 5a's review raised.
      supply.
 
    The entries are many with today's benches, 54 on gf180mcuD and 93
-   on sky130A, mostly from their ideal edges. So step 7 gives the
-   benches realistic edges first, and brings the count that remains to
-   the user before listing.
+   on sky130A, by the probe, which took them to come mostly from their
+   ideal edges. So step 7 gives the benches realistic edges first, and
+   brings the count that remains to the user before listing; 7a found
+   that a gate's edge adds the gates' items, which the ideal edges held
+   at the rails, and lowers the outputs' (step 7).
 
    *Rejected:*
    - reporting them as unchecked: on GF180MCU, since the manual allows
