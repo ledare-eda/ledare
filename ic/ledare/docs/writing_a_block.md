@@ -158,13 +158,15 @@ max_area { square_meters: 30.5e-12 }
   supplies, as fractions of the nominal supply: the electromigration test
   holds the layout's wires and cuts to the PDK's limits at that
   temperature, with the currents of each of those supplies at every
-  MOSFET corner with every passive corner, and finds the field by its
-  type. Every use states it (125 °C on gf180mcuD and 90 °C on sky130A,
-  the only temperature that SKY130's limits cover, at supplies of 0.9,
-  1.0 and 1.1, each value's source in its comment, as `SAR_ADC` states
-  the SAR ADC's blocks'), or the test fails, naming the target, the PDK
-  and the field, and a child's no cooler than its parent's (see [Blocks
-  of blocks](#blocks-of-blocks))
+  MOSFET corner with every passive corner, and the voltage test the
+  block's devices to the PDK's voltage figures there; each finds the
+  field by its type. Every use states it (125 °C on gf180mcuD and 90 °C
+  on sky130A, the only temperature that SKY130's limits cover, at
+  supplies of 0.9, 1.0 and 1.1 on gf180mcuD and of 0.9, 1.0 and 1.083 on
+  sky130A, whose models of its 1.8 V devices hold to 1.95 V, each value's
+  source in its comment, as `SAR_ADC` states the SAR ADC's blocks'), or
+  the tests fail, naming the target, the PDK and the field, and a child's
+  no cooler than its parent's (see [Blocks of blocks](#blocks-of-blocks))
   ([decisions/specs.md](decisions/specs.md#requirements)):
 
   ```text
@@ -936,7 +938,8 @@ fails to build, without simulating, if the layout doesn't pass LVS, a symmetry t
 the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
 [Checks](layout.md#checks)), an electromigration test
-(`:inverter_sky130A_electromigration`, below), and an image of the layout
+(`:inverter_sky130A_electromigration`, below), a voltage test
+(`:inverter_sky130A_voltages`, below), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
 [Looking at a layout](#looking-at-a-layout)). Each check of the layout,
 as each spec check, is a build action that writes its report, whether or
@@ -944,7 +947,8 @@ not the layout passes, and a small test that reads it and judges it by
 what the block lists (below): the reports are
 `inverter_sky130A_<check>_report.binarypb` in `bazel-bin`
 (`:inverter_sky130A_drc_report`, `_lvs_report`, `_symmetry_report`,
-`_matching_report` and `_electromigration_report`), and each test writes
+`_matching_report`, `_electromigration_report` and `_voltages_report`),
+and each test writes
 its report, marked with what the block lists (DRC's test prints it
 instead), as textproto to its outputs, `<check>_report.textproto` in
 `bazel-testlogs/ic/blocks/inverter/inverter_sky130A_<check>/test.outputs/`.
@@ -1022,6 +1026,27 @@ report action, with no deadline of its own: the comparators' and the
 switched-capacitor stage's amplifiers' take 32 to 77 s at a load near 40
 on 32 cores; the test, which reads the report, is small.
 
+The voltage test holds the voltages across the block's devices'
+terminals to the PDK's figures (`signoff.voltages` in its descriptor):
+GF180MCU's design manual's reliability limits, SKY130's ranges where its
+models are valid, which its report labels so. First the highest supply
+that the use states against every class of the block's devices, as no
+DC node of a block that its bench drives from its supplies leaves them;
+then each device's terminals at each DC state that the spec declares, at
+every condition of the electromigration test's simulations, which it
+reads, simulating nothing of its own (ic/ledare/layout/signoff/
+voltages.py). Each figure holds a magnitude: the gate to the source, the
+drain and the body, the drain to the source, each body junction's
+forward and reverse bias, and a resistor's or a capacitor's across it;
+one that the PDK doesn't give (SKY130's gate to body) is reported
+unchecked with why. It passes if what exceeds its figure is exactly what
+`known_violations` lists for `voltages`, a device and a quantity,
+`M3: V_GS`, or a class and its supply, `core: supply`, with the worst
+ratio that it accepts and why; a target that opts out of the
+electromigration test opts out of it too, `unchecked = {"voltages":
+"why"}`. The activities' transients aren't read yet (the report says so;
+proposals/signoff.md, step 7).
+
 `known_violations` and `unchecked` are the form in which a block lists,
 for any check that takes them, what the check finds that it accepts and
 whether the check has nothing to read in it
@@ -1044,7 +1069,7 @@ ledare_block(
     name = "...",
     ...
     # The checks that have nothing to read in the block, on every PDK.
-    unchecked = {"electromigration": "why"},
+    unchecked = {"electromigration": "why", "voltages": "why"},
 )
 ```
 
@@ -1063,8 +1088,10 @@ DRC test tells from DRC's own by the PDK's answer (`ANT.16_i_ANT.2` on
 gf180mcuD, `Antenna violation detected at plane metal1` on sky130A); and
 `postlayout`, a test of the spec and an expectation, `delay: energy`, as
 the qualification table names its rows, which falls short after layout
-at any of its conditions; which hold none, and of
-which `electromigration` and `drops` can be unchecked. The BUILD file fails
+at any of its conditions; which hold none; and `voltages`, a device and
+a quantity, `M3: V_GS`, or a class and its supply, `core: supply`, which
+holds a figure; of which `electromigration`, `voltages` and `drops` can
+be unchecked. The BUILD file fails
 to load, saying why, on a check that isn't there, a process or a check
 that lists nothing, an item not in its form, an entry without why,
 `at_most` where the check holds no figure or its absence where it does,

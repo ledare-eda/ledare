@@ -22,7 +22,10 @@ device, so a coefficient per device cell wouldn't do.
 
 The electromigration check reads each device's currents too, at every DC
 state that the spec declares (`device_currents`, in two stages:
-`current_probes`, `held_devices`, `read_currents`), and over a period of
+`current_probes`, `held_devices`, `read_currents`), and the voltage check
+each of its terminals' voltages there, which the held devices' operating
+point gives as well (`read_voltages`), both of the devices of the block's
+flat netlist (`flat_devices`); and over a period of
 each activity that it declares (`metered`, `metered_currents`): there
 the device itself can't be held, as its terminals' currents include what
 charges its capacitances, so the check simulates a copy of the activity's
@@ -107,17 +110,56 @@ def _flat_devices(
             f"{len(placed)} times; it is to place it once"
         )
     (instance,) = placed
-    modules = {module.name: module for module in bench.package.modules}
-    found: list[tuple[str, circuit_pb2.Device, dict[str, _Where]]] = []
+    return [
+        (name, device, nets)
+        for name, _, device, nets in _walk(
+            bench.package,
+            dut.name,
+            (instance.name,),
+            {c.port: (c.net,) for c in instance.connections},
+        )
+    ]
+
+
+def flat_devices(dut: Block) -> list[tuple[str, tuple[str, ...], circuit_pb2.Device]]:
+    """Each device of `dut`, at every level of its hierarchy, by its name in
+    its flat netlist (see `names.inside`), with the path of the instances
+    that place it, () for a device of `dut`'s own module, ("X1", "X3") for
+    one of X3 in X1: in the order in which `held_devices` and `metered`
+    number them."""
+    return [
+        (name, instances, device)
+        for name, instances, device, _ in _walk(
+            dut.package,
+            dut.name,
+            (),
+            {port.name: (port.name,) for port in dut.module.ports},
+        )
+    ]
+
+
+def _walk(
+    package: circuit_pb2.Package,
+    top: str,
+    path: tuple[str, ...],
+    ports: Mapping[str, _Where],
+) -> list[tuple[str, tuple[str, ...], circuit_pb2.Device, dict[str, _Where]]]:
+    """Each device of module `top` of `package`, at every level of its
+    hierarchy, by its name in its flat netlist, with the path of the
+    instances in `top` that place it and where each of its terminals' nets
+    is: at `path` in a simulation, its ports `ports`' nets."""
+    modules = {module.name: module for module in package.modules}
+    found: list[tuple[str, tuple[str, ...], circuit_pb2.Device, dict[str, _Where]]] = []
 
     def walk(
         module: circuit_pb2.Module,
         flat: Callable[[str], str],
         path: tuple[str, ...],
+        instances: tuple[str, ...],
         outer: Mapping[str, _Where],
     ) -> None:
-        """The devices of `module`, at `path` in the testbench, whose ports
-        are `outer`'s nets."""
+        """The devices of `module`, at `path` in the testbench and placed
+        by `instances` in `top`, whose ports are `outer`'s nets."""
 
         def where(net: str) -> _Where:
             return outer.get(net, (*path, net))
@@ -126,6 +168,7 @@ def _flat_devices(
             found.append(
                 (
                     flat(device.name),
+                    instances,
                     device,
                     {
                         terminal: where(net)
@@ -138,15 +181,11 @@ def _flat_devices(
                 modules[inner.module],
                 lambda name, i=inner.name: flat(names.inside(i, name)),
                 (*path, inner.name),
+                (*instances, inner.name),
                 {c.port: where(c.net) for c in inner.connections},
             )
 
-    walk(
-        modules[dut.name],
-        lambda name: name,
-        (instance.name,),
-        {c.port: (c.net,) for c in instance.connections},
-    )
+    walk(modules[top], lambda name: name, path, (), ports)
     return found
 
 
@@ -213,6 +252,21 @@ def read_currents(
     return {
         name: {terminal: -result.scalar_i(f"V{k}_{terminal}") for terminal in nets}
         for k, (name, _, nets) in enumerate(found)
+    }
+
+
+def read_voltages(
+    bench: Block, dut: Block, result: Result
+) -> dict[str, dict[str, float]]:
+    """The voltage of each terminal of each device of `dut`, in volts, at
+    the operating point of `bench` that `held_devices` held them at, from
+    `result`, the held devices' operating point, which saves the net of
+    each terminal's source, `n<k>_<terminal>`, a net of the testbench: by
+    the device's name in `dut`'s flat netlist and terminal, as
+    `read_currents` gives their currents."""
+    return {
+        name: {terminal: result.scalar_v(f"n{k}_{terminal}") for terminal in nets}
+        for k, (name, _, nets) in enumerate(_flat_devices(bench, dut))
     }
 
 

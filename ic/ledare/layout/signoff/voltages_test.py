@@ -1,0 +1,463 @@
+"""Tests voltages.py: a device's quantities, the figures that hold them on
+both PDKs, the use's highest supply against each class, each device's worst
+at the DC states, and the report of a target, with voltages made up for it
+or, for the inverter of Ledare's electromigration tests, simulated in
+process; and the action's program (voltages_main.py)."""
+
+from __future__ import annotations
+
+import math
+import tempfile
+import unittest
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from google.protobuf import text_format
+
+from ic.ledare import units_pb2
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.simulation import (
+    Voltages,
+    conditions_of,
+    simulated_voltages,
+)
+from ic.ledare.layout.electromigration.testing import (
+    BiasedSpec,
+    IdleSpec,
+    LogicSpec,
+    inverter_spec,
+)
+from ic.ledare.layout.electromigration.testing_pb2 import Use
+from ic.ledare.layout.signoff import voltages, voltages_main, voltages_report_pb2
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+from ic.ledare.pdk import pdk_pb2
+from ic.ledare.spec.conditions import Condition
+from ic.ledare.spec.spec import Spec
+
+GF180 = pdk_lib.load("gf180mcuD")
+SKY130 = pdk_lib.load("sky130A")
+
+
+def _mosfet(
+    polarity: circuit_pb2.Polarity, device_class: str = "core"
+) -> circuit_pb2.Device:
+    return circuit_pb2.Device(
+        name="M1",
+        mosfet=circuit_pb2.Mosfet(
+            d="d", g="g", s="s", b="b", device_class=device_class, polarity=polarity
+        ),
+    )
+
+
+NMOS = _mosfet(circuit_pb2.NMOS)
+PMOS = _mosfet(circuit_pb2.PMOS)
+RESISTOR = circuit_pb2.Device(
+    name="R1", pdk_resistor=circuit_pb2.PdkResistor(device_class="poly_high")
+)
+CAPACITOR = circuit_pb2.Device(
+    name="C1", pdk_capacitor=circuit_pb2.PdkCapacitor(device_class="mim")
+)
+
+
+def _limits(pdk: pdk_lib.Pdk) -> pdk_pb2.VoltageFigures:
+    return pdk.descriptor.signoff.voltages.limits
+
+
+class QuantitiesTest(unittest.TestCase):
+    """A device's quantities at its terminals' voltages, each a magnitude."""
+
+    def test_an_nmos(self) -> None:
+        """Its gate below its source, its drain and source swapped, and its
+        body above its source, forward, and below its drain, reverse."""
+        found = voltages.quantities(NMOS, {"d": 0.2, "g": 0.1, "s": 1.0, "b": 0.5})
+        self.assertEqual(list(found), list(voltages.MOSFET))
+        for quantity, volts in {
+            "V_GS": 0.9,
+            "V_GD": 0.1,
+            "V_GB": 0.4,
+            "V_DS": 0.8,
+            "forward V_SB": 0.0,
+            "forward V_DB": 0.3,
+            "reverse V_SB": 0.5,
+            "reverse V_DB": 0.0,
+        }.items():
+            self.assertAlmostEqual(found[quantity], volts, msg=quantity)
+
+    def test_a_pmos_is_forward_biased_with_its_body_below(self) -> None:
+        found = voltages.quantities(PMOS, {"d": 0.0, "g": 0.0, "s": 1.8, "b": 1.7})
+        self.assertAlmostEqual(found["forward V_SB"], 0.1)
+        self.assertAlmostEqual(found["reverse V_DB"], 1.7)
+        self.assertEqual(found["reverse V_SB"], 0.0)
+        self.assertEqual(found["forward V_DB"], 0.0)
+
+    def test_a_passive_across_its_terminals(self) -> None:
+        for device in (RESISTOR, CAPACITOR):
+            self.assertEqual(
+                voltages.quantities(device, {"a": 0.5, "b": 2.0, "body": 0.0}),
+                {"V_AB": 1.5},
+            )
+
+
+class FiguresTest(unittest.TestCase):
+    """Each quantity's figure, as each descriptor gives it."""
+
+    def test_sky130A_holds_its_models_ranges_but_the_gate_to_body(self) -> None:
+        nmos = voltages.figures(_limits(SKY130), NMOS)
+        self.assertEqual(list(nmos), list(voltages.MOSFET))
+        self.assertEqual(nmos["V_GS"].at_most.volts, 1.95)
+        self.assertEqual(nmos["forward V_SB"].at_most.volts, 0.3)
+        self.assertEqual(nmos["reverse V_DB"].at_most.volts, 1.95)
+        self.assertEqual(nmos["V_GB"].unchecked.reason, "SkyWater's ranges give none")
+        self.assertEqual(
+            voltages.figures(_limits(SKY130), PMOS)["forward V_DB"].at_most.volts, 0.1
+        )
+        self.assertEqual(
+            voltages.figures(_limits(SKY130), RESISTOR)["V_AB"].at_most.volts, 5.0
+        )
+
+    def test_gf180mcuD_holds_the_gate_to_every_node_and_no_junction(self) -> None:
+        nmos = voltages.figures(_limits(GF180), NMOS)
+        for quantity in ("V_GS", "V_GD", "V_GB", "V_DS"):
+            self.assertEqual(nmos[quantity].at_most.volts, 3.63, quantity)
+        for quantity in ("forward V_SB", "reverse V_DB"):
+            self.assertIn("no figure", nmos[quantity].unchecked.reason)
+        self.assertTrue(
+            voltages.figures(_limits(GF180), RESISTOR)["V_AB"].HasField("unchecked")
+        )
+        self.assertEqual(
+            voltages.figures(_limits(GF180), CAPACITOR)["V_AB"].at_most.volts, 6.6
+        )
+
+    def test_a_class_without_figures(self) -> None:
+        with self.assertRaisesRegex(
+            voltages.VoltagesError,
+            "the descriptor gives no voltage figures of class native's nmos",
+        ):
+            voltages.figures(_limits(GF180), _mosfet(circuit_pb2.NMOS, "native"))
+
+
+class SupplyTest(unittest.TestCase):
+    """Part 1: the use's highest supply against each class of the block's
+    devices."""
+
+    def test_sky130A_at_1_1_and_at_1_083_of_its_supply(self) -> None:
+        """1.98 V is beyond the 1.95 V of the core devices' models, by the
+        figures that the supply bounds, not their forward bias; 1.083 of
+        1.8 V is within, as are the passives' 5 V."""
+        devices = [NMOS, PMOS, RESISTOR, CAPACITOR]
+        over, within = (
+            voltages.supply_findings(_limits(SKY130), devices, scale * 1.8)
+            for scale in (1.1, 1.083)
+        )
+        self.assertEqual(
+            [f.item for f in over], ["core: supply", "poly_high: supply", "mim: supply"]
+        )
+        core = over[0]
+        self.assertTrue(core.over)
+        self.assertAlmostEqual(core.ratio, 1.98 / 1.95)
+        self.assertEqual(core.limit_v, 1.95)
+        self.assertEqual(
+            list(core.bound),
+            ["V_GS", "V_GD", "V_DS", "reverse V_SB", "reverse V_DB"],
+        )
+        self.assertEqual([f.over for f in over[1:]], [False, False])
+        self.assertEqual([f.over for f in within], [False, False, False])
+        self.assertAlmostEqual(within[0].ratio, 1.9494 / 1.95)
+
+    def test_gf180mcuD_meets_its_figures_at_1_1_of_its_supply(self) -> None:
+        """1.1 of 3.3 V is 3.63 V, the gate's figure exactly, which it meets
+        within an operating point's tolerance; the resistor has none."""
+        found = voltages.supply_findings(
+            _limits(GF180), [NMOS, RESISTOR, CAPACITOR], 1.1 * 3.3
+        )
+        core, resistor, mim = found
+        self.assertFalse(core.over)
+        self.assertAlmostEqual(core.ratio, 1)
+        # The Op's tolerance there, of a node at 3.63 V against ground: 1e-6
+        # of 3.63 V, and 1 uV for each node.
+        self.assertAlmostEqual(voltages.tolerance(3.63, 0.0), 5.63e-6)
+        nudged = voltages.supply_findings(_limits(GF180), [NMOS], 3.63 + 4e-6)
+        self.assertFalse(nudged[0].over)
+        self.assertTrue(
+            voltages.supply_findings(_limits(GF180), [NMOS], 3.63 + 1e-5)[0].over
+        )
+        self.assertEqual(list(core.bound), ["V_GS", "V_GD", "V_GB", "V_DS"])
+        self.assertIn("1 kOhm/sq poly resistor", resistor.unchecked)
+        self.assertEqual((resistor.limit_v, resistor.over), (0, False))
+        self.assertFalse(mim.over)
+        self.assertEqual(
+            [f.item for f in voltages.supply_findings(_limits(GF180), [PMOS], 4.0)],
+            ["core: supply"],
+        )
+        self.assertTrue(voltages.supply_findings(_limits(GF180), [PMOS], 4.0)[0].over)
+
+    def test_a_figure_of_0(self) -> None:
+        """sky130A's 5 V devices' models allow no forward bias: any beyond
+        an operating point's tolerance, 2 uV at a body and a source at 0, is
+        infinitely over."""
+        found = voltages.held
+        zero = pdk_pb2.VoltageFigure(at_most=units_pb2.Voltage(volts=0))
+        within = voltages.tolerance(0.0, 0.0)
+        self.assertAlmostEqual(within, 2e-6)
+        finding = voltages_report_pb2.VoltageFinding(volts=0.01)
+        found(finding, zero, "x", within)
+        self.assertTrue(finding.over)
+        self.assertEqual(finding.ratio, math.inf)
+        finding = voltages_report_pb2.VoltageFinding(volts=1e-6)
+        found(finding, zero, "x", within)
+        self.assertEqual((finding.over, finding.ratio), (False, 0.0))
+        with self.assertRaisesRegex(voltages.VoltagesError, "no figure of x, nor why"):
+            found(finding, pdk_pb2.VoltageFigure(), "x", within)
+
+    def test_a_difference_is_held_within_both_nodes_tolerance(self) -> None:
+        """A quantity is the difference of two nodes' voltages, each
+        converged to the Op's reltol of itself and its vntol: a gate at
+        1.45 V over a drain at -0.5 V, 1.95 V apart, is held within 1e-6 of
+        1.95 V and 2 uV, 3.95 uV, so that 3 uV over sky130A's 1.95 V meets
+        it and 5 uV doesn't."""
+        volts = {"d": -0.5, "g": 1.45, "s": 0.0, "b": 0.0}
+        within = voltages.tolerances(NMOS, volts)
+        self.assertAlmostEqual(within["V_GD"], 3.95e-6)
+        self.assertAlmostEqual(within["V_GS"], 3.45e-6)
+        for over, expected in ((3e-6, False), (5e-6, True)):
+            states: dict[At, Voltages] = {
+                At("s", "tt"): {"M1": {**volts, "g": 1.45 + over}}
+            }
+            gd = next(
+                f
+                for f in voltages.terminal_findings(
+                    _limits(SKY130), [("M1", (), NMOS)], states
+                )
+                if f.quantity == "V_GD"
+            )
+            with self.subTest(over=over):
+                self.assertEqual(gd.over, expected)
+
+
+class TerminalsTest(unittest.TestCase):
+    """Part 2: each device's worst of each quantity at the DC states."""
+
+    def test_the_worst_and_where(self) -> None:
+        """The worst of each quantity, the earliest where two are as bad,
+        each held to its figure; an unchecked one with its reason."""
+        states: dict[At, Voltages] = {
+            At("low", "tt"): {"M1": {"d": 1.0, "g": 1.0, "s": 0.0, "b": 0.0}},
+            At("high", "tt"): {"M1": {"d": 1.0, "g": 2.0, "s": 0.0, "b": 0.0}},
+            At("high", "ff"): {"M1": {"d": 0.0, "g": 2.0, "s": 0.0, "b": 0.0}},
+        }
+        found = {
+            f.quantity: f
+            for f in voltages.terminal_findings(
+                _limits(SKY130), [("M1", (), NMOS)], states
+            )
+        }
+        self.assertEqual(list(found), list(voltages.MOSFET))
+        gs = found["V_GS"]
+        self.assertEqual(
+            (gs.item, gs.volts, gs.state, gs.condition, gs.over),
+            ("M1: V_GS", 2.0, "high", "tt", True),
+        )
+        self.assertAlmostEqual(gs.ratio, 2 / 1.95)
+        ds = found["V_DS"]
+        self.assertEqual((ds.state, ds.condition, ds.over), ("low", "tt", False))
+        self.assertEqual(found["V_GB"].unchecked, "SkyWater's ranges give none")
+        self.assertEqual((found["V_GB"].ratio, found["V_GB"].over), (0, False))
+        self.assertEqual(
+            (found["V_GB"].kind, found["V_GB"].device_class), ("nmos", "core")
+        )
+
+    def test_a_placed_blocks_device_is_named_by_its_instances(self) -> None:
+        """As the matching test names a placed block's group: the path of its
+        instances, "/" between them, and ":", never the flat netlist's
+        name, which keys its voltages."""
+        self.assertEqual(voltages.device((), "M3"), "M3")
+        self.assertEqual(voltages.device(("X1",), "M3"), "X1:M3")
+        self.assertEqual(voltages.device(("X1", "X3"), "M3"), "X1/X3:M3")
+        states: dict[At, Voltages] = {
+            At("s", "tt"): {"XX1.XX3.M1": {"d": 0.0, "g": 1.0, "s": 0.0, "b": 0.0}}
+        }
+        found = voltages.terminal_findings(
+            _limits(SKY130), [("XX1.XX3.M1", ("X1", "X3"), NMOS)], states
+        )
+        self.assertEqual(found[0].item, "X1/X3:M1: V_GS")
+        self.assertEqual(found[0].device, "X1/X3:M1")
+
+    def test_a_device_missing_from_a_state(self) -> None:
+        with self.assertRaisesRegex(
+            voltages.VoltagesError, "low at tt gives no voltages of M1's terminals"
+        ):
+            voltages.terminal_findings(
+                _limits(SKY130), [("M1", (), NMOS)], {At("low", "tt"): {}}
+            )
+
+
+def _midway(
+    spec: Spec[Any, Any], conditions: Sequence[Condition]
+) -> Mapping[At, Voltages]:
+    """The inverter's input at half the supply at every condition, its
+    output at a third of it."""
+    return {
+        At("midway", c.describe()): {
+            "MP": {"d": c.vdd / 3, "g": c.vdd / 2, "s": c.vdd, "b": c.vdd},
+            "MN": {"d": c.vdd / 3, "g": c.vdd / 2, "s": 0.0, "b": 0.0},
+        }
+        for c in conditions
+    }
+
+
+class MeasureTargetTest(unittest.TestCase):
+    """A target's report, as its action writes it."""
+
+    def test_a_dc_state_on_gf180mcuD(self) -> None:
+        """Every condition of the electromigration check's pool, the highest
+        supply 3.63 V, within its figures; the MOSFETs' figures, the
+        junctions' unchecked."""
+        spec = inverter_spec()
+        report = voltages.measure_target(
+            "inverter", GF180, spec, "//t:inverter", _midway
+        )
+        self.assertEqual((report.error, report.unchecked), ("", ""))
+        self.assertEqual(list(report.declared), ["the DC state midway"])
+        self.assertEqual(report.no_activity, "the inverter held midway, biased at DC")
+        self.assertEqual(report.kind, pdk_pb2.VoltageFigures.RELIABILITY)
+        self.assertIn("GF180MCU design manual, 14.1", report.source)
+        self.assertAlmostEqual(report.supply_v, 3.63)
+        self.assertEqual(list(report.states), ["midway"])
+        self.assertEqual(list(report.activities), [])
+        self.assertEqual([f.item for f in report.supplies], ["core: supply"])
+        self.assertEqual(len(report.terminals), 2 * len(voltages.MOSFET))
+        self.assertEqual(report.terminals[0].item, "MN: V_GS")
+        self.assertFalse(any(f.over for f in [*report.supplies, *report.terminals]))
+        gs = report.terminals[0]
+        self.assertEqual(gs.condition, "tt, 125 °C, vdd 3.63 V")
+        self.assertEqual(gs.kind, "nmos")
+        self.assertIn("vdd 2.97, 3.3 and 3.63 V", report.conditions)
+
+    def test_sky130A_at_1_1_of_its_supply(self) -> None:
+        """Part 1 fails a use at 1.1 of 1.8 V, which part 2's states don't
+        reach; the gate to body is unchecked."""
+        spec = inverter_spec(celsius=90, pdk=SKY130)
+        report = voltages.measure_target(
+            "inverter", SKY130, spec, "//t:inverter", _midway
+        )
+        (core,) = report.supplies
+        self.assertTrue(core.over)
+        self.assertEqual(report.kind, pdk_pb2.VoltageFigures.MODEL_VALIDITY)
+        over = [f.item for f in report.terminals if f.over]
+        self.assertEqual(over, [])
+        gb = next(f for f in report.terminals if f.item == "MN: V_GB")
+        self.assertEqual(gb.unchecked, "SkyWater's ranges give none")
+
+    def test_an_activity_alone(self) -> None:
+        """Part 1 alone, and the activity named unchecked until step 7;
+        nothing read of the pool."""
+
+        def unread(
+            spec: Spec[Any, Any], conditions: Sequence[Condition]
+        ) -> Mapping[At, Voltages]:
+            raise AssertionError("nothing to read")
+
+        report = voltages.measure_target(
+            "inverter", GF180, inverter_spec(cls=LogicSpec), "//t:inverter", unread
+        )
+        self.assertEqual(report.error, "")
+        self.assertEqual(list(report.activities), ["cycling"])
+        self.assertIn("step 7", report.activities_unchecked)
+        self.assertEqual(list(report.states), [])
+        self.assertEqual([f.item for f in report.supplies], ["core: supply"])
+        self.assertEqual(list(report.terminals), [])
+
+    def test_unchecked_and_what_keeps_it_from_measuring(self) -> None:
+        idle = voltages.measure_target(
+            "inverter", GF180, inverter_spec(cls=IdleSpec), "//t:inverter", _midway
+        )
+        self.assertIn("declares no DC state and no activity", idle.unchecked)
+        self.assertEqual(idle.no_activity, "a fixture whose input nothing drives")
+        none = voltages.measure_target("inverter", GF180, None, "//t:inverter", _midway)
+        self.assertEqual(none.unchecked, "//t:inverter has no spec")
+        self.assertEqual(list(none.declared), [])
+        lifeless = BiasedSpec(
+            inverter_spec().dut, GF180, inverter_spec().parameters, requirements=Use()
+        )
+        report = voltages.measure_target(
+            "inverter", GF180, lifeless, "//t:inverter", _midway
+        )
+        self.assertIn("lifetime", report.error)
+        self.assertEqual((list(report.supplies), list(report.terminals)), ([], []))
+        bare = pdk_pb2.Pdk()
+        bare.CopyFrom(GF180.descriptor)
+        bare.signoff.voltages.unchecked.reason = "no figures"
+        unanswered = voltages.measure_target(
+            "inverter", pdk_lib.Pdk(bare), inverter_spec(), "//t:inverter", _midway
+        )
+        self.assertEqual(
+            unanswered.unchecked, "gf180mcuD answers it unchecked: no figures"
+        )
+        bare.signoff.voltages.Clear()
+        unset = voltages.measure_target(
+            "inverter", pdk_lib.Pdk(bare), inverter_spec(), "//t:inverter", _midway
+        )
+        self.assertIn("answers the voltages by nothing", unset.error)
+        self.assertEqual(list(unset.supplies), [])
+
+    def test_simulated_in_process(self) -> None:
+        """The inverter at its input's half the supply, as the pool's benches
+        simulate it, at two conditions: its gates at half the supply, its
+        sources and bodies on the rails."""
+        spec = inverter_spec()
+        conditions = conditions_of(spec, Tech(GF180), "//t:inverter")[:2]
+
+        def two(spec: Spec[Any, Any], _: Sequence[Condition]) -> Mapping[At, Voltages]:
+            return simulated_voltages(spec, conditions)
+
+        report = voltages.measure_target("inverter", GF180, spec, "//t:inverter", two)
+        found = {f.item: f for f in report.terminals}
+        self.assertAlmostEqual(found["MN: V_GS"].volts, 3.3 / 2, delta=1e-6)
+        self.assertAlmostEqual(found["MP: reverse V_SB"].volts, 0, delta=1e-6)
+        self.assertEqual(found["MN: V_GS"].condition, "tt, 125 °C, vdd 3.3 V")
+
+
+class MainTest(unittest.TestCase):
+    """The action's program, given no pool, simulating the DC state itself."""
+
+    def test_the_report_of_the_inverter(self) -> None:
+        spec = inverter_spec(scales=(1.0,))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            circuit = root / "circuit.binpb"
+            circuit.write_bytes(spec.dut.package.SerializeToString())
+            parameters = root / "parameters.textproto"
+            parameters.write_text(text_format.MessageToString(spec.parameters))
+            requirements = root / "requirements.textproto"
+            requirements.write_text(text_format.MessageToString(spec.requirements))
+            out = root / "report.binarypb"
+            self.assertEqual(
+                voltages_main.main(
+                    [
+                        "report",
+                        f"--circuit={circuit}",
+                        "--pdk=gf180mcuD",
+                        "--block=//t:inverter",
+                        "--generator=ic.ledare.layout.electromigration.testing:inverter",
+                        "--spec=ic.ledare.layout.electromigration.testing:BiasedSpec",
+                        f"--parameters-file={parameters}",
+                        f"--requirements-file={requirements}",
+                        f"--report={out}",
+                    ]
+                ),
+                0,
+            )
+            report = voltages_report_pb2.VoltagesReport.FromString(out.read_bytes())
+        self.assertEqual(
+            (report.cell, report.pdk, report.error),
+            (spec.dut.package.top, "gf180mcuD", ""),
+        )
+        self.assertEqual(len(report.terminals), 2 * len(voltages.MOSFET))
+        self.assertEqual(report.terminals[0].condition, "tt, 125 °C, vdd 3.3 V")
+
+
+if __name__ == "__main__":
+    unittest.main()

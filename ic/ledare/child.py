@@ -12,8 +12,8 @@ ic/ledare/ledare.bzl); for the children test, each followed by
 `--child-use=<field>|<module:Class>|<requirements path>`, the child's
 use: its spec and its requirements on the process, which the test's
 `cooler` reads, the path empty for a child that has no electromigration
-check, which states no lifetime: whose target lists
-no_electromigration_check, or that has no layout (`_child_arguments`).
+check, which states no lifetime: whose target's `unchecked` names
+`electromigration`, or that has no layout (`_child_arguments`).
 It writes each other block that
 the parent depends on as `--other=<target>|<module:function>|<module>,...`:
 its label, its declared generator and the modules of its sources
@@ -54,8 +54,8 @@ class Child:
     # The child's spec, "" where BUILD doesn't give the child's use (to the
     # merger, a sweep and the electromigration test); and its requirements,
     # None there and for a child that has no electromigration check, which
-    # states no lifetime: whose target lists no_electromigration_check, or
-    # that has no layout.
+    # states no lifetime: whose target's `unchecked` names
+    # `electromigration`, or that has no layout.
     spec: str = ""
     requirements: Message | None = None
 

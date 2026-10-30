@@ -35,7 +35,11 @@ ledare_block(
     },
     spec = "rc_lowpass_spec:RcLowpassSpec",
     # Its spec declares no DC state and no activity: a resistor into an
-    # unloaded capacitor, whose current is its driver's signal.
-    unchecked = {"electromigration": "no DC current, and no block places it, so its charging current is unchecked"},
+    # unloaded capacitor, whose current is its driver's signal, so its use
+    # states no lifetime.
+    unchecked = {
+        "electromigration": "no DC current, and no block places it, so its charging current is unchecked",
+        "voltages": "no DC state, and no block places it, so nothing states the supplies of the signal that drives it",
+    },
     deps = [":rc_lowpass_py_pb2"],
 )

@@ -14,6 +14,9 @@ ledare_block(
     layout = "measured:measured_layout",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.textproto"},
     spec = "measured_spec:MeasuredSpec",
-    unchecked = {"electromigration": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity"},
+    unchecked = {
+        "electromigration": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+        "voltages": "a fixture of the layout's size, which simulates nothing: its spec declares no DC state and no activity",
+    },
     deps = ["//ic/ledare/layout/routing/pictures"],
 )

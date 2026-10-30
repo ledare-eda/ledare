@@ -1,6 +1,7 @@
 """Tests simulation.py: a DC state's and an activity's currents simulated
 at every MOSFET corner with every passive corner and each supply through
-the pool's benches, in process, and read from them; and what a spec
+the pool's benches, in process, and read from them, and a DC state's
+terminals' voltages, which the voltage check reads; and what a spec
 declares, the conditions, and the pool's benches."""
 
 from __future__ import annotations
@@ -16,13 +17,14 @@ from ic.ledare.layout.electromigration.report import summary
 from ic.ledare.layout.electromigration.shapes import ElectromigrationError
 from ic.ledare.layout.electromigration.simulation import (
     _ActivityCurrents,
-    _DcCurrents,
+    _DcTerminals,
     catalog,
     conditions_of,
     declared,
     described,
     prepared,
     simulated,
+    simulated_voltages,
 )
 from ic.ledare.layout.electromigration.testing import (
     GF180,
@@ -97,6 +99,37 @@ class SimulationTest(unittest.TestCase):
             conditions_of(inverter_spec(cls=IdleSpec), TECH, "//t:inverter"), []
         )
 
+    def test_the_pools_benches_keep_the_terminals_voltages(self) -> None:
+        """The DC state's bench keeps each terminal's voltage, which the held
+        devices' stage held it at, beside its current: at each condition, the
+        inverter's input at half the supply, both sources on the rails, and
+        both drains on its output."""
+        spec = inverter_spec()
+        conditions = conditions_of(spec, TECH, "//t:inverter")
+        found = simulated_voltages(spec, conditions)
+        self.assertEqual(list(found), [At("midway", c.describe()) for c in conditions])
+        for condition in conditions:
+            with self.subTest(condition=condition.describe()):
+                volts = found[At("midway", condition.describe())]
+                self.assertEqual(set(volts), {"MP", "MN"})
+                mp, mn = volts["MP"], volts["MN"]
+                self.assertEqual(set(mp), {"d", "g", "s", "b"})
+                for terminal, expected in (
+                    (mp["s"], condition.vdd),
+                    (mp["b"], condition.vdd),
+                    (mp["g"], condition.vdd / 2),
+                    (mn["g"], condition.vdd / 2),
+                    (mn["s"], 0),
+                    (mn["b"], 0),
+                    (mp["d"], mn["d"]),
+                ):
+                    self.assertAlmostEqual(terminal, expected, delta=1e-9)
+                self.assertGreater(mn["d"], 0)
+                self.assertLess(mn["d"], condition.vdd)
+        self.assertEqual(
+            simulated_voltages(inverter_spec(cls=LogicSpec), conditions[:1]), {}
+        )
+
     def test_an_activitys_benches_give_the_devices_currents(self) -> None:
         """The inverter's input cycling, at every MOSFET corner with every
         passive corner and each of the use's supplies, which its circuit,
@@ -162,7 +195,9 @@ class SimulationTest(unittest.TestCase):
             "condition: midway at tt, "
             "125 °C, vdd 2.97 V",
         ):
-            prepared(spec, [_DcCurrents(spec, condition), _DcCurrents(spec, condition)])
+            prepared(
+                spec, [_DcTerminals(spec, condition), _DcTerminals(spec, condition)]
+            )
 
 
 class ConditionsTest(unittest.TestCase):
@@ -205,7 +240,7 @@ class ConditionsTest(unittest.TestCase):
         """A bench of each kind at each condition, measuring each state or
         activity of its kind; none without a spec or conditions."""
         for cls, kind, name in (
-            (BiasedSpec, _DcCurrents, "midway"),
+            (BiasedSpec, _DcTerminals, "midway"),
             (LogicSpec, _ActivityCurrents, "cycling"),
         ):
             with self.subTest(spec=cls.__name__):
@@ -218,7 +253,7 @@ class ConditionsTest(unittest.TestCase):
                     [
                         b.condition
                         for b in benches
-                        if isinstance(b, (_DcCurrents, _ActivityCurrents))
+                        if isinstance(b, (_DcTerminals, _ActivityCurrents))
                     ],
                     conditions,
                 )

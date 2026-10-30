@@ -15,26 +15,52 @@ py_proto_library(
     deps = [":simulation_proto"],
 )
 
+# What the check simulates, its pool's benches, and what it reads of them
+# (simulation.py, with the modules that it imports), apart from the rest of
+# the check, so that the voltage check, which reads the same pool
+# (ic/ledare/layout/signoff), holds none of this check's code beyond it
+# and loads no ElectromigrationReport (decisions/verification.md, "A
+# report is in a file that only its readers load").
+py_library(
+    name = "simulation",
+    srcs = [
+        "__init__.py",
+        "entering.py",
+        "shapes.py",
+        "simulation.py",
+    ],
+    deps = [
+        ":simulation_py_pb2",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:fingers",
+        "//ic/ledare/layout:names",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/schematic",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "@pypi//numpy",
+    ],
+)
+
 # The current in a layout's wires and cuts at its block's DC states and
 # over its activities' periods, against the PDK's limits: the check's
 # parts, a module each (see __init__.py).
 py_library(
     name = "electromigration",
     srcs = [
-        "__init__.py",
         "check.py",
-        "entering.py",
         "figures.py",
         "measure.py",
         "mesh.py",
         "network.py",
-        "shapes.py",
-        "simulation.py",
         "solving.py",
         "worst.py",
     ],
     deps = [
-        ":simulation_py_pb2",
+        ":simulation",
         "//ic/ledare:child",
         "//ic/ledare:requirements",
         "//ic/ledare/circuit",
@@ -43,11 +69,8 @@ py_library(
         "//ic/ledare/layout:electromigration_report_py_pb2",
         "//ic/ledare/layout:fingers",
         "//ic/ledare/layout:names",
-        "//ic/ledare/layout:operating_point",
         "//ic/ledare/schematic",
-        "//ic/ledare/sim:simulator",
         "//ic/ledare/spec",
-        "//ic/ledare/spec:preparation",
         "@pypi//numpy",
         "@pypi//scipy",
     ],

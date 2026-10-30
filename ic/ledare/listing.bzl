@@ -160,6 +160,41 @@ def _drops_item(item):
         return _PLACED
     return None
 
+# The quantities that the voltage check holds a device or a class to
+# (`QUANTITIES` in ic/ledare/layout/signoff/voltages.py): a MOSFET's gate
+# to each other terminal, its drain to its source, its body junctions'
+# forward and reverse bias; a resistor's or a capacitor's across it; and a
+# class's figures against the use's highest supply.
+_VOLTAGE_QUANTITIES = [
+    "V_GS",
+    "V_GD",
+    "V_GB",
+    "V_DS",
+    "forward V_SB",
+    "forward V_DB",
+    "reverse V_SB",
+    "reverse V_DB",
+    "V_AB",
+    "supply",
+]
+
+def _device_and_quantity(item):
+    """What is wrong with `item` as a voltage check's shortfall, or None.
+
+    An item is a device and a quantity, "M3: V_GS", a placed block's device
+    by the path of its instances and ":", "X1:M3: V_GS" or "X1/X3:M3: V_GS",
+    as the matching test names a placed block's group; or a device class and
+    its supply, "core: supply". A flat netlist's name ("XX1.M3") or a cell's
+    path ("X1/M3") is no device's name here.
+    """
+    device, separator, quantity = item.rpartition(": ")
+    if not separator or not device or device != device.strip() or " " in device or quantity not in _VOLTAGE_QUANTITIES:
+        return "isn't a device and a quantity, as the check names them, \"M3: V_GS\", nor a class and its supply, \"core: supply\"; the quantities are %s" % ", ".join(_VOLTAGE_QUANTITIES)
+    path, colon, name = device.rpartition(":")
+    if "." in device or not name or "/" in name or (colon and ("" in path.split("/") or ":" in path)):
+        return "names %s, which isn't a device as the check names it: a placed block's device by the path of its instances and \":\", \"X1:M3\" or \"X1/X3:M3\", as the matching test names a placed block's group, not by the flat netlist's name (\"XX1.M3\") or a cell's path (\"X1/M3\")" % device
+    return None
+
 # The checks that a block's BUILD.bazel can list, by the key that names
 # each in `known_violations` and `unchecked` (proposals/signoff.md,
 # "Exceptions and opt-outs"), each a struct of:
@@ -261,6 +296,20 @@ CHECKS = {
         item = _symmetry_item,
         layout = True,
         opt_out = False,
+        deck = False,
+        spec = False,
+        unfinished = False,
+    ),
+    # The voltages across each device's terminals against the PDK's
+    # figures, at the use's supplies (ic/ledare/layout/signoff/voltages.py):
+    # a hazard of the catalogue that Ledare's check answers, which a target
+    # with nothing that declares a DC state or an activity opts out of, as
+    # its use states no lifetime.
+    "voltages": struct(
+        figure = True,
+        item = _device_and_quantity,
+        layout = True,
+        opt_out = True,
         deck = False,
         spec = False,
         unfinished = False,

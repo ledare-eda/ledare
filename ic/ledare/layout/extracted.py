@@ -10,7 +10,7 @@ Results of a layout that doesn't match its schematic don't describe the
 block, so a block is only made of an extracted netlist together with a
 passing LVS report of the same layout: same cell, same GDS, and only if its
 nets have the schematic's names (see `eda.naming_error`).
-`check.extract_verified` runs both and makes the block.
+`lvs_check.extract_verified` runs both and makes the block.
 """
 
 from __future__ import annotations

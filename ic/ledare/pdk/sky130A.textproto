@@ -697,14 +697,96 @@ signoff {
         "soft design rules\")"
     }
   }
-  # SkyWater's device details give each device's operating voltages where
-  # its SPICE models are valid, not limits for its life: V_GS, V_DS and
-  # V_BS, and nothing for V_GB, which step 6 answers unchecked. Breakdown
-  # is no hazard of its own: the high-voltage devices' failure points
-  # (hv.rst) are, as it says, not operating voltages, and lie at or above
-  # those ranges, and it gives none for the 1.8 V and 5 V devices.
+  # SkyWater's device details (google/skywater-pdk, docs/rules/
+  # device-details/<device>/index.rst) give each device's "Operating
+  # Voltages where SPICE models are valid", not limits for its life, which
+  # SkyWater states none of for its 1.8 V and 5 V devices: beyond them a
+  # simulation is outside what the models were fitted to, so the check
+  # holds blocks to them, labelled so (signoff.md's decision 3). Each is
+  # held by its magnitude: V_GS's range from 0 holds |V_GS|, and |V_GD| by
+  # the swap of drain and source, which magnitudes can't tell apart; V_DS's
+  # |V_DS|; and V_BS's the body's forward and reverse bias, at the source
+  # and at the drain alike (decision 11). They give nothing for V_GB.
+  # Breakdown is no hazard of its
+  # own: the high-voltage devices' failure points (hv.rst) are, as it says,
+  # not operating voltages, and lie at or above these ranges, and it gives
+  # none for the 1.8 V and 5 V devices.
   voltages {
-    unchecked { reason: "not built (signoff.md, step 6)" }
+    source:
+      "SkyWater's device details: the operating voltages where the SPICE "
+      "models are valid"
+    limits {
+      kind: MODEL_VALIDITY
+      mosfets {
+        device_class: "core"
+        # nfet_01v8: V_DS 0 to 1.95 V, V_GS 0 to 1.95 V, V_BS +0.3 to
+        # -1.95 V.
+        nmos {
+          gate_source { at_most { volts: 1.95 } }
+          gate_drain { at_most { volts: 1.95 } }
+          gate_body {
+            unchecked { reason: "SkyWater's ranges give none" }
+          }
+          drain_source { at_most { volts: 1.95 } }
+          forward_bias { at_most { volts: 0.3 } }
+          reverse_bias { at_most { volts: 1.95 } }
+        }
+        # pfet_01v8: V_DS 0 to -1.95 V, V_GS 0 to -1.95 V, V_BS -0.1 to
+        # +1.95 V.
+        pmos {
+          gate_source { at_most { volts: 1.95 } }
+          gate_drain { at_most { volts: 1.95 } }
+          gate_body {
+            unchecked { reason: "SkyWater's ranges give none" }
+          }
+          drain_source { at_most { volts: 1.95 } }
+          forward_bias { at_most { volts: 0.1 } }
+          reverse_bias { at_most { volts: 1.95 } }
+        }
+      }
+      mosfets {
+        device_class: "thick_oxide"
+        # nfet_g5v0d10v5: V_DS 0 to 11.0 V, V_GS 0 to 5.5 V, V_BS 0 to
+        # -5.5 V, and no forward bias. Its ranges take V_GD to -11 V, at
+        # V_GS 0 and V_DS 11 V, but a magnitude can't tell that from drain
+        # and source swapped, the gate 11 V from its source, beyond V_GS's
+        # 5.5 V and the 7.3 V at which hv.rst's gate oxide fails: so
+        # |V_GD| holds V_GS's figure, which a block whose drain swings past
+        # 5.5 V with its gate low lists.
+        nmos {
+          gate_source { at_most { volts: 5.5 } }
+          gate_drain { at_most { volts: 5.5 } }
+          gate_body {
+            unchecked { reason: "SkyWater's ranges give none" }
+          }
+          drain_source { at_most { volts: 11.0 } }
+          forward_bias { at_most { volts: 0 } }
+          reverse_bias { at_most { volts: 5.5 } }
+        }
+        # pfet_g5v0d10v5: V_DS 0 to -11.0 V, V_GS 0 to -5.5 V, V_BS 0 to
+        # +5.5 V, held as the NMOS's.
+        pmos {
+          gate_source { at_most { volts: 5.5 } }
+          gate_drain { at_most { volts: 5.5 } }
+          gate_body {
+            unchecked { reason: "SkyWater's ranges give none" }
+          }
+          drain_source { at_most { volts: 11.0 } }
+          forward_bias { at_most { volts: 0 } }
+          reverse_bias { at_most { volts: 5.5 } }
+        }
+      }
+      resistors {
+        device_class: "poly_high"
+        # res_high: |V_r0 - V_r1| 0 to 5.0 V.
+        across { at_most { volts: 5.0 } }
+      }
+      capacitors {
+        device_class: "mim"
+        # cap_mim: |V_c0 - V_c1| 0 to 5.0 V.
+        across { at_most { volts: 5.0 } }
+      }
+    }
   }
   # res_high_po's device details: up to 500 uA per um of width, 100 uA
   # preferred; a DC current, as they don't say whether it is an average,

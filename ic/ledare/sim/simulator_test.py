@@ -36,6 +36,8 @@ from ic.ledare.schematic.schematic import (
 from ic.ledare.sim import kernel
 from ic.ledare.sim.gradient import Gradient, Place, Places
 from ic.ledare.sim.simulator import (
+    STATIC_RELTOL,
+    VNTOL,
     Ac,
     Dc,
     IntegrationMethod,
@@ -43,6 +45,7 @@ from ic.ledare.sim.simulator import (
     SimulationError,
     Tran,
     _ngspice,
+    _reltol,
     _Simulator,
     pdk_passives,
     probe_vector,
@@ -373,6 +376,31 @@ class SolverTest(unittest.TestCase):
             with self.subTest(analysis=type(analysis).__name__):
                 first = analysis.command().splitlines()[0]
                 self.assertEqual(first, f"option reltol={reltol}")
+
+    def test_the_operating_points_tolerance_as_a_number(self) -> None:
+        """What a check reads of an `Op`'s tolerance is what its command
+        says, read strictly, so that another option in the string fails
+        rather than giving its value."""
+        self.assertEqual(Op().command().splitlines()[0], "option reltol=1e-6")
+        self.assertEqual(STATIC_RELTOL, 1e-6)
+        for option in ("option reltol=1e-6 abstol=1e-12", "option abstol=1e-12"):
+            with self.subTest(option=option):
+                with self.assertRaisesRegex(ValueError, "sets reltol alone"):
+                    _reltol(option)
+
+    def test_no_deck_sets_vntol(self) -> None:
+        """`VNTOL` is ngspice's default, 1 uV, which holds only while no
+        deck that Ledare writes and no PDK's `spiceinit` sets vntol."""
+        self.assertEqual(VNTOL, 1e-6)
+        deck = _Simulator(None).deck(_source_bench(), [Op()], Path("/out"))
+        self.assertNotIn("vntol", deck.lower())
+        for analysis in (Op(), Dc("VIN", 0, 1, 0.1), Ac(1e3, 1e6), Tran(0.1, 1.0)):
+            with self.subTest(analysis=type(analysis).__name__):
+                self.assertNotIn("vntol", analysis.command().lower())
+        for name in ("gf180mcuD", "sky130A"):
+            with self.subTest(pdk=name):
+                spiceinit = pdk_lib.load(name).descriptor.simulation.spiceinit
+                self.assertNotIn("vntol", " ".join(spiceinit).lower())
 
     def test_ngspice_solves_with_klu(self) -> None:
         # ngspice ignores an option that it doesn't know, and knows `klu`

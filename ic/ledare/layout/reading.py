@@ -18,6 +18,9 @@ program contains a test's judging code").
         [--known=electromigration|<net>: <layer>|<at_most>|<why> ...]
         [--known-child=<target>|electromigration|<net>: <layer>|<at_most>|<why>
          ...]
+    reading voltages --report=<rlocation> --block=<label>
+        [--unchecked=voltages|<why>]
+        [--known=voltages|<device>: <quantity>|<at_most>|<why> ...]
 
 `drc` and `lvs` read the reports of DRC (ic/ledare/layout/drc_check.py's
 `drc-report`) and of LVS (ic/ledare/layout/lvs.py). `drc` and each other
@@ -38,7 +41,10 @@ whose spec declares no DC state opts out of (`symmetry_problems`).
 `matching` reads `matching`, a group's geometric rules, "M1/M2: dummies"
 (ic/ledare/layout/matching_reading.py). `electromigration` judges the
 electromigration check's report (ic/ledare/layout/electromigration/report.py)
-by what the target and its children list for the check.
+by what the target and its children list for the check. `voltages` judges
+the voltage check's report (ic/ledare/layout/signoff/voltages_reading.py)
+by what the target lists for it, a device and a quantity, "M3: V_GS", or a
+class and its supply, "core: supply".
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with KLayout's DRC report or netgen's LVS report, and
 fails if the layout doesn't pass.
@@ -70,7 +76,7 @@ from ic.ledare import arguments, listing
 from ic.ledare.layout import cell_pb2, eda, matching_reading, mirror, verification_pb2
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.matching import RULES as MATCHING_RULES
-from ic.ledare.layout.signoff import catalogue
+from ic.ledare.layout.signoff import catalogue, voltages_reading, voltages_report_pb2
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 
@@ -887,6 +893,25 @@ def check_electromigration(args: argparse.Namespace, outputs: Path) -> bool:
     return not problems
 
 
+def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
+    """The voltage test: the report that its action wrote, by the target's
+    opt-out and the shortfalls that it lists."""
+    report = _read(voltages_report_pb2.VoltagesReport, args.report)
+    problems = voltages_reading.judge(
+        report,
+        args.block,
+        voltages_reading.opted_out(args.unchecked),
+        voltages_reading.known(args.known),
+    )
+    _write(report, outputs / "voltages_report.textproto")
+    print(voltages_reading.summary(report))
+    if problems:
+        print("\nThe voltage check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Judges a check of a block's layout by its report."
@@ -897,7 +922,8 @@ def main(argv: Sequence[str]) -> int:
     symmetry = commands.add_parser("symmetry")
     matching = commands.add_parser("matching")
     electromigration_ = commands.add_parser("electromigration")
-    for command in (drc, lvs, symmetry, matching, electromigration_):
+    voltages = commands.add_parser("voltages")
+    for command in (drc, lvs, symmetry, matching, electromigration_, voltages):
         command.add_argument("--report", required=True)
     # The directory of KLayout's report of where each violation is, which the
     # test copies to its outputs, for people, and reads the deck's rules
@@ -941,6 +967,16 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help="<target>|electromigration|<net>: <layer>|<at_most>|<why>",
     )
+    voltages.add_argument("--block", required=True)
+    voltages.add_argument(
+        "--unchecked", action="append", default=[], help="voltages|<why>"
+    )
+    voltages.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        help="voltages|<device>: <quantity>|<at_most>|<why>",
+    )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     check = {
@@ -949,6 +985,7 @@ def main(argv: Sequence[str]) -> int:
         "symmetry": check_symmetry,
         "matching": check_matching,
         "electromigration": check_electromigration,
+        "voltages": check_voltages,
     }
     return 0 if check[args.command](args, _outputs()) else 1
 

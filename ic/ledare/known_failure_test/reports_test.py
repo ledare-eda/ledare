@@ -6,7 +6,7 @@ and isn't listed, judging the report alone, which no listing reaches.
 
 Usage: reports_test.py --drc=<rlocation> --symmetry=<rlocation>
     --matching=<rlocation> --electromigration=<rlocation>
-    --unfinished-drc=<pdk>=<rlocation> ...
+    --voltages=<rlocation> --unfinished-drc=<pdk>=<rlocation> ...
     --unfinished-postlayout=<pdk>=<rlocation> ...
 
 KLayout's DRC report, `drc.lyrdb`, is beside DRC's report, in `<name>_drc_files`.
@@ -46,6 +46,10 @@ _NO_DROPS = (
 )
 _NO_ELECTROMIGRATION = (
     "a test block, whose spec refuses DC states, with $ and | and ' in its reason"
+)
+_NO_VOLTAGES = (
+    "a test block, whose spec refuses DC states and activities, with $ and | "
+    "and ' in its reason as well"
 )
 
 # As in BUILD.bazel: what the unfinished block lists on gf180mcuD, for
@@ -200,6 +204,35 @@ class ReportsTest(unittest.TestCase):
         )
         self.assertEqual(code, 1, printed)
         self.assertIn("known_violations lists s: m1, which the check doesn't", printed)
+
+    def test_voltages(self) -> None:
+        """The block's spec declares no DC state and no activity, which the
+        report says, so the test requires its opt-out, which every entry
+        then names nothing of."""
+
+        def test(*extra: str) -> tuple[int, str]:
+            return _run(
+                reading.main,
+                "voltages",
+                f"--report={ARGS.voltages}",
+                "--block=//ic/ledare/known_failure_test:mismatched",
+                *extra,
+            )
+
+        code, printed = test(f"--unchecked=voltages|{_NO_VOLTAGES}")
+        self.assertEqual(code, 0, printed)
+        self.assertIn(f"unchecked: {_NO_VOLTAGES}", printed)
+        code, printed = test()
+        self.assertEqual(code, 1, printed)
+        self.assertIn("so the voltage check has nothing to read", printed)
+        code, printed = test(
+            f"--unchecked=voltages|{_NO_VOLTAGES}",
+            "--known=voltages|M1: V_GS|1.2|why",
+        )
+        self.assertEqual(code, 1, printed)
+        self.assertIn(
+            "known_violations lists M1: V_GS, which the check doesn't", printed
+        )
 
 
 class UnfinishedTest(unittest.TestCase):
@@ -386,7 +419,7 @@ def _by_pdk(values: list[str]) -> dict[str, str]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    for flag in ("drc", "symmetry", "matching", "electromigration"):
+    for flag in ("drc", "symmetry", "matching", "electromigration", "voltages"):
         parser.add_argument("--" + flag, required=True)
     for flag in ("unfinished-drc", "unfinished-postlayout"):
         parser.add_argument("--" + flag, action="append", required=True)

@@ -48,22 +48,24 @@ message NoParameters {}
 // ic/ledare/docs/writing_a_block.md).
 message NoRequirements {}
 
-// Where a use's chip runs for its lifetime, which the electromigration
-// check holds the block's wires and cuts to (ic/ledare/layout/
-// electromigration): a field of a block's requirements message,
-// `ledare.Lifetime lifetime = 7;`, which the check finds by its type among
-// the message's top-level fields, never by its name. Each use states it in
-// its requirements file, or in a `.bzl` constant that a family of blocks
-// shares, with comments that give each value's source, and the check fails,
-// naming the target, the process and the field, for a use that leaves it
-// out, unless its target's `unchecked` names the check.
+// Where a use's chip runs for its lifetime, at which the electromigration
+// check holds the block's wires and cuts to their limits (ic/ledare/layout/
+// electromigration) and the voltage check its devices to the PDK's figures
+// (ic/ledare/layout/signoff/voltages.py): a field of a block's requirements
+// message, `ledare.Lifetime lifetime = 7;`, which the checks find by its
+// type among the message's top-level fields, never by its name. Each use
+// states it in its requirements file, or in a `.bzl` constant that a family
+// of blocks shares, with comments that give each value's source, and each
+// check fails, naming the target, the process and the field, for a use that
+// leaves it out, unless its target's `unchecked` names the check.
 message Lifetime {
   // The junction temperature at which the use's chip runs for its
-  // lifetime, at which the check takes the limits and simulates the
-  // currents.
+  // lifetime, at which the electromigration check takes the limits and
+  // both checks simulate the block.
   Temperature temperature = 1;
   // The supplies that it runs at, as fractions of the nominal supply of the
-  // spec's device class, as `supplies()` takes them.
+  // spec's device class, as `supplies()` takes them, the highest of which
+  // the voltage check holds every class of the block's devices to.
   repeated double supply_scales = 2;
 }
 

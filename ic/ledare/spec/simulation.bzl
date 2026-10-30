@@ -328,7 +328,7 @@ symmetry_simulations = rule(
 
 # The electromigration check's stages: at a DC state, the operating point,
 # then each device held at its terminals' voltages (`max_stages` of
-# `_DcCurrents.currents` in ic/ledare/layout/electromigration/simulation.py);
+# `_DcTerminals.terminals` in ic/ledare/layout/electromigration/simulation.py);
 # over an activity's period, its transient alone, in the first.
 _ELECTROMIGRATION_SCHEDULE = simulation_schedule(stages = 2, planning_batches = 1)
 

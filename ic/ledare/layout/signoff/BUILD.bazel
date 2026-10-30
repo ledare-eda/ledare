@@ -48,6 +48,118 @@ py_library(
     ],
 )
 
+# The voltage check's report, in a file of its own, which only the check's
+# program and the readers of reports load.
+proto_library(
+    name = "voltages_report_proto",
+    srcs = ["voltages_report.proto"],
+    deps = ["//ic/ledare/pdk:pdk_proto"],
+)
+
+py_proto_library(
+    name = "voltages_report_py_pb2",
+    deps = [":voltages_report_proto"],
+)
+
+# The voltages across each device's terminals against the PDK's figures, at
+# the use's supplies: the highest supply against each class, and each
+# device's terminals at the DC states that the electromigration check's pool
+# simulates, which it reads with that pool's code alone (its `:simulation`).
+# A library of its own, as the catalogue is, so that the check's action
+# holds none of the catalogue, which the DRC test judges by, nor any test's
+# verdict.
+py_library(
+    name = "voltages",
+    srcs = ["voltages.py"],
+    deps = [
+        ":voltages_report_py_pb2",
+        "//ic/ledare:requirements",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/sim:simulator",
+        "//ic/ledare/spec",
+    ],
+)
+
+# The voltage check's command line, the main module of blocks'
+# `<block>_<pdk>_voltages_report` actions (see `_layout_checks` in
+# ic/ledare/ledare.bzl).
+py_library(
+    name = "voltages_main",
+    srcs = ["voltages_main.py"],
+    deps = [
+        ":voltages",
+        "//ic/ledare:arguments",
+        "//ic/ledare:parameters",
+        "//ic/ledare:requirements",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/pdk",
+        "//ic/ledare/schematic",
+        "//ic/ledare/spec",
+        "//ic/ledare/spec:preparation",
+        "//ic/ledare/spec:preparation_py_pb2",
+    ],
+)
+
+# The voltage test's verdict on its check's report, apart from the action's
+# program, so that an edit of how the test judges reruns no action
+# (decisions/verification.md, "No action's program contains a test's
+# judging code"); the test's command line is ic/ledare/layout/reading.py's.
+py_library(
+    name = "voltages_reading",
+    srcs = ["voltages_reading.py"],
+    deps = [
+        ":voltages_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
+# The check's parts against both descriptors' figures, with voltages made
+# up for it, and the action's program on the inverter of Ledare's
+# electromigration tests, simulated in process. Small: a few seconds.
+py_test(
+    name = "voltages_test",
+    size = "small",
+    srcs = ["voltages_test.py"],
+    deps = [
+        ":voltages",
+        ":voltages_main",
+        ":voltages_report_py_pb2",
+        "//ic/ledare:units",
+        "//ic/ledare/circuit:circuit_py_pb2",
+        "//ic/ledare/layout:cells",
+        "//ic/ledare/layout/electromigration:simulation",
+        "//ic/ledare/layout/electromigration:testing",
+        "//ic/ledare/layout/electromigration:testing_py_pb2",
+        "//ic/ledare/pdk",
+        "//ic/ledare/pdk:gf180mcuD",
+        "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/pdk:sky130A_descriptor",
+        "//ic/ledare/spec",
+        "//tools/python:protobuf",
+    ],
+)
+
+# The test's verdict on reports made up for it.
+py_test(
+    name = "voltages_reading_test",
+    size = "small",
+    srcs = ["voltages_reading_test.py"],
+    deps = [
+        ":voltages_reading",
+        ":voltages_report_py_pb2",
+        "//ic/ledare:listing",
+        "//ic/ledare/pdk:pdk_py_pb2",
+    ],
+)
+
 py_test(
     name = "report_test",
     size = "small",
@@ -61,16 +173,22 @@ py_test(
 )
 
 # The conformance suite's fixtures: a layout per hazard that breaks it,
-# drawn from a PDK's rules.
+# drawn from a PDK's rules, and the voltage check's devices and DC states
+# beyond its descriptor's figures.
 py_library(
     name = "fixtures",
     testonly = True,
     srcs = ["fixtures.py"],
     deps = [
+        ":voltages",
+        "//ic/ledare/circuit:circuit_py_pb2",
         "//ic/ledare/layout",
         "//ic/ledare/layout:cells",
+        "//ic/ledare/layout:operating_point",
+        "//ic/ledare/layout/electromigration:simulation",
         "//ic/ledare/pdk",
         "//ic/ledare/schematic",
+        "//ic/ledare/schematic:parts",
     ],
 )
 
@@ -100,11 +218,13 @@ py_library(
             ":fixtures",
             ":report_py_pb2",
             ":signoff",
+            ":voltages",
             "//ic/ledare/layout:cells",
             "//ic/ledare/layout:drc_check",
             "//ic/ledare/layout:eda",
             "//ic/ledare/layout:gds",
             "//ic/ledare/layout:lvs_check",
+            "//ic/ledare/layout:operating_point",
             "//ic/ledare/layout:verification_py_pb2",
             "//ic/ledare/pdk",
             "//ic/ledare/pdk:" + pdk + "_verification",

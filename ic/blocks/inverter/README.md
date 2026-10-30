@@ -159,7 +159,8 @@ power" in [the blocks' README](../README.md#area-and-power).
 
 The electromigration test (`:inverter_<pdk>_electromigration`) holds the
 layout's wires and cuts to the PDK's limits over the inverter's activity
-(`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply: its
+(`cycling`), at every corner and 0.9, 1.0 and 1.1 of the supply (1.083
+on sky130A): its
 input cycling without pause at its use's rate, a rising and a falling
 edge a period, into its 10 fF. No use gives the inverter a rate, so its
 requirements state the fastest clock of any block here, the SAR ADC's
@@ -179,7 +180,7 @@ average in the direction with the higher peak; each drain's strap and
 contacts carry one half of the period, one way, which the steady limit
 holds tighter.
 Three times as wide into the buffer's 100 fF, `inverter_x3` carries six
-to seven times as much, at 0.55 and 0.46 of its limits
+to seven times as much, at 0.55 and 0.45 of its limits
 ([buffer](../buffer#electromigration)). The test's pool simulates 15
 transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s
 on gf180mcuD.

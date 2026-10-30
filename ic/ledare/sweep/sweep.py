@@ -55,7 +55,6 @@ from ic.ledare.layout import (
     check,
     drc_check,
     dummies,
-    electromigration,
     extracted,
     lvs_check,
     matching,
@@ -67,6 +66,8 @@ from ic.ledare.layout import (
 )
 from ic.ledare.layout import gds as gds_lib
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration import check as electromigration
+from ic.ledare.layout.electromigration.simulation import simulated
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.schematic.schematic import Generator
@@ -402,7 +403,7 @@ def electromigration_report(
     stand."""
     try:
         report, _ = electromigration.measure_layout(
-            cell, package, Tech(pdk), instance, target, electromigration.simulated
+            cell, package, Tech(pdk), instance, target, simulated
         )
     except Exception:  # noqa: BLE001 - reported, and the variant checked.
         return verification_pb2.ElectromigrationReport(

@@ -4,18 +4,27 @@ it, drawn with Ledare's API from a PDK's rules, so that one fixture serves
 every PDK. Each is a function of the PDK that returns the finished cell, in
 `FIXTURES` by the hazard's field; a step of
 ic/ledare/docs/proposals/signoff.md that builds a check adds its hazard's.
+The voltage check, which reads no layout, has a fixture of its own
+(`voltage_fixture`): devices and their DC states' voltages, beyond each
+figure that the descriptor gives.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 
-from ic.ledare.layout import mos
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import mos, operating_point
 from ic.ledare.layout.cell import Cell
+from ic.ledare.layout.electromigration.entering import At
+from ic.ledare.layout.electromigration.simulation import Voltages
 from ic.ledare.layout.geometry import Rect
 from ic.ledare.layout.layout import Layout, row, tap
+from ic.ledare.layout.signoff import voltages
 from ic.ledare.layout.tech import Tech
 from ic.ledare.pdk.pdk import Pdk
+from ic.ledare.schematic.parts import Part
 from ic.ledare.schematic.schematic import Block, Netlist, inp
 
 # The antenna's wire: long enough that a least gate on it is far over every
@@ -75,3 +84,101 @@ def antenna(pdk: Pdk) -> Cell:
 FIXTURES: Mapping[str, Callable[[Pdk], Cell]] = {
     "antenna": antenna,
 }
+
+
+@dataclass(frozen=True)
+class VoltageFixture:
+    """The voltage check's fixture on a PDK (`voltage_fixture`): a block of
+    devices, the DC states of their terminals' voltages, as the
+    electromigration check's pool gives them, and the use's highest
+    supply."""
+
+    block: Block
+    states: Mapping[At, Voltages]
+    supply_v: float
+
+
+# How far beyond a figure the voltage fixture puts its quantity: a tenth of
+# it and 10 mV more, so that a figure of 0 is exceeded too.
+_BEYOND = 1.1
+_BEYOND_V = 0.01
+
+
+def _beyond(
+    device: circuit_pb2.Device, quantity: str, volts: float
+) -> dict[str, float]:
+    """`device`'s terminals' voltages that put `quantity` at `volts`, the
+    others at 0."""
+    if device.WhichOneof("kind") != "mosfet":
+        return {"a": volts, "b": 0.0, "body": 0.0}
+    nmos = device.mosfet.polarity == circuit_pb2.NMOS
+    raised = {
+        "V_GS": "g",
+        "V_GD": "g",
+        "V_GB": "g",
+        "V_DS": "d",
+        "forward V_SB": "b" if nmos else "s",
+        "forward V_DB": "b" if nmos else "d",
+        "reverse V_SB": "s" if nmos else "b",
+        "reverse V_DB": "d" if nmos else "b",
+    }[quantity]
+    terminals = {"d": 0.0, "g": 0.0, "s": 0.0, "b": 0.0}
+    terminals[raised] = volts
+    return terminals
+
+
+def voltage_fixture(pdk: Pdk) -> VoltageFixture:
+    """A device of the least size of each class of the PDK, an NMOS and a
+    PMOS of each device class, a resistor and a capacitor of each of
+    theirs; for each figure that the descriptor gives a quantity of one of
+    them (`voltages.figures`), a DC state that puts that quantity beyond it,
+    `_BEYOND`, the other terminals at 0; and a supply beyond the least
+    figure that it bounds of any class. Drawn from the descriptor's figures,
+    as the other fixtures from its rules, so that it serves every PDK whose
+    descriptor answers the hazard by them, and Ledare's check finds each of
+    them exceeded."""
+    netlist = Netlist()
+    nets: list[str] = []
+
+    def add(name: str, part: Part, **terminals: str) -> None:
+        netlist.add(name, part, **terminals)
+        nets.extend(terminals.values())
+
+    for k, device_class in enumerate(pdk.descriptor.device_classes):
+        cls = pdk.device_class(device_class.name)
+        size = {"w": cls.min_width_nm, "l": cls.min_length_nm}
+        add(f"MN{k}", cls.nmos(**size), d=f"dn{k}", g=f"gn{k}", s=f"sn{k}", b=f"bn{k}")
+        add(f"MP{k}", cls.pmos(**size), d=f"dp{k}", g=f"gp{k}", s=f"sp{k}", b=f"bp{k}")
+    for k, resistor_class in enumerate(pdk.descriptor.resistor_classes):
+        resistor = pdk.resistor_class(resistor_class.name).resistor(
+            l=resistor_class.min_length_nm
+        )
+        add(f"R{k}", resistor, a=f"ra{k}", b=f"rb{k}", body=f"rbody{k}")
+    for k, capacitor_class in enumerate(pdk.descriptor.capacitor_classes):
+        capacitor = pdk.capacitor_class(capacitor_class.name).capacitor(
+            w=capacitor_class.min_width_nm, l=capacitor_class.min_length_nm
+        )
+        add(f"C{k}", capacitor, a=f"ca{k}", b=f"cb{k}")
+    # Every terminal on a port of its own, which a DC state may hold at any
+    # voltage, so that no gate floats.
+    block = netlist.build("voltages", [inp(net) for net in nets])
+    devices = operating_point.flat_devices(block)
+    limits = pdk.descriptor.signoff.voltages.limits
+    rest = {name: _beyond(device, "V_GS", 0.0) for name, _, device in devices}
+    states: dict[At, Voltages] = {}
+    for name, _, device in devices:
+        for quantity, figure in voltages.figures(limits, device).items():
+            if figure.HasField("at_most"):
+                volts = _BEYOND * figure.at_most.volts + _BEYOND_V
+                states[At(f"{name}: {quantity}", pdk.name)] = {
+                    **rest,
+                    name: _beyond(device, quantity, volts),
+                }
+    bounded = [
+        finding.limit_v
+        for finding in voltages.supply_findings(limits, [d for _, _, d in devices], 0.0)
+        if not finding.unchecked
+    ]
+    return VoltageFixture(
+        block, states, _BEYOND * max(bounded, default=0.0) + _BEYOND_V
+    )
