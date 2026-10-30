@@ -215,6 +215,7 @@ with four copies. So with a gate's edge its gates exceed their figures
 too, where the ideal edges held them at the supply: the voltage test
 reports 8 items over their figures on gf180mcuD, at 1.1 of the supply
 alone, and 9 on sky130A, 3 of them at 1.8 V too, where the 20 ps edges
-gave 2 and 5, and one to six copies give as many. The test's pool simulates 15
-transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s
-on gf180mcuD.
+gave 2 and 5, and one to six copies give as many. `known_violations` lists
+each (`_EXCURSIONS` in BUILD.bazel). The test's pool simulates 15
+transients a PDK, 8.4 s of CPU each on sky130A before !253 and 0.27 s on
+gf180mcuD.

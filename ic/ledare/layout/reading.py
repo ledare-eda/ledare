@@ -910,11 +910,9 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     """The voltage test: the report that its action wrote, by the target's
     opt-out and the shortfalls that it lists."""
     report = _read(voltages_report_pb2.VoltagesReport, args.report)
+    known = voltages_reading.known(args.known)
     problems = voltages_reading.judge(
-        report,
-        args.block,
-        voltages_reading.opted_out(args.unchecked),
-        voltages_reading.known(args.known),
+        report, args.block, voltages_reading.opted_out(args.unchecked), known
     )
     _write(report, outputs / "voltages_report.textproto")
     print(voltages_reading.summary(report))
@@ -922,6 +920,9 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
         print("\nThe voltage check fails:")
         for problem in problems:
             print(f"  {problem}")
+        listed = voltages_reading.to_list(report, known)
+        if listed:
+            print(f"\n{listed}")
     return not problems
 
 

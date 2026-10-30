@@ -1529,12 +1529,23 @@ runs (a measurement with both ends declared).
 | Next | 0.43: the tail's one `via2`, 0.077 mA; 0.41 its `m3` column, 0.28 µm | 0.26: the tail's `m1` source stub, 0.14 µm, 1.61 mA/µm RMS, a large input positive at 0.8 |
 | Where the large input moves most | `vdd`'s `m1` 0.30 to 0.32; `M1.d`'s and `M10.d`'s `via2` 0.25 to 0.27; the tail's `m2` 0.20 to 0.22 | `inp`'s and `inn`'s `m1` and `m2`, their kickback, 0.15 to 0.21; `vdd`'s `m1` 0.18 to 0.20; `M1.d`'s and `M10.d`'s vias 0.12 to 0.15, at 1.1 of the supply |
 
-So the layout passes, and lists nothing in `known_violations`. The test's pool
-simulates 90 transients a PDK, 12.5 s of CPU each on sky130A before !253,
-most of it loading the models, and 0.43 s on gf180mcuD. The test solves
-every time of the six activities' periods: 39 s on gf180mcuD and 57 s on
-sky130A at a load of 7 to 14, 54 and 69 s at a suite's load near 40, so
-its size is medium (BUILD.bazel).
+So the layout passes, and lists no electromigration shortfall in
+`known_violations`. The test's pool simulates 90 transients a PDK, 12.5 s of
+CPU each on sky130A before !253, most of it loading the models, and 0.43 s
+on gf180mcuD. The test solves every time of the six activities' periods:
+39 s on gf180mcuD and 57 s on sky130A at a load of 7 to 14, 54 and 69 s at
+a suite's load near 40, so its size is medium (BUILD.bazel).
+
+Over the same activities, the voltage test finds 18 items beyond their
+figures on gf180mcuD, at 1.1 of the supply alone, the worst M3's and M4's
+gate to body, 3.80 V, 1.047 of 3.63 V; and 42 on sky130A, the worst the
+reset switches M9's and M10's drain junctions forward-biased 0.36 V, 3.63
+of SKY130's 0.1 V, then M5 to M8's, 0.12 V, 1.19, and M1's and M2's drain
+to body 2.31 V, 1.186 of 1.95 V. `known_violations` lists each
+(`_EXCURSIONS` in BUILD.bazel). They depend on the activities' ideal clock
+edges, 2 % of a period, as no use states what drives the clock, and a
+gate's edge adds items: driven by the buffer, the clock gives 31 and 50
+(a probe; proposals/signoff.md, step 7), so the listing is no bound.
 
 ## Matching
 

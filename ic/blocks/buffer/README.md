@@ -203,23 +203,25 @@ its limit, and each worst at the highest supply:
 | The buffer's own wires | 0.54: its `m4` supply wires, 0.28 µm, 0.364 mA/µm, joined at an end, at ff; 0.48 the one `via3` where each lands on a stage's strap, 0.086 mA | 0.23: the one `via3` where `vdd` lands, 0.111 mA in one direction, at ss; 0.07 its `m4` supply wires |
 | The second stage alone (`inverter_x3`'s test, from four copies of itself) | 0.55: the same straps, 0.370 mA/µm, at ff | 0.45: the same `m1`, 2.715 mA/µm RMS, at ff |
 
-So nothing falls short, and the buffer's `known_violations` lists none. In
-the buffer, the second stage's wires carry the most, as alone, its input
-driven by the first stage rather than by copies of itself: a little more
-on gf180mcuD (0.375 against 0.370 mA/µm) and a little less RMS on sky130A
-(2.62 against 2.715 mA/µm). Driven by the 20 ps edges themselves, as until
-!285, the buffer's figures were the same within 0.001 of its limits, and
-the stage's alone 0.555 at ss and 0.449 at ff. No layer's worst wire is
-the first stage's, and `mid`, between them, carries at most 0.09 of its
-limit on gf180mcuD (a `via1`, 0.016 mA) and 0.09 on sky130A (`m2`,
-RMS). Over the same activity the voltage test reports 16 items over their
-figures on gf180mcuD, at 1.1 of the supply alone, and 17 on sky130A, 4 of
-them at 1.8 V too, the first stage's gates kicked furthest, to 3.77 V and
-2.12 V, the copies' output and the first stage's own kick back, and the
-second stage's to 3.73 V and 2.06 V, which the first stage's output
-gives it ([inverter](../inverter#electromigration);
-proposals/signoff.md, step 7). The children test
-checks that each stage's lifetime is the buffer's, as `_SHARED` and the
-inverter's requirement files state one chip's; and the buffer's
-`rate_test` that the rate of all three is the SAR ADC's comparator
-clock, which they copy.
+So nothing falls short, and the buffer's `known_violations` lists no
+electromigration shortfall. In the buffer, the second stage's wires carry
+the most, as alone, its input driven by the first stage rather than by
+copies of itself: a little more on gf180mcuD (0.375 against 0.370 mA/µm)
+and a little less RMS on sky130A (2.62 against 2.715 mA/µm). Driven by the
+20 ps edges themselves, as until !285, the buffer's figures were the same
+within 0.001 of its limits, and the stage's alone 0.555 at ss and 0.449 at
+ff. No layer's worst wire is the first stage's, and `mid`, between them,
+carries at most 0.09 of its limit on gf180mcuD (a `via1`, 0.016 mA) and
+0.09 on sky130A (`m2`, RMS). Over the same activity the voltage test
+reports 16 items over their figures on gf180mcuD, at 1.1 of the supply
+alone, and 17 on sky130A, 4 of them at 1.8 V too, the first stage's gates
+kicked furthest, to 3.77 V and 2.12 V, the copies' output and the first
+stage's own kick back, and the second stage's to 3.73 V and 2.06 V, which
+the first stage's output gives it
+([inverter](../inverter#electromigration); proposals/signoff.md, step 7).
+`known_violations` lists each, and inverter_x3's 8 and 8
+(`_BUFFER_EXCURSIONS` and `_INVERTER_X3_EXCURSIONS` in BUILD.bazel). The
+children test checks that each stage's lifetime is the buffer's, as
+`_SHARED` and the inverter's requirement files state one chip's; and the
+buffer's `rate_test` that the rate of all three is the SAR ADC's
+comparator clock, which they copy.

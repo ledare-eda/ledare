@@ -2,6 +2,7 @@ load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load(":users.bzl", "USERS")
+load(":voltages_test.bzl", "voltages_bzl_test_suite")
 
 package(default_visibility = [":users"])
 
@@ -28,6 +29,10 @@ py_library(
     srcs = ["drivers.py"],
     deps = ["//ic/ledare/schematic"],
 )
+
+# The reasons that `excursions` gives the switching blocks' listed
+# excursions, by PDK, cause and stimulus (voltages_test.bzl).
+voltages_bzl_test_suite(name = "voltages_bzl")
 
 # The switched-capacitor stage in front of the SAR ADC stepping without
 # pause, which its amplifiers' specs (the folded cascode's, the Miller

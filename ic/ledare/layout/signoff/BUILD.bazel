@@ -152,6 +152,7 @@ py_library(
         ":voltages_report_py_pb2",
         "//ic/ledare:listing",
         "//ic/ledare/pdk:pdk_py_pb2",
+        "//ic/ledare/sim:simulator",
     ],
 )
 

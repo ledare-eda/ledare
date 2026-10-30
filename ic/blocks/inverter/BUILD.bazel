@@ -1,5 +1,6 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/ledare:ledare.bzl", "ledare_block", "picture_explain")
 
 package(default_visibility = ["//ic/blocks:users"])
@@ -23,6 +24,38 @@ _PARAMETERS_FILES = {
     "sky130A": "parameters/sky130A.textproto",
 }
 
+# What the activity's transient puts beyond the voltage figures that hold DC
+# (decisions/verification.md, "A switching block lists each excursion of its
+# activities, ..."), by PDK: each item that the voltage test finds over its
+# figure, a device and a quantity, with its `at_most`, two of its tolerances
+# above its worst ratio, rounded up to a hundredth (voltages_reading.py's
+# `at_most`), as the test's failure prints it, its input from copies of the
+# inverter (README.md, "Electromigration"). The reasons are
+# ic/blocks/voltages.bzl's.
+_EXCURSIONS = {
+    "gf180mcuD": {
+        "MN: V_DS": 1.04,
+        "MN: V_GB": 1.05,
+        "MN: V_GD": 1.05,
+        "MN: V_GS": 1.05,
+        "MP: V_DS": 1.03,
+        "MP: V_GB": 1.04,
+        "MP: V_GD": 1.05,
+        "MP: V_GS": 1.04,
+    },
+    "sky130A": {
+        "MN: V_DS": 1.07,
+        "MN: V_GD": 1.09,
+        "MN: V_GS": 1.1,
+        "MN: reverse V_DB": 1.07,
+        "MP: V_DS": 1.04,
+        "MP: V_GD": 1.09,
+        "MP: V_GS": 1.06,
+        "MP: forward V_DB": 1.15,
+        "MP: reverse V_DB": 1.04,
+    },
+}
+
 ledare_block(
     name = "inverter",
     srcs = [
@@ -32,6 +65,10 @@ ledare_block(
         "inverter_spec.py",
     ],
     generator = "inverter:inverter",
+    known_violations = {
+        pdk: {"voltages": voltages}
+        for pdk, voltages in excursions(_EXCURSIONS, "gates").items()
+    },
     layout = "inverter_layout:inverter_layout",
     parameters_files = _PARAMETERS_FILES,
     # Its spec reports' worst cases (README.md, "Layout").

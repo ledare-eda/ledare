@@ -2,6 +2,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//ic/blocks:voltages.bzl", "excursions")
 load("//ic/blocks/cdac:requirements/sar_adc.bzl", "SAR_ADC")
 load("//ic/ledare:ledare.bzl", "layout_golden_test", "layout_matching_test", "ledare_block", "listing_args", "parameters_library", "picture_explain", "simulation_schedule")
 load("//ic/ledare:parallel.bzl", "parallel_py_test")
@@ -95,6 +96,89 @@ _SHORTFALLS = {
     "sky130A": _SKY130A["1.5"],
 }
 
+# What the activities' transients put beyond the voltage figures that hold
+# DC (decisions/verification.md, "A switching block lists each excursion of
+# its activities, ..."), by PDK: each item that the voltage test finds over
+# its figure, a device and a quantity, with its `at_most`, two of its
+# tolerances above its worst ratio, rounded up to a hundredth
+# (voltages_reading.py's `at_most`), as the test's failure prints it. They
+# depend on the activities' ideal clock edges, 2 % of a period, as no use
+# states what drives the clocks: a gate's edge adds items (README.md,
+# "Electromigration"), so the entries are no bound, and they change when a
+# use states the driver and the bench drives the clocks from it. The reasons
+# are ic/blocks/voltages.bzl's.
+_EXCURSIONS = {
+    "gf180mcuD": {
+        "M10: V_DS": 1.09,
+        "M10: V_GB": 1.03,
+        "M10: V_GD": 1.08,
+        "M10: V_GS": 1.09,
+        "M3: V_DS": 1.02,
+        "M4: V_DS": 1.02,
+        "M5: V_DS": 1.08,
+        "M5: V_GB": 1.07,
+        "M5: V_GD": 1.06,
+        "M5: V_GS": 1.07,
+        "M6: V_DS": 1.08,
+        "M6: V_GB": 1.07,
+        "M6: V_GD": 1.06,
+        "M6: V_GS": 1.07,
+        "M7: V_DS": 1.08,
+        "M7: V_GB": 1.08,
+        "M7: V_GD": 1.08,
+        "M7: V_GS": 1.08,
+        "M8: V_DS": 1.08,
+        "M8: V_GB": 1.08,
+        "M8: V_GD": 1.08,
+        "M8: V_GS": 1.08,
+        "M9: V_DS": 1.09,
+        "M9: V_GB": 1.03,
+        "M9: V_GD": 1.08,
+        "M9: V_GS": 1.09,
+    },
+    "sky130A": {
+        "M10: V_DS": 1.16,
+        "M10: V_GD": 1.16,
+        "M10: V_GS": 1.16,
+        "M10: forward V_DB": 3.08,
+        "M10: forward V_SB": 3.37,
+        "M10: reverse V_DB": 1.04,
+        "M11: forward V_DB": 3.37,
+        "M1: reverse V_DB": 1.08,
+        "M2: reverse V_DB": 1.08,
+        "M3: V_DS": 1.03,
+        "M3: forward V_DB": 1.51,
+        "M3: reverse V_DB": 1.03,
+        "M4: V_DS": 1.03,
+        "M4: forward V_DB": 1.51,
+        "M4: reverse V_DB": 1.03,
+        "M5: V_DS": 1.16,
+        "M5: V_GD": 1.15,
+        "M5: V_GS": 1.08,
+        "M5: reverse V_DB": 1.16,
+        "M6: V_DS": 1.16,
+        "M6: V_GD": 1.15,
+        "M6: V_GS": 1.08,
+        "M6: reverse V_DB": 1.16,
+        "M7: V_DS": 1.16,
+        "M7: V_GD": 1.16,
+        "M7: V_GS": 1.16,
+        "M7: reverse V_DB": 1.16,
+        "M8: V_DS": 1.16,
+        "M8: V_GD": 1.16,
+        "M8: V_GS": 1.16,
+        "M8: reverse V_DB": 1.16,
+        "M9: V_DS": 1.16,
+        "M9: V_GD": 1.16,
+        "M9: V_GS": 1.16,
+        "M9: forward V_DB": 3.08,
+        "M9: forward V_SB": 3.37,
+        "M9: reverse V_DB": 1.04,
+    },
+}
+
+_VOLTAGES = excursions(_EXCURSIONS, "ideal clocks")
+
 ledare_block(
     name = "double_tail",
     srcs = [
@@ -105,7 +189,13 @@ ledare_block(
         "double_tail_spec.py",
     ],
     generator = "double_tail:double_tail",
-    known_violations = {pdk: {"matching": matching} for pdk, matching in _SHORTFALLS.items()},
+    known_violations = {
+        pdk: {
+            "matching": _SHORTFALLS[pdk],
+            "voltages": _VOLTAGES[pdk],
+        }
+        for pdk in _SHORTFALLS
+    },
     layout = "double_tail_layout:double_tail_layout",
     layout_golden = "golden/double_tail_layout_golden.textproto",
     parameters_files = _PARAMETERS_FILES,

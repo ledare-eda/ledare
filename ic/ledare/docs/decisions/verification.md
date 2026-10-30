@@ -2253,15 +2253,11 @@ falls short of them, as its states are its own. A target whose spec
 declares no DC state and no activity, or that has no spec, states no
 lifetime, and names `voltages` in its `unchecked`, which the test requires
 there and refuses elsewhere, as the electromigration test does its own.
-The test reports every item of the activities, over its figure or within,
-and fails on none of them until the switching blocks list theirs: decision
-7 brings their count to the user first (proposals/signoff.md, step 7), so
-voltages_reading.py's `TRANSIENTS_UNJUDGED` says why, which `judge` and
-`summary` both read. Step 7b deletes it, with `known_problems`' and
-`judged`'s `unjudged`, the branch for an entry of what only an activity
-puts over its figure and `_over`'s `why`, an item then held by its worst
-at a DC state or over a period, rerunning no action ("No action's program
-contains a test's judging code"). The schematic's voltages, not the
+The test judges an activity's items as it does a DC state's, an item held
+by its worst at either (`judged`), and where it fails, prints what the
+target would list to accept every item, in a switching block's
+`_EXCURSIONS` form, ready to paste (`to_list`; "A switching block lists
+each excursion of its activities, ..."). The schematic's voltages, not the
 layout's: at DC the wiring, passive too, moves a node only by its drop,
 within the supplies' bound; in a transient the schematic has its devices'
 capacitances and its capacitors but not the wiring's, which waits for a
@@ -2278,12 +2274,7 @@ below its source, or a MOSFET whose drain and source swap, is outside
 "0 to 1.95 V", where its models still hold: proposals/signoff.md); part 1
 alone (it can't bound the forward bias, nor a bench that drives an input
 beyond the supplies); ngspice's own check and CVC (proposals/signoff.md,
-"Safe operating voltages"); the activities' items judged at once, the
-switching blocks listing theirs in the same step (decision 7 brings their
-count to the user before any is listed); the judgement deferred by the
-action, a field of the report that says the items aren't judged (the
-action would say what a test does with its report, and judging them would
-rerun every voltage action); an activity's first periods, from the
+"Safe operating voltages"); an activity's first periods, from the
 initial operating point, held too (they start from a state that the use
 never holds, which the electromigration check leaves out for the same
 reason; "A switching block's wires are held over the period that each
@@ -2316,6 +2307,62 @@ describe); a pool of the voltage check's own (each DC state simulated
 twice); the whole electromigration package in the voltage check's
 program (an edit of its networks would rerun every voltage report, and
 the action would load ElectromigrationReport).
+
+**A switching block lists each excursion of its activities, a device and a
+quantity, its `at_most` two of its tolerances above its worst ratio, from
+a constant in its BUILD.bazel, with a reason for each PDK and cause.** The
+user decided the form, an entry per item as decision 1 names items, and
+that the comparators list theirs on their ideal clock edges
+(proposals/signoff.md, decision 7 and step 7b); the margin, the constant
+and the shared file of reasons, ic/blocks/voltages.bzl, are choices of
+this step. A switching block states `_EXCURSIONS`, by PDK, each item that
+its activities put over its figure and its `at_most`: the report's ratio
+and two of the item's tolerances as fractions of its figure, rounded up to
+a hundredth (voltages_reading.py's `margin` and `at_most`). Two, as two
+solutions of the transient, the one that an entry lists and a later one,
+may each sit a tolerance from the exact value, on either side, so that
+convergence fails no test, and a change of the block or of its bench that
+moves an item further fails it. Each item's own tolerance, as quantities
+differ: a forward bias is the difference of two nodes near the supply,
+whose tolerance is 0.04 of SKY130's 0.1 V figure, where a node kicked past
+a rail from one at the other is held within about 0.001 of its figure. The
+report keeps the value, not its nodes' voltages, so the tolerance is
+bounded from what it keeps, reltol × (value + 2 × supply) + 2 vntol at the
+use's highest supply: exact where the node nearer ground stands at the
+supply, as a PMOS's well at vdd does under its drain or source kicked
+above it, and above it where the nodes straddle ground, or the one nearer
+ground is within a supply of it, which holds for every item listed. An
+item measured at a DC state and over a period stands each one's margin
+above its ratio there (voltages_reading.py's `entry_at_most`), so that the
+transient's margin holds where a DC state is the worst. So the entries
+stand 0.083 to 0.094 above a forward bias and 0.006 to 0.016 above every
+other quantity, at least twice the bound. The voltage test's failure
+prints what to list in that form. `excursions` of ic/blocks/voltages.bzl
+makes the constant `known_violations`' `voltages` entries, each with the
+reason of its PDK and cause, by its quantity (a junction's forward bias, a
+PMOS's drain or source kicked above its well; any other quantity, a
+switching node kicked past the rail through the overlap capacitance of the
+gates that switch it), each worst at the use's highest supply, and the
+stimulus that it depends on: the logic blocks' inputs from gates
+(specs.md, "A logic block's activity drives its input from gates, ..."),
+the comparators' ideal clock edges, until a use states what drives their
+clocks, which add items when a gate drives them, so that the comparators'
+entries are no bound. A constant in the block's BUILD.bazel, as every
+listing is, so that its edit reruns its tests alone, and the reasons in
+one .bzl, as they are the same for every block of a PDK and cause.
+*Rejected:* an entry per node or per event, which a kicked node puts over
+several of its devices' quantities at once (a second form of item, which
+decision 1's names don't have); the reasons written out in each block's
+BUILD.bazel (five copies of three reasons); `at_most` the ratio rounded up
+alone (it left from 0 to 0.01 above a ratio, 33 of the 189 entries less
+than 0.001, at least 47 less than their own tolerances and 93 less than
+this bound, which solver noise would fail); one margin for every quantity,
+0.005 (a forward bias's tolerance is eight times that); the tolerance from
+the nodes' voltages, kept in the report (each report would rerun, and only
+where the bound's assumption fails would the margin change, which no
+listed item does); listing the comparators' excursions only once their
+clocks are driven from a gate (no use states that driver, and the check
+would stay unjudged for them until one does).
 
 ## Floating conductors
 
