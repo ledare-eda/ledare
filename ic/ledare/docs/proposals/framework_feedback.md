@@ -347,6 +347,29 @@ history.
   edges alone. *Proposal:* `finish` gives each well the net that its taps
   tie it to, which `_ties` already computes, so that a check reads a
   well's net as it reads a wire's.
+- **The edits check misses an order that a row's bracket implies**
+  (!294). With the StrongARM's columns of `vss` on `m3`, beyond the
+  pair's bracket, the picture test's edits check reports a line inserted
+  between `vss2` and the pair (`insert_lines 23`) as changing the
+  routing: it gains `left_to_right(wire.C10.vss2-vss,
+  wire.A.latch+1-pair)` on `m3`. Yet that line draws the same cell on
+  both PDKs, and `draw` completes no order on the columns of `vss` on
+  either layer (the review's probe). On the only lines where both
+  columns stand, `vss2`'s and the pair's, the pair's bracket is between
+  them: the expansion orders each against the row, and an order against
+  a row keeps only the row's own layers, though it keeps the item's other
+  shapes on their side of it, so `_implied`
+  (`routing/pictures/testing.py`), which follows a chain of orders a
+  layer at a time, finds no `m3` path through the row's bound. The block
+  draws the columns on `m2` instead, which shares no layer with A's
+  column. That costs each input 30 to 31 aF and the clock 42 (gf180mcuD)
+  and 60 aF (sky130A) more coupling to `vss`, 1.8 and 4.2 % more,
+  and nothing of the clock's coupling into each output (518.2 aF either
+  way on gf180mcuD, against its 520 aF ceiling). *Proposal:* the
+  expansion states the order between items either side of a bracket on
+  the layers that they share; or `_implied` counts a chain through a
+  row's bound on every layer, as the row's order keeps an item wholly on
+  its side. Then the columns go back to `m3`.
 
 ## Footguns
 
@@ -789,6 +812,17 @@ history.
   measure lands within that tolerance of the limit, so that a reach
   needn't leave it; or `Furthest` states its tolerance beside its value,
   so that whoever derives a slack from it sees the tolerance.
+- **A band's comment hides a column drawn past its start** (!294). The
+  parser reads everything after `#` as a comment, so the StrongARM's
+  columns of `vss`, drawn at the cell's right side past the pair's and
+  the tail's comments (`]  # M1 | M2`, `# M0 | M0`), vanished on those
+  lines, and `check` said only that a run ends at nothing, on the line
+  above, without naming the comment that cut it. Each comment had to be
+  moved past the column by hand. *Proposal:* the parser names a comment
+  that starts left of a column whose run goes on above and below it ("the
+  comment at line 28, column 100, covers column 138's run"); or the
+  formatter keeps the bands' comments right of the picture's rightmost
+  column.
 
 ## Usability and ergonomics
 
@@ -1069,6 +1103,22 @@ history.
   `_pool_arguments`, and its test's verdict into
   `pool_reading.opt_out_problem`, so that the three share one copy of
   each; it reruns the 49 voltage reports, about 145 s, and nothing else.
+- **A block's picture tests pin positions by column number** (!294).
+  Three columns inserted at each side of the StrongARM's pictures, for its
+  tap row's columns of `vss` beyond the rows' brackets, moved every
+  position that `strongarm_picture_test` pins: the edits' summaries
+  (`EDITS`, `FOUR_TRACKS_EDITS`, about 60 numbers), the comments that
+  explain them (about 25), explain's notes' keys and the cells they cite,
+  and the cells in two errors. The summaries were pinned again by copying
+  the failure's text, the comments by hand, each number checked against
+  the tool. Element names count from the nearest header column to their
+  left (`end.T+3.low`, `wire.latch+1.A-I+16`), so those stayed; but a
+  column with no header letter left of it is named by its number, so the
+  `vdd` columns' names moved from C10 to C13 (`wire.C13.L3-low+2`, which
+  `FOUR_TRACKS_EDITS` pins). *Proposal:*
+  the summaries and notes name a position by the nearest header column
+  and an offset, as element names do, and a line by the nearest named
+  line, so that an edit outside them leaves the pins as they were.
 
 ## Tooling and iteration time
 
