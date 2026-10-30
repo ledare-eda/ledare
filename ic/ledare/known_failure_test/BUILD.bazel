@@ -37,14 +37,19 @@ py_proto_library(
 # What the unfinished block's parameters on gf180mcuD make it break, each a
 # shortfall that a foundry or its use rejects, which marks it unfinished:
 # the antenna rules, under the hazard's key, as gf180mcuD's answer to it
-# names the rule of its KLayout deck; DRC's width rule of m1; and the spec
-# after layout. Its tests pass, each only by its own check's entries
-# (reports_test, below), but its `name` and its GDS there fail to build,
-# printing them.
+# names the rule of its KLayout deck; DRC's width rule of m1; the tap
+# distance, a foundry's rule that its deck doesn't code, which Ledare's
+# check holds; and the spec after layout. Its tests pass, each only by its
+# own check's entries (reports_test, below, and its signoff test), but its
+# `name` and its GDS there fail to build, printing them.
 _UNFINISHED = {
     "antenna": {"ANT.16_i_ANT.2": {"why": "a test of a listed antenna: the gate on 300 um of m1"}},
     "drc": {"M1.1": {"why": "a test of a listed DRC violation: a stub narrower than m1's least"}},
     "postlayout": {"schematic_only: unextracted": {"why": "a test of a listed post-layout shortfall, with $ and | and ' in its reason"}},
+    "tap_distance": {"M1": {
+        "at_most": 1.3,
+        "why": "a test of a listed tap distance: an n-well between the transistor and its tap",
+    }},
 }
 
 # A block that lists what marks it unfinished on gf180mcuD, and what that
@@ -61,11 +66,15 @@ ledare_block(
     layout = "unfinished:unfinished_layout",
     # Its least gate on each process: 0.36 by 0.28 um, as the rows draw it
     # on gf180mcuD, on 300 um of m1, about 8 of ANT.2's limit, with a stub
-    # 220 nm wide, where m1's least is 230; on sky130A, on 2 um.
+    # 220 nm wide, where m1's least is 230, and a well 8 um past its rows'
+    # ends, the transistor about 1.24 of LU.3's 15 um from its tap around
+    # it, within DF.13 and DF.14's 20; on sky130A, on 2 um of m1, with no
+    # stub and no well.
     parameters = {
         "gf180mcuD": {
             "antenna": {"um": 300},
             "l": {"um": 0.28},
+            "latch_up": {"um": 8},
             "schematic_only": True,
             "stub": {"nm": 220},
             "w": {"um": 0.36},
@@ -93,7 +102,7 @@ py_library(
 
 # Its `name` fails to build, naming its entries, on gf180mcuD, by check,
 # then item.
-_UNFINISHED_ENTRIES = "antenna's ANT.16_i_ANT.2 (a test of a listed antenna: the gate on 300 um of m1), drc's M1.1 (a test of a listed DRC violation: a stub narrower than m1's least), postlayout's schematic_only: unextracted (a test of a listed post-layout shortfall, with $ and | and ' in its reason)"
+_UNFINISHED_ENTRIES = "antenna's ANT.16_i_ANT.2 (a test of a listed antenna: the gate on 300 um of m1), drc's M1.1 (a test of a listed DRC violation: a stub narrower than m1's least), postlayout's schematic_only: unextracted (a test of a listed post-layout shortfall, with $ and | and ' in its reason), tap_distance's M1 (a test of a listed tap distance: an n-well between the transistor and its tap)"
 
 fails_to_build_test(
     name = "parent_test",

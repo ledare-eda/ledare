@@ -730,8 +730,9 @@ again before the lowering solves. No layout of frames states such a pin
 (the Miller OTA's states none), so tying them waits for one that does.
 The rules between rows enter as the gaps as placed, at least, as native
 placement made them the least that the rules allow and wider keeps every
-rule that keeps rows apart; and as the latch-up distance from each
-transistor row to the tap row that reaches it nearest as placed, the one
+rule that keeps rows apart; and as the latch-up distance of each
+transistor row from the tap rows that hold it as placed (`taps.holds`):
+the one that holds it alone, or the two either side together, the one
 rule that keeps rows together. Of the gaps that hold, the
 rows' span is the least, then each row from the bottom up. An access's bound by
 native metal in its lane holds unless the relations prove the landing clear

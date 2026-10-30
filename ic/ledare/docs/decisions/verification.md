@@ -1,8 +1,8 @@
 # Ledare design decisions: verification
 
 DRC, LVS, extraction, post-layout specs, the symmetry, matching and
-electromigration tests, the voltage check, floating conductors, and the
-report of the checks of what sign-off checks.
+electromigration tests, the voltage check, floating conductors, the
+report of the checks of what sign-off checks, and the tap distance.
 
 Its sections are by topic: a change reads the one for it, and any entry
 elsewhere whose title governs it (AGENTS.md, "Before changing Ledare").
@@ -16,7 +16,8 @@ across Ledare. See "Recording decisions" in AGENTS.md before adding one.
 
 **Every check of a layout is a build action that writes its report,
 whether or not the layout passes, and a test that reads it.** DRC
-(`name_<pdk>_drc_report`), the symmetry check (`_symmetry_report`), the
+(`name_<pdk>_drc_report`), the sign-off checks that read the cells
+(`_signoff_report`), the symmetry check (`_symmetry_report`), the
 matching check (`_matching_report`), the electromigration check
 (`_electromigration_report`) and the voltage check (`_voltages_report`)
 are each an action, as LVS (`_lvs_report`) and
@@ -81,11 +82,12 @@ reading.py's own (DRC's, LVS's and the symmetry check's),
 matching_reading.py's, the electromigration package's report.py
 (`judge`, `opt_out_problem`, `known_problems`, `summary`) and the signoff
 package's voltages_reading.py, libraries that no action's program
-depends on: DRC's action runs drc_check.py, LVS's lvs.py, the symmetry
-check's check.py, the matching check's matching.py, the electromigration
-check's main.py, the voltage check's voltages_main.py, which hold what
-measures and none of what judges, and the action's report records what a
-verdict needs of the check's code. So an edit of how a test judges, or of how it reads a
+depends on: DRC's action runs drc_check.py, LVS's lvs.py, the sign-off
+checks' signoff/main.py, the symmetry check's check.py, the matching
+check's matching.py, the electromigration check's main.py, the voltage
+check's voltages_main.py, which hold what measures and none of what
+judges, and the action's report records what a verdict needs of the
+check's code. So an edit of how a test judges, or of how it reads a
 listing, reruns its tests alone, as an edit of what the block lists does
 ("A check's action measures, and its test judges by what the block
 lists"), where the steps that move the listings to `known_violations` and
@@ -99,10 +101,11 @@ contains, so that a check of the signoff package that the rows call (step
 5 of proposals/signoff.md), a library of its own, brings it into no
 layout's; and on the PDK's descriptor, by which it tells a hazard's
 rules. cquery finds no path from
-`//ic/ledare/layout:drc`, `:lvs`, `:extract`, a block's
-`_symmetry_plan_tool`, `_matching_tool`, `_electromigration_plan_tool` or
-`_voltages_tool`, a layout generator or a spec check's planner to
-`:reading`, `:matching_reading`, the electromigration package's `:report`,
+`//ic/ledare/layout:drc`, `:lvs`, `:extract`,
+`//ic/ledare/layout/signoff:report`, a block's `_symmetry_plan_tool`,
+`_matching_tool`, `_electromigration_plan_tool` or `_voltages_tool`, a
+layout generator or a spec check's planner to `:reading`,
+`:matching_reading`, the electromigration package's `:report`,
 `//ic/ledare/layout/signoff:catalogue` or `:voltages_reading`.
 *Rejected:* a test program per check (five programs for one way of
 reading a report); the judges in the actions' programs behind commands of
@@ -311,9 +314,12 @@ alone).
 
 **A block that lists what a foundry or its use rejects is unfinished: no
 other block and no chip can use it.** A listed shortfall of `drc`, of a
-hazard that a deck answers (`antenna`), or of `postlayout`, the checks of
-`CHECKS` whose `unfinished` is set (proposals/signoff.md, decision 10),
-keeps the block's tests green and its other checks running, so that it
+hazard that a deck answers (`antenna`), of `tap_distance` or of
+`postlayout`, the checks of `CHECKS` whose `unfinished` is set
+(proposals/signoff.md, decisions 10 and 12, the tap distance's decided by
+the user on !283: a foundry's rule, which GF180MCU's deck doesn't code and
+the foundry rejects all the same), keeps the
+block's tests green and its other checks running, so that it
 can be worked on in main. Otherwise a parent would build on a block that
 isn't finished, and the only record of that would be a line in the
 child's BUILD file, which nobody reading the parent would look at. So
@@ -331,11 +337,13 @@ nothing: a parent can only use it once the shortfall is fixed, or once the
 block drops the parameters of the PDK where it falls short. Changing a
 block that has parents so that it lists one means fixing or removing the
 parents first; `bazel test //...` fails until then. A listed shortfall of
-another check (`matching`, `symmetry`, `drops`, `electromigration`) is a
+another check (`matching`, `symmetry`, `drops`, `electromigration`,
+`voltages`) is a
 trade-off that a finished block accepts, with why. The unfinished block of
-`ic/ledare/known_failure_test`, which lists all three on gf180mcuD and
-nothing on sky130A, checks that a parent can't be built, and that its GDS
-fails on gf180mcuD and builds on sky130A.
+`ic/ledare/known_failure_test`, which lists all four on gf180mcuD (the
+tap distance by an n-well that it draws between its transistor and its
+tap) and nothing on sky130A, checks that a parent can't be built, and that
+its GDS fails on gf180mcuD and builds on sky130A.
 *Rejected:* relying on the parent's own post-layout spec (it can list a
 shortfall too, silencing the child's); private visibility (the error
 wouldn't say why, and invites widening the visibility); blocking only the
@@ -2318,8 +2326,13 @@ from the descriptor alone: `ic/ledare/layout/signoff/report.py`). A
 finding is what "The generic checks" lists: the hazard, the item as a
 block would list it (`M3: V_GS`, `vdd: m3`), its place in the cell where
 the check reads one, the worst value, the figure that holds it and their
-ratio, the state and the condition where simulated, and the figure's
-source and whether it is a guideline. A check that holds a figure
+ratio, the state and the condition where simulated, the figure's
+source and whether it is a guideline, and what chose the figure among
+the source's where it depends on the item (`context`, in words: the tap
+distance's space to an n-well, which `well_space_um` gives as a number). A
+check that can't measure the cell says why in the report's `errors`, by
+hazard, which fail the test (fingers that can't be recognised, which the
+tap distance names its items by). A check that holds a figure
 reports each item that falls short and, where none does, its worst, so
 that the table can say how near the block came ("worst 0.88 of its
 limit"); a check of a rule that states no figure, as the well bias, has
@@ -2356,12 +2369,144 @@ readers load"); the items that fall short and the worst alone (a listed
 item within its figure would read as one that names nothing).
 
 
+## The tap distance
+
+**The tap distance is the furthest point's: each point of a transistor's
+diffusion to the nearest contact of a tap of its region, Euclidean,
+around n-wells, held to the least that the PDK's rules allow at its space
+to an n-well.** ic/ledare/layout/signoff/taps.py measures it, the module
+that the rows call as they place taps (rows.md, "A row's taps hold it
+within its devices' tap distance ...") and the sign-off check holds a
+finished cell to, so that both hold one rule (proposals/signoff.md,
+"Latch-up: the tap distance by its context"):
+- From each point, the furthest, as GF180MCU's LU.3 and LU.4 bound "every
+  point of the boundary", which its deck's DF.13 and DF.14 don't (they
+  keep a diffusion that touches its taps grown by the distance, so a long
+  run with one end near its tap passes). Every point of the diffusion,
+  its inside too, which taps around it leave further than its boundary.
+- To the nearest contact of a tap of its region: an n-well's own taps for
+  diffusion in it, the union of the n-well shapes that touch, or the
+  substrate's, outside every well, for diffusion there, whatever their
+  nets, as a region is one conductor; a tap, `tap` under `pplus` outside
+  wells or under `nplus` in one. Euclidean, where Magic grows a tap by
+  squares, from its contacts, where DF.13 and LU name the tap's space.
+- Around n-wells: the shortest path that enters no well, or leaves none
+  of its own, as Magic grows its taps (`and-not nwell`) and the rows take
+  only taps that no well separates, where DF.14 grows a tap through a
+  well; wells that touch are one, the edge that they share inside them. A
+  shortest path bends only at the corners of the wells' outline that jut
+  into its region, the union's convex corners for a path around it, its
+  concave ones for a path in it, so a point's distance is the least of a
+  straight one to a contact that it sees and of one to such a corner that
+  it sees plus that corner's own, which Dijkstra's algorithm gives each
+  corner once.
+- The furthest point by branch and bound: a square of the diffusion is no
+  further than its middle's distance and half its diagonal, nor than the
+  least, over the targets that the whole diffusion sees, of a target's
+  distance from the square's furthest corner (a distance to a rectangle,
+  or to a point and on, is convex); squares that can't hold a point
+  further than the furthest found, by more than 5 nm, a grid step, are
+  dropped, the others halved. The figure is the most that a dropped
+  square could hold: no point is further, and the furthest is within 5 nm
+  of it.
+
+So the reading is Ledare's conservative one, the same on every PDK. A
+row takes a few milliseconds, so the rows call it each time they are
+placed. The corners' bound is what makes it so: along a row's far edge,
+between a tap row's contacts, lie a hundred points about as far, and
+the half diagonal keeps each square around them until it is a few
+nanometres wide, where a corner's distance, nearly flat along the edge,
+drops it at a few hundred; with the half diagonal alone and a 1 nm
+tolerance, a layout of the current DAC's took the rows seconds, and
+framework tests that draw many timed out.
+*Rejected:* the probe's geodesic on a 0.1 um raster of the cell (it
+over-reads by up to 2.75 % and a pixel, and its millions of pixels would
+take the rows seconds each time they are placed); the nearest point, as
+the deck codes DF.13 and DF.14 (a long run with one end near its tap
+passes); the rows' own measure, from the middle of a tap row to a row's
+far edge (it reads more than the furthest point's distance where taps
+stand on both sides, and measures no tap that isn't a row); a grid of
+points with the distance's change bounded between them (a fine one for a
+grid step's precision is millions of points a layout, where the search
+evaluates a few thousand); the boundary alone, LU's words (taps around a
+diffusion leave its inside further, which no reading of latch-up allows);
+a figure of a point found, below the furthest by up to the tolerance
+(the rows and the check would hold a layout to less than the rule).
+
+**y is the least space from an n-well to n-type diffusion outside
+n-wells within the stepped rule's reach of the diffusion, each piece
+whole, in a square around it.** LU.3 and LU.4 define y "within 50um from"
+the diffusion as "Minimum NWELL to (NCOMP outside Nwell) space": of any
+pair there, not the diffusion's own. The reach is the rule's, in the
+descriptor (`TapRule.well_space_within_nm`, 50 um on gf180mcuD), which
+`DescriptorTest` requires of a rule of several steps, and `Tech.tap_distance`
+asks the module's y within it of each such rule; a rule of one step asks
+none, so sky130A's findings state no y. n-type diffusion is `diff` and
+`tap` under `nplus`; a piece counts where any of it is within the reach
+either way, as a deck grows a shape by squares, and its space to every
+well is its whole piece's. So the reading finds a pair as near as the
+deck's would, or nearer, never further: a diffusion beside the pair is
+held to the step of its least. None there is math.inf, which each rule's
+last step holds.
+*Rejected:* the diffusion's own space to a well, the probe's (an NMOS run
+3 um from a well, 40 um from another run 0.7 um from one, would be held
+to 20 um where LU.3 holds it to 15); the pieces clipped to the window, as
+a deck might (a piece's nearest point to a well can be outside it, so the
+clipped space is further, which isn't conservative); the reach as a
+constant of Ledare's (it is GF180MCU's figure, which another PDK's rule
+may state otherwise, and Ledare chooses no figure that a PDK doesn't
+publish).
+
+**The sign-off checks that read the cell are one action a layout,
+`name_<pdk>_signoff_report`, and the sign-off test, `name_<pdk>_signoff`,
+judges its report by the device whose diffusion falls short, with the
+worst ratio that the block accepts.** The action (`layout_signoff`,
+ic/ledare/layout/signoff/main.py) reads the cells and the circuit that the
+layout action drew, flat, so that every tap counts, a resistor row's and
+`substrate_tap` among them, and writes the SignoffReport ("A sign-off
+report's findings are flat, ..."): of the tap distance, each device whose
+diffusion is further than the rules allow, worst first, or the one that
+comes nearest, each the worst of the runs of its fingers
+(`fingers.Finger.diffusion`), which the fingers that share one share. Its
+program is Ledare's, the same for every block, with every PDK's
+descriptor, as DRC's carries every PDK's decks; it holds no judging code,
+not the catalogue that the DRC test judges by: report.py and catalogue.py
+both find the hazards through a library of their own, `:hazards`. The
+test, reading.py's `signoff`, reads `known_violations` under each hazard's
+key:
+- an item is a device as the failure prints it, in the form of every item
+  that names a device ("A check's accepted shortfalls are entries of
+  `known_violations`, ..."): "M3", or a dummy that a cell reports,
+  "dummy1"; "X1:M3" of a placed block. listing.bzl checks it by the rule
+  that the voltage check's items share (`_device_problem`). Its entry
+  states `at_most`, as the check holds a PDK's figure;
+- `tap_distance` takes no opt-out: a cell without a transistor has
+  nothing that can latch up, and its report has no finding of it;
+- a listed shortfall marks the block unfinished, as DRC's does ("A block
+  that lists what a foundry or its use rejects is unfinished, ..."): LU.3
+  and LU.4 are GF180MCU's rules, which its deck doesn't code and a foundry
+  rejects all the same (decided by the user, !283);
+- what kept a check from measuring the cell is in the report's `errors`,
+  by hazard, which fail the test: of the tap distance, fingers that can't
+  be recognised, as the matching report's do.
+
+A parent lists a shortfall in its children's cells as its own: the taps
+and wells beside a child's rows are its parent's too, so its figure there
+can differ from the child's own.
+*Rejected:* the check in the layout action, or in `finish` (a figure
+falls short where a block may accept it, which only a test judges; and the
+layout would fail where its other checks could run); a program per block,
+as the matching check's (it imports no block's code); a child's own
+listing read by its parent (`--known-child`), as the electromigration test
+reads it (a parent's figure can differ); the device by its run's place in
+the cell (an author lists what the failure names and knows: the device).
+
+
 ## Deferred
 
 * **What sign-off checks beyond DRC, LVS, electromigration, SKY130's
-  antenna rules and floating gates and conductors.** Nothing checks the
-  voltages that a block's devices see, or GF180MCU's latch-up rules LU.1
-  to LU.4, which its deck doesn't code.
+  antenna rules, the tap distance and floating gates and conductors.**
+  Nothing checks the voltages that a block's devices see.
   [proposals/signoff.md](../proposals/signoff.md) designs checks, with
   each PDK's figures in its descriptor, decided and not built.
 * **Extracting large hierarchies cell by cell**, for blocks of blocks

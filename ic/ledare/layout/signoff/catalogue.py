@@ -1,17 +1,16 @@
 """The hazards of a PDK descriptor's catalogue (`Signoff` in
 ic/ledare/pdk/pdk.proto), found by reflection, not by a list of names, so
 that a hazard added to the catalogue reaches every reader at once: each
-hazard with the descriptor's answer (`hazards`); what a descriptor leaves
-unanswered (`unanswered`), which ic/ledare/layout/tech_test.py's
-`DescriptorTest` holds every descriptor to; and the hazards that a deck
-answers, by which the DRC test and the conformance suite tell a hazard's
-rules from DRC's own (`decked`, `claims`)."""
+hazard with the descriptor's answer (`hazards`, hazards.py's); what a
+descriptor leaves unanswered (`unanswered`), which
+ic/ledare/layout/tech_test.py's `DescriptorTest` holds every descriptor to;
+and the hazards that a deck answers, by which the DRC test and the
+conformance suite tell a hazard's rules from DRC's own (`decked`,
+`claims`)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from typing import Any
-
+from ic.ledare.layout.signoff.hazards import hazards
 from ic.ledare.pdk import pdk_pb2
 
 # The decks that a hazard's answer may name, by the field of `Verification`
@@ -31,18 +30,6 @@ WHOLE = frozenset({pdk_pb2.DeckRules.MAGIC_ANTENNA})
 # only descriptions, so that no answer can name the rules that report its
 # hazard, nor a test check them: Magic's DRC, until its rules carry names.
 UNNAMED = frozenset({pdk_pb2.DeckRules.MAGIC_DRC})
-
-
-def hazards(descriptor: pdk_pb2.Pdk) -> Iterator[tuple[str, Any]]:
-    """Each hazard of the catalogue, by its field's name, in the
-    catalogue's order, with `descriptor`'s answer to it, its message, or
-    None where `descriptor` leaves it unset."""
-    catalogue = pdk_pb2.Signoff.DESCRIPTOR
-    assert catalogue is not None
-    signoff = descriptor.signoff
-    for field in catalogue.fields:
-        name = field.name
-        yield name, getattr(signoff, name) if signoff.HasField(name) else None
 
 
 def decked(descriptor: pdk_pb2.Pdk) -> dict[str, pdk_pb2.DeckRules]:

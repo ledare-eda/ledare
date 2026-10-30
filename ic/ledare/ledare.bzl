@@ -5,7 +5,7 @@ load("@rules_python//python:py_cc_link_params_info.bzl", "PyCcLinkParamsInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ic/ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process")
+load("//ic/ledare/layout:layout.bzl", "LedareDrcInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extracted_netlist", "layout_drc", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_signoff")
 load("//ic/ledare/pdk:pdks.bzl", "PDKS")
 load("//ic/ledare/spec:report.bzl", "spec_report")
 load("//ic/ledare/spec:simulation.bzl", "SimulationsInfo", "electromigration_simulations", "spec_simulations", "symmetry_simulations", _simulation_schedule = "simulation_schedule")
@@ -1076,15 +1076,15 @@ def ledare_block(
     Creates:
 
     * `name`: the block, for other blocks to use: a rule that forwards the
-      block's code (`name_code`), so that what depends on it imports the
-      code as from a py_library, and returns LedareBlockInfo (see
-      block_info.bzl), what the block's checks are built from. If the block
-      is unfinished, listing on any PDK a shortfall of a check that marks
-      it so (`drc`, a hazard that a deck answers, or `postlayout`; see
-      `known_violations`), or has no spec, it is instead a target that
-      fails to build, giving the reason and the entries, so that no other
-      block can use it; the block is then `name_library`, which only the
-      block's own package and scratch code (`//scratch/...`) can use.
+      block's code (`name_code`), so that what depends on it imports the code as
+      from a py_library, and returns LedareBlockInfo (see block_info.bzl), what
+      the block's checks are built from. If the block is unfinished, listing on
+      any PDK a shortfall of a check that marks it so (`drc`, a hazard that a
+      deck answers, `tap_distance` or `postlayout`; see `known_violations`), or
+      has no spec, it is instead a target that fails to build, giving the reason
+      and the entries, so that no other block can use it; the block is then
+      `name_library`, which only the block's own package and scratch code
+      (`//scratch/...`) can use.
     * `name_code`: the py_library of the block's code, private to the
       package, which `name` forwards, and which the binaries that its
       LedareBlockInfo names import (the layout generator, and the tools
@@ -1214,6 +1214,16 @@ def ledare_block(
     (decisions/verification.md, "Every check of a layout is a build action that
     writes its report, ...").
 
+    * `name_<pdk>_signoff`: a test of the hazards of the PDK's catalogue
+      (`Pdk.signoff`) that Ledare's checks answer from the cells and the
+      circuit that `name_<pdk>_layout` drew, the tap distance (see
+      ic/ledare/layout/signoff), but for the devices that `known_violations`
+      lists for `tap_distance`. It reads the SignoffReport of
+      `name_<pdk>_signoff_report`, which Ledare's program
+      (`//ic/ledare/layout/signoff:report`) writes, the same for every block,
+      and lists the hazards that the PDK answers as unchecked. A rule writes
+      the test's arguments (`name_<pdk>_signoff_arguments`) from the report
+      and the LedareBlockInfo of `name`.
     * `name_<pdk>_symmetry`: a test of explicit electrical intents: equality of
       mirror-related parasitics where ParasiticSymmetry requests it, and the
       wiring drops/coupling requested for matched groups, the drops at the
@@ -1364,14 +1374,20 @@ def ledare_block(
         or Magic's description of it ("Antenna violation detected at plane
         metal1"); and `postlayout`'s a test of the spec and an expectation,
         "delay: energy", as the qualification table names its rows, which falls
-        short at any of its conditions after layout. The `name_<pdk>_symmetry`
-        test reads `symmetry` and `drops`, `name_<pdk>_matching` `matching`,
-        `name_<pdk>_drc` `drc` and `antenna`, and `name_<pdk>_postlayout`
+        short at any of its conditions after layout; and `tap_distance`'s a
+        device whose diffusion is further from its taps than the PDK allows,
+        "M3", or "XC:M3" for one of the block placed as XC, its instance's
+        path and the device, as `matching` names a placed block's group, with
+        the worst ratio to the PDK's figure that the block accepts. The
+        `name_<pdk>_symmetry` test reads `symmetry` and `drops`,
+        `name_<pdk>_matching` `matching`, `name_<pdk>_drc` `drc` and `antenna`,
+        `name_<pdk>_signoff` `tap_distance`, and `name_<pdk>_postlayout`
         `postlayout`. A listed shortfall of `drc`, of a hazard that a deck
-        answers or of `postlayout`, which a foundry or the block's use rejects,
-        marks the block unfinished: its tests pass, but `name` and its
-        `name_<pdk>_gds` fail to build, printing the entries, so that no parent
-        and no chip uses it; a listed shortfall of another check is a trade-off
+        answers, of `tap_distance` or of `postlayout`, which a foundry or the
+        block's use rejects, marks the block unfinished: its tests pass, but
+        `name` and its `name_<pdk>_gds` fail to build, printing the entries, so
+        that no parent and no chip uses it; a listed shortfall of another check
+        is a trade-off
         that a finished block accepts. A check's test fails, naming them, on a
         shortfall that isn't listed, on a listed one beyond its `at_most`, on
         one that no longer falls short, and on an entry that names nothing that
@@ -2646,8 +2662,44 @@ _voltages_arguments = rule(
     },
 )
 
+# The checks that the sign-off checks' action runs, which the sign-off test
+# reads: the hazards of the catalogue that Ledare's checks answer from the
+# drawn cell and the circuit (ic/ledare/layout/signoff/main.py).
+_SIGNOFF_CHECKS = ["tap_distance"]
+
+def _signoff_arguments_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
+    layout = ctx.attr.layout[LedareLayoutInfo]
+    pdk = layout_process(ctx.label, info, layout)
+    report = ctx.file.report
+    out = _arguments_file(ctx, [
+        "signoff",
+        "--report=" + _rlocationpath(ctx, report),
+    ] + known_arguments(info.known_violations, pdk, _SIGNOFF_CHECKS))
+    return [DefaultInfo(
+        files = depset([out]),
+        runfiles = ctx.runfiles(files = [out, report]),
+    )]
+
+# The sign-off test's arguments, a file of them, one a line, which the test
+# reads (`@` and its path in the runfiles; see ic/ledare/layout/reading.py):
+# the report of the sign-off checks' action, and the target's entries of
+# `known_violations` for the checks that it runs on the process, from its
+# LedareBlockInfo, as listing.bzl writes them for every check. With the
+# report in its runfiles. The layout (`layout`) gives the process.
+_signoff_arguments = rule(
+    implementation = _signoff_arguments_impl,
+    attrs = {
+        "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
+        # The block's `name_<pdk>_layout`.
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        # The layout's `name_<pdk>_signoff_report`.
+        "report": attr.label(mandatory = True, allow_single_file = [".binarypb"]),
+    },
+)
+
 def _layout_checks(name, block, pdk):
-    """The symmetry, matching, electromigration and voltage checks of a layout.
+    """The sign-off, symmetry, matching, electromigration and voltage checks of a layout.
 
     Each check of a block's layout on `pdk` is a build action that writes
     its report whether or not the layout passes, and a test that reads it
@@ -2675,6 +2727,37 @@ def _layout_checks(name, block, pdk):
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
     deps = [block, "//ic/ledare/layout:check", "//ic/ledare/pdk:" + pdk]
+
+    # The hazards of the PDK's catalogue that Ledare's checks answer from the
+    # cells and the circuit that the layout action drew, the tap distance
+    # today; see ic/ledare/layout/signoff. Its program is Ledare's, the same
+    # for every block, as DRC's is.
+    signoff = name + "_signoff"
+    layout_signoff(
+        name = signoff + "_report",
+        testonly = True,
+        layout = layout,
+        report = signoff + "_report.binarypb",
+        tags = ["manual"],
+        visibility = private,
+    )
+    _signoff_arguments(
+        name = signoff + "_arguments",
+        testonly = True,
+        block = block,
+        layout = layout,
+        report = ":" + signoff + "_report",
+        tags = ["manual"],
+        visibility = private,
+    )
+    py_test(
+        name = signoff,
+        size = "small",
+        main_module = "ic.ledare.layout.reading",
+        args = ["@$(rlocationpath :" + signoff + "_arguments)"],
+        data = [":" + signoff + "_arguments"],
+        deps = ["//ic/ledare/layout:reading"],
+    )
 
     # The mirror images of nets must have the same parasitics, and the
     # members of matched groups what their levels ask for; see

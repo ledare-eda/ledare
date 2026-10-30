@@ -377,8 +377,9 @@ so that its caller's rows are the layout's; its error describes the rows
 that it last placed, each gap's "placed" and the obstacles' coordinates,
 which may be wider. The rows' span is the least first, before any other
 objective, then each row is as low as it can be, from the bottom up. Each
-transistor row stays within the latch-up distance of the tap row that
-reaches it nearest. The gaps grow in steps, each the least that the
+transistor row stays within the latch-up distance of the tap rows that
+hold it as placed: the one that holds it alone, or the two either side
+that hold it together. The gaps grow in steps, each the least that the
 constraints of a try need; where a picture's `draw` widens them, by those of
 the orders that it added that the failing constraints name (see
 [pictures.md](pictures.md#what-the-expansion-adds)). The gaps where the
@@ -650,8 +651,8 @@ places the rows there; each that widens is given with what it is placed
 at. They are the constraints solved again with the
 rows' offsets free: each gap at least as wide as placed, which keeps the
 rows as far apart as the rules between them want, and each transistor row
-within the latch-up distance of the tap row that reaches it nearest, the
-one rule that keeps rows together; an access's bound by native metal in
+within the latch-up distance of the tap rows that hold it, the one rule
+that keeps rows together; an access's bound by native metal in
 its lane holds unless the relations prove its landing clear wherever the
 rows move. Of the gaps that hold, the rows' span is the least, then each
 row as low as it can be, from the bottom up. That is the least for this

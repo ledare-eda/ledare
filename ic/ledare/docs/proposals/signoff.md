@@ -11,8 +11,9 @@ as build outputs (!277), 2d-1, `known_violations` and `unchecked` with
 the electromigration check's listing in them (!278), 2d-2, the matching
 and symmetry checks' and the drops' (!280), 2d-3, the post-layout spec's
 and DRC's, with a listing that marks a block unfinished (!281), step 3,
-the invariants (!274), step 4, SKY130's antenna rules (!279), and 6a,
-the voltages at DC (!282).
+the invariants (!274), step 4, SKY130's antenna rules (!279), 6a, the
+voltages at DC (!282), and 5a, the tap distance by its context, with
+GF180MCU's LU table (!283).
 Electromigration belongs to
 [electromigration.md](done/electromigration.md), whose steps are all
 built. This proposal builds on what that check built: the spec's hooks,
@@ -107,7 +108,7 @@ publish enough to check goes on a list of its own. What it proposes:
 |---|---|---|---|
 | Width, space, enclosure, area, notch, wide metal, cuts, wells, implants, off-grid geometry, MIM and resistor rules | The PDK's decks (`:<block>_<pdk>_drc`) | KLayout's signoff deck, `decks=all,-density` | Magic's `drc(full)`; KLayout's `sky130A_mr.drc` with `feol`, `beol`, `offgrid` |
 | Antenna | The decks | Yes: `antenna.rb`, drm_08's ANT.1 to ANT.15, with ANT.16's diode credit, in 24 categories of its own | Magic's `antennacheck`, a deck of DRC's action since step 4: neither DRC deck as run has antenna rules |
-| Latch-up tap distance | The rows (`rows/taps.py`, against `max_tap_distance_nm`) and the decks | Rows at 20 µm. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | Rows, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm |
+| Latch-up tap distance | The rows and the sign-off test (`:<block>_<pdk>_signoff`) since step 5a, by one module (ic/ledare/layout/signoff/taps.py): each point of a diffusion to its taps' contacts, around wells; and the decks | The rows and the test: DF.13 and DF.14's 20 µm, and LU.3 and LU.4's 15 µm where an n-well is within 1 µm of n-diffusion. The deck's DF.13 and DF.14 (20 µm for 3.3 V devices, 15 µm for 5/6 V), to a diffusion's nearest point. LU.1 to LU.5 are in no deck | The rows, the test, and Magic's LU.2, LU.2.1 and LU.3, at 15 µm (6 µm from step 5c) |
 | Slotting of metal wider than 30 µm | The deck | MSLOT.1 to .5 and .7 to .9 | None for SKY130's aluminium |
 | Space that depends on potential, and voltage domains | The decks, by net | NW.2b, DN.2b, LPW.2b, NAT.6; DV.1 to DV.9, PL.9 | nwell.8 (Magic finds high-voltage wells by their devices), hvi, hvntm |
 | Opens, shorts, shorts through a well or the substrate, and floating conductors | `Layout.finish` | | |
@@ -439,7 +440,7 @@ ledare_block(
   - for `drops`, a group, `M1/M2`;
   - for `electromigration`, a net and a layer, `vdd: m3`;
   - for a hazard, what its check measures: a device and a quantity,
-    `M3: V_GS`; a device's diffusion, for `tap_distance`; a net and a
+    `M3: V_GS`; a device by its path, for `tap_distance`; a net and a
     layer, for `redundant_cuts`;
   - for `postlayout`, a test of the spec and an expectation, `delay:
     energy`, over all its conditions, as the qualification table names
@@ -488,8 +489,9 @@ ledare_block(
   a short or an open does today, naming where it is.
 - **A listing either accepts a trade-off or marks the block
   unfinished.** A shortfall of `drc`, of a hazard that a deck answers,
-  or of `postlayout` is one that a foundry or the block's use rejects
-  (decision 10). Listing one
+  of `tap_distance` or of `postlayout` is one that a foundry or the
+  block's use rejects (decisions 10 and 12), the tap distance's though
+  Ledare's check, not a deck, finds it. Listing one
   keeps `bazel test //...` green and the block's other checks running,
   so that the block can be worked on in main, but marks it unfinished:
   `name` and `name_<pdk>_gds` fail to build, printing the entries, so
@@ -1570,7 +1572,28 @@ order in which they're built, below the list.
    fixture. Blocks whose rows exceed it get tap rows, a block a merge
    request: the low-offset OTA, the Miller OTA, the StrongARM (and the
    DAC comparator with it), the power switch and the buffer (with
-   inverter_x3).
+   inverter_x3). 5a is **built** (!283):
+   - the module, ic/ledare/layout/signoff/taps.py, a library of its own:
+     each point of a diffusion to the nearest contact of a tap of its
+     region, Euclidean, around wells, the furthest found by branch and
+     bound within 5 nm (a grid step), and y as the least space from an
+     n-well to n-diffusion within the rule's reach, 50 µm on gf180mcuD
+     (decisions/verification.md, "The tap distance is the furthest
+     point's, ..." and "y is the least space ...");
+   - the rows calling it as they place their taps, and the lowering's
+     reach by the tap rows that hold a row, alone or two together
+     (decisions/rows.md);
+   - the sign-off checks' action, `:<block>_<pdk>_signoff_report`, and
+     its test, `:<block>_<pdk>_signoff`, with `tap_distance` in `CHECKS`,
+     its item a device, "M3", or "XC:M3" of the block placed as XC;
+   - gf180mcuD's LU.3 and LU.4 in its descriptor; sky130A stays at
+     15 µm;
+   - the conformance fixture, an NMOS beyond the tap distance around an
+     n-well within 1 µm of it, which both PDKs' answers catch: on
+     gf180mcuD within DF.13 and DF.14's 20 µm, so that only LU.3's 15 µm
+     does.
+
+   No block's test falls short on either PDK, and no layout moves.
 6. **Voltages at DC**:
    - both descriptors' figures, the reverse bias's on sky130A among
      them (decision 11), and sky130A's |V_GB| unchecked: "SkyWater's
@@ -1661,7 +1684,7 @@ it reads, and what else is in flight:
 | 6b-2 | 6 | The sweep tables (the mirror bank's, the double tail's and the voltage divider's) and the READMEs that quote sky130A figures at 1.1 of the supply, refreshed | 6b-1 |
 | 6c | 6 | Resistor current density, the resistor-load preamplifier's loads, SKY130's high-voltage wells, with their conformance fixture. A candidate to go with it, as it changes the descriptors anyway, pending the user's decision: the answers that only checks read moved out of the descriptor that every program loads, into a file of their own, so that a figure's edit reruns those checks alone (framework_feedback.md, "A check's figure in the descriptor reruns every program") | 6b-1 |
 | 7 | 7 | Transients: the activity readers keeping the voltages; the benches' realistic edges first, then the count of what remains, to the user, before the switching targets' excursions are listed | 6b-1 |
-| 5a | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
+| 5a (!283, built) | 5 | The tap-distance module, each point's distance around wells, by y; the signoff test; the rows calling it; GF180MCU's LU table, which costs nothing; the conformance fixture. sky130A stays at 15 µm | 2a, 2d-3 |
 | 5b-1 to 5b-5 | 5 | Tap rows, a block a merge request, with its goldens and post-layout tables: the low-offset OTA, the Miller OTA, the StrongARM (the DAC comparator following it), the power switch, the buffer (with inverter_x3) | 5a; the Miller OTA's, !272 merged |
 | 5c | 5 | sky130A's 6 µm in its descriptor | 5b-1 to 5b-5 |
 | 8a | 8 | Well bias: the folded cascode lists its input pair; the conformance fixture | 5a |
@@ -1680,7 +1703,8 @@ comes before step 5 because:
 The user decided these on the proposal; each is recorded in decisions/
 when its step is built. Decisions 3, 4 and 7 were amended, and 11
 added, when the user answered the questions that step 1's probe raised
-([What it would find today](#what-it-would-find-today)).
+([What it would find today](#what-it-would-find-today)); 12 when the user
+answered the question that step 5a's review raised.
 
 1. **One attribute lists what any check finds that a block accepts,
    and one what a check has nothing to read in**:
@@ -1833,3 +1857,11 @@ added, when the user answered the questions that step 1's probe raised
     *Rejected:* leaving reverse bias out as bounded by the supplies at
     DC (part 1), since transients exceed it, and the range states it
     ([Safe operating voltages](#safe-operating-voltages)).
+12. **A listed shortfall of the tap distance marks the block unfinished,
+    as DRC's does**, decided on step 5a (!283): GF180MCU's LU.3 and LU.4
+    are rules, not guidelines, which its deck doesn't code and a foundry
+    rejects all the same, so a block that lists one is a block that a
+    foundry would refuse, whichever check found it. *Rejected:* a
+    trade-off that a finished block accepts, as the proposal listed it
+    with the checks of Ledare's own ([Exceptions and
+    opt-outs](#exceptions-and-opt-outs)).

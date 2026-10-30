@@ -674,6 +674,7 @@ py_test(
         ":pictures",
         "//ic/ledare/layout",
         "//ic/ledare/layout/routing",
+        "//ic/ledare/layout/signoff:taps",
         "//ic/ledare/pdk",
         "//ic/ledare/pdk:gf180mcuD",
         "//ic/ledare/pdk:sky130A",

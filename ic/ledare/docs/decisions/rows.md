@@ -133,27 +133,57 @@ most of the StrongARM's wiring); starting a new well where the bulk net
 changes (wells on different nets need their space between them, as a row
 outside wells gives them).
 
-**A row's taps are within its devices' tap distance from the PDK's
-catalogue, the least that any step of the class's rules allows, and the
-rows refuse a descriptor that gives no figure.** The latch-up distance
-is a hazard of the descriptor's catalogue (`Pdk.signoff.tap_distance`;
-pdks_and_tools.md, "A PDK's tap distance is per device class, ..."), and
-`Tech.tap_distance` gives the rows, `taps.check_distances` and
-`native._reaches` alike, a transistor row's figure by its devices'
-class. A rule's steps are by the diffusion's space to an n-well, which
-nothing measures yet (proposals/signoff.md, step 5), so the rows take the
-least distance that any step of any of the class's rules allows, which
-holds whatever the space; today every rule is one step. A descriptor that
-leaves the hazard unanswered, answers it by a deck or as unchecked, or
-gives a class no rule is an error that names the hazard, as the rows draw
-their taps by the figure and a deck gives them none. *Rejected:* no limit
-where the descriptor gives no figure, as `max_tap_distance_nm`'s 0 was,
-"a PDK without a latch-up distance allows any", without a word (a
+**A row's taps hold it within its devices' tap distance by the module
+that the sign-off check holds a finished cell to: each point of its
+diffusion to the contacts of the nearest tap rows that reach it, around
+wells, within what the PDK's rules allow at its space to an n-well.**
+The latch-up distance is a hazard of the descriptor's catalogue
+(`Pdk.signoff.tap_distance`; pdks_and_tools.md, "A PDK's tap distance is
+per device class, ..."), and the rows call ic/ledare/layout/signoff/taps.py
+(verification.md, "The tap distance is the furthest point's, ..."), which
+the sign-off test holds the finished cell to, on the rows as placed: the
+wells that `stacking` draws, the tap rows' contacts and the NMOS rows'
+diffusion, n-type outside wells (`taps.drawing`). `taps.check_distances`
+measures a transistor row from the nearest tap row that reaches it below
+it and above it (`taps.reaching`), alone, and from both together where
+neither holds it alone: as the tap rows span the rows, a further one on
+one side holds no point nearer, so that is the module's measure with
+every tap row of the rows, or more. It refuses a row whose furthest point
+is beyond what `Tech.tap_distance` gives its class at its space to an
+n-well, naming the point, the distance, what the PDK allows and that
+space. As the gaps between the rows widen, a point's distance to a tap
+grows by no more than the rows between them move, and the space to an
+n-well only grows, which never lowers what the rules allow
+(`DescriptorTest` holds each rule's steps so), so `taps.holds` gives the
+lowering the rows that keep a row within reach (`Reach`), from those
+measures: the row and the tap row that holds it alone, by what is left of
+its distance; or, where only the two hold it together, those two tap
+rows, by what is left from both. The rows hold themselves to their own
+taps and wells; a cell's other shapes (another frame's well, a parent's
+taps) are the sign-off test's. A descriptor that leaves the hazard unanswered,
+answers it by a deck or as unchecked, or gives a class no rule is an
+error that names the hazard, as the rows draw their taps by the figure and
+a deck gives them none.
+*Rejected:* the rows' own measure, from the middle of the nearest tap row
+that reaches a row to the row's far edge, as before step 5a (where taps
+stand on both sides it reads more than the furthest point's distance to
+the nearer, which LU bounds: the Miller OTA's middle PMOS row 10.19 um
+against 8.29; and the check would hold a cell to another rule than the
+one the rows draw by); the least distance that any step allows, whatever
+the space to an n-well, as 2a held them (15 um on gf180mcuD wherever any
+rule has a step of it, where DF.13 and DF.14 allow 20 beyond 1 um); no
+limit where the descriptor gives no figure, as `max_tap_distance_nm`'s 0
+was, "a PDK without a latch-up distance allows any", without a word (a
 descriptor without the field, a third PDK's or a fixture's, drew taps
 anywhere); a deck's answer that leaves the rows unchecked (they would
 place taps by nothing, and only the deck would find the shortfall, at
-DRC); refusing a rule of several steps until step 5 measures the space
-(the least is what holds without it).
+DRC); a Reach from the row to its nearest tap row alone where two hold it
+together (it would be broken as placed, so that a lowering found no room);
+every tap row of the rows at once, as the sign-off check takes every tap
+of a cell (a third search a row, each with every contact, where the
+nearest on each side hold every point nearer; with it, and a coarser
+bound in the module, the current DAC's layout took seconds more, and
+framework tests that draw many timed out).
 
 **Rows only draw core devices.** Thick-oxide devices need markers (GF180's
 Dualgate, SKY130's hvi) and their own rules; they can be added to
@@ -169,7 +199,9 @@ its groups turned to share diffusion), `building` (each row's shapes in
 its own coordinates, a mirrored row's halves `axis_clearance` from the
 axis where their diffusion doesn't meet), `stacking` (the rows' y,
 implants and wells), `taps` (the tap rows that reach a row, and the
-latch-up distance once the rows are placed) and `native` (the rows placed,
+latch-up distance once the rows are placed, by the sign-off check's module,
+ic/ledare/layout/signoff/taps.py, a library of its own that judges nothing)
+and `native` (the rows placed,
 their contacts and bounds, for `place_rows` and `place_frames`). Each
 module's docstring says what it relies on and guarantees, so that a change
 to one stage needs only that module and what it names, and each imports

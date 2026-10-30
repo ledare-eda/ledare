@@ -937,7 +937,10 @@ fails to build, without simulating, if the layout doesn't pass LVS, a symmetry t
 (`:inverter_sky130A_symmetry`, below), a test that the layout does what
 the schematic's explicit geometric matching requirements ask of it
 (`:inverter_sky130A_matching`; it passes trivially without groups; see
-[Checks](layout.md#checks)), an electromigration test
+[Checks](layout.md#checks)), a sign-off test of what Ledare checks of the
+PDK's sign-off from the drawn cell, the tap distance
+(`:inverter_sky130A_signoff`; see [Checks](layout.md#checks)), an
+electromigration test
 (`:inverter_sky130A_electromigration`, below), a voltage test
 (`:inverter_sky130A_voltages`, below), and an image of the layout
 (`:inverter_sky130A_render`, tagged manual; see
@@ -946,8 +949,9 @@ as each spec check, is a build action that writes its report, whether or
 not the layout passes, and a small test that reads it and judges it by
 what the block lists (below): the reports are
 `inverter_sky130A_<check>_report.binarypb` in `bazel-bin`
-(`:inverter_sky130A_drc_report`, `_lvs_report`, `_symmetry_report`,
-`_matching_report`, `_electromigration_report` and `_voltages_report`),
+(`:inverter_sky130A_drc_report`, `_lvs_report`, `_signoff_report`,
+`_symmetry_report`, `_matching_report`, `_electromigration_report` and
+`_voltages_report`),
 and each test writes
 its report, marked with what the block lists (DRC's test prints it
 instead), as textproto to its outputs, `<check>_report.textproto` in
@@ -1078,7 +1082,11 @@ it, so copy it from the failure; an entry is `why`, and `at_most`, the
 worst ratio to the PDK's figure that the block accepts, above 1, where
 the check holds one. The checks that take them, with their items' forms,
 are `CHECKS` in `ic/ledare/listing.bzl`: so far `electromigration`, whose
-item is a net and a layer, and which holds a figure; `matching`, a group
+item is a net and a layer, and `tap_distance`, a device whose diffusion
+is further from its taps than the PDK allows, `M3`, or `XC:M3` for one
+of the block placed as XC, which the sign-off test reads, both of which
+hold a figure;
+`matching`, a group
 and a geometric rule, `M1/M2: dummies`; `symmetry`, a parasitic or a
 group's coupling; `drops`, a group, `M1/M2`; `drc`, a rule of DRC's decks
 as the DRC test prints it, its name in its deck's report (`M1.1`) or
@@ -1104,8 +1112,9 @@ that it measures, and keeps checking the rest; the DRC test also on a
 rule listed under another key than its own, which it names.
 
 A listing either accepts a trade-off or marks the block unfinished. A
-shortfall of `drc`, of `antenna` or of `postlayout` is one that a foundry
-or the block's use rejects: listing one keeps `bazel test //...` green,
+shortfall of `drc`, of `antenna`, of `tap_distance` (a foundry's rule, which
+GF180MCU's deck doesn't code) or of `postlayout` is one that a foundry or the
+block's use rejects: listing one keeps `bazel test //...` green,
 and the block's other checks running, but `:<block>` and
 `:<block>_<pdk>_gds` on that PDK fail to build, printing the entries, so
 that no other block and no chip uses it until it is fixed; the library is

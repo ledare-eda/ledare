@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 import unittest
 
 from ic.ledare.layout.rows import native, testing
 from ic.ledare.layout.rows.declarations import RowsError, Transistors, row, tap
+from ic.ledare.layout.signoff import taps as distance
 
 
 class NativeTest(unittest.TestCase):
@@ -56,8 +58,9 @@ class NativeTest(unittest.TestCase):
         # Each pin, object and shape of a row is named by it, with the
         # offset that the row was moved up by, the bottom row's 0; the
         # implants and wells, which span rows, by none. Each transistor row
-        # may move as far from the tap that reaches it nearest as keeps the
-        # tap within the latch-up distance of its diffusion's far edge.
+        # may move as far from the tap that holds it alone as keeps its
+        # diffusion's furthest point within its latch-up distance of the
+        # tap's contacts.
         for pdk in testing.PDKS:
             with self.subTest(pdk=pdk):
                 tech = testing.tech(pdk)
@@ -85,32 +88,40 @@ class NativeTest(unittest.TestCase):
                 ]
                 self.assertTrue(implants)
                 self.assertEqual(set(result.shapes) - set(result.owners), set(implants))
-                limit = tech.tap_distance("core")
-                self.assertEqual(
-                    result.reaches,
-                    (
+                # The furthest point of each row's diffusion from the
+                # contacts of the tap row beside it alone, as the sign-off
+                # check measures it, and what is left of its latch-up
+                # distance at its space to an n-well.
+                drawn = distance.Drawing.of(result.shapes)
+                spaces = distance.Distances(drawn)
+                by_name = {r.declaration.name: r for r in result.rows}
+                expected = []
+                for r, t, lower, upper in (
+                    (nmos, ground, "ground", "nmos"),
+                    (pmos, power, "pmos", "power"),
+                ):
+                    alone = distance.Distances(
+                        distance.Drawing(
+                            drawn.wells,
+                            tuple(c for c in drawn.contacts if t.active.contains(c)),
+                            drawn.ncomp,
+                        )
+                    )
+                    far = alone.furthest(r.active).distance
+                    limit, _, _ = distance.limit(tech, spaces, r.active, "core")
+                    expected.append(
                         native.Reach(
-                            "ground",
-                            "nmos",
-                            nmos.offset
-                            - ground.offset
-                            + limit
-                            - (nmos.active.y1 - ground.active.cy),
-                            f"row nmos within {tech.name}'s latch-up distance, "
-                            f"{limit / 1000:g} um, of tap row ground",
-                        ),
-                        native.Reach(
-                            "pmos",
-                            "power",
-                            power.offset
-                            - pmos.offset
-                            + limit
-                            - (power.active.cy - pmos.active.y0),
-                            f"row pmos within {tech.name}'s latch-up distance, "
-                            f"{limit / 1000:g} um, of tap row power",
-                        ),
-                    ),
-                )
+                            lower,
+                            upper,
+                            by_name[upper].offset
+                            - by_name[lower].offset
+                            + math.floor(limit - far),
+                            f"row {r.declaration.name} within {tech.name}'s "
+                            f"latch-up distance, {limit / 1000:g} um, of tap row "
+                            f"{t.declaration.name}",
+                        )
+                    )
+                self.assertEqual(result.reaches, tuple(expected))
 
     def test_gaps_at_least_a_value_place_as_that_value(self) -> None:
         # at_least(n) and auto place the rows as n and 0 do, and say which

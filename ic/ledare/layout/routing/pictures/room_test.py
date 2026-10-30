@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import math
 import unittest
 from collections.abc import Sequence
 from functools import partial
@@ -36,6 +37,7 @@ from ic.ledare.layout.routing.pictures import expansion as expansions
 from ic.ledare.layout.routing.pictures.expansion import _by_line
 from ic.ledare.layout.routing.pictures.landing_cases import CASES
 from ic.ledare.layout.rows.native import Gap
+from ic.ledare.layout.signoff import taps as tap_distance
 from ic.ledare.pdk import pdk as pdks
 
 _CASE = CASES["track"]
@@ -330,15 +332,21 @@ class RoomTest(unittest.TestCase):
     def test_the_latch_up_distance_keeps_the_rows_within_reach_of_their_tap(
         self,
     ) -> None:
-        # With a latch-up distance just short of what the upper row is from
-        # vss's tap at the least gaps, those gaps would put the row out of
-        # reach, and no others fit; with that distance, they do.
+        # With a latch-up distance just short of what the rows allow the
+        # upper row at the least gaps, those gaps would put the row out of
+        # reach, and no others fit; with that distance, they do. The rows
+        # hold it by its furthest point from vss's contacts as placed, as the
+        # sign-off check measures it, and by how much further apart the gaps
+        # move the two rows, which a point's distance grows by no more than.
         pdk = pdks.load("gf180mcuD")
-        _, native = _placed(pdk, _LEAST[pdk.name])
-        upper, _, vss = native.rows
-        # From the middle of the tap to the far edge of the row's diffusion.
-        far = upper.active.y1 - vss.active.cy
-        for limit, fits in ((far - pdk.descriptor.grid_nm, False), (far, True)):
+        _, near = _placed(pdk, (0, 0))
+        _, least = _placed(pdk, _LEAST[pdk.name])
+        upper, _, vss = near.rows
+        drawn = tap_distance.Drawing.of(near.shapes)
+        far = tap_distance.Distances(drawn).furthest(upper.active).distance
+        wider = least.rows[0].offset - least.rows[2].offset - upper.offset + vss.offset
+        fit = math.ceil(far) + wider
+        for limit, fits in ((fit - pdk.descriptor.grid_nm, False), (fit, True)):
             with self.subTest(limit=limit):
                 descriptor = copy.deepcopy(pdk.descriptor)
                 rules = descriptor.signoff.tap_distance.limits.rules

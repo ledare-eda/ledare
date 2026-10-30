@@ -1,6 +1,8 @@
 """The tap rows that reach a transistor row (`reaching`), and the check,
-once the rows are placed, that the nearest of them is within the PDK's
-latch-up distance (`check_distances`).
+once the rows are placed, that each transistor row is within the PDK's
+latch-up distance of its taps (`check_distances`), by the module that the
+sign-off check holds a finished cell to (ic/ledare/layout/signoff/taps.py),
+so that the rows draw their taps by the rule that the check holds them to.
 
 The rows are bottom up, planned (`planning`) and drawn: a drawn row's kind
 (`mos.Row.kind`) says whether it is in an n-well (`planning.in_well`), a
@@ -13,21 +15,29 @@ measures the distance around wells).
 Before the rows are placed, their bulk nets are checked: that they share
 them as the substrate and the wells join them, and that a tap row reaches
 every transistor row (`checking.native_problems`). Once the rows are
-placed, native placement checks that the nearest tap row that reaches
-each transistor row is within the PDK's latch-up distance for the row's
-devices (`Tech.tap_distance`, which a PDK must give), from the middle of
-the tap's diffusion, where its contacts are, to the furthest edge of the
-row's (`check_distances`). Errors start with the row's source: the line
-of code that declared it, or, in the tests, a picture's "line 4".
+placed, native placement checks each transistor row by the sign-off
+check's measure (`drawing`, `check_distances`): the furthest point of its
+diffusion from the contacts of the nearest tap row that reaches it on
+either side, alone or both together, around the wells that `stacking`
+draws, within what the PDK's rules allow its devices at its space to an
+n-well (`Tech.tap_distance`, which a PDK must give). And it says how far
+apart the rows may move before a row isn't (`holds`), for a lowering that
+widens the gaps between them. Errors start
+with the row's source: the line of code that declared it, or, in the
+tests, a picture's "line 4".
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 
 from ic.ledare.layout import mos
+from ic.ledare.layout.rows import stacking
 from ic.ledare.layout.rows.declarations import RowsError, located, tap_item
 from ic.ledare.layout.rows.planning import MosRow, Row, TapRow, in_well
+from ic.ledare.layout.signoff import taps as distance
 from ic.ledare.layout.tech import Tech
 
 
@@ -38,42 +48,14 @@ def reaching(
     bulk: str,
     breaks: Collection[int] = (),
 ) -> list[int]:
-    """How far each tap row of `bulk` that reaches transistor row `i` is
-    from it, in the rows as `placed`: from the middle of the tap, where its
-    contacts are, to the furthest edge of row `i`'s diffusion. Taps in the
-    same well, or outside wells as the row is, with no row of the other
-    kind between them. `breaks` are the rows (by index, bottom up) below
-    which a passive row stands, of resistors or of a capacitor, between
-    them and the row before, outside wells, which ends a well."""
-    return [distance for _, distance in _reaching(rows, placed, i, bulk, breaks)]
-
-
-def nearest(
-    rows: Sequence[Row],
-    placed: Sequence[mos.Row],
-    i: int,
-    bulk: str,
-    breaks: Collection[int] = (),
-) -> tuple[int, int] | None:
-    """The index of the tap row of `bulk` that reaches transistor row `i`
-    nearest, in the rows as `placed`, and how far it is (as `reaching`
-    measures), or None where none reaches it; of two as near, the lower."""
-    found = _reaching(rows, placed, i, bulk, breaks)
-    return min(found, key=lambda f: f[1]) if found else None
-
-
-def _reaching(
-    rows: Sequence[Row],
-    placed: Sequence[mos.Row],
-    i: int,
-    bulk: str,
-    breaks: Collection[int] = (),
-) -> list[tuple[int, int]]:
-    """Each tap row that reaches row `i` (see `reaching`), bottom up: its
-    index and how far it is."""
-    r = placed[i]
-    well = in_well(r.kind)
-    found: list[tuple[int, int]] = []
+    """The tap rows of `bulk` that reach transistor row `i`, by index, bottom
+    up, in the rows as `placed`: in the same well, or outside wells as the
+    row is, with no row of the other kind between them. `breaks` are the
+    rows (by index, bottom up) below which a passive row stands, of
+    resistors or of a capacitor, between them and the row before, outside
+    wells, which ends a well."""
+    well = in_well(placed[i].kind)
+    found: list[int] = []
     for j, other in enumerate(rows):
         if not isinstance(other, TapRow) or other.net != bulk:
             continue
@@ -82,34 +64,176 @@ def _reaching(
             continue
         if well and any(m in breaks for m in range(min(i, j) + 1, max(i, j) + 1)):
             continue
-        middle = placed[j].active.cy
-        found.append((j, max(abs(r.active.y1 - middle), abs(r.active.y0 - middle))))
+        found.append(j)
     return found
+
+
+def drawing(tech: Tech, placed: Sequence[stacking.Stacked]) -> distance.Drawing:
+    """What the tap distance reads of the rows as `placed`, bottom up, as
+    native placement draws them: the n-wells that `stacking` draws over
+    them, a passive row ending a well's run; the contacts of their tap
+    rows; and their NMOS rows' diffusion, n-type outside the wells."""
+    rows = [r for r in placed if isinstance(r, mos.Row)]
+    return distance.Drawing(
+        tuple(
+            s.rect
+            for s in stacking.implants_and_wells(tech, placed)
+            if s.layer == "nwell"
+        ),
+        tuple(
+            s.rect
+            for r in rows
+            if r.rail is not None
+            for s in r.shapes
+            if s.layer == "contact"
+        ),
+        tuple(r.active for r in rows if r.kind == "nmos"),
+    )
+
+
+@dataclass(frozen=True)
+class Held:
+    """How transistor row `row` (an index, bottom up) is held within its
+    latch-up distance, `limit` (nm): `sides`, the nearest tap row that
+    reaches it below it and above it, where there is one, each with how far
+    its diffusion's furthest point is from that tap row's contacts alone
+    (`alone`), and from both together where there are two and neither holds
+    it alone (`both`, else None)."""
+
+    row: int
+    limit: int
+    sides: tuple[int, ...]
+    alone: tuple[distance.Furthest, ...]
+    both: distance.Furthest | None
+
+    @property
+    def furthest(self) -> distance.Furthest:
+        """How far its furthest point is from the tap rows that hold it."""
+        nearest = min(self.alone, key=lambda f: f.distance)
+        if self.both is not None and self.both.distance < nearest.distance:
+            return self.both
+        return nearest
 
 
 def check_distances(
     tech: Tech,
     rows: Sequence[Row],
     placed: Sequence[mos.Row],
+    drawn: distance.Drawing,
     breaks: Collection[int] = (),
-) -> None:
-    """Checks that the nearest tap row that reaches each transistor row of
-    the `placed` rows is within the PDK's latch-up distance for its
-    devices, a well ending at each of `breaks` (see `reaching`). The rows
+) -> list[Held]:
+    """Checks that each transistor row of the `placed` rows is within the
+    PDK's latch-up distance for its devices, as the sign-off check measures
+    it (ic/ledare/layout/signoff/taps.py) in `drawn`, the rows' `drawing`:
+    the furthest point of its diffusion from the contacts of the nearest tap
+    row that reaches it below it or above it (`reaching`, a well ending at
+    each of `breaks`), alone, or of both together, around the wells,
+    within what the rules allow at its space to an n-well, which the rows'
+    whole `drawn` gives. As the tap rows
+    span the rows, a further one on one side holds no point nearer, so this
+    is the check's measure with every tap row of the rows that reaches it,
+    or more. Returns how each transistor row is held, bottom up. The rows
     must have passed the checks of their taps and bulks
     (`checking.native_problems`)."""
+    spaces = distance.Distances(drawn)
+    alone: dict[tuple[int, ...], distance.Distances] = {}
+
+    def furthest(i: int, taps: tuple[int, ...]) -> distance.Furthest:
+        if taps not in alone:
+            only = distance.Drawing(
+                drawn.wells,
+                tuple(
+                    s.rect
+                    for j in taps
+                    for s in placed[j].shapes
+                    if s.layer == "contact"
+                ),
+                drawn.ncomp,
+            )
+            alone[taps] = distance.Distances(only)
+        return alone[taps].furthest(placed[i].active)
+
+    found: list[Held] = []
     for i, row in enumerate(rows):
         if not isinstance(row, MosRow):
             continue
-        limit = tech.tap_distance(row.groups[0].mosfet.device_class)
-        bulk = row.groups[0].mosfet.b
-        reachable = reaching(rows, placed, i, bulk, breaks)
-        if reachable and min(reachable) > limit:
+        limit, space, within = distance.limit(
+            tech, spaces, placed[i].active, row.groups[0].mosfet.device_class
+        )
+        reach = reaching(rows, placed, i, row.bulk, breaks)
+        below = [j for j in reach if j < i]
+        above = [j for j in reach if j > i]
+        sides = (*([max(below)] if below else []), *([min(above)] if above else []))
+        if not sides:
+            continue
+        each = tuple(furthest(i, (j,)) for j in sides)
+        both = (
+            furthest(i, sides)
+            if len(sides) == 2 and min(f.distance for f in each) > limit
+            else None
+        )
+        held = Held(i, limit, sides, each, both)
+        found.append(held)
+        far = held.furthest
+        if far.distance > limit:
+            measured = distance.Measured(far, limit, space, within)
+            why = f" ({measured.describe_space()})" if space is not None else ""
             raise RowsError(
                 located(
                     row.source,
-                    f"the nearest `{tap_item(bulk)}` row is "
-                    f"{min(reachable) / 1000:g} um away; {tech.name} allows "
-                    f"{limit / 1000:g} um. Add a tap row nearer.",
+                    f"the furthest point of its diffusion, ({far.x / 1000:g}, "
+                    f"{far.y / 1000:g}) um, is {far.distance / 1000:.3f} um from "
+                    "the contacts of the nearest tap rows that reach it, around "
+                    f"n-wells; {tech.name} allows {limit / 1000:g} um{why}. Add a "
+                    f"`{tap_item(row.groups[0].mosfet.b)}` row nearer.",
                 )
             )
+    return found
+
+
+@dataclass(frozen=True)
+class Hold:
+    """What holds transistor row `row` within its latch-up distance as the
+    rows move apart: tap rows `lower` and `upper` (indices, bottom up), one
+    of which is the row itself where one tap row holds it alone, may move
+    at most `slack` nm further apart than they are placed. `taps` are the
+    tap rows that hold it, and `limit` its latch-up distance (nm)."""
+
+    row: int
+    lower: int
+    upper: int
+    slack: int
+    taps: tuple[int, ...]
+    limit: int
+
+
+def holds(held: Sequence[Held]) -> list[Hold]:
+    """What holds each transistor row within its latch-up distance as the
+    gaps between the rows widen, from how it is held as placed
+    (`check_distances`): as the rows move apart, a point's distance to a tap
+    grows by no more than the rows between them move.
+    - The tap row that holds it nearer alone, where that is within its
+      distance: the two rows may move apart by what is left (the lower of
+      two as near).
+    - Else the tap rows either side, which hold it together: they may move
+      apart by what is left of the distance from both.
+    - Else the row and the nearer may move no further apart."""
+    found: list[Hold] = []
+    for h in held:
+        far, j = min(zip((f.distance for f in h.alone), h.sides, strict=True))
+        lower, upper = min(h.row, j), max(h.row, j)
+        if far <= h.limit:
+            found.append(Hold(h.row, lower, upper, _left(h.limit, far), (j,), h.limit))
+        elif h.both is not None:
+            below, above = h.sides
+            slack = _left(h.limit, h.both.distance)
+            found.append(Hold(h.row, below, above, slack, h.sides, h.limit))
+        else:
+            found.append(Hold(h.row, lower, upper, 0, (j,), h.limit))
+    return found
+
+
+def _left(limit: int, far: float) -> int:
+    """How far, in whole nm, `far` may grow before it is beyond `limit`;
+    none if it is."""
+    return max(0, math.floor(limit - far))

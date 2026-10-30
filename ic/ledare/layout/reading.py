@@ -21,6 +21,8 @@ program contains a test's judging code").
     reading voltages --report=<rlocation> --block=<label>
         [--unchecked=voltages|<why>]
         [--known=voltages|<device>: <quantity>|<at_most>|<why> ...]
+    reading signoff --report=<rlocation>
+        [--known=tap_distance|<device>|<at_most>|<why> ...]
 
 `drc` and `lvs` read the reports of DRC (ic/ledare/layout/drc_check.py's
 `drc-report`) and of LVS (ic/ledare/layout/lvs.py). `drc` and each other
@@ -44,7 +46,11 @@ electromigration check's report (ic/ledare/layout/electromigration/report.py)
 by what the target and its children list for the check. `voltages` judges
 the voltage check's report (ic/ledare/layout/signoff/voltages_reading.py)
 by what the target lists for it, a device and a quantity, "M3: V_GS", or a
-class and its supply, "core: supply".
+class and its supply, "core: supply". `signoff` judges the report of the
+sign-off checks' action (ic/ledare/layout/signoff/main.py) by what the
+target lists for each hazard that they answer, `tap_distance` by a device,
+"XC:M3" for one of the block placed as XC, with the worst ratio to the
+PDK's figure that it accepts (`signoff_problems`).
 Each prints what its report says, and writes it as textproto to Bazel's
 undeclared outputs, with KLayout's DRC report or netgen's LVS report, and
 fails if the layout doesn't pass.
@@ -76,7 +82,12 @@ from ic.ledare import arguments, listing
 from ic.ledare.layout import cell_pb2, eda, matching_reading, mirror, verification_pb2
 from ic.ledare.layout.electromigration import report as electromigration
 from ic.ledare.layout.matching import RULES as MATCHING_RULES
-from ic.ledare.layout.signoff import catalogue, voltages_reading, voltages_report_pb2
+from ic.ledare.layout.signoff import (
+    catalogue,
+    report_pb2,
+    voltages_reading,
+    voltages_report_pb2,
+)
 from ic.ledare.pdk import pdk as pdk_lib
 from ic.ledare.pdk import pdk_pb2
 
@@ -912,6 +923,121 @@ def check_voltages(args: argparse.Namespace, outputs: Path) -> bool:
     return not problems
 
 
+def describe_finding(finding: report_pb2.SignoffFinding) -> str:
+    """A sign-off finding as the sign-off test prints it: the item, its worst
+    value, its ratio to the figure that holds it, where it is, and what
+    chose the figure: "M3: 7.890 um, 1.31 of 6 um, at (-1.18, 8.99) um;
+    n-well 1.75 um from n-diffusion". A check of a rule that states no figure
+    has no value."""
+    f = finding
+    text = (
+        f"{f.item}: {f.value:.3f} {f.unit}, {f.ratio:.2f} of {f.limit:g} {f.unit}"
+        if f.limit
+        else f"{f.item}: breaks the rule"
+    )
+    if f.HasField("x_um") and f.HasField("y_um"):
+        text += f", at ({f.x_um:.2f}, {f.y_um:.2f}) um"
+    if f.state or f.condition:
+        text += f", {' at '.join(x for x in (f.state, f.condition) if x)}"
+    if f.context:
+        text += f"; {f.context}"
+    return text
+
+
+def _falls_short(finding: report_pb2.SignoffFinding) -> bool:
+    """Whether a sign-off finding falls short: over its figure, or, of a
+    check of a rule that states none, any."""
+    return finding.ratio > 1 or not finding.limit
+
+
+def signoff_problems(
+    report: report_pb2.SignoffReport,
+    known: Mapping[str, Mapping[str, listing.Entry]],
+) -> list[str]:
+    """Why the sign-off report fails, by what the target lists for each
+    hazard, `known`: none where it passes. A check that couldn't measure the
+    cell fails it; so does a finding that falls short unless the target lists
+    its item under its hazard, within its `at_most`, and an entry that names
+    nothing that falls short, as the report holds what falls short and, of
+    a check that holds a figure where nothing does, its worst item alone."""
+    problems: list[str] = []
+    for error in report.errors:
+        problems.append(f"{error.hazard} couldn't measure the cell: {error.reason}")
+    short = {(f.hazard, f.item): f for f in report.findings if _falls_short(f)}
+    for (hazard, item), f in short.items():
+        entry = known.get(hazard, {}).get(item)
+        if entry is None:
+            problems.append(
+                f"{hazard}: {describe_finding(f)}, which known_violations doesn't "
+                f"list on {report.pdk}"
+            )
+        elif entry.at_most is not None and f.ratio > entry.at_most:
+            problems.append(
+                f"{hazard}: {describe_finding(f)}, beyond the {entry.at_most:g} "
+                f"that known_violations accepts on {report.pdk}"
+            )
+    for hazard, items in known.items():
+        for item in items:
+            if (hazard, item) not in short:
+                problems.append(
+                    f"known_violations lists {hazard}'s {item} on {report.pdk}, "
+                    "which doesn't fall short, or is nothing that the check "
+                    "measures: remove it"
+                )
+    return problems
+
+
+def signoff_summary(
+    report: report_pb2.SignoffReport,
+    known: Mapping[str, Mapping[str, listing.Entry]],
+) -> str:
+    """What the sign-off report says: each finding, by hazard, with what
+    the target lists of it, then each hazard that the PDK answers as
+    unchecked, with its reason."""
+    lines = [f"Sign-off of {report.cell} on {report.pdk}:"]
+    for error in report.errors:
+        lines.append(f"  {error.hazard}: couldn't measure the cell: {error.reason}")
+    for f in report.findings:
+        line = f"  {f.hazard}: {describe_finding(f)}"
+        entry = known.get(f.hazard, {}).get(f.item)
+        if entry is not None:
+            at_most = (
+                f", at most {entry.at_most:g}" if entry.at_most is not None else ""
+            )
+            line += f"; known{at_most}: {entry.why}"
+        lines.append(line)
+        if f.source:
+            guideline = ", a guideline" if f.guideline else ""
+            lines.append(f"    ({f.source}{guideline})")
+    for u in report.unchecked:
+        lines.append(f"  {u.hazard}: unchecked: {u.reason}")
+    return "\n".join(lines)
+
+
+def check_signoff(args: argparse.Namespace, outputs: Path) -> bool:
+    """The sign-off test: the report of the sign-off checks' action, by what
+    the target lists for each hazard of the catalogue that the action's
+    checks answer."""
+    report = _read(report_pb2.SignoffReport, args.report)
+    catalogue_ = pdk_pb2.Signoff.DESCRIPTOR
+    assert catalogue_ is not None
+    known = {
+        hazard: items
+        for hazard, items in listing.known(
+            args.known, [f.name for f in catalogue_.fields]
+        ).items()
+        if items
+    }
+    _write(report, outputs / "signoff_report.textproto")
+    print(signoff_summary(report, known))
+    problems = signoff_problems(report, known)
+    if problems:
+        print("\nThe sign-off check fails:")
+        for problem in problems:
+            print(f"  {problem}")
+    return not problems
+
+
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         description="Judges a check of a block's layout by its report."
@@ -923,7 +1049,8 @@ def main(argv: Sequence[str]) -> int:
     matching = commands.add_parser("matching")
     electromigration_ = commands.add_parser("electromigration")
     voltages = commands.add_parser("voltages")
-    for command in (drc, lvs, symmetry, matching, electromigration_, voltages):
+    signoff = commands.add_parser("signoff")
+    for command in (drc, lvs, symmetry, matching, electromigration_, voltages, signoff):
         command.add_argument("--report", required=True)
     # The directory of KLayout's report of where each violation is, which the
     # test copies to its outputs, for people, and reads the deck's rules
@@ -977,6 +1104,12 @@ def main(argv: Sequence[str]) -> int:
         default=[],
         help="voltages|<device>: <quantity>|<at_most>|<why>",
     )
+    signoff.add_argument(
+        "--known",
+        action="append",
+        default=[],
+        help="<hazard>|<item>|<at_most>|<why>, tap_distance|<device>|<at_most>|<why>",
+    )
     # A file of arguments, one a line, is named by its path in the runfiles.
     args = arguments.parse(parser, argv)
     check = {
@@ -986,6 +1119,7 @@ def main(argv: Sequence[str]) -> int:
         "matching": check_matching,
         "electromigration": check_electromigration,
         "voltages": check_voltages,
+        "signoff": check_signoff,
     }
     return 0 if check[args.command](args, _outputs()) else 1
 

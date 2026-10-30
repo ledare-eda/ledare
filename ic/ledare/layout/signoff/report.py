@@ -7,18 +7,18 @@ generic checks")."""
 
 from __future__ import annotations
 
-from ic.ledare.layout.signoff import catalogue, report_pb2
+from ic.ledare.layout.signoff import report_pb2
+from ic.ledare.layout.signoff.hazards import hazards
 from ic.ledare.pdk import pdk_pb2
 from ic.ledare.pdk.pdk import Pdk
 
 
 def unchecked(descriptor: pdk_pb2.Pdk) -> list[report_pb2.UncheckedHazard]:
     """Each hazard of `descriptor`'s catalogue that it answers as
-    unchecked, with its reason, in the catalogue's order
-    (`catalogue.hazards`)."""
+    unchecked, with its reason, in the catalogue's order (`hazards`)."""
     return [
         report_pb2.UncheckedHazard(hazard=name, reason=hazard.unchecked.reason)
-        for name, hazard in catalogue.hazards(descriptor)
+        for name, hazard in hazards(descriptor)
         if hazard is not None and hazard.WhichOneof("answer") == "unchecked"
     ]
 

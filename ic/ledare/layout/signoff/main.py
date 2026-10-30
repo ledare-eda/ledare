@@ -1,0 +1,75 @@
+"""The sign-off checks' command line, the main module of a layout's
+`:<block>_<pdk>_signoff_report` action (ic/ledare/layout/layout.bzl):
+
+    signoff report --cells=<path> --circuit=<path> --pdk=gf180mcuD
+        --report=<path>
+
+It runs the checks of the hazards of the PDK's catalogue that read the
+drawn cell and the circuit alone, on those that the block's layout action
+wrote, today the tap distance (tap_distance.py), and writes their
+SignoffReport, binary, whether or not the layout passes, with the hazards
+that the descriptor answers as unchecked. Its test,
+`:<block>_<pdk>_signoff`, is ic/ledare/layout/reading.py's `signoff`, which
+judges the report by what the target lists; this program holds none of
+that (decisions/verification.md, "No action's program contains a test's
+judging code"). The action names its files by their paths, as Bazel's
+actions do.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from ic.ledare.circuit import circuit_pb2
+from ic.ledare.layout import cell_pb2
+from ic.ledare.layout.cell import from_library
+from ic.ledare.layout.fingers import FingerError
+from ic.ledare.layout.signoff import report, report_pb2, tap_distance
+from ic.ledare.layout.tech import Tech
+from ic.ledare.pdk import pdk as pdk_lib
+
+
+def measure(
+    library: cell_pb2.Library, package: circuit_pb2.Package, pdk: pdk_lib.Pdk
+) -> report_pb2.SignoffReport:
+    """The sign-off report of the cells of `library`, a layout's, whose
+    circuit is `package`, on `pdk`: what the checks find, and the hazards
+    that its descriptor answers as unchecked; a check that can't measure
+    the cell says why in its `errors`."""
+    if library.top != package.top:
+        raise ValueError(
+            f"the cells are of {library.top}, the circuit of {package.top}"
+        )
+    cell = from_library(library)
+    found = report.report(cell.name, pdk)
+    try:
+        found.findings.extend(tap_distance.findings(cell, package, Tech(pdk)))
+    except FingerError as error:
+        found.errors.add(hazard=tap_distance.HAZARD, reason=str(error))
+    return found
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        description="Checks a layout for what sign-off checks that its cells "
+        "and its circuit can break."
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    measuring = commands.add_parser("report")
+    measuring.add_argument("--cells", required=True)
+    measuring.add_argument("--circuit", required=True)
+    measuring.add_argument("--pdk", required=True)
+    measuring.add_argument("--report", required=True)
+    args = parser.parse_args(argv)
+    library = cell_pb2.Library.FromString(Path(args.cells).read_bytes())
+    package = circuit_pb2.Package.FromString(Path(args.circuit).read_bytes())
+    found = measure(library, package, pdk_lib.load(args.pdk))
+    Path(args.report).write_bytes(found.SerializeToString(deterministic=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

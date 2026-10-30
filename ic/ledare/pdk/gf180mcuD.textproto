@@ -697,19 +697,41 @@ signoff {
   # DF.13 and DF.14 (the design manual's 7.5): from an n-well tap to PCOMP
   # in its n-well, and from a substrate tap to NCOMP outside n-wells, which
   # the deck codes as DF.13_LV and DF.14_LV for 3.3 V devices and DF.13_MV
-  # and DF.14_MV for 5/6 V ones. LU.3 and LU.4's steps by the space to an
-  # n-well (14.3.1) are signoff.md's step 5. LU.5's guard ring around
-  # native NMOS is for native devices, which the descriptor has none of.
+  # and DF.14_MV for 5/6 V ones, to a diffusion's nearest point. And LU.3
+  # and LU.4 (14.3.1; tables_clear/55_Latch-up_152.csv), rules that the
+  # deck doesn't code: from a substrate tap to every point of the boundary
+  # of NCOMP outside n-wells, and from an n-well tap to every point of
+  # PCOMP in its n-well, by y, the least space from an n-well to NCOMP
+  # outside n-wells within 50 um. The least that any of them allows holds
+  # (ic/ledare/layout/signoff/taps.py). LU.1 and LU.2 are for devices in
+  # deep n-wells, which the descriptor has none of; LU.5's guard ring
+  # around native NMOS for native devices, of which it has none either.
   tap_distance {
-    source: "GF180MCU design manual, 7.5: DF.13 and DF.14"
+    source:
+      "GF180MCU design manual, 7.5 (DF.13 and DF.14) and 14.3.1 (LU.3 and "
+      "LU.4)"
     limits {
       # DF.13 and DF.14 for 3.3 V devices.
       rules {
         device_class: "core"
         steps { distance_nm: 20000 }
       }
-      # DF.13 and DF.14 for 5/6 V devices, which no row draws; LU.3 and
-      # LU.4 give them 15 um too, at every space to an n-well.
+      # LU.3 and LU.4 for 3.3 V devices: 15 um where y < 1 um, 30 um where
+      # 1 um <= y < 2 um, and 50 um beyond, y within 50 um of the
+      # diffusion.
+      rules {
+        device_class: "core"
+        steps { distance_nm: 15000 }
+        steps { well_space_nm: 1000 distance_nm: 30000 }
+        steps { well_space_nm: 2000 distance_nm: 50000 }
+        well_space_within_nm: 50000
+      }
+      # DF.13 and DF.14 for 5/6 V devices, which no row draws.
+      rules {
+        device_class: "thick_oxide"
+        steps { distance_nm: 15000 }
+      }
+      # LU.3 and LU.4 for 5/6 V devices: 15 um at every y.
       rules {
         device_class: "thick_oxide"
         steps { distance_nm: 15000 }
